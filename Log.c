@@ -3159,59 +3159,76 @@ int64_t r2_log_continuity(const char *item_key, const char *item_type, const cha
                                           next_action, origin, 0, NULL);
 }
 
-static int log_link_locked(int64_t from_event_id, int64_t to_event_id,
-                           const char *relationship, const char *notes)
+/* A historical edge is immutable and retries identify it by endpoints and
+ * relationship. For a new edge, verify the exact notes and timestamp too. */
+static int log_find_link_locked(int64_t from_event_id, int64_t to_event_id,
+                                const char *relationship, const char *notes,
+                                const char *utc)
 {
-    char utc[40];
-    timestamp_pair(utc, sizeof(utc), NULL, 0);
     sqlite3_stmt *st = NULL;
-    int rc;
-    rc = sqlite3_prepare_v2(log_db,
-        "INSERT OR IGNORE INTO r2_log_links "
-        "(from_event_id,to_event_id,relationship,notes,created_utc) "
-        "SELECT ?1,?2,?3,?4,?5 "
-        "WHERE EXISTS(SELECT 1 FROM r2_log_events WHERE id=?1) "
-        "AND EXISTS(SELECT 1 FROM r2_log_events WHERE id=?2) "
-        "AND NOT EXISTS(SELECT 1 FROM r2_log_links "
-        "WHERE from_event_id=?1 AND to_event_id=?2 AND relationship=?3);",
-        -1, &st, NULL);
-    if (rc == SQLITE_OK) {
-        rc = sqlite3_bind_int64(st, 1, from_event_id);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, to_event_id);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, relationship, -1, SQLITE_TRANSIENT);
-        if (rc == SQLITE_OK)
-            rc = notes ? sqlite3_bind_text64(st, 4, notes, strlen(notes),
-                                             SQLITE_TRANSIENT, SQLITE_UTF8)
-                       : sqlite3_bind_null(st, 4);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 5, utc, -1, SQLITE_TRANSIENT);
-        if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    }
-    sqlite3_finalize(st);
-    if (rc != SQLITE_DONE) {
-        log_structured_insert_error("event link");
-        return -1;
-    }
-
-    /* DONE can mean a duplicate, a missing endpoint, or an ignored insert.
-     * Accept retries only when the exact relationship actually exists. */
-    st = NULL;
-    rc = sqlite3_prepare_v2(log_db,
-        "SELECT 1 FROM r2_log_links l "
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT CASE WHEN ?5 IS NULL THEN 1 ELSE "
+        "((?4 IS NULL AND l.notes IS NULL) OR "
+        "(typeof(l.notes)='text' AND l.notes COLLATE BINARY=?4)) "
+        "AND typeof(l.created_utc)='text' AND l.created_utc COLLATE BINARY=?5 END "
+        "FROM r2_log_links l "
         "JOIN r2_log_events f ON f.id=l.from_event_id "
         "JOIN r2_log_events t ON t.id=l.to_event_id "
-        "WHERE l.from_event_id=?1 AND l.to_event_id=?2 AND l.relationship=?3 LIMIT 1;",
+        "WHERE l.from_event_id=?1 AND l.to_event_id=?2 "
+        "AND l.relationship COLLATE BINARY=?3;",
         -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, from_event_id);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, to_event_id);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, relationship, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK)
+        rc = notes ? sqlite3_bind_text64(st, 4, notes, strlen(notes),
+                                         SQLITE_TRANSIENT, SQLITE_UTF8)
+                   : sqlite3_bind_null(st, 4);
+    if (rc == SQLITE_OK)
+        rc = utc ? sqlite3_bind_text(st, 5, utc, -1, SQLITE_TRANSIENT)
+                 : sqlite3_bind_null(st, 5);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (rc == SQLITE_DONE)
-        fprintf(stderr, "[R2 Life Log] Event link has no stored edge for %lld -> %lld.\n",
-                (long long)from_event_id, (long long)to_event_id);
-    else if (rc != SQLITE_ROW)
-        log_structured_insert_error("event link verification");
+    int result = -1;
+    if (rc == SQLITE_DONE) result = 0;
+    else if (rc == SQLITE_ROW && sqlite3_column_int(st, 0) == 1 &&
+             sqlite3_step(st) == SQLITE_DONE) result = 1;
     sqlite3_finalize(st);
-    return rc == SQLITE_ROW ? 0 : -1;
+    return result;
+}
+
+static int log_link_locked(int64_t from_event_id, int64_t to_event_id,
+                           const char *relationship, const char *notes)
+{
+    int existing = log_find_link_locked(from_event_id, to_event_id, relationship, NULL, NULL);
+    if (existing != 0) return existing == 1 ? 0 : -1;
+
+    char utc[40];
+    timestamp_pair(utc, sizeof(utc), NULL, 0);
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "INSERT INTO r2_log_links "
+        "(from_event_id,to_event_id,relationship,notes,created_utc) "
+        "SELECT ?1,?2,?3,?4,?5 "
+        "WHERE EXISTS(SELECT 1 FROM r2_log_events WHERE id=?1) "
+        "AND EXISTS(SELECT 1 FROM r2_log_events WHERE id=?2);",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, from_event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, to_event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, relationship, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK)
+        rc = notes ? sqlite3_bind_text64(st, 4, notes, strlen(notes),
+                                         SQLITE_TRANSIENT, SQLITE_UTF8)
+                   : sqlite3_bind_null(st, 4);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 5, utc, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int inserted = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
+    sqlite3_finalize(st);
+    if (!inserted ||
+        log_find_link_locked(from_event_id, to_event_id, relationship, notes, utc) != 1) {
+        log_structured_insert_error("event link receipt");
+        return -1;
+    }
+    return 0;
 }
 
 int r2_log_link(int64_t from_event_id, int64_t to_event_id,
@@ -3222,8 +3239,10 @@ int r2_log_link(int64_t from_event_id, int64_t to_event_id,
         return -1;
 
     pthread_mutex_lock(&log_lock);
-    int rc = log_initialized && log_db
-        ? log_link_locked(from_event_id, to_event_id, relationship, notes) : -1;
+    int rc = -1;
+    if (log_initialized && log_db && exec_sql("BEGIN IMMEDIATE;") == 0)
+        rc = log_finish_write(log_link_locked(from_event_id, to_event_id,
+                                              relationship, notes) == 0);
     pthread_mutex_unlock(&log_lock);
     return rc;
 }

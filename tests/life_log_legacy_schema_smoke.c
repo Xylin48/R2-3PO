@@ -183,6 +183,25 @@ int main(void)
     assert(r2_log_link(7, 8, "related", "retry of a migrated edge") == 0);
     assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_links WHERE from_event_id=7 "
                           "AND to_event_id=8 AND relationship='related';") == 1);
+    /* A rewritten link is not an exact provenance receipt. Public writes
+     * and conversation-source writes must both roll back the whole mutation. */
+    assert(sqlite3_exec(writer,
+        "CREATE TRIGGER rewrite_link AFTER INSERT ON r2_log_links "
+        "WHEN NEW.relationship='fixture_rewritten' "
+        "BEGIN UPDATE r2_log_links SET notes='wrong' WHERE id=NEW.id; END;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_log_link(7, 8, "fixture_rewritten", "original") < 0);
+    int before_association = scalar(writer, "SELECT COUNT(*) FROM r2_log_events;");
+    assert(r2_log_conversation_source(7, "fixture_source", "source observed",
+        "exact details", "fixture", "fixture_rewritten") < 0);
+    assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_events;") == before_association);
+    assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_links "
+                          "WHERE relationship='fixture_rewritten';") == 0);
+    assert(sqlite3_exec(writer, "DROP TRIGGER rewrite_link;", NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_log_link(7, 8, "fixture_rewritten", "original") == 0);
+    assert(r2_log_link(7, 8, "fixture_rewritten", "different retry") == 0);
+    assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_links "
+                          "WHERE relationship='fixture_rewritten' AND notes='original';") == 1);
     int indexed = journal_index_calls;
     int event_count = scalar(writer, "SELECT COUNT(*) FROM r2_log_events;");
     int session_count = scalar(writer, "SELECT COUNT(*) FROM r2_log_sessions;");
