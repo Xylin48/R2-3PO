@@ -486,14 +486,19 @@ def main() -> int:
                     return subprocess.CompletedProcess(args, 0, stdout=str(pid + 1 if wrong else pid) + "\n")
                 if action == "keydown" and mode == "failed-keydown":
                     raise subprocess.CalledProcessError(1, args)
+                if action == "keydown" and mode == "cancelled":
+                    module.request_command_cancel(0, None)
                 return subprocess.CompletedProcess(args, 0)
 
             before = device_db.execute(
                 "SELECT COUNT(*) FROM console_events WHERE event_type='controller_input'"
             ).fetchone()[0]
-            with patch.object(module.shutil, "which", return_value="/mock/xdotool"), \
-                 patch.object(module.subprocess, "run", side_effect=xdotool):
-                result = module.press_button(device_db, "A", 1)
+            try:
+                with patch.object(module.shutil, "which", return_value="/mock/xdotool"), \
+                     patch.object(module.subprocess, "run", side_effect=xdotool):
+                    result = module.press_button(device_db, "A", 1)
+            finally:
+                module._command_cancelled = False
             after = device_db.execute(
                 "SELECT COUNT(*) FROM console_events WHERE event_type='controller_input'"
             ).fetchone()[0]
@@ -508,6 +513,7 @@ def main() -> int:
         assert controller_case("replaced-after-activate") == [
             "search", "getwindowpid", "windowactivate", "getwindowpid"]
         assert controller_case("failed-keydown")[-2:] == ["getwindowpid", "keyup"]
+        assert controller_case("cancelled")[-2:] == ["getwindowpid", "keyup"]
         assert "keyup" not in controller_case("replaced-before-release")
 
         device_db.close()

@@ -2294,7 +2294,9 @@ static int shell_gameboy(const char *arg)
             timed_out = r2_gameboy_command_expired(&deadline);
             if (timed_out || atomic_load(&shell_shutdown) || r2_is_shutting_down()) {
                 cancelled = 1;
-                if (kill(-child, SIGKILL) != 0) (void)kill(child, SIGKILL);
+                if (r2_gameboy_cancel_child(child, &status) != 0)
+                    perror("[Game Boy Advance] cancel/reap");
+                break;
             }
         }
         pid_t waited = waitpid(child, &status, WNOHANG);

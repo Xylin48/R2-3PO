@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 #include <time.h>
 #include "AudioDiscovery.h"
 
@@ -253,6 +254,7 @@ int r2_gameboy_sync_activity(const char *path, const char *started_session);
 int r2_gameboy_shell_power_on(const char *path);
 int r2_gameboy_command_deadline(struct timespec *deadline);
 int r2_gameboy_command_expired(const struct timespec *deadline);
+int r2_gameboy_cancel_child(pid_t pid, int *status);
 
 /* Simulate a sleep transition and generate/store a private dream report. */
 int r2_sleep_and_dream(double hours);

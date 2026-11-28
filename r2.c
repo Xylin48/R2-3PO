@@ -9022,6 +9022,38 @@ int r2_gameboy_command_expired(const struct timespec *deadline)
         (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
 }
 
+/* Allow the CLI to release held input and finish/roll back ownership on
+ * SIGTERM. Keep its leader unreaped while retiring its process group, so
+ * descendants cannot escape the group and a recycled PID is never signaled. */
+#ifndef R2_GAMEBOY_CANCEL_GRACE_SECONDS
+#define R2_GAMEBOY_CANCEL_GRACE_SECONDS 8
+#endif
+
+int r2_gameboy_cancel_child(pid_t pid, int *status)
+{
+    if (pid <= 1 || !status) return -1;
+    if (kill(-pid, SIGTERM) != 0) (void)kill(pid, SIGTERM);
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) == 0) {
+        deadline.tv_sec += R2_GAMEBOY_CANCEL_GRACE_SECONDS;
+        const struct timespec pause = {.tv_nsec = 50000000L};
+        for (;;) {
+            siginfo_t info = {0};
+            int observed = waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT);
+            if (observed == 0 && info.si_pid == pid) break;
+            if (observed < 0 && errno != EINTR) return -1;
+            if (r2_gameboy_command_expired(&deadline)) break;
+            (void)nanosleep(&pause, NULL);
+        }
+    }
+    if (kill(-pid, SIGKILL) != 0) (void)kill(pid, SIGKILL);
+    pid_t waited;
+    do {
+        waited = waitpid(pid, status, 0);
+    } while (waited < 0 && errno == EINTR);
+    return waited == pid ? 0 : -1;
+}
+
 /* Game Boy console bridge: argv-based execution, never a shell command.
  * Read the complete response, including lists and pending event batches. */
 static int run_gameboy_console(const char *path, const char *subcommand,
@@ -9104,7 +9136,8 @@ static int run_gameboy_console(const char *path, const char *subcommand,
     for (;;) {
         if (failed || r2_is_shutting_down() || r2_gameboy_command_expired(&deadline)) {
             failed = 1;
-            if (kill(-pid, SIGKILL) != 0) (void)kill(pid, SIGKILL);
+            (void)r2_gameboy_cancel_child(pid, &status);
+            break;
         }
         pid_t waited = waitpid(pid, &status, WNOHANG);
         if (waited == pid) break;

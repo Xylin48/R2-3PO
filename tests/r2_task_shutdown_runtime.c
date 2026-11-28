@@ -418,6 +418,9 @@ int main(void)
     check_action_output_allocation_failure();
     check_workspace_path_with_spaces();
     check_console_shutdown("exec sleep 30");
+    /* A cooperative CLI must be allowed to finish its termination handler
+       rather than being killed while a controller key is held. */
+    check_console_shutdown("trap 'sleep 0.1; exit 0' TERM; while :; do sleep 0.05; done");
     check_console_shutdown("exec >/dev/null; exec sleep 30");
     atomic_store(&shutting_down, 0);
     check_durable_receipts();

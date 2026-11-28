@@ -44,6 +44,10 @@ for runner in (launcher, service):
 assert 'R2_GAMEBOY_ROOT="$R2_ROOT/Devices/GameBoyAdvance"' in launcher
 assert '"R2_GAMEBOY_ROOT=$R2_GAMEBOY_ROOT"' in service
 assert "execv(device, argv)" in handler
+assert "r2_gameboy_cancel_child(child, &status)" in handler
+assert "r2_gameboy_cancel_child(pid, &status)" in core
+assert "WEXITED | WNOHANG | WNOWAIT" in core
+assert "signal.signal(signal.SIGTERM, request_command_cancel)" in gameboy
 assert "system(" not in handler and "popen(" not in handler, "arguments must never enter a shell"
 assert "r2_sync_gameboy_verified_events(device)" in handler
 assert "r2_gameboy_sync_activity(device, NULL)" in handler

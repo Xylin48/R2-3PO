@@ -48,6 +48,18 @@ BUTTON_KEYS = {
 }
 DEFAULT_PRESS_MS = 120
 MAX_PRESS_MS = 5000
+_command_cancelled = False
+
+
+def request_command_cancel(_signum: int, _frame: Any) -> None:
+    # Do not raise asynchronously in a transaction or during key release.
+    global _command_cancelled
+    _command_cancelled = True
+
+
+def check_command_cancelled() -> None:
+    if _command_cancelled:
+        raise ProcessIdentityError("Game Boy command was cancelled.")
 
 # Keep newly created DB/WAL/save files group-writable for the shared r2 group.
 os.umask(0o002)
@@ -69,6 +81,7 @@ def console_lock() -> Iterator[None]:
     with (STATE / ".console.lock").open("a+b") as lock:
         deadline = time.monotonic() + 3.0
         while True:
+            check_command_cancelled()
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
@@ -768,6 +781,7 @@ def start_pending_emulator(db: sqlite3.Connection, argv: list[str],
             require_console_state(db, previous)
         # No emulator execution before this commit. If the CLI is killed
         # after release, the pending row remains available to reconciliation.
+        check_command_cancelled()
         if os.write(gate_write, b"1") != 1:
             raise OSError("Could not release the emulator launch gate.")
         os.close(gate_write)
@@ -780,6 +794,7 @@ def start_pending_emulator(db: sqlite3.Connection, argv: list[str],
         error = os.read(receipt_read, 4096)
         if error:
             raise OSError(f"mGBA exec failed: {error.decode('utf-8', 'replace')}")
+        check_command_cancelled()
         return proc, pending
     except BaseException:
         # Close the gate before waiting so an unreleased child sees EOF.
@@ -1060,6 +1075,7 @@ def verify_console(db: sqlite3.Connection) -> dict[str, Any]:
 
 def power_on(db: sqlite3.Connection) -> dict[str, Any]:
     row = reconcile(db)
+    check_command_cancelled()
     if row["power_state"] == "on":
         return {"ok": False, "message": "The console is already powered on.", **status_data(db)}
     cartridge = row["cartridge_path"]
@@ -1102,6 +1118,7 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
         if not process_matches(proc.pid, ticks):
             raise ProcessIdentityError("mGBA started but its process identity could not be verified.")
         started_at = utc_now()
+        check_command_cancelled()
         with db:
             updated = db.execute(
                 "UPDATE console_state SET power_state='on', emulator_pid=?, emulator_start_ticks=?, "
@@ -1119,6 +1136,7 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
                          f"An emulated game session began: {title}.",
                          "This is an in-game context; it is not a claim that game events are physical-world events.",
                          title, session_id, commit=False)
+            check_command_cancelled()
             clear_pending_launch(db, pending)
             require_console_state(db, row, power_state="on", emulator_pid=proc.pid,
                                   emulator_start_ticks=ticks, emulator_boot_id=pending[3],
@@ -1140,6 +1158,7 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
 
 def power_off(db: sqlite3.Connection) -> dict[str, Any]:
     row = reconcile(db)
+    check_command_cancelled()
     if row["power_state"] == "off":
         return {"ok": True, "message": "The console is already powered off.", **status_data(db)}
     pid = row["emulator_pid"]
@@ -1281,6 +1300,7 @@ def press_button(db: sqlite3.Connection, button: str, duration_ms: int) -> dict[
     pressed_window: str | None = None
     input_error: str | None = None
     try:
+        check_command_cancelled()
         found = subprocess.run(
             ["xdotool", "search", "--onlyvisible", "--pid", pid],
             capture_output=True, text=True, timeout=2, check=False,
@@ -1292,17 +1312,27 @@ def press_button(db: sqlite3.Connection, button: str, duration_ms: int) -> dict[
                     **status_data(db)}
         window = windows[0]
         require_window_owner(window)
+        check_command_cancelled()
         subprocess.run(["xdotool", "windowactivate", "--sync", window],
                        check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         require_window_owner(window)
+        check_command_cancelled()
         # Record the target immediately before keydown, which may deliver the
         # key before reporting an error. Do not release a key merely because
         # window activation was attempted.
         pressed_window = window
         subprocess.run(["xdotool", "keydown", "--window", window, key],
                        check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        if wait_for_emulator_exit(fd, duration_ms):
-            raise ProcessIdentityError("Emulator session ended while holding the controller button.")
+        # A cancellation interrupts the hold, not the release. Poll in
+        # short slices so the CLI has time to release the actual owned key.
+        hold_until = time.monotonic() + duration_ms / 1000
+        while True:
+            check_command_cancelled()
+            remaining_ms = (hold_until - time.monotonic()) * 1000
+            if remaining_ms <= 0:
+                break
+            if wait_for_emulator_exit(fd, min(50, max(1, int(remaining_ms)))):
+                raise ProcessIdentityError("Emulator session ended while holding the controller button.")
     except (OSError, subprocess.SubprocessError, ProcessIdentityError) as exc:
         input_error = f"Button input failed: {exc}"
     finally:
@@ -1390,6 +1420,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with console_lock(), closing(connect()) as db:
             recover_pending_launch(db)
+            check_command_cancelled()
             if command == "status":
                 result = status_data(db)
             elif command == "verify":
@@ -1429,4 +1460,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, request_command_cancel)
     raise SystemExit(main())
