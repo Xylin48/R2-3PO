@@ -448,6 +448,22 @@ def main() -> int:
         assert tuple(module.state_row(device_db)) == tuple(active)
         assert device_db.execute("SELECT COUNT(*) FROM console_events").fetchone()[0] == event_count
         assert module.process_matches(pid, ticks)
+        assert active["emulator_boot_id"] == module.linux_boot_id()
+        # A copied or restored row from another boot must not claim this live
+        # process. A legacy row with no boot evidence must not adopt it.
+        boot_fixture = dict(active)
+        boot_fixture["emulator_boot_id"] = "00000000-0000-4000-8000-000000000000"
+        with patch.object(module, "process_matches", side_effect=AssertionError("wrong boot probed PID")):
+            assert not module.active_process_matches(boot_fixture)
+        for invalid_boot in (None, "not-a-boot-id"):
+            boot_fixture["emulator_boot_id"] = invalid_boot
+            try:
+                module.active_process_matches(boot_fixture)
+            except module.ProcessIdentityError:
+                pass
+            else:
+                raise AssertionError("Unverified historical process was adopted")
+        assert module.active_process_matches(active)
 
         # Exercise controller ownership using the real live emulator fixture
         # and actual pidfd, but no X display. A failed keydown still needs
@@ -630,11 +646,11 @@ def main() -> int:
         state_columns = {
             row[1] for row in legacy_db.execute("PRAGMA table_info(console_state)")
         }
-        assert {"emulator_start_ticks", "game_started_at", "session_id"} <= state_columns
+        assert {"emulator_start_ticks", "emulator_boot_id", "game_started_at", "session_id"} <= state_columns
         event_columns = {
             row[1] for row in legacy_db.execute("PRAGMA table_info(console_events)")
         }
-        assert {"evidence_source", "verified", "life_log_synced"} <= event_columns
+        assert {"evidence_source", "delivery_id", "verified", "life_log_synced"} <= event_columns
         inventory_columns = {
             row[1] for row in legacy_db.execute("PRAGMA table_info(cartridge_inventory)")
         }

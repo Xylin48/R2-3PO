@@ -292,6 +292,7 @@ def _initialize_connection(db: sqlite3.Connection) -> None:
                 CHECK (power_state IN ('off','on')),
             emulator_pid INTEGER,
             emulator_start_ticks INTEGER,
+            emulator_boot_id TEXT,
             game_started_at TEXT,
             session_id TEXT
         );
@@ -349,6 +350,7 @@ def _initialize_connection(db: sqlite3.Connection) -> None:
     for name, declaration in (
         ("emulator_pid", "INTEGER"),
         ("emulator_start_ticks", "INTEGER"),
+        ("emulator_boot_id", "TEXT"),
         ("game_started_at", "TEXT"),
         ("session_id", "TEXT"),
     ):
@@ -620,7 +622,7 @@ def state_row(db: sqlite3.Connection) -> sqlite3.Row:
 def require_console_state(db: sqlite3.Connection, previous: sqlite3.Row,
                           **changes: Any) -> None:
     fields = ("power_state", "emulator_pid", "emulator_start_ticks",
-              "game_started_at", "session_id", "cartridge_path",
+              "emulator_boot_id", "game_started_at", "session_id", "cartridge_path",
               "cartridge_title", "cartridge_inserted_at")
     expected = {key: previous[key] for key in fields}
     expected.update(changes)
@@ -644,6 +646,16 @@ def linux_boot_id() -> str:
         return str(uuid.UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip()))
     except (OSError, ValueError) as exc:
         raise ProcessIdentityError("Cannot verify current Linux boot identity.") from exc
+
+
+def stored_boot_matches(boot: str) -> bool:
+    # A malformed identity is not evidence of a different kernel boot.
+    try:
+        if not isinstance(boot, str) or str(uuid.UUID(boot)) != boot:
+            raise ValueError("invalid stored boot identity")
+    except ValueError as exc:
+        raise ProcessIdentityError("Cannot verify stored emulator boot identity.") from exc
+    return boot == linux_boot_id()
 
 
 def pending_launch(db: sqlite3.Connection) -> tuple | None:
@@ -677,7 +689,7 @@ def recover_pending_launch(db: sqlite3.Connection) -> None:
         raise ProcessIdentityError("Pending launch conflicts with committed console ownership.")
     # A PID and tick count can repeat after a reboot. Never signal a process
     # using a pending ownership record from another kernel boot.
-    if boot == linux_boot_id():
+    if stored_boot_matches(boot):
         fd = open_owned_emulator_pidfd(pid, ticks)
         if fd is not None:
             try:
@@ -687,6 +699,7 @@ def recover_pending_launch(db: sqlite3.Connection) -> None:
                 os.close(fd)
     with db:
         clear_pending_launch(db, pending)
+        require_console_state(db, row)
 
 
 # The child cannot exec mGBA until the CLI has durably recorded its identity.
@@ -724,6 +737,7 @@ def stop_uncommitted_child(db: sqlite3.Connection, proc: subprocess.Popen) -> No
 def start_pending_emulator(db: sqlite3.Connection, argv: list[str],
                            session_id: str) -> tuple[subprocess.Popen, tuple]:
     boot = linux_boot_id()
+    previous = state_row(db)
     fds: list[int] = []
     proc = None
     try:
@@ -751,6 +765,7 @@ def start_pending_emulator(db: sqlite3.Connection, argv: list[str],
                 "emulator_start_ticks,boot_id) VALUES(1,?,?,?,?)", pending)
             if inserted.rowcount != 1 or pending_launch(db) != pending:
                 raise sqlite3.IntegrityError("Pending emulator ownership was not recorded exactly.")
+            require_console_state(db, previous)
         # No emulator execution before this commit. If the CLI is killed
         # after release, the pending row remains available to reconciliation.
         if os.write(gate_write, b"1") != 1:
@@ -779,13 +794,26 @@ def start_pending_emulator(db: sqlite3.Connection, argv: list[str],
             os.close(fd)
 
 
+def active_process_matches(row: sqlite3.Row) -> bool:
+    pid = row["emulator_pid"]
+    boot = row["emulator_boot_id"]
+    if boot is not None:
+        if not stored_boot_matches(boot):
+            return False
+    # Do not silently adopt a matching legacy PID after a reboot. Historical
+    # rows without boot evidence can be retired if their process is absent,
+    # but a still-matching process requires operator resolution.
+    matches = process_matches(pid, row["emulator_start_ticks"])
+    if matches and boot is None:
+        raise ProcessIdentityError("Legacy running emulator has no recorded Linux boot identity.")
+    return matches
+
+
 def reconcile(db: sqlite3.Connection) -> sqlite3.Row:
     recover_pending_launch(db)
     row = state_row(db)
     pid = row["emulator_pid"]
-    if row["power_state"] == "on" and pid is not None and not process_matches(
-        int(pid), row["emulator_start_ticks"]
-    ):
+    if row["power_state"] == "on" and pid is not None and not active_process_matches(row):
         title = row["cartridge_title"] or "unknown game"
         session_id = row["session_id"]
         # The restart reconciliation event is part of the state transition.
@@ -793,16 +821,17 @@ def reconcile(db: sqlite3.Connection) -> sqlite3.Row:
         with db:
             db.execute(
                 "UPDATE console_state SET power_state='off', emulator_pid=NULL, "
-                "emulator_start_ticks=NULL, game_started_at=NULL, session_id=NULL WHERE id=1"
+                "emulator_start_ticks=NULL, emulator_boot_id=NULL, game_started_at=NULL, session_id=NULL WHERE id=1"
             )
             record_event(
                 db, "system", "emulator_exited",
                 f"The emulator for {title} is no longer running.",
-                "Detected by checking the stored process ID and Linux process start time.",
+                "Detected by checking the stored Linux boot, process ID and start time.",
                 title, session_id, commit=False,
             )
             require_console_state(db, row, power_state="off", emulator_pid=None,
-                                  emulator_start_ticks=None, game_started_at=None, session_id=None)
+                                  emulator_start_ticks=None, emulator_boot_id=None,
+                                  game_started_at=None, session_id=None)
     return state_row(db)
 
 
@@ -1038,13 +1067,14 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
         with db:
             db.execute(
                 "UPDATE console_state SET power_state='on', emulator_pid=NULL, "
-                "emulator_start_ticks=NULL, game_started_at=NULL, session_id=NULL WHERE id=1"
+                "emulator_start_ticks=NULL, emulator_boot_id=NULL, game_started_at=NULL, session_id=NULL WHERE id=1"
             )
             record_event(db, "physical", "console_powered_on_empty",
                          "R2 powered on the Game Boy Advance with no cartridge inserted.",
                          commit=False)
             require_console_state(db, row, power_state="on", emulator_pid=None,
-                                  emulator_start_ticks=None, game_started_at=None, session_id=None)
+                                  emulator_start_ticks=None, emulator_boot_id=None,
+                                  game_started_at=None, session_id=None)
         return {"ok": True, "message": "Console powered on. The cartridge slot is empty; no emulator was launched.",
                 **status_data(db)}
     proc = None
@@ -1075,9 +1105,9 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
         with db:
             updated = db.execute(
                 "UPDATE console_state SET power_state='on', emulator_pid=?, emulator_start_ticks=?, "
-                "game_started_at=?, session_id=? WHERE id=1 AND power_state='off' "
+                "emulator_boot_id=?, game_started_at=?, session_id=? WHERE id=1 AND power_state='off' "
                 "AND EXISTS (SELECT 1 FROM cartridge.cartridge_slot WHERE id=1 AND rom_path=?)",
-                (proc.pid, ticks, started_at, session_id, cartridge),
+                (proc.pid, ticks, pending[3], started_at, session_id, cartridge),
             )
             if updated.rowcount != 1:
                 raise sqlite3.IntegrityError("Console or cartridge changed while mGBA was starting.")
@@ -1089,10 +1119,10 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
                          f"An emulated game session began: {title}.",
                          "This is an in-game context; it is not a claim that game events are physical-world events.",
                          title, session_id, commit=False)
-            require_console_state(db, row, power_state="on", emulator_pid=proc.pid,
-                                  emulator_start_ticks=ticks, game_started_at=started_at,
-                                  session_id=session_id)
             clear_pending_launch(db, pending)
+            require_console_state(db, row, power_state="on", emulator_pid=proc.pid,
+                                  emulator_start_ticks=ticks, emulator_boot_id=pending[3],
+                                  game_started_at=started_at, session_id=session_id)
     except (OSError, ValueError, sqlite3.Error, ProcessIdentityError) as exc:
         message = str(exc)
         if proc is not None:
@@ -1131,7 +1161,7 @@ def power_off(db: sqlite3.Connection) -> dict[str, Any]:
     with db:
         db.execute(
             "UPDATE console_state SET power_state='off', emulator_pid=NULL, "
-            "emulator_start_ticks=NULL, game_started_at=NULL, session_id=NULL WHERE id=1"
+            "emulator_start_ticks=NULL, emulator_boot_id=NULL, game_started_at=NULL, session_id=NULL WHERE id=1"
         )
         record_event(
             db, "physical", "console_powered_off",
@@ -1145,7 +1175,8 @@ def power_off(db: sqlite3.Connection) -> dict[str, Any]:
                          "The console did not issue an in-game save command.",
                          title, session_id, commit=False)
         require_console_state(db, row, power_state="off", emulator_pid=None,
-                              emulator_start_ticks=None, game_started_at=None, session_id=None)
+                              emulator_start_ticks=None, emulator_boot_id=None,
+                                  game_started_at=None, session_id=None)
     return {"ok": True, "message": "Console powered off. No in-game save command or save state was issued.",
             **status_data(db)}
 
@@ -1386,7 +1417,12 @@ def main(argv: list[str] | None = None) -> int:
                 result = power_on(db) if state == "on" else power_off(db)
             else:
                 result = {"ok": False, "message": f"Unsupported command: {command}"}
-    except (TimeoutError, ProcessIdentityError, sqlite3.Error, OSError) as exc:
+    except (TimeoutError, ProcessIdentityError) as exc:
+        result = {"ok": False, "message": str(exc)}
+    except (sqlite3.Error, OSError) as exc:
+        # Keep the original diagnostic visible to terminal operators while
+        # returning an explicit failure contract to the JSON caller.
+        print(f"[Game Boy Advance] {exc}", file=sys.stderr)
         result = {"ok": False, "message": str(exc)}
     print_result(result, args.json)
     return 0 if not isinstance(result, dict) or result.get("ok", True) else 1
