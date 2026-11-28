@@ -273,6 +273,7 @@ def main() -> int:
             assert state_db.execute(
                 "SELECT COUNT(*) FROM console_events WHERE event_type='console_powered_on'"
             ).fetchone()[0] == 0
+            assert state_db.execute("SELECT COUNT(*) FROM console_pending_launch").fetchone()[0] == 0
             failed_pid = int(launch_pid.read_text(encoding="utf-8"))
             try:
                 os.kill(failed_pid, 0)
@@ -286,6 +287,8 @@ def main() -> int:
         assert result["power_state"] == "on"
         assert result["game_running"] is True
         assert result["emulator_pid"] is not None
+        with sqlite3.connect(root / "State" / "console_state.db") as state_db:
+            assert state_db.execute("SELECT COUNT(*) FROM console_pending_launch").fetchone()[0] == 0
         for _ in range(20):
             if launch_args.is_file():
                 break

@@ -295,6 +295,13 @@ def _initialize_connection(db: sqlite3.Connection) -> None:
             game_started_at TEXT,
             session_id TEXT
         );
+        CREATE TABLE IF NOT EXISTS console_pending_launch (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            session_id TEXT NOT NULL,
+            emulator_pid INTEGER NOT NULL,
+            emulator_start_ticks INTEGER NOT NULL,
+            boot_id TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS console_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp TEXT NOT NULL,
@@ -632,7 +639,148 @@ def require_inventory_location(db: sqlite3.Connection, filename: str,
         raise sqlite3.IntegrityError("Cartridge location transition was not recorded exactly.")
 
 
+def linux_boot_id() -> str:
+    try:
+        return str(uuid.UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip()))
+    except (OSError, ValueError) as exc:
+        raise ProcessIdentityError("Cannot verify current Linux boot identity.") from exc
+
+
+def pending_launch(db: sqlite3.Connection) -> tuple | None:
+    row = db.execute(
+        "SELECT session_id,emulator_pid,emulator_start_ticks,boot_id "
+        "FROM console_pending_launch WHERE id=1"
+    ).fetchone()
+    return tuple(row) if row is not None else None
+
+
+def clear_pending_launch(db: sqlite3.Connection, expected: tuple) -> None:
+    removed = db.execute(
+        "DELETE FROM console_pending_launch WHERE id=1 AND session_id=? "
+        "AND emulator_pid=? AND emulator_start_ticks=? AND boot_id=?", expected)
+    if removed.rowcount != 1 or pending_launch(db) is not None:
+        raise sqlite3.IntegrityError("Pending emulator ownership was not cleared exactly.")
+
+
+def recover_pending_launch(db: sqlite3.Connection) -> None:
+    pending = pending_launch(db)
+    if pending is None:
+        return
+    session, pid, ticks, boot = pending
+    if (not isinstance(session, str) or not session or
+            not isinstance(pid, int) or pid <= 1 or
+            not isinstance(ticks, int) or ticks < 0 or
+            not isinstance(boot, str) or not boot):
+        raise ProcessIdentityError("Invalid pending emulator ownership record.")
+    row = state_row(db)
+    if row["power_state"] != "off" or row["emulator_pid"] is not None:
+        raise ProcessIdentityError("Pending launch conflicts with committed console ownership.")
+    # A PID and tick count can repeat after a reboot. Never signal a process
+    # using a pending ownership record from another kernel boot.
+    if boot == linux_boot_id():
+        fd = open_owned_emulator_pidfd(pid, ticks)
+        if fd is not None:
+            try:
+                if not stop_owned_emulator(fd, pid):
+                    raise ProcessIdentityError("Interrupted emulator launch is still running.")
+            finally:
+                os.close(fd)
+    with db:
+        clear_pending_launch(db, pending)
+
+
+# The child cannot exec mGBA until the CLI has durably recorded its identity.
+# A killed parent closes the pipe automatically; EOF without permission exits.
+# The second pipe closes on successful exec and reports an exec failure.
+_EMULATOR_LAUNCH_GATE = """
+import os, sys
+gate, receipt = int(sys.argv[1]), int(sys.argv[2])
+os.set_inheritable(receipt, False)
+try:
+    allowed = os.read(gate, 1)
+    os.close(gate)
+    if allowed != b"1":
+        sys.exit(125)
+    os.execv(sys.argv[3], sys.argv[3:])
+except OSError as exc:
+    os.write(receipt, str(exc).encode("utf-8", "replace")[:2048])
+    sys.exit(126)
+"""
+
+
+def stop_uncommitted_child(db: sqlite3.Connection, proc: subprocess.Popen) -> None:
+    # This object owns an unreaped direct child; Popen's signal/wait methods
+    # cannot address a recycled PID after the child has been reaped.
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=2)
+    recover_pending_launch(db)
+
+
+def start_pending_emulator(db: sqlite3.Connection, argv: list[str],
+                           session_id: str) -> tuple[subprocess.Popen, tuple]:
+    boot = linux_boot_id()
+    fds: list[int] = []
+    proc = None
+    try:
+        gate_read, gate_write = os.pipe()
+        fds.extend((gate_read, gate_write))
+        receipt_read, receipt_write = os.pipe()
+        fds.extend((receipt_read, receipt_write))
+        proc = subprocess.Popen(
+            [sys.executable, "-c", _EMULATOR_LAUNCH_GATE, str(gate_read),
+             str(receipt_write), *argv],
+            cwd=str(ROOT), env=mgba_environment(), pass_fds=(gate_read, receipt_write),
+            stdin=subprocess.DEVNULL, start_new_session=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        for fd in (gate_read, receipt_write):
+            os.close(fd)
+            fds.remove(fd)
+        ticks = process_start_ticks(proc.pid)
+        if ticks is None:
+            raise ProcessIdentityError("Cannot verify pending emulator process identity.")
+        pending = (session_id, proc.pid, ticks, boot)
+        with db:
+            inserted = db.execute(
+                "INSERT INTO console_pending_launch(id,session_id,emulator_pid,"
+                "emulator_start_ticks,boot_id) VALUES(1,?,?,?,?)", pending)
+            if inserted.rowcount != 1 or pending_launch(db) != pending:
+                raise sqlite3.IntegrityError("Pending emulator ownership was not recorded exactly.")
+        # No emulator execution before this commit. If the CLI is killed
+        # after release, the pending row remains available to reconciliation.
+        if os.write(gate_write, b"1") != 1:
+            raise OSError("Could not release the emulator launch gate.")
+        os.close(gate_write)
+        fds.remove(gate_write)
+        poller = select.poll()
+        poller.register(receipt_read, select.POLLIN)
+        events = poller.poll(3000)
+        if not events or any(flags & (select.POLLERR | select.POLLNVAL) for _, flags in events):
+            raise OSError("mGBA exec was not confirmed.")
+        error = os.read(receipt_read, 4096)
+        if error:
+            raise OSError(f"mGBA exec failed: {error.decode('utf-8', 'replace')}")
+        return proc, pending
+    except BaseException:
+        # Close the gate before waiting so an unreleased child sees EOF.
+        for fd in fds:
+            os.close(fd)
+        fds.clear()
+        if proc is not None:
+            stop_uncommitted_child(db, proc)
+        raise
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
 def reconcile(db: sqlite3.Connection) -> sqlite3.Row:
+    recover_pending_launch(db)
     row = state_row(db)
     pid = row["emulator_pid"]
     if row["power_state"] == "on" and pid is not None and not process_matches(
@@ -912,21 +1060,17 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
         session_id = f"gba-{uuid.uuid4().hex}"
         # Do not pass --savestate/-t, and do not expose a save-state command.
         # Use per-console config and only the one ROM recorded in the slot.
-        proc = subprocess.Popen(
+        proc, pending = start_pending_emulator(db,
             [str(emulator), "-C", f"savegamePath={SAVES}",
              "-C", f"savestatePath={STATE / 'disabled-save-states'}",
              "-C", "autosave=false", "-C", "rewindEnable=false", str(rom)],
-            cwd=str(ROOT), env=mgba_environment(),
-            stdin=subprocess.DEVNULL, start_new_session=True,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
+            session_id)
         time.sleep(0.15)
         if proc.poll() is not None:
-            return {"ok": False, "message": f"mGBA exited immediately with status {proc.returncode}.",
-                    **status_data(db)}
-        ticks = process_start_ticks(proc.pid)
-        if ticks is None:
-            raise ValueError("mGBA started but its process identity could not be verified.")
+            raise ValueError(f"mGBA exited immediately with status {proc.returncode}.")
+        ticks = pending[2]
+        if not process_matches(proc.pid, ticks):
+            raise ProcessIdentityError("mGBA started but its process identity could not be verified.")
         started_at = utc_now()
         with db:
             updated = db.execute(
@@ -948,18 +1092,15 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
             require_console_state(db, row, power_state="on", emulator_pid=proc.pid,
                                   emulator_start_ticks=ticks, game_started_at=started_at,
                                   session_id=session_id)
+            clear_pending_launch(db, pending)
     except (OSError, ValueError, sqlite3.Error, ProcessIdentityError) as exc:
         message = str(exc)
-        if proc is not None and proc.poll() is None:
+        if proc is not None:
             try:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2)
-            except (OSError, subprocess.TimeoutExpired) as cleanup_error:
-                message = f"{message} Could not confirm mGBA cleanup: {cleanup_error}"
+                stop_uncommitted_child(db, proc)
+            except (OSError, subprocess.TimeoutExpired, sqlite3.Error, ProcessIdentityError) as cleanup_error:
+                # Keep pending ownership for a later verified reconciliation.
+                return {"ok": False, "message": f"{message} Could not confirm mGBA cleanup: {cleanup_error}"}
         return {"ok": False, "message": message, **status_data(db)}
     state = status_data(db)
     if not state["game_running"] or state["session_id"] != session_id:
@@ -1217,6 +1358,7 @@ def main(argv: list[str] | None = None) -> int:
     state = args.state if args.command == "power" else "on"
     try:
         with console_lock(), closing(connect()) as db:
+            recover_pending_launch(db)
             if command == "status":
                 result = status_data(db)
             elif command == "verify":
@@ -1244,7 +1386,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = power_on(db) if state == "on" else power_off(db)
             else:
                 result = {"ok": False, "message": f"Unsupported command: {command}"}
-    except (TimeoutError, ProcessIdentityError) as exc:
+    except (TimeoutError, ProcessIdentityError, sqlite3.Error, OSError) as exc:
         result = {"ok": False, "message": str(exc)}
     print_result(result, args.json)
     return 0 if not isinstance(result, dict) or result.get("ok", True) else 1

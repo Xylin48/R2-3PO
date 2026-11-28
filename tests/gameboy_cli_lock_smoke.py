@@ -6,6 +6,8 @@ import fcntl
 import json
 import os
 import signal
+import sqlite3
+import time
 import subprocess
 import sys
 import tempfile
@@ -54,6 +56,46 @@ with tempfile.TemporaryDirectory(prefix="r2-gameboy-lock-") as temp:
         fcntl.flock(lock, fcntl.LOCK_EX)
         busy = call(env, "status")
         assert not busy["ok"] and "busy" in busy["message"], busy
+
+    # Kill the actual CLI after the child has started, but while final
+    # startup is blocked on the fixture's event hook. Its pending ownership
+    # must already be durable, and the next status must stop that exact child.
+    # Run the normal module with one injected synchronization point, rather
+    # than estimating the 150ms startup window.
+    crash_script = """
+import importlib.util, os, signal, sys
+spec = importlib.util.spec_from_file_location("console", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+original = module.start_pending_emulator
+def interrupted(*args, **kwargs):
+    result = original(*args, **kwargs)
+    os.kill(os.getpid(), signal.SIGKILL)
+    return result
+module.start_pending_emulator = interrupted
+sys.exit(module.main(["--json", "power", "on"]))
+"""
+    crashed = subprocess.run([sys.executable, "-c", crash_script, str(CONSOLE)],
+                             env=env, capture_output=True, timeout=10)
+    assert crashed.returncode == -signal.SIGKILL
+    with sqlite3.connect(root / "State" / "console_state.db") as db:
+        pending = db.execute("SELECT emulator_pid FROM console_pending_launch").fetchone()
+        assert pending is not None
+        assert db.execute("SELECT power_state FROM console_state WHERE id=1").fetchone()[0] == "off"
+        assert db.execute("SELECT COUNT(*) FROM console_events WHERE event_type='game_session_started'").fetchone()[0] == 0
+    recovered = call(env, "status")
+    assert recovered["power_state"] == "off" and not recovered["game_running"], recovered
+    with sqlite3.connect(root / "State" / "console_state.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM console_pending_launch").fetchone()[0] == 0
+    # A reparented exited child can briefly remain a zombie, but must not run.
+    try:
+        proc_stat = Path(f"/proc/{pending[0]}/stat").read_text()
+    except FileNotFoundError:
+        pass
+    else:
+        assert proc_stat[proc_stat.rfind(")") + 2:].split()[0] in ("Z", "X", "x")
+    if launches.exists():
+        launches.unlink()
 
     children = [
         subprocess.Popen(
