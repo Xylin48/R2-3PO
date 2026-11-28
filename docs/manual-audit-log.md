@@ -3496,3 +3496,41 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 - tests/console_diagnostics_isolation_smoke.py
 - tests/test_overnight_permission_checks.sh
 - Reconciled 142/193 distinct historical complete file reads; 51 remaining. Other linked scoped reads are not counted. Next verify latest exact-source hosted regression, continue command cancellation/emulator launch orphan ownership, legacy collision/combined migration follow-up, and remaining core/Reality/shell/launcher related code, prioritizing the conversation activation-to-persistence path. No main merge, physical host or network changes, models/context capacities changed, new reply recovery or final deployment. Installed-model, device and overnight acceptance remain unverified.
+
+
+## November 28 continuation — audits 418–422
+
+### 418. Exact-head overnight rollback assertion
+
+- Recovery source 594eccbb7d1b5ccbbc317de2807c9d0b5dbf1e40, hosted run 46145430460 job 140980337409 finished with 117 successful steps, one failure (overnight service mode/supervisor wiring), 11 skipped. Failure referenced the retired PID-derived rollback filename. Update test to check existing exclusive mktemp rollback allocation and exact replacement rather than alter the corrected implementation. Commit 2e925a7f98b6c0423873f664863485120bdb5597.
+
+### 419. Durable pending emulator ownership before execution
+
+- Trace console lock, subprocess launch, SQLite state commit and cancellation. Previous launch could start the emulator before its process identity was stored; killing the CLI during that interval could lose ownership. New singleton pending launch row records exact session, PID, process start ticks and Linux boot UUID. Child waits on a pipe before exec; parent commits pending ownership before releasing the gate. EOF before release exits the child; an interrupted released launch remains identifiable on the next reconciliation. Commit atomically transfers pending ownership to running state and removes the pending row; rollback/cleanup only targets the owned child. Shared CLI recovery occurs under console serialization. Native tests inject abrupt CLI exit and check pending record cleanup; normal startup/failure tests also check no leftover pending row. Commit 722982f4906650da51f1a3ea4a47bd7aa1bf0ce0.
+- Actual isolated /tmp/r2-audit419.py run: eight real process/SQLite cases passed, including interrupted gate stages, failed exec, ignored/rewritten pending inserts and successful transfer. This is transcribed gate logic with dummy device state, not a full device/model test. Recovery after abrupt CLI exit is on next console access; no claim of immediate cleanup of every detached child.
+
+### 420. Boot-specific committed process identity
+
+- Add emulator_boot_id to committed console state, including additive migration, exact state receipt and transfer from pending launch. Validate stored UUID, reject old-boot identity before touching PID, reject still-matching legacy PID without recorded boot evidence rather than assume ownership. Existing inactive/dead legacy records can retire. Verify final running state after pending removal, and prior state after pending insert/cleanup, so a rewrite cannot be accepted as successful ownership transfer. Keep stderr diagnostic and JSON failure for SQLite/OSError. Native fixtures cover old/missing/malformed boot evidence and additive schema. Commit 797be6e40e372c4569dc3b39777f8588f31a7d3a. No independent isolated count claimed for this audit. Ambiguous active legacy row requires operator resolution; no physical host operation attempted.
+
+### 421. Cooperative CLI cancellation and group reaping
+
+- Share the C cancellation/reap helper across shell/model; TERM then bounded eight-second grace, retain unreaped leader identity through waitid WNOWAIT, KILL remaining group when necessary and reap child. Python CLI signal handler records cancellation intent, checks lock/launch/transaction and controller operations, polls button hold in short intervals and releases in finally before returning failed input. Keep exact pending launch recovery for interrupted startup. Native fixtures for cancellation during controller press and shell process cleanup. Commit 368ca27e5c0e12214a0d3e22e939fa0344269647.
+- Actual isolated /tmp/r2-audit421.c compiled GCC C11 strict warnings and UBSan with one-second test grace: 12 fork/cancellation cases passed (cooperative, TERM-resistant, already exited and group descendant cases). This tests transcribed helper with shorter grace; not full R2, and no guarantee that independently detached descendants are in the group. Forced termination remains possible if a process cannot complete cleanup within grace.
+
+### 422. Exact Life Log edge receipts
+
+- Trace public r2_log_link and transaction-owned internal conversation/source, reflection, hands and activity links. Previous public link inserted without owning a transaction and accepted any matching endpoint/relationship even if a trigger rewrote a new link's notes or timestamp. New lookup requires a single exact identity; existing historical links remain immutable and retries do not overwrite their notes. For new links require one actual insert and exact typed notes (including NULL) and timestamp readback; ambiguity, ignored or rewritten insertion fails. Public entry now owns BEGIN IMMEDIATE and commit/rollback; existing internal callers retain their transaction ownership. Native fixture verifies public and conversation-source rollback on rewritten note plus successful immutable retry. Commit da780a434156f8ece9b125681ebf68abc00495df.
+- Actual isolated /tmp/r2-audit422.c compiled GCC C11 strict warnings and UBSan with SQLite 3.46.1: 37 scenarios passed (null/empty/nonempty notes, ignored/rewritten/deleted/duplicate insert, timestamp, type and embedded-NUL modification, missing endpoint, historical retry). Transcribed helper with fixture timestamp and transaction wrapper, not complete Log.c native integration. Does not claim verification of every linked event's own payload after arbitrary cross-table trigger mutations.
+- Scoped core conversation trace: exact input and turn lock, associative prior exchange, foreground context selection, system section join and serialized payload accounting, completed-turn persistence and publication. No newly confirmed context allocation root defect in inspected portion; do not change model or context capacities merely to obtain a patch. Remaining core/Reality/shell paths need review; no reply recovery added.
+- Five source/test commits, 11 files, +443/-84. Actual current isolated tests 57 (8+12+37); previously reported test totals not independently rerun. Full clone still blocked: git ls-remote returned Could not resolve host: github.com. Hosted intermediate runs 46194460338, 46194585633, 46194789575 superseded after 36,39,36 successes respectively. Run 46194958044 superseded after 87 successful steps, zero failed steps observed. Exact latest source run 46195477344 job 141135619476 observed 25 successes, one active, 102 pending. Latest complete hosted pass remains 46088158413. No claim of full latest native pass.
+- Additional complete manual reads (eight):
+- tests/prompt_budget_smoke.py
+- tests/conversation_recovery_smoke.py
+- tests/associative_retrieval_smoke.py
+- tests/context_integration_smoke.py
+- tests/ollama_gpu_offload_smoke.py
+- tests/seasonal_shell_smoke.py
+- tests/shell_creator_gift_identity_runtime.c
+- tests/startup_failure_unwind_smoke.py
+- Reconciled 150/193 distinct historical whole-file reads; 43 remaining. Scoped reads not counted. Next verify exact-source run; continue Reality/core/shell execution, legacy migration and identity edge cases, process lifecycle and native fault fixtures. Main, physical host/network, model selection/context capacities unchanged. No final deployment, installed-model or overnight acceptance.
