@@ -1438,6 +1438,50 @@ static void check_evaluated_memory_atomicity(void)
         "WHERE l.relationship='memory_learned_from' AND from_event.event_type='memory_saved' "
         "AND from_event.details='I prefer quiet music.' AND to_event.event_type IN "
         "('fixture_memory_source','fixture_memory_source_second');") == 2);
+    /* A rewritten memory or learning event must not acknowledge the
+       actual pending exchange. Verify the complete cross-store transaction. */
+    int64_t pending = r2_log_conversation_turn_for_learning(
+        "What did you notice?", "I noticed quiet music.", NULL, 0, NULL, 0, NULL);
+    assert(pending > 0);
+    char pending_count[160];
+    snprintf(pending_count, sizeof(pending_count),
+             "SELECT count(*) FROM r2_log_pending_learning WHERE event_id=%lld;",
+             (long long)pending);
+    const char *new_memory = "I noticed quiet music.";
+    const char *new_memory_count =
+        "SELECT count(*) FROM memories WHERE memory='I noticed quiet music.' AND category='experience';";
+    const char *new_event_count =
+        "SELECT count(*) FROM r2_log_events WHERE event_type='memory_saved' AND details='I noticed quiet music.';";
+    assert(memory_fixture_count(pending_count) == 1);
+    assert(db_exec("CREATE TRIGGER rewrite_learning_memory AFTER INSERT ON memories "
+                   "WHEN NEW.memory='I noticed quiet music.' "
+                   "BEGIN UPDATE memories SET memory='wrong memory' WHERE id=NEW.id; END;") == 0);
+    assert(r2_log_save_learning(db, new_memory, "experience", pending, write_memory) < 0);
+    assert(memory_fixture_count(pending_count) == 1 && memory_fixture_count(new_memory_count) == 0 &&
+           memory_fixture_count(new_event_count) == 0);
+    assert(db_exec("DROP TRIGGER rewrite_learning_memory;"
+                   "CREATE TRIGGER rewrite_learning_event AFTER INSERT ON r2_log_events "
+                   "WHEN NEW.event_type='memory_saved' AND NEW.details='I noticed quiet music.' "
+                   "BEGIN UPDATE r2_log_events SET details='wrong event' WHERE id=NEW.id; END;") == 0);
+    assert(r2_log_save_learning(db, new_memory, "experience", pending, write_memory) < 0);
+    assert(memory_fixture_count(pending_count) == 1 && memory_fixture_count(new_memory_count) == 0 &&
+           memory_fixture_count(new_event_count) == 0);
+    assert(db_exec("DROP TRIGGER rewrite_learning_event;"
+                   "CREATE TRIGGER rewrite_learning_ack AFTER DELETE ON r2_log_pending_learning "
+                   "BEGIN UPDATE r2_log_links SET notes='wrong evidence' "
+                   "WHERE to_event_id=OLD.event_id AND relationship='memory_learned_from'; END;") == 0);
+    assert(r2_log_save_learning(db, new_memory, "experience", pending, write_memory) < 0);
+    assert(memory_fixture_count(pending_count) == 1 && memory_fixture_count(new_memory_count) == 0 &&
+           memory_fixture_count(new_event_count) == 0);
+    assert(db_exec("DROP TRIGGER rewrite_learning_ack;") == 0);
+    assert(r2_log_save_learning(db, new_memory, "experience", pending, write_memory) == 0);
+    assert(memory_fixture_count(pending_count) == 0 && memory_fixture_count(new_memory_count) == 1 &&
+           memory_fixture_count(new_event_count) == 1);
+    assert(memory_fixture_count("SELECT count(*) FROM memories WHERE memory='wrong memory';") == 0);
+    assert(memory_fixture_count("SELECT count(*) FROM r2_log_events WHERE event_type='memory_saved' "
+                                "AND details='wrong event';") == 0);
+    assert(memory_fixture_count("SELECT count(*) FROM r2_log_links WHERE relationship='memory_learned_from' "
+                                "AND notes='wrong evidence';") == 0);
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
 }

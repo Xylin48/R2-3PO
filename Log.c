@@ -1259,6 +1259,38 @@ int r2_log_ack_learning(int64_t event_id)
     return result;
 }
 
+/* Check the learning event and its original evidence link after the
+ * memory callback and pending-row acknowledgement have finished. */
+static int log_learning_receipt_locked(int64_t event_id, int64_t source_event_id,
+                                       const char *memory, const char *category)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT 1 FROM r2_log_events e WHERE e.id=?1 "
+        "AND typeof(e.category)='text' AND e.category COLLATE BINARY='memory' "
+        "AND typeof(e.event_type)='text' AND e.event_type COLLATE BINARY='memory_saved' "
+        "AND typeof(e.summary)='text' AND e.summary COLLATE BINARY="
+        "'A persistent memory was saved from an evaluated exchange or observation.' "
+        "AND typeof(e.details)='text' AND CAST(e.details AS BLOB)=CAST(?2 AS BLOB) "
+        "AND typeof(e.source)='text' AND CAST(e.source AS BLOB)=CAST(?3 AS BLOB) "
+        "AND (?4<=0 OR ((SELECT COUNT(*) FROM r2_log_links l "
+        "WHERE l.from_event_id=e.id AND l.relationship COLLATE BINARY='memory_learned_from')=1 "
+        "AND EXISTS(SELECT 1 FROM r2_log_links l JOIN r2_log_events parent ON parent.id=l.to_event_id "
+        "WHERE l.from_event_id=e.id AND l.to_event_id=?4 "
+        "AND typeof(l.relationship)='text' AND l.relationship COLLATE BINARY='memory_learned_from' "
+        "AND typeof(l.notes)='text' AND l.notes COLLATE BINARY='evidence evaluation')));",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, memory, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, category, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 4, source_event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) rc = sqlite3_step(st);
+    else if (rc == SQLITE_DONE) rc = SQLITE_NOTFOUND;
+    sqlite3_finalize(st);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
 int r2_log_save_learning(sqlite3 *peer, const char *memory, const char *category,
                          int64_t source_event_id,
                          int (*save)(sqlite3 *, const char *, const char *))
@@ -1307,7 +1339,8 @@ int r2_log_save_learning(sqlite3 *peer, const char *memory, const char *category
         (source_event_id <= 0 || log_link_locked(learning, source_event_id,
             "memory_learned_from", "evidence evaluation") == 0) &&
         save(log_db, memory, category) == 0 &&
-        (source_event_id <= 0 || log_ack_learning_locked(source_event_id) == 0);
+        (source_event_id <= 0 || log_ack_learning_locked(source_event_id) == 0) &&
+        log_learning_receipt_locked(learning, source_event_id, memory, category) == 0;
     int result = log_finish_write(saved);
     pthread_mutex_unlock(&log_lock);
     return result;
