@@ -3731,7 +3731,7 @@ int64_t r2_log_archive_context_review(const char *request, const char *original,
 {
     if (!request || !original || !notes) return -1;
     pthread_mutex_lock(&log_lock);
-    if (!log_initialized || !log_db) {
+    if (!log_initialized || !log_db || exec_sql("BEGIN IMMEDIATE;") != 0) {
         pthread_mutex_unlock(&log_lock);
         return -1;
     }
@@ -3739,30 +3739,71 @@ int64_t r2_log_archive_context_review(const char *request, const char *original,
     int rc = sqlite3_prepare_v2(log_db,
         "INSERT INTO r2_log_context_reviews(request,original_context,review_notes) VALUES(?,?,?);",
         -1, &st, NULL);
-    const char *fields[] = {request, original, notes};
+    const char *fields[] = {request, original, notes, NULL};
     for (int i = 0; i < 3 && rc == SQLITE_OK; ++i)
         rc = sqlite3_bind_text64(st, i + 1, fields[i], strlen(fields[i]), SQLITE_TRANSIENT, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int64_t id = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1
         ? sqlite3_last_insert_rowid(log_db) : -1;
-    sqlite3_finalize(st);
+    int saved = sqlite3_finalize(st) == SQLITE_OK && id > 0 &&
+        log_staged_fields_match_locked(
+            "SELECT request,original_context,review_notes,conversation_event_id "
+            "FROM r2_log_context_reviews WHERE id=?", id, fields, 4);
+    int result = log_finish_write(saved);
     pthread_mutex_unlock(&log_lock);
-    return id;
+    return result == 0 ? id : -1;
 }
 
+/* Caller owns the log lock and an existing write transaction. Verify the
+ * exact source row as well as the conversation association before commit. */
 static int log_link_context_review_locked(int64_t archive_id, int64_t conversation_id)
 {
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(log_db,
+        "SELECT request,original_context,review_notes FROM r2_log_context_reviews "
+        "WHERE id=? AND (conversation_event_id IS NULL OR conversation_event_id=?);",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, archive_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, conversation_id);
+    char *fields[3] = {NULL};
+    int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
+    for (int i = 0; valid && i < 3; ++i) {
+        const char *value = sqlite3_column_type(st, i) == SQLITE_TEXT
+            ? (const char *)sqlite3_column_text(st, i) : NULL;
+        if (!value || strlen(value) != (size_t)sqlite3_column_bytes(st, i) ||
+            !(fields[i] = strdup(value))) valid = 0;
+    }
+    if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    st = NULL;
+    rc = valid ? sqlite3_prepare_v2(log_db,
         "UPDATE r2_log_context_reviews SET conversation_event_id=?1 WHERE id=?2 "
         "AND (conversation_event_id IS NULL OR conversation_event_id=?1) "
         "AND EXISTS(SELECT 1 FROM r2_log_events WHERE id=?1 AND event_type='conversation_turn');",
-        -1, &st, NULL);
+        -1, &st, NULL) : SQLITE_ERROR;
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, conversation_id);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, archive_id);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int linked = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(st);
+    if (sqlite3_finalize(st) != SQLITE_OK) linked = 0;
+    st = NULL;
+    if (linked) {
+        rc = sqlite3_prepare_v2(log_db,
+            "SELECT r.conversation_event_id FROM r2_log_context_reviews r "
+            "JOIN r2_log_events e ON e.id=r.conversation_event_id "
+            "WHERE r.id=?1 AND e.event_type='conversation_turn';", -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, archive_id);
+        linked = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+            sqlite3_column_type(st, 0) == SQLITE_INTEGER &&
+            sqlite3_column_int64(st, 0) == conversation_id &&
+            sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) linked = 0;
+    }
+    const char *expected[] = {fields[0], fields[1], fields[2]};
+    linked = linked && log_staged_fields_match_locked(
+        "SELECT request,original_context,review_notes FROM r2_log_context_reviews WHERE id=?",
+        archive_id, expected, 3);
+    for (int i = 0; i < 3; ++i) free(fields[i]);
     return linked ? 0 : -1;
 }
 
@@ -3770,8 +3811,9 @@ int r2_log_link_context_review(int64_t archive_id, int64_t conversation_id)
 {
     if (archive_id <= 0 || conversation_id <= 0) return -1;
     pthread_mutex_lock(&log_lock);
-    int rc = log_initialized && log_db ?
-        log_link_context_review_locked(archive_id, conversation_id) : -1;
+    int rc = -1;
+    if (log_initialized && log_db && exec_sql("BEGIN IMMEDIATE;") == 0)
+        rc = log_finish_write(log_link_context_review_locked(archive_id, conversation_id) == 0);
     pthread_mutex_unlock(&log_lock);
     return rc;
 }
@@ -3786,7 +3828,9 @@ char *r2_log_read_context_review(int64_t id)
     }
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(log_db,
-        "SELECT request,original_context,review_notes,conversation_event_id FROM r2_log_context_reviews WHERE id=?;",
+        "SELECT r.request,r.original_context,r.review_notes,r.conversation_event_id,e.id "
+        "FROM r2_log_context_reviews r LEFT JOIN r2_log_events e "
+        "ON e.id=r.conversation_event_id AND e.event_type='conversation_turn' WHERE r.id=?;",
         -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, id);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
@@ -3794,22 +3838,30 @@ char *r2_log_read_context_review(int64_t id)
     if (rc == SQLITE_ROW) {
         const char *fields[3];
         for (int i = 0; i < 3; ++i) {
-            fields[i] = (const char *)sqlite3_column_text(st, i);
+            fields[i] = sqlite3_column_type(st, i) == SQLITE_TEXT
+                ? (const char *)sqlite3_column_text(st, i) : NULL;
             if (!fields[i] || strlen(fields[i]) != (size_t)sqlite3_column_bytes(st, i))
                 goto done;
         }
         char linked[64] = "pending";
-        if (sqlite3_column_type(st, 3) != SQLITE_NULL)
+        if (sqlite3_column_type(st, 3) != SQLITE_NULL) {
+            if (sqlite3_column_type(st, 3) != SQLITE_INTEGER ||
+                sqlite3_column_type(st, 4) != SQLITE_INTEGER ||
+                sqlite3_column_int64(st, 3) <= 0 ||
+                sqlite3_column_int64(st, 3) != sqlite3_column_int64(st, 4))
+                goto done;
             snprintf(linked, sizeof(linked), "%lld", (long long)sqlite3_column_int64(st, 3));
+        }
         if (asprintf(&out,
             "CONTEXT REVIEW SNAPSHOT\nConversation event ID: %s\nRequest:\n%s\n\n"
             "ORIGINAL HISTORICAL CONTEXT:\n%s\n\n"
             "MODEL REVIEW NOTES (interpretations, not new observations):\n%s",
             linked, fields[0], fields[1], fields[2]) < 0)
             out = NULL;
+        if (sqlite3_step(st) != SQLITE_DONE) { free(out); out = NULL; }
     }
 done:
-    sqlite3_finalize(st);
+    if (sqlite3_finalize(st) != SQLITE_OK) { free(out); out = NULL; }
     pthread_mutex_unlock(&log_lock);
     return out;
 }

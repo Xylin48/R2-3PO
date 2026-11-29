@@ -262,6 +262,37 @@ int main(void)
     require_query(db, "SELECT count(*) FROM r2_log_self_report_records WHERE parent_event_id=?1",
                   learned, NULL, NULL, 0);
     require_query(db, "SELECT count(*) FROM r2_log_events WHERE id=?1", child, NULL, NULL, 1);
+
+    /* Review content and its association must be exact before commit. */
+    sql(db, "CREATE TRIGGER rewrite_review AFTER INSERT ON r2_log_context_reviews "
+            "BEGIN UPDATE r2_log_context_reviews SET original_context='wrong' WHERE id=NEW.id; END;");
+    if (r2_log_archive_context_review("exact request", "exact source", "exact notes") > 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_context_reviews WHERE request=?2 AND id>?1",
+                  0, "exact request", NULL, 0);
+    sql(db, "DROP TRIGGER rewrite_review;");
+    int64_t review = r2_log_archive_context_review("exact request", "exact source", "exact notes");
+    if (review <= 0) return 1;
+    sql(db, "CREATE TRIGGER rewrite_review AFTER UPDATE OF conversation_event_id ON r2_log_context_reviews "
+            "BEGIN UPDATE r2_log_context_reviews SET conversation_event_id=NULL WHERE id=NEW.id; END;");
+    if (r2_log_link_context_review(review, learned) == 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_context_reviews WHERE id=?1 AND conversation_event_id IS NULL",
+                  review, NULL, NULL, 1);
+    sql(db, "DROP TRIGGER rewrite_review;");
+    sql(db, "CREATE TRIGGER rewrite_review AFTER UPDATE OF conversation_event_id ON r2_log_context_reviews "
+            "BEGIN UPDATE r2_log_context_reviews SET review_notes='wrong' WHERE id=NEW.id; END;");
+    if (r2_log_link_context_review(review, learned) == 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_context_reviews WHERE id=?1 AND conversation_event_id IS NULL AND review_notes=?2",
+                  review, "exact notes", NULL, 1);
+    sql(db, "DROP TRIGGER rewrite_review;");
+    if (r2_log_link_context_review(review, learned) != 0 ||
+        r2_log_link_context_review(review, learned) != 0 ||
+        r2_log_link_context_review(review, pending_after_reopen) == 0) return 1;
+    char *snapshot = r2_log_read_context_review(review);
+    if (!snapshot || !strstr(snapshot, "exact source") || !strstr(snapshot, "exact notes")) return 1;
+    free(snapshot);
+    sql(db, "UPDATE r2_log_context_reviews SET conversation_event_id=-1 WHERE request='exact request';");
+    snapshot = r2_log_read_context_review(review);
+    if (snapshot) { free(snapshot); return 1; }
     sqlite3_close(db);
     r2_log_shutdown();
     puts("PASS: accepted conversations survived failed archive writes and replayed exactly once during service and after restart.");
