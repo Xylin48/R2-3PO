@@ -3710,3 +3710,49 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 - tools/preflight_r2_hardware.sh
 
 - No tests disabled, no main merge, no actual host/network changes, no model/context capacity changes, no new reply recovery. Full native combined test, installed-model/device/overnight acceptance and manual inspection remain open. Next verify exact combined run and repair any actual failure before final acceptance; continue remaining context/vision/hardware fixtures and core/Reality/shell.
+
+
+## November 29 continuation — audits 437–438
+
+### 437. Correct checked first-bind assertion
+
+- Prior exact source workflow 46220652969/job 141214366414: 119 successful, one failure (step 118), nine skipped. Actual log identifies the now-binding assertion. In r2_reality_tick both decay UPDATE blocks check rc==SQLITE_OK before their first bind and check every subsequent result. The assertion introduced by audit 432 expected only an inline if, so rejected the valid block form. Accept exact checked inline or checked first statement inside the existing block, including semicolon; preserve all other assertions. Commit cb8ad11b6bbbd57811a28f3ed906475292ea3b5b. Independent in-memory JavaScript checks against exact fetched Reality.c scopes verified 16 required bindings, rejected 16 corresponding mutants with removed conditions, and verified six startup/runtime helper calls. This was not execution of the complete Python wiring test. Combined hosted test still authoritative for actual full workflow.
+
+### 438. Preserve exact context review archives and links
+
+- Trace chat_with_relevant_memories, r2_talk_impl foreground admission/finalization, generate_with_private_evidence, post-turn memory review, reflection staging, Log archive and turn-link publication. The archive INSERT and public link UPDATE were autocommit and trusted affected-row count. Rewrite or partial FAIL could leave wrong text/link, yet return an accepted archive ID. Use owned transaction for archive creation and public link operation; existing private link path participates in caller transaction. Verify exact request/original/notes and initial null association; preserve typed complete source through linking, verify target conversation event and unchanged payload. Read checks field types, embedded NUL, valid conversation link and completed unique query. Public signatures and text format preserved; no context capacity changes or reply recovery. Commit fe50fefed9723d79a958b786f0e1f9b2e885fe2b. Native conversation archive test now covers rewritten source, rejected link, source mutation, idempotent same-event link, rejection of rebind and invalid historical target. No claim of exhaustive verification against arbitrary triggers mutating other records after the direct receipt check.
+- Actual isolated /tmp/r2-audit437/receipt.c compiled cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined with pthread and SQLite 3.46.1. Passed 136 assertions exercising copied archive/link/read functions with a minimal schema and transaction helper, including ignored/deleted/rewritten/failed inserts and updates, NUL/BLOB/missing links, rollback, nested transaction ownership and empty legitimate fields. No full native program execution in local container. GitHub DNS resolution and libpulse pkg-config unavailable on actual check.
+- Scoped manual core trace includes foreground exact message admission, message eviction protection, recent dialogue serialization, private evidence review, autonomous reflection and post-turn worker/replay ownership. Pending archive/diary completion and mirror replay remains owned by the optional autonomous diary worker; investigate whether moving existing persistence dispatch to always-running scheduler is appropriate, not patched in this continuation. Do not introduce model reply recovery or generic fallback. Full r2.c and tests/inference_request_runtime.c not yet credited.
+- Intermediate 46228770028/job 141239645374 superseded after 51 successes, one cancelled, 77 skipped; no failed step observed. Latest exact combined source workflow 46229026678 observed [{"id":141240472037,"status":"in_progress","conclusion":null,"counts":{"success":50,"in_progress":1,"pending":77},"failed":[]}]. Last complete successful run 46213544105. No tests deliberately disabled; no host, network, main, models, context capacities or activation changes.
+- Nine additional full manual reads verified against the previous explicit 27-path list (audio provenance read in overlapping chunks):
+- tests/r2_hardware_preflight_smoke.py
+- tests/copy_ollama_model_integrity.py
+- tests/qwen35_model_smoke.py
+- tests/r2_overnight_service_smoke.py
+- tools/copy_ollama_model.py
+- docs/conversation-quality-regression.md
+- docs/database-preflight.md
+- docs/rollout-readiness.md
+- tests/audio_provenance_persistence_runtime.c
+- Historical unique whole-file coverage 175/193, 18 remaining. No partial reads counted. Full current-revision recursive affected-dependency inspection remains open.
+
+#### Remaining 18 paths outside the historical complete-file inventory
+
+- .github/workflows/build.yml
+- README.md
+- Reality.c
+- docs/development-continuity.md
+- docs/manual-audit-log.md
+- docs/manual-source-audit.md
+- docs/overnight-service.md
+- r2.c
+- shell.c
+- tests/eyes_capture_lifecycle_runtime.c
+- tests/inference_request_runtime.c
+- tests/money_wallet_smoke.c
+- tests/r2_offline_conversation_integration.py
+- tests/reality_needs_smoke.c
+- tests/test_database_preflight.py
+- tests/visual_request_runtime.c
+- tools/audit_r2_databases.py
+- tools/preflight_r2_hardware.sh
