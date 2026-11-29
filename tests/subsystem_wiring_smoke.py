@@ -61,42 +61,70 @@ if "r2_addiction_shutdown();" not in reality[reality_shutdown_start:reality_shut
     raise SystemExit("Reality must close the Addiction database it owns.")
 if "r2_addiction_init()" in core or "r2_addiction_shutdown();" in core:
     raise SystemExit("Core must not duplicate the Addiction lifecycle owned by Reality.")
-reality_update_start = reality.find("static int update_hunger_locked(")
-reality_update_end = reality.find("\nstatic void sync_room_mirrors", reality_update_start)
-if reality_update_start < 0 or reality_update_end < 0:
-    raise SystemExit("Could not locate Reality metric update transaction.")
-reality_update = reality[reality_update_start:reality_update_end]
-for bind in (
-    "rc = sqlite3_bind_double(st, 1, hunger)",
-    "rc = sqlite3_bind_double(st, 5, satisfaction)",
-    "rc = sqlite3_bind_int64(st, 1, (sqlite3_int64)llround(elapsed))",
-):
-    if bind not in reality_update:
-        raise SystemExit(f"Reality metric persistence ignores a SQLite bind result: {bind}")
-sleep_start = reality.find("int r2_reality_sleep(")
-sleep_end = reality.find("\nint r2_reality_record_dream(", sleep_start)
-if sleep_start < 0 or sleep_end < 0:
-    raise SystemExit("Could not locate Reality sleep update.")
-sleep_update = reality[sleep_start:sleep_end]
-for bind in ("rc = sqlite3_bind_double(st, 1, hours * 12.5)",
-             "rc = sqlite3_bind_double(st, 2, hours * 10.0)"):
-    if bind not in sleep_update:
-        raise SystemExit(f"Reality sleep persistence ignores a SQLite bind result: {bind}")
+def function_slice(source, start, end):
+    left = source.index(start)
+    right = source.index(end, left + len(start))
+    return source[left:right]
 
-reality_tick_start = reality.find("int r2_reality_tick(void)")
-reality_tick_end = reality.find("\nint r2_reality_", reality_tick_start + 1)
-if reality_tick_start < 0 or reality_tick_end < 0:
-    raise SystemExit("Could not locate Reality tick transaction.")
-reality_tick = reality[reality_tick_start:reality_tick_end]
-for bind in (
-    "rc = sqlite3_bind_int64(st, 1, last)",
-    "rc = sqlite3_bind_int64(st, 2, now)",
-    "rc = sqlite3_bind_int64(st, 3, now - last)",
-    "rc = sqlite3_bind_int64(st, 2, now - 30 * 86400)",
-    "rc = sqlite3_bind_int64(st, 2, now - 7 * 86400)",
-):
-    if bind not in reality_tick:
-        raise SystemExit(f"Reality tick ignores a SQLite binding result: {bind}")
+
+def require_checked_binds(body, label, *bindings):
+    for bind in bindings:
+        if f"if (rc == SQLITE_OK) rc = {bind}" not in body:
+            raise SystemExit(f"{label} ignores a SQLite binding result: {bind}")
+
+
+reality_update = function_slice(reality, "static int update_hunger_locked(",
+                                "static int read_last_tick_locked(")
+require_checked_binds(
+    reality_update, "Reality metric persistence",
+    "sqlite3_bind_double(st, 1, hunger)",
+    "sqlite3_bind_double(st, 2, since_meal)",
+    "sqlite3_bind_double(st, 3, sleepiness)",
+    "sqlite3_bind_double(st, 4, energy)",
+    "sqlite3_bind_double(st, 5, satisfaction)",
+    "sqlite3_bind_text(st, 1, elapsed_text, -1, SQLITE_TRANSIENT)",
+)
+assert "increment > INT64_MAX - previous_elapsed" in reality_update
+assert "persisted_elapsed == expected_elapsed" in reality_update
+
+sleep_update = function_slice(reality, "int r2_reality_sleep(",
+                              "int r2_reality_record_dream(")
+require_checked_binds(
+    sleep_update, "Reality sleep persistence",
+    "sqlite3_bind_double(st, 1, expected_sleepiness)",
+    "sqlite3_bind_double(st, 2, expected_energy)",
+)
+assert "sleepiness == expected_sleepiness && energy == expected_energy" in sleep_update
+assert "reality_finish_write_locked(valid)" in sleep_update
+
+tick_insert = function_slice(reality, "static int insert_tick_locked(",
+                             "static int write_last_tick_locked(")
+require_checked_binds(
+    tick_insert, "Reality tick receipt",
+    "sqlite3_bind_int64(st, 1, last)",
+    "sqlite3_bind_int64(st, 2, now)",
+    "sqlite3_bind_int64(st, 3, now - last)",
+    "sqlite3_bind_int64(st, 1, row)",
+)
+assert "reality_integer_matches(st, 2, now - last)" in tick_insert
+tick_watermark = function_slice(reality, "static int write_last_tick_locked(",
+                                "static void sync_room_mirrors(")
+require_checked_binds(tick_watermark, "Reality tick watermark",
+                      "sqlite3_bind_int64(st, 1, expected)")
+assert "actual == expected" in tick_watermark
+
+reality_tick = function_slice(reality, "int r2_reality_tick(void)",
+                              "static char *query_text(")
+require_checked_binds(
+    reality_tick, "Reality tick decay",
+    "sqlite3_bind_int64(st, 1, now)",
+    "sqlite3_bind_int64(st, 2, now - 30 * 86400)",
+    "sqlite3_bind_int64(st, 2, now - 7 * 86400)",
+)
+for body in (reality_tick, reality_init):
+    assert "insert_tick_locked(last, now)" in body
+    assert "write_last_tick_locked(now)" in body
+    assert "read_last_tick_locked(&last)" in body
 
 tv_start = reality.find("int r2_reality_tv_connect(")
 tv_end = reality.find("\nint r2_reality_tv_disconnect(", tv_start)
