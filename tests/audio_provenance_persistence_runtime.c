@@ -104,6 +104,10 @@ ssize_t __wrap_getdelim(char **line, size_t *capacity, int delimiter, FILE *stre
         assert(append && fputs("-GROWN-END", append) >= 0 && fclose(append) == 0);
     }
     ssize_t n = __real_getdelim(line, capacity, delimiter, stream);
+    if (read_fault == 4) {
+        FILE *append = fopen(growing_file, "ab");
+        assert(append && fputs("-LATE-END", append) >= 0 && fclose(append) == 0);
+    }
     if (read_fault == 1 && n > 1) { n /= 2; (*line)[n] = '\0'; }
     return n;
 }
@@ -178,7 +182,13 @@ static void test_file_reads(void)
     char *text = read_entire_open_file(fopen(path, "rb"));
     assert(text && !strcmp(text, "complete-original-GROWN-END"));
     free(text);
+    read_fault = 4;
+    errno = 0;
+    assert(read_entire_open_file(fopen(path, "rb")) == NULL && errno == EIO);
     read_fault = 0;
+    text = read_entire_open_file(fopen(path, "rb"));
+    assert(text && !strcmp(text, "complete-original-GROWN-END-LATE-END"));
+    free(text);
     FILE *stream = fopen(path, "wb");
     assert(stream && fwrite("abc\0hidden", 1, 10, stream) == 10 && fclose(stream) == 0);
     assert(read_entire_open_file(fopen(path, "rb")) == NULL);

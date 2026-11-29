@@ -903,11 +903,23 @@ static char *read_entire_open_file(FILE *f)
         if (!buf) { saved = errno; failed = 1; }
         else got = 0;
     }
-    if (got >= 0 && (memchr(buf, '\0', (size_t)got) ||
-        (S_ISREG(before.st_mode) && before.st_size > 0 &&
-         (uintmax_t)got < (uintmax_t)before.st_size))) {
+    /* A file may grow before EOF, but a successful text read must reach
+       EOF and contain all bytes visible on the same descriptor at completion.
+       The initial size alone cannot detect an append after getdelim returns. */
+    if (got >= 0 && (memchr(buf, '\0', (size_t)got) || !feof(f) ||
+        (before.st_size > 0 && (uintmax_t)got < (uintmax_t)before.st_size))) {
         failed = 1;
         saved = EIO;
+    }
+    struct stat after;
+    if (!failed && got >= 0) {
+        if (fstat(fileno(f), &after) != 0) {
+            failed = 1;
+            saved = errno;
+        } else if (after.st_size < 0 || (uintmax_t)got != (uintmax_t)after.st_size) {
+            failed = 1;
+            saved = EIO;
+        }
     }
     if (!failed && got >= 0 && !r2_input_is_utf8(buf)) {
         failed = 1;
