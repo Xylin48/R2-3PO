@@ -1141,6 +1141,52 @@ static void check_learning_dispatch_without_diary(void)
     db = NULL;
 }
 
+/* Accepted archive, reflection and mirror rows must publish even when
+ * autonomous thinking is stopped. Use the scheduler's actual sweep. */
+static void check_persistent_publication_without_diary(void)
+{
+    assert(init_db() == 0 && r2_diary_init() == 0);
+    assert(!atomic_load(&diary_running) && !shutting_down);
+    assert(sqlite3_exec(db,
+        "CREATE TRIGGER reject_scheduler_archive BEFORE INSERT ON r2_log_conversations "
+        "BEGIN SELECT RAISE(IGNORE); END;"
+        "CREATE TRIGGER reject_scheduler_mirror BEFORE DELETE ON r2_diary_pending_mirrors "
+        "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL) == SQLITE_OK);
+    int64_t event = r2_log_conversation_turn("scheduler archive fixture", "exact scheduler reply");
+    int64_t diary = 0;
+    assert(event > 0);
+    assert(r2_diary_stage_reflection("scheduler reflection fixture", NULL, 0, &diary) == 0 && diary > 0);
+    char *archive = sqlite3_mprintf("SELECT count(*) FROM r2_log_pending_conversations WHERE event_id=%lld", (long long)event);
+    char *reflection = sqlite3_mprintf("SELECT count(*) FROM r2_diary_pending_reflections WHERE diary_entry_id=%lld", (long long)diary);
+    char *mirror = sqlite3_mprintf("SELECT count(*) FROM r2_diary_pending_mirrors WHERE diary_entry_id=%lld", (long long)diary);
+    assert(archive && reflection && mirror);
+    assert(memory_fixture_count(archive) == 1 && memory_fixture_count(reflection) == 1 &&
+           memory_fixture_count(mirror) == 1);
+    assert(sqlite3_exec(db, "DROP TRIGGER reject_scheduler_archive; DROP TRIGGER reject_scheduler_mirror;",
+                        NULL, NULL, NULL) == SQLITE_OK);
+    replay_persistent_evidence();
+    replay_persistent_evidence();
+    assert(!atomic_load(&diary_running) &&
+           memory_fixture_count(archive) == 0 && memory_fixture_count(reflection) == 0 &&
+           memory_fixture_count(mirror) == 0);
+    char *published = sqlite3_mprintf("SELECT count(*) FROM r2_log_conversations WHERE event_id=%lld "
+        "AND user_text='scheduler archive fixture' AND assistant_text='exact scheduler reply'", (long long)event);
+    char *linked = sqlite3_mprintf("SELECT event_id FROM r2_sensory_journal_reflection_links WHERE diary_entry_id=%lld", (long long)diary);
+    assert(published && linked && memory_fixture_count(published) == 1);
+    sqlite3_stmt *st = NULL;
+    assert(sqlite3_prepare_v2(db, linked, -1, &st, NULL) == SQLITE_OK &&
+           sqlite3_step(st) == SQLITE_ROW);
+    int64_t reflection_event = sqlite3_column_int64(st, 0);
+    assert(reflection_event > 0 && sqlite3_step(st) == SQLITE_DONE);
+    sqlite3_finalize(st);
+    assert(r2_log_ack_self_report(reflection_event) == 0);
+    sqlite3_free(archive); sqlite3_free(reflection); sqlite3_free(mirror);
+    sqlite3_free(published); sqlite3_free(linked);
+    r2_diary_shutdown();
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
+}
+
 static void *inspect_post_turn_thread(void *opaque)
 {
     int *detached = opaque;
@@ -3498,6 +3544,7 @@ int main(void)
     check_evaluated_memory_atomicity();
     check_conversation_learning_record_boundaries();
     check_learning_dispatch_without_diary();
+    check_persistent_publication_without_diary();
     check_post_turn_thread_ownership();
     check_post_turn_retry();
     check_tool_capture_failure_preserves_evidence();

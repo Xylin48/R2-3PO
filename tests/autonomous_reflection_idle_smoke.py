@@ -57,4 +57,19 @@ assert worker.index("pthread_mutex_unlock(&conversation_turn_lock)", commit) < w
 if "THINK_INTERVAL 900" not in core:
     raise SystemExit("The established 900-second idle interval was changed.")
 
+# Stopping new reflection generation must not stop durable publication.
+scheduler_start = core.index("static void *post_turn_scheduler(void *opaque)")
+scheduler_end = core.index("\n}\n", scheduler_start)
+scheduler = core[scheduler_start:scheduler_end]
+sweep = core[core.index("static void replay_persistent_evidence(void)"):scheduler_start]
+assert "replay_persistent_evidence();" in scheduler
+assert scheduler.index("replay_persistent_evidence();") < scheduler.index("resume_post_turn_learning();")
+for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()", "r2_diary_replay_mirrors()"):
+    assert operation in sweep and operation not in worker
+assert "diary_running" not in sweep
+assert sweep.index("pthread_mutex_lock(&reflection_publication_lock)") < sweep.index("r2_log_replay_reflections()") < sweep.index("pthread_mutex_unlock(&reflection_publication_lock)")
+store = core[core.index("static int r2_store_reflection("):core.index("static void preserve_evidence_memory(", core.index("static int r2_store_reflection("))]
+assert store.index("pthread_mutex_lock(&reflection_publication_lock)") < store.index("r2_diary_stage_reflection_with_tool(")
+assert store.index("r2_log_complete_reflection(") < store.rindex("pthread_mutex_unlock(&reflection_publication_lock)")
+
 print("Autonomous reflection idle-gating regression checks passed.")

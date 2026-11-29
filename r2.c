@@ -199,6 +199,8 @@ static pthread_t post_turn_scheduler_thread;
 static atomic_int post_turn_scheduler_started = ATOMIC_VAR_INIT(0);
 /* A conversation turn must be atomic so failed-turn rollback cannot erase another turn. */
 static pthread_mutex_t conversation_turn_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Serialize staging/completion with the independent periodic publisher. */
+static pthread_mutex_t reflection_publication_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t vision_watch_thread;
 static pthread_mutex_t vision_watch_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int vision_watch_running = ATOMIC_VAR_INIT(0);
@@ -10929,10 +10931,14 @@ static int r2_store_reflection(const char *reflection, const R2AudioTurnEvidence
 {
     if (event_id_out) *event_id_out = 0;
     int64_t diary_id = 0;
+    pthread_mutex_lock(&reflection_publication_lock);
     if (r2_diary_stage_reflection_with_tool(reflection, evidence ? evidence->events : NULL,
-                                            evidence ? evidence->count : 0, reviews, tool_result, &diary_id) != 0)
+                                            evidence ? evidence->count : 0, reviews, tool_result, &diary_id) != 0) {
+        pthread_mutex_unlock(&reflection_publication_lock);
         return -1;
+    }
     int64_t event_id = r2_log_complete_reflection(diary_id);
+    pthread_mutex_unlock(&reflection_publication_lock);
     if (event_id > 0) {
         if (event_id_out) *event_id_out = event_id;
     } else fprintf(stderr, "[R2 diary] Diary row saved; reflection completion was not confirmed.\n");
@@ -11096,17 +11102,7 @@ static void *autonomous_thinking(void *arg)
         if (now_ms >= last_periodic_check_ms &&
             now_ms - last_periodic_check_ms >= interval_ms) {
             last_periodic_check_ms = now_ms;
-            /* Replay archive and diary mirrors independently of new reflections. */
-            if (r2_log_replay_conversation_archives() != 0)
-                fprintf(stderr, "[R2 Life Log] Some conversation archives or evidence links remain pending.\n");
-            if (shutting_down || !atomic_load(&diary_running))
-                break;
-            if (r2_log_replay_reflections() != 0)
-                fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
-            if (!shutting_down && atomic_load(&diary_running) && r2_diary_replay_mirrors() != 0)
-                fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
-            if (shutting_down || !atomic_load(&diary_running))
-                break;
+            /* Persistent publication is owned by the always-running scheduler. */
             r2_reality_tick();
             autonomous_needs_check();
             if (shutting_down || !atomic_load(&diary_running))
@@ -15977,11 +15973,27 @@ static void resume_post_turn_learning(void)
     log_post_turn_start_failure("pending learning replay", through);
 }
 
-/* Queue dispatch belongs to the learning subsystem, not the optional diary
- * worker. Move the existing one-second dispatch and periodic durable sweep
- * here so stopping reflection cannot strand accepted conversation evidence.
- * The existing resume function still serializes reservations with foreground
- * turns and the active post-turn worker. */
+/* Already accepted evidence is independent of whether new reflections are
+ * enabled. This performs only existing storage publication, not inference.
+ * A live reflection holds the publication lock across staging/completion,
+ * so the periodic sweep cannot consume a newly staged row first. */
+static void replay_persistent_evidence(void)
+{
+    if (shutting_down) return;
+    if (r2_log_replay_conversation_archives() != 0)
+        fprintf(stderr, "[R2 Life Log] Some conversation archives or evidence links remain pending.\n");
+    if (shutting_down) return;
+    pthread_mutex_lock(&reflection_publication_lock);
+    if (!shutting_down && r2_log_replay_reflections() != 0)
+        fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
+    pthread_mutex_unlock(&reflection_publication_lock);
+    if (!shutting_down && r2_diary_replay_mirrors() != 0)
+        fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
+}
+
+/* Queue dispatch and accepted-evidence publication belong to the persistent
+ * scheduler, not the optional diary worker. Keep the existing cadence and
+ * reserve model work only after the durable sweep is complete. */
 static void *post_turn_scheduler(void *opaque)
 {
     (void)opaque;
@@ -15992,7 +16004,10 @@ static void *post_turn_scheduler(void *opaque)
         if (shutting_down) break;
         uint64_t now = r2_log_elapsed_ms();
         int periodic = now >= last_scan && now - last_scan >= interval_ms;
-        if (periodic) last_scan = now;
+        if (periodic) {
+            last_scan = now;
+            replay_persistent_evidence();
+        }
         if (periodic || atomic_load(&post_turn_replay_requested))
             resume_post_turn_learning();
     }
