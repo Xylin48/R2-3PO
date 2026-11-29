@@ -3534,3 +3534,12 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 - tests/shell_creator_gift_identity_runtime.c
 - tests/startup_failure_unwind_smoke.py
 - Reconciled 150/193 distinct historical whole-file reads; 43 remaining. Scoped reads not counted. Next verify exact-source run; continue Reality/core/shell execution, legacy migration and identity edge cases, process lifecycle and native fault fixtures. Main, physical host/network, model selection/context capacities unchanged. No final deployment, installed-model or overnight acceptance.
+
+
+## November 28 continuation — audit 423
+
+### 423. Restore executable launcher mode without changing source
+
+- Exact recovery job 141135619476 ended with 125 successful steps, one failure, three skipped. Deployment step log showed immediate exit at the first command (test -x R2_Launch_Code.sh), before syntax/model-copier checks. Exact branch Git tree independently confirmed mode 100644. Last full passing source 70d777be5df72c28ed530120ecb7b1536f00fb63 used 100755. Compared all tracked .sh modes; only launcher differs.
+- Restored launcher mode 100755 using same content blob c3c814c287caba9161944f6d75a5d9dafe76188f. Commit 255d70705d89e9c5c33ab701746cb39d46e8331d; raw commit confirms only this path modified with zero content changes. Branch ref updated against expected prior head. Existing executable-mode assertion preserved. Exact source workflow 46208320340 observed in progress; not claimed passed.
+- Read tests/hand_enqueue_failure_smoke.py, tests/r2_task_wait_smoke.py, tests/vision_watch_cancellation_smoke.py, tests/vision_watch_requires_open_eyes_smoke.py, tests/visual_audio_producer_bridge_smoke.py in full and scoped r2.c execute_task path (receipt, archive allocation, fork/group, pipe polling, wait and completion). No further confirmed defect patched in this trace. Do not increment historical 150/193 until reconciled with prior review records. No new isolated test execution; native completion and real host acceptance remain unverified. Main, actual host, network, model selection and context capacity untouched.
