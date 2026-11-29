@@ -26,23 +26,31 @@ STATES_TO_REPORT = ("curious", "happy", "confused", "alert", "sleepy",
                     "hungry", "excited", "thinking", "greeting")
 
 
+# Linux NAME_MAX matches R2Sounds.c's compile-time filename bounds.
+NAME_MAX = 255
+MAX_FILENAME_TOKENS = (NAME_MAX + 1) // 2
+
+
 def tokens(filename: str) -> set[str]:
-    word: list[str] = []
+    word = bytearray()
     result: set[str] = set()
-    # Match the runtime's byte-oriented C-locale tokenization and bounds.
     count = 0
-    for char in filename:
-        if char.isascii() and char.isalnum():
-            if len(word) < 63:
-                word.append(char.lower())
-        elif word:
-            result.add("".join(word))
-            word.clear()
-            count += 1
-            if count == 64:
-                return result
-    if word:
-        result.add("".join(word))
+    # Match the runtime's byte-oriented C-locale tokenization. Reject rather
+    # than truncate any word or token sequence beyond the runtime's capacity.
+    for byte in os.fsencode(filename) + b"\x00":
+        if 48 <= byte <= 57 or 65 <= byte <= 90 or 97 <= byte <= 122:
+            if len(word) >= NAME_MAX:
+                return set()
+            word.append(byte + 32 if 65 <= byte <= 90 else byte)
+        else:
+            if word:
+                if count >= MAX_FILENAME_TOKENS:
+                    return set()
+                result.add(word.decode("ascii"))
+                word.clear()
+                count += 1
+            if byte == 0:
+                break
     return result
 
 

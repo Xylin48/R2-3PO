@@ -82,10 +82,37 @@ class SoundAssetAuditTests(unittest.TestCase):
             self.assertIn("State happy: unlabelled fallback=beep", output.getvalue())
 
     def test_tokenizer_retains_runtime_bounds(self):
-        self.assertEqual(audit.tokens("a" * 70 + ".MP3"), {"a" * 63, "mp3"})
-        self.assertNotIn("last", audit.tokens("_".join(str(i) for i in range(64)) + "_last"))
+        self.assertEqual(audit.tokens("a" * 70 + ".MP3"), {"a" * 70, "mp3"})
+        self.assertIn("last", audit.tokens("1_" * 70 + "last"))
+        self.assertEqual(audit.tokens("a" * 255), {"a" * 255})
+        self.assertEqual(audit.tokens("a" * 256), set())
+        self.assertEqual(audit.tokens("1_" * 127 + "z"), {"1", "z"})
+        self.assertEqual(audit.tokens("1_" * 128 + "z"), set())
+        self.assertEqual(audit.tokens("R2_Beep_é_Curious.mp3"), {"r2", "beep", "curious", "mp3"})
         self.assertEqual(audit.state_labels({"r2", "beep", "01", "mp3"}, "beep"), set())
         self.assertEqual(audit.state_labels({"beep", "whistle"}, "beep"), {"whistle"})
+
+    def test_long_state_and_late_kind_tokens_match_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            long_state_a = "a" * 70 + "x"
+            long_state_b = "a" * 70 + "y"
+            names = (
+                f"R2_Beep_{long_state_a}.mp3",
+                f"R2_Beep_{long_state_b}.mp3",
+                "1_" * 70 + "R2_Whistle_Curious.mp3",
+            )
+            for name in names:
+                (root / name).write_bytes(b"fixture-not-a-real-mp3")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(audit.audit_root(root), 0)
+            report = output.getvalue()
+            self.assertIn(f"{names[0]} [{long_state_a}]", report)
+            self.assertIn(f"{names[1]} [{long_state_b}]", report)
+            self.assertIn("Beep candidates: 2", report)
+            self.assertIn("Whistle candidates: 1", report)
+            self.assertIn("State curious: exact=whistle", report)
 
     def test_missing_directory_is_reported_without_creating_it(self):
         with tempfile.TemporaryDirectory() as directory:
