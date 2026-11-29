@@ -3571,3 +3571,75 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 
 - Prior startup/runtime insert accepted SQLITE_DONE even on ignored insertion, and last_tick accepted a changed row without verifying the resulting timestamp. Both paths now use shared checked integer read, exact inserted tick receipt by rowid (compatible with ordinary legacy rowid tables) and watermark update/readback. Runtime checks database readiness with lock held; rollback only if this path started transaction. Preserve prior nonregressing watermark and item-decay ordering. Native fixtures inject ignored tick insertion and rewritten watermark and assert world time/watermark rollback followed by normal progression. Commit a7761f3c5124ef0afaae8aa96d19fcd872a91bbc. This verifies direct receipt operations; arbitrary later cross-table trigger rewrites are not exhaustively covered.
 - Actual isolated /tmp/r2-clock-audit.c compiled GCC C11 strict warnings, UBSan and SQLite 3.46.1; 33 assertions passed covering transcribed elapsed/clock helpers, missing/duplicate, malformed and boundary values, ignored/rewritten/deleted tick insert and ignored/rewritten watermark with rollback. Not native full Reality compilation/execution. Reviewed scoped Reality startup, needs, status, location, origin, and context paths. Re-read full tests/autonomous_needs_controller_smoke.py, tests/autonomous_reflection_idle_smoke.py, tests/vision_watch_continuous_feed_smoke.py and tests/visual_payload_allocation_smoke.py. Reconciled these and audits 423–425 recent full test reads against historical ledger: all previously mentioned as complete, no new unique credit. Keep 150/193 historical count, 43 remaining; larger scoped source not counted complete. Intermediate 46215969195/job 141200067481 superseded after 36 successful steps, one cancelled, 92 skipped, no failure observed. Exact combined 46216083908/job 141200479292 observed 30 successes, one active, 97 pending. Latest completed full pass 46213544105. No tests disabled, main merge, physical machine/network changes, model/context capacity changes or reply recovery. Installed models/device acceptance and complete manual inspection remain open.
+
+
+## November 28 continuation — audits 428–431
+
+### 428. Serialize modeled threshold claim with the meal reset
+
+- Trace concurrent Reality ticks and meal commits. Former threshold observer read under lock, released it, then called a separate public self-fact setter; competing calls could claim twice or overwrite a newer qualifying-meal reset. Read and claim under one owned transaction and same lock as the meal, with checked typed state and exact fact receipt; publish only on successful claim commit. Reuse verified fact writer in meal reset and public setter. Native eight-thread fixture checks one factual event. Commit 0f5a11446832054810e36b3e19df6d766f3e9e8a. Event publication remains a separate post-commit operation; crash between commit and publication is not solved by this change.
+
+### 429. Verify restorative sleep state before committing
+
+- Trace modeled decay, restoration and transaction ownership. Prior UPDATE accepted one changed row despite a rewritten sleep/energy value and could roll back an unowned transaction. Acquire write transaction under readiness lock, calculate expected capped restorative values after decay, verify exact finite numeric readback and roll back the entire sleep transition if mismatch. Native fixture tests rewritten restoration and prior needs/elapsed preservation. Commit b6f81f7f52c97c741986c47ad0b2592e719cf457. Separate preceding wall-clock tick remains intentional; arbitrary cross-table mutations not exhaustively verified.
+- Actual isolated /tmp/r2-needs-receipts-audit.c compiled strict C11 warnings, UBSan, pthread and SQLite 3.46.1; 90 assertions passed (256 concurrent observer threads across 32 rounds, reset, rewrite, rollback, cap, invalid state and transaction ownership). Transcribed claim/receipt functions with atomic publication counter and deterministic stub for prior needs update, not full native Reality execution. Earlier /tmp/r2-clock-audit rerun passed its existing 33 assertions; no new credit.
+
+### 430. Correct sound inventory token bounds
+
+- Read sound inventory implementation/test and trace production R2Sounds.c tokenizer, kind/state scoring and alias behavior. Inventory still truncated tokens at 63 characters and dropped tokens after 64 despite runtime expanding to Linux NAME_MAX=255 and 128 tokens. Match byte-oriented C-locale runtime limits; reject overflow rather than silently truncate; include long differing states and late kind token fixture. Commit e7299302c42ac2b91870d3a7c7cfcf93816ec2b3. Does not modify sound selection or sound assets.
+- Actual isolated /tmp/r2-sound-token-audit.c/.py comparison ran 11,032 cases using transcribed C/Python tokenizers, including generated ASCII, Unicode and arbitrary filename bytes and explicit limit boundaries. All passed. C compiled strict warnings/UBSan. No playback test or actual FX directory operation.
+
+### 431. Verify post-turn queue and conversation archive evidence
+
+- Trace Log staging through pending learning/self-report rows, reflection staging, accepted turn transaction and core replay. Prior staging accepted changed-row counts without exact payload; replay COALESCE could conceal differing replies between two pending records. Verify exact typed bytes and null distinction at staging and recheck all required conversation rows after link staging, before commit. Replay checks supported source event types, queued text types and byte equality for coexisting assistant fields; mismatched rows remain intact, not silently substituted or acknowledged. Native fixture injects five archive/learning/self-report rewrites including cross-row mutation, verifies rollback and subsequent exact learning staging. Commit 0ef3ae39c55fbbab46697081154810bb47315891. Scope is staged fields and inter-queue consistency, not exhaustive historical reconciliation with source event details or arbitrary cross-table triggers after reflection staging. No new reply recovery.
+- Actual isolated /tmp/r2-learning-receipt-audit.c compiled strict C11/UBSan and SQLite; 25 exact field receipt assertions passed. Separate transcribed replay SQL ran 32 assertions for source types, missing source, inconsistent text, BLOB, null and legitimate conversation/reflection cases. Not full native model-driven learning replay. No changes to context or configured models.
+- Intermediate hosted runs 46216083908 (86 successes, one cancelled, 42 skipped), 46216547294 (4 successes, one cancelled, 124 skipped), 46216600207 (37 successes, one cancelled, 91 skipped), 46216738152 (82 successes, one cancelled, 46 skipped) superseded by newer combined commits; no failed steps observed. Exact latest source run 46217030805/job 141203385731 observed 30 successes, one active, 97 pending. Latest full successful run 46213544105. Launcher executable mode confirmed unchanged at 100755. Local git clone still DNS-blocked, no full local build.
+- Reconstructed exact 150 named paths from audit 390 inventory and subsequent explicit additions. Six additional whole-file reads this continuation and three earlier complete reads not in the named inventory (fridge context, task wait, visual audio producer bridge). All nine exact paths checked against 193 tracked blobs, no duplicate credit. Scoped core, Log and Reality traces not counted as whole-file completion. Historical unique count now 159/193 (34 not yet credited). Added names:
+- tests/eyes_primary_media_runtime.c
+- tests/watch_visual_ownership_runtime.c
+- tests/test_sound_asset_audit.py
+- tests/ears_async_capture_cancel_runtime.c
+- tools/audit_r2_sound_assets.py
+- tests/chat_sensory_shared_history_runtime.c
+- tests/fridge_context_smoke.py
+- tests/r2_task_wait_smoke.py
+- tests/visual_audio_producer_bridge_smoke.py
+
+#### Remaining 34 paths outside the historical complete-file inventory
+
+- .github/workflows/build.yml
+- README.md
+- Reality.c
+- docs/conversation-quality-regression.md
+- docs/database-preflight.md
+- docs/development-continuity.md
+- docs/manual-audit-log.md
+- docs/manual-source-audit.md
+- docs/overnight-service.md
+- docs/rollout-readiness.md
+- r2.c
+- shell.c
+- tests/audio_provenance_persistence_runtime.c
+- tests/context_records_runtime.c
+- tests/copy_ollama_model_integrity.py
+- tests/eyes_capture_lifecycle_runtime.c
+- tests/eyes_playback_window_runtime.c
+- tests/fridge_legacy_schema_smoke.c
+- tests/inference_request_runtime.c
+- tests/media_focus_payload_runtime.c
+- tests/money_wallet_smoke.c
+- tests/qwen35_model_smoke.py
+- tests/r2_hardware_preflight_smoke.py
+- tests/r2_offline_conversation_integration.py
+- tests/r2_overnight_service_smoke.py
+- tests/r2_service_signal_integration.py
+- tests/reality_needs_smoke.c
+- tests/recall_reflection_runtime.c
+- tests/startup_failure_unwind_runtime.c
+- tests/test_database_preflight.py
+- tests/visual_request_runtime.c
+- tools/audit_r2_databases.py
+- tools/copy_ollama_model.py
+- tools/preflight_r2_hardware.sh
+
+- Historical coverage does not certify current source line-by-line after all changes; review affected dependencies and repeat modified regions. Main, real machine/network, model pair and context capacities unchanged. Installed-model/device acceptance and latest complete integration remain open. No tests deliberately disabled; no final signoff.
