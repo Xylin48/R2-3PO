@@ -1329,10 +1329,45 @@ static char *food_metrics_context(void)
     return out;
 }
 
+/* Stored world time is decimal text, not a value to coerce with SQLite CAST.
+ * Keep reads and increments on the same exact integer representation. */
+static int read_world_elapsed_locked(sqlite3_int64 *out)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = reality_db ? sqlite3_prepare_v2(reality_db,
+        "SELECT value FROM r2_reality_meta WHERE key='world_elapsed_seconds'",
+        -1, &st, NULL) : SQLITE_MISUSE;
+    int valid = 0;
+    sqlite3_int64 result = 0;
+    if (rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_column_type(st, 0) == SQLITE_TEXT) {
+        const unsigned char *value = sqlite3_column_text(st, 0);
+        int bytes = sqlite3_column_bytes(st, 0);
+        valid = value && bytes > 0;
+        for (int i = 0; valid && i < bytes; ++i) {
+            int digit = value[i] - '0';
+            if (digit < 0 || digit > 9 || result > (INT64_MAX - digit) / 10)
+                valid = 0;
+            else
+                result = result * 10 + digit;
+        }
+        if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return -1;
+    *out = result;
+    return 0;
+}
+
 static int update_hunger_locked(double elapsed)
 {
-    if (!reality_db || !isfinite(elapsed)) return -1;
+    if (!reality_db || !isfinite(elapsed) || elapsed >= 0x1p63) return -1;
     if (elapsed < 0.0) elapsed = 0.0;
+    sqlite3_int64 previous_elapsed = 0;
+    sqlite3_int64 increment = (sqlite3_int64)llround(elapsed);
+    if (read_world_elapsed_locked(&previous_elapsed) != 0 ||
+        increment > INT64_MAX - previous_elapsed) return -1;
+    sqlite3_int64 expected_elapsed = previous_elapsed + increment;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(reality_db,
         "SELECT hunger, seconds_since_meal, sleepiness, energy, satisfaction FROM r2_reality_self WHERE id=1",
@@ -1385,14 +1420,18 @@ static int update_hunger_locked(double elapsed)
     if (st) sqlite3_finalize(st);
     if (rc != SQLITE_DONE) return -1;
     st = NULL;
+    char elapsed_text[32];
+    snprintf(elapsed_text, sizeof(elapsed_text), "%lld", (long long)expected_elapsed);
     rc = sqlite3_prepare_v2(reality_db,
-        "INSERT INTO r2_reality_meta(key,value) VALUES('world_elapsed_seconds',?) ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(value AS INTEGER)+CAST(excluded.value AS INTEGER) AS TEXT)",
+        "UPDATE r2_reality_meta SET value=? WHERE key='world_elapsed_seconds'",
         -1, &st, NULL);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, (sqlite3_int64)llround(elapsed));
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 1, elapsed_text, -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1) rc = SQLITE_NOTFOUND;
     if (st) sqlite3_finalize(st);
-    return rc == SQLITE_DONE ? 0 : -1;
+    sqlite3_int64 persisted_elapsed = 0;
+    return rc == SQLITE_DONE && read_world_elapsed_locked(&persisted_elapsed) == 0 &&
+        persisted_elapsed == expected_elapsed ? 0 : -1;
 }
 
 
@@ -4184,30 +4223,8 @@ char *r2_reality_status(void)
     if (st) sqlite3_finalize(st);
     st = NULL;
 
-    if (rc == SQLITE_OK) {
-        rc = sqlite3_prepare_v2(reality_db,
-            "SELECT value FROM r2_reality_meta WHERE key='world_elapsed_seconds'",
-            -1, &st, NULL);
-        if (rc == SQLITE_OK) {
-            rc = sqlite3_step(st);
-            if (rc == SQLITE_ROW) {
-                const unsigned char *value = sqlite3_column_text(st, 0);
-                char *parse_end = NULL;
-                errno = 0;
-                long long parsed = value ? strtoll((const char *)value, &parse_end, 10) : -1;
-                if (!value || errno != 0 || parse_end == (const char *)value ||
-                    *parse_end != '\0' || parsed < 0) {
-                    rc = SQLITE_CORRUPT;
-                } else {
-                    world_elapsed = (sqlite3_int64)parsed;
-                    rc = SQLITE_OK;
-                }
-            } else if (rc == SQLITE_DONE) {
-                rc = SQLITE_NOTFOUND;
-            }
-        }
-    }
-    if (st) sqlite3_finalize(st);
+    if (rc == SQLITE_OK && read_world_elapsed_locked(&world_elapsed) != 0)
+        rc = SQLITE_CORRUPT;
     pthread_mutex_unlock(&reality_lock);
 
     if (rc != SQLITE_OK) {

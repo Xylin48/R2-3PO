@@ -2061,6 +2061,34 @@ int main(void)
     if (r2_reality_tick() != 0 || read_world_elapsed() - world_before < 10)
         fail("forward clock must still advance after watermark test");
 
+    /* Corrupt or overflowing world time must never be coerced into a new
+       valid-looking baseline. Both elapsed and needs must remain unchanged. */
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open world-time fixture");
+    sqlite3_int64 good_elapsed = read_world_elapsed();
+    if (sqlite3_exec(db,
+        "UPDATE r2_reality_self SET last_tick=CAST(strftime('%s','now') AS INTEGER)+3600 WHERE id=1;"
+        "UPDATE r2_reality_meta SET value='123oops' WHERE key='world_elapsed_seconds';",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not seed corrupt world time");
+    sqlite3_close(db);
+    if (r2_reality_sleep(1.0) == 0) fail("sleep must reject corrupt world elapsed");
+    char *invalid_status = r2_reality_status();
+    if (invalid_status) { free(invalid_status); fail("status must reject corrupt world elapsed"); }
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not reopen world-time fixture");
+    if (sqlite3_exec(db,
+        "UPDATE r2_reality_meta SET value='9223372036854775807' WHERE key='world_elapsed_seconds';",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not seed world-time overflow");
+    sqlite3_close(db);
+    if (r2_reality_sleep(1.0) == 0 || read_world_elapsed() != INT64_MAX)
+        fail("world-time overflow must fail without replacing elapsed history");
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not restore world-time fixture");
+    char *restore_elapsed = sqlite3_mprintf(
+        "UPDATE r2_reality_meta SET value='%lld' WHERE key='world_elapsed_seconds'",
+        (long long)good_elapsed);
+    if (!restore_elapsed || sqlite3_exec(db, restore_elapsed, NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not restore elapsed history");
+    sqlite3_free(restore_elapsed);
+    sqlite3_close(db);
+
     /* Inject a failure after sleep has advanced fullness decay but before it restores
        sleepiness. The enclosing transaction must roll the entire transition
        back rather than persist a half-slept body state. */
