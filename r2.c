@@ -15852,7 +15852,15 @@ static void *replay_pending_learning(void *opaque)
             "UNION ALL SELECT MIN(event_id) FROM r2_log_pending_self_reports WHERE event_id>?1 AND event_id<=?2)) "
             "SELECT n.event_id,m.user_text,COALESCE(s.assistant_text,m.assistant_text),m.tool_result,"
             "s.extraction,s.event_id IS NOT NULL,m.event_id IS NOT NULL,e.event_type='reflection_completed',"
-            "e.id IS NOT NULL "
+            "e.id IS NOT NULL,"
+            "CASE WHEN e.event_type NOT IN ('conversation_turn','reflection_completed') THEN 0 "
+            "WHEN s.event_id IS NOT NULL AND typeof(s.assistant_text)!='text' THEN 0 "
+            "WHEN m.event_id IS NOT NULL AND (typeof(m.user_text)!='text' OR "
+            "typeof(m.assistant_text)!='text' OR typeof(m.tool_result) NOT IN ('null','text')) THEN 0 "
+            "WHEN s.event_id IS NOT NULL AND typeof(s.extraction) NOT IN ('null','text') THEN 0 "
+            "WHEN s.event_id IS NOT NULL AND m.event_id IS NOT NULL AND "
+            "CAST(s.assistant_text AS BLOB)!=CAST(m.assistant_text AS BLOB) THEN 0 "
+            "ELSE 1 END "
             "FROM next n LEFT JOIN r2_log_events e ON e.id=n.event_id "
             "LEFT JOIN r2_log_pending_learning m USING(event_id) "
             "LEFT JOIN r2_log_pending_self_reports s USING(event_id) "
@@ -15862,16 +15870,19 @@ static void *replay_pending_learning(void *opaque)
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
         int copied = 0;
         int source_missing = 0;
+        int queue_mismatch = 0;
         int retry_copy = 0;
         if (rc == SQLITE_ROW) {
             after = job.event_id = sqlite3_column_int64(st, 0);
             source_missing = !sqlite3_column_int(st, 8);
+            queue_mismatch = !sqlite3_column_int(st, 9);
             job.self_report_pending = sqlite3_column_int(st, 5);
             job.memory_pending = sqlite3_column_int(st, 6);
             job.private_reflection = sqlite3_column_int(st, 7);
             const char *fields[4];
-            int field_status = source_missing ? MEMORY_FIELD_ERROR : memory_read_fields(st, 1, 4, fields);
-            if (!source_missing && field_status == MEMORY_FIELD_ERROR &&
+            int field_status = source_missing || queue_mismatch ? MEMORY_FIELD_ERROR :
+                memory_read_fields(st, 1, 4, fields);
+            if (!source_missing && !queue_mismatch && field_status == MEMORY_FIELD_ERROR &&
                 sqlite3_errcode(db) == SQLITE_NOMEM)
                 retry_copy = 1;
             if (field_status == MEMORY_FIELD_OK && fields[1] &&
@@ -15893,6 +15904,11 @@ static void *replay_pending_learning(void *opaque)
             free(job.user); free(job.reply); free(job.tool_result); free(job.extraction);
             if (source_missing) {
                 fprintf(stderr, "[R2 Post-turn] Pending learning event #%lld has no source event; leaving it intact.\n",
+                        (long long)job.event_id);
+                continue;
+            }
+            if (queue_mismatch) {
+                fprintf(stderr, "[R2 Post-turn] Pending learning event #%lld has inconsistent queue evidence; leaving it intact.\n",
                         (long long)job.event_id);
                 continue;
             }

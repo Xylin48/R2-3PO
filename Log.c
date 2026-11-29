@@ -1623,6 +1623,32 @@ int r2_log_replay_conversation_archives(void)
 static const char log_conversation_tool_prefix[] =
     R2_LOG_CONVERSATION_TOOL_PREFIX;
 
+/* The caller holds log_lock and owns the event transaction. A successful
+ * SQLite step is not sufficient evidence that the queued fields survived. */
+static int log_staged_fields_match_locked(const char *sql, int64_t event_id,
+                                           const char *const *expected, size_t count)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
+    for (size_t i = 0; matches && i < count; ++i) {
+        int column = (int)i;
+        int type = sqlite3_column_type(st, column);
+        if (!expected[i]) {
+            matches = type == SQLITE_NULL;
+        } else {
+            const unsigned char *value = type == SQLITE_TEXT ? sqlite3_column_text(st, column) : NULL;
+            size_t length = strlen(expected[i]);
+            matches = value && (size_t)sqlite3_column_bytes(st, column) == length &&
+                memcmp(value, expected[i], length) == 0;
+        }
+    }
+    if (matches) matches = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
+    return matches;
+}
+
 /* Queue the exact source text inside the authoritative event transaction. */
 static int log_stage_self_report_locked(int64_t event_id, const char *text)
 {
@@ -1634,8 +1660,11 @@ static int log_stage_self_report_locked(int64_t event_id, const char *text)
     if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 2, text, strlen(text), SQLITE_TRANSIENT, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(st);
-    return saved;
+    if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    const char *expected[] = {text, NULL};
+    return saved && log_staged_fields_match_locked(
+        "SELECT assistant_text,extraction FROM r2_log_pending_self_reports WHERE event_id=?",
+        event_id, expected, 2);
 }
 
 /* Reflection rows use an empty user field in the existing queue schema.
@@ -1654,8 +1683,11 @@ static int log_stage_learning_locked(int64_t event_id, const char *user,
         rc = sqlite3_bind_text64(st, 4, tool_result, strlen(tool_result), SQLITE_TRANSIENT, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(st);
-    return saved;
+    if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    const char *expected[] = {user, reply, tool_result};
+    return saved && log_staged_fields_match_locked(
+        "SELECT user_text,assistant_text,tool_result FROM r2_log_pending_learning WHERE event_id=?",
+        event_id, expected, 3);
 }
 
 typedef enum {
@@ -1749,6 +1781,23 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
     }
     saved = saved && log_stage_turn_links_locked(event_id, 0, speech_ids, speech_count) == 0 &&
                     log_stage_turn_links_locked(event_id, 1, review_ids, review_count) == 0;
+    const char *archive_expected[] = {user_text, assistant_text};
+    if (saved) saved = log_staged_fields_match_locked(
+        "SELECT user_text,assistant_text FROM r2_log_pending_conversations WHERE event_id=?",
+        event_id, archive_expected, 2);
+    if (saved && (learning == LOG_TURN_LEARN_FROM_EVIDENCE || learning == LOG_TURN_LEARN_FROM_REPLY)) {
+        const char *learning_expected[] = {user_text,
+            learning == LOG_TURN_LEARN_FROM_REPLY ? assistant_text : "", tool_result};
+        saved = log_staged_fields_match_locked(
+            "SELECT user_text,assistant_text,tool_result FROM r2_log_pending_learning WHERE event_id=?",
+            event_id, learning_expected, 3);
+        if (saved && learning == LOG_TURN_LEARN_FROM_REPLY) {
+            const char *report_expected[] = {assistant_text, NULL};
+            saved = log_staged_fields_match_locked(
+                "SELECT assistant_text,extraction FROM r2_log_pending_self_reports WHERE event_id=?",
+                event_id, report_expected, 2);
+        }
+    }
     int result = log_finish_write(saved);
     if (result == 0 && log_publish_conversation_archive_locked(event_id) != 0)
         fprintf(stderr, "[R2 Life Log] Conversation archive remains pending for event #%" PRId64 ".\n", event_id);

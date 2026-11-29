@@ -152,6 +152,39 @@ int main(void)
     require_query(db, "SELECT count(*) FROM r2_log_pending_conversations WHERE event_id=?1",
                   pending_after_reopen, NULL, NULL, 0);
     require_conversation_count(initial_count + 2);
+
+    /* SQLite can report an inserted queue row even when a trigger rewrites it.
+       The accepted event transaction must not stage different learning evidence. */
+    const char *mutations[] = {
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_conversations "
+        "BEGIN UPDATE r2_log_pending_conversations SET assistant_text='wrong' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_learning "
+        "BEGIN UPDATE r2_log_pending_learning SET user_text='wrong' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_learning "
+        "BEGIN UPDATE r2_log_pending_learning SET tool_result='' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_self_reports "
+        "BEGIN UPDATE r2_log_pending_self_reports SET extraction='wrong' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_self_reports "
+        "BEGIN UPDATE r2_log_pending_learning SET assistant_text='wrong' WHERE event_id=NEW.event_id; END;"
+    };
+    for (size_t i = 0; i < sizeof(mutations) / sizeof(mutations[0]); ++i) {
+        sql(db, mutations[i]);
+        if (r2_log_conversation_turn_for_learning(user, reply, NULL, 0, NULL, 0, NULL) > 0) {
+            fputs("FAIL: rewritten pending evidence was accepted.\n", stderr);
+            return 1;
+        }
+        require_conversation_count(initial_count + 2);
+        sql(db, "DROP TRIGGER mutate_queue;");
+    }
+    int64_t learned = r2_log_conversation_turn_for_learning(user, reply, NULL, 0, NULL, 0, "exact tool result");
+    if (learned <= pending_after_reopen) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_learning "
+                      "WHERE event_id=?1 AND user_text=?2 AND assistant_text=?3 "
+                      "AND tool_result='exact tool result'", learned, user, reply, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_pending_self_reports "
+                      "WHERE event_id=?1 AND assistant_text=?2 AND extraction IS NULL",
+                  learned, reply, NULL, 1);
+    require_conversation_count(initial_count + 3);
     sqlite3_close(db);
     r2_log_shutdown();
     puts("PASS: accepted conversations survived failed archive writes and replayed exactly once during service and after restart.");
