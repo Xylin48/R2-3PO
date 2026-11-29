@@ -5840,6 +5840,10 @@ int r2_reality_set_self(const char *key,const char *value,const char *evidence)
 {
     if(!key||!*key||!value||strlen(key)>256||strlen(value)>REALITY_MAX_TEXT||!r2_reality_is_initialized())return -1;
     pthread_mutex_lock(&reality_lock);
+    if (!reality_begin_write_locked()) {
+        pthread_mutex_unlock(&reality_lock);
+        return -1;
+    }
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(reality_db,"INSERT INTO r2_reality_self_facts(key,value,evidence) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,evidence=excluded.evidence,updated_at=CURRENT_TIMESTAMP",-1,&st,NULL);
     if (rc == SQLITE_OK && (bind_text(st, 1, key) != 0 ||
@@ -5847,11 +5851,23 @@ int r2_reality_set_self(const char *key,const char *value,const char *evidence)
                             bind_text(st, 3, evidence) != 0))
         rc = SQLITE_ERROR;
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1)
-        rc = SQLITE_CONSTRAINT;
+    int verified = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
     if (st) sqlite3_finalize(st);
+    st = NULL;
+    if (verified) {
+        verified = sqlite3_prepare_v2(reality_db,
+            "SELECT key,value,evidence FROM r2_reality_self_facts WHERE key=?",
+            -1, &st, NULL) == SQLITE_OK &&
+            bind_text(st, 1, key) == 0 && sqlite3_step(st) == SQLITE_ROW &&
+            reality_text_matches(st, 0, key) &&
+            reality_text_matches(st, 1, value) &&
+            reality_text_matches(st, 2, evidence ? evidence : "") &&
+            sqlite3_step(st) == SQLITE_DONE;
+    }
+    if (st) sqlite3_finalize(st);
+    int result = reality_finish_write_locked(verified);
     pthread_mutex_unlock(&reality_lock);
-    if (rc != SQLITE_DONE) return -1;
+    if (result != 0) return -1;
     char summary[REALITY_MAX_TEXT + 384];
     snprintf(summary, sizeof(summary), "R2 self-continuity updated: %s = %s.", key, value);
     bridge_eventf("self_state_updated", summary, 1, 0,
@@ -5865,9 +5881,13 @@ char *r2_reality_get_self(const char *key)
     if(!key||!r2_reality_is_initialized())return NULL;
     pthread_mutex_lock(&reality_lock);
     sqlite3_stmt *st=NULL;char *out=NULL;
-    if(sqlite3_prepare_v2(reality_db,"SELECT value FROM r2_reality_self_facts WHERE key=?",-1,&st,NULL)==SQLITE_OK){
-        bind_text(st,1,key);
-        if(sqlite3_step(st)==SQLITE_ROW){const unsigned char *v=sqlite3_column_text(st,0);if(v)out=strdup((const char*)v);}
+    if(reality_ready && reality_db &&
+       sqlite3_prepare_v2(reality_db,"SELECT value FROM r2_reality_self_facts WHERE key=?",-1,&st,NULL)==SQLITE_OK &&
+       bind_text(st,1,key)==0 && sqlite3_step(st)==SQLITE_ROW &&
+       sqlite3_column_type(st,0)==SQLITE_TEXT) {
+        const unsigned char *v=sqlite3_column_text(st,0);
+        if(v && !memchr(v, 0, (size_t)sqlite3_column_bytes(st,0))) out=strdup((const char*)v);
+        if(sqlite3_step(st)!=SQLITE_DONE) { free(out); out=NULL; }
     }
     if(st)sqlite3_finalize(st);
     pthread_mutex_unlock(&reality_lock);

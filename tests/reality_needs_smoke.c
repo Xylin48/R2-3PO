@@ -2113,6 +2113,40 @@ int main(void)
     sqlite3_finalize(st);
     sqlite3_close(db);
 
+    /* A successful self-fact receipt must match the exact persistent key,
+       value and evidence; a rewritten insert or update must roll back. */
+    if (r2_reality_set_self("audit_self_receipt", "original", NULL) != 0)
+        fail("could not store baseline self fact");
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open self receipt fixture");
+    if (sqlite3_exec(db,
+        "CREATE TRIGGER audit_rewrite_self_update AFTER UPDATE ON r2_reality_self_facts "
+        "WHEN NEW.key='audit_self_receipt' BEGIN UPDATE r2_reality_self_facts "
+        "SET evidence='rewritten' WHERE key=NEW.key; END;"
+        "CREATE TRIGGER audit_rewrite_self_insert AFTER INSERT ON r2_reality_self_facts "
+        "WHEN NEW.key='audit_self_new' BEGIN UPDATE r2_reality_self_facts "
+        "SET value='rewritten' WHERE key=NEW.key; END;",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not inject self receipt rewrite");
+    sqlite3_close(db);
+    if (r2_reality_set_self("audit_self_receipt", "changed", "evidence") == 0 ||
+        r2_reality_set_self("audit_self_new", "new", "evidence") == 0)
+        fail("rewritten self facts must not return success");
+    char *self_value = r2_reality_get_self("audit_self_receipt");
+    if (!self_value || strcmp(self_value, "original") != 0)
+        fail("failed self update must preserve original value");
+    free(self_value);
+    self_value = r2_reality_get_self("audit_self_new");
+    if (self_value) { free(self_value); fail("failed self insert must roll back"); }
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not reopen self receipt fixture");
+    if (sqlite3_exec(db, "DROP TRIGGER audit_rewrite_self_update; DROP TRIGGER audit_rewrite_self_insert;",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not remove self receipt rewrites");
+    sqlite3_close(db);
+    if (r2_reality_set_self("audit_self_receipt", "changed", "evidence") != 0)
+        fail("normal self update failed after receipt rollback");
+    self_value = r2_reality_get_self("audit_self_receipt");
+    if (!self_value || strcmp(self_value, "changed") != 0)
+        fail("normal self update did not persist");
+    free(self_value);
+
     /* A failed optional food-history query must not erase the rest of the
        combined Reality context. Missing data is labeled explicitly. */
     if (sqlite3_open(path, &db) != SQLITE_OK)
