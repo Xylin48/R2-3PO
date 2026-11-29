@@ -38,8 +38,12 @@ LEGACY_PHANTOM_DESCRIPTION = (
 def _readonly_connection(path: Path) -> sqlite3.Connection:
     uri = path.resolve().as_uri() + "?mode=ro"
     db = sqlite3.connect(uri, uri=True, timeout=2.0)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA query_only=ON")
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA query_only=ON")
+    except sqlite3.Error:
+        db.close()
+        raise
     return db
 
 
@@ -333,7 +337,10 @@ def _relationship_check(
             ).fetchone() is None:
                 orphan_count += 1
                 if len(orphan_values) < 50:
-                    orphan_values.append(value)
+                    # A malformed SQLite BLOB is evidence of a broken ID,
+                    # not an excuse to lose the complete JSON report.
+                    orphan_values.append({"type": "blob", "hex": value.hex()}
+                                         if isinstance(value, bytes) else value)
         result["status"] = "checked"
         result["checked_rows"] = checked_rows
         result["orphan_count"] = orphan_count
@@ -349,6 +356,7 @@ def audit_relationships(
 ) -> list[dict[str, Any]]:
     """Read-only check that organs' persisted cross-references still resolve."""
     connections: dict[str, sqlite3.Connection | None] = {}
+    reopen_errors: dict[str, str] = {}
     for name in ("r2_memory.db", "r2_rewards.db"):
         path = root / name
         if reports[name]["error"] is not None or not reports[name]["exists"]:
@@ -356,8 +364,9 @@ def audit_relationships(
             continue
         try:
             connections[name] = _readonly_connection(path)
-        except sqlite3.Error:
+        except (OSError, sqlite3.Error) as exc:
             connections[name] = None
+            reopen_errors[name] = f"{type(exc).__name__}: {exc}"
 
     relations = [
         ("r2_memory.db", "r2_log_events", "session_id", "r2_memory.db", "r2_log_sessions", "id"),
@@ -391,10 +400,18 @@ def audit_relationships(
     output = []
     try:
         for src_name, src_table, src_col, dst_name, dst_table, dst_col in relations:
-            output.append(_relationship_check(
+            result = _relationship_check(
                 connections[src_name], src_name, src_table, src_col,
                 connections[dst_name], dst_name, dst_table, dst_col,
-            ))
+            )
+            failed = [name for name in dict.fromkeys((src_name, dst_name))
+                      if name in reopen_errors]
+            if failed:
+                result["status"] = "error"
+                result["reason"] = "; ".join(
+                    f"{name}: relationship audit reopen failed: {reopen_errors[name]}"
+                    for name in failed)
+            output.append(result)
     finally:
         for connection in connections.values():
             if connection is not None:
@@ -643,10 +660,12 @@ def main() -> int:
                 print(f"  {label}  {name}")
                 continue
             integrity = ", ".join(item["integrity"] or []) or "unavailable"
-            print(f"  {'ERROR' if item['error'] or integrity != 'ok' else 'OK'}  "
+            print(f"  {'ERROR' if item['error'] or integrity != 'ok' or item['foreign_key_violations'] else 'OK'}  "
                   f"{name}: integrity={integrity}, tables={len(item['tables'])}")
             if item["error"]:
                 print(f"           error: {item['error']}")
+            if item["foreign_key_violations"]:
+                print(f"           foreign-key violations: {len(item['foreign_key_violations'])}")
             for table, detail in item["tables"].items():
                 print(f"           {table}: {detail['rows']} rows")
             for record in item["legacy_phantom_food_records"]:
@@ -664,7 +683,8 @@ def main() -> int:
         for relationship in summary["relationship_failures"]:
             print(f"  RELATIONSHIP ERROR: {relationship['name']}: "
                   f"status={relationship['status']}; "
-                  f"orphan_values={relationship.get('orphan_values', [])}")
+                  f"orphan_values={relationship.get('orphan_values', [])}; "
+                  f"reason={relationship.get('reason', 'broken reference')}")
         if summary["missing"]:
             print("Note: missing files are reported, not created.")
         if recognized_legacy:

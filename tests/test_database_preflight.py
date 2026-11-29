@@ -356,6 +356,58 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertIn("MISSING  r2_rewards.db", output.getvalue())
             self.assertIn("MISSING  r2_addictions.db", output.getvalue())
 
+    def test_relationship_reopen_failure_is_not_reported_as_legacy_skip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in audit.DATABASES:
+                sqlite3.connect(root / name).close()
+            original = audit._readonly_connection
+            opens = {}
+
+            def fail_second_memory_open(path):
+                opens[path.name] = opens.get(path.name, 0) + 1
+                if path.name == "r2_memory.db" and opens[path.name] == 2:
+                    raise sqlite3.OperationalError("injected relationship reopen failure")
+                return original(path)
+
+            output = io.StringIO()
+            with patch.object(audit, "_readonly_connection", side_effect=fail_second_memory_open), \
+                 patch("sys.argv", [str(SCRIPT), "--root", str(root), "--json"]), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(audit.main(), 2)
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["summary"]["integrity_failures"], [])
+            failures = report["summary"]["relationship_failures"]
+            self.assertTrue(failures)
+            self.assertTrue(all(item["status"] == "error" for item in failures))
+            self.assertTrue(all("injected relationship reopen failure" in item["reason"]
+                                for item in failures))
+            self.assertTrue(any(item["source_database"] == "r2_rewards.db"
+                                and item["target_database"] == "r2_memory.db"
+                                for item in failures))
+
+    def test_relationship_blob_id_preserves_json_diagnostic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in audit.DATABASES:
+                sqlite3.connect(root / name).close()
+            with contextlib.closing(sqlite3.connect(root / "r2_memory.db")) as db:
+                db.executescript(
+                    "CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY);"
+                    "INSERT INTO r2_log_events VALUES(1);"
+                    "CREATE TABLE r2_log_conversations(event_id INTEGER);"
+                    "INSERT INTO r2_log_conversations VALUES(1),(X'00FF');"
+                )
+            output = io.StringIO()
+            with patch("sys.argv", [str(SCRIPT), "--root", str(root), "--json"]), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(audit.main(), 2)
+            failures = json.loads(output.getvalue())["summary"]["relationship_failures"]
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(failures[0]["checked_rows"], 2)
+            self.assertEqual(failures[0]["orphan_count"], 1)
+            self.assertEqual(failures[0]["orphan_values"], [{"type": "blob", "hex": "00ff"}])
+
     def test_memory_only_snapshot_refuses_nonregular_paths_and_orphaned_sidecars(self):
         for obstruction in ("directory", "fifo", "orphaned wal"):
             with self.subTest(obstruction=obstruction), tempfile.TemporaryDirectory() as directory:
