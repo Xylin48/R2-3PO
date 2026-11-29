@@ -2958,34 +2958,84 @@ int r2_log_ack_self_report(int64_t event_id)
     return result;
 }
 
+/* Return 1 for one typed receipt, 0 for an absent receipt, -1 for a
+ * malformed or failed lookup. Caller owns the transaction and log_lock. */
+static int log_read_structured_receipt_locked(int64_t parent, int64_t ordinal,
+                                               int64_t *child)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT child_event_id FROM r2_log_self_report_records WHERE parent_event_id=? AND ordinal=?;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, parent);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, ordinal);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int result = rc == SQLITE_DONE ? 0 : -1;
+    if (rc == SQLITE_ROW && sqlite3_column_type(st, 0) == SQLITE_INTEGER) {
+        int64_t value = sqlite3_column_int64(st, 0);
+        if (value > 0 && value != parent && sqlite3_step(st) == SQLITE_DONE) {
+            *child = value;
+            result = 1;
+        }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) result = -1;
+    return result;
+}
+
+static int log_structured_edge_matches_locked(int64_t parent, int64_t child,
+                                               const char *relationship, const char *evidence)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT 1 FROM r2_log_links WHERE from_event_id=?1 AND to_event_id=?2 "
+        "AND relationship COLLATE BINARY=?3 AND "
+        "((?4 IS NULL AND notes IS NULL) OR "
+        "(typeof(notes)='text' AND notes COLLATE BINARY=?4));",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, parent);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, child);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 3, relationship);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 4, evidence);
+    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
+    return matches;
+}
+
 /* A new event leaves the transaction and lock owned by the caller. A receipt
  * returns the original child ID with neither the transaction nor lock held. */
 static int64_t log_begin_structured(R2LogCategory category, const char *event_type,
-                                   const char *summary, const char *details, const char *origin,
-                                   int64_t parent, int64_t ordinal, int *replayed)
+                                    const char *summary, const char *details, const char *origin,
+                                    int64_t parent, int64_t ordinal, const char *relationship,
+                                    const char *evidence, int *replayed)
 {
     *replayed = 0;
     pthread_mutex_lock(&log_lock);
     if (log_initialized && log_db && exec_sql("BEGIN IMMEDIATE;") == 0) {
         if (ordinal >= 0) {
-            sqlite3_stmt *st = NULL;
-            int rc = sqlite3_prepare_v2(log_db,
-                "SELECT child_event_id FROM r2_log_self_report_records WHERE parent_event_id=? AND ordinal=?;",
-                -1, &st, NULL);
-            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, parent);
-            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, ordinal);
-            if (rc == SQLITE_OK) rc = sqlite3_step(st);
-            int64_t existing = rc == SQLITE_ROW ? sqlite3_column_int64(st, 0) : -1;
-            sqlite3_finalize(st);
-            if (rc != SQLITE_DONE) {
+            int64_t existing = -1;
+            int receipt = log_read_structured_receipt_locked(parent, ordinal, &existing);
+            if (receipt != 0) {
+                const char *expected[] = {category_name(category), event_type, summary, details, origin};
+                int matches = receipt == 1 &&
+                    log_staged_fields_match_locked(
+                        "SELECT category,event_type,summary,details,source FROM r2_log_events WHERE id=?",
+                        existing, expected, 5) &&
+                    log_structured_edge_matches_locked(parent, existing, relationship, evidence);
                 (void)log_finish_write(0);
                 pthread_mutex_unlock(&log_lock);
-                *replayed = rc == SQLITE_ROW;
-                return existing;
+                *replayed = matches;
+                return matches ? existing : -1;
             }
         }
         int64_t event_id = log_insert_event_locked(category, event_type, summary, details, origin);
-        if (event_id > 0) return event_id;
+        if (event_id > 0) {
+            const char *expected[] = {category_name(category), event_type, summary, details, origin};
+            if (log_staged_fields_match_locked(
+                "SELECT category,event_type,summary,details,source FROM r2_log_events WHERE id=?",
+                event_id, expected, 5))
+                return event_id;
+        }
         (void)log_finish_write(0);
     }
     pthread_mutex_unlock(&log_lock);
@@ -3025,7 +3075,11 @@ static int64_t log_finish_structured(int64_t event_id, sqlite3_stmt *st, int rc,
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, event_id);
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
         saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-        sqlite3_finalize(st);
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+        int64_t actual = -1;
+        saved = saved && log_read_structured_receipt_locked(parent_event_id, ordinal, &actual) == 1 &&
+            actual == event_id &&
+            log_structured_edge_matches_locked(parent_event_id, event_id, relationship, evidence);
     }
     int result = log_finish_write(saved);
     pthread_mutex_unlock(&log_lock);
@@ -3045,7 +3099,8 @@ int64_t r2_log_inner_state_record(const char *state_kind, const char *descriptio
     int replayed;
     int64_t event_id = log_begin_structured(
         R2_LOG_THINKING, "inner_state_recorded",
-        description, evidence, origin, parent_event_id, ordinal, &replayed);
+        description, evidence, origin, parent_event_id, ordinal,
+        "extracts_self_state", evidence, &replayed);
     if (event_id < 0) return event_id;
     if (replayed) {
         r2_sj_index_event(event_id, "thinking", "inner_state_recorded", origin);
@@ -3102,7 +3157,8 @@ int64_t r2_log_belief_record(const char *belief_key, const char *belief,
     if (!details) return -1;
     int replayed;
     int64_t event_id = log_begin_structured(
-        R2_LOG_BELIEF, "belief_updated", belief, details, origin, parent_event_id, ordinal, &replayed);
+        R2_LOG_BELIEF, "belief_updated", belief, details, origin, parent_event_id, ordinal,
+        "supports_belief_record", evidence, &replayed);
     free(details);
     if (event_id < 0 || replayed) return event_id;
 
@@ -3180,7 +3236,8 @@ int64_t r2_log_continuity_record(const char *item_key, const char *item_type, co
     if (!details) return -1;
     int replayed;
     int64_t event_id = log_begin_structured(
-        R2_LOG_CONTINUITY, "continuity_updated", title, details, origin, parent_event_id, ordinal, &replayed);
+        R2_LOG_CONTINUITY, "continuity_updated", title, details, origin, parent_event_id, ordinal,
+        "updates_continuity", evidence, &replayed);
     free(details);
     if (event_id < 0 || replayed) return event_id;
 
@@ -3508,7 +3565,8 @@ static int64_t log_hypothetical_record(const char *scenario, const char *assumpt
     if (!details) return -1;
     int replayed;
     int64_t event_id = log_begin_structured(
-        R2_LOG_HYPOTHETICAL, "hypothetical_recorded", scenario, details, origin, parent_event_id, ordinal, &replayed);
+        R2_LOG_HYPOTHETICAL, "hypothetical_recorded", scenario, details, origin, parent_event_id, ordinal,
+        relationship, evidence, &replayed);
     free(details);
     if (event_id < 0 || replayed) return event_id;
 

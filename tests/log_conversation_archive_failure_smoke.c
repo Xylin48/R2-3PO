@@ -213,9 +213,39 @@ int main(void)
     require_query(db, "SELECT count(*) FROM r2_log_pending_self_reports "
                       "WHERE event_id=?1 AND assistant_text=?2 AND extraction=?3",
                   learned, reply, extraction, 1);
+    sql(db, "CREATE TRIGGER rewrite_receipt AFTER INSERT ON r2_log_self_report_records "
+            "BEGIN UPDATE r2_log_self_report_records SET child_event_id=NEW.parent_event_id "
+            "WHERE parent_event_id=NEW.parent_event_id AND ordinal=NEW.ordinal; END;");
+    if (r2_log_inner_state_record("self_assessment", "A recorded fixture state",
+                                  reply, 0.5, "fixture", learned, 0) > 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_self_report_records WHERE parent_event_id=?1",
+                  learned, NULL, NULL, 0);
+    require_query(db, "SELECT count(*) FROM r2_log_events WHERE summary=?2 AND id>?1",
+                  learned, "A recorded fixture state", NULL, 0);
+    sql(db, "DROP TRIGGER rewrite_receipt;");
     int64_t child = r2_log_inner_state_record("self_assessment", "A recorded fixture state",
                                              reply, 0.5, "fixture", learned, 0);
     if (child <= 0) return 1;
+    if (r2_log_inner_state_record("self_assessment", "A recorded fixture state",
+                                  reply, 0.5, "fixture", learned, 0) != child ||
+        r2_log_inner_state_record("self_assessment", "Different state",
+                                  reply, 0.5, "fixture", learned, 0) > 0) return 1;
+    sql(db, "UPDATE r2_log_links SET notes='different evidence' "
+            "WHERE relationship='extracts_self_state' AND to_event_id IN "
+            "(SELECT child_event_id FROM r2_log_self_report_records);");
+    if (r2_log_inner_state_record("self_assessment", "A recorded fixture state",
+                                  reply, 0.5, "fixture", learned, 0) > 0) return 1;
+    sqlite3_stmt *repair = NULL;
+    if (sqlite3_prepare_v2(db, "UPDATE r2_log_links SET notes=? WHERE from_event_id=? "
+                         "AND to_event_id=? AND relationship='extracts_self_state';",
+                         -1, &repair, NULL) != SQLITE_OK ||
+        sqlite3_bind_text(repair, 1, reply, -1, SQLITE_TRANSIENT) != SQLITE_OK ||
+        sqlite3_bind_int64(repair, 2, learned) != SQLITE_OK ||
+        sqlite3_bind_int64(repair, 3, child) != SQLITE_OK ||
+        sqlite3_step(repair) != SQLITE_DONE) return 1;
+    sqlite3_finalize(repair);
+    if (r2_log_inner_state_record("self_assessment", "A recorded fixture state",
+                                  reply, 0.5, "fixture", learned, 0) != child) return 1;
     sql(db, "CREATE TRIGGER reinsert_ack AFTER DELETE ON r2_log_pending_self_reports "
             "BEGIN INSERT INTO r2_log_pending_self_reports(event_id,assistant_text,extraction) "
             "VALUES(OLD.event_id,OLD.assistant_text,OLD.extraction); END;");
