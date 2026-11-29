@@ -3820,3 +3820,10 @@ Historical unique full-file coverage: 191 / 193 tracked files. Remaining files h
 
 - docs/manual-audit-log.md
 - r2.c
+
+
+## November 29 verification — audit 443 final hosted result
+
+- Independently rechecked source commit `1b697b41e52adadde8a9afe1b7e07fcf058309cf`, workflow [46248041245](https://github.com/Xylin48/R2-3PO/actions/runs/46248041245), job `141299581138`: completed successfully, all 129 steps successful, zero failures or skips. This supersedes the in-progress checkpoint above.
+- At branch checkpoint `53c13a38589f704a9a1227454f3d88ee946abce8`, `r2.c` blob `2aaafc6ff387b9ff2fec8f2550feba1811190b9b` was retrieved (17,715 newline-separated lines); reviewed the foreground public turn wrapper and direct input loop, including speech evidence cleanup, foreground ownership, activity and explicit runtime error display. This is scoped review, not a complete core inspection. No additional source changes or local native execution in this verification pass.
+- Keep historical coverage at 191/193; full `r2.c` and `docs/manual-audit-log.md` inspection, recursive final-revision dependency review, and real-host hardware/model acceptance remain open. Do not mark release or audit complete based solely on hosted success.
