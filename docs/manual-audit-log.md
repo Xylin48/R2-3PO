@@ -3796,3 +3796,27 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 - tests/r2_offline_conversation_integration.py
 - tests/reality_needs_smoke.c
 - tests/visual_request_runtime.c
+
+
+## November 29 continuation — audits 442–443
+
+- Audit 440 source 7916a7edeb0f9590c0de303c743d6e6703e8c87a: workflow 46244593282 completed all 129 steps successfully, zero failed or skipped.
+- Audit 442 source 69872f5499595d67c6c9f7904aa9d0ddb1d1010b: database relationship preflight now reports failed reopens of already audited stores as errors rather than omitted legacy checks, preserves malformed BLOB identifiers in JSON reports, closes failed read-only connections, and includes the relevant diagnostic reason. Added targeted unittest regressions. The local isolated relationship harness passed 82 assertions (representative relationships, not the full repository preflight). Workflow 46246801227 completed all 129 steps successfully, zero failed or skipped.
+- Audit 443 source 1b697b41e52adadde8a9afe1b7e07fcf058309cf: wallet change and recovery-marker readers open nonblocking, reject nonregular files, and parse the entire marker rather than accepting a valid-looking prefix followed by malformed data. The wallet smoke test exercises FIFOs and a marker containing a committed prefix with trailing garbage. Isolated ASan/UBSan parser harness passed 46 cases. Source workflow 46248041245 status at checkpoint: {"success":25,"in_progress":1,"pending":102}; full source verification is not yet established.
+- The workflow references all 123 tracked C/Python/shell test paths; no unmatched path in the current inventory. This checks wiring, not execution. Launcher mode remains 100755.
+- Full-file reads completed in this continuation (overlapping chunks for large files):
+- .github/workflows/build.yml
+- Reality.c
+- docs/development-continuity.md
+- shell.c
+- tests/inference_request_runtime.c
+- tests/r2_offline_conversation_integration.py
+- tests/reality_needs_smoke.c
+- tests/visual_request_runtime.c
+
+Historical unique full-file coverage: 191 / 193 tracked files. Remaining files have been reviewed in selected sections but do not receive complete-file credit. The recursive dependency inspection across the final source revision and actual local hardware/model acceptance are not complete. No deployment, main merge, model changes, context reduction, or reply recovery added. Local full build/checkout remains blocked by unavailable PulseAudio development dependencies and GitHub DNS resolution; isolated fixtures and hosted CI are distinguished from full local execution.
+
+#### Remaining 2 paths outside the historical complete-file inventory
+
+- docs/manual-audit-log.md
+- r2.c

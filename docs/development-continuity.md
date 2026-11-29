@@ -224,3 +224,27 @@ Continue `audit/full-source-continuation-2026-11-26` in `Xylin48/R2-3PO` from la
 ## November 29 continuation — audits 439–441
 
 Continue `audit/full-source-continuation-2026-11-26` in `Xylin48/R2-3PO` from latest head. Exact source fe50fefed9723d79a958b786f0e1f9b2e885fe2b workflow 46229026678/job 141240472037 and source a6e95fc49225b38f57389c6cd19f23896a9a39da workflow 46231947143/job 141249473018 BOTH completed 129/129 success, zero failed/skipped. Audit 439 moves existing accepted-evidence storage maintenance to persistent scheduler with reflection publication lock. Audit 440 7916a7edeb0f9590c0de303c743d6e6703e8c87a serializes clock/sleep with purchase_lock and resolves pending inventory journal before advancing time, preventing rollback from rewinding the watermark while elapsed remains advanced. Native regression retains a pending fridge meal and verifies one-hour accounting, no repeat accounting and restored stock. Actual isolated /tmp/r2-audit440/clock.c 448 assertions, 40 concurrent calls, SQLite 3.46.1 UBSan, with simulated recovery and clock and transcribed clock/needs functions; not full R2. Local GitHub DNS and libpulse pkg-config remain unavailable. Exact new source workflow 46244593282/job 141288749453 observed [{"id":141288749453,"status":"in_progress","conclusion":null,"counts":{"success":124,"in_progress":1,"pending":3},"failed":[],"active":["Exercise offline typed conversations and persisted history across restart"]}]. Audit 441 80aa8c5d7dd1c26d70bad5a70ff6fc41281b906b reconciles obsolete reply-replay docs, scheduler, wallet authority, duplicate Game Boy sentence, and conflicting bootstrap pin by using single existing verified immutable pin 719338d92059e25654bc9406ba500130f916e140 / blob f2d531efbbbc83de69fede842360692ec5f39787 (not deployment approval). Docs-only commits do not supersede source workflow. Eight additional complete reads, 183/193 historical unique paths, ten remain explicitly listed in manual-audit-log. Confirm full new workflow, then investigate audit_relationships second-open failure incorrectly reported as not_checked (and BLOB orphan value JSON serialization); no patch yet. No host/network/model/context changes, no reply recovery. Recursive current-revision inspection and deployment signoff remain open.
+
+
+## November 29 continuation — audits 442–443
+
+- Audit 440 source 7916a7edeb0f9590c0de303c743d6e6703e8c87a: workflow 46244593282 completed all 129 steps successfully, zero failed or skipped.
+- Audit 442 source 69872f5499595d67c6c9f7904aa9d0ddb1d1010b: database relationship preflight now reports failed reopens of already audited stores as errors rather than omitted legacy checks, preserves malformed BLOB identifiers in JSON reports, closes failed read-only connections, and includes the relevant diagnostic reason. Added targeted unittest regressions. The local isolated relationship harness passed 82 assertions (representative relationships, not the full repository preflight). Workflow 46246801227 completed all 129 steps successfully, zero failed or skipped.
+- Audit 443 source 1b697b41e52adadde8a9afe1b7e07fcf058309cf: wallet change and recovery-marker readers open nonblocking, reject nonregular files, and parse the entire marker rather than accepting a valid-looking prefix followed by malformed data. The wallet smoke test exercises FIFOs and a marker containing a committed prefix with trailing garbage. Isolated ASan/UBSan parser harness passed 46 cases. Source workflow 46248041245 status at checkpoint: {"success":25,"in_progress":1,"pending":102}; full source verification is not yet established.
+- The workflow references all 123 tracked C/Python/shell test paths; no unmatched path in the current inventory. This checks wiring, not execution. Launcher mode remains 100755.
+- Full-file reads completed in this continuation (overlapping chunks for large files):
+- .github/workflows/build.yml
+- Reality.c
+- docs/development-continuity.md
+- shell.c
+- tests/inference_request_runtime.c
+- tests/r2_offline_conversation_integration.py
+- tests/reality_needs_smoke.c
+- tests/visual_request_runtime.c
+
+Historical unique full-file coverage: 191 / 193 tracked files. Remaining files have been reviewed in selected sections but do not receive complete-file credit. The recursive dependency inspection across the final source revision and actual local hardware/model acceptance are not complete. No deployment, main merge, model changes, context reduction, or reply recovery added. Local full build/checkout remains blocked by unavailable PulseAudio development dependencies and GitHub DNS resolution; isolated fixtures and hosted CI are distinguished from full local execution.
+
+#### Remaining 2 paths outside the historical complete-file inventory
+
+- docs/manual-audit-log.md
+- r2.c
