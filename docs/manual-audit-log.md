@@ -3756,3 +3756,43 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 - tests/visual_request_runtime.c
 - tools/audit_r2_databases.py
 - tools/preflight_r2_hardware.sh
+
+
+## November 29 continuation — audits 439–441
+
+### 439. Accepted evidence maintenance independent of optional autonomous reflection
+
+- Previous verified 46229026678 exact source fe50fefed9723d79a958b786f0e1f9b2e885fe2b completed 129/129 success, zero failed/skipped. Live archive/reflection/mirror replay was periodic inside autonomous_thinking, so stopping new reflections prevented maintenance of already accepted evidence. Move existing 900-second publication to persistent post_turn_scheduler before learning queue scan, preserve separate reflection generation and needs policy. Hold reflection_publication_lock across live diary staging and completion and around periodic reflection completion to prevent stealing live completion receipt. Shutdown joins scheduler before stores close. Native inference fixture and static idle fixture cover stopped reflection and exact publication ownership. Commit a6e95fc49225b38f57389c6cd19f23896a9a39da, workflow 46231947143/job 141249473018 verified completed 129/129, zero failed/skipped. Prior continuation reported isolated publication-lock test 737 assertions, 64 concurrent publishers; this turn independently verified full hosted run, not rerun that isolated fixture.
+
+### 440. Clock/sleep and pending inventory snapshot ownership
+
+- Trace fridge_eat snapshot, pending phase, separate fridge stock write, atomic Reality needs/experience/phase commit, and rollback. Public tick formerly acquired only reality_lock, allowing it to advance time between meal snapshot and rollback. Recovery restores self_last_tick and needs but not world_elapsed_seconds; a later tick can account the same time again. Sleep had a separate tick then modeled-needs commit and shared the race. Serialize public tick and entire sleep transition with existing purchase_lock; use private reality_tick_purchase_locked from existing purchase-owned fridge and tracked-food call sites, resolve retained inventory journal under reality_lock before time sampling/transaction, keep starvation claim within purchase ownership. Startup recovery order unchanged. No changes to need formulas, public API, clock precision or model/context. Native fixture retains pending fridge meal after stock decrement, simulates an elapsed hour in snapshot/watermark, requires live recovery before elapsed accounting, no duplicate accounting, restored stock. Existing restart fixture retained. Update static wiring assertion to exact internal function definition and verify wrapper/sleep lock ordering without dropping binding checks. Commit 7916a7edeb0f9590c0de303c743d6e6703e8c87a.
+- Actual isolated /tmp/r2-audit440/clock.c compiled cc C11, -Wall -Wextra -Werror -Wno-misleading-indentation (compact transcribed fixture formatting), -fsanitize=undefined, pthread/SQLite 3.46.1. Passed 448 assertions including 40 concurrent tick/sleep calls, simulated recovery failure, pending watermark restoration, duplicate-time exclusion, ignored tick insertion rollback, stopped readiness, and balanced lock ownership. The recovery fixture and clock/event hooks are synthetic, not full native R2; exact hosted source run is 46244593282, observed [{"id":141288749453,"status":"in_progress","conclusion":null,"counts":{"success":124,"in_progress":1,"pending":3},"failed":[],"active":["Exercise offline typed conversations and persisted history across restart"]}]. Source workflow not cancelled by docs-only commits. Local full checkout/build remains unavailable (GitHub DNS, missing libpulse pkg-config).
+
+### 441. Reconcile stale operator documentation
+
+- Whole-read README and overnight guide. Replace obsolete claims of model reply replay, describe existing accepted-evidence maintenance separately from inference, correct piggybank physical money authority and remove duplicate Game Boy registration sentence. Rollout gate contained an older conflicting trusted-bootstrap pin; verified the overnight guide's existing immutable commit 719338d92059e25654bc9406ba500130f916e140 actually contains blob f2d531efbbbc83de69fede842360692ec5f39787, same current source blob. Make the guide the single source of the candidate pin, retain explicit release/signoff boundary. No bootstrap source or privilege changes, no activation. Docs commit 80aa8c5d7dd1c26d70bad5a70ff6fc41281b906b. This historic manual-source-audit document describes older candidate and obsolete recovery paths; retain its evidence and add link to current ledger rather than revising history.
+- Scoped remaining defect: audit_relationships reopens already-successfully audited stores; on sqlite3.Error it sets connection None and dependent relationships become not_checked, which does not block preflight. Also invalid BLOB orphan values can be appended raw then fail JSON serialization. Investigate and test both on next source revision after combined workflow completes. No changes to preflight code yet.
+- Eight additional complete reads verified against the prior explicit 18-path ledger (large files read in overlapping chunks):
+- README.md
+- docs/overnight-service.md
+- docs/manual-source-audit.md
+- tests/money_wallet_smoke.c
+- tests/test_database_preflight.py
+- tools/audit_r2_databases.py
+- tools/preflight_r2_hardware.sh
+- tests/eyes_capture_lifecycle_runtime.c
+- Historical unique full-file inventory now 183/193; scoped Reality.c, tests/reality_needs_smoke.c and r2.c inspection receives no whole-file credit. No source files skipped intentionally, no tests disabled, no main merge, no physical host/network operations, no model/context changes, no reply recovery added. Full current-revision recursive dependency inspection remains open.
+
+#### Remaining 10 paths outside the historical complete-file inventory
+
+- .github/workflows/build.yml
+- Reality.c
+- docs/development-continuity.md
+- docs/manual-audit-log.md
+- r2.c
+- shell.c
+- tests/inference_request_runtime.c
+- tests/r2_offline_conversation_integration.py
+- tests/reality_needs_smoke.c
+- tests/visual_request_runtime.c

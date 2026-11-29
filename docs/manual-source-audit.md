@@ -1,5 +1,7 @@
 # Manual source audit — rollout candidate
 
+Historical record for the October candidate. The current continuation is tracked in [manual-audit-log.md](manual-audit-log.md) and [development-continuity.md](development-continuity.md); the older retry/model descriptions below are not current runtime instructions.
+
 Candidate branch: `integrate/affect-and-mother-chat-root-fix-2026-10-19`
 PR: #162 (draft; do not merge while rollout blockers remain)
 
