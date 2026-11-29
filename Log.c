@@ -2887,31 +2887,75 @@ int r2_log_save_self_report(int64_t event_id, const char *extraction)
 {
     if (event_id <= 0 || !valid_text(extraction)) return -1;
     pthread_mutex_lock(&log_lock);
+    if (!log_initialized || !log_db || exec_sql("BEGIN IMMEDIATE;") != 0) {
+        pthread_mutex_unlock(&log_lock);
+        return -1;
+    }
+
+    /* Preserve the exact source reply as well as the extraction. A write
+       that changed either field is not a valid receipt for publication. */
     sqlite3_stmt *st = NULL;
-    int rc = !log_initialized || !log_db ? SQLITE_ERROR : sqlite3_prepare_v2(log_db,
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT assistant_text FROM r2_log_pending_self_reports "
+        "WHERE event_id=? AND extraction IS NULL;", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    char *source = NULL;
+    if (rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_column_type(st, 0) == SQLITE_TEXT) {
+        const unsigned char *value = sqlite3_column_text(st, 0);
+        if (value && strlen((const char *)value) == (size_t)sqlite3_column_bytes(st, 0))
+            source = strdup((const char *)value);
+        if (sqlite3_step(st) != SQLITE_DONE) { free(source); source = NULL; }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) { free(source); source = NULL; }
+    st = NULL;
+    rc = source ? sqlite3_prepare_v2(log_db,
         "UPDATE r2_log_pending_self_reports SET extraction=? WHERE event_id=? AND extraction IS NULL;",
-        -1, &st, NULL);
+        -1, &st, NULL) : SQLITE_ERROR;
     if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 1, extraction, strlen(extraction), SQLITE_TRANSIENT, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, event_id);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(st);
+    if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    const char *expected[] = {source, extraction};
+    saved = saved && log_staged_fields_match_locked(
+        "SELECT assistant_text,extraction FROM r2_log_pending_self_reports WHERE event_id=?",
+        event_id, expected, 2);
+    free(source);
+    int result = log_finish_write(saved);
     pthread_mutex_unlock(&log_lock);
-    return saved ? 0 : -1;
+    return result;
 }
 
 int r2_log_ack_self_report(int64_t event_id)
 {
+    if (event_id <= 0) return -1;
     pthread_mutex_lock(&log_lock);
+    if (!log_initialized || !log_db || exec_sql("BEGIN IMMEDIATE;") != 0) {
+        pthread_mutex_unlock(&log_lock);
+        return -1;
+    }
     sqlite3_stmt *st = NULL;
-    int rc = !log_initialized || !log_db ? SQLITE_ERROR : sqlite3_prepare_v2(log_db,
+    int rc = sqlite3_prepare_v2(log_db,
         "DELETE FROM r2_log_pending_self_reports WHERE event_id=?;", -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(st);
+    if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    st = NULL;
+    if (saved) {
+        rc = sqlite3_prepare_v2(log_db,
+            "SELECT 1 FROM r2_log_pending_self_reports WHERE event_id=?1 "
+            "UNION ALL SELECT 1 FROM r2_log_self_report_records WHERE parent_event_id=?1;",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        saved = rc == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    }
+    int result = log_finish_write(saved);
     pthread_mutex_unlock(&log_lock);
-    return saved ? 0 : -1;
+    return result;
 }
 
 /* A new event leaves the transaction and lock owned by the caller. A receipt

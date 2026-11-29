@@ -185,6 +185,53 @@ int main(void)
                       "WHERE event_id=?1 AND assistant_text=?2 AND extraction IS NULL",
                   learned, reply, NULL, 1);
     require_conversation_count(initial_count + 3);
+
+    const char *extraction = "{\"states\":[]}";
+    const char *extraction_mutations[] = {
+        "CREATE TRIGGER mutate_extraction AFTER UPDATE OF extraction ON r2_log_pending_self_reports "
+        "WHEN NEW.extraction IS NOT NULL BEGIN UPDATE r2_log_pending_self_reports "
+        "SET extraction='wrong' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_extraction AFTER UPDATE OF extraction ON r2_log_pending_self_reports "
+        "WHEN NEW.extraction IS NOT NULL BEGIN UPDATE r2_log_pending_self_reports "
+        "SET assistant_text='wrong' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_extraction BEFORE UPDATE OF extraction ON r2_log_pending_self_reports "
+        "BEGIN SELECT RAISE(IGNORE); END;"
+    };
+    for (size_t i = 0; i < sizeof(extraction_mutations) / sizeof(extraction_mutations[0]); ++i) {
+        sql(db, extraction_mutations[i]);
+        if (r2_log_save_self_report(learned, extraction) == 0) {
+            fputs("FAIL: rewritten self-report extraction was accepted.\n", stderr);
+            return 1;
+        }
+        require_query(db, "SELECT count(*) FROM r2_log_pending_self_reports "
+                          "WHERE event_id=?1 AND assistant_text=?2 AND extraction IS NULL",
+                      learned, reply, NULL, 1);
+        sql(db, "DROP TRIGGER mutate_extraction;");
+    }
+    if (r2_log_save_self_report(learned, extraction) != 0 ||
+        r2_log_save_self_report(learned, "{}") == 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_self_reports "
+                      "WHERE event_id=?1 AND assistant_text=?2 AND extraction=?3",
+                  learned, reply, extraction, 1);
+    int64_t child = r2_log_inner_state_record("self_assessment", "A recorded fixture state",
+                                             reply, 0.5, "fixture", learned, 0);
+    if (child <= 0) return 1;
+    sql(db, "CREATE TRIGGER reinsert_ack AFTER DELETE ON r2_log_pending_self_reports "
+            "BEGIN INSERT INTO r2_log_pending_self_reports(event_id,assistant_text,extraction) "
+            "VALUES(OLD.event_id,OLD.assistant_text,OLD.extraction); END;");
+    if (r2_log_ack_self_report(learned) == 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_self_reports "
+                      "WHERE event_id=?1 AND assistant_text=?2 AND extraction=?3",
+                  learned, reply, extraction, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_self_report_records WHERE parent_event_id=?1",
+                  learned, NULL, NULL, 1);
+    sql(db, "DROP TRIGGER reinsert_ack;");
+    if (r2_log_ack_self_report(learned) != 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_self_reports WHERE event_id=?1",
+                  learned, NULL, NULL, 0);
+    require_query(db, "SELECT count(*) FROM r2_log_self_report_records WHERE parent_event_id=?1",
+                  learned, NULL, NULL, 0);
+    require_query(db, "SELECT count(*) FROM r2_log_events WHERE id=?1", child, NULL, NULL, 1);
     sqlite3_close(db);
     r2_log_shutdown();
     puts("PASS: accepted conversations survived failed archive writes and replayed exactly once during service and after restart.");
