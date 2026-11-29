@@ -69,7 +69,11 @@ def function_slice(source, start, end):
 
 def require_checked_binds(body, label, *bindings):
     for bind in bindings:
-        if f"if (rc == SQLITE_OK) rc = {bind}" not in body:
+        # A checked first binding may be inside an existing SQLITE_OK block.
+        # Subsequent bindings must each check the result of the previous one.
+        inline = f"if (rc == SQLITE_OK) rc = {bind};"
+        block = f"if (rc == SQLITE_OK) {{\n            rc = {bind};"
+        if inline not in body and block not in body:
             raise SystemExit(f"{label} ignores a SQLite binding result: {bind}")
 
 
