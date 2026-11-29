@@ -80,11 +80,12 @@ with R2 and its model stopped.
 sudo -u r2 -- tail -n 100 /home/x/R2_Home/R2_Log/Debug.txt
 ```
 
-When Ollama completes a foreground chat with only private reasoning or stops
-at the generation limit, R2 can replay that request once with thinking off.
-The replay keeps the same current turn, context, images and generation budget.
-The diagnostics identify the reason, context size and output budget. Only a
-complete assistant response can proceed to the normal reply and action checks.
+Foreground requests already disable separate thinking output. If Ollama
+returns no visible final answer or stops at the generation limit, R2 records
+the failure and preserves the accepted user message and any verified action
+result. It does not replay the failed answer request. Diagnostics identify the
+completion reason and context/output budget. An incomplete model answer must
+not be mistaken for a complete reply or used to execute actions.
 
 The desktop launcher sends these requests as `r2` to the existing localhost
 Ollama service on port 11434. The overnight installation has its own
@@ -231,7 +232,7 @@ The runner attempts to acquire a system sleep inhibitor before doing startup che
 - Logs: `journalctl -u r2-3po.service -f`
 - Disable automatic boot: `sudo systemctl disable r2-3po.service`
 
-The service intentionally runs without an interactive `R2>` prompt. Stop the service before launching `R2_Launch_Code.sh`; the desktop launcher checks whether the service is active to help prevent concurrent database writers.
+The service intentionally runs without an interactive `R2>` prompt. The persistent scheduler publishes already accepted conversation and diary evidence at its existing 900-second interval even when new autonomous reflection is stopped. Stop the service before launching `R2_Launch_Code.sh`; the desktop launcher checks whether the service is active to help prevent concurrent database writers.
 
 For future releases, complete signoff and take a fresh snapshot before the next authorized activation. The installer does not create or rename the local FX assets.
 
