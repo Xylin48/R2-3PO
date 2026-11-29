@@ -216,6 +216,40 @@ int main(void)
     free(result);
     free(boundary);
 
+    /* SQLite can store arbitrary bytes as TEXT or BLOB even in a TEXT
+       column. Historical corruption must not enter the inference JSON,
+       disappear without a partial-result notice, or be coerced to text. */
+    const char valid_unicode[] = "r2encodingfixture caf\xc3\xa9";
+    assert(save_memory(valid_unicode, "science") == 0);
+    assert(save_memory("invalid \x80", "science") == -1);
+    assert(save_memory("invalid category", "\x80") == -1);
+    assert(db_exec(
+        "UPDATE memories SET updated_at='2199-01-01T00:00:00' "
+        "WHERE memory LIKE 'r2encodingfixture caf%';"
+        "INSERT INTO memories(memory,category,updated_at) VALUES"
+        "(CAST('r2encodingfixture blob payload' AS BLOB),'science','2199-01-02T00:00:00'),"
+        "('r2encodingfixture malformed '||CAST(X'80' AS TEXT),'science','2199-01-03T00:00:00'),"
+        "('r2encodingfixture invalid category',CAST(X'80' AS TEXT),'2199-01-04T00:00:00'),"
+        "('r2encodingfixture invalid timestamp','science',CAST(X'ff' AS TEXT));") == 0);
+    partial = 0;
+    result = get_relevant_memories("r2encodingfixture", 10, SIZE_MAX, &partial);
+    assert(result && partial && r2_input_is_utf8(result) && strstr(result, valid_unicode) &&
+           !strstr(result, "blob payload") && !strstr(result, "malformed") &&
+           !strstr(result, "invalid category") && !strstr(result, "invalid timestamp"));
+    free(result);
+    assert(get_relevant_memories("r2encodingfixture", 10, SIZE_MAX, NULL) == NULL);
+    partial = 0;
+    result = get_relevant_memories("", 5, SIZE_MAX, &partial);
+    assert(result && partial && r2_input_is_utf8(result) && strstr(result, valid_unicode) &&
+           !strstr(result, "blob payload") && !strstr(result, "malformed") &&
+           !strstr(result, "invalid category") && !strstr(result, "invalid timestamp"));
+    free(result);
+    result = get_startup_memories(5);
+    assert(result && r2_input_is_utf8(result) && strstr(result, valid_unicode) &&
+           strstr(result, "4 recent records contain invalid UTF-8 or non-text fields") &&
+           !strstr(result, "blob payload") && !strstr(result, "malformed"));
+    free(result);
+
     context_cache_invalidate();
     sqlite3_close(db);
     db = NULL;

@@ -1771,7 +1771,8 @@ static int init_db(void)
 /* The caller owns this connection for the complete write. */
 static int write_memory(sqlite3 *connection, const char *memory, const char *category)
 {
-    if (!connection || !memory || !category || sqlite3_get_autocommit(connection))
+    if (!connection || !memory || !category || sqlite3_get_autocommit(connection) ||
+        !r2_input_is_utf8(memory) || !r2_input_is_utf8(category))
         return -1;
     char now[32];
     now_iso(now);
@@ -1863,7 +1864,8 @@ static int save_memory(const char *memory, const char *category)
    Dynamic retrieval continues to read full records from SQLite.
 */
 
-enum { MEMORY_FIELD_ERROR = -1, MEMORY_FIELD_OK, MEMORY_FIELD_EMBEDDED_NUL };
+enum { MEMORY_FIELD_ERROR = -1, MEMORY_FIELD_OK, MEMORY_FIELD_EMBEDDED_NUL,
+       MEMORY_FIELD_INVALID_TEXT };
 
 static int memory_read_fields(sqlite3_stmt *statement, int first, int count,
                               const char **fields)
@@ -1871,6 +1873,8 @@ static int memory_read_fields(sqlite3_stmt *statement, int first, int count,
     for (int i = 0; i < count; ++i) {
         int column = first + i;
         int type = sqlite3_column_type(statement, column);
+        if (type != SQLITE_NULL && type != SQLITE_TEXT)
+            return MEMORY_FIELD_INVALID_TEXT;
         const char *value = (const char *)sqlite3_column_text(statement, column);
         if (!value && type != SQLITE_NULL) {
             fprintf(stderr, "[R2 memory] Could not read a stored text field.\n");
@@ -1878,6 +1882,8 @@ static int memory_read_fields(sqlite3_stmt *statement, int first, int count,
         }
         if (value && strlen(value) != (size_t)sqlite3_column_bytes(statement, column))
             return MEMORY_FIELD_EMBEDDED_NUL;
+        if (value && !r2_input_is_utf8(value))
+            return MEMORY_FIELD_INVALID_TEXT;
         fields[i] = value;
     }
     return MEMORY_FIELD_OK;
@@ -1895,7 +1901,7 @@ static char *get_startup_memories(int limit)
        Do not spend record capacity on status notes that may not be needed. */
     size_t cap = (size_t)r2_ollama_context_tokens();
     size_t len = 0;
-    unsigned deferred = 0, unreadable = 0;
+    unsigned deferred = 0, unreadable = 0, invalid_text = 0;
     char *out = malloc(cap);
     if (!out)
         return NULL;
@@ -1941,6 +1947,10 @@ static char *get_startup_memories(int limit)
         int field_status = memory_read_fields(st, 0, 3, fields);
         if (field_status == MEMORY_FIELD_EMBEDDED_NUL) {
             ++unreadable;
+            continue;
+        }
+        if (field_status == MEMORY_FIELD_INVALID_TEXT) {
+            ++invalid_text;
             continue;
         }
         if (field_status != MEMORY_FIELD_OK) break;
@@ -1992,42 +2002,42 @@ static char *get_startup_memories(int limit)
     /* Append exactly the notices that are needed. Their allocation is
        separate from the record allowance; the final request measures all
        of the returned text, not just the record portion. */
-    static const char deferred_format[] =
-        "%u recent records exceeded the startup space. Their complete text remains available through memory retrieval.\n";
-    static const char unreadable_format[] =
-        "%u recent records contain embedded NUL bytes and could not be supplied as text.\n";
-    int deferred_size = deferred ? snprintf(NULL, 0, deferred_format, deferred) : 0;
-    int unreadable_size = unreadable ? snprintf(NULL, 0, unreadable_format, unreadable) : 0;
-    if (deferred_size < 0 || unreadable_size < 0 ||
-        (size_t)deferred_size > SIZE_MAX - len - 1U ||
-        (size_t)unreadable_size > SIZE_MAX - len - 1U - (size_t)deferred_size) {
-        free(out);
-        return NULL;
+    static const char *const formats[] = {
+        "%u recent records exceeded the startup space. Their complete text remains available through memory retrieval.\n",
+        "%u recent records contain embedded NUL bytes and could not be supplied as text.\n",
+        "%u recent records contain invalid UTF-8 or non-text fields and could not be supplied as text.\n"
+    };
+    const unsigned counts[] = {deferred, unreadable, invalid_text};
+    int sizes[sizeof(counts) / sizeof(counts[0])] = {0};
+    size_t needed = len + 1U;
+    for (size_t i = 0; i < sizeof(counts) / sizeof(counts[0]); ++i) {
+        if (!counts[i]) continue;
+        sizes[i] = snprintf(NULL, 0, formats[i], counts[i]);
+        if (sizes[i] < 0 || (size_t)sizes[i] > SIZE_MAX - needed) {
+            free(out);
+            return NULL;
+        }
+        needed += (size_t)sizes[i];
     }
-    size_t needed = len + (size_t)deferred_size + (size_t)unreadable_size + 1U;
     if (needed > cap) {
         char *grown = realloc(out, needed);
         if (!grown) { free(out); return NULL; }
         out = grown;
         cap = needed;
     }
-    if (deferred) {
-        if (snprintf(out + len, cap - len, deferred_format, deferred) != deferred_size) {
+    for (size_t i = 0; i < sizeof(counts) / sizeof(counts[0]); ++i) {
+        if (!counts[i]) continue;
+        if (snprintf(out + len, cap - len, formats[i], counts[i]) != sizes[i]) {
             free(out);
             return NULL;
         }
-        len += (size_t)deferred_size;
-    }
-    if (unreadable) {
-        if (snprintf(out + len, cap - len, unreadable_format, unreadable) != unreadable_size) {
-            free(out);
-            return NULL;
-        }
-        len += (size_t)unreadable_size;
+        len += (size_t)sizes[i];
     }
     out[len] = '\0';
     if (unreadable)
         fprintf(stderr, "[R2 memory] Startup omitted %u record(s) with embedded NUL bytes.\n", unreadable);
+    if (invalid_text)
+        fprintf(stderr, "[R2 memory] Startup omitted %u record(s) with invalid UTF-8 or non-text fields.\n", invalid_text);
     return out;
 }
 
@@ -2405,7 +2415,8 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
 
             const char *fields[3];
             int field_status = memory_read_fields(st, 1, 3, fields);
-            if (field_status == MEMORY_FIELD_EMBEDDED_NUL && partial) {
+            if ((field_status == MEMORY_FIELD_EMBEDDED_NUL ||
+                 field_status == MEMORY_FIELD_INVALID_TEXT) && partial) {
                 *partial = 1;
                 continue;
             }
@@ -2535,7 +2546,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
         free(candidates);
     } else {
         const char *sql =
-            "SELECT memory,category FROM memories ORDER BY updated_at DESC,id DESC LIMIT ?";
+            "SELECT memory,category,updated_at FROM memories ORDER BY updated_at DESC,id DESC LIMIT ?";
         rc = sqlite3_prepare_v2(db, sql, -1, &st, NULL);
         if (rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not prepare recent-memory context: %s\n",
@@ -2567,9 +2578,10 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 if (partial) *partial = 1;
                 break;
             }
-            const char *fields[2];
-            int field_status = memory_read_fields(st, 0, 2, fields);
-            if (field_status == MEMORY_FIELD_EMBEDDED_NUL && partial) {
+            const char *fields[3];
+            int field_status = memory_read_fields(st, 0, 3, fields);
+            if ((field_status == MEMORY_FIELD_EMBEDDED_NUL ||
+                 field_status == MEMORY_FIELD_INVALID_TEXT) && partial) {
                 *partial = 1;
                 continue;
             }
