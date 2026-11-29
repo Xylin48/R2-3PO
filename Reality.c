@@ -5423,30 +5423,57 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
     return 0;
 }
 
+/* Return exact finite numeric state for the restorative sleep transition. */
+static int read_sleep_state_locked(double *sleepiness, double *energy)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT sleepiness,energy FROM r2_reality_self WHERE id=1", -1, &st, NULL);
+    int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
+    double values[2] = {0};
+    for (int i = 0; valid && i < 2; ++i) {
+        int type = sqlite3_column_type(st, i);
+        values[i] = sqlite3_column_double(st, i);
+        valid = (type == SQLITE_INTEGER || type == SQLITE_FLOAT) &&
+            isfinite(values[i]) && values[i] >= 0.0 && values[i] <= 100.0;
+    }
+    if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return -1;
+    *sleepiness = values[0];
+    *energy = values[1];
+    return 0;
+}
+
 int r2_reality_sleep(double hours)
 {
-    if (!r2_reality_is_initialized() || !isfinite(hours) ||
-        hours <= 0.0 || hours > 48.0) return -1;
+    if (!isfinite(hours) || hours <= 0.0 || hours > 48.0) return -1;
     if (r2_reality_tick() != 0) return -1;
     pthread_mutex_lock(&reality_lock);
-    int rc = sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL);
-    if (rc == SQLITE_OK && update_hunger_locked(hours * 3600.0) != 0)
-        rc = SQLITE_ERROR;
+    if (!reality_begin_write_locked()) {
+        pthread_mutex_unlock(&reality_lock);
+        return -1;
+    }
+    double sleepiness = 0.0, energy = 0.0;
+    int valid = update_hunger_locked(hours * 3600.0) == 0 &&
+        read_sleep_state_locked(&sleepiness, &energy) == 0;
+    double expected_sleepiness = fmax(0.0, sleepiness - hours * 12.5);
+    double expected_energy = fmin(100.0, energy + hours * 10.0);
     sqlite3_stmt *st = NULL;
-    if (rc == SQLITE_OK)
-        rc = sqlite3_prepare_v2(reality_db,
-            "UPDATE r2_reality_self SET sleepiness=MAX(0,sleepiness-?), energy=MIN(100,energy+?), updated_at=CURRENT_TIMESTAMP WHERE id=1",
-            -1, &st, NULL);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_double(st, 1, hours * 12.5);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_double(st, 2, hours * 10.0);
+    int rc = valid ? sqlite3_prepare_v2(reality_db,
+        "UPDATE r2_reality_self SET sleepiness=?, energy=?, updated_at=CURRENT_TIMESTAMP WHERE id=1",
+        -1, &st, NULL) : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = sqlite3_bind_double(st, 1, expected_sleepiness);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_double(st, 2, expected_energy);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1) rc = SQLITE_NOTFOUND;
-    if (st) sqlite3_finalize(st);
-    if (rc == SQLITE_DONE) rc = SQLITE_OK;
-    if (rc == SQLITE_OK) rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
-    if (rc != SQLITE_OK) (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
+    valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (valid)
+        valid = read_sleep_state_locked(&sleepiness, &energy) == 0 &&
+            sleepiness == expected_sleepiness && energy == expected_energy;
+    int result = reality_finish_write_locked(valid);
     pthread_mutex_unlock(&reality_lock);
-    if (rc != SQLITE_OK) return -1;
+    if (result != 0) return -1;
     char summary[512], details[1024];
     snprintf(summary, sizeof(summary), "R2 slept for %.2f modeled hours.", hours);
     snprintf(details, sizeof(details), "Sleep duration=%.2f hours; sleepiness reduced by %.2f points and energy restored by %.2f points, capped at 100.", hours, hours*12.5, hours*10.0);

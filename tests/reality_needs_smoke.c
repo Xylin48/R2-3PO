@@ -2214,6 +2214,30 @@ int main(void)
     sqlite3_finalize(st);
     sqlite3_close(db);
 
+    /* A restoration can be changed after UPDATE even when SQLite reports
+       one affected row. Sleep must not publish a false successful result. */
+    read_needs(&hunger, &sleepiness, &energy, &satisfaction, &since_meal);
+    double saved_hunger = hunger, saved_sleepiness = sleepiness, saved_energy = energy;
+    double saved_satisfaction = satisfaction, saved_since_meal = since_meal;
+    world_before = read_world_elapsed();
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open rewritten sleep fixture");
+    if (sqlite3_exec(db,
+        "CREATE TRIGGER audit_rewrite_sleep AFTER UPDATE OF sleepiness ON r2_reality_self "
+        "WHEN NEW.sleepiness<OLD.sleepiness BEGIN UPDATE r2_reality_self "
+        "SET sleepiness=NEW.sleepiness+1 WHERE id=NEW.id; END;",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not inject rewritten sleep restoration");
+    sqlite3_close(db);
+    if (r2_reality_sleep(1.0) == 0) fail("rewritten sleep restoration must fail");
+    read_needs(&hunger, &sleepiness, &energy, &satisfaction, &since_meal);
+    if (hunger != saved_hunger || sleepiness != saved_sleepiness || energy != saved_energy ||
+        satisfaction != saved_satisfaction || since_meal != saved_since_meal ||
+        read_world_elapsed() != world_before)
+        fail("rewritten sleep restoration must roll back needs and elapsed time");
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not reopen rewritten sleep fixture");
+    if (sqlite3_exec(db, "DROP TRIGGER audit_rewrite_sleep", NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not remove rewritten sleep restoration");
+    sqlite3_close(db);
+
     /* A successful self-fact receipt must match the exact persistent key,
        value and evidence; a rewritten insert or update must roll back. */
     if (r2_reality_set_self("audit_self_receipt", "original", NULL) != 0)
