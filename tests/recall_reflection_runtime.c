@@ -136,6 +136,31 @@ int main(void)
     assert(invalid_id == 0);
     assert(scalar(connection,
         "SELECT COUNT(*) FROM diary_entries WHERE entry='REFLECTION_WITH_NON_SPEECH_EVIDENCE'", 0) == 0);
+    /* An apparently successful write can rewrite diary content or its
+       evidence receipt. Reject the whole staging transaction in either case. */
+    const char *staging_mutations[] = {
+        "CREATE TRIGGER rewrite_stage AFTER INSERT ON diary_entries "
+        "WHEN NEW.entry='REWRITTEN_STAGE' BEGIN UPDATE diary_entries SET entry='different' WHERE id=NEW.id; END;",
+        "CREATE TRIGGER rewrite_stage AFTER INSERT ON r2_diary_pending_reflections "
+        "BEGIN UPDATE r2_diary_pending_reflections SET speech_count=NEW.speech_count+1 WHERE diary_entry_id=NEW.diary_entry_id; END;",
+        "CREATE TRIGGER rewrite_stage AFTER INSERT ON r2_diary_pending_reflection_speech "
+        "BEGIN UPDATE r2_diary_pending_reflection_speech SET speech_event_id="
+        "(SELECT MAX(id) FROM r2_log_events WHERE event_type='speech_transcribed') "
+        "WHERE diary_entry_id=NEW.diary_entry_id AND ordinal=NEW.ordinal; END;",
+        "CREATE TRIGGER rewrite_stage AFTER INSERT ON r2_diary_pending_mirrors "
+        "BEGIN UPDATE r2_diary_pending_mirrors SET start_offset=1 WHERE diary_entry_id=NEW.diary_entry_id; END;"
+    };
+    for (size_t i = 0; i < sizeof(staging_mutations) / sizeof(staging_mutations[0]); ++i) {
+        int64_t rejected = -1;
+        assert(sqlite3_exec(connection, staging_mutations[i], NULL, NULL, NULL) == SQLITE_OK);
+        assert(r2_diary_stage_reflection("REWRITTEN_STAGE", &speech[0], 1, &rejected) == -1);
+        assert(rejected == 0);
+        assert(scalar(connection,
+            "SELECT COUNT(*) FROM diary_entries WHERE entry IN ('REWRITTEN_STAGE','different')", 0) == 0);
+        assert(scalar(connection, "SELECT COUNT(*) FROM r2_diary_pending_reflections", 0) == 0);
+        assert(sqlite3_exec(connection, "DROP TRIGGER rewrite_stage;", NULL, NULL, NULL) == SQLITE_OK);
+    }
+
     for (int i = 0; i < 2; ++i) {
         R2AudioTurnEvidence evidence = {.events = &speech[i], .count = 1};
         assert(r2_store_reflection("DUPLICATE_REFLECTION_TEXT", &evidence, NULL, NULL, &reflections[i]) == 0);

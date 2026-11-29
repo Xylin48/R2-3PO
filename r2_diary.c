@@ -1153,6 +1153,105 @@ static int diary_stage_mirror(int64_t diary_id)
     return rc == SQLITE_DONE && sqlite3_changes(r2_diary_db) == 1 ? 0 : -1;
 }
 
+/* The diary row and every staged association are one durable write.
+ * Verify exact original values before releasing the transaction. */
+static int diary_text_matches(sqlite3_stmt *st, int column, const char *expected)
+{
+    if (!expected) return sqlite3_column_type(st, column) == SQLITE_NULL;
+    if (sqlite3_column_type(st, column) != SQLITE_TEXT) return 0;
+    const unsigned char *text = sqlite3_column_text(st, column);
+    size_t bytes = strlen(expected);
+    return text && (size_t)sqlite3_column_bytes(st, column) == bytes &&
+        memcmp(text, expected, bytes) == 0;
+}
+
+static int diary_integer_matches(sqlite3_stmt *st, int column, sqlite3_int64 expected)
+{
+    return sqlite3_column_type(st, column) == SQLITE_INTEGER &&
+        sqlite3_column_int64(st, column) == expected;
+}
+
+static sqlite3_stmt *diary_receipt_query(const char *sql, int64_t id)
+{
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_prepare_v2(r2_diary_db, sql, -1, &st, NULL) != SQLITE_OK ||
+        sqlite3_bind_int64(st, 1, id) != SQLITE_OK) {
+        sqlite3_finalize(st);
+        return NULL;
+    }
+    return st;
+}
+
+static int diary_verify_staged_entry(int64_t id, const char *entry, const char *timestamp,
+                                    const int *present, int reflection,
+                                    const int64_t *speech_ids, size_t speech_count,
+                                    const int64_t reviews[2], const char *tool_result)
+{
+    char sql[1024] = "SELECT entry,created_at";
+    size_t used = strlen(sql);
+    for (size_t i = 0; i < sizeof(diary_time_aliases) / sizeof(diary_time_aliases[0]); ++i) {
+        if (!present[i]) continue;
+        int n = snprintf(sql + used, sizeof(sql) - used, ",%s", diary_time_aliases[i]);
+        if (n < 0 || (size_t)n >= sizeof(sql) - used) return 0;
+        used += (size_t)n;
+    }
+    int n = snprintf(sql + used, sizeof(sql) - used, " FROM diary_entries WHERE id=?");
+    if (n < 0 || (size_t)n >= sizeof(sql) - used) return 0;
+    sqlite3_stmt *st = diary_receipt_query(sql, id);
+    int valid = st && sqlite3_step(st) == SQLITE_ROW &&
+        diary_text_matches(st, 0, entry);
+    for (int i = 1; valid && i < sqlite3_column_count(st); ++i)
+        valid = diary_text_matches(st, i, timestamp);
+    if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return 0;
+
+    st = diary_receipt_query("SELECT start_offset,device,inode FROM r2_diary_pending_mirrors WHERE diary_entry_id=?", id);
+    valid = st && sqlite3_step(st) == SQLITE_ROW &&
+        diary_text_matches(st, 0, NULL) && diary_text_matches(st, 1, NULL) &&
+        diary_text_matches(st, 2, NULL) && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return 0;
+
+    st = diary_receipt_query("SELECT speech_count FROM r2_diary_pending_reflections WHERE diary_entry_id=?", id);
+    valid = st && (reflection
+        ? sqlite3_step(st) == SQLITE_ROW &&
+          diary_integer_matches(st, 0, (sqlite3_int64)speech_count) && sqlite3_step(st) == SQLITE_DONE
+        : sqlite3_step(st) == SQLITE_DONE);
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return 0;
+
+    st = diary_receipt_query("SELECT ordinal,speech_event_id FROM r2_diary_pending_reflection_speech WHERE diary_entry_id=? ORDER BY ordinal", id);
+    valid = st != NULL;
+    for (size_t i = 0; valid && i < speech_count; ++i)
+        valid = sqlite3_step(st) == SQLITE_ROW &&
+            diary_integer_matches(st, 0, (sqlite3_int64)i) &&
+            diary_integer_matches(st, 1, speech_ids[i]);
+    if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return 0;
+
+    st = diary_receipt_query("SELECT ordinal,archive_id FROM r2_diary_pending_reflection_reviews WHERE diary_entry_id=? ORDER BY ordinal", id);
+    valid = st != NULL;
+    for (int i = 0; valid && reviews && i < 2; ++i) {
+        if (!reviews[i]) continue;
+        valid = sqlite3_step(st) == SQLITE_ROW &&
+            diary_integer_matches(st, 0, i) &&
+            diary_integer_matches(st, 1, reviews[i]);
+    }
+    if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return 0;
+
+    st = diary_receipt_query("SELECT result FROM r2_diary_pending_reflection_tool WHERE diary_entry_id=?", id);
+    valid = st && (tool_result && *tool_result
+        ? sqlite3_step(st) == SQLITE_ROW && diary_text_matches(st, 0, tool_result) &&
+          sqlite3_step(st) == SQLITE_DONE
+        : sqlite3_step(st) == SQLITE_DONE);
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    return valid;
+}
+
 static int64_t diary_insert_entry_row(const char *entry, const char *timestamp,
                                       int reflection, const int64_t *speech_ids,
                                       size_t speech_count, const int64_t reviews[2], const char *tool_result)
@@ -1212,6 +1311,8 @@ static int64_t diary_insert_entry_row(const char *entry, const char *timestamp,
         (!reflection || diary_stage_reflection(id, speech_ids, speech_count) == 0) &&
         diary_stage_reflection_reviews(id, reviews) == 0 &&
         diary_stage_reflection_tool(id, tool_result) == 0 &&
+        diary_verify_staged_entry(id, entry, timestamp, present, reflection,
+                                  speech_ids, speech_count, reviews, tool_result) &&
         sqlite3_exec(r2_diary_db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK)
         return id;
     if (!sqlite3_get_autocommit(r2_diary_db))
