@@ -272,6 +272,42 @@ int main(void)
         char *result = r2_sj_search("DUPLICATE_REFLECTION_TEXT", 10);
         assert(result && strstr(result, needle)); free(result);
     }
+    /* Publication must preserve the staged diary/review identity and remove
+       the pending receipt, not merely report the expected change count. */
+    int64_t another_review = r2_log_archive_context_review("another question", "another source", "another review");
+    assert(another_review > review_id);
+    const int64_t exact_reviews[] = {0, review_id};
+    int64_t receipt_diary = 0;
+    assert(r2_diary_stage_reflection_with_tool("EXACT_COMPLETION_RECEIPT", &speech[0], 1,
+                                               exact_reviews, "exact tool evidence", &receipt_diary) == 0);
+    assert(receipt_diary > 0);
+    const char *publication_mutations[] = {
+        "CREATE TRIGGER rewrite_completion AFTER INSERT ON r2_sensory_journal_reflection_links "
+        "BEGIN UPDATE r2_sensory_journal_reflection_links SET diary_entry_id="
+        "(SELECT MIN(id) FROM diary_entries) WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER rewrite_completion AFTER INSERT ON r2_log_reflection_reviews "
+        "BEGIN UPDATE r2_log_reflection_reviews SET archive_id="
+        "(SELECT MAX(id) FROM r2_log_context_reviews) WHERE event_id=NEW.event_id AND ordinal=NEW.ordinal; END;",
+        "CREATE TRIGGER rewrite_completion AFTER DELETE ON r2_diary_pending_reflections "
+        "BEGIN INSERT INTO r2_diary_pending_reflections VALUES(OLD.diary_entry_id,OLD.speech_count); END;"
+    };
+    for (size_t i = 0; i < sizeof(publication_mutations) / sizeof(publication_mutations[0]); ++i) {
+        assert(sqlite3_exec(connection, publication_mutations[i], NULL, NULL, NULL) == SQLITE_OK);
+        assert(r2_log_complete_reflection(receipt_diary) == -1);
+        assert(scalar(connection, "SELECT COUNT(*) FROM r2_diary_pending_reflections WHERE diary_entry_id=?", receipt_diary) == 1);
+        assert(scalar(connection, "SELECT COUNT(*) FROM r2_diary_pending_reflection_speech WHERE diary_entry_id=?", receipt_diary) == 1);
+        assert(scalar(connection, "SELECT archive_id FROM r2_diary_pending_reflection_reviews WHERE diary_entry_id=?", receipt_diary) == review_id);
+        assert(scalar(connection, "SELECT COUNT(*) FROM r2_sensory_journal_reflection_links WHERE diary_entry_id=?", receipt_diary) == 0);
+        assert(scalar(connection, "SELECT COUNT(*) FROM r2_log_events WHERE event_type='reflection_completed' AND details='EXACT_COMPLETION_RECEIPT'", 0) == 0);
+        assert(sqlite3_exec(connection, "DROP TRIGGER rewrite_completion;", NULL, NULL, NULL) == SQLITE_OK);
+    }
+    int64_t completed_receipt = r2_log_complete_reflection(receipt_diary);
+    assert(completed_receipt > 0);
+    assert(r2_log_complete_reflection(receipt_diary) == 0);
+    assert(scalar(connection, "SELECT diary_entry_id FROM r2_sensory_journal_reflection_links WHERE event_id=?", completed_receipt) == receipt_diary);
+    assert(scalar(connection, "SELECT archive_id FROM r2_log_reflection_reviews WHERE event_id=? AND ordinal=1", completed_receipt) == review_id);
+    assert(scalar(connection, "SELECT COUNT(*) FROM r2_log_pending_learning WHERE event_id=? AND tool_result='exact tool evidence'", completed_receipt) == 1);
+    assert(scalar(connection, "SELECT COUNT(*) FROM r2_diary_pending_reflections WHERE diary_entry_id=?", receipt_diary) == 0);
     assert(sqlite3_close(connection) == SQLITE_OK);
     r2_sj_shutdown(); r2_log_shutdown(); r2_diary_shutdown();
     puts("Structured recall preserves blank lines/quoted IDs; complete inference units and exact speech/reflection/diary links survive restart.");

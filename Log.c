@@ -3397,6 +3397,65 @@ int r2_log_link(int64_t from_event_id, int64_t to_event_id,
     return rc;
 }
 
+/* An exact reflection association is unique in both directions. */
+static int log_reflection_diary_matches_locked(int64_t event_id, int64_t diary_id)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT event_id,diary_entry_id FROM r2_sensory_journal_reflection_links "
+        "WHERE event_id=?1 OR diary_entry_id=?2;", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, diary_id);
+    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_column_type(st, 0) == SQLITE_INTEGER &&
+        sqlite3_column_int64(st, 0) == event_id &&
+        sqlite3_column_type(st, 1) == SQLITE_INTEGER &&
+        sqlite3_column_int64(st, 1) == diary_id && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
+    return matches;
+}
+
+/* Compare both directions of each copied set before discarding the source. */
+static int log_reflection_evidence_matches_locked(int64_t event_id, int64_t diary_id)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT NOT EXISTS(SELECT ordinal,archive_id FROM r2_diary_pending_reflection_reviews "
+        "WHERE diary_entry_id=?2 EXCEPT SELECT ordinal,archive_id FROM r2_log_reflection_reviews WHERE event_id=?1) "
+        "AND NOT EXISTS(SELECT ordinal,archive_id FROM r2_log_reflection_reviews WHERE event_id=?1 "
+        "EXCEPT SELECT ordinal,archive_id FROM r2_diary_pending_reflection_reviews WHERE diary_entry_id=?2) "
+        "AND NOT EXISTS(SELECT speech_event_id FROM r2_diary_pending_reflection_speech WHERE diary_entry_id=?2 "
+        "EXCEPT SELECT to_event_id FROM r2_log_links WHERE from_event_id=?1 "
+        "AND relationship='speech_was_transcribed_for_reflection' "
+        "AND typeof(notes)='text' AND notes COLLATE BINARY="
+        "'Exact locally recognized audio event; availability alone is not interpretation.') "
+        "AND NOT EXISTS(SELECT to_event_id FROM r2_log_links WHERE from_event_id=?1 "
+        "AND relationship='speech_was_transcribed_for_reflection' "
+        "EXCEPT SELECT speech_event_id FROM r2_diary_pending_reflection_speech WHERE diary_entry_id=?2);",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, diary_id);
+    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_column_int(st, 0) == 1 && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
+    return matches;
+}
+
+static int log_reflection_pending_absent_locked(int64_t diary_id)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT 1 FROM r2_diary_pending_reflections WHERE diary_entry_id=?1 "
+        "UNION ALL SELECT 1 FROM r2_diary_pending_reflection_speech WHERE diary_entry_id=?1 "
+        "UNION ALL SELECT 1 FROM r2_diary_pending_reflection_reviews WHERE diary_entry_id=?1 "
+        "UNION ALL SELECT 1 FROM r2_diary_pending_reflection_tool WHERE diary_entry_id=?1;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, diary_id);
+    int absent = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) absent = 0;
+    return absent;
+}
+
 int64_t r2_log_complete_reflection(int64_t diary_id)
 {
     if (diary_id <= 0)
@@ -3423,20 +3482,28 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
         pthread_mutex_unlock(&log_lock);
         return 0; /* No pending completion to consume. */
     }
-    const char *entry = rc == SQLITE_ROW ? (const char *)sqlite3_column_text(st, 0) : NULL;
-    sqlite3_int64 expected = rc == SQLITE_ROW ? sqlite3_column_int64(st, 1) : -1;
-    int64_t event_id = expected >= 0 && valid_text(entry) &&
-        strlen(entry) == (size_t)sqlite3_column_bytes(st, 0)
-        ? log_insert_event_locked(R2_LOG_THINKING, type,
-                                  "Private diary reflection was written.", entry, "internal_thinking")
-        : -1;
+    const char *entry_value = rc == SQLITE_ROW &&
+        sqlite3_column_type(st, 0) == SQLITE_TEXT
+        ? (const char *)sqlite3_column_text(st, 0) : NULL;
+    sqlite3_int64 expected = rc == SQLITE_ROW &&
+        sqlite3_column_type(st, 1) == SQLITE_INTEGER ? sqlite3_column_int64(st, 1) : -1;
     int has_tool = rc == SQLITE_ROW && sqlite3_column_int(st, 3);
-    const char *tool = has_tool ? (const char *)sqlite3_column_text(st, 2) : NULL;
-    int saved = event_id > 0 && log_stage_self_report_locked(event_id, entry) &&
-        (!has_tool || (tool && *tool && strlen(tool) == (size_t)sqlite3_column_bytes(st, 2) &&
-                       log_stage_learning_locked(event_id, "", entry, tool)));
-    sqlite3_finalize(st);
+    const char *tool_value = has_tool && sqlite3_column_type(st, 2) == SQLITE_TEXT
+        ? (const char *)sqlite3_column_text(st, 2) : NULL;
+    char *entry = valid_text(entry_value) &&
+        strlen(entry_value) == (size_t)sqlite3_column_bytes(st, 0)
+        ? strdup(entry_value) : NULL;
+    char *tool = valid_text(tool_value) &&
+        strlen(tool_value) == (size_t)sqlite3_column_bytes(st, 2)
+        ? strdup(tool_value) : NULL;
+    int valid = rc == SQLITE_ROW && expected >= 0 && entry &&
+        (!has_tool || tool) && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
     st = NULL;
+    int64_t event_id = valid ? log_insert_event_locked(R2_LOG_THINKING, type,
+        "Private diary reflection was written.", entry, "internal_thinking") : -1;
+    int saved = event_id > 0 && log_stage_self_report_locked(event_id, entry) &&
+        (!has_tool || log_stage_learning_locked(event_id, "", entry, tool));
     if (saved) {
         rc = sqlite3_prepare_v2(log_db,
             "INSERT INTO r2_sensory_journal_reflection_links(event_id,diary_entry_id) VALUES(?,?);",
@@ -3450,7 +3517,7 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
     if (saved) {
         st = NULL;
         rc = sqlite3_prepare_v2(log_db,
-            "SELECT e.id FROM r2_diary_pending_reflection_speech p "
+            "SELECT e.id,p.ordinal FROM r2_diary_pending_reflection_speech p "
             "LEFT JOIN r2_log_events e ON e.id=p.speech_event_id "
             "AND e.category='sensory' AND e.event_type='speech_transcribed' "
             "WHERE p.diary_entry_id=? ORDER BY p.ordinal;", -1, &st, NULL);
@@ -3458,7 +3525,10 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
         sqlite3_int64 count = 0;
         if (rc == SQLITE_OK) {
             while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
-                if (count == expected) break;
+                if (count == expected ||
+                    sqlite3_column_type(st, 0) != SQLITE_INTEGER ||
+                    sqlite3_column_type(st, 1) != SQLITE_INTEGER ||
+                    sqlite3_column_int64(st, 1) != count) break;
                 ++count;
                 if (log_link_locked(event_id, sqlite3_column_int64(st, 0),
                         "speech_was_transcribed_for_reflection",
@@ -3483,6 +3553,8 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
         if (saved) reviewed = sqlite3_changes64(log_db);
         sqlite3_finalize(st);
     }
+    if (saved) saved = log_reflection_diary_matches_locked(event_id, diary_id) &&
+        log_reflection_evidence_matches_locked(event_id, diary_id);
     if (saved) {
         const struct {
             const char *sql;
@@ -3502,6 +3574,26 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
             sqlite3_finalize(st);
         }
     }
+    const char *entry_expected[] = {entry};
+    const char *event_expected[] = {"thinking", type, "Private diary reflection was written.",
+                                    entry, "internal_thinking"};
+    const char *self_expected[] = {entry, NULL};
+    const char *learning_expected[] = {"", entry, tool};
+    if (saved) saved = log_reflection_pending_absent_locked(diary_id) &&
+        log_reflection_diary_matches_locked(event_id, diary_id) &&
+        log_staged_fields_match_locked("SELECT entry FROM diary_entries WHERE id=?",
+                                      diary_id, entry_expected, 1) &&
+        log_staged_fields_match_locked(
+            "SELECT category,event_type,summary,details,source FROM r2_log_events WHERE id=?",
+            event_id, event_expected, 5) &&
+        log_staged_fields_match_locked(
+            "SELECT assistant_text,extraction FROM r2_log_pending_self_reports WHERE event_id=?",
+            event_id, self_expected, 2) &&
+        (!has_tool || log_staged_fields_match_locked(
+            "SELECT user_text,assistant_text,tool_result FROM r2_log_pending_learning WHERE event_id=?",
+            event_id, learning_expected, 3));
+    free(entry);
+    free(tool);
     if (saved)
         saved = exec_sql("COMMIT;") == 0;
     if (!saved) {
