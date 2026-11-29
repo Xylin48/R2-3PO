@@ -1793,6 +1793,44 @@ static void check_reflection_waits_for_existing_request(void)
     atomic_store(&diary_running, old_diary);
 }
 
+static void *shutdown_waiting_request_fixture(void *unused)
+{
+    (void)unused;
+    Message message = {"user", "Queued foreground request fixture.", 0, 0};
+    return ollama_chat_with_limit(&message, 1, NULL, 512, 60);
+}
+
+static void check_shutdown_cancels_waiting_request(void)
+{
+    assert(!shutting_down && !atomic_load(&foreground_ollama_waiting));
+    set_response("This request must not reach transport.", "stop", 1);
+    int before = perform_count, cleanups_before = cleanup_count;
+    const struct timespec pause = {.tv_sec = 0, .tv_nsec = 10000000L};
+    pthread_mutex_lock(&ollama_request_lock);
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, shutdown_waiting_request_fixture, NULL) == 0);
+    for (int i = 0; i < 500 && !atomic_load(&foreground_ollama_waiting); ++i)
+        nanosleep(&pause, NULL);
+    assert(atomic_load(&foreground_ollama_waiting) == 1);
+    atomic_store(&shutting_down, 1);
+    pthread_mutex_unlock(&ollama_request_lock);
+    void *reply = NULL;
+    assert(pthread_join(thread, &reply) == 0);
+    assert(!reply && perform_count == before && cleanup_count == cleanups_before + 1);
+    assert(!atomic_load(&foreground_ollama_waiting));
+    assert(pthread_mutex_trylock(&ollama_request_lock) == 0);
+    pthread_mutex_unlock(&ollama_request_lock);
+    atomic_store(&shutting_down, 0);
+
+    /* Verify the next valid request still owns and releases the same slot. */
+    Message message = {"user", "After cancelled request fixture.", 0, 0};
+    set_response("Normal reply after cancellation.", "stop", 1);
+    char *normal = ollama_chat_with_limit(&message, 1, NULL, 512, 60);
+    assert(normal && !strcmp(normal, "Normal reply after cancellation."));
+    free(normal);
+    assert(perform_count == before + 1 && cleanup_count == cleanups_before + 2);
+}
+
 static void check_reflection_publication_claim(void)
 {
     int previous_running = atomic_exchange(&diary_running, 1);
@@ -3511,6 +3549,7 @@ int main(void)
     char *legacy = ollama_chat_with_limit(&small, 1, NULL, 512, 60);
     assert(legacy && !strcmp(legacy, "legacy complete response")); free(legacy);
     assert(cleanup_count == perform_count + 2);
+    check_shutdown_cancels_waiting_request();
     check_isolated_response_single_request();
     check_foreground_answer_single_request();
     check_memory_response_single_request();

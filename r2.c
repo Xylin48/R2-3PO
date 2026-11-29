@@ -5378,6 +5378,16 @@ static char *ollama_submit_chat(const char *payload, int num_ctx, int num_predic
         pthread_mutex_lock(&ollama_request_lock);
         atomic_fetch_sub(&foreground_ollama_waiting, 1);
     }
+    /* Shutdown may have started while a foreground caller waited for
+       ownership. Honor the same cancellation contract before transport,
+       including a reflection stopped after acquiring its background slot. */
+    if (ollama_progress(NULL, 0, 0, 0, 0)) {
+        pthread_mutex_unlock(&ollama_request_lock);
+        curl_slist_free_all(headers);
+        curl_easy_cleanup(curl);
+        free(b.data);
+        return NULL;
+    }
     if (!ollama_background_mode &&
         clock_gettime(CLOCK_MONOTONIC, &ollama_progress_started_at) == 0) {
         ollama_progress_last_notice_at = ollama_progress_started_at;
