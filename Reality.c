@@ -3557,6 +3557,7 @@ int r2_reality_init(void)
     /* The private clock is a fixed offset from host time and survives relaunches.
        Long downtime is real modeled elapsed time; do not silently discard it
        just because it exceeds a week. */
+    if (catchup_rc == SQLITE_OK && now <= 0) catchup_rc = SQLITE_ERROR;
     if (catchup_rc == SQLITE_OK && last > 0 && now > last) {
         if (update_hunger_locked((double)(now - last)) != 0) catchup_rc = SQLITE_ERROR;
         if (catchup_rc == SQLITE_OK) {
@@ -3574,7 +3575,9 @@ int r2_reality_init(void)
         }
         if (catchup_rc == SQLITE_DONE) catchup_rc = SQLITE_OK;
     }
-    if (catchup_rc == SQLITE_OK) {
+    /* Preserve the accounted-through watermark across a backward host-clock
+       adjustment; otherwise the recovered interval is charged twice. */
+    if (catchup_rc == SQLITE_OK && now > last) {
         catchup_rc = sqlite3_prepare_v2(reality_db,
             "UPDATE r2_reality_self SET last_tick=?, updated_at=CURRENT_TIMESTAMP WHERE id=1",
             -1, &st, NULL);
@@ -3942,9 +3945,12 @@ static void maybe_record_starvation(void)
 int r2_reality_tick(void)
 {
     if (!r2_reality_is_initialized()) return -1;
-    sqlite3_int64 now = (sqlite3_int64)time(NULL), last = 0;
+    sqlite3_int64 last = 0;
     pthread_mutex_lock(&reality_lock);
-    int rc = sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL);
+    /* Sample only after serialization so a queued tick cannot use an older
+       observation than the tick that just committed. */
+    sqlite3_int64 now = (sqlite3_int64)time(NULL);
+    int rc = now > 0 ? sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) : SQLITE_ERROR;
     sqlite3_stmt *st = NULL;
     if (rc == SQLITE_OK)
         rc = sqlite3_prepare_v2(reality_db, "SELECT last_tick FROM r2_reality_self WHERE id=1", -1, &st, NULL);
@@ -4000,7 +4006,7 @@ int r2_reality_tick(void)
         st = NULL;
         if (rc == SQLITE_DONE) rc = SQLITE_OK;
     }
-    if (rc == SQLITE_OK) {
+    if (rc == SQLITE_OK && now > last) {
         rc = sqlite3_prepare_v2(reality_db,
             "UPDATE r2_reality_self SET last_tick=?, updated_at=CURRENT_TIMESTAMP WHERE id=1",
             -1, &st, NULL);

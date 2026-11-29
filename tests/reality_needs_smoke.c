@@ -266,6 +266,19 @@ static int starvation_flag_is_yes(void)
     return yes;
 }
 
+static sqlite3_int64 read_last_tick(const char *path)
+{
+    sqlite3 *db = NULL;
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open Reality clock fixture");
+    if (sqlite3_prepare_v2(db, "SELECT last_tick FROM r2_reality_self WHERE id=1", -1, &st, NULL) != SQLITE_OK ||
+        sqlite3_step(st) != SQLITE_ROW) fail("could not read Reality clock watermark");
+    sqlite3_int64 value = sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+    return value;
+}
+
 static void seed_eight_day_gap(const char *path)
 {
     sqlite3 *db = NULL;
@@ -2024,6 +2037,29 @@ int main(void)
         fail("startup catch-up must advance modeled world time across a long gap");
     if (!starvation_flag_is_yes())
         fail("startup catch-up must record prolonged starvation after a long gap");
+
+    /* A backward host-clock correction must retain the already-accounted
+       watermark, both at runtime and across restart. */
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open backward-clock fixture");
+    if (sqlite3_exec(db, "UPDATE r2_reality_self SET last_tick=CAST(strftime('%s','now') AS INTEGER)+3600 WHERE id=1", NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not seed future clock watermark");
+    sqlite3_close(db);
+    sqlite3_int64 future_tick = read_last_tick(path);
+    world_before = read_world_elapsed();
+    if (r2_reality_tick() != 0 || r2_reality_tick() != 0 ||
+        read_last_tick(path) != future_tick || read_world_elapsed() != world_before)
+        fail("backward runtime clock must not discard watermark or charge elapsed time");
+    r2_reality_shutdown();
+    if (r2_reality_init() != 0 || read_last_tick(path) != future_tick ||
+        read_world_elapsed() != world_before || r2_reality_tick() != 0 ||
+        read_last_tick(path) != future_tick || read_world_elapsed() != world_before)
+        fail("backward startup clock must preserve runtime watermark and elapsed time");
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not reopen backward-clock fixture");
+    if (sqlite3_exec(db, "UPDATE r2_reality_self SET last_tick=CAST(strftime('%s','now') AS INTEGER)-10 WHERE id=1", NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not restore forward clock fixture");
+    sqlite3_close(db);
+    if (r2_reality_tick() != 0 || read_world_elapsed() - world_before < 10)
+        fail("forward clock must still advance after watermark test");
 
     /* Inject a failure after sleep has advanced fullness decay but before it restores
        sleepiness. The enclosing transaction must roll the entire transition
