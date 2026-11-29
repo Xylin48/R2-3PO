@@ -3643,3 +3643,70 @@ Next: verify exact source workflow, reconcile any actual regressions, and contin
 - tools/preflight_r2_hardware.sh
 
 - Historical coverage does not certify current source line-by-line after all changes; review affected dependencies and repeat modified regions. Main, real machine/network, model pair and context capacities unchanged. Installed-model/device acceptance and latest complete integration remain open. No tests deliberately disabled; no final signoff.
+
+
+## November 28 continuation — audits 432–436
+
+### 432. Reconcile stale Reality source assertions without removing coverage
+
+- Exact prior combined source workflow 46217030805/job 141203385731 failed at step 118, after 119 successful steps, with nine skipped. Actual job log: Reality metric persistence ignores a SQLite bind result: rc = sqlite3_bind_int64(st, 1, (sqlite3_int64)llround(elapsed)). The production path intentionally writes exact checked decimal text, not that old coercing SQL. Whole-file reread tests/subsystem_wiring_smoke.py also identified obsolete sleep delta bindings and moved tick receipt bindings. Replace all three stale checks with current checked bindings (all five needs fields, elapsed text, expected restorative values, tick insertion and readback, watermark write, memory decay) and explicit use of the same helpers by startup/runtime. Keep all unrelated checks. Commit 47a0fa9f0093ef361cf1159eb069341976c24642. Full correction still requires combined workflow completion; no production source change in this test-only commit.
+
+### 433. Exact self-report extraction and acknowledgement
+
+- Trace model extraction from publish_structured_self_report to saved extraction, per-record publication and acknowledgement. Previous autocommit UPDATE/DELETE accepted affected-row count even when extraction or source was rewritten or queue entry reinserted. Use owned write transactions, copy typed full source before update, require exact source/extraction readback, refuse overwrite of existing extraction. Acknowledgement verifies pending row and ordinal receipt absence; failed reinsertion/ignored delete rolls back, preserving original receipts. Public signatures unchanged. Native archive fixture injects rewritten/ignored extraction and reinserted ack, verifies durable rollback and successful exact publication. Commit 48bc91c47fe0a63972842be0fdb679cd4d881162.
+- Actual isolated /tmp/r2-self-report-audit.c compiled strict C11 warnings, UBSan, pthread, SQLite 3.46.1: 60 assertions passed, including rewritten, BLOB, embedded-NUL, ignored/deleted extraction, prior transaction ownership, existing extraction, failed acknowledgement preserving child receipt, and successful ack preserving original historical event. Transcribed exact save/ack and field matcher with minimal log transaction fixture, not full native R2.
+
+### 434. Validate structured record receipt identity and historical evidence
+
+- Trace ordinal replay for inner states, beliefs, continuity and hypothetical records. Old lookup accepted any positive child ID associated with the ordinal without validating the actual child event or source evidence edge. Require one typed non-self child ID, exact category/type/summary/details/source and exact parent/child relationship and nullable notes on replay; validate inserted event fields and receipt/edge before commit. All four private call sites updated; public interfaces unchanged. Native fixture rewrites receipt to parent, checks rollback, exact replay and rejection of different state/evidence. Commit b5985729f213dc7ad2dadb8883e7a8bbc9d7d11d. This validates event and edge identity, not all structured projection fields (current belief/continuity can legitimately supersede an old projection).
+
+### 435. Verify diary entry and all staged reflection provenance
+
+- Trace diary_insert_entry_row and mirror/reflection staging. Former inserts and pending rows relied on successful row counts. Before existing commit, read exact canonical entry/timestamp and all present legacy timestamp aliases, unreserved mirror receipt, reflection speech count, ordered exact speech IDs, sparse review ordinals/IDs and exact optional tool text; reject missing, extra, malformed or rewritten receipts. Ordinary diary writes must not acquire unexpected reflection rows. Native recall fixture rewrites entry, count, speech identity and mirror reservation. Commit f38b6dc1e257d8f9290299143e666a9e58730741. No changes to diary content selection, user/robot model ownership, or mirror format.
+
+### 436. Confirm exact reflection publication before deleting pending source
+
+- Trace diary completion through Life Log event, post-turn queues, diary association, exact speech links and review mappings. Copy complete typed entry/tool source before writes; require unique source row and exact speech ordinal sequence. Verify unique event/diary association and both directions of copied review/speech sets before deletion. After deleting pending rows verify all four tables absent and exact diary, event, self-report and optional learning fields before commit. Native reflection fixture injects wrong diary association, changed review ID and reinserted pending row; expects preserved source and no false completion, then exact successful completion. Commit e7c57833e745932839f7613516e0115c60f75147. Scope: direct receipts, copied sets before deletion and final queue/association checks; arbitrary subsequent cross-table trigger rewrites of evidence sets after the pre-deletion comparison are not exhaustively covered.
+- Actual isolated /tmp/r2-reflection-receipts-audit.py: 183 assertions passed on SQLite 3.46.1, transcribed exact association, copied-set, pending-absence and historical edge SQL across valid and mismatched cases. No full native diary/reflection test execution claimed in local container.
+- Compare initial checkpoint a6a4d4a29616d41538d73a94f6344ed704efbac2 to source e7c57833e745932839f7613516e0115c60f75147: five commits, five changed files, +538/-77. Intermediate workflows 46220080307 (38 success, one cancelled, 90 skipped), 46220209645 (36 success, one cancelled, 92 skipped), 46220372938 (42 success, one cancelled, 86 skipped), 46220536601 (33 success, one cancelled, 95 skipped) superseded by newer source, no failed steps observed. Exact combined workflow 46220652969/job 141214366414 observed nine successes, one active (deep shared chat/sensory histories), 118 pending. Last complete pass 46213544105; failed prior 46217030805 remains failed. Launcher 100755 confirmed. Local DNS resolution of github.com and libpulse pkg-config unavailable; no full local checkout/build established.
+- Seven additional whole-file manual reads, verified against the previous explicit remaining set:
+- tests/startup_failure_unwind_runtime.c
+- tests/media_focus_payload_runtime.c
+- tests/fridge_legacy_schema_smoke.c
+- tests/eyes_playback_window_runtime.c
+- tests/recall_reflection_runtime.c
+- tests/r2_service_signal_integration.py
+- tests/context_records_runtime.c
+- Historical named coverage 166/193 (27 remaining); scoped core, Log, diary and Reality reads and changed-region reviews are not new whole-file credit.
+
+#### Remaining 27 paths outside the historical complete-file inventory
+
+- .github/workflows/build.yml
+- README.md
+- Reality.c
+- docs/conversation-quality-regression.md
+- docs/database-preflight.md
+- docs/development-continuity.md
+- docs/manual-audit-log.md
+- docs/manual-source-audit.md
+- docs/overnight-service.md
+- docs/rollout-readiness.md
+- r2.c
+- shell.c
+- tests/audio_provenance_persistence_runtime.c
+- tests/copy_ollama_model_integrity.py
+- tests/eyes_capture_lifecycle_runtime.c
+- tests/inference_request_runtime.c
+- tests/money_wallet_smoke.c
+- tests/qwen35_model_smoke.py
+- tests/r2_hardware_preflight_smoke.py
+- tests/r2_offline_conversation_integration.py
+- tests/r2_overnight_service_smoke.py
+- tests/reality_needs_smoke.c
+- tests/test_database_preflight.py
+- tests/visual_request_runtime.c
+- tools/audit_r2_databases.py
+- tools/copy_ollama_model.py
+- tools/preflight_r2_hardware.sh
+
+- No tests disabled, no main merge, no actual host/network changes, no model/context capacity changes, no new reply recovery. Full native combined test, installed-model/device/overnight acceptance and manual inspection remain open. Next verify exact combined run and repair any actual failure before final acceptance; continue remaining context/vision/hardware fixtures and core/Reality/shell.
