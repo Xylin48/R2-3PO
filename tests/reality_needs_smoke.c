@@ -1461,6 +1461,58 @@ int main(void)
         r2_reality_remove_item("inventory_crash_eat") != 0)
         fail("could not clean up pre-meal crash fixture");
 
+    /* A retained meal snapshot must be resolved before any clock update,
+       otherwise later rollback rewinds the watermark but not world elapsed.
+       Simulate elapsed time since the pending snapshot without sleeping. */
+    if (r2_fridge_add_item("inventory_clock_pending", "Clock ownership fixture", 1,
+                           45.0, 4.0, "", "") != 0)
+        fail("could not seed pending meal clock fixture");
+    if (setenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_EAT_STOCK", "1", 1) != 0 ||
+        r2_reality_fridge_eat("inventory_clock_pending", -1.0) == 0)
+        fail("could not retain pending meal clock fixture");
+    unsetenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_EAT_STOCK");
+    if (sqlite3_open(R2_HOME "/r2_reality.db", &transfer_db) != SQLITE_OK)
+        fail("could not open pending meal clock fixture");
+    if (sqlite3_exec(transfer_db,
+        "UPDATE r2_inventory_transfer_journal SET self_last_tick=CAST(strftime('%s','now') AS INTEGER)-3600 WHERE id=1;"
+        "UPDATE r2_reality_self SET last_tick=(SELECT self_last_tick FROM r2_inventory_transfer_journal WHERE id=1) WHERE id=1;",
+        NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not simulate elapsed time while meal journal was pending");
+    if (sqlite3_prepare_v2(transfer_db,
+        "SELECT CAST(value AS INTEGER) FROM r2_reality_meta WHERE key='world_elapsed_seconds'",
+        -1, &transfer_st, NULL) != SQLITE_OK || sqlite3_step(transfer_st) != SQLITE_ROW)
+        fail("could not read elapsed baseline for pending meal clock fixture");
+    sqlite3_int64 before_pending_clock = sqlite3_column_int64(transfer_st, 0);
+    sqlite3_finalize(transfer_st);
+    transfer_st = NULL;
+    if (r2_reality_tick() != 0)
+        fail("clock tick could not resolve pending inventory transfer");
+    if (sqlite3_prepare_v2(transfer_db,
+        "SELECT (SELECT count(*) FROM r2_inventory_transfer_journal),"
+        "CAST(value AS INTEGER) FROM r2_reality_meta WHERE key='world_elapsed_seconds'",
+        -1, &transfer_st, NULL) != SQLITE_OK || sqlite3_step(transfer_st) != SQLITE_ROW ||
+        sqlite3_column_int(transfer_st, 0) != 0 ||
+        sqlite3_column_int64(transfer_st, 1) < before_pending_clock + 3600 ||
+        sqlite3_column_int64(transfer_st, 1) > before_pending_clock + 3610)
+        fail("clock must recover pending meal before accounting elapsed time");
+    sqlite3_int64 after_pending_clock = sqlite3_column_int64(transfer_st, 1);
+    sqlite3_finalize(transfer_st);
+    transfer_st = NULL;
+    if (r2_reality_tick() != 0 ||
+        sqlite3_prepare_v2(transfer_db,
+            "SELECT CAST(value AS INTEGER) FROM r2_reality_meta WHERE key='world_elapsed_seconds'",
+            -1, &transfer_st, NULL) != SQLITE_OK || sqlite3_step(transfer_st) != SQLITE_ROW ||
+        sqlite3_column_int64(transfer_st, 0) < after_pending_clock ||
+        sqlite3_column_int64(transfer_st, 0) > after_pending_clock + 10)
+        fail("pending meal recovery must not count elapsed time twice");
+    sqlite3_finalize(transfer_st);
+    transfer_st = NULL;
+    sqlite3_close(transfer_db);
+    transfer_db = NULL;
+    if (r2_fridge_take("inventory_clock_pending") != 0 ||
+        r2_reality_remove_item("inventory_clock_pending") != 0)
+        fail("clock-owned recovery must restore original fridge stock");
+
     /* Once the needs/food-history transaction commits the journal phase in the
        same SQLite transaction, recovery must keep the meal rather than refund it. */
     if (r2_fridge_add_item("inventory_crash_eat_commit", "Committed meal stock", 1,

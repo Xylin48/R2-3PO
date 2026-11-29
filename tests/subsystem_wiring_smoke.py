@@ -117,8 +117,15 @@ require_checked_binds(tick_watermark, "Reality tick watermark",
                       "sqlite3_bind_int64(st, 1, expected)")
 assert "actual == expected" in tick_watermark
 
-reality_tick = function_slice(reality, "int r2_reality_tick(void)",
+# Use the definition, not the earlier forward declaration.
+reality_tick = function_slice(reality, "static int reality_tick_purchase_locked(void)\n{",
+                              "int r2_reality_tick(void)")
+tick_wrapper = function_slice(reality, "int r2_reality_tick(void)",
                               "static char *query_text(")
+assert tick_wrapper.index("pthread_mutex_lock(&purchase_lock)") < tick_wrapper.index("reality_tick_purchase_locked()") < tick_wrapper.index("pthread_mutex_unlock(&purchase_lock)")
+assert reality_tick.index("inventory_transfer_recover_locked()") < reality_tick.index("BEGIN IMMEDIATE")
+assert sleep_update.index("pthread_mutex_lock(&purchase_lock)") < sleep_update.index("reality_tick_purchase_locked()")
+assert sleep_update.index("reality_finish_write_locked(valid)") < sleep_update.rindex("pthread_mutex_unlock(&purchase_lock)")
 require_checked_binds(
     reality_tick, "Reality tick decay",
     "sqlite3_bind_int64(st, 1, now)",

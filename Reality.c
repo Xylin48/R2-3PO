@@ -44,6 +44,8 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
                                 const char *fridge_ingredients, const char *fridge_taste,
                                 int64_t *experience_out);
 static int purchase_journal_recover(void);
+/* Clock/needs changes share the inventory transaction owner's lock. */
+static int reality_tick_purchase_locked(void);
 static int location_delivery_replay(void);
 static int reality_add_item_internal(const char *name, const char *description,
                                      const char *container, int quantity);
@@ -2848,7 +2850,7 @@ int r2_reality_fridge_eat_with_experience(const char *food, double fullness,
     /* Advance the clock before taking the rollback snapshot. The inner meal
        transaction skips its usual tick and commits the journal phase together
        with needs and food-experience writes. */
-    if (r2_reality_tick() != 0) {
+    if (reality_tick_purchase_locked() != 0) {
         pthread_mutex_unlock(&purchase_lock);
         return -1;
     }
@@ -4045,11 +4047,14 @@ static void maybe_record_starvation(void)
     }
 }
 
-int r2_reality_tick(void)
+/* Caller owns purchase_lock. Resolve any retained pre-meal snapshot before
+ * advancing time, and exclude new inventory transfers until the tick and
+ * its starvation claim are complete. */
+static int reality_tick_purchase_locked(void)
 {
     sqlite3_int64 last = 0;
     pthread_mutex_lock(&reality_lock);
-    if (!reality_ready || !reality_db) {
+    if (!reality_ready || !reality_db || inventory_transfer_recover_locked() != 0) {
         pthread_mutex_unlock(&reality_lock);
         return -1;
     }
@@ -4096,6 +4101,14 @@ int r2_reality_tick(void)
     pthread_mutex_unlock(&reality_lock);
     if (rc == SQLITE_OK) maybe_record_starvation();
     return rc == SQLITE_OK ? 0 : -1;
+}
+
+int r2_reality_tick(void)
+{
+    pthread_mutex_lock(&purchase_lock);
+    int rc = reality_tick_purchase_locked();
+    pthread_mutex_unlock(&purchase_lock);
+    return rc;
 }
 
 static char *query_text(const char *sql, const char *arg)
@@ -4937,7 +4950,7 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
     /* A zero-fullness item is not a meal and cannot reset the meal clock. */
     if (energy_override >= 0.0) energy_bonus = energy_override;
     if (!isfinite(fullness) || fullness <= 0.0 || !isfinite(energy_bonus) ||
-        (!fridge_ingredients && r2_reality_tick() != 0)) {
+        (!fridge_ingredients && reality_tick_purchase_locked() != 0)) {
         free(metric.line);
         return -1;
     }
@@ -5448,10 +5461,15 @@ static int read_sleep_state_locked(double *sleepiness, double *energy)
 int r2_reality_sleep(double hours)
 {
     if (!isfinite(hours) || hours <= 0.0 || hours > 48.0) return -1;
-    if (r2_reality_tick() != 0) return -1;
+    pthread_mutex_lock(&purchase_lock);
+    if (reality_tick_purchase_locked() != 0) {
+        pthread_mutex_unlock(&purchase_lock);
+        return -1;
+    }
     pthread_mutex_lock(&reality_lock);
     if (!reality_begin_write_locked()) {
         pthread_mutex_unlock(&reality_lock);
+        pthread_mutex_unlock(&purchase_lock);
         return -1;
     }
     double sleepiness = 0.0, energy = 0.0;
@@ -5473,6 +5491,7 @@ int r2_reality_sleep(double hours)
             sleepiness == expected_sleepiness && energy == expected_energy;
     int result = reality_finish_write_locked(valid);
     pthread_mutex_unlock(&reality_lock);
+    pthread_mutex_unlock(&purchase_lock);
     if (result != 0) return -1;
     char summary[512], details[1024];
     snprintf(summary, sizeof(summary), "R2 slept for %.2f modeled hours.", hours);
