@@ -295,6 +295,38 @@ int main(void) {
     assert(bill_count(wallet) == 5);
     assert(unlink(malformed_change_path) == 0);
 
+    /* Opening a FIFO must not block the clock/inventory owner indefinitely. */
+    assert(mkfifo(malformed_change_path, 0600) == 0);
+    alarm(5);
+    assert(r2_reality_money_receive(1.00) != 0);
+    alarm(0);
+    assert(bill_count(wallet) == 5);
+    assert(unlink(malformed_change_path) == 0);
+
+    char bad_txn[1500], bad_phase[1600];
+    assert(snprintf(bad_txn, sizeof(bad_txn), "%s/.r2-money-txn.bad-marker", wallet)
+           < (int)sizeof(bad_txn));
+    assert(snprintf(bad_phase, sizeof(bad_phase), "%s/phase", bad_txn)
+           < (int)sizeof(bad_phase));
+    assert(mkdir(bad_txn, 0700) == 0);
+    assert(mkfifo(bad_phase, 0600) == 0);
+    alarm(5);
+    assert(r2_reality_money_receive(1.00) != 0);
+    alarm(0);
+    assert(bill_count(wallet) == 5);
+    assert(unlink(bad_phase) == 0);
+    /* A committed-looking prefix with trailing garbage is not a commit. */
+    FILE *bad_marker = fopen(bad_phase, "wb");
+    assert(bad_marker);
+    const char corrupt_marker[] = "committed\nextra";
+    assert(fwrite(corrupt_marker, 1, sizeof(corrupt_marker) - 1, bad_marker)
+           == sizeof(corrupt_marker) - 1);
+    assert(fclose(bad_marker) == 0);
+    assert(r2_reality_money_receive(1.00) != 0);
+    assert(bill_count(wallet) == 5);
+    assert(unlink(bad_phase) == 0);
+    assert(rmdir(bad_txn) == 0);
+
     assert(setenv("R2_TEST_MONEY_STAGE_FAIL","1",1)==0);
     assert(r2_reality_money_receive(1.00)!=0);
     assert(unsetenv("R2_TEST_MONEY_STAGE_FAIL")==0);

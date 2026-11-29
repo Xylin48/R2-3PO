@@ -137,7 +137,8 @@ static int money_change_cents(const char *dir)
 
     /* Open the authoritative file without following a symlink, then validate
        the opened inode. lstat()+fopen() leaves a race between those operations. */
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    /* Nonblocking open lets fstat reject a FIFO without waiting for a writer. */
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0)
         return errno == ENOENT ? 0 : -1;
 
@@ -370,16 +371,32 @@ static int money_recover_one_transaction(const char *dir, const char *txn)
         money_txn_path(backup, sizeof(backup), txn, "backup") != 0 ||
         money_txn_path(phase, sizeof(phase), txn, "phase") != 0) return -1;
 
-    int fd = open(phase, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(phase, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0 && errno != ENOENT) return -1;
     if (fd >= 0) {
-        ssize_t n;
-        do { n = read(fd, state, sizeof(state) - 1); } while (n < 0 && errno == EINTR);
+        struct stat st;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+            close(fd);
+            return -1;
+        }
+        size_t used = 0;
+        while (used < sizeof(state) - 1) {
+            ssize_t n = read(fd, state + used, sizeof(state) - 1 - used);
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0) { close(fd); return -1; }
+            if (n == 0) break;
+            used += (size_t)n;
+        }
         int close_rc = close(fd);
-        if (n <= 0 || close_rc != 0) return -1;
-        if (n == (ssize_t)(sizeof(state) - 1)) return -1;
-        state[n] = '\0';
-        state[strcspn(state, "\r\n")] = '\0';
+        if (used == 0 || used == sizeof(state) - 1 || close_rc != 0 ||
+            memchr(state, '\0', used)) return -1;
+        /* Accept the historical bare state and one LF/CRLF terminator only.
+           A valid-looking prefix must not authorize discarding backups. */
+        if (state[used - 1] == '\n') {
+            --used;
+            if (used && state[used - 1] == '\r') --used;
+        }
+        state[used] = '\0';
     } else {
         /* No phase marker is safe only before any authoritative file moved. */
         DIR *dp = opendir(backup);
