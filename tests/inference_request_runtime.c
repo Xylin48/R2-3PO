@@ -1443,6 +1443,10 @@ static void check_evaluated_memory_atomicity(void)
     int64_t pending = r2_log_conversation_turn_for_learning(
         "What did you notice?", "I noticed quiet music.", NULL, 0, NULL, 0, NULL);
     assert(pending > 0);
+    /* This fixture exercises the learning transaction only. Settle its
+       independent self-report queue entry before testing learning; otherwise
+       the subsequent scheduler fixture processes this unrelated exchange. */
+    assert(r2_log_ack_self_report(pending) == 0);
     char pending_count[160];
     snprintf(pending_count, sizeof(pending_count),
              "SELECT count(*) FROM r2_log_pending_learning WHERE event_id=%lld;",
