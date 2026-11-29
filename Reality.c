@@ -992,6 +992,33 @@ static int reality_integer_matches(sqlite3_stmt *st, int col, sqlite3_int64 expe
         sqlite3_column_int64(st, col) == expected;
 }
 
+/* Caller owns reality_lock and a write transaction. */
+static int write_self_fact_locked(const char *key, const char *value, const char *evidence)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(reality_db,"INSERT INTO r2_reality_self_facts(key,value,evidence) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,evidence=excluded.evidence,updated_at=CURRENT_TIMESTAMP",-1,&st,NULL);
+    if (rc == SQLITE_OK && (bind_text(st, 1, key) != 0 ||
+                            bind_text(st, 2, value) != 0 ||
+                            bind_text(st, 3, evidence) != 0))
+        rc = SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int verified = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (st) sqlite3_finalize(st);
+    st = NULL;
+    if (verified) {
+        verified = sqlite3_prepare_v2(reality_db,
+            "SELECT key,value,evidence FROM r2_reality_self_facts WHERE key=?",
+            -1, &st, NULL) == SQLITE_OK &&
+            bind_text(st, 1, key) == 0 && sqlite3_step(st) == SQLITE_ROW &&
+            reality_text_matches(st, 0, key) &&
+            reality_text_matches(st, 1, value) &&
+            reality_text_matches(st, 2, evidence ? evidence : "") &&
+            sqlite3_step(st) == SQLITE_DONE;
+    }
+    if (st) sqlite3_finalize(st);
+    return verified;
+}
+
 static int reality_home_state = 1;
 static int reality_is_home(void)
 {
@@ -3976,32 +4003,45 @@ int r2_reality_set_location(int home)
 
 static void maybe_record_starvation(void)
 {
-    if (!r2_reality_is_initialized()) return;
-    double since_meal = 0.0;
-    char logged[32] = {0};
+    static const char key[] = "starvation_72h_logged";
+    static const char evidence[] =
+        "The modeled elapsed time since the last qualifying meal reached 72 hours.";
+    int recorded = 0;
     pthread_mutex_lock(&reality_lock);
-    sqlite3_stmt *st = NULL;
-    if (sqlite3_prepare_v2(reality_db, "SELECT seconds_since_meal FROM r2_reality_self WHERE id=1", -1, &st, NULL) == SQLITE_OK &&
-        sqlite3_step(st) == SQLITE_ROW)
-        since_meal = sqlite3_column_double(st, 0);
-    if (st) sqlite3_finalize(st);
-    st = NULL;
-    if (sqlite3_prepare_v2(reality_db, "SELECT value FROM r2_reality_self_facts WHERE key='starvation_72h_logged'", -1, &st, NULL) == SQLITE_OK &&
-        sqlite3_step(st) == SQLITE_ROW) {
-        const unsigned char *v = sqlite3_column_text(st, 0);
-        if (v) snprintf(logged, sizeof(logged), "%s", (const char *)v);
-    }
-    if (st) sqlite3_finalize(st);
-    pthread_mutex_unlock(&reality_lock);
-
-    if (since_meal >= 72.0 * 3600.0 && strcmp(logged, "yes") != 0) {
-        if (r2_reality_set_self("starvation_72h_logged", "yes",
-                "The modeled elapsed time since the last qualifying meal reached 72 hours." ) == 0) {
-            bridge_event("prolonged_starvation",
-                "R2 reached 72 modeled hours without a qualifying meal.",
-                "Hunger is near its maximum modeled level. This is a simulation state, not a claim of biological metabolism.",
-                1, 0);
+    if (reality_begin_write_locked()) {
+        sqlite3_stmt *st = NULL;
+        int rc = sqlite3_prepare_v2(reality_db,
+            "SELECT seconds_since_meal,(SELECT value FROM r2_reality_self_facts "
+            "WHERE key='starvation_72h_logged') FROM r2_reality_self WHERE id=1",
+            -1, &st, NULL);
+        int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
+        double since_meal = 0.0;
+        int already_logged = 0;
+        if (valid) {
+            int type = sqlite3_column_type(st, 0);
+            since_meal = sqlite3_column_double(st, 0);
+            valid = (type == SQLITE_INTEGER || type == SQLITE_FLOAT) &&
+                isfinite(since_meal) && since_meal >= 0.0;
+            already_logged = reality_text_matches(st, 1, "yes");
+            valid = valid && (already_logged || reality_text_matches(st, 1, "no") ||
+                              sqlite3_column_type(st, 1) == SQLITE_NULL) &&
+                sqlite3_step(st) == SQLITE_DONE;
         }
+        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+        /* Recheck and claim while still holding the same lock as a meal.
+           Concurrent ticks cannot both claim the same modeled threshold. */
+        int claim = valid && since_meal >= 72.0 * 3600.0 && !already_logged;
+        if (claim) valid = write_self_fact_locked(key, "yes", evidence);
+        recorded = reality_finish_write_locked(valid) == 0 && claim;
+    }
+    pthread_mutex_unlock(&reality_lock);
+    if (recorded) {
+        bridge_eventf("self_state_updated", "R2 self-continuity updated: starvation_72h_logged = yes.",
+                      1, 0, "State key=%s; value=yes; evidence=%s", key, evidence);
+        bridge_event("prolonged_starvation",
+            "R2 reached 72 modeled hours without a qualifying meal.",
+            "Hunger is near its maximum modeled level. This is a simulation state, not a claim of biological metabolism.",
+            1, 0);
     }
 }
 
@@ -4964,18 +5004,9 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
         }
     }
     if (st) sqlite3_finalize(st);
-    if (rc == SQLITE_DONE) {
-        st = NULL;
-        if (sqlite3_prepare_v2(reality_db,
-            "INSERT INTO r2_reality_self_facts(key,value,evidence) VALUES('starvation_72h_logged','no','Reset by qualifying food intake') ON CONFLICT(key) DO UPDATE SET value='no',evidence='Reset by qualifying food intake',updated_at=CURRENT_TIMESTAMP",
-            -1, &st, NULL) == SQLITE_OK)
-            rc = sqlite3_step(st);
-        else
-            rc = SQLITE_ERROR;
-        if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1)
-            rc = SQLITE_CONSTRAINT;
-        if (st) sqlite3_finalize(st);
-    }
+    if (rc == SQLITE_DONE && !write_self_fact_locked(
+        "starvation_72h_logged", "no", "Reset by qualifying food intake"))
+        rc = SQLITE_CONSTRAINT;
     int64_t experience_id = 0;
     if (rc == SQLITE_DONE) {
         st = NULL;
@@ -5854,27 +5885,7 @@ int r2_reality_set_self(const char *key,const char *value,const char *evidence)
         pthread_mutex_unlock(&reality_lock);
         return -1;
     }
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(reality_db,"INSERT INTO r2_reality_self_facts(key,value,evidence) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,evidence=excluded.evidence,updated_at=CURRENT_TIMESTAMP",-1,&st,NULL);
-    if (rc == SQLITE_OK && (bind_text(st, 1, key) != 0 ||
-                            bind_text(st, 2, value) != 0 ||
-                            bind_text(st, 3, evidence) != 0))
-        rc = SQLITE_ERROR;
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    int verified = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
-    if (st) sqlite3_finalize(st);
-    st = NULL;
-    if (verified) {
-        verified = sqlite3_prepare_v2(reality_db,
-            "SELECT key,value,evidence FROM r2_reality_self_facts WHERE key=?",
-            -1, &st, NULL) == SQLITE_OK &&
-            bind_text(st, 1, key) == 0 && sqlite3_step(st) == SQLITE_ROW &&
-            reality_text_matches(st, 0, key) &&
-            reality_text_matches(st, 1, value) &&
-            reality_text_matches(st, 2, evidence ? evidence : "") &&
-            sqlite3_step(st) == SQLITE_DONE;
-    }
-    if (st) sqlite3_finalize(st);
+    int verified = write_self_fact_locked(key, value, evidence);
     int result = reality_finish_write_locked(verified);
     pthread_mutex_unlock(&reality_lock);
     if (result != 0) return -1;

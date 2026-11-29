@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <dirent.h>
+#include <pthread.h>
 
 #ifndef R2_ROOT
 #define R2_ROOT "/tmp/r2-needs-smoke"
@@ -264,6 +265,27 @@ static int starvation_flag_is_yes(void)
     sqlite3_finalize(st);
     sqlite3_close(db);
     return yes;
+}
+
+static void *run_concurrent_reality_tick(void *arg)
+{
+    int *result = arg;
+    *result = r2_reality_tick();
+    return NULL;
+}
+
+static int count_threshold_events(void)
+{
+    FILE *fp = fopen(R2_ROOT "/log/log.txt", "r");
+    if (!fp) fail("could not open factual threshold log");
+    char *line = NULL;
+    size_t capacity = 0;
+    int count = 0;
+    while (getline(&line, &capacity, fp) >= 0)
+        if (strstr(line, "] [prolonged_starvation] ")) ++count;
+    free(line);
+    if (ferror(fp) || fclose(fp) != 0) fail("could not read factual threshold log");
+    return count;
 }
 
 static sqlite3_int64 read_last_tick(const char *path)
@@ -2037,6 +2059,26 @@ int main(void)
         fail("startup catch-up must advance modeled world time across a long gap");
     if (!starvation_flag_is_yes())
         fail("startup catch-up must record prolonged starvation after a long gap");
+
+    /* Multiple observers of the same modeled threshold must not publish
+       duplicate events or overwrite a subsequent meal's reset. */
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open threshold fixture");
+    if (sqlite3_exec(db,
+        "UPDATE r2_reality_self SET seconds_since_meal=259200,last_tick=CAST(strftime('%s','now') AS INTEGER)+3600 WHERE id=1;"
+        "UPDATE r2_reality_self_facts SET value='no' WHERE key='starvation_72h_logged';",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not seed concurrent threshold fixture");
+    sqlite3_close(db);
+    int threshold_before = count_threshold_events();
+    pthread_t observers[8];
+    int observer_results[8] = {0};
+    for (size_t i = 0; i < 8; ++i)
+        if (pthread_create(&observers[i], NULL, run_concurrent_reality_tick, &observer_results[i]) != 0)
+            fail("could not start concurrent threshold observer");
+    for (size_t i = 0; i < 8; ++i)
+        if (pthread_join(observers[i], NULL) != 0 || observer_results[i] != 0)
+            fail("concurrent threshold observer failed");
+    if (!starvation_flag_is_yes() || count_threshold_events() != threshold_before + 1)
+        fail("concurrent observers must publish exactly one threshold event");
 
     /* A backward host-clock correction must retain the already-accounted
        watermark, both at runtime and across restart. */
