@@ -2089,6 +2089,37 @@ int main(void)
     sqlite3_free(restore_elapsed);
     sqlite3_close(db);
 
+    /* A silently ignored tick insertion or rewritten watermark must roll
+       back the needs and elapsed-time transaction rather than lose history. */
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not open clock receipt fixture");
+    if (sqlite3_exec(db,
+        "UPDATE r2_reality_self SET last_tick=CAST(strftime('%s','now') AS INTEGER)-60 WHERE id=1;"
+        "CREATE TRIGGER audit_ignore_tick BEFORE INSERT ON r2_reality_ticks "
+        "BEGIN SELECT RAISE(IGNORE); END;",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not inject ignored clock receipt");
+    sqlite3_close(db);
+    sqlite3_int64 receipt_tick = read_last_tick(path);
+    world_before = read_world_elapsed();
+    if (r2_reality_tick() == 0 || read_last_tick(path) != receipt_tick ||
+        read_world_elapsed() != world_before)
+        fail("ignored tick insertion must roll back elapsed and watermark");
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not reopen clock receipt fixture");
+    if (sqlite3_exec(db,
+        "DROP TRIGGER audit_ignore_tick;"
+        "CREATE TRIGGER audit_rewrite_tick AFTER UPDATE OF last_tick ON r2_reality_self "
+        "BEGIN UPDATE r2_reality_self SET last_tick=NEW.last_tick-1 WHERE id=NEW.id; END;",
+        NULL, NULL, NULL) != SQLITE_OK) fail("could not inject rewritten clock watermark");
+    sqlite3_close(db);
+    if (r2_reality_tick() == 0 || read_last_tick(path) != receipt_tick ||
+        read_world_elapsed() != world_before)
+        fail("rewritten watermark must roll back elapsed and tick receipt");
+    if (sqlite3_open(path, &db) != SQLITE_OK) fail("could not reopen clock receipt cleanup");
+    if (sqlite3_exec(db, "DROP TRIGGER audit_rewrite_tick", NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not remove rewritten clock watermark");
+    sqlite3_close(db);
+    if (r2_reality_tick() != 0 || read_world_elapsed() - world_before < 60)
+        fail("normal clock receipt must recover after rejected transaction");
+
     /* Inject a failure after sleep has advanced fullness decay but before it restores
        sleepiness. The enclosing transaction must roll the entire transition
        back rather than persist a half-slept body state. */

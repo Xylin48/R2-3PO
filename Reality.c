@@ -1436,6 +1436,65 @@ static int update_hunger_locked(double elapsed)
 
 
 
+/* Both runtime and startup account for an interval only when its actual
+ * durable clock receipt matches. The caller owns the surrounding transaction. */
+static int read_last_tick_locked(sqlite3_int64 *last)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT last_tick FROM r2_reality_self WHERE id=1", -1, &st, NULL);
+    int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_column_type(st, 0) == SQLITE_INTEGER;
+    sqlite3_int64 value = valid ? sqlite3_column_int64(st, 0) : -1;
+    if (valid) valid = value >= 0 && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return -1;
+    *last = value;
+    return 0;
+}
+
+static int insert_tick_locked(sqlite3_int64 last, sqlite3_int64 now)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "INSERT INTO r2_reality_ticks(previous_tick,current_tick,elapsed_seconds) VALUES(?,?,?)",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, last);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, now);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, now - last);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    sqlite3_int64 row = valid ? sqlite3_last_insert_rowid(reality_db) : 0;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return -1;
+    st = NULL;
+    rc = sqlite3_prepare_v2(reality_db,
+        "SELECT previous_tick,current_tick,elapsed_seconds FROM r2_reality_ticks WHERE rowid=?",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, row);
+    valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        reality_integer_matches(st, 0, last) &&
+        reality_integer_matches(st, 1, now) &&
+        reality_integer_matches(st, 2, now - last) &&
+        sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    return valid ? 0 : -1;
+}
+
+static int write_last_tick_locked(sqlite3_int64 expected)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "UPDATE r2_reality_self SET last_tick=?, updated_at=CURRENT_TIMESTAMP WHERE id=1",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, expected);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    sqlite3_int64 actual = -1;
+    return valid && read_last_tick_locked(&actual) == 0 && actual == expected ? 0 : -1;
+}
+
 static void sync_room_mirrors(void)
 {
     if (!reality_db) return;
@@ -3579,61 +3638,26 @@ int r2_reality_init(void)
     }
 
     /* Catch up persistent world time as one checked transaction. */
-    sqlite3_stmt *st = NULL;
     sqlite3_int64 last = 0;
     int catchup_rc = sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL);
-    if (catchup_rc == SQLITE_OK)
-        catchup_rc = sqlite3_prepare_v2(reality_db,
-            "SELECT last_tick FROM r2_reality_self WHERE id=1", -1, &st, NULL);
-    if (catchup_rc == SQLITE_OK) {
-        int step = sqlite3_step(st);
-        if (step == SQLITE_ROW) last = sqlite3_column_int64(st, 0);
-        else catchup_rc = step == SQLITE_DONE ? SQLITE_NOTFOUND : step;
-    }
-    if (st) sqlite3_finalize(st);
-    st = NULL;
+    int catchup_started = catchup_rc == SQLITE_OK;
+    if (catchup_rc == SQLITE_OK && read_last_tick_locked(&last) != 0)
+        catchup_rc = SQLITE_CORRUPT;
     sqlite3_int64 now = (sqlite3_int64)time(NULL);
-    /* The private clock is a fixed offset from host time and survives relaunches.
-       Long downtime is real modeled elapsed time; do not silently discard it
-       just because it exceeds a week. */
+    /* Long forward downtime counts; a backward clock does not reset the
+       already-accounted watermark. */
     if (catchup_rc == SQLITE_OK && now <= 0) catchup_rc = SQLITE_ERROR;
-    if (catchup_rc == SQLITE_OK && last > 0 && now > last) {
-        if (update_hunger_locked((double)(now - last)) != 0) catchup_rc = SQLITE_ERROR;
-        if (catchup_rc == SQLITE_OK) {
-            catchup_rc = sqlite3_prepare_v2(reality_db,
-                "INSERT INTO r2_reality_ticks(previous_tick,current_tick,elapsed_seconds) VALUES(?,?,?)",
-                -1, &st, NULL);
-            if (catchup_rc == SQLITE_OK) {
-                catchup_rc = sqlite3_bind_int64(st, 1, last);
-                if (catchup_rc == SQLITE_OK) catchup_rc = sqlite3_bind_int64(st, 2, now);
-                if (catchup_rc == SQLITE_OK) catchup_rc = sqlite3_bind_int64(st, 3, now - last);
-                if (catchup_rc == SQLITE_OK) catchup_rc = sqlite3_step(st);
-            }
-            if (st) sqlite3_finalize(st);
-            st = NULL;
-        }
-        if (catchup_rc == SQLITE_DONE) catchup_rc = SQLITE_OK;
-    }
-    /* Preserve the accounted-through watermark across a backward host-clock
-       adjustment; otherwise the recovered interval is charged twice. */
-    if (catchup_rc == SQLITE_OK && now > last) {
-        catchup_rc = sqlite3_prepare_v2(reality_db,
-            "UPDATE r2_reality_self SET last_tick=?, updated_at=CURRENT_TIMESTAMP WHERE id=1",
-            -1, &st, NULL);
-        if (catchup_rc == SQLITE_OK) {
-            catchup_rc = sqlite3_bind_int64(st, 1, now);
-            if (catchup_rc == SQLITE_OK) catchup_rc = sqlite3_step(st);
-            if (catchup_rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1)
-                catchup_rc = SQLITE_NOTFOUND;
-        }
-        if (st) sqlite3_finalize(st);
-        st = NULL;
-        if (catchup_rc == SQLITE_DONE) catchup_rc = SQLITE_OK;
-    }
+    if (catchup_rc == SQLITE_OK && last > 0 && now > last &&
+        (update_hunger_locked((double)(now - last)) != 0 ||
+         insert_tick_locked(last, now) != 0))
+        catchup_rc = SQLITE_ERROR;
+    if (catchup_rc == SQLITE_OK && now > last && write_last_tick_locked(now) != 0)
+        catchup_rc = SQLITE_ERROR;
     if (catchup_rc == SQLITE_OK)
         catchup_rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
     if (catchup_rc != SQLITE_OK) {
-        (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
+        if (catchup_started && !sqlite3_get_autocommit(reality_db))
+            (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
         fprintf(stderr, "[R2 Reality] Persistent time catch-up failed; refusing partial startup state.\n");
         if (fridge_db) { sqlite3_close(fridge_db); fridge_db = NULL; }
         sqlite3_close(reality_db); reality_db = NULL;
@@ -3983,42 +4007,22 @@ static void maybe_record_starvation(void)
 
 int r2_reality_tick(void)
 {
-    if (!r2_reality_is_initialized()) return -1;
     sqlite3_int64 last = 0;
     pthread_mutex_lock(&reality_lock);
-    /* Sample only after serialization so a queued tick cannot use an older
-       observation than the tick that just committed. */
+    if (!reality_ready || !reality_db) {
+        pthread_mutex_unlock(&reality_lock);
+        return -1;
+    }
+    /* Sample after serialization so queued calls cannot regress the watermark. */
     sqlite3_int64 now = (sqlite3_int64)time(NULL);
     int rc = now > 0 ? sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) : SQLITE_ERROR;
+    int transaction_started = rc == SQLITE_OK;
     sqlite3_stmt *st = NULL;
-    if (rc == SQLITE_OK)
-        rc = sqlite3_prepare_v2(reality_db, "SELECT last_tick FROM r2_reality_self WHERE id=1", -1, &st, NULL);
-    if (rc == SQLITE_OK) {
-        int step = sqlite3_step(st);
-        if (step == SQLITE_ROW) last = sqlite3_column_int64(st, 0);
-        else rc = step == SQLITE_DONE ? SQLITE_NOTFOUND : step;
-    }
-    if (st) sqlite3_finalize(st);
-    st = NULL;
-    /* Match startup catch-up: a long but valid forward interval still advances
-       needs, world time, and the 72-hour starvation marker. */
-    if (rc == SQLITE_OK && last > 0 && now > last) {
-        rc = update_hunger_locked((double)(now - last)) == 0 ? SQLITE_OK : SQLITE_ERROR;
-        if (rc == SQLITE_OK) {
-            rc = sqlite3_prepare_v2(reality_db,
-                "INSERT INTO r2_reality_ticks(previous_tick,current_tick,elapsed_seconds) VALUES(?,?,?)",
-                -1, &st, NULL);
-            if (rc == SQLITE_OK) {
-                rc = sqlite3_bind_int64(st, 1, last);
-                if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, now);
-                if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, now - last);
-                if (rc == SQLITE_OK) rc = sqlite3_step(st);
-            }
-            if (st) sqlite3_finalize(st);
-            st = NULL;
-        }
-        if (rc == SQLITE_DONE) rc = SQLITE_OK;
-    }
+    if (rc == SQLITE_OK && read_last_tick_locked(&last) != 0) rc = SQLITE_CORRUPT;
+    if (rc == SQLITE_OK && last > 0 && now > last &&
+        (update_hunger_locked((double)(now - last)) != 0 ||
+         insert_tick_locked(last, now) != 0))
+        rc = SQLITE_ERROR;
     if (rc == SQLITE_OK) {
         rc = sqlite3_prepare_v2(reality_db,
             "UPDATE r2_reality_item_memory SET precision='vague', exact_quantity=NULL, approximate_quantity=NULL, last_decay_at=? WHERE precision!='vague' AND collected_at<=?",
@@ -4045,21 +4049,10 @@ int r2_reality_tick(void)
         st = NULL;
         if (rc == SQLITE_DONE) rc = SQLITE_OK;
     }
-    if (rc == SQLITE_OK && now > last) {
-        rc = sqlite3_prepare_v2(reality_db,
-            "UPDATE r2_reality_self SET last_tick=?, updated_at=CURRENT_TIMESTAMP WHERE id=1",
-            -1, &st, NULL);
-        if (rc == SQLITE_OK) {
-            rc = sqlite3_bind_int64(st, 1, now);
-            if (rc == SQLITE_OK) rc = sqlite3_step(st);
-            if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1) rc = SQLITE_NOTFOUND;
-        }
-        if (st) sqlite3_finalize(st);
-        st = NULL;
-        if (rc == SQLITE_DONE) rc = SQLITE_OK;
-    }
-    if (rc == SQLITE_OK) rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
-    if (rc != SQLITE_OK) (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
+    if (rc == SQLITE_OK && now > last && write_last_tick_locked(now) != 0)
+        rc = SQLITE_ERROR;
+    if (transaction_started)
+        rc = reality_finish_write_locked(rc == SQLITE_OK) == 0 ? SQLITE_OK : SQLITE_ERROR;
     pthread_mutex_unlock(&reality_lock);
     if (rc == SQLITE_OK) maybe_record_starvation();
     return rc == SQLITE_OK ? 0 : -1;
