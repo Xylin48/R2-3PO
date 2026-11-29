@@ -1603,6 +1603,35 @@ static int migrate_memory_schema(void)
 /* Insert into both canonical columns and any known legacy aliases that remain
    NOT NULL in an older memories table. ALTER TABLE is additive, so those
    legacy constraints still apply to new rows after migration. */
+/* Confirm the same stored row and exact text fields after SQLite has run
+   its triggers. A successful step/change count alone is not a receipt. */
+static int db_memory_receipt(sqlite3 *connection, sqlite3_int64 id,
+                             const char *const *columns,
+                             const char *const *values, size_t count)
+{
+    char sql[4096];
+    int n = snprintf(sql, sizeof(sql), "SELECT 1 FROM memories WHERE id=?");
+    if (n < 0 || (size_t)n >= sizeof(sql)) return -1;
+    size_t used = (size_t)n;
+    for (size_t i = 0; i < count; ++i) {
+        n = snprintf(sql + used, sizeof(sql) - used,
+                     " AND typeof(%s)='text' AND CAST(%s AS BLOB)=CAST(? AS BLOB)",
+                     columns[i], columns[i]);
+        if (n < 0 || (size_t)n >= sizeof(sql) - used) return -1;
+        used += (size_t)n;
+    }
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, id);
+    for (size_t i = 0; i < count && rc == SQLITE_OK; ++i)
+        rc = sqlite3_bind_text(st, (int)i + 2, values[i], -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) rc = sqlite3_step(st);
+    else if (rc == SQLITE_DONE) rc = SQLITE_NOTFOUND;
+    sqlite3_finalize(st);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
 static int db_insert_memory_compat(sqlite3 *connection, const char *memory, const char *category,
                                    const char *timestamp)
 {
@@ -1669,8 +1698,13 @@ static int db_insert_memory_compat(sqlite3 *connection, const char *memory, cons
     for (size_t i = 0; i < count && rc == SQLITE_OK; ++i)
         rc = sqlite3_bind_text(st, (int)i + 1, values[i], -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int changed = rc == SQLITE_DONE ? sqlite3_changes(connection) : 0;
+    sqlite3_int64 id = sqlite3_last_insert_rowid(connection);
     sqlite3_finalize(st);
-    return rc;
+    if (rc != SQLITE_DONE) return rc;
+    if (changed != 1 || db_memory_receipt(connection, id, columns, values, count) != 0)
+        return SQLITE_ERROR;
+    return SQLITE_DONE;
 }
 
 static int init_db(void)
@@ -1737,68 +1771,72 @@ static int init_db(void)
 /* The caller owns this connection for the complete write. */
 static int write_memory(sqlite3 *connection, const char *memory, const char *category)
 {
-    sqlite3_stmt *st = NULL;
-
+    if (!connection || !memory || !category || sqlite3_get_autocommit(connection))
+        return -1;
     char now[32];
-
     now_iso(now);
 
-    /*
-       Do not create unlimited duplicate records for the exact same
-       memory/category pair.
-
-       If the memory already exists, refresh updated_at instead.
-       Otherwise create the new persistent memory.
-    */
-
-    const char *update_sql =
-        "UPDATE memories "
-        "SET updated_at=? "
-        "WHERE memory=? AND category=?";
-
-    int rc =
-        sqlite3_prepare_v2(
-            connection,
-            update_sql,
-            -1,
-            &st,
-            NULL
-        );
-
-    if (rc == SQLITE_OK)
-        rc = sqlite3_bind_text(st, 1, now, -1, SQLITE_TRANSIENT);
-    if (rc == SQLITE_OK)
-        rc = sqlite3_bind_text(st, 2, memory, -1, SQLITE_TRANSIENT);
-    if (rc == SQLITE_OK)
-        rc = sqlite3_bind_text(st, 3, category, -1, SQLITE_TRANSIENT);
-    if (rc == SQLITE_OK)
-        rc = sqlite3_step(st);
-
-    int changed =
-        (rc == SQLITE_DONE)
-            ? sqlite3_changes(connection)
-            : -1;
-
-    sqlite3_finalize(st);
-    st = NULL;
-
-    if (rc != SQLITE_DONE)
-        return -1;
-
-    if (changed > 0) return 0;
-
-    /* Zero changed rows can also mean an ignored refresh of an exact match. */
-    rc = sqlite3_prepare_v2(connection,
-        "SELECT 1 FROM memories WHERE memory=? AND category=? LIMIT 1;",
-        -1, &st, NULL);
+    /* Preserve historical duplicate rows while confirming every original
+       identity. Compare exact text bytes rather than a legacy collation. */
+    static const char match[] =
+        "typeof(memory)='text' AND typeof(category)='text' "
+        "AND CAST(memory AS BLOB)=CAST(? AS BLOB) "
+        "AND CAST(category AS BLOB)=CAST(? AS BLOB)";
+    char sql[512];
+    int n = snprintf(sql, sizeof(sql), "SELECT id FROM memories WHERE %s;", match);
+    if (n < 0 || (size_t)n >= sizeof(sql)) return -1;
+    sqlite3_stmt *st = NULL;
+    sqlite3_int64 *ids = NULL;
+    size_t count = 0, capacity = 0;
+    int rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 1, memory, -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, category, -1, SQLITE_TRANSIENT);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_OK) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            if (sqlite3_column_type(st, 0) != SQLITE_INTEGER) {
+                rc = SQLITE_MISMATCH;
+                break;
+            }
+            if (count == capacity) {
+                if (capacity > SIZE_MAX / sizeof(*ids) / 2U) {
+                    rc = SQLITE_TOOBIG;
+                    break;
+                }
+                size_t grown = capacity ? capacity * 2U : 16U;
+                sqlite3_int64 *next = realloc(ids, grown * sizeof(*ids));
+                if (!next) { rc = SQLITE_NOMEM; break; }
+                ids = next;
+                capacity = grown;
+            }
+            ids[count++] = sqlite3_column_int64(st, 0);
+        }
+    }
     sqlite3_finalize(st);
-    if (rc != SQLITE_DONE) return -1;
+    st = NULL;
+    if (rc != SQLITE_DONE) { free(ids); return -1; }
 
-    rc = db_insert_memory_compat(connection, memory, category, now);
-    return rc == SQLITE_DONE && sqlite3_changes(connection) == 1 ? 0 : -1;
+    if (!count) {
+        free(ids);
+        return db_insert_memory_compat(connection, memory, category, now) == SQLITE_DONE ? 0 : -1;
+    }
+
+    n = snprintf(sql, sizeof(sql), "UPDATE memories SET updated_at=? WHERE %s;", match);
+    if (n < 0 || (size_t)n >= sizeof(sql)) { free(ids); return -1; }
+    rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 1, now, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, memory, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, category, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    sqlite3_int64 changed = rc == SQLITE_DONE ? sqlite3_changes64(connection) : -1;
+    sqlite3_finalize(st);
+    int result = rc == SQLITE_DONE && changed >= 0 && (uint64_t)changed == count ? 0 : -1;
+    const char *columns[] = {"memory", "category", "updated_at"};
+    const char *values[] = {memory, category, now};
+    for (size_t i = 0; result == 0 && i < count; ++i)
+        if (db_memory_receipt(connection, ids[i], columns, values, 3) != 0)
+            result = -1;
+    free(ids);
+    return result;
 }
 
 static int save_memory(const char *memory, const char *category)

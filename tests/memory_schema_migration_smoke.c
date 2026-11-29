@@ -98,6 +98,54 @@ int main(void)
            strlen((const char *)sqlite3_column_text(st, 6)) > 0);
     sqlite3_finalize(st);
 
+    /* A successful statement is not evidence that its exact text survived
+       triggers. Both canonical and legacy insert fields must survive. */
+    assert(db_exec("CREATE TRIGGER rewrite_memory_insert AFTER INSERT ON memories "
+                   "BEGIN UPDATE memories SET memory='rewritten' WHERE id=NEW.id; END;") == 0);
+    assert(save_memory("Rejected canonical insert", "relationship") == -1);
+    assert(db_exec("DROP TRIGGER rewrite_memory_insert;"
+                   "CREATE TRIGGER rewrite_memory_alias AFTER INSERT ON memories "
+                   "BEGIN UPDATE memories SET content='rewritten' WHERE id=NEW.id; END;") == 0);
+    assert(save_memory("Rejected alias insert", "relationship") == -1);
+    assert(db_exec("DROP TRIGGER rewrite_memory_alias;"
+                   "CREATE TRIGGER ignored_memory_insert BEFORE INSERT ON memories "
+                   "BEGIN SELECT RAISE(IGNORE); END;") == 0);
+    assert(save_memory("Ignored insert", "relationship") == -1);
+    assert(db_exec("DROP TRIGGER ignored_memory_insert;") == 0);
+    assert(sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM memories;", -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0) == 2);
+    sqlite3_finalize(st);
+
+    /* Duplicate history is retained, not collapsed. A partial ignored
+       refresh or rewritten identity must roll back the entire refresh. */
+    assert(db_exec("INSERT INTO memories(content,source,timestamp,memory,category,created_at,updated_at) "
+                   "SELECT content,source,timestamp,memory,category,created_at,updated_at "
+                   "FROM memories WHERE id=1;"
+                   "CREATE TRIGGER ignore_one_refresh BEFORE UPDATE OF updated_at ON memories "
+                   "WHEN OLD.id=1 BEGIN SELECT RAISE(IGNORE); END;") == 0);
+    assert(save_memory("Mother is an important relationship", "relationship") == -1);
+    assert(db_exec("DROP TRIGGER ignore_one_refresh;"
+                   "CREATE TRIGGER rewrite_refresh AFTER UPDATE OF updated_at ON memories "
+                   "WHEN OLD.id=1 BEGIN UPDATE memories SET memory='rewritten' WHERE id=NEW.id; END;") == 0);
+    assert(save_memory("Mother is an important relationship", "relationship") == -1);
+    assert(db_exec("DROP TRIGGER rewrite_refresh;"
+                   "CREATE TRIGGER rewrite_refresh_time AFTER UPDATE OF updated_at ON memories "
+                   "WHEN OLD.id=1 BEGIN UPDATE memories SET updated_at='wrong' WHERE id=NEW.id; END;") == 0);
+    assert(save_memory("Mother is an important relationship", "relationship") == -1);
+    assert(db_exec("DROP TRIGGER rewrite_refresh_time;") == 0);
+    assert(sqlite3_prepare_v2(db,
+        "SELECT COUNT(*) FROM memories WHERE memory='Mother is an important relationship' "
+        "AND updated_at='2025-10-01T12:34:56';", -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0) == 2);
+    sqlite3_finalize(st);
+    assert(save_memory("Mother is an important relationship", "relationship") == 0);
+    assert(sqlite3_prepare_v2(db,
+        "SELECT COUNT(*) FROM memories WHERE memory='Mother is an important relationship' "
+        "AND updated_at!='2025-10-01T12:34:56' AND created_at='2025-10-01T12:34:56';",
+        -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0) == 2);
+    sqlite3_finalize(st);
+
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
     puts("Legacy memory schema migration preserved content, category, and timestamps.");
