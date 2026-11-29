@@ -183,6 +183,19 @@ static void test_file_reads(void)
     assert(stream && fwrite("abc\0hidden", 1, 10, stream) == 10 && fclose(stream) == 0);
     assert(read_entire_open_file(fopen(path, "rb")) == NULL);
     stream = fopen(path, "wb");
+    const char invalid[] = "malformed \x80 tail";
+    assert(stream && fwrite(invalid, 1, sizeof(invalid) - 1U, stream) == sizeof(invalid) - 1U &&
+           fclose(stream) == 0);
+    errno = 0;
+    assert(read_entire_open_file(fopen(path, "rb")) == NULL && errno == EILSEQ);
+    stream = fopen(path, "wb");
+    const char unicode[] = "caf\xc3\xa9 \xe2\x82\xac \xf0\x9f\x99\x82";
+    assert(stream && fwrite(unicode, 1, sizeof(unicode) - 1U, stream) == sizeof(unicode) - 1U &&
+           fclose(stream) == 0);
+    text = read_entire_open_file(fopen(path, "rb"));
+    assert(text && !strcmp(text, unicode));
+    free(text);
+    stream = fopen(path, "wb");
     assert(stream && fclose(stream) == 0);
     text = read_entire_open_file(fopen(path, "rb"));
     assert(text && !*text);

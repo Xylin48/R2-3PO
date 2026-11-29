@@ -174,6 +174,71 @@ static void check_complete_output_archive(void)
     free(result);
 }
 
+static void check_task_text_encoding(void)
+{
+    const char valid[] = "caf\xc3\xa9";
+    int invalid = -1;
+    const char *preview = task_text_preview(valid, strlen(valid), 0, 0, &invalid);
+    assert(preview == valid && !invalid);
+    const char clipped[] = "\x82\xac" "tail";
+    preview = task_text_preview(clipped, strlen(clipped), 1, 0, &invalid);
+    assert(!invalid && !strcmp(preview, "tail"));
+    const char malformed[] = "invalid \x80";
+    preview = task_text_preview(malformed, strlen(malformed), 0, 0, &invalid);
+    assert(invalid && strstr(preview, "not valid UTF-8"));
+
+    /* The actual worker must keep exact archive bytes while returning a
+       UTF-8 handoff, with its real exit status unchanged. */
+    atomic_store(&shutting_down, 0);
+    execute_task("textutf8", "printf 'caf\\303\\251'", 0);
+    CompletedTask *task = completed_head;
+    assert(task && task->return_code == 0 && !strcmp(task->output, valid));
+    assert(unlink(task->archive_path) == 0);
+    char *result = collect_completed();
+    assert(result && strstr(result, valid));
+    free(result);
+
+    execute_task("badutf8", "printf 'invalid \\200'", 0);
+    task = completed_head;
+    assert(task && task->return_code == 0 && r2_input_is_utf8(task->output) &&
+           strstr(task->output, "not valid UTF-8"));
+    FILE *archive = fopen(task->archive_path, "rb");
+    char bytes[sizeof(malformed)] = {0};
+    assert(archive && fread(bytes, 1, sizeof(bytes), archive) == sizeof(malformed) - 1U &&
+           !memcmp(bytes, malformed, sizeof(malformed) - 1U));
+    assert(fclose(archive) == 0 && unlink(task->archive_path) == 0);
+    result = collect_completed();
+    assert(result && r2_input_is_utf8(result) && strstr(result, "not valid UTF-8"));
+    free(result);
+
+    /* MAX_TASK_OUTPUT+1 valid bytes put the rolling start on the second
+       byte of a two-byte character. Keep every complete retained byte. */
+    char command[128];
+    assert(snprintf(command, sizeof(command),
+                    "printf '\\303\\251'; head -c %zu /dev/zero | tr '\\000' x",
+                    (size_t)MAX_TASK_OUTPUT - 1U) > 0);
+    int diagnostic = dup(STDERR_FILENO);
+    int discard = open("/dev/null", O_WRONLY);
+    assert(diagnostic >= 0 && discard >= 0 && dup2(discard, STDERR_FILENO) >= 0);
+    close(discard);
+    execute_task("utf8tail", command, 0);
+    assert(dup2(diagnostic, STDERR_FILENO) >= 0);
+    close(diagnostic);
+    task = completed_head;
+    assert(task && task->return_code == 0 && r2_input_is_utf8(task->output));
+    const char *tail = strchr(task->output, '\n');
+    assert(tail && strlen(tail + 1) == (size_t)MAX_TASK_OUTPUT - 1U);
+    assert(strspn(tail + 1, "x") == (size_t)MAX_TASK_OUTPUT - 1U);
+    archive = fopen(task->archive_path, "rb");
+    assert(archive && fgetc(archive) == 0xc3 && fgetc(archive) == 0xa9);
+    for (size_t i = 0; i < (size_t)MAX_TASK_OUTPUT - 1U; ++i)
+        assert(fgetc(archive) == 'x');
+    assert(fgetc(archive) == EOF && fclose(archive) == 0 && unlink(task->archive_path) == 0);
+    result = collect_completed();
+    assert(result && r2_input_is_utf8(result));
+    free(result);
+}
+
 static void check_console_shutdown(const char *script)
 {
     char console[] = R2_HOME "/fake-console-XXXXXX";
@@ -414,6 +479,7 @@ int main(void)
     check_shutdown("printf started; exec >/dev/null 2>&1; sleep 30");
 
     check_complete_output_archive();
+    check_task_text_encoding();
     atomic_store(&shutting_down, 0);
     check_action_output_allocation_failure();
     check_workspace_path_with_spaces();

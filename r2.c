@@ -909,6 +909,10 @@ static char *read_entire_open_file(FILE *f)
         failed = 1;
         saved = EIO;
     }
+    if (!failed && got >= 0 && !r2_input_is_utf8(buf)) {
+        failed = 1;
+        saved = EILSEQ;
+    }
     if (fclose(f) != 0) { failed = 1; saved = errno; }
     if (got < 0 || failed) {
         free(buf);
@@ -2830,6 +2834,13 @@ static char *workspace_list(const char *rel)
             break;
         }
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+        /* Linux permits arbitrary filename bytes. The text tool protocol
+           cannot represent a non-UTF-8 name as an exact executable path. */
+        if (!r2_input_is_utf8(entry->d_name)) {
+            fprintf(stderr, "[R2 workspace] Directory contains a non-UTF-8 filename; listing incomplete.\n");
+            failed = 1;
+            break;
+        }
 
         struct stat state;
         if (fstatat(dirfd(dir), entry->d_name, &state, AT_SYMLINK_NOFOLLOW) != 0) {
@@ -8034,6 +8045,28 @@ static void remove_running(
 }
 
 
+/* The output archive owns the original bytes. A rolling text preview can
+ * begin in the middle of a multibyte code point or contain non-text data.
+ * Preserve the complete valid suffix; never pass invalid UTF-8 to inference. */
+static const char *task_text_preview(const char *out, size_t len, int truncated,
+                                     int binary_output, int *invalid_preview)
+{
+    *invalid_preview = 0;
+    if (binary_output) return "[binary output; use the archive]";
+    const char *preview = out;
+    if (truncated) {
+        size_t skip = 0;
+        while (skip < len && skip < 3U && ((unsigned char)out[skip] & 0xC0U) == 0x80U)
+            ++skip;
+        preview += skip;
+    }
+    if (!r2_input_is_utf8(preview)) {
+        *invalid_preview = 1;
+        return "[output preview is not valid UTF-8; use the archive]";
+    }
+    return preview;
+}
+
 static char *format_completed_task(const CompletedTask *task)
 {
     char *result = NULL;
@@ -8393,6 +8426,10 @@ static void execute_task(
         if (close(archive_dir) != 0) archive_failed = 1;
     }
     if (archive_failed) c->return_code = -1;
+    int invalid_preview = 0;
+    const char *preview = task_text_preview(out, len, preview_incomplete,
+                                            binary_output, &invalid_preview);
+    if (invalid_preview) preview_incomplete = 1;
     if (archive_failed || output_read_failed || shutdown_terminated_task ||
         c->return_code < 0 || preview_incomplete) {
         if (asprintf(&c->output,
@@ -8400,10 +8437,10 @@ static void execute_task(
                      archive_failed || output_read_failed || shutdown_terminated_task || c->return_code < 0
                         ? "Task output may be incomplete."
                         : "Full task output was saved to the archive.",
-                     binary_output ? "[binary output; use the archive]" : out) < 0)
+                     preview) < 0)
             c->output = NULL;
     } else {
-        c->output = strdup(out);
+        c->output = strdup(preview);
     }
 
     char *details = NULL;

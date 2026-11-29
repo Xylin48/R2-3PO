@@ -72,6 +72,21 @@ int main(void)
     assert(listed && strstr(listed, "inside.txt") && !strstr(listed, "PRIVATE_SENTINEL"));
     free(listed);
 
+    /* Directory entries are not necessarily UTF-8 on Linux. An invalid
+       filename must not be serialized as if the text listing were complete. */
+    static const char malformed_name[] = R2_WORKSPACE "/folder/nonutf8-\x80";
+    file = fopen(malformed_name, "wb");
+    assert(file && fclose(file) == 0);
+    assert(workspace_list("folder") == NULL);
+    assert(access(malformed_name, F_OK) == 0 && unlink(malformed_name) == 0);
+    static const char unicode_name[] = R2_WORKSPACE "/folder/caf\xc3\xa9";
+    file = fopen(unicode_name, "wb");
+    assert(file && fclose(file) == 0);
+    listed = workspace_list("folder");
+    assert(listed && strstr(listed, "caf\xc3\xa9") && r2_input_is_utf8(listed));
+    free(listed);
+    assert(unlink(unicode_name) == 0);
+
     swap_directory_after_validation = 1;
     listed = workspace_list("folder");
     assert(!listed && swap_directory_after_validation == 0);
