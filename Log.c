@@ -1621,32 +1621,73 @@ static int log_publish_turn_links_locked(int64_t event_id)
     } else {
         saved = 0;
     }
+    if (saved) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(log_db,
+            "SELECT 1 FROM r2_log_pending_turn_links WHERE event_id=?;", -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+        saved = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    }
     return log_finish_write(saved);
 }
 
 static int log_stage_turn_links_locked(int64_t event_id, int kind,
-                                       const int64_t *ids, size_t count)
+                                       const int64_t *ids, size_t count, size_t *unique)
 {
     if (!count) return 0;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(log_db,
         "INSERT INTO r2_log_pending_turn_links(event_id,kind,target_id) VALUES(?1,?2,?3) "
-        "ON CONFLICT(event_id,kind,target_id) DO NOTHING;", -1, &st, NULL);
+        "ON CONFLICT(event_id,kind,target_id) DO NOTHING;",
+        -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 2, kind);
     for (size_t i = 0; rc == SQLITE_OK && i < count; ++i) {
         rc = sqlite3_bind_int64(st, 3, ids[i]);
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
-        if (rc == SQLITE_DONE && sqlite3_changes(log_db) == 0) {
-            /* A duplicate supplied ID is fine. An ignored staging write is not. */
+        if (rc == SQLITE_DONE && sqlite3_changes(log_db) == 1) {
+            ++*unique;
+        } else if (rc == SQLITE_DONE) {
+            /* An ignored write is valid only for duplicate supplied input. */
             size_t earlier = 0;
             while (earlier < i && ids[earlier] != ids[i]) ++earlier;
             if (earlier == i) rc = SQLITE_CONSTRAINT;
         }
         if (rc == SQLITE_DONE) rc = sqlite3_reset(st);
     }
-    sqlite3_finalize(st);
+    if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
     return rc == SQLITE_OK ? 0 : -1;
+}
+
+static int log_staged_turn_links_match_locked(int64_t event_id,
+    const int64_t *speech_ids, size_t speech_count,
+    const int64_t *review_ids, size_t review_count, size_t expected)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT kind,target_id FROM r2_log_pending_turn_links WHERE event_id=?;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    size_t seen = 0;
+    if (rc == SQLITE_OK) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            if (seen == expected || sqlite3_column_type(st, 0) != SQLITE_INTEGER ||
+                sqlite3_column_type(st, 1) != SQLITE_INTEGER)
+                break;
+            int64_t kind = sqlite3_column_int64(st, 0);
+            int64_t target = sqlite3_column_int64(st, 1);
+            if (kind != 0 && kind != 1) break;
+            const int64_t *ids = kind == 0 ? speech_ids : review_ids;
+            size_t count = kind == 0 ? speech_count : review_count;
+            size_t i = 0;
+            while (i < count && ids[i] != target) ++i;
+            if (i == count) break;
+            ++seen;
+        }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) return 0;
+    return rc == SQLITE_DONE && seen == expected;
 }
 
 int r2_log_replay_conversation_archives(void)
@@ -1833,8 +1874,11 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
         if (saved && learning == LOG_TURN_LEARN_FROM_REPLY)
             saved = log_stage_self_report_locked(event_id, assistant_text);
     }
-    saved = saved && log_stage_turn_links_locked(event_id, 0, speech_ids, speech_count) == 0 &&
-                    log_stage_turn_links_locked(event_id, 1, review_ids, review_count) == 0;
+    size_t staged_links = 0;
+    saved = saved && log_stage_turn_links_locked(event_id, 0, speech_ids, speech_count, &staged_links) == 0 &&
+                    log_stage_turn_links_locked(event_id, 1, review_ids, review_count, &staged_links) == 0 &&
+                    log_staged_turn_links_match_locked(event_id, speech_ids, speech_count,
+                                                       review_ids, review_count, staged_links);
     const char *event_expected[] = {category_name(R2_LOG_CONVERSATION),
                                     "conversation_turn", summary, details, "r2_talk"};
     if (saved) saved = log_staged_fields_match_locked(

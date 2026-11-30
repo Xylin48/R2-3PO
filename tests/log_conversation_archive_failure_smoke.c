@@ -318,6 +318,32 @@ int main(void)
     sql(db, "UPDATE r2_log_context_reviews SET conversation_event_id=-1 WHERE request='exact request';");
     snapshot = r2_log_read_context_review(review);
     if (snapshot) { free(snapshot); return 1; }
+    const int64_t speech = r2_log_sensory("speech_transcribed", "Speech fixture", "Exact speech.", "fixture");
+    if (speech <= 0) return 1;
+    sql(db, "CREATE TRIGGER mutate_turn_link AFTER INSERT ON r2_log_pending_turn_links "
+            "BEGIN UPDATE r2_log_pending_turn_links SET target_id=NEW.target_id+100 "
+            "WHERE event_id=NEW.event_id AND kind=NEW.kind AND target_id=NEW.target_id; END;");
+    if (r2_log_conversation_turn_with_links(user, reply, &speech, 1, NULL, 0) > 0) {
+        fputs("FAIL: a rewritten speech link was accepted with the turn.\n", stderr);
+        return 1;
+    }
+    sql(db, "DROP TRIGGER mutate_turn_link;"
+            "CREATE TRIGGER requeue_turn_link AFTER DELETE ON r2_log_pending_turn_links "
+            "BEGIN INSERT INTO r2_log_pending_turn_links(event_id,kind,target_id) "
+            "VALUES(OLD.event_id,OLD.kind,OLD.target_id); END;");
+    int64_t spoken = r2_log_conversation_turn_with_links(user, reply, &speech, 1, NULL, 0);
+    if (spoken <= 0 || r2_log_replay_conversation_archives() != -1) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_turn_links WHERE event_id=?1",
+                  spoken, NULL, NULL, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_links WHERE from_event_id=?1 "
+                      "AND relationship='speech_was_transcribed_for_turn'", spoken, NULL, NULL, 0);
+    sql(db, "DROP TRIGGER requeue_turn_link;");
+    if (r2_log_replay_conversation_archives() != 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_turn_links WHERE event_id=?1",
+                  spoken, NULL, NULL, 0);
+    require_query(db, "SELECT to_event_id FROM r2_log_links WHERE from_event_id=?1 "
+                      "AND relationship='speech_was_transcribed_for_turn'", spoken, NULL, NULL, speech);
+
     sqlite3_close(db);
     r2_log_shutdown();
     puts("PASS: accepted conversations survived failed archive writes and replayed exactly once during service and after restart.");
