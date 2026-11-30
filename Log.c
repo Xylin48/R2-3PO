@@ -1548,8 +1548,8 @@ static int log_publish_conversation_archive_locked(int64_t event_id)
         sqlite3_column_type(statement, 0) == SQLITE_TEXT &&
         sqlite3_column_type(statement, 1) == SQLITE_TEXT &&
         log_read_text_fields(statement, 0, 2, fields) == 0) {
-        user = strdup(fields[0]);
-        assistant = strdup(fields[1]);
+        user = sqlite3_mprintf("%s", fields[0]);
+        assistant = sqlite3_mprintf("%s", fields[1]);
         rc = sqlite3_step(statement);
     }
     int ready = rc == SQLITE_DONE && user && assistant;
@@ -1579,8 +1579,8 @@ static int log_publish_conversation_archive_locked(int64_t event_id)
         "SELECT user_text,assistant_text FROM r2_log_conversations WHERE event_id=?1 "
         "AND NOT EXISTS (SELECT 1 FROM r2_log_pending_conversations WHERE event_id=?1);",
         event_id, expected, 2);
-    free(user);
-    free(assistant);
+    sqlite3_free(user);
+    sqlite3_free(assistant);
     return log_finish_write(saved);
 }
 
