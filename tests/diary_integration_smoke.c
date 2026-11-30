@@ -765,6 +765,33 @@ static void verify_mirror_flush_failure(void)
 }
 
 
+static void verify_diary_record_text_types(void)
+{
+    sqlite3 *writer = NULL;
+    assert(sqlite3_open(R2_DIARY_DATABASE, &writer) == SQLITE_OK);
+    assert(sqlite3_exec(writer,
+        "INSERT INTO diary_entries(entry,created_at,timestamp) VALUES"
+        "(CAST('blob fixture' AS BLOB),'2001-01-02 03:04:05','legacy'),"
+        "('malformed fixture '||CAST(x'80' AS TEXT),'2001-01-02 03:04:05','legacy');"
+        "INSERT INTO r2_diary_pending_mirrors(diary_entry_id) "
+        "SELECT id FROM diary_entries WHERE created_at='2001-01-02 03:04:05';",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_diary_search("blob fixture", 1) == NULL);
+    assert(r2_diary_search("malformed fixture", 1) == NULL);
+    assert(r2_diary_recent(2) == NULL);
+    assert(r2_diary_replay_mirrors() == -1);
+    assert(access(R2_DIARY_DIR "/2001-01-02.md", F_OK) == -1 && errno == ENOENT);
+    assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors;") == 2);
+    assert(scalar_int("SELECT COUNT(*) FROM diary_entries WHERE created_at='2001-01-02 03:04:05';") == 2);
+    int64_t id = -1;
+    assert(r2_diary_write_with_id("invalid new entry \x80", &id) == -1 && id == 0);
+    assert(r2_diary_write_with_id("Valid caf\xc3\xa9 fixture.", &id) == 0 && id > 0);
+    char *text = r2_diary_search("Valid caf", 1);
+    assert(text && strstr(text, "Valid caf\xc3\xa9 fixture."));
+    free(text);
+    assert(sqlite3_close(writer) == SQLITE_OK);
+}
+
 static void verify_mirror_symlink_is_not_followed(void)
 {
     time_t now = time(NULL);
@@ -1091,6 +1118,7 @@ int main(void)
     verify_workspace_search_allocation();
     verify_workspace_text_byte_counts();
     verify_diary_workspace_path_swaps();
+    verify_diary_record_text_types();
     r2_diary_shutdown();
     puts("Diary/Life Log/memory integration smoke test passed.");
     return 0;

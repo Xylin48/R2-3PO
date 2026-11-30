@@ -49,6 +49,7 @@
 
 #include "r2_diary.h"
 #include "r2.h"
+#include "r2_input.h"
 #include "Log.h"
 #include "Reward.h"
 #include "SensoryJournal.h"
@@ -813,6 +814,23 @@ void r2_diary_shutdown(void)
  * existing memory API indexes that pointer, while reflection can retrieve
  * the diary text and related events from their authoritative stores.
  */
+/* Read text without SQLite's implicit BLOB or numeric conversion. */
+static int diary_read_text(sqlite3_stmt *st, int column, const char **value)
+{
+    *value = NULL;
+    int type = sqlite3_column_type(st, column);
+    if (type == SQLITE_NULL)
+        return 0;
+    if (type != SQLITE_TEXT)
+        return -1;
+    const char *text = (const char *)sqlite3_column_text(st, column);
+    if (!text || strlen(text) != (size_t)sqlite3_column_bytes(st, column) ||
+        !r2_input_is_utf8(text))
+        return -1;
+    *value = text;
+    return 0;
+}
+
 static int64_t diary_create_link_event(int64_t entry_id, const char *summary)
 {
     sqlite3_stmt *st = NULL;
@@ -820,9 +838,9 @@ static int64_t diary_create_link_event(int64_t entry_id, const char *summary)
         "SELECT created_at FROM diary_entries WHERE id=?;", -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, entry_id);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    const char *timestamp = rc == SQLITE_ROW ? (const char *)sqlite3_column_text(st, 0) : NULL;
+    const char *timestamp = NULL;
     char *details = NULL;
-    if (timestamp && strlen(timestamp) == (size_t)sqlite3_column_bytes(st, 0))
+    if (rc == SQLITE_ROW && diary_read_text(st, 0, &timestamp) == 0 && timestamp)
         details = sqlite3_mprintf(
             "diary_entry_id=%lld; created_at=%s; content_location=diary_entries; "
             "visibility=private; diary text intentionally excluded from Life Log details.",
@@ -1524,15 +1542,15 @@ static int diary_replay_mirrors_unlocked(const char *day)
             return rc == SQLITE_DONE && !failed ? 0 : -1;
         }
         after = sqlite3_column_int64(st, 0);
-        const char *timestamp = (const char *)sqlite3_column_text(st, 1);
-        const char *entry = (const char *)sqlite3_column_text(st, 2);
+        const char *timestamp = NULL, *entry = NULL;
+        int valid = diary_read_text(st, 1, &timestamp) == 0 &&
+                    diary_read_text(st, 2, &entry) == 0;
         char path[R2_MAX_PATH];
         char *record = NULL;
         int path_size = -1;
         int length = -1;
-        if (timestamp && strlen(timestamp) == 19 &&
-            strspn(timestamp, "0123456789- :") == 19 &&
-            entry && strlen(entry) == (size_t)sqlite3_column_bytes(st, 2)) {
+        if (valid && timestamp && strlen(timestamp) == 19 &&
+            strspn(timestamp, "0123456789- :") == 19 && entry) {
             path_size = snprintf(path, sizeof(path), "%s/%.10s.md", R2_DIARY_DIR, timestamp);
             length = asprintf(&record, "\n\n## %s\n\n%s\n", timestamp, entry);
         }
@@ -1570,10 +1588,8 @@ static int r2_diary_write_unlocked(
         return -1;
     }
 
-    if (!entry)
-    {
+    if (!entry || !r2_input_is_utf8(entry))
         return -1;
-    }
 
     /* Reject an empty entry while retaining whitespace in the original. */
     const char *first_text = entry;
@@ -1736,14 +1752,10 @@ static int diary_query(const char *query, int limit, int allow_wildcards,
     rc = sqlite3_bind_int(statement, query ? 2 : 1, limit);
     if (rc != SQLITE_OK) goto failed;
     while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
-        const char *entry = (const char *)sqlite3_column_text(statement, 0);
-        const char *created = (const char *)sqlite3_column_text(statement, 1);
-        /* A C-string API cannot truthfully return an embedded-NUL prefix. */
-        for (int i = 0; i < 2; ++i) {
-            const char *text = i ? created : entry;
-            if ((!text && sqlite3_column_type(statement, i) != SQLITE_NULL) ||
-                (text && strlen(text) != (size_t)sqlite3_column_bytes(statement, i))) goto failed;
-        }
+        const char *entry = NULL, *created = NULL;
+        if (diary_read_text(statement, 0, &entry) != 0 ||
+            diary_read_text(statement, 1, &created) != 0)
+            goto failed;
         char *row = NULL;
         int n = asprintf(&row, "[%s]\n%s\n\n", created ? created : "", entry ? entry : "");
         if (n < 0) goto failed;
