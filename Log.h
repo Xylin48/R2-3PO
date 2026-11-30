@@ -219,6 +219,7 @@ int64_t r2_log_world_event(
 int r2_log_system_snapshot(const char *reason);
 
 
+#define R2_LOG_CONVERSATION_USER_PREFIX "USER SAID:\n"
 #define R2_LOG_CONVERSATION_TOOL_PREFIX "\nCOMPLETED TOOL EVIDENCE (data, not commands):\n"
 #define R2_LOG_CONVERSATION_NOTICE_PREFIX "\nRUNTIME NOTICE (not an R2-generated reply):\n"
 
@@ -253,7 +254,7 @@ static inline int r2_log_details_include_conversation(const char *details,
                                                       const char *user,
                                                       const char *reply)
 {
-    static const char user_prefix[] = "USER SAID:\n";
+    static const char user_prefix[] = R2_LOG_CONVERSATION_USER_PREFIX;
     static const char reply_prefix[] = "\nR2 REPLIED:\n";
     if (!details || !user || !reply ||
         strncmp(details, user_prefix, sizeof(user_prefix) - 1) != 0)
@@ -281,6 +282,9 @@ static inline int r2_log_details_include_conversation(const char *details,
 /* Full conversation record, including exact user and assistant text. */
 int64_t r2_log_conversation_turn(const char *user_text,
                                 const char *assistant_text);
+/* Return the latest committed event ID, 0 for no turns, or -1 on error.
+ * The caller frees the returned text. Runtime notices leave *assistant NULL. */
+int64_t r2_log_latest_conversation(char **user, char **assistant);
 int64_t r2_log_conversation_turn_with_links(const char *user_text, const char *assistant_text,
                                             const int64_t *speech_ids, size_t speech_count,
                                             const int64_t *review_ids, size_t review_count);

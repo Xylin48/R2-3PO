@@ -60,6 +60,20 @@ static void require_conversation_count(int64_t expected)
     free(report);
 }
 
+static void require_latest_conversation(int64_t expected_id, const char *user, const char *reply)
+{
+    char *actual_user = NULL, *actual_reply = NULL;
+    int64_t id = r2_log_latest_conversation(&actual_user, &actual_reply);
+    int user_matches = user ? actual_user && strcmp(user, actual_user) == 0 : !actual_user;
+    int reply_matches = reply ? actual_reply && strcmp(reply, actual_reply) == 0 : !actual_reply;
+    free(actual_user);
+    free(actual_reply);
+    if (id != expected_id || !user_matches || !reply_matches) {
+        fputs("FAIL: the latest committed dialogue or its provenance differed.\n", stderr);
+        exit(1);
+    }
+}
+
 int main(void)
 {
     const char *user = "USER_EXACT_PENDING_TURN_é_73628";
@@ -98,6 +112,7 @@ int main(void)
                   event_id, user, reply, 1);
     require_query(db, "SELECT count(*) FROM r2_log_conversations WHERE event_id=?1",
                   event_id, NULL, NULL, 0);
+    require_latest_conversation(event_id, user, reply);
     require_conversation_count(initial_count + 1);
 
     if (r2_log_replay_conversation_archives() != -1) {
@@ -370,6 +385,19 @@ int main(void)
     if (r2_log_replay_conversation_archives() != 0) return 1;
     require_query(db, "SELECT conversation_event_id FROM r2_log_context_reviews WHERE id=?1",
                   retained_review, NULL, NULL, reviewed_turn);
+
+    require_latest_conversation(reviewed_turn, user, reply);
+    const char *quoted_notice = "Literal example:" R2_LOG_CONVERSATION_NOTICE_PREFIX "Example text.";
+    int64_t last = r2_log_conversation_turn_with_evidence(quoted_notice, reply,
+        NULL, 0, NULL, 0, "Only recorded tool evidence.");
+    if (last <= reviewed_turn) return 1;
+    require_latest_conversation(last, quoted_notice, reply);
+    last = r2_log_conversation_turn_with_notice(user, "Runtime-only notice.", NULL, 0, NULL, 0, NULL);
+    if (last <= reviewed_turn) return 1;
+    require_latest_conversation(last, user, NULL);
+    sql(db, "UPDATE r2_log_conversations SET user_text=CAST(user_text AS BLOB) "
+            "WHERE event_id=(SELECT MAX(event_id) FROM r2_log_conversations);");
+    require_latest_conversation(-1, NULL, NULL);
 
     sqlite3_close(db);
     r2_log_shutdown();

@@ -415,6 +415,25 @@ def conversation(binary: Path, workspace: Path, url: str, markers: tuple[str, ..
     return combined
 
 
+def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url: str) -> None:
+    earlier = "The compass in the cedar drawer was green."
+    followup = "What color was it?"
+    conversation(binary, workspace, url, (earlier,), 2048)
+    start = len(LocalOllama.requests)
+    conversation(binary, workspace, url, (followup,), 2048)
+    requests = [request for request in LocalOllama.requests[start:]
+                if request["messages"][-1] == {"role": "user", "content": followup}]
+    expected = [("user", earlier), ("assistant", REPLY), ("user", followup)]
+    for policy in ("internal associative-memory retrieval planner", "You are R2-3PO."):
+        matches = [request for request in requests
+                   if policy in request["messages"][0]["content"]]
+        assert len(matches) == 1, (policy, matches)
+        dialogue = [(item["role"], item["content"]) for item in matches[0]["messages"]
+                    if item["role"] in ("user", "assistant")]
+        assert dialogue[-3:] == expected, (policy, dialogue)
+    print("PASS: a short follow-up after restart reached retrieval and the answer with its exact antecedent.")
+
+
 def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
     for context in (8192, 4096):
         start = len(LocalOllama.requests)
@@ -1918,6 +1937,7 @@ def main() -> int:
             unreadable_startup_snapshot(binary, workspace, url)
             oversized_startup_memory(binary, workspace, url)
             legacy_memory_only_startup(binary, workspace, url)
+            preserve_immediate_followup_after_restart(binary, workspace, url)
         finally:
             server.shutdown()
             server.server_close()

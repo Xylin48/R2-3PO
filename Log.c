@@ -1852,7 +1852,7 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
 
     size_t user_len = strlen(user_text);
     size_t assistant_len = strlen(assistant_text);
-    const char user_prefix[] = "USER SAID:\n";
+    const char user_prefix[] = R2_LOG_CONVERSATION_USER_PREFIX;
     const char *reply_prefix =
         (learning == LOG_TURN_ARCHIVE_NOTICE || learning == LOG_TURN_LEARN_FROM_EVIDENCE)
         ? R2_LOG_CONVERSATION_NOTICE_PREFIX : "\nR2 REPLIED:\n";
@@ -2010,6 +2010,47 @@ int64_t r2_log_conversation_turn_with_links(const char *user_text, const char *a
 int64_t r2_log_conversation_turn(const char *user_text, const char *assistant_text)
 {
     return r2_log_conversation_turn_with_links(user_text, assistant_text, NULL, 0, NULL, 0);
+}
+
+int64_t r2_log_latest_conversation(char **user, char **assistant)
+{
+    *user = NULL;
+    *assistant = NULL;
+    pthread_mutex_lock(&log_lock);
+    sqlite3_stmt *st = NULL;
+    /* A committed pending row remains authoritative while archive publication
+       is blocked. Read it and its event in the same SQLite snapshot. */
+    int rc = log_initialized && log_db ? sqlite3_prepare_v2(log_db,
+        "SELECT e.id,e.details,"
+        "CASE WHEN p.event_id IS NULL THEN c.user_text ELSE p.user_text END,"
+        "CASE WHEN p.event_id IS NULL THEN c.assistant_text ELSE p.assistant_text END "
+        "FROM r2_log_events e LEFT JOIN r2_log_pending_conversations p ON p.event_id=e.id "
+        "LEFT JOIN r2_log_conversations c ON c.event_id=e.id "
+        "WHERE e.category='conversation' AND e.event_type='conversation_turn' "
+        "ORDER BY e.id DESC LIMIT 1;", -1, &st, NULL) : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int64_t id = rc == SQLITE_DONE ? 0 : -1;
+    const char *fields[3];
+    if (rc == SQLITE_ROW && sqlite3_column_type(st, 1) == SQLITE_TEXT &&
+        sqlite3_column_type(st, 2) == SQLITE_TEXT && sqlite3_column_type(st, 3) == SQLITE_TEXT &&
+        log_read_text_fields(st, 1, 3, fields) == 0 && valid_text(fields[1]) &&
+        valid_text(fields[2]) && r2_log_details_include_conversation(fields[0], fields[1], fields[2])) {
+        const char *boundary = fields[0] + sizeof(R2_LOG_CONVERSATION_USER_PREFIX) - 1 + strlen(fields[1]);
+        int notice = strncmp(boundary, R2_LOG_CONVERSATION_NOTICE_PREFIX,
+                             sizeof(R2_LOG_CONVERSATION_NOTICE_PREFIX) - 1) == 0;
+        *user = strdup(fields[1]);
+        if (!notice) *assistant = strdup(fields[2]);
+        if (*user && (notice || *assistant)) id = sqlite3_column_int64(st, 0);
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) id = -1;
+    pthread_mutex_unlock(&log_lock);
+    if (id <= 0) {
+        free(*user);
+        free(*assistant);
+        *user = NULL;
+        *assistant = NULL;
+    }
+    return id;
 }
 
 /* ------------------------------------------------------------

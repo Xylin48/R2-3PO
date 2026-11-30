@@ -1413,6 +1413,29 @@ static int message_add_pair_locked(const char *role_a, const char *content_a,
     return message_add_pair_preserving_locked(role_a, content_a, role_b, content_b, SIZE_MAX);
 }
 
+/* Seed the immediate antecedent before the first new user turn. Both the
+ * retrieval planner and conversation serializer use this same live history. */
+static void restore_latest_conversation(void)
+{
+    char *user = NULL, *assistant = NULL;
+    int64_t id = r2_log_latest_conversation(&user, &assistant);
+    if (id > 0) {
+        int rc = -1;
+        if (r2_input_is_utf8(user) && (!assistant || r2_input_is_utf8(assistant))) {
+            pthread_mutex_lock(&messages_lock);
+            rc = assistant ? message_add_pair_locked("user", user, "assistant", assistant)
+                           : message_add("user", user);
+            pthread_mutex_unlock(&messages_lock);
+        }
+        if (rc != 0)
+            fprintf(stderr, "[R2 Context] Could not restore the latest exchange to live dialogue.\n");
+    } else if (id < 0) {
+        fprintf(stderr, "[R2 Context] Could not read the latest committed exchange.\n");
+    }
+    free(user);
+    free(assistant);
+}
+
 
 static int message_add_pinned(
     const char *role,
@@ -17555,6 +17578,7 @@ int r2_init(void)
 
     free(startup_context);
     free(startup_memories);
+    restore_latest_conversation();
 
     /* ========================================================
        START BACKGROUND THREADS
