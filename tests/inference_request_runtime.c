@@ -3507,8 +3507,19 @@ static void check_shutdown_drain_and_rollback(void)
     assert(shutting_down);
     assert(pthread_tryjoin_np(thread, NULL) == EBUSY);
     assert(r2_log_is_initialized());
+    pthread_mutex_lock(&messages_lock);
+    assert(message_add("user", "History still owned by a snapshot reader.") == 0);
     pthread_mutex_unlock(&conversation_turn_lock);
+    /* The foreground gate can drain while another reader owns the history. */
+    struct timespec deadline;
+    assert(clock_gettime(CLOCK_REALTIME, &deadline) == 0);
+    deadline.tv_sec += 3;
+    assert(pthread_timedjoin_np(thread, NULL, &deadline) == ETIMEDOUT);
+    assert(messages.count && !strcmp(messages.items[messages.count - 1].content,
+                                     "History still owned by a snapshot reader."));
+    pthread_mutex_unlock(&messages_lock);
     assert(pthread_join(thread, NULL) == 0);
+    assert(!messages.items && messages.count == 0);
     assert(!r2_log_is_initialized() && db == NULL);
     assert(context_cache_get("previous session", 3, NULL) == NULL);
     assert(r2_associative_query_cache_lookup("previous session") == NULL);

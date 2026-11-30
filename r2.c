@@ -17850,7 +17850,10 @@ void r2_shutdown(void)
     }
     context_cache_invalidate();
     r2_associative_query_cache_clear();
+    /* Public snapshot readers use this lock independently of the turn gate. */
+    pthread_mutex_lock(&messages_lock);
     message_free_all();
+    pthread_mutex_unlock(&messages_lock);
     if (core_storage_lock >= 0) {
         (void)flock(core_storage_lock, LOCK_UN);
         close(core_storage_lock);
