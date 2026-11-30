@@ -1490,6 +1490,22 @@ static void check_evaluated_memory_atomicity(void)
     db = NULL;
 }
 
+static void check_review_trace_does_not_consume_note_budget(void)
+{
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    const char note[] = "Oak shelf.";
+    char *original = text(800, 'e', "The copper sundial was on the oak shelf. ");
+    set_response(note, "stop", 1);
+    char *trace = NULL;
+    char *result = r2_review_context("Where was the sundial?", original,
+                                     sizeof(note) - 1, &trace);
+    assert(result && !strcmp(result, note));
+    assert(trace && strstr(trace, "Round 0, bytes [0,800):") && strstr(trace, note));
+    free(original);
+    free(result);
+    free(trace);
+}
+
 static void check_staged_imagination(void)
 {
     assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
@@ -3657,6 +3673,7 @@ int main(void)
     check_post_turn_thread_ownership();
     check_post_turn_retry();
     check_tool_capture_failure_preserves_evidence();
+    check_review_trace_does_not_consume_note_budget();
     check_staged_imagination();
     check_stale_needs_decision();
     check_action_result_under_history_pressure();

@@ -170,8 +170,8 @@ char *r2_review_context(const char *request, const char *context,
         "Preserve relevant facts, contradictions, source distinctions, uncertainty "
         "and hypothetical status. A fragment may start inside a record; do not "
         "invent a missing source or identify an event as real without evidence. "
-        "Keep the supplied byte-range reference. Do not perform actions or "
-        "answer the request yet.";
+        "The review log records the byte range separately. Do not perform actions "
+        "or answer the request yet.";
     ImagineBuffer trace = {0};
     char *working = NULL;
     char *prompt = NULL;
@@ -222,7 +222,10 @@ char *r2_review_context(const char *request, const char *context,
             char reference[192];
             snprintf(reference, sizeof(reference), "\nRound %u, bytes [%zu,%zu):\n",
                      round, offset, offset + length);
-            int rc = buffer_append(&notes, reference) != 0 ||
+            /* Range references are part of the durable trace. Keep each
+               complete note in the model input without counting the trace
+               headings against its capacity. */
+            int rc = (notes.length && buffer_append(&notes, "\n\n") != 0) ||
                      buffer_append(&notes, review) != 0 ||
                      buffer_append(&trace, reference) != 0 ||
                      buffer_append(&trace, review) != 0;
