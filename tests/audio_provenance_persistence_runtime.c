@@ -99,7 +99,7 @@ ssize_t __real_getdelim(char **line, size_t *capacity, int delimiter, FILE *stre
 ssize_t __wrap_getdelim(char **line, size_t *capacity, int delimiter, FILE *stream)
 {
     if (read_fault == 2) { errno = EIO; return -1; }
-    if (read_fault == 3) {
+    if (read_fault == 3 || read_fault == 6) {
         FILE *append = fopen(growing_file, "ab");
         assert(append && fputs("-GROWN-END", append) >= 0 && fclose(append) == 0);
     }
@@ -107,6 +107,12 @@ ssize_t __wrap_getdelim(char **line, size_t *capacity, int delimiter, FILE *stre
     if (read_fault == 4) {
         FILE *append = fopen(growing_file, "ab");
         assert(append && fputs("-LATE-END", append) >= 0 && fclose(append) == 0);
+    }
+    if (read_fault == 5 || read_fault == 6) {
+        int fd = open(growing_file, O_WRONLY | O_CLOEXEC);
+        assert(fd >= 0 && pwrite(fd, read_fault == 5 ? "C" : "c", 1, 0) == 1);
+        const struct timespec changed[] = {{0, UTIME_OMIT}, {1, 0}};
+        assert(futimens(fd, changed) == 0 && close(fd) == 0);
     }
     if (read_fault == 1 && n > 1) { n /= 2; (*line)[n] = '\0'; }
     return n;
@@ -188,6 +194,20 @@ static void test_file_reads(void)
     read_fault = 0;
     text = read_entire_open_file(fopen(path, "rb"));
     assert(text && !strcmp(text, "complete-original-GROWN-END-LATE-END"));
+    free(text);
+    read_fault = 5;
+    errno = 0;
+    assert(read_entire_open_file(fopen(path, "rb")) == NULL && errno == EIO);
+    read_fault = 0;
+    text = read_entire_open_file(fopen(path, "rb"));
+    assert(text && !strcmp(text, "Complete-original-GROWN-END-LATE-END"));
+    free(text);
+    read_fault = 6;
+    errno = 0;
+    assert(read_entire_open_file(fopen(path, "rb")) == NULL && errno == EIO);
+    read_fault = 0;
+    text = read_entire_open_file(fopen(path, "rb"));
+    assert(text && !strcmp(text, "complete-original-GROWN-END-LATE-END-GROWN-END"));
     free(text);
     FILE *stream = fopen(path, "wb");
     assert(stream && fwrite("abc\0hidden", 1, 10, stream) == 10 && fclose(stream) == 0);

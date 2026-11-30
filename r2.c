@@ -876,6 +876,49 @@ static char *xstrdup(const char *s)
 
 /* Consume an already opened regular file. Workspace readers acquire and
  * validate the descriptor from their pinned directory before calling this. */
+static int file_snapshot_unchanged(const struct stat *before,
+                                   const struct stat *after)
+{
+    return before->st_dev == after->st_dev &&
+           before->st_ino == after->st_ino &&
+           before->st_size == after->st_size &&
+           before->st_mtim.tv_sec == after->st_mtim.tv_sec &&
+           before->st_mtim.tv_nsec == after->st_mtim.tv_nsec &&
+           before->st_ctim.tv_sec == after->st_ctim.tv_sec &&
+           before->st_ctim.tv_nsec == after->st_ctim.tv_nsec;
+}
+
+/* Growth before EOF is valid only if the bytes already read still match
+ * the grown file. Check the same descriptor without a second allocation. */
+static int workspace_read_matches_snapshot(FILE *f, const char *text, size_t size,
+                                           const struct stat *snapshot)
+{
+    int fd = fileno(f);
+    char chunk[8192];
+    for (size_t offset = 0; offset < size;) {
+        size_t remaining = size - offset;
+        size_t count = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
+        ssize_t got = pread(fd, chunk, count, (off_t)offset);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got < 0)
+            return -1;
+        if (got == 0 || memcmp(text + offset, chunk, (size_t)got) != 0) {
+            errno = EIO;
+            return -1;
+        }
+        offset += (size_t)got;
+    }
+    struct stat after;
+    if (fstat(fd, &after) != 0)
+        return -1;
+    if (!file_snapshot_unchanged(snapshot, &after)) {
+        errno = EIO;
+        return -1;
+    }
+    return 0;
+}
+
 static char *read_entire_open_file(FILE *f)
 {
     if (!f) return NULL;
@@ -916,9 +959,14 @@ static char *read_entire_open_file(FILE *f)
         if (fstat(fileno(f), &after) != 0) {
             failed = 1;
             saved = errno;
-        } else if (after.st_size < 0 || (uintmax_t)got != (uintmax_t)after.st_size) {
+        } else if (after.st_size < 0 || (uintmax_t)got != (uintmax_t)after.st_size ||
+                   (before.st_size == after.st_size && !file_snapshot_unchanged(&before, &after))) {
             failed = 1;
             saved = EIO;
+        } else if (after.st_size > before.st_size &&
+                   workspace_read_matches_snapshot(f, buf, (size_t)got, &after) != 0) {
+            failed = 1;
+            saved = errno;
         }
     }
     if (!failed && got >= 0 && !r2_input_is_utf8(buf)) {
@@ -947,18 +995,6 @@ static FILE *open_original_archive(struct stat *status)
     close(fd);
     errno = saved;
     return NULL;
-}
-
-static int original_archive_unchanged(const struct stat *before,
-                                      const struct stat *after)
-{
-    return before->st_dev == after->st_dev &&
-           before->st_ino == after->st_ino &&
-           before->st_size == after->st_size &&
-           before->st_mtim.tv_sec == after->st_mtim.tv_sec &&
-           before->st_mtim.tv_nsec == after->st_mtim.tv_nsec &&
-           before->st_ctim.tv_sec == after->st_ctim.tv_sec &&
-           before->st_ctim.tv_nsec == after->st_ctim.tv_nsec;
 }
 
 static int prepare_original_archive(char **original)
@@ -993,7 +1029,7 @@ static int prepare_original_archive(char **original)
         memchr(data, '\0', read_length) != NULL ||
         !r2_input_is_utf8(data) ||
         fstat(fileno(stream), &after) != 0 ||
-        !original_archive_unchanged(&status, &after);
+        !file_snapshot_unchanged(&status, &after);
     if (fclose(stream) != 0) failed = 1;
     if (failed || extra != EOF) {
         free(data);
@@ -6902,7 +6938,7 @@ static int r2_append_original_archive_matches(char **context,
     }
     if (ferror(stream) || !feof(stream) || offset != (uintmax_t)before.st_size ||
         fstat(fileno(stream), &after) != 0 ||
-        !original_archive_unchanged(&before, &after))
+        !file_snapshot_unchanged(&before, &after))
         failed = 1;
     if (fclose(stream) != 0) failed = 1;
     free(line);
@@ -14935,7 +14971,7 @@ char *r2_ears_listen_source_cancelable(unsigned seconds,
         int read_error = ferror(text_fp) || !feof(text_fp) || n < 0 ||
             (uintmax_t)n != (uintmax_t)before.st_size ||
             fstat(fileno(text_fp), &after) != 0 ||
-            !original_archive_unchanged(&before, &after);
+            !file_snapshot_unchanged(&before, &after);
         if (fclose(text_fp) != 0) read_error = 1;
         if (read_error || memchr(transcript, '\0', (size_t)n) != NULL ||
             !r2_input_is_utf8(transcript)) {

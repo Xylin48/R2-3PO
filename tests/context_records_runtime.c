@@ -135,15 +135,15 @@ static void verify_original_archive_status(void)
     struct stat before, after;
     assert(stat(ORIGINAL_CONVERSATION, &before) == 0);
     after = before;
-    assert(original_archive_unchanged(&before, &after));
+    assert(file_snapshot_unchanged(&before, &after));
     after.st_mtim.tv_sec += 1;
-    assert(!original_archive_unchanged(&before, &after));
+    assert(!file_snapshot_unchanged(&before, &after));
     after = before;
     after.st_ctim.tv_sec += 1;
-    assert(!original_archive_unchanged(&before, &after));
+    assert(!file_snapshot_unchanged(&before, &after));
     after = before;
     after.st_size += 1;
-    assert(!original_archive_unchanged(&before, &after));
+    assert(!file_snapshot_unchanged(&before, &after));
 
     FILE *archive = fopen(ORIGINAL_CONVERSATION, "wb");
     assert(archive);
