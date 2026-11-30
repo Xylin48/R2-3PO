@@ -1387,6 +1387,33 @@ static int mirror_reserve(int64_t id, int fd, off_t *start)
     return 0;
 }
 
+/* Keep the original offset if acknowledgement fails. The file is already
+   durable, so replay needs the same offset to verify its bytes. */
+static int mirror_acknowledge(int64_t id)
+{
+    if (sqlite3_exec(r2_diary_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK)
+        return -1;
+
+    sqlite3_stmt *st = diary_receipt_query(
+        "DELETE FROM r2_diary_pending_mirrors WHERE diary_entry_id=?;", id);
+    int removed = st && sqlite3_step(st) == SQLITE_DONE &&
+                  sqlite3_changes(r2_diary_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK)
+        removed = 0;
+    if (removed) {
+        st = diary_receipt_query(
+            "SELECT 1 FROM r2_diary_pending_mirrors WHERE diary_entry_id=?;", id);
+        removed = st && sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK)
+            removed = 0;
+    }
+    if (removed && sqlite3_exec(r2_diary_db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK)
+        return 0;
+    if (!sqlite3_get_autocommit(r2_diary_db))
+        (void)sqlite3_exec(r2_diary_db, "ROLLBACK;", NULL, NULL, NULL);
+    return -1;
+}
+
 static int mirror_append(int64_t id, const char *path, const char *record, size_t length)
 {
     /* A diary mirror has a trusted daily basename. Pin the directory first
@@ -1460,14 +1487,8 @@ static int mirror_append(int64_t id, const char *path, const char *record, size_
         goto done;
     }
     fd = guard;
-    sqlite3_stmt *st = NULL;
-    int rc = sqlite3_prepare_v2(r2_diary_db,
-        "DELETE FROM r2_diary_pending_mirrors WHERE diary_entry_id=?;", -1, &st, NULL);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, id);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    sqlite3_finalize(st);
-    if (rc == SQLITE_DONE && sqlite3_changes(r2_diary_db) == 1) result = 0;
-    else errno = EIO;
+    result = mirror_acknowledge(id);
+    if (result != 0) errno = EIO;
 done:
     {
         int error = errno;

@@ -1939,6 +1939,28 @@ static void check_structured_report_evidence(void)
     int64_t parent = r2_log_conversation_turn_for_learning(
         "Tell me what you think.", reply, NULL, 0, NULL, 0, NULL);
     assert(parent > 0);
+    const char *invalid_sections[] = {
+        "{\"states\":null}",
+        "{\"beliefs\":{}}",
+        "{\"continuity\":\"not an array\"}",
+        "{\"hypotheticals\":false,\"states\":[{\"description\":\"curiosity\",\"evidence\":\"I feel curious.\"}]}"
+    };
+    for (size_t i = 0; i < sizeof(invalid_sections) / sizeof(invalid_sections[0]); ++i) {
+        set_response(invalid_sections[i], "stop", 1);
+        publish_structured_self_report(reply, parent, NULL, 0);
+        sqlite3_stmt *pending = NULL;
+        assert(sqlite3_prepare_v2(fixture,
+            "SELECT assistant_text,extraction,(SELECT COUNT(*) FROM r2_log_self_report_records "
+            "WHERE parent_event_id=?1) FROM r2_log_pending_self_reports WHERE event_id=?1;",
+            -1, &pending, NULL) == SQLITE_OK);
+        assert(sqlite3_bind_int64(pending, 1, parent) == SQLITE_OK);
+        assert(sqlite3_step(pending) == SQLITE_ROW);
+        assert(!strcmp((const char *)sqlite3_column_text(pending, 0), reply));
+        assert(sqlite3_column_type(pending, 1) == SQLITE_NULL);
+        assert(sqlite3_column_int(pending, 2) == 0);
+        assert(sqlite3_step(pending) == SQLITE_DONE);
+        sqlite3_finalize(pending);
+    }
     assert(sqlite3_exec(fixture,
         "CREATE TRIGGER ignore_structured_row BEFORE INSERT ON r2_log_inner_states "
         "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL) == SQLITE_OK);

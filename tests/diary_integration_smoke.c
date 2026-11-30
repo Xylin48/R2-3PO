@@ -741,7 +741,14 @@ static void verify_mirror_flush_failure(void)
     assert(r2_diary_replay_mirrors() == -1);
     assert(stat(path, &conflict) == 0 && conflict.st_size == state.st_size + length);
     assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors;") == 1);
-    assert(sqlite3_exec(db, "DROP TRIGGER hold_mirror_ack;", NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_exec(db, "DROP TRIGGER hold_mirror_ack;"
+                           "CREATE TRIGGER requeue_mirror_ack AFTER DELETE ON r2_diary_pending_mirrors "
+                           "BEGIN INSERT INTO r2_diary_pending_mirrors(diary_entry_id) "
+                           "VALUES(OLD.diary_entry_id); END;", NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_diary_replay_mirrors() == -1);
+    assert(stat(path, &conflict) == 0 && conflict.st_size == state.st_size + length);
+    assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors WHERE start_offset IS NOT NULL;") == 1);
+    assert(sqlite3_exec(db, "DROP TRIGGER requeue_mirror_ack;", NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_close(db) == SQLITE_OK);
     r2_diary_shutdown();
     assert(r2_diary_init() == 0);

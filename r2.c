@@ -15693,6 +15693,22 @@ static void publish_structured_self_report(const char *reply, int64_t parent_eve
         return;
     }
 
+    /* Omitted sections are valid in older reports. A present section must
+       be an array; treating the wrong type as empty discards pending work. */
+    const char *const sections[] = {"states", "beliefs", "continuity", "hypotheticals"};
+    for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); ++i) {
+        struct json_object *section = NULL;
+        if (json_object_object_get_ex(root, sections[i], &section) &&
+            !json_object_is_type(section, json_type_array)) {
+            r2_log_event(R2_LOG_ERROR, "self_state_section_invalid",
+                         "Structured self-state extraction contains a section that must be an array.",
+                         sections[i], "publish_structured_self_report");
+            free(generated);
+            json_object_put(root);
+            return;
+        }
+    }
+
     if (generated && r2_log_save_self_report(parent_event_id, generated) != 0) {
         fprintf(stderr, "[R2 Post-turn] Could not stage the self-report extraction.\n");
         free(generated);
