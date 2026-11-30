@@ -149,12 +149,12 @@ static void verify_original_archive_status(void)
     assert(archive);
     for (size_t i = 0; i <= MAX_PINNED_ORIGINAL_ARCHIVE_BYTES; ++i)
         assert(fputc('x', archive) == 'x');
-    assert(fputs("\ncobalt exact historical tail\n", archive) >= 0);
+    assert(fputs("\nold unrelated record\ncobalt exact historical tail\n", archive) >= 0);
     assert(fclose(archive) == 0);
     original = NULL;
     assert(prepare_original_archive(&original) == 0 && !original && original_archive_on_disk);
     char *context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1) == 0);
+    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) == 0);
     assert(strstr(context, "cobalt exact historical tail"));
 
     /* Inject the exact second append allocation after a successful first
@@ -173,26 +173,39 @@ static void verify_original_archive_status(void)
     context = strdup("BASE");
     assert(context);
     failed_malloc_size = first_length + (size_t)heading_length + strlen(second) + 4U;
-    assert(r2_append_original_archive_matches(&context, keywords, 1) < 0);
+    assert(r2_append_original_archive_matches(&context, keywords, 1, NULL) < 0);
     failed_malloc_size = 0;
     assert(!strcmp(context, "BASE"));
     free(context);
     context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1) == 0);
+    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) == 0);
     assert(strstr(context, "cobalt exact historical tail") && strstr(context, second));
+    free(context);
+
+    const char *combined_cues[] = {"old", "cobalt"};
+    context = strdup("BASE");
+    assert(context && r2_append_original_archive_matches(&context, combined_cues, 2,
+                                                         "Do you remember cobalt?") == 0);
+    assert(strstr(context, "cobalt exact historical tail") && strstr(context, second));
+    assert(!strstr(context, "old unrelated record"));
+    free(context);
+    context = strdup("BASE");
+    assert(context && r2_append_original_archive_matches(&context, combined_cues, 2,
+                                                         "Do you remember that?") == 0);
+    assert(strstr(context, "cobalt exact historical tail") && strstr(context, "old unrelated record"));
     free(context);
 
     archive = fopen(ORIGINAL_CONVERSATION, "ab");
     assert(archive && fputc(0, archive) == 0 && fclose(archive) == 0);
     context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1) != 0);
+    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) != 0);
     /* The scanner returns failure and preserves the pre-scan context;
        the foreground caller, not this historical block, owns the notice. */
     assert(!strcmp(context, "BASE"));
     free(context);
     assert(unlink(ORIGINAL_CONVERSATION) == 0);
     context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1) != 0);
+    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) != 0);
     assert(!strcmp(context, "BASE"));
     free(context);
     assert(prepare_original_archive(&original) == 0 && !original && !original_archive_on_disk);

@@ -6039,6 +6039,22 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
     }
     history_budget -= recent_reserve;
 
+    /* A requested recall needs its evidence or space to review it. Admit
+       complete optional policies only after reserving that input. */
+    size_t capability_budget = history_budget;
+    if (recalled) {
+        for (size_t i = 0; i < count; ++i) {
+            if (!r2_context_can_be_reviewed(&messages[i])) continue;
+            size_t length = strlen(messages[i].content);
+            size_t spare = capability_budget - total;
+            if (length > spare || 2U > spare - length) {
+                capability_budget = total;
+                break;
+            }
+            capability_budget -= length + 2U;
+        }
+    }
+
     size_t selected_count = 0;
     size_t oversized_retrieval_bytes = 0;
     if (state)
@@ -6076,8 +6092,8 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
             /* Required instructions are reserved above. The final allocator
                budgets optional snapshots after recent dialogue. */
             selected[selected_count++] = m;
-        } else if (total <= history_budget && length <= history_budget - total &&
-                   2U <= history_budget - total - length) {
+        } else if (total <= capability_budget && length <= capability_budget - total &&
+                   2U <= capability_budget - total - length) {
             selected[selected_count++] = m;
             total += length + 2U;
         }
@@ -6925,10 +6941,15 @@ static size_t r2_original_archive_match_score(const char *line,
 /* Search the entire on-disk text once, retaining complete matching lines.
  * Each selected span is identified by its exact original byte offset. */
 static int r2_append_original_archive_matches(char **context,
-    const char *const keywords[], size_t keyword_count)
+    const char *const keywords[], size_t keyword_count, const char *recall_query)
 {
     if (!original_archive_on_disk || !keyword_count) return 0;
     size_t original_length = strlen(*context);
+    char *recall_copy = recall_query ? strdup(recall_query) : NULL;
+    if (recall_query && !recall_copy) goto unavailable;
+    const char *direct_keywords[MAX_MEMORY_KEYWORDS];
+    size_t direct_count = extract_memory_keywords(recall_copy, direct_keywords);
+    int direct_matches = 0;
     struct stat before, after;
     FILE *stream = open_original_archive(&before);
     if (!stream) goto unavailable;
@@ -6954,7 +6975,17 @@ static int r2_append_original_archive_matches(char **context,
             failed = 1;
             break;
         }
-        size_t score = r2_original_archive_match_score(line, keywords, keyword_count);
+        size_t score = r2_original_archive_match_score(line, direct_keywords, direct_count);
+        if (score && !direct_matches) {
+            /* The archive contains the user's current subject. Earlier
+               exchange cues can find an antecedent when it is unspecified. */
+            for (size_t i = 0; i < MAX_ORIGINAL_ARCHIVE_MATCHES; ++i) free(best[i].line);
+            memset(best, 0, sizeof(best));
+            matching_lines = 0;
+            direct_matches = 1;
+        }
+        if (!direct_matches)
+            score = r2_original_archive_match_score(line, keywords, keyword_count);
         if (score && matching_lines <= MAX_ORIGINAL_ARCHIVE_MATCHES)
             ++matching_lines; /* Saturate after the first omitted match. */
         size_t weakest = 0;
@@ -7000,16 +7031,21 @@ static int r2_append_original_archive_matches(char **context,
     }
     for (size_t i = 0; i < MAX_ORIGINAL_ARCHIVE_MATCHES; ++i) free(best[i].line);
     if (r2_is_shutting_down()) {
+        free(recall_copy);
         (*context)[original_length] = '\0';
         errno = ECANCELED;
         return -1;
     }
-    if (!failed && rc == 0) return matching_lines > MAX_ORIGINAL_ARCHIVE_MATCHES;
+    if (!failed && rc == 0) {
+        free(recall_copy);
+        return matching_lines > MAX_ORIGINAL_ARCHIVE_MATCHES;
+    }
 
 unavailable:
     /* The caller's required retrieval status carries this failure. Never
        leave a partially assembled archive section in optional history. */
     (*context)[original_length] = '\0';
+    free(recall_copy);
     fprintf(stderr, "[R2 Context] Could not search the complete original conversation archive.\n");
     return -1;
 }
@@ -7580,7 +7616,8 @@ static char *chat_with_relevant_memories(
         diary_unavailable = 1;
     free(diary_matches);
 
-    archive_result = r2_append_original_archive_matches(&memory_context, keywords, keyword_count);
+    archive_result = r2_append_original_archive_matches(&memory_context, keywords, keyword_count,
+                                                         explicit_recall ? query : NULL);
 
     int visual_requested = query_requests_visual_context(query);
     int visual_cues_unsearched = 0;

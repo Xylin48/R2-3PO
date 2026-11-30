@@ -2605,7 +2605,7 @@ static void check_first_answer_with_unavailable_source(void)
     const char *cues[] = {"azurite"};
     char *archive_context = strdup("Other verified evidence.");
     assert(archive_context);
-    assert(r2_append_original_archive_matches(&archive_context, cues, 1) == 1);
+    assert(r2_append_original_archive_matches(&archive_context, cues, 1, NULL) == 1);
     assert(!strstr(archive_context, "record 0."));
     for (int i = 1; i < 5; ++i) {
         char marker[32];
@@ -2624,7 +2624,7 @@ static void check_first_answer_with_unavailable_source(void)
         assert(fclose(archive) == 0);
         archive_context = strdup("Other verified evidence.");
         assert(archive_context);
-        assert(r2_append_original_archive_matches(&archive_context, cues, 1) < 0);
+        assert(r2_append_original_archive_matches(&archive_context, cues, 1, NULL) < 0);
         assert(!strcmp(archive_context, "Other verified evidence."));
         free(archive_context);
         assert(setenv("R2_OLLAMA_NUM_CTX", malformed ? "8192" : "2048", 1) == 0);
