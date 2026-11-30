@@ -770,6 +770,21 @@ static void verify_diary_record_text_types(void)
     sqlite3 *writer = NULL;
     assert(sqlite3_open(R2_DIARY_DATABASE, &writer) == SQLITE_OK);
     assert(sqlite3_exec(writer,
+        "INSERT INTO r2_log_events(category,event_type,summary,details,source,local_time) "
+        "VALUES('world','encoding_fixture','Encoding fixture',CAST('blob details' AS BLOB),"
+        "'fixture','2001-01-02 03:04:05');", NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_diary_build_reflection_context(2) == NULL);
+    assert(sqlite3_exec(writer,
+        "UPDATE r2_log_events SET details='invalid '||CAST(x'80' AS TEXT) "
+        "WHERE event_type='encoding_fixture';", NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_diary_build_reflection_context(2) == NULL);
+    assert(sqlite3_exec(writer,
+        "UPDATE r2_log_events SET details='valid caf'||CAST(x'C3A9' AS TEXT) "
+        "WHERE event_type='encoding_fixture';", NULL, NULL, NULL) == SQLITE_OK);
+    char *context = r2_diary_build_reflection_context(2);
+    assert(context && strstr(context, "valid caf\xc3\xa9"));
+    free(context);
+    assert(sqlite3_exec(writer,
         "INSERT INTO diary_entries(entry,created_at,timestamp) VALUES"
         "(CAST('blob fixture' AS BLOB),'2001-01-02 03:04:05','legacy'),"
         "('malformed fixture '||CAST(x'80' AS TEXT),'2001-01-02 03:04:05','legacy');"

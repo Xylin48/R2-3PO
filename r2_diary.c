@@ -1871,23 +1871,13 @@ static char *r2_diary_recent_life_log(int limit)
 
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
         sqlite3_int64 id = sqlite3_column_int64(st, 0);
-        const char *time_text = (const char *)sqlite3_column_text(st, 1);
-        const char *category = (const char *)sqlite3_column_text(st, 2);
-        const char *type = (const char *)sqlite3_column_text(st, 3);
-        const char *summary = (const char *)sqlite3_column_text(st, 4);
-        const char *details = (const char *)sqlite3_column_text(st, 5);
-        const char *source = (const char *)sqlite3_column_text(st, 6);
-        const char *archive_user = (const char *)sqlite3_column_text(st, 7);
-        const char *archive_reply = (const char *)sqlite3_column_text(st, 8);
-        const char *fields[] = {time_text, category, type, summary, details, source,
-                                archive_user, archive_reply};
-        for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
-            int column = (int)i + 1;
-            if ((!fields[i] && sqlite3_column_type(st, column) != SQLITE_NULL) ||
-                (fields[i] && strlen(fields[i]) != (size_t)sqlite3_column_bytes(st, column))) {
+        const char *fields[8];
+        for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i)
+            if (diary_read_text(st, (int)i + 1, &fields[i]) != 0)
                 goto failed;
-            }
-        }
+        const char *time_text = fields[0], *category = fields[1], *type = fields[2];
+        const char *summary = fields[3], *details = fields[4], *source = fields[5];
+        const char *archive_user = fields[6], *archive_reply = fields[7];
         int show_archive = (archive_user || archive_reply) &&
             !r2_log_details_include_conversation(details, archive_user, archive_reply);
         char *row = NULL;

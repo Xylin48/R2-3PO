@@ -1505,6 +1505,32 @@ int64_t r2_log_event_with_memory(
     return event_id;
 }
 
+/* The caller holds log_lock and owns the event transaction. A successful
+ * SQLite step is not sufficient evidence that the queued fields survived. */
+static int log_staged_fields_match_locked(const char *sql, int64_t event_id,
+                                           const char *const *expected, size_t count)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
+    for (size_t i = 0; matches && i < count; ++i) {
+        int column = (int)i;
+        int type = sqlite3_column_type(st, column);
+        if (!expected[i]) {
+            matches = type == SQLITE_NULL;
+        } else {
+            const unsigned char *value = type == SQLITE_TEXT ? sqlite3_column_text(st, column) : NULL;
+            size_t length = strlen(expected[i]);
+            matches = value && (size_t)sqlite3_column_bytes(st, column) == length &&
+                memcmp(value, expected[i], length) == 0;
+        }
+    }
+    if (matches) matches = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
+    return matches;
+}
+
 /* The searchable event is already committed. Publish and acknowledge the
  * archive in a second transaction so an archive failure cannot lose the turn. */
 static int log_publish_conversation_archive_locked(int64_t event_id)
@@ -1512,27 +1538,49 @@ static int log_publish_conversation_archive_locked(int64_t event_id)
     if (exec_sql("BEGIN IMMEDIATE;") != 0) return -1;
     sqlite3_stmt *statement = NULL;
     int rc = sqlite3_prepare_v2(log_db,
+        "SELECT user_text,assistant_text FROM r2_log_pending_conversations WHERE event_id=?;",
+        -1, &statement, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(statement, 1, event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_step(statement);
+    const char *fields[2];
+    char *user = NULL, *assistant = NULL;
+    if (rc == SQLITE_ROW &&
+        sqlite3_column_type(statement, 0) == SQLITE_TEXT &&
+        sqlite3_column_type(statement, 1) == SQLITE_TEXT &&
+        log_read_text_fields(statement, 0, 2, fields) == 0) {
+        user = strdup(fields[0]);
+        assistant = strdup(fields[1]);
+        rc = sqlite3_step(statement);
+    }
+    int ready = rc == SQLITE_DONE && user && assistant;
+    if (sqlite3_finalize(statement) != SQLITE_OK) ready = 0;
+    statement = NULL;
+    rc = ready ? sqlite3_prepare_v2(log_db,
         "INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) "
         "SELECT p.event_id,p.user_text,p.assistant_text FROM r2_log_pending_conversations p "
         "WHERE p.event_id=? AND NOT EXISTS "
         "(SELECT 1 FROM r2_log_conversations c WHERE c.event_id=p.event_id);",
-        -1, &statement, NULL);
+        -1, &statement, NULL) : SQLITE_ERROR;
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(statement, 1, event_id);
     if (rc == SQLITE_OK) rc = sqlite3_step(statement);
-    sqlite3_finalize(statement);
+    if (sqlite3_finalize(statement) != SQLITE_OK) rc = SQLITE_ERROR;
     statement = NULL;
     if (rc == SQLITE_DONE) {
         rc = sqlite3_prepare_v2(log_db,
-            "DELETE FROM r2_log_pending_conversations WHERE event_id=?1 AND EXISTS "
-            "(SELECT 1 FROM r2_log_conversations c WHERE c.event_id=?1 "
-            "AND c.user_text COLLATE BINARY=r2_log_pending_conversations.user_text "
-            "AND c.assistant_text COLLATE BINARY=r2_log_pending_conversations.assistant_text);",
+            "DELETE FROM r2_log_pending_conversations WHERE event_id=?;",
             -1, &statement, NULL);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(statement, 1, event_id);
         if (rc == SQLITE_OK) rc = sqlite3_step(statement);
     }
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(statement);
+    if (sqlite3_finalize(statement) != SQLITE_OK) saved = 0;
+    const char *expected[] = {user, assistant};
+    saved = saved && log_staged_fields_match_locked(
+        "SELECT user_text,assistant_text FROM r2_log_conversations WHERE event_id=?1 "
+        "AND NOT EXISTS (SELECT 1 FROM r2_log_pending_conversations WHERE event_id=?1);",
+        event_id, expected, 2);
+    free(user);
+    free(assistant);
     return log_finish_write(saved);
 }
 
@@ -1656,32 +1704,6 @@ int r2_log_replay_conversation_archives(void)
 static const char log_conversation_tool_prefix[] =
     R2_LOG_CONVERSATION_TOOL_PREFIX;
 
-/* The caller holds log_lock and owns the event transaction. A successful
- * SQLite step is not sufficient evidence that the queued fields survived. */
-static int log_staged_fields_match_locked(const char *sql, int64_t event_id,
-                                           const char *const *expected, size_t count)
-{
-    sqlite3_stmt *st = NULL;
-    int rc = sqlite3_prepare_v2(log_db, sql, -1, &st, NULL);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
-    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
-    for (size_t i = 0; matches && i < count; ++i) {
-        int column = (int)i;
-        int type = sqlite3_column_type(st, column);
-        if (!expected[i]) {
-            matches = type == SQLITE_NULL;
-        } else {
-            const unsigned char *value = type == SQLITE_TEXT ? sqlite3_column_text(st, column) : NULL;
-            size_t length = strlen(expected[i]);
-            matches = value && (size_t)sqlite3_column_bytes(st, column) == length &&
-                memcmp(value, expected[i], length) == 0;
-        }
-    }
-    if (matches) matches = sqlite3_step(st) == SQLITE_DONE;
-    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
-    return matches;
-}
-
 /* Queue the exact source text inside the authoritative event transaction. */
 static int log_stage_self_report_locked(int64_t event_id, const char *text)
 {
@@ -1793,7 +1815,6 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
     }
     int64_t event_id = log_insert_event_locked(R2_LOG_CONVERSATION, "conversation_turn",
                                                summary, details, "r2_talk");
-    free(details);
     int rc = event_id <= 0 ? SQLITE_ERROR : sqlite3_prepare_v2(
         log_db,
         "INSERT INTO r2_log_pending_conversations "
@@ -1814,6 +1835,13 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
     }
     saved = saved && log_stage_turn_links_locked(event_id, 0, speech_ids, speech_count) == 0 &&
                     log_stage_turn_links_locked(event_id, 1, review_ids, review_count) == 0;
+    const char *event_expected[] = {category_name(R2_LOG_CONVERSATION),
+                                    "conversation_turn", summary, details, "r2_talk"};
+    if (saved) saved = log_staged_fields_match_locked(
+        "SELECT category,event_type,summary,details,source FROM r2_log_events WHERE id=?",
+        event_id, event_expected, sizeof(event_expected) / sizeof(event_expected[0]));
+    free(details);
+
     const char *archive_expected[] = {user_text, assistant_text};
     if (saved) saved = log_staged_fields_match_locked(
         "SELECT user_text,assistant_text FROM r2_log_pending_conversations WHERE event_id=?",

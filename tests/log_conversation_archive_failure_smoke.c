@@ -105,6 +105,26 @@ int main(void)
         return 1;
     }
     sql(db, "DROP TRIGGER block_archive;");
+    const char *archive_ack_mutations[] = {
+        "CREATE TRIGGER mutate_archive_ack AFTER DELETE ON r2_log_pending_conversations "
+        "BEGIN INSERT INTO r2_log_pending_conversations(event_id,user_text,assistant_text) "
+        "VALUES(OLD.event_id,OLD.user_text,OLD.assistant_text); END;",
+        "CREATE TRIGGER mutate_archive_ack AFTER DELETE ON r2_log_pending_conversations "
+        "BEGIN UPDATE r2_log_conversations SET assistant_text='wrong' WHERE event_id=OLD.event_id; END;"
+    };
+    for (size_t i = 0; i < sizeof(archive_ack_mutations) / sizeof(archive_ack_mutations[0]); ++i) {
+        sql(db, archive_ack_mutations[i]);
+        if (r2_log_replay_conversation_archives() != -1) {
+            fputs("FAIL: inconsistent archive acknowledgement reported success.\n", stderr);
+            return 1;
+        }
+        require_query(db, "SELECT count(*) FROM r2_log_pending_conversations "
+                          "WHERE event_id=?1 AND user_text=?2 AND assistant_text=?3",
+                      event_id, user, reply, 1);
+        require_query(db, "SELECT count(*) FROM r2_log_conversations WHERE event_id=?1",
+                      event_id, NULL, NULL, 0);
+        sql(db, "DROP TRIGGER mutate_archive_ack;");
+    }
     if (r2_log_replay_conversation_archives() != 0 ||
         r2_log_replay_conversation_archives() != 0) {
         fputs("FAIL: live replay did not repair the archive exactly once.\n", stderr);
@@ -165,7 +185,12 @@ int main(void)
         "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_self_reports "
         "BEGIN UPDATE r2_log_pending_self_reports SET extraction='wrong' WHERE event_id=NEW.event_id; END;",
         "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_self_reports "
-        "BEGIN UPDATE r2_log_pending_learning SET assistant_text='wrong' WHERE event_id=NEW.event_id; END;"
+        "BEGIN UPDATE r2_log_pending_learning SET assistant_text='wrong' WHERE event_id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_pending_self_reports "
+        "BEGIN UPDATE r2_log_events SET details='wrong' WHERE id=NEW.event_id; END;",
+        "CREATE TRIGGER mutate_queue AFTER INSERT ON r2_log_events "
+        "WHEN NEW.event_type='conversation_turn' "
+        "BEGIN UPDATE r2_log_events SET event_type='reflection_completed' WHERE id=NEW.id; END;"
     };
     for (size_t i = 0; i < sizeof(mutations) / sizeof(mutations[0]); ++i) {
         sql(db, mutations[i]);
