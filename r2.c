@@ -1592,28 +1592,42 @@ static int db_backfill_memory_column(const char *target,
                  fallback_sql ? fallback_sql : "''");
     if (n < 0 || (size_t)n >= sizeof(expression) - used) return -1;
 
+    /* Capture the intended values before UPDATE triggers can change the
+       source aliases or replace a nonempty canonical value. The temporary
+       table shares the caller's migration transaction. */
+    if (db_exec("CREATE TEMP TABLE r2_memory_backfill("
+                "id PRIMARY KEY NOT NULL, value TEXT);") != 0)
+        return -1;
     char sql[1400];
     n = snprintf(sql, sizeof(sql),
-                 "UPDATE memories SET %s=%s WHERE %s IS NULL OR %s='';",
-                 target, expression, target, target);
-    if (n < 0 || (size_t)n >= sizeof(sql)) return -1;
-    if (db_exec(sql) != 0) return -1;
-
-    /* An ignored UPDATE is SQLITE_OK even if the original alias has not
-       reached the canonical column. Verify the same expression for every
-       still-empty target, allowing genuinely empty legacy memory text. */
+                 "INSERT INTO temp.r2_memory_backfill(id,value) "
+                 "SELECT id,%s FROM memories WHERE %s IS NULL OR %s='';",
+                 expression, target, target);
+    if (n < 0 || (size_t)n >= sizeof(sql) || db_exec(sql) != 0)
+        return -1;
     n = snprintf(sql, sizeof(sql),
-                 "SELECT 1 FROM memories WHERE (%s IS NULL OR %s='') "
-                 "AND NOT (%s IS %s) LIMIT 1;",
-                 target, target, target, expression);
+                 "UPDATE memories SET %s=(SELECT value FROM temp.r2_memory_backfill "
+                 "WHERE id=memories.id) WHERE id IN (SELECT id FROM temp.r2_memory_backfill);",
+                 target);
+    if (n < 0 || (size_t)n >= sizeof(sql) || db_exec(sql) != 0)
+        return -1;
+
+    n = snprintf(sql, sizeof(sql),
+                 "SELECT 1 FROM temp.r2_memory_backfill AS expected "
+                 "LEFT JOIN memories AS stored ON stored.id=expected.id "
+                 "WHERE stored.id IS NULL OR typeof(stored.%s)!=typeof(expected.value) "
+                 "OR CAST(stored.%s AS BLOB) IS NOT CAST(expected.value AS BLOB) LIMIT 1;",
+                 target, target);
     if (n < 0 || (size_t)n >= sizeof(sql)) return -1;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(db, sql, -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     sqlite3_finalize(st);
-    if (rc != SQLITE_DONE)
+    if (rc != SQLITE_DONE) {
         fprintf(stderr, "[R2 memory] Canonical memory backfill incomplete for %s.\n", target);
-    return rc == SQLITE_DONE ? 0 : -1;
+        return -1;
+    }
+    return db_exec("DROP TABLE temp.r2_memory_backfill;");
 }
 
 static int migrate_memory_schema(void)

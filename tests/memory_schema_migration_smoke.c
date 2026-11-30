@@ -58,7 +58,17 @@ int main(void)
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
     assert(sqlite3_open(DB_PATH, &legacy) == SQLITE_OK);
-    assert(sqlite3_exec(legacy, "DROP TRIGGER ignore_legacy_backfill;",
+    assert(sqlite3_exec(legacy, "DROP TRIGGER ignore_legacy_backfill;"
+                        "CREATE TRIGGER rewrite_legacy_backfill AFTER UPDATE OF memory ON memories "
+                        "BEGIN UPDATE memories SET memory='rewritten legacy evidence' WHERE id=NEW.id; END;",
+                        NULL, NULL, NULL) == SQLITE_OK);
+    sqlite3_close(legacy);
+    assert(init_db() == -1);
+    assert(db_column_exists(db, "memories", "memory") == 0);
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
+    assert(sqlite3_open(DB_PATH, &legacy) == SQLITE_OK);
+    assert(sqlite3_exec(legacy, "DROP TRIGGER rewrite_legacy_backfill;",
                         NULL, NULL, NULL) == SQLITE_OK);
     sqlite3_close(legacy);
 
