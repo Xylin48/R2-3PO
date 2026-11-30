@@ -289,7 +289,13 @@ int main(void)
         "BEGIN UPDATE r2_log_reflection_reviews SET archive_id="
         "(SELECT MAX(id) FROM r2_log_context_reviews) WHERE event_id=NEW.event_id AND ordinal=NEW.ordinal; END;",
         "CREATE TRIGGER rewrite_completion AFTER DELETE ON r2_diary_pending_reflections "
-        "BEGIN INSERT INTO r2_diary_pending_reflections VALUES(OLD.diary_entry_id,OLD.speech_count); END;"
+        "BEGIN INSERT INTO r2_diary_pending_reflections VALUES(OLD.diary_entry_id,OLD.speech_count); END;",
+        "CREATE TRIGGER rewrite_completion AFTER DELETE ON r2_diary_pending_reflection_speech "
+        "BEGIN DELETE FROM r2_log_links WHERE relationship='speech_was_transcribed_for_reflection' "
+        "AND to_event_id=OLD.speech_event_id AND from_event_id=(SELECT MAX(id) FROM r2_log_events); END;",
+        "CREATE TRIGGER rewrite_completion AFTER DELETE ON r2_diary_pending_reflection_reviews "
+        "BEGIN UPDATE r2_log_reflection_reviews SET archive_id=(SELECT MAX(id) FROM r2_log_context_reviews) "
+        "WHERE event_id=(SELECT MAX(id) FROM r2_log_events) AND ordinal=OLD.ordinal; END;"
     };
     for (size_t i = 0; i < sizeof(publication_mutations) / sizeof(publication_mutations[0]); ++i) {
         assert(sqlite3_exec(connection, publication_mutations[i], NULL, NULL, NULL) == SQLITE_OK);

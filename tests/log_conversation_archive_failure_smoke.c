@@ -337,12 +337,39 @@ int main(void)
                   spoken, NULL, NULL, 1);
     require_query(db, "SELECT count(*) FROM r2_log_links WHERE from_event_id=?1 "
                       "AND relationship='speech_was_transcribed_for_turn'", spoken, NULL, NULL, 0);
-    sql(db, "DROP TRIGGER requeue_turn_link;");
+    sql(db, "DROP TRIGGER requeue_turn_link;"
+            "CREATE TRIGGER remove_published_speech AFTER DELETE ON r2_log_pending_turn_links "
+            "WHEN OLD.kind=0 BEGIN DELETE FROM r2_log_links WHERE from_event_id=OLD.event_id "
+            "AND to_event_id=OLD.target_id AND relationship='speech_was_transcribed_for_turn'; END;");
+    if (r2_log_replay_conversation_archives() != -1) {
+        fputs("FAIL: replay acknowledged a speech link deleted during acknowledgement.\n", stderr);
+        return 1;
+    }
+    require_query(db, "SELECT count(*) FROM r2_log_pending_turn_links WHERE event_id=?1",
+                  spoken, NULL, NULL, 1);
+    sql(db, "DROP TRIGGER remove_published_speech;");
     if (r2_log_replay_conversation_archives() != 0) return 1;
     require_query(db, "SELECT count(*) FROM r2_log_pending_turn_links WHERE event_id=?1",
                   spoken, NULL, NULL, 0);
     require_query(db, "SELECT to_event_id FROM r2_log_links WHERE from_event_id=?1 "
                       "AND relationship='speech_was_transcribed_for_turn'", spoken, NULL, NULL, speech);
+
+    const int64_t retained_review = r2_log_archive_context_review(
+        "Review for replay", "Exact diary context", "Exact notes");
+    if (retained_review <= 0) return 1;
+    sql(db, "CREATE TRIGGER detach_published_review AFTER DELETE ON r2_log_pending_turn_links "
+            "WHEN OLD.kind=1 BEGIN UPDATE r2_log_context_reviews SET conversation_event_id=NULL "
+            "WHERE id=OLD.target_id; END;");
+    int64_t reviewed_turn = r2_log_conversation_turn_with_links(user, reply, &speech, 1, &retained_review, 1);
+    if (reviewed_turn <= 0 || r2_log_replay_conversation_archives() != -1) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_turn_links WHERE event_id=?1",
+                  reviewed_turn, NULL, NULL, 2);
+    require_query(db, "SELECT count(*) FROM r2_log_links WHERE from_event_id=?1",
+                  reviewed_turn, NULL, NULL, 0);
+    sql(db, "DROP TRIGGER detach_published_review;");
+    if (r2_log_replay_conversation_archives() != 0) return 1;
+    require_query(db, "SELECT conversation_event_id FROM r2_log_context_reviews WHERE id=?1",
+                  retained_review, NULL, NULL, reviewed_turn);
 
     sqlite3_close(db);
     r2_log_shutdown();

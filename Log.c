@@ -1584,42 +1584,87 @@ static int log_publish_conversation_archive_locked(int64_t event_id)
     return log_finish_write(saved);
 }
 
-/* Kind zero identifies a sensory event and kind one a context review.
- * Replay independently from the text archive so either can recover first. */
+typedef struct {
+    int kind;
+    int64_t target;
+} LogTurnLink;
+
+static int log_turn_link_matches_locked(int64_t event_id, const LogTurnLink *link)
+{
+    const char *sql = link->kind == 0
+        ? "SELECT 1 FROM r2_log_links l "
+          "JOIN r2_log_events s ON s.id=l.to_event_id "
+          "JOIN r2_log_events e ON e.id=l.from_event_id "
+          "WHERE l.from_event_id=?1 AND l.to_event_id=?2 "
+          "AND l.relationship COLLATE BINARY='speech_was_transcribed_for_turn' "
+          "AND s.category='sensory' AND s.event_type='speech_transcribed' "
+          "AND e.category='conversation' AND e.event_type='conversation_turn';"
+        : "SELECT 1 FROM r2_log_context_reviews r "
+          "JOIN r2_log_events e ON e.id=r.conversation_event_id "
+          "WHERE r.conversation_event_id=?1 AND typeof(r.conversation_event_id)='integer' "
+          "AND r.id=?2 AND e.category='conversation' AND e.event_type='conversation_turn';";
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, link->target);
+    int matches = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+                  sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) matches = 0;
+    return matches;
+}
+
+/* Publish evidence independently of the conversation text archive. Read
+ * the original queue before writing, and confirm each association after
+ * acknowledgement has run its own SQLite changes. */
 static int log_publish_turn_links_locked(int64_t event_id)
 {
     if (exec_sql("BEGIN IMMEDIATE;") != 0) return -1;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(log_db,
-        "SELECT p.kind,p.target_id,EXISTS(SELECT 1 FROM r2_log_events e "
-        "WHERE e.id=p.target_id AND e.category='sensory' AND e.event_type='speech_transcribed') "
-        "FROM r2_log_pending_turn_links p WHERE p.event_id=?;", -1, &st, NULL);
+        "SELECT kind,target_id FROM r2_log_pending_turn_links WHERE event_id=?;",
+        -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
-    int saved = rc == SQLITE_OK;
-    sqlite3_int64 count = 0;
-    while (saved && (rc = sqlite3_step(st)) == SQLITE_ROW) {
-        ++count;
-        int kind = sqlite3_column_int(st, 0);
-        int64_t target = sqlite3_column_int64(st, 1);
-        if (kind == 0) {
-            saved = sqlite3_column_int(st, 2) && log_link_locked(event_id, target,
+    LogTurnLink *links = NULL;
+    size_t count = 0, capacity = 0;
+    if (rc == SQLITE_OK) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            if (sqlite3_column_type(st, 0) != SQLITE_INTEGER ||
+                sqlite3_column_type(st, 1) != SQLITE_INTEGER)
+                break;
+            int64_t kind = sqlite3_column_int64(st, 0);
+            int64_t target = sqlite3_column_int64(st, 1);
+            if ((kind != 0 && kind != 1) || target <= 0) break;
+            if (count == capacity) {
+                if (capacity > SIZE_MAX / 2U) break;
+                size_t next = capacity ? capacity * 2U : 8U;
+                LogTurnLink *grown = reallocarray(links, next, sizeof(*links));
+                if (!grown) break;
+                links = grown;
+                capacity = next;
+            }
+            links[count++] = (LogTurnLink){(int)kind, target};
+        }
+    }
+    int saved = rc == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    for (size_t i = 0; saved && i < count; ++i) {
+        const LogTurnLink *link = &links[i];
+        if (link->kind == 0) {
+            saved = log_link_locked(event_id, link->target,
                 "speech_was_transcribed_for_turn",
                 "Exact locally recognized audio event; availability alone is not interpretation.") == 0;
         } else {
-            saved = kind == 1 && log_link_context_review_locked(target, event_id) == 0;
+            saved = log_link_context_review_locked(link->target, event_id) == 0;
         }
     }
-    sqlite3_finalize(st);
-    st = NULL;
-    if (saved && rc == SQLITE_DONE) {
+    if (saved) {
+        st = NULL;
         rc = sqlite3_prepare_v2(log_db,
             "DELETE FROM r2_log_pending_turn_links WHERE event_id=?;", -1, &st, NULL);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
-        saved = rc == SQLITE_DONE && sqlite3_changes64(log_db) == count;
-        sqlite3_finalize(st);
-    } else {
-        saved = 0;
+        saved = rc == SQLITE_DONE && (uint64_t)sqlite3_changes64(log_db) == count;
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
     }
     if (saved) {
         st = NULL;
@@ -1629,6 +1674,9 @@ static int log_publish_turn_links_locked(int64_t event_id)
         saved = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_DONE;
         if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
     }
+    for (size_t i = 0; saved && i < count; ++i)
+        saved = log_turn_link_matches_locked(event_id, &links[i]);
+    free(links);
     return log_finish_write(saved);
 }
 
@@ -3546,6 +3594,46 @@ static int log_reflection_evidence_matches_locked(int64_t event_id, int64_t diar
     return matches;
 }
 
+/* Each row contains the evidence kind, review ordinal (zero for speech),
+ * and original source ID. The stable order permits an exact set comparison. */
+typedef int64_t LogReflectionEvidenceRow[3];
+
+static int log_read_reflection_evidence_locked(int64_t event_id,
+    LogReflectionEvidenceRow **rows, size_t *count)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT 0 AS kind,0 AS ordinal,CASE WHEN typeof(notes)='text' AND notes COLLATE BINARY="
+        "'Exact locally recognized audio event; availability alone is not interpretation.' "
+        "THEN to_event_id ELSE NULL END AS target FROM r2_log_links "
+        "WHERE from_event_id=?1 AND relationship='speech_was_transcribed_for_reflection' "
+        "UNION ALL SELECT 1,ordinal,archive_id FROM r2_log_reflection_reviews WHERE event_id=?1 "
+        "ORDER BY kind,ordinal,target;", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    size_t capacity = 0;
+    if (rc == SQLITE_OK) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            if (sqlite3_column_type(st, 1) != SQLITE_INTEGER ||
+                sqlite3_column_type(st, 2) != SQLITE_INTEGER)
+                break;
+            if (*count == capacity) {
+                if (capacity > SIZE_MAX / 2U) break;
+                size_t next = capacity ? capacity * 2U : 8U;
+                LogReflectionEvidenceRow *grown = reallocarray(*rows, next, sizeof(**rows));
+                if (!grown) break;
+                *rows = grown;
+                capacity = next;
+            }
+            for (int i = 0; i < 3; ++i)
+                (*rows)[*count][i] = sqlite3_column_int64(st, i);
+            ++*count;
+        }
+    }
+    int saved = rc == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    return saved;
+}
+
 static int log_reflection_pending_absent_locked(int64_t diary_id)
 {
     sqlite3_stmt *st = NULL;
@@ -3658,8 +3746,11 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
         if (saved) reviewed = sqlite3_changes64(log_db);
         sqlite3_finalize(st);
     }
+    LogReflectionEvidenceRow *before = NULL, *after = NULL;
+    size_t before_count = 0, after_count = 0;
     if (saved) saved = log_reflection_diary_matches_locked(event_id, diary_id) &&
-        log_reflection_evidence_matches_locked(event_id, diary_id);
+        log_reflection_evidence_matches_locked(event_id, diary_id) &&
+        log_read_reflection_evidence_locked(event_id, &before, &before_count);
     if (saved) {
         const struct {
             const char *sql;
@@ -3685,6 +3776,9 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
     const char *self_expected[] = {entry, NULL};
     const char *learning_expected[] = {"", entry, tool};
     if (saved) saved = log_reflection_pending_absent_locked(diary_id) &&
+        log_read_reflection_evidence_locked(event_id, &after, &after_count) &&
+        before_count == after_count &&
+        (!before_count || memcmp(before, after, before_count * sizeof(*before)) == 0) &&
         log_reflection_diary_matches_locked(event_id, diary_id) &&
         log_staged_fields_match_locked("SELECT entry FROM diary_entries WHERE id=?",
                                       diary_id, entry_expected, 1) &&
@@ -3697,6 +3791,8 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
         (!has_tool || log_staged_fields_match_locked(
             "SELECT user_text,assistant_text,tool_result FROM r2_log_pending_learning WHERE event_id=?",
             event_id, learning_expected, 3));
+    free(before);
+    free(after);
     free(entry);
     free(tool);
     if (saved)
