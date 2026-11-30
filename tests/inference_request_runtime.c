@@ -583,6 +583,43 @@ static void check_oversized_history_leaves_room_for_complete_exchange(void)
     free(long_answer);
 }
 
+static void check_foreground_policy_with_large_prior_action(void)
+{
+    const char *query = "Which shelf did we pick?";
+    const int ctx = 8192;
+    const int predict = 1024;
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    Message turns[] = {
+        {.role = "user", .content = "Check the shelves for my blue book."},
+        {.role = "user", .internal_tool_result = R2_INTERNAL_RECORDED_ACTION_RESULT},
+        {.role = "assistant", .content = "The blue book goes on the top shelf."},
+        {.role = "user", .content = (char *)query},
+    };
+    size_t required = strlen(r2_conversation_system_prompt) + strlen(query);
+    int wire_predict = r2_ollama_predict_budget(ctx, predict, r2_conversation_system_prompt);
+    size_t regular = r2_text_input_bytes(ctx, wire_predict);
+    size_t maximum = r2_text_input_bytes(ctx, R2_TEXT_MIN_GENERATION);
+    assert(required < regular && regular + 256 < maximum);
+    char *actions = text(regular - required + 1, 'a', "Historical shelf scan receipt. ");
+    turns[1].content = actions;
+    assert(r2_prior_exchange_bytes(turns, 4, 3, maximum - required) > regular - required);
+    assert(r2_prior_exchange_bytes(turns, 4, 3, regular - required) ==
+           strlen(turns[0].content) + strlen(turns[2].content));
+
+    set_response("The top shelf.", "stop", 1);
+    int before = perform_count;
+    char *reply = r2_foreground_chat(turns, 4, r2_conversation_system_prompt, query, predict, 60);
+    assert(reply && perform_count == before + 1);
+    assert(captured_contains(r2_conversation_system_prompt) && captured_contains(query));
+    assert(captured_contains(turns[0].content) && captured_contains(turns[2].content));
+    free(reply);
+    free(actions);
+    ollama_authoritative_user_query = NULL;
+    ollama_audit_stage = NULL;
+}
+
 static void check_malformed_conversation_input(void)
 {
     const char *invalid[] = {
@@ -3496,6 +3533,7 @@ int main(void)
     check_optional_snapshot_survives_provisional_budget();
     check_joined_system_exact_wire_boundary();
     check_oversized_history_leaves_room_for_complete_exchange();
+    check_foreground_policy_with_large_prior_action();
     check_history_slots_count_only_complete_exchanges();
     check_malformed_conversation_input();
     check_reflection_waits_for_existing_request();

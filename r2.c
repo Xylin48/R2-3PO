@@ -6206,17 +6206,20 @@ static char *r2_foreground_chat(Message *messages, size_t count,
        not consume the space needed to understand a direct follow-up. */
     size_t recent_exchange = r2_prior_exchange_bytes(messages, count, user,
         immutable <= capacity ? capacity - immutable : 0);
-    size_t possible_exchange = r2_prior_exchange_bytes(messages, count, user, capacity);
-    int wire_predict = r2_ollama_predict_budget(ctx, num_predict, system);
-    size_t dialogue_capacity = r2_text_input_bytes(ctx, wire_predict);
-    if (conversation_policy &&
-        ((required > capacity &&
-          (immutable >= capacity || capacity - immutable < 384)) ||
-         (possible_exchange &&
-          (!recent_exchange || required > dialogue_capacity ||
-           recent_exchange > dialogue_capacity - required))))
-        return r2_compact_foreground_chat(messages, count, user, query,
-                                          num_predict, timeout, capacity);
+    if (conversation_policy) {
+        int wire_predict = r2_ollama_predict_budget(ctx, num_predict, system);
+        size_t dialogue_capacity = r2_text_input_bytes(ctx, wire_predict);
+        /* Measure at the actual available budget so the selector can keep
+           visible dialogue even when old action evidence is too large. */
+        size_t dialogue_exchange = required <= dialogue_capacity
+            ? r2_prior_exchange_bytes(messages, count, user, dialogue_capacity - required) : 0;
+        if ((required > capacity &&
+             (immutable >= capacity || capacity - immutable < 384)) ||
+            (!dialogue_exchange && r2_prior_exchange_bytes(messages, count, user, capacity)))
+            return r2_compact_foreground_chat(messages, count, user, query,
+                                              num_predict, timeout, capacity);
+        if (dialogue_exchange) recent_exchange = dialogue_exchange;
+    }
     /* Historical evidence reviews have their own allocation, but the
        immediate exchange is already known and need not be summarized. */
     size_t context_capacity = capacity;
