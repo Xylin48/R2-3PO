@@ -188,17 +188,29 @@ char *r2_review_context(const char *request, const char *context,
         /* Reserve generation and transport/template headroom with the same
            allocation estimate used by the shared model bridge. */
         int ctx = r2_ollama_context_tokens();
-        size_t input_capacity = r2_text_input_bytes(ctx, r2_text_predict_limit(ctx, 512));
-        size_t system_bytes = strlen(review_system);
-        if (system_bytes >= input_capacity) goto failed;
-        size_t user_capacity = input_capacity - system_bytes;
+        int predict = r2_text_predict_limit(ctx, 512);
+        const size_t system_bytes = sizeof(review_system) - 1;
+        size_t input_capacity = r2_text_input_bytes(ctx, predict);
         size_t evidence_length = strlen(evidence);
         ImagineBuffer notes = {0};
         size_t offset = 0;
         while (offset < evidence_length) {
-            size_t length = review_fragment_bytes(request, round, evidence, offset,
-                                                  evidence_length, user_capacity);
+            size_t length;
+            for (;;) {
+                size_t user_capacity = input_capacity > system_bytes
+                    ? input_capacity - system_bytes : 0;
+                length = review_fragment_bytes(request, round, evidence, offset,
+                                               evidence_length, user_capacity);
+                if (length || predict <= R2_TEXT_MIN_GENERATION) break;
+                /* A long request can crowd out every fragment at the usual
+                   reserve. Reallocate before sending, keeping the exact
+                   request and the existing generation floor. */
+                predict /= 2;
+                if (predict < R2_TEXT_MIN_GENERATION) predict = R2_TEXT_MIN_GENERATION;
+                input_capacity = r2_text_input_bytes(ctx, predict);
+            }
             if (!length || r2_is_shutting_down()) {
+                errno = r2_is_shutting_down() ? ECANCELED : E2BIG;
                 free(notes.data);
                 goto failed;
             }
@@ -210,7 +222,7 @@ char *r2_review_context(const char *request, const char *context,
             }
             fprintf(stderr, "[R2 Context] Reviewing round %u, bytes [%zu,%zu) of %zu.\n",
                     round, offset, offset + length, evidence_length);
-            char *review = r2_model_generate(review_system, prompt, 512);
+            char *review = r2_model_generate(review_system, prompt, predict);
             free(prompt);
             prompt = NULL;
             if (!review || !*review || r2_is_shutting_down()) {

@@ -18,6 +18,7 @@ static long fixture_http_status = 200;
 static char *response_body;
 static struct json_object *captured;
 static int capture_reviews;
+static const char *expected_review_request;
 static char *reviewed_bytes;
 static size_t reviewed_size;
 static int staged_calls;
@@ -150,6 +151,13 @@ CURLcode __wrap_curl_easy_perform(CURL *curl)
             request_bytes += strlen(value);
             if (strncmp(value, "EVIDENCE REVIEW\n", strlen("EVIDENCE REVIEW\n"))) continue;
             ++staged_calls;
+            if (expected_review_request) {
+                const char *request = value + strlen("EVIDENCE REVIEW\nRequest: ");
+                size_t length = strlen(expected_review_request);
+                assert(!strncmp(value, "EVIDENCE REVIEW\nRequest: ",
+                                strlen("EVIDENCE REVIEW\nRequest: ")));
+                assert(!strncmp(request, expected_review_request, length) && request[length] == '\n');
+            }
             unsigned round;
             size_t begin, end, total;
             const char *position = strstr(value, "\nRound ");
@@ -1541,6 +1549,33 @@ static void check_review_trace_does_not_consume_note_budget(void)
     free(original);
     free(result);
     free(trace);
+}
+
+static void check_long_review_request_keeps_exact_query_and_evidence(void)
+{
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    char *request = text(3350, 'q', "Which records describe the copper sundial? ");
+    char *original = text(1500, 'e', "The copper sundial was on the oak shelf. ");
+    strcpy(original + 1492, "END-OF\xC3\xA9");
+    set_response("Oak shelf.", "stop", 1);
+    char *trace = NULL;
+    expected_review_request = request;
+    capture_reviews = 1;
+    char *notes = r2_review_context(request, original, 350, &trace);
+    capture_reviews = 0;
+    expected_review_request = NULL;
+    assert(notes && strstr(notes, "Oak shelf.") && trace);
+    assert(staged_calls > 1 && reviewed_size == strlen(original) &&
+           reviewed_bytes && !strcmp(reviewed_bytes, original));
+    assert(strstr(trace, "Round 0, bytes [0,") && strstr(trace, ",1500):"));
+    free(reviewed_bytes);
+    reviewed_bytes = NULL;
+    reviewed_size = 0;
+    staged_calls = 0;
+    free(notes);
+    free(trace);
+    free(original);
+    free(request);
 }
 
 static void check_staged_imagination(void)
@@ -3712,6 +3747,7 @@ int main(void)
     check_post_turn_retry();
     check_tool_capture_failure_preserves_evidence();
     check_review_trace_does_not_consume_note_budget();
+    check_long_review_request_keeps_exact_query_and_evidence();
     check_staged_imagination();
     check_stale_needs_decision();
     check_action_result_under_history_pressure();
