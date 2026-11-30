@@ -12014,11 +12014,14 @@ int r2_write_diary(void)
        post-turn gate, which returns EBUSY whenever another request owns it.
        Autonomous reflection has its own background worker and is unchanged. */
     int previous_mode = ollama_background_mode;
+    int previous_turn_mode = ollama_foreground_turn_mode;
     ollama_background_mode = 0;
+    ollama_foreground_turn_mode = 1;
     int64_t archive_id = 0;
     char *reflection = generate_with_private_evidence(prompt,
         "Review private evidence for R2's diary reflection, preserving provenance and uncertainty.",
         ctx, NULL, &archive_id);
+    ollama_foreground_turn_mode = previous_turn_mode;
     ollama_background_mode = previous_mode;
     free(ctx);
 

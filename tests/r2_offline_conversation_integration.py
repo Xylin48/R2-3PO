@@ -1125,7 +1125,7 @@ def manual_diary_during_post_turn_learning(binary: Path, workspace: Path, url: s
     LocalOllama.stalled_learning_release.clear()
     with log_file.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
-            [str(binary)], cwd=workspace, env=runtime_environment(workspace, url, 8192),
+            [str(binary)], cwd=workspace, env=runtime_environment(workspace, url, 4096),
             stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True,
         )
         assert process.stdin is not None
@@ -1183,6 +1183,14 @@ def manual_diary_during_post_turn_learning(binary: Path, workspace: Path, url: s
     with closing(sqlite3.connect(workspace / "R2" / "r2_memory.db")) as db:
         assert db.execute("SELECT count(*) FROM diary_entries WHERE entry=?",
                           (MANUAL_DIARY_ENTRY,)).fetchone() == (1,)
+        reviews = db.execute(
+            "SELECT r.original_context FROM diary_entries d "
+            "JOIN r2_sensory_journal_reflection_links dl ON dl.diary_entry_id=d.id "
+            "JOIN r2_log_reflection_reviews lr ON lr.event_id=dl.event_id "
+            "JOIN r2_log_context_reviews r ON r.id=lr.archive_id WHERE d.entry=?",
+            (MANUAL_DIARY_ENTRY,),
+        ).fetchall()
+        assert len(reviews) == 1 and MANUAL_DIARY_STALL_FIRST in reviews[0][0], reviews
     print("PASS: explicit diary generation acquired the shared model slot, saved one exact "
           "reflection, and dispatched its self-report without waiting for the idle timer.")
 
