@@ -39,12 +39,17 @@ static atomic_int fail_replay_copy = ATOMIC_VAR_INIT(0);
 static char borrowed_tool_fixture[] = "Exact borrowed action result fixture.";
 static atomic_int fail_borrowed_tool_copy = ATOMIC_VAR_INIT(0);
 static atomic_int fail_runtime_notice_copy = ATOMIC_VAR_INIT(0);
+static _Thread_local const char *reject_history_copy;
 static const char runtime_notice_fixture[] =
     "I couldn't produce a reply to this turn. Your message is still here.";
 
 char *__real_strdup(const char *value);
 char *__wrap_strdup(const char *value)
 {
+    if (value == reject_history_copy) {
+        errno = ENOMEM;
+        return NULL;
+    }
     if (!strcmp(value, retry_copy_user) && atomic_exchange(&fail_replay_copy, 0)) {
         errno = ENOMEM;
         return NULL;
@@ -2818,6 +2823,37 @@ static void check_answer_context_stays_stable_through_serialization(void)
     free(reply);
 }
 
+static void check_large_optional_history_does_not_require_a_second_copy(void)
+{
+    const char *first = "I put the corundum sample on the bench.";
+    const char *previous = "The corundum sample is on the bench.";
+    const char *query = "Where did I put it?";
+    char *old = text(70000, 'h', "Older and unrelated archived conversation. ");
+    assert(messages.count == 0);
+    assert(message_add("user", "An unrelated earlier conversation.") == 0);
+    assert(message_add("assistant", old) == 0);
+    assert(message_add("user", first) == 0);
+    assert(message_add("assistant", previous) == 0);
+    assert(message_add("user", query) == 0);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    r2_associative_query_cache_store(query, "corundum");
+    set_response("You put it on the bench.", "stop", 1);
+    int before = perform_count;
+    reject_history_copy = messages.items[1].content;
+    pthread_mutex_lock(&conversation_turn_lock);
+    char *reply = chat_with_relevant_memories(query);
+    pthread_mutex_unlock(&conversation_turn_lock);
+    reject_history_copy = NULL;
+    assert(reply && !strcmp(reply, "You put it on the bench.") && perform_count == before + 1);
+    assert(captured_contains(first) && captured_contains(previous) &&
+           captured_contains(query) && !captured_contains(old));
+    assert(messages.count == 5 && !strcmp(messages.items[1].content, old));
+    free(reply);
+    free(old);
+    message_free_all();
+    r2_associative_query_cache_clear();
+}
+
 /* A completed action can have more evidence than the next context window
  * holds. Retain its human-facing exchange even when the internal handoff
  * cannot fit; small action pairs still travel in full. */
@@ -3772,6 +3808,7 @@ int main(void)
     check_second_turn_uses_actual_wire_budget();
     check_answer_context_stays_stable_through_serialization();
     check_second_turn_after_large_historical_action();
+    check_large_optional_history_does_not_require_a_second_copy();
     check_compact_answer_does_not_shrink_for_historical_actions();
     check_second_turn_explicit_recall_retains_dialogue();
     check_foreground_input_provenance();

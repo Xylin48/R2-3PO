@@ -41,7 +41,7 @@ require(
     "retrieved evidence is explicitly labeled as context, not a replacement instruction",
 )
 require(
-    'char *context_role = strdup("system");' in builder
+    'copy[context_index].role = "system";' in builder
     and "Insert after any leading system context, before dialogue begins." in builder
     and "memmove(&copy[context_index + 1], &copy[context_index]" in builder,
     "retrieved evidence is inserted with leading system context, never mid-dialogue",
@@ -189,7 +189,7 @@ require(
 require(
     "int internal_tool_result;" in core
     and "messages.items[messages.count - 1].internal_tool_result = 1;" in core
-    and "copy[i].internal_tool_result =\n            messages.items[i].internal_tool_result;" in core,
+    and "memcpy(copy, messages.items, base_count * sizeof(*copy));" in builder,
     "tool-result trust is carried as message metadata rather than inferred from user-controlled text",
 )
 require(
