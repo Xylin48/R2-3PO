@@ -10681,6 +10681,8 @@ static void *autonomous_thinking(void *arg)
                 break;
             if (r2_log_replay_reflections() != 0)
                 fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
+            if (!shutting_down && atomic_load(&diary_running) && r2_diary_reconnect_history(100) < 0)
+                fprintf(stderr, "[R2 diary] History reconciliation is pending.\n");
             if (!shutting_down && atomic_load(&diary_running) && r2_diary_replay_mirrors() != 0)
                 fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
             if (shutting_down || !atomic_load(&diary_running))
