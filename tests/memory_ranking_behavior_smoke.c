@@ -14,6 +14,77 @@
 #error R2_ROOT must be set to an isolated test directory
 #endif
 
+static pthread_mutex_t scan_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t scan_cond = PTHREAD_COND_INITIALIZER;
+static int scan_paused, scan_released, scan_finished;
+static _Thread_local int pause_memory_scan;
+
+int __real_sqlite3_step(sqlite3_stmt *);
+int __wrap_sqlite3_step(sqlite3_stmt *statement)
+{
+    int rc = __real_sqlite3_step(statement);
+    const char *sql = sqlite3_sql(statement);
+    if (pause_memory_scan && rc == SQLITE_ROW && sql &&
+        !strcmp(sql, "SELECT id,memory,category,updated_at FROM memories")) {
+        pause_memory_scan = 0;
+        pthread_mutex_lock(&scan_lock);
+        scan_paused = 1;
+        pthread_cond_signal(&scan_cond);
+        while (!scan_released)
+            pthread_cond_wait(&scan_cond, &scan_lock);
+        pthread_mutex_unlock(&scan_lock);
+    }
+    return rc;
+}
+
+static void *scan_while_memory_is_saved(void *unused)
+{
+    (void)unused;
+    pause_memory_scan = 1;
+    char *result = get_relevant_memories("cobalt", 10, SIZE_MAX, NULL);
+    pthread_mutex_lock(&scan_lock);
+    scan_finished = 1;
+    pthread_cond_signal(&scan_cond);
+    pthread_mutex_unlock(&scan_lock);
+    return result;
+}
+
+static void check_scan_releases_the_writer(void)
+{
+    assert(save_memory("cobalt memory before the scan", "fixture") == 0);
+    pthread_t scan;
+    assert(pthread_create(&scan, NULL, scan_while_memory_is_saved, NULL) == 0);
+    pthread_mutex_lock(&scan_lock);
+    while (!scan_paused && !scan_finished)
+        pthread_cond_wait(&scan_cond, &scan_lock);
+    assert(scan_paused);
+    pthread_mutex_unlock(&scan_lock);
+
+    int lock_status = pthread_mutex_trylock(&db_lock);
+    int saved = -1;
+    char *fresh = NULL;
+    if (lock_status == 0) {
+        pthread_mutex_unlock(&db_lock);
+        saved = save_memory("cobalt memory saved during the scan", "fixture");
+        if (saved == 0)
+            fresh = get_relevant_memories("cobalt", 10, SIZE_MAX, NULL);
+    }
+
+    pthread_mutex_lock(&scan_lock);
+    scan_released = 1;
+    pthread_cond_signal(&scan_cond);
+    pthread_mutex_unlock(&scan_lock);
+    void *snapshot = NULL;
+    assert(pthread_join(scan, &snapshot) == 0);
+    assert(lock_status == 0 && saved == 0);
+    assert(snapshot && strstr(snapshot, "cobalt memory before the scan") &&
+           !strstr(snapshot, "cobalt memory saved during the scan"));
+    free(snapshot);
+
+    assert(fresh && strstr(fresh, "cobalt memory saved during the scan"));
+    free(fresh);
+}
+
 int main(void)
 {
     if (mkdir(R2_ROOT, 0755) != 0 && errno != EEXIST) {
@@ -142,6 +213,8 @@ int main(void)
                                    &focused_partial);
     assert(result && !*result && !focused_partial);
     free(result);
+
+    check_scan_releases_the_writer();
 
     assert(db_exec("UPDATE memories SET memory='nebula prefix'||char(0)||'tail' "
                    "WHERE memory='nebula quiet';") == 0);

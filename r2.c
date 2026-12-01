@@ -2466,16 +2466,36 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
         return NULL;
     }
 
+    /* Rank a committed WAL snapshot without holding the writer's mutex
+       across a full scan. Connection-local databases cannot be reopened. */
+    sqlite3 *reader = db;
+    const char *filename = sqlite3_db_filename(db, "main");
+    int separate_reader = filename && *filename;
+    if (separate_reader) {
+        int open_rc = sqlite3_open_v2(filename, &reader, SQLITE_OPEN_READONLY, NULL);
+        pthread_mutex_unlock(&db_lock);
+        if (open_rc == SQLITE_OK)
+            open_rc = sqlite3_busy_timeout(reader, 5000);
+        if (open_rc != SQLITE_OK) {
+            fprintf(stderr, "[R2 memory] Could not open the retrieval connection: %s\n",
+                    sqlite3_errstr(open_rc));
+            sqlite3_close(reader);
+            free(out);
+            free(keyword_text);
+            return NULL;
+        }
+    }
+
     int failed = 0;
     sqlite3_stmt *st = NULL;
     int rc = SQLITE_OK;
 
     if (keyword_count > 0) {
         const char *sql = "SELECT id,memory,category,updated_at FROM memories";
-        rc = sqlite3_prepare_v2(db, sql, -1, &st, NULL);
+        rc = sqlite3_prepare_v2(reader, sql, -1, &st, NULL);
         if (rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not prepare current-turn retrieval: %s\n",
-                    sqlite3_errmsg(db));
+                    sqlite3_errmsg(reader));
             failed = 1;
         }
 
@@ -2503,7 +2523,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 break;
             if (rc != SQLITE_ROW) {
                 fprintf(stderr, "[R2 memory] Current-turn retrieval failed while reading rows: %s\n",
-                        sqlite3_errmsg(db));
+                        sqlite3_errmsg(reader));
                 failed = 1;
                 break;
             }
@@ -2642,10 +2662,10 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
     } else {
         const char *sql =
             "SELECT memory,category,updated_at FROM memories ORDER BY updated_at DESC,id DESC LIMIT ?";
-        rc = sqlite3_prepare_v2(db, sql, -1, &st, NULL);
+        rc = sqlite3_prepare_v2(reader, sql, -1, &st, NULL);
         if (rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not prepare recent-memory context: %s\n",
-                    sqlite3_errmsg(db));
+                    sqlite3_errmsg(reader));
             failed = 1;
         }
         if (!failed) {
@@ -2665,7 +2685,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 break;
             if (rc != SQLITE_ROW) {
                 fprintf(stderr, "[R2 memory] Recent-memory query failed while reading rows: %s\n",
-                        sqlite3_errmsg(db));
+                        sqlite3_errmsg(reader));
                 failed = 1;
                 break;
             }
@@ -2703,7 +2723,10 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             sqlite3_finalize(st);
     }
 
-    pthread_mutex_unlock(&db_lock);
+    if (separate_reader)
+        sqlite3_close(reader);
+    else
+        pthread_mutex_unlock(&db_lock);
     free(keyword_text);
     if (failed) {
         free(out);
