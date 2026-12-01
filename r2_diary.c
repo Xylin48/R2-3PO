@@ -1031,7 +1031,8 @@ static int r2_diary_reconnect_history_unlocked(int limit)
     rc = sqlite3_exec(r2_diary_db,
         "INSERT OR IGNORE INTO r2_diary_entry_links"
         "(diary_entry_id,log_event_id,relationship,linked_at,memory_indexed) "
-        "SELECT id,NULL,'historical_reflection',created_at,0 FROM diary_entries;",
+        "SELECT d.id,NULL,'historical_reflection',d.created_at,0 FROM diary_entries d "
+        "WHERE NOT EXISTS (SELECT 1 FROM r2_diary_entry_links l WHERE l.diary_entry_id=d.id);",
         NULL, NULL, NULL);
     if (rc != SQLITE_OK) return -1;
 

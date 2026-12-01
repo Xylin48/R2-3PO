@@ -16228,6 +16228,8 @@ static void replay_persistent_evidence(void)
     if (!shutting_down && r2_log_replay_reflections() != 0)
         fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
     pthread_mutex_unlock(&reflection_publication_lock);
+    if (!shutting_down && r2_diary_reconnect_history(100) < 0)
+        fprintf(stderr, "[R2 diary] History reconciliation is pending.\n");
     if (!shutting_down && r2_diary_replay_mirrors() != 0)
         fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
 }

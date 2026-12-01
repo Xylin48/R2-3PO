@@ -1291,6 +1291,8 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             "BEGIN SELECT RAISE(ABORT,'fixture rejects reflection link'); END;"
             "CREATE TRIGGER block_mirror_ack BEFORE DELETE ON r2_diary_pending_mirrors "
             "BEGIN SELECT RAISE(IGNORE); END;"
+            "CREATE TRIGGER block_diary_history BEFORE UPDATE OF log_event_id ON r2_diary_entry_links "
+            "BEGIN SELECT RAISE(IGNORE); END;"
             "CREATE TRIGGER block_private_extraction BEFORE UPDATE OF extraction ON r2_log_pending_self_reports "
             "WHEN OLD.event_id IN (SELECT id FROM r2_log_events WHERE event_type='reflection_completed') "
             "BEGIN SELECT RAISE(IGNORE); END;"
@@ -1327,11 +1329,34 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             daily = workspace / "R2_Diary" / (timestamp[:10] + ".md")
             marker = f"\n\n## {timestamp}\n\n{entry}\n"
             wait_for(lambda: daily.exists() and marker in daily.read_text(encoding="utf-8"))
-            db.executescript("DROP TRIGGER block_review; DROP TRIGGER block_mirror_ack;")
+            pointer_event = db.execute(
+                "SELECT id FROM r2_log_events WHERE event_type='diary_entry_linked' "
+                "AND source='r2_diary.c' AND details GLOB ?", (f"diary_entry_id={diary_id};*",),
+            ).fetchone()
+            assert pointer_event is not None
+            assert db.execute(
+                "SELECT log_event_id,memory_indexed FROM r2_diary_entry_links WHERE diary_entry_id=?",
+                (diary_id,),
+            ).fetchone() == (None, 0)
+            db.executescript(
+                "DROP TRIGGER block_review; DROP TRIGGER block_mirror_ack; DROP TRIGGER block_diary_history;"
+            )
             wait_for(lambda: not db.execute(
                 "SELECT 1 FROM r2_diary_pending_reflections WHERE diary_entry_id=? UNION ALL "
                 "SELECT 1 FROM r2_diary_pending_mirrors WHERE diary_entry_id=?", (diary_id, diary_id),
             ).fetchone())
+            wait_for(lambda: db.execute(
+                "SELECT log_event_id,memory_indexed FROM r2_diary_entry_links WHERE diary_entry_id=?",
+                (diary_id,),
+            ).fetchone() == (pointer_event[0], 1))
+            assert db.execute(
+                "SELECT id FROM r2_log_events WHERE event_type='diary_entry_linked' "
+                "AND source='r2_diary.c' AND details GLOB ?", (f"diary_entry_id={diary_id};*",),
+            ).fetchall() == [pointer_event]
+            assert db.execute(
+                "SELECT event_id FROM r2_sensory_journal_diary_links WHERE diary_entry_id=?",
+                (diary_id,),
+            ).fetchall() == [pointer_event]
             assert db.execute(
                 "SELECT r.archive_id FROM r2_log_reflection_reviews r "
                 "JOIN r2_sensory_journal_reflection_links l ON l.event_id=r.event_id "
@@ -1387,7 +1412,7 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             if process.poll() is None:
                 process.kill()
                 process.wait()
-    print("PASS: live service recovered reflection links, mirror, private extraction and learning without a restart.")
+    print("PASS: live service recovered diary history, reflection links, mirror, private extraction and learning.")
 
 
 def recover_learning_after_restart(binary: Path, workspace: Path, url: str) -> None:
