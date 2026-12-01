@@ -4459,13 +4459,12 @@ typedef struct {
     int include_actions;
 } R2HistoryExchange;
 
-/* Measure the same historical unit for policy selection, generation
- * reservation, and final serialization. Prefer the complete exchange with
- * its action evidence; if that cannot fit, retain the exact visible turns
- * without a partial tool pair. Current-turn handoffs are never optional. */
+/* Measure whole historical units. Final serialization can keep optional
+ * action evidence when space remains. When measuring how much generation
+ * space to give up, reserve the visible dialogue first. */
 static R2HistoryExchange r2_select_history_exchange(const Message *msgs,
     size_t end, size_t current_user, const unsigned char *include,
-    size_t available_bytes, size_t available_slots)
+    size_t available_bytes, size_t available_slots, int prefer_dialogue)
 {
     R2HistoryExchange selected = {.start = end};
     size_t full_bytes = 0, visible_bytes = 0;
@@ -4509,13 +4508,15 @@ static R2HistoryExchange r2_select_history_exchange(const Message *msgs,
             break;
         }
     }
-    if (anchored && full_fits && full_slots <= available_slots) {
+    int dialogue_fits = anchored && pairs_verified && visible_fits &&
+        visible_slots && visible_slots <= available_slots;
+    if (anchored && full_fits && full_slots <= available_slots &&
+        (!prefer_dialogue || !dialogue_fits)) {
         selected.bytes = full_bytes;
         selected.slots = full_slots;
         selected.keep = 1;
         selected.include_actions = 1;
-    } else if (anchored && pairs_verified && visible_fits &&
-               visible_slots <= available_slots && visible_slots) {
+    } else if (dialogue_fits) {
         selected.bytes = visible_bytes;
         selected.slots = visible_slots;
         selected.keep = 1;
@@ -4562,7 +4563,7 @@ static int r2_preserve_inference_units(const Message *msgs, size_t count,
      * actual dialogue rather than discarding the entire exchange. */
     for (size_t end = history_end; end > 0;) {
         R2HistoryExchange exchange = r2_select_history_exchange(msgs, end,
-            current_user, include, input_budget - used, message_slots);
+            current_user, include, input_budget - used, message_slots, 0);
         for (size_t i = exchange.start; i < end; ++i) {
             if (msgs[i].role && !strcmp(msgs[i].role, "system")) continue;
             int keep = exchange.keep &&
@@ -4653,7 +4654,8 @@ static int r2_ollama_predict_budget(int num_ctx, int num_predict,
  * exact byte/slot rules, including the distinction between dialogue and
  * historical (not active) action evidence. */
 static size_t r2_prior_exchange_bytes(const Message *msgs, size_t count,
-                                      size_t current_user, size_t available_bytes)
+                                      size_t current_user, size_t available_bytes,
+                                      int prefer_dialogue)
 {
     if (current_user == SIZE_MAX || current_user >= count) return 0;
     size_t slots = OLLAMA_MAX_RECENT_MESSAGES;
@@ -4662,7 +4664,7 @@ static size_t r2_prior_exchange_bytes(const Message *msgs, size_t count,
         if (slots) --slots;
     }
     R2HistoryExchange exchange = r2_select_history_exchange(msgs, current_user,
-        current_user, NULL, available_bytes, slots);
+        current_user, NULL, available_bytes, slots, prefer_dialogue);
     return exchange.keep ? exchange.bytes : 0;
 }
 
@@ -5072,7 +5074,7 @@ static char *ollama_chat_with_limit(
                                        complete_override_length, &required_context_chars) == 0 &&
             required_context_chars <= maximum)
             prior = r2_prior_exchange_bytes(msgs, count, current_user_index,
-                                           maximum - required_context_chars);
+                                           maximum - required_context_chars, 1);
         if (prior) {
             int fitted = num_predict;
             if (r2_fit_complete_input(required_context_chars + prior, num_ctx, &fitted) == 0 &&
@@ -6070,14 +6072,18 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
     if (ctx > R2_TEXT_TEMPLATE_RESERVE + R2_TEXT_MIN_GENERATION) {
         num_predict = r2_ollama_predict_budget(ctx, num_predict,
                                               r2_compact_conversation_policy);
-        recent_reserve = r2_prior_exchange_bytes(messages, count, user,
-                                                capacity - total);
-        /* Prefer the complete previous exchange over optional evidence. If
-           needed, use the existing output reallocation, not a smaller reply
-           history or a second model call. */
+        size_t wire_budget = r2_text_input_bytes(ctx, num_predict);
+        if (total <= wire_budget)
+            recent_reserve = r2_prior_exchange_bytes(messages, count, user,
+                                                      wire_budget - total, 0);
+        if (!recent_reserve)
+            recent_reserve = r2_prior_exchange_bytes(messages, count, user,
+                                                      capacity - total, 1);
+        /* Reallocate output space only to preserve the required input and
+           prior dialogue. Keep earlier action evidence if it already fits. */
         if (r2_fit_complete_input(total + recent_reserve, ctx, &num_predict) != 0)
             goto cleanup;
-        size_t wire_budget = r2_text_input_bytes(ctx, num_predict);
+        wire_budget = r2_text_input_bytes(ctx, num_predict);
         if (!recalled && wire_budget < history_budget) history_budget = wire_budget;
     }
     history_budget -= recent_reserve;
@@ -6287,17 +6293,17 @@ static char *r2_foreground_chat(Message *messages, size_t count,
        whether the full conversation policy fits. Historical retrieval must
        not consume the space needed to understand a direct follow-up. */
     size_t recent_exchange = r2_prior_exchange_bytes(messages, count, user,
-        immutable <= capacity ? capacity - immutable : 0);
+        immutable <= capacity ? capacity - immutable : 0, 1);
     if (conversation_policy) {
         int wire_predict = r2_ollama_predict_budget(ctx, num_predict, system);
         size_t dialogue_capacity = r2_text_input_bytes(ctx, wire_predict);
         /* Measure at the actual available budget so the selector can keep
            visible dialogue even when old action evidence is too large. */
         size_t dialogue_exchange = required <= dialogue_capacity
-            ? r2_prior_exchange_bytes(messages, count, user, dialogue_capacity - required) : 0;
+            ? r2_prior_exchange_bytes(messages, count, user, dialogue_capacity - required, 0) : 0;
         if ((required > capacity &&
              (immutable >= capacity || capacity - immutable < 384)) ||
-            (!dialogue_exchange && r2_prior_exchange_bytes(messages, count, user, capacity)))
+            (!dialogue_exchange && r2_prior_exchange_bytes(messages, count, user, capacity, 1)))
             return r2_compact_foreground_chat(messages, count, user, query,
                                               num_predict, timeout, capacity);
         if (dialogue_exchange) recent_exchange = dialogue_exchange;

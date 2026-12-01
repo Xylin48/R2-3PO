@@ -617,8 +617,8 @@ static void check_foreground_policy_with_large_prior_action(void)
     assert(required < regular && regular + 256 < maximum);
     char *actions = text(regular - required + 1, 'a', "Historical shelf scan receipt. ");
     turns[1].content = actions;
-    assert(r2_prior_exchange_bytes(turns, 4, 3, maximum - required) > regular - required);
-    assert(r2_prior_exchange_bytes(turns, 4, 3, regular - required) ==
+    assert(r2_prior_exchange_bytes(turns, 4, 3, maximum - required, 0) > regular - required);
+    assert(r2_prior_exchange_bytes(turns, 4, 3, regular - required, 0) ==
            strlen(turns[0].content) + strlen(turns[2].content));
 
     set_response("The top shelf.", "stop", 1);
@@ -627,6 +627,11 @@ static void check_foreground_policy_with_large_prior_action(void)
     assert(reply && perform_count == before + 1);
     assert(captured_contains(r2_conversation_system_prompt) && captured_contains(query));
     assert(captured_contains(turns[0].content) && captured_contains(turns[2].content));
+    assert(!captured_contains(actions));
+    struct json_object *options = NULL, *quota = NULL;
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_predict", &quota) &&
+           json_object_get_int(quota) == wire_predict);
     free(reply);
     free(actions);
     ollama_authoritative_user_query = NULL;
@@ -2877,6 +2882,44 @@ static void check_second_turn_after_large_historical_action(void)
     free(large);
 }
 
+static void check_compact_answer_does_not_shrink_for_historical_actions(void)
+{
+    const int ctx = 4096;
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    const char *query = "Which one did we pick?";
+    const char *first = "The cobalt notebook or the green one?";
+    const char *previous = "We picked the cobalt notebook.";
+    const char *request = "[R2_INTERNAL_TOOL_REQUEST]\nCompleted notebook search.";
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    int predict = r2_ollama_predict_budget(ctx, 512, r2_compact_conversation_policy);
+    size_t regular = r2_text_input_bytes(ctx, predict);
+    size_t maximum = r2_text_input_bytes(ctx, R2_TEXT_MIN_GENERATION);
+    size_t fixed = strlen(r2_compact_conversation_policy) + strlen(query) +
+        strlen(first) + strlen(previous) + strlen(request);
+    assert(predict > R2_TEXT_MIN_GENERATION && regular > fixed && regular + 1 <= maximum);
+    char *action = text(maximum - fixed, 'a', "[R2_INTERNAL_TOOL_RESULT]\n");
+    Message turn[] = {
+        {.role = "user", .content = (char *)first},
+        {.role = "assistant", .content = (char *)request},
+        {.role = "user", .content = action, .internal_tool_result = 1},
+        {.role = "assistant", .content = (char *)previous},
+        {.role = "user", .content = (char *)query},
+    };
+    set_response("The cobalt notebook.", "stop", 1);
+    char *reply = r2_compact_foreground_chat(turn, 5, 4, query, 512, 60, maximum);
+    assert(reply && captured_contains(first) && captured_contains(previous) &&
+           captured_contains(query) && !captured_contains(action) && !captured_contains(request));
+    struct json_object *options = NULL, *quota = NULL;
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_predict", &quota) &&
+           json_object_get_int(quota) == predict);
+    free(reply);
+    free(action);
+    ollama_authoritative_user_query = NULL;
+    ollama_audit_stage = NULL;
+}
+
 /* Explicit recall is not permission to omit the conversation that just
  * happened. Retain the entire selected historical record and both live turns
  * by fitting the actual generation reservation to the complete wire input. */
@@ -3729,6 +3772,7 @@ int main(void)
     check_second_turn_uses_actual_wire_budget();
     check_answer_context_stays_stable_through_serialization();
     check_second_turn_after_large_historical_action();
+    check_compact_answer_does_not_shrink_for_historical_actions();
     check_second_turn_explicit_recall_retains_dialogue();
     check_foreground_input_provenance();
     set_response("Valid JSON prefix", "stop", 1);

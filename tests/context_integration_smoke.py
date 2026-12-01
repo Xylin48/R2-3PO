@@ -137,9 +137,9 @@ if retrieval_start < 0 or retrieval_end < 0:
     raise SystemExit("Could not locate current-turn persistent-memory retrieval.")
 retrieval = core[retrieval_start:retrieval_end]
 for marker in (
-    "sqlite3_prepare_v2(db, sql, -1, &st, NULL)",
+    "sqlite3_prepare_v2(reader, sql, -1, &st, NULL)",
     "if (rc != SQLITE_ROW)",
-    "sqlite3_errmsg(db)",
+    "sqlite3_errmsg(reader)",
     "append_memory_record(&out, &length, &capacity",
     "if (failed)",
 ):
