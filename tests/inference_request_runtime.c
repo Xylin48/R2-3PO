@@ -3200,7 +3200,11 @@ static void check_associative_planner_retains_previous_exchange(void)
     /* Valid syntax is not evidence that the planner chose useful cues. */
     set_response("previous discussion\ncontext\nmore detail", "stop", 1);
     int before = perform_count;
+    reject_history_copy = messages.items[2].content;
+    pthread_mutex_lock(&conversation_turn_lock);
     char *plan = r2_build_associative_search_query(query);
+    pthread_mutex_unlock(&conversation_turn_lock);
+    reject_history_copy = NULL;
     assert(plan && perform_count == before + 1);
     assert(!strncmp(plan, query, strlen(query)) &&
            strstr(plan, first) && strstr(plan, reply));
@@ -3420,6 +3424,36 @@ static void check_memory_response_single_request(void)
 
 /* Both memory-decision paths must ignore unrelated live input state while
  * retaining the complete saved exchange and restoring their caller's scope. */
+static void check_private_evidence_keeps_its_context_window(void)
+{
+    const char *policy = "Write a private reflection from the exact diary evidence.";
+    const char *task = "Review the diary record.";
+    const char *draft = "I recorded the complete evidence.";
+    char *context = text(6000, 'd', "Diary evidence: ");
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    set_response(draft, "stop", 1);
+    shrink_context_during_serialization = 1;
+    int before = perform_count;
+    char *reply = generate_with_private_evidence(policy, task, context, NULL, NULL);
+    assert(!shrink_context_during_serialization);
+    assert(reply && !strcmp(reply, draft) && perform_count == before + 1);
+    assert(captured_contains(context));
+    struct json_object *options = NULL, *window = NULL;
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_ctx", &window) &&
+           json_object_get_int(window) == 8192);
+    free(reply);
+    assert(r2_ollama_context_tokens() == 2048);
+
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    set_response("  ", "stop", 1);
+    shrink_context_during_serialization = 1;
+    assert(!generate_with_private_evidence(policy, task, context, NULL, NULL));
+    assert(!shrink_context_during_serialization && perform_count == before + 2);
+    assert(r2_ollama_context_tokens() == 2048);
+    free(context);
+}
+
 static void check_private_evidence_exact_framing(void)
 {
     assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
@@ -3468,12 +3502,19 @@ static void check_private_evidence_exact_framing(void)
     assert(!reviewed_bytes && !reviewed_size && !staged_calls);
     int64_t archive = 0;
     capture_reviews = 1;
+    shrink_context_during_serialization = 1;
     char *reply = generate_with_private_evidence(policy, task, context, current, &archive);
     capture_reviews = 0;
+    assert(!shrink_context_during_serialization);
     assert(reply && archive > 0 && staged_calls > 0);
     assert(reviewed_bytes && reviewed_size == context_bytes && !strcmp(reviewed_bytes, context));
     assert(captured_contains("REVIEW NOTES FROM PRIVATE EVIDENCE ARCHIVE"));
     assert(captured_contains(current));
+    struct json_object *options = NULL, *window = NULL;
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_ctx", &window) &&
+           json_object_get_int(window) == 4096);
+    assert(r2_ollama_context_tokens() == 2048);
     free(reply);
     free(context);
     free(reviewed_bytes);
@@ -3801,6 +3842,7 @@ int main(void)
     check_foreground_answer_single_request();
     check_memory_response_single_request();
     check_memory_decision_private_scope();
+    check_private_evidence_keeps_its_context_window();
     check_private_evidence_exact_framing();
     check_rejected_memory_output_retains_evidence();
     check_context_pressure_does_not_rewrite_short_turn();

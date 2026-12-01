@@ -180,8 +180,8 @@ static _Thread_local int *post_turn_deferred;
 static _Thread_local int ollama_reflection_worker = 0;
 /* Nested model calls made by the foreground turn itself are not background work. */
 static _Thread_local int ollama_foreground_turn_mode = 0;
-/* The planner and serializer for one live answer use the same context. */
-static _Thread_local int ollama_answer_context_tokens;
+/* Keep one context window through evidence preparation and serialization. */
+static _Thread_local int ollama_context_snapshot;
 /* Monotonic timestamps let long foreground inference report that it is still active. */
 static _Thread_local struct timespec ollama_progress_started_at;
 static _Thread_local struct timespec ollama_progress_last_notice_at;
@@ -3657,8 +3657,8 @@ static unsigned long long available_memory_bytes(void)
 }
 int r2_ollama_context_tokens(void)
 {
-    if (ollama_answer_context_tokens)
-        return ollama_answer_context_tokens;
+    if (ollama_context_snapshot)
+        return ollama_context_snapshot;
 
     const unsigned long long GiB = 1024ULL * 1024ULL * 1024ULL;
     unsigned long long available = available_memory_bytes();
@@ -6451,11 +6451,11 @@ static char *r2_chat_with_input_source(Message *messages, size_t count,
             continue;
         sourced[used++] = messages[i];
     }
-    int previous_answer_context = ollama_answer_context_tokens;
-    ollama_answer_context_tokens = r2_ollama_context_tokens();
+    int previous_context = ollama_context_snapshot;
+    ollama_context_snapshot = r2_ollama_context_tokens();
     char *answer = r2_foreground_chat(sourced, used, system, query,
                                      num_predict, timeout);
-    ollama_answer_context_tokens = previous_answer_context;
+    ollama_context_snapshot = previous_context;
     free(sourced);
     return answer;
 }
@@ -7197,13 +7197,12 @@ static int r2_query_is_simple_social_turn(const char *query)
 
 static int r2_recent_message_is_tool_payload(const char *content);
 
-/* A follow-up's search concepts depend on the exchange it refers to. Copy
- * the previous exact user message and its genuine available answer, if any;
- * never a synthetic tool request or the currently executing action handoff.
- * An unanswered user turn remains evidence. The caller owns the copies. */
+/* Borrow the exact previous user message and any genuine answer for the
+ * synchronous search planner. The accepted turn owns their lifetime.
+ * An unanswered user turn remains evidence. */
 static void r2_associative_previous_exchange(const char *query,
-                                             char **previous_user,
-                                             char **previous_reply)
+                                             const char **previous_user,
+                                             const char **previous_reply)
 {
     *previous_user = NULL;
     *previous_reply = NULL;
@@ -7220,14 +7219,8 @@ static void r2_associative_previous_exchange(const char *query,
                 found_current = 1;
                 continue;
             }
-            *previous_user = strdup(m->content);
-            if (reply) {
-                *previous_reply = strdup(reply);
-                if (!*previous_reply) {
-                    free(*previous_user);
-                    *previous_user = NULL;
-                }
-            }
+            *previous_user = m->content;
+            *previous_reply = reply;
             break;
         }
         if (found_current && !reply && !strcmp(m->role, "assistant") &&
@@ -7237,10 +7230,6 @@ static void r2_associative_previous_exchange(const char *query,
             reply = m->content;
     }
     pthread_mutex_unlock(&messages_lock);
-    if (!*previous_user) {
-        free(*previous_reply);
-        *previous_reply = NULL;
-    }
 }
 
 /* A malformed or unavailable planner reply must not erase the antecedent of
@@ -7296,12 +7285,12 @@ static char *r2_build_associative_search_query(const char *query)
 
     Message probe[3] = {{0}};
     size_t probe_count = 0;
-    char *previous_user = NULL, *previous_reply = NULL;
+    const char *previous_user = NULL, *previous_reply = NULL;
     r2_associative_previous_exchange(query, &previous_user, &previous_reply);
     if (previous_user) {
-        probe[probe_count++] = (Message){.role = "user", .content = previous_user};
+        probe[probe_count++] = (Message){.role = "user", .content = (char *)previous_user};
         if (previous_reply)
-            probe[probe_count++] = (Message){.role = "assistant", .content = previous_reply};
+            probe[probe_count++] = (Message){.role = "assistant", .content = (char *)previous_reply};
     }
     probe[probe_count++] = (Message){.role = "user", .content = (char *)query};
 
@@ -7319,20 +7308,14 @@ static char *r2_build_associative_search_query(const char *query)
 
     if (!generated || !*generated) {
         free(generated);
-        char *fallback = r2_associative_fallback_query(query, previous_user, previous_reply);
-        free(previous_user);
-        free(previous_reply);
-        return fallback;
+        return r2_associative_fallback_query(query, previous_user, previous_reply);
     }
 
     char *clean = r2_reply_sanitize(generated);
     free(generated);
     if (!clean || !*clean) {
         free(clean);
-        char *fallback = r2_associative_fallback_query(query, previous_user, previous_reply);
-        free(previous_user);
-        free(previous_reply);
-        return fallback;
+        return r2_associative_fallback_query(query, previous_user, previous_reply);
     }
     size_t query_length = strlen(query);
     size_t concepts_length = strlen(clean);
@@ -7343,7 +7326,7 @@ static char *r2_build_associative_search_query(const char *query)
         size_t delimiters = previous_reply ? 3U : 2U;
         if (reply_length > SIZE_MAX - delimiters ||
             user_length > SIZE_MAX - reply_length - delimiters) {
-            free(clean); free(previous_user); free(previous_reply);
+            free(clean);
             errno = EOVERFLOW;
             return NULL;
         }
@@ -7356,7 +7339,7 @@ static char *r2_build_associative_search_query(const char *query)
     if (query_length > SIZE_MAX - sizeof(separator) ||
         previous_length > SIZE_MAX - sizeof(separator) - query_length ||
         concepts_length > SIZE_MAX - sizeof(separator) - query_length - previous_length) {
-        free(clean); free(previous_user); free(previous_reply);
+        free(clean);
         errno = EOVERFLOW;
         return NULL;
     }
@@ -7364,9 +7347,7 @@ static char *r2_build_associative_search_query(const char *query)
     char *combined = malloc(total);
     if (!combined) {
         free(clean);
-        char *fallback = r2_associative_fallback_query(query, previous_user, previous_reply);
-        free(previous_user); free(previous_reply);
-        return fallback;
+        return r2_associative_fallback_query(query, previous_user, previous_reply);
     }
     if (previous_length)
         snprintf(combined, total, "%s%s%s%s%s%s%s", query, separator,
@@ -7378,8 +7359,6 @@ static char *r2_build_associative_search_query(const char *query)
             "[R2 Association] Generated associative retrieval cues (%zu chars); original user text remains unchanged.\n",
             concepts_length);
     free(clean);
-    free(previous_user);
-    free(previous_reply);
     r2_associative_query_cache_store(query, combined);
     return combined;
 }
@@ -11182,6 +11161,8 @@ static char *generate_with_private_evidence(const char *policy, const char *task
     char *trace = NULL;
     char *input = NULL;
     char *reply = NULL;
+    int previous_context = ollama_context_snapshot;
+    ollama_context_snapshot = num_ctx;
 
     /* The direct route sends the exact policy and evidence. Do not reserve
        review framing unless the direct input actually exceeds the budget. */
@@ -11226,6 +11207,7 @@ static char *generate_with_private_evidence(const char *policy, const char *task
     reply = ollama_chat_with_limit(&message, 1, policy, output_tokens, 600L);
 
 cleanup:
+    ollama_context_snapshot = previous_context;
     free(input);
     free(trace);
     free(notes);
