@@ -246,10 +246,13 @@ static atomic_int shutting_down = ATOMIC_VAR_INIT(0);
 #define R2_CONTEXT_CACHE_MAX_QUERY 4096
 #define R2_CONTEXT_CACHE_MAX_VALUE (32U * 1024U)
 
+enum { R2_MEMORY_BOUNDED = 1, R2_MEMORY_INVALID_ROW = 2 };
+
 typedef struct {
     char *query;
     char *value;
     int limit;
+    int bounded;
     struct timespec created_at;
     unsigned long long use_stamp;
 } R2ContextCacheEntry;
@@ -289,8 +292,10 @@ static void context_cache_invalidate(void)
     pthread_mutex_unlock(&context_cache_lock);
 }
 
-static char *context_cache_get(const char *query, int limit, uint64_t *generation)
+static char *context_cache_get(const char *query, int limit, uint64_t *generation,
+                               int *bounded)
 {
+    if (bounded) *bounded = 0;
     if (!query || strlen(query) > R2_CONTEXT_CACHE_MAX_QUERY)
         return NULL;
 
@@ -313,6 +318,7 @@ static char *context_cache_get(const char *query, int limit, uint64_t *generatio
         }
         if (entry->limit == limit && strcmp(entry->query, query) == 0) {
             copy = entry->value ? strdup(entry->value) : strdup("");
+            if (copy && bounded) *bounded = entry->bounded;
             entry->use_stamp = ++context_cache_clock;
             break;
         }
@@ -322,7 +328,7 @@ static char *context_cache_get(const char *query, int limit, uint64_t *generatio
 }
 
 static void context_cache_store(const char *query, int limit, const char *value,
-                                uint64_t generation)
+                                uint64_t generation, int bounded)
 {
     if (!query || !value ||
         strlen(query) > R2_CONTEXT_CACHE_MAX_QUERY ||
@@ -382,6 +388,7 @@ static void context_cache_store(const char *query, int limit, const char *value,
         entry->query = query_copy;
         entry->value = value_copy;
         entry->limit = limit;
+        entry->bounded = bounded;
         entry->created_at = now;
         entry->use_stamp = ++context_cache_clock;
         query_copy = NULL;
@@ -2532,7 +2539,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             int field_status = memory_read_fields(st, 1, 3, fields);
             if ((field_status == MEMORY_FIELD_EMBEDDED_NUL ||
                  field_status == MEMORY_FIELD_INVALID_TEXT) && partial) {
-                *partial = 1;
+                *partial |= R2_MEMORY_INVALID_ROW;
                 continue;
             }
             if (field_status != MEMORY_FIELD_OK) {
@@ -2581,7 +2588,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                compact answer's retrieval-status notice. */
             if (byte_budget < 4 || category_length > byte_budget - 4 ||
                 memory_length > byte_budget - 4 - category_length) {
-                if (partial) *partial = 1;
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
                 continue;
             }
 
@@ -2597,7 +2604,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             if (insert_at >= (size_t)limit) {
                 /* A matching row was found, even if it ranks below the
                    selected window. The result cannot prove absence. */
-                if (partial) *partial = 1;
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
                 continue;
             }
 
@@ -2615,7 +2622,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
 
             if (count == (size_t)limit) {
                 /* The new candidate displaces another matching row. */
-                if (partial) *partial = 1;
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
                 free(candidates[count - 1].memory);
                 free(candidates[count - 1].category);
                 free(candidates[count - 1].updated_at);
@@ -2641,7 +2648,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 size_t remaining = byte_budget - length;
                 if (remaining < 4 || category_bytes > remaining - 4 ||
                     strlen(candidates[i].memory) > remaining - 4 - category_bytes) {
-                    if (partial) *partial = 1;
+                    if (partial) *partial |= R2_MEMORY_BOUNDED;
                     continue;
                 }
                 if (append_memory_record(&out, &length, &capacity,
@@ -2674,7 +2681,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             rc = sqlite3_bind_int(st, 1, limit + (partial != NULL));
             if (rc != SQLITE_OK) {
                 fprintf(stderr, "[R2 memory] Could not bind recent-memory limit: %s\n",
-                        sqlite3_errmsg(db));
+                        sqlite3_errmsg(reader));
                 failed = 1;
             }
         }
@@ -2690,14 +2697,14 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 break;
             }
             if (seen++ == limit) {
-                if (partial) *partial = 1;
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
                 break;
             }
             const char *fields[3];
             int field_status = memory_read_fields(st, 0, 3, fields);
             if ((field_status == MEMORY_FIELD_EMBEDDED_NUL ||
                  field_status == MEMORY_FIELD_INVALID_TEXT) && partial) {
-                *partial = 1;
+                *partial |= R2_MEMORY_INVALID_ROW;
                 continue;
             }
             if (field_status != MEMORY_FIELD_OK) {
@@ -2710,7 +2717,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             size_t remaining = byte_budget - length;
             if (remaining < 4 || category_bytes > remaining - 4 ||
                 strlen(memory) > remaining - 4 - category_bytes) {
-                if (partial) *partial = 1;
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
                 continue;
             }
             if (append_memory_record(&out, &length, &capacity, category, memory) != 0) {
@@ -7580,12 +7587,16 @@ static char *chat_with_relevant_memories(
     int memory_unavailable = 0, history_unavailable = 0;
     int diary_unavailable = 0, visual_unavailable = 0, archive_result = 0;
     uint64_t cache_generation = 0;
-    char *memory_context = context_cache_get(associative_query, memory_limit, &cache_generation);
+    char *memory_context = context_cache_get(associative_query, memory_limit, &cache_generation,
+                                             &memory_unavailable);
     if (!memory_context) {
         memory_context = get_relevant_memories(associative_query, memory_limit, SIZE_MAX,
                                                &memory_unavailable);
-        if (memory_context && !memory_unavailable)
-            context_cache_store(associative_query, memory_limit, memory_context, cache_generation);
+        /* A bounded ranking is reusable with its notice. A partial read
+           caused by invalid stored rows must be retried. */
+        if (memory_context && !(memory_unavailable & R2_MEMORY_INVALID_ROW))
+            context_cache_store(associative_query, memory_limit, memory_context, cache_generation,
+                                memory_unavailable);
         else if (!memory_context) {
             memory_unavailable = 1;
             memory_context = xstrdup("");

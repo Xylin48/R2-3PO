@@ -2556,13 +2556,15 @@ static void check_context_cache_write_overlap(void)
 {
     const char *key = "concurrent memory fixture";
     uint64_t before, after;
-    assert(!context_cache_get(key, 10, &before));
+    assert(!context_cache_get(key, 10, &before, NULL));
     context_cache_invalidate();
-    assert(!context_cache_get(key, 10, &after) && before != after);
-    context_cache_store(key, 10, "fresh after write", after);
-    context_cache_store(key, 10, "stale pre-write result", before);
-    char *cached = context_cache_get(key, 10, NULL);
+    assert(!context_cache_get(key, 10, &after, NULL) && before != after);
+    context_cache_store(key, 10, "fresh after write", after, 0);
+    context_cache_store(key, 10, "stale pre-write result", before, R2_MEMORY_BOUNDED);
+    int bounded = -1;
+    char *cached = context_cache_get(key, 10, NULL, &bounded);
     assert(cached && !strcmp(cached, "fresh after write"));
+    assert(bounded == 0);
     free(cached);
     context_cache_invalidate();
 }
@@ -2653,6 +2655,43 @@ static void check_first_answer_with_unavailable_source(void)
     assert(unlink(ORIGINAL_CONVERSATION) == 0);
     original_archive_on_disk = previous_archive_mode;
     assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    context_cache_invalidate();
+    r2_associative_query_cache_clear();
+    message_free_all();
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
+}
+
+static void check_bounded_memory_reuses_complete_selected_rows(void)
+{
+    const char *query = "Which tourmaline notes are relevant?";
+    assert(db == NULL && sqlite3_open(":memory:", &db) == SQLITE_OK);
+    assert(db_exec("CREATE TABLE memories(id INTEGER PRIMARY KEY,memory TEXT,category TEXT,"
+                   "created_at TEXT,updated_at TEXT);"
+                   "WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM rows WHERE n<11) "
+                   "INSERT INTO memories SELECT n,'tourmaline ranked note '||n,'fact','2000','2000' "
+                   "FROM rows;") == 0);
+    assert(message_add("user", query) == 0);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    r2_associative_query_cache_store(query, "tourmaline");
+    set_response("These are the selected tourmaline notes.", "stop", 1);
+    char *reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains("tourmaline ranked note 11") &&
+           captured_contains("could not be read fully: persistent memory"));
+    free(reply);
+
+    assert(sqlite3_set_authorizer(db, deny_memory_reads, NULL) == SQLITE_OK);
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains("tourmaline ranked note 11") &&
+           captured_contains("could not be read fully: persistent memory"));
+    free(reply);
+
+    assert(sqlite3_set_authorizer(db, NULL, NULL) == SQLITE_OK);
+    assert(save_memory("tourmaline newly recorded note", "fact") == 0);
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains("tourmaline newly recorded note") &&
+           captured_contains("could not be read fully: persistent memory"));
+    free(reply);
     context_cache_invalidate();
     r2_associative_query_cache_clear();
     message_free_all();
@@ -3657,8 +3696,8 @@ static void check_shutdown_drain_and_rollback(void)
     assert(init_db() == 0);
     core_initialized = 1;
     uint64_t cache_generation;
-    assert(context_cache_get("previous session", 3, &cache_generation) == NULL);
-    context_cache_store("previous session", 3, "stale context", cache_generation);
+    assert(context_cache_get("previous session", 3, &cache_generation, NULL) == NULL);
+    context_cache_store("previous session", 3, "stale context", cache_generation, 0);
     r2_associative_query_cache_store("previous session", "stale plan");
     assert(sqlite3_exec(db, "BEGIN IMMEDIATE;"
                         "INSERT INTO memories(memory,category) VALUES"
@@ -3687,7 +3726,7 @@ static void check_shutdown_drain_and_rollback(void)
     assert(pthread_join(thread, NULL) == 0);
     assert(!messages.items && messages.count == 0);
     assert(!r2_log_is_initialized() && db == NULL);
-    assert(context_cache_get("previous session", 3, NULL) == NULL);
+    assert(context_cache_get("previous session", 3, NULL, NULL) == NULL);
     assert(r2_associative_query_cache_lookup("previous session") == NULL);
 
     char *reply = r2_talk("A turn arrived after shutdown.");
@@ -3758,6 +3797,7 @@ int main(void)
     check_compact_ranked_memory();
     check_context_cache_write_overlap();
     check_first_answer_with_unavailable_source();
+    check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
     check_associative_planner_retains_previous_exchange();
     check_followup_subject_reaches_associated_stores();
