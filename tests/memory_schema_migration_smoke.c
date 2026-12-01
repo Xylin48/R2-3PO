@@ -14,6 +14,11 @@
 #error R2_ROOT must be set to an isolated test directory
 #endif
 
+static int migration_step_budget(void *remaining)
+{
+    return --*(int *)remaining <= 0;
+}
+
 int main(void)
 {
     if (mkdir(R2_ROOT, 0755) != 0 && errno != EEXIST) {
@@ -154,6 +159,26 @@ int main(void)
         "AND updated_at!='2025-10-01T12:34:56' AND created_at='2025-10-01T12:34:56';",
         -1, &st, NULL) == SQLITE_OK);
     assert(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0) == 2);
+    sqlite3_finalize(st);
+
+    /* Legacy backfill must look up each staged value by its original ID.
+       A full staging scan per row exceeds this SQLite instruction budget
+       by orders of magnitude, independently of machine speed. */
+    assert(db_exec("WITH RECURSIVE rows(n) AS ("
+                   "SELECT 1 UNION ALL SELECT n+1 FROM rows WHERE n<8192) "
+                   "INSERT INTO memories(content,source,timestamp) "
+                   "SELECT 'legacy note '||n,'legacy_bulk','time-'||n FROM rows;") == 0);
+    int remaining_steps = 3000;
+    sqlite3_progress_handler(db, 1000, migration_step_budget, &remaining_steps);
+    assert(db_exec("BEGIN IMMEDIATE;") == 0);
+    assert(migrate_memory_schema() == 0);
+    assert(db_exec("COMMIT;") == 0);
+    sqlite3_progress_handler(db, 0, NULL, NULL);
+    assert(sqlite3_prepare_v2(db,
+        "SELECT COUNT(*) FROM memories WHERE source='legacy_bulk' AND memory=content "
+        "AND category=source AND created_at=timestamp AND updated_at=timestamp;",
+        -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0) == 8192);
     sqlite3_finalize(st);
 
     assert(sqlite3_close(db) == SQLITE_OK);

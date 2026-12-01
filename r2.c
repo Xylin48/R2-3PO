@@ -86,6 +86,7 @@
 #include <time.h>
 #include <regex.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <math.h>
 
 #include <curl/curl.h>
@@ -1628,9 +1629,12 @@ static int db_backfill_memory_column(const char *target,
                  expression, target, target);
     if (n < 0 || (size_t)n >= sizeof(sql) || db_exec(sql) != 0)
         return -1;
+    /* The staged ID has the same stored value and type as memories.id.
+       Strip the outer expression's affinity so SQLite can probe the
+       untyped staging index instead of scanning it once for each row. */
     n = snprintf(sql, sizeof(sql),
                  "UPDATE memories SET %s=(SELECT value FROM temp.r2_memory_backfill "
-                 "WHERE id=memories.id) WHERE id IN (SELECT id FROM temp.r2_memory_backfill);",
+                 "WHERE id=+memories.id) WHERE id IN (SELECT id FROM temp.r2_memory_backfill);",
                  target);
     if (n < 0 || (size_t)n >= sizeof(sql) || db_exec(sql) != 0)
         return -1;
@@ -5460,6 +5464,7 @@ static char *ollama_submit_chat(const char *payload, int num_ctx, int num_predic
 
 #undef R2_OLLAMA_SETOPT
 
+    uint64_t wait_started_ms = r2_log_elapsed_ms();
     if (ollama_background_mode) {
         /* Reflection waits for model ownership during idle time; post-turn
            bookkeeping retains its existing deferral and durable queue. */
@@ -5491,9 +5496,19 @@ static char *ollama_submit_chat(const char *payload, int num_ctx, int num_predic
     } else {
         ollama_progress_clock_valid = 0;
     }
+    uint64_t transport_started_ms = r2_log_elapsed_ms();
     CURLcode cc = curl_easy_perform(curl);
+    uint64_t transport_ended_ms = r2_log_elapsed_ms();
     ollama_progress_clock_valid = 0;
     pthread_mutex_unlock(&ollama_request_lock);
+    fprintf(stderr,
+            "[R2 Ollama Timing] stage=%s inference=%s gate_ms=%" PRIu64
+            " transport_ms=%" PRIu64 " curl=%d\n",
+            ollama_audit_stage ? ollama_audit_stage : "unspecified",
+            ollama_background_mode ? "background" : "foreground",
+            transport_started_ms >= wait_started_ms ? transport_started_ms - wait_started_ms : 0,
+            transport_ended_ms >= transport_started_ms ? transport_ended_ms - transport_started_ms : 0,
+            (int)cc);
 
     long http_status = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status);
@@ -7535,11 +7550,13 @@ static char *chat_with_relevant_memories(
 
     /* Semantic interpretation supplies database search cues for every turn.
        The original query remains authoritative and is never rewritten. */
+    uint64_t plan_started_ms = r2_log_elapsed_ms();
     char *associative_query = r2_build_associative_search_query(query ? query : "");
     if (!associative_query)
         associative_query = xstrdup(query ? query : "");
     if (!associative_query)
         return NULL;
+    uint64_t memory_started_ms = r2_log_elapsed_ms();
 
     int memory_unavailable = 0, history_unavailable = 0;
     int diary_unavailable = 0, visual_unavailable = 0, archive_result = 0;
@@ -7561,6 +7578,7 @@ static char *chat_with_relevant_memories(
         free(associative_query);
         return NULL;
     }
+    uint64_t history_started_ms = r2_log_elapsed_ms();
 
     /*
        Conversation continuity: the Life Log retains complete historical
@@ -7653,11 +7671,16 @@ static char *chat_with_relevant_memories(
     }
     free(associative_query);
 
+    uint64_t retrieval_ended_ms = r2_log_elapsed_ms();
     fprintf(stderr,
-            "[R2 Context] Turn retrieval profile=%s memory_limit=%d memory_chars=%zu history_search_limit=%d history_chars=%zu.\n",
+            "[R2 Context] Turn retrieval profile=%s memory_limit=%d memory_chars=%zu history_search_limit=%d history_chars=%zu "
+            "plan_ms=%" PRIu64 " memory_ms=%" PRIu64 " history_ms=%" PRIu64 ".\n",
             explicit_recall ? "explicit-recall" : "focused",
             memory_limit, strlen(memory_context), history_search_limit,
-            life_history.length);
+            life_history.length,
+            memory_started_ms >= plan_started_ms ? memory_started_ms - plan_started_ms : 0,
+            history_started_ms >= memory_started_ms ? history_started_ms - memory_started_ms : 0,
+            retrieval_ended_ms >= history_started_ms ? retrieval_ended_ms - history_started_ms : 0);
 
     /*
      * Historical visual records are memory, not a substitute for current sight.
@@ -16877,12 +16900,17 @@ finalize_reply:
     R2TurnSources turn_sources = r2_capture_turn_sources();
     const R2AudioTurnEvidence *speech = r2_audio_turn_evidence;
     const R2TurnContextReviews *reviews = r2_turn_context_reviews;
+    uint64_t save_started_ms = r2_log_elapsed_ms();
     int64_t turn_event_id = (shutting_down && !generated_reply ? r2_log_conversation_turn_with_notice :
                              shutting_down ? r2_log_conversation_turn_with_evidence :
                              generated_reply ? r2_log_conversation_turn_for_learning :
                                                r2_log_conversation_turn_with_fallback)(message, reply_text,
         speech ? speech->events : NULL, speech ? speech->count : 0,
         reviews ? reviews->archives : NULL, reviews ? reviews->count : 0, tool_evidence);
+    uint64_t save_ended_ms = r2_log_elapsed_ms();
+    fprintf(stderr, "[R2 Turn Timing] life_log_event=%" PRId64 " archive_ms=%" PRIu64 " generated_reply=%d\n",
+            turn_event_id, save_ended_ms >= save_started_ms ? save_ended_ms - save_started_ms : 0,
+            generated_reply);
     *turn_event_id_out = turn_event_id;
     if (!shutting_down && hands_result_id > 0 && generated_reply && turn_event_id > 0 &&
         r2_log_deliver_hands_result(hands_result_id, turn_event_id) != 0)
