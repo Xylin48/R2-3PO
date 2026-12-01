@@ -94,11 +94,16 @@ static void check_tool_capture_failure_preserves_evidence(void)
 }
 
 static int defer_post_turn_request;
+static int shrink_context_during_serialization;
 
 int __real_json_object_object_add(struct json_object *, const char *, struct json_object *);
 int __wrap_json_object_object_add(struct json_object *object, const char *key, struct json_object *value)
 {
     struct json_object *existing = NULL;
+    if (shrink_context_during_serialization && !strcmp(key, "model")) {
+        shrink_context_during_serialization = 0;
+        assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    }
     if (failed_metadata && !strcmp(key, failed_metadata)) return -1;
     if (fail_predict_update && !strcmp(key, "num_predict") &&
         json_object_object_get_ex(object, key, &existing)) return -1;
@@ -2767,6 +2772,47 @@ static void check_second_turn_uses_actual_wire_budget(void)
     free(history);
 }
 
+/* Simulate a context change after budgeting and before the first JSON
+ * request is built. The next answer can use the new context. */
+static void check_answer_context_stays_stable_through_serialization(void)
+{
+    const char *first = "The cobalt notebook is on the porch.";
+    const char *previous_reply = "I will remember the cobalt notebook, Mother.";
+    char *followup = text(6000, 'q', "A long follow-up about that notebook: ");
+    Message turn[] = {
+        {.role = "user", .content = (char *)first},
+        {.role = "assistant", .content = (char *)previous_reply},
+        {.role = "user", .content = followup},
+    };
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    set_response("The notebook is on the porch.", "stop", 1);
+    shrink_context_during_serialization = 1;
+    int before = perform_count;
+    char *reply = r2_chat_with_input_source(turn, 3, r2_compact_conversation_policy,
+                                           followup, 1024, 60, NULL);
+    assert(!shrink_context_during_serialization);
+    assert(reply && !strcmp(reply, "The notebook is on the porch."));
+    assert(perform_count == before + 1 && captured_contains(followup) &&
+           captured_contains(first) && captured_contains(previous_reply));
+    struct json_object *options = NULL;
+    struct json_object *context = NULL;
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_ctx", &context) &&
+           json_object_get_int(context) == 8192);
+    free(reply);
+    free(followup);
+
+    const char *next = "Okay, thanks.";
+    Message next_turn = {.role = "user", .content = (char *)next};
+    reply = r2_chat_with_input_source(&next_turn, 1, r2_compact_conversation_policy,
+                                     next, 512, 60, NULL);
+    assert(reply && perform_count == before + 2 && captured_contains(next));
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_ctx", &context) &&
+           json_object_get_int(context) == 2048);
+    free(reply);
+}
+
 /* A completed action can have more evidence than the next context window
  * holds. Retain its human-facing exchange even when the internal handoff
  * cannot fit; small action pairs still travel in full. */
@@ -3681,6 +3727,7 @@ int main(void)
     check_context_pressure_does_not_rewrite_short_turn();
     check_compact_reserves_current_instructions_before_history();
     check_second_turn_uses_actual_wire_budget();
+    check_answer_context_stays_stable_through_serialization();
     check_second_turn_after_large_historical_action();
     check_second_turn_explicit_recall_retains_dialogue();
     check_foreground_input_provenance();

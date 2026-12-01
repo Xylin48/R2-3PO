@@ -180,6 +180,8 @@ static _Thread_local int *post_turn_deferred;
 static _Thread_local int ollama_reflection_worker = 0;
 /* Nested model calls made by the foreground turn itself are not background work. */
 static _Thread_local int ollama_foreground_turn_mode = 0;
+/* The planner and serializer for one live answer use the same context. */
+static _Thread_local int ollama_answer_context_tokens;
 /* Monotonic timestamps let long foreground inference report that it is still active. */
 static _Thread_local struct timespec ollama_progress_started_at;
 static _Thread_local struct timespec ollama_progress_last_notice_at;
@@ -3632,6 +3634,9 @@ static unsigned long long available_memory_bytes(void)
 }
 int r2_ollama_context_tokens(void)
 {
+    if (ollama_answer_context_tokens)
+        return ollama_answer_context_tokens;
+
     const unsigned long long GiB = 1024ULL * 1024ULL * 1024ULL;
     unsigned long long available = available_memory_bytes();
     /* Conservative fallback if /proc is unavailable. */
@@ -6417,8 +6422,11 @@ static char *r2_chat_with_input_source(Message *messages, size_t count,
             continue;
         sourced[used++] = messages[i];
     }
+    int previous_answer_context = ollama_answer_context_tokens;
+    ollama_answer_context_tokens = r2_ollama_context_tokens();
     char *answer = r2_foreground_chat(sourced, used, system, query,
                                      num_predict, timeout);
+    ollama_answer_context_tokens = previous_answer_context;
     free(sourced);
     return answer;
 }
