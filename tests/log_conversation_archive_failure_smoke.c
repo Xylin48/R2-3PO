@@ -120,6 +120,22 @@ int main(void)
         return 1;
     }
     sql(db, "DROP TRIGGER block_archive;");
+    /* A queued copy which no longer agrees with the accepted event must
+       survive for diagnosis and must never become searchable dialogue. */
+    sql(db, "UPDATE r2_log_pending_conversations SET assistant_text='WRONG_REPLAY_FIXTURE' "
+            "WHERE event_id=(SELECT MAX(event_id) FROM r2_log_pending_conversations);");
+    if (r2_log_replay_conversation_archives() != -1) {
+        fputs("FAIL: replay accepted dialogue that disagreed with the committed event.\n", stderr);
+        return 1;
+    }
+    require_latest_conversation(-1, NULL, NULL);
+    require_query(db, "SELECT count(*) FROM r2_log_pending_conversations "
+                      "WHERE event_id=?1 AND assistant_text='WRONG_REPLAY_FIXTURE'",
+                  event_id, NULL, NULL, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_conversations WHERE event_id=?1",
+                  event_id, NULL, NULL, 0);
+    sql(db, "UPDATE r2_log_pending_conversations SET assistant_text='ASSISTANT_EXACT_PENDING_REPLY_🐈_52817' "
+            "WHERE event_id=(SELECT MAX(event_id) FROM r2_log_pending_conversations);");
     const char *archive_ack_mutations[] = {
         "CREATE TRIGGER mutate_archive_ack AFTER DELETE ON r2_log_pending_conversations "
         "BEGIN INSERT INTO r2_log_pending_conversations(event_id,user_text,assistant_text) "

@@ -1538,16 +1538,21 @@ static int log_publish_conversation_archive_locked(int64_t event_id)
     if (exec_sql("BEGIN IMMEDIATE;") != 0) return -1;
     sqlite3_stmt *statement = NULL;
     int rc = sqlite3_prepare_v2(log_db,
-        "SELECT user_text,assistant_text FROM r2_log_pending_conversations WHERE event_id=?;",
+        "SELECT p.user_text,p.assistant_text,e.details "
+        "FROM r2_log_pending_conversations p JOIN r2_log_events e ON e.id=p.event_id "
+        "WHERE p.event_id=? AND e.category='conversation' AND e.event_type='conversation_turn';",
         -1, &statement, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(statement, 1, event_id);
     if (rc == SQLITE_OK) rc = sqlite3_step(statement);
-    const char *fields[2];
+    const char *fields[3];
     char *user = NULL, *assistant = NULL;
     if (rc == SQLITE_ROW &&
         sqlite3_column_type(statement, 0) == SQLITE_TEXT &&
         sqlite3_column_type(statement, 1) == SQLITE_TEXT &&
-        log_read_text_fields(statement, 0, 2, fields) == 0) {
+        sqlite3_column_type(statement, 2) == SQLITE_TEXT &&
+        log_read_text_fields(statement, 0, 3, fields) == 0 &&
+        valid_text(fields[0]) && valid_text(fields[1]) &&
+        r2_log_details_include_conversation(fields[2], fields[0], fields[1])) {
         user = sqlite3_mprintf("%s", fields[0]);
         assistant = sqlite3_mprintf("%s", fields[1]);
         rc = sqlite3_step(statement);
@@ -1801,7 +1806,8 @@ static int log_stage_self_report_locked(int64_t event_id, const char *text)
         "INSERT INTO r2_log_pending_self_reports(event_id,assistant_text) VALUES(?,?);",
         -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 2, text, strlen(text), SQLITE_TRANSIENT, SQLITE_UTF8);
+    /* The caller retains the text through finalization and verification. */
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 2, text, strlen(text), SQLITE_STATIC, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
     if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
@@ -1821,10 +1827,10 @@ static int log_stage_learning_locked(int64_t event_id, const char *user,
         "INSERT INTO r2_log_pending_learning(event_id,user_text,assistant_text,tool_result) VALUES(?,?,?,?);",
         -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 2, user, strlen(user), SQLITE_TRANSIENT, SQLITE_UTF8);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 3, reply, strlen(reply), SQLITE_TRANSIENT, SQLITE_UTF8);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 2, user, strlen(user), SQLITE_STATIC, SQLITE_UTF8);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 3, reply, strlen(reply), SQLITE_STATIC, SQLITE_UTF8);
     if (rc == SQLITE_OK && tool_result)
-        rc = sqlite3_bind_text64(st, 4, tool_result, strlen(tool_result), SQLITE_TRANSIENT, SQLITE_UTF8);
+        rc = sqlite3_bind_text64(st, 4, tool_result, strlen(tool_result), SQLITE_STATIC, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
     if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
@@ -1910,11 +1916,11 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
         "(event_id,user_text,assistant_text) VALUES(?,?,?);",
         -1, &statement, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(statement, 1, event_id);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(statement, 2, user_text, (sqlite3_uint64)user_len, SQLITE_TRANSIENT, SQLITE_UTF8);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(statement, 3, assistant_text, (sqlite3_uint64)assistant_len, SQLITE_TRANSIENT, SQLITE_UTF8);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(statement, 2, user_text, (sqlite3_uint64)user_len, SQLITE_STATIC, SQLITE_UTF8);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text64(statement, 3, assistant_text, (sqlite3_uint64)assistant_len, SQLITE_STATIC, SQLITE_UTF8);
     if (rc == SQLITE_OK) rc = sqlite3_step(statement);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
-    sqlite3_finalize(statement);
+    if (sqlite3_finalize(statement) != SQLITE_OK) saved = 0;
     if (saved && (learning == LOG_TURN_LEARN_FROM_EVIDENCE ||
                   learning == LOG_TURN_LEARN_FROM_REPLY)) {
         const char *learning_reply = learning == LOG_TURN_LEARN_FROM_REPLY ? assistant_text : "";
