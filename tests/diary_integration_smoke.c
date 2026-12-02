@@ -726,6 +726,16 @@ static void verify_migration_rollback(void)
     assert(sqlite3_exec(db,
         "DROP TRIGGER ignore_link_timestamp; DELETE FROM r2_diary_entry_links;",
         NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_exec(db,
+        "CREATE TRIGGER rewrite_diary_timestamp AFTER UPDATE ON diary_entries "
+        "WHEN OLD.entry='legacy schema migration fixture' BEGIN "
+        "UPDATE diary_entries SET created_at='2099-01-01 00:00:00' WHERE id=NEW.id; END;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_diary_init() == -1);
+    assert(scalar_int("SELECT COUNT(*) FROM pragma_table_info('diary_entries') WHERE name='created_at';") == 0);
+    assert(scalar_int("SELECT COUNT(*) FROM diary_entries WHERE timestamp='2001-02-03 04:05:06';") == 1);
+    assert(sqlite3_exec(db, "DROP TRIGGER rewrite_diary_timestamp;",
+                        NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_close(db) == SQLITE_OK);
 }
 

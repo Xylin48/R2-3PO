@@ -565,7 +565,7 @@ static int diary_check_backfill(const char *sql)
     int rc = sqlite3_prepare_v2(r2_diary_db, sql, -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (rc == SQLITE_ROW)
-        fprintf(stderr, "[R2 DIARY] Timestamp backfill left an incomplete row.\n");
+        fprintf(stderr, "[R2 DIARY] Timestamp backfill did not preserve the expected value.\n");
     sqlite3_finalize(st);
     return rc == SQLITE_DONE ? SQLITE_OK : SQLITE_ERROR;
 }
@@ -577,10 +577,10 @@ static int diary_entries_migrate_schema(void)
     if (diary_ensure_column("diary_entries", "created_at", "TEXT NOT NULL DEFAULT ''") != SQLITE_OK)
         return SQLITE_ERROR;
 
-    /* Resolve aliases in one update so an ignored write cannot fall through
-       and replace an available legacy timestamp with the current time.
-       The initial NULL also supports schemas with no legacy aliases. */
-    char sql[512] = "UPDATE diary_entries SET created_at=COALESCE(NULL, ";
+    /* Stage the original alias values and fallback timestamp before the
+       update so verification also detects nonempty rewrites. */
+    char sql[512] = "INSERT INTO temp.r2_diary_timestamp_backfill(id,value) "
+                    "SELECT id,COALESCE(NULL,";
     size_t used = strlen(sql);
     for (size_t i = 0; i < sizeof(diary_time_aliases) / sizeof(diary_time_aliases[0]); ++i) {
         const char *legacy = diary_time_aliases[i];
@@ -592,13 +592,28 @@ static int diary_entries_migrate_schema(void)
         used += (size_t)n;
     }
     int n = snprintf(sql + used, sizeof(sql) - used,
-                     "CURRENT_TIMESTAMP) WHERE created_at IS NULL OR created_at='';");
+                     "CURRENT_TIMESTAMP) FROM diary_entries "
+                     "WHERE created_at IS NULL OR created_at='';");
     if (n < 0 || (size_t)n >= sizeof(sql) - used) return SQLITE_TOOBIG;
-    int rc = sqlite3_exec(r2_diary_db, sql, NULL, NULL, NULL);
+    int rc = sqlite3_exec(r2_diary_db,
+        "CREATE TEMP TABLE r2_diary_timestamp_backfill(id INTEGER PRIMARY KEY,value TEXT);",
+        NULL, NULL, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_exec(r2_diary_db, sql, NULL, NULL, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_exec(r2_diary_db,
+        "UPDATE diary_entries SET created_at=(SELECT value FROM temp.r2_diary_timestamp_backfill "
+        "WHERE id=diary_entries.id) WHERE id IN (SELECT id FROM temp.r2_diary_timestamp_backfill);",
+        NULL, NULL, NULL);
     if (rc != SQLITE_OK) return rc;
 
-    return diary_check_backfill(
-        "SELECT 1 FROM diary_entries WHERE created_at IS NULL OR created_at='' LIMIT 1;");
+    rc = diary_check_backfill(
+        "SELECT 1 FROM temp.r2_diary_timestamp_backfill AS expected "
+        "LEFT JOIN diary_entries AS stored ON stored.id=expected.id "
+        "WHERE stored.id IS NULL OR typeof(stored.created_at)!=typeof(expected.value) "
+        "OR CAST(stored.created_at AS BLOB) IS NOT CAST(expected.value AS BLOB) "
+        "UNION ALL SELECT 1 FROM diary_entries WHERE created_at IS NULL OR created_at='' LIMIT 1;");
+    if (rc != SQLITE_OK) return rc;
+    return sqlite3_exec(r2_diary_db, "DROP TABLE temp.r2_diary_timestamp_backfill;",
+                        NULL, NULL, NULL);
 }
 
 static int r2_diary_init_unlocked(void)
