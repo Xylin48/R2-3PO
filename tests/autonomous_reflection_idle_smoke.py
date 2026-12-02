@@ -54,6 +54,7 @@ assert worker.count("r2_reflection_try_claim(reflection_activity_ms)") == 2
 commit = worker.index("int diary_saved = r2_store_reflection(")
 assert worker.rfind("r2_reflection_try_claim(reflection_activity_ms)", 0, commit) >= 0
 assert worker.index("pthread_mutex_unlock(&conversation_turn_lock)", commit) < worker.index("publish_structured_self_report", commit)
+assert worker.index("pthread_mutex_unlock(&conversation_turn_lock)", commit) < worker.index("r2_diary_replay_mirrors()", commit)
 if "THINK_INTERVAL 900" not in core:
     raise SystemExit("The established 900-second idle interval was changed.")
 
@@ -65,7 +66,9 @@ sweep = core[core.index("static void replay_persistent_evidence(void)"):schedule
 assert "replay_persistent_evidence();" in scheduler
 assert scheduler.index("replay_persistent_evidence();") < scheduler.index("resume_post_turn_learning();")
 for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()", "r2_diary_replay_mirrors()"):
-    assert operation in sweep and operation not in worker
+    assert operation in sweep
+for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()"):
+    assert operation not in worker
 assert "diary_running" not in sweep
 assert sweep.index("pthread_mutex_lock(&reflection_publication_lock)") < sweep.index("r2_log_replay_reflections()") < sweep.index("pthread_mutex_unlock(&reflection_publication_lock)")
 store = core[core.index("static int r2_store_reflection("):core.index("static void preserve_evidence_memory(", core.index("static int r2_store_reflection("))]

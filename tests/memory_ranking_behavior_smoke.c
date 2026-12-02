@@ -323,6 +323,25 @@ int main(void)
            !strstr(result, "blob payload") && !strstr(result, "malformed"));
     free(result);
 
+    /* A cue may match either complete field. Repetition across the two fields
+       still counts once, and their original case survives serialization. */
+    assert(save_memory("violet fixture only in the category", "COBALT") == 0);
+    assert(save_memory("QuArTz, cObAlT violet fixture with both cues", "COBALT") == 0);
+    assert(save_memory("xCOBALT violet fixture with misleading prefix", "COBALTHUE") == 0);
+    assert(save_memory("Quartz, cobalt newer fixture with both cues", "fixture") == 0);
+    assert(db_exec("UPDATE memories SET updated_at='2000-01-01T00:00:00' "
+                   "WHERE memory LIKE 'QuArTz, cObAlT violet fixture%';") == 0);
+    partial = 0;
+    result = get_relevant_memories("cobalt quartz", 10, SIZE_MAX, &partial);
+    assert(result && partial == R2_MEMORY_INVALID_ROW);
+    const char *both_fields = strstr(result, "[COBALT] QuArTz, cObAlT violet fixture with both cues");
+    const char *category_only = strstr(result, "[COBALT] violet fixture only in the category");
+    const char *newer = strstr(result, "Quartz, cobalt newer fixture with both cues");
+    assert(newer && both_fields && category_only &&
+           newer < both_fields && both_fields < category_only);
+    assert(!strstr(result, "misleading prefix"));
+    free(result);
+
     context_cache_invalidate();
     sqlite3_close(db);
     db = NULL;

@@ -2382,7 +2382,7 @@ static size_t extract_memory_keywords(
 /*
  * Match a search cue as a whole token. Substring-only matches made short
  * concepts such as "eye" collide with unrelated words and over-ranked noisy
- * memories. The text passed here is normalized to lowercase by the caller.
+ * memories. The ranking scan normalizes text into a reusable buffer.
  */
 static int r2_memory_has_keyword(const char *text, const char *keyword)
 {
@@ -2516,6 +2516,8 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
 
         MemoryCandidate *candidates = NULL;
         size_t count = 0;
+        char *search_text = NULL;
+        size_t search_capacity = 0;
         if (!failed) {
             candidates = calloc((size_t)limit, sizeof(*candidates));
             if (!candidates) {
@@ -2552,26 +2554,35 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
 
             size_t memory_length = strlen(memory);
             size_t category_length = strlen(category);
-            if (category_length > SIZE_MAX - 3 ||
-                memory_length > SIZE_MAX - category_length - 3) {
+            if (category_length > SIZE_MAX - 2 ||
+                memory_length > SIZE_MAX - category_length - 2) {
                 failed = 1;
                 break;
             }
-            size_t combined_length = memory_length + category_length + 2;
-            char *combined = malloc(combined_length + 1);
-            if (!combined) {
-                fprintf(stderr, "[R2 memory] Could not allocate a retrieval candidate.\n");
-                failed = 1;
-                break;
+            size_t needed = memory_length + category_length + 2;
+            if (needed > search_capacity) {
+                size_t next = needed;
+                if (search_capacity <= SIZE_MAX / 2 && search_capacity * 2 > next)
+                    next = search_capacity * 2;
+                char *grown = realloc(search_text, next);
+                if (!grown) {
+                    fprintf(stderr, "[R2 memory] Could not allocate ranking search text.\n");
+                    failed = 1;
+                    break;
+                }
+                search_text = grown;
+                search_capacity = next;
             }
-            snprintf(combined, combined_length + 1, "%s %s", memory, category);
-            for (char *p = combined; *p; ++p)
+            memcpy(search_text, memory, memory_length);
+            search_text[memory_length] = ' ';
+            memcpy(search_text + memory_length + 1, category, category_length + 1);
+            for (char *p = search_text; *p; ++p)
                 *p = (char)tolower((unsigned char)*p);
 
             int score = 0;
             int matched_keywords = 0;
             for (size_t k = 0; k < keyword_count; ++k) {
-                if (r2_memory_has_keyword(combined, keywords[k])) {
+                if (r2_memory_has_keyword(search_text, keywords[k])) {
                     size_t keyword_length = strlen(keywords[k]);
                     score += keyword_length >= 9 ? 4 :
                              keyword_length >= 6 ? 2 : 1;
@@ -2580,7 +2591,6 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             }
             if (matched_keywords > 1)
                 score += matched_keywords - 1;
-            free(combined);
             if (score <= 0)
                 continue;
             /* A relevant row that cannot fit is missing evidence, not an
@@ -2638,6 +2648,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             candidates[insert_at].score = score;
         }
 
+        free(search_text);
         if (st) {
             sqlite3_finalize(st);
             st = NULL;
@@ -11529,6 +11540,8 @@ static void *autonomous_thinking(void *arg)
         }
 
         finish_post_turn_worker();
+        if (diary_saved == 0 && !shutting_down && r2_diary_replay_mirrors() != 0)
+            fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
         last_reflection_ms = r2_log_elapsed_ms();
         free(reflection);
         free(reflection_tool_result);
@@ -12081,6 +12094,8 @@ int r2_write_diary(void)
 done:
     pthread_mutex_unlock(&conversation_turn_lock);
     atomic_fetch_sub(&foreground_conversation_waiting, 1);
+    if (rc == 0 && !shutting_down && r2_diary_replay_mirrors() != 0)
+        fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
     return rc;
 }
 

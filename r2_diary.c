@@ -70,6 +70,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <sqlite3.h>
 #include <stdint.h>
 #include <inttypes.h>
@@ -101,6 +102,7 @@
  */
 
 static sqlite3 *r2_diary_db = NULL;
+static atomic_bool diary_read_ready;
 /* Serialize diary insert/link/mirror sequences across foreground and background workers. */
 static pthread_mutex_t r2_diary_write_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -771,6 +773,7 @@ int r2_diary_init(void)
 {
     pthread_mutex_lock(&r2_diary_write_lock);
     int rc = r2_diary_init_unlocked();
+    if (rc == 0) atomic_store(&diary_read_ready, 1);
     pthread_mutex_unlock(&r2_diary_write_lock);
     return rc;
 }
@@ -800,6 +803,7 @@ static void r2_diary_shutdown_unlocked(void)
 void r2_diary_shutdown(void)
 {
     pthread_mutex_lock(&r2_diary_write_lock);
+    atomic_store(&diary_read_ready, 0);
     r2_diary_shutdown_unlocked();
     pthread_mutex_unlock(&r2_diary_write_lock);
 }
@@ -1626,17 +1630,15 @@ static int r2_diary_write_unlocked(
                 diary_entry_id);
     }
 
-    /*
-     * --------------------------------------------------------
-     * Human-readable Markdown mirror
-     * --------------------------------------------------------
-     */
-
-    char day[11];
-    memcpy(day, timestamp, 10);
-    day[10] = '\0';
-    if (diary_replay_mirrors_unlocked(day) == 0)
-        printf("[R2 DIARY] Entry written: %s\n", timestamp);
+    /* Reflection callers publish the queued mirror after releasing the
+       conversation gate. An explicit entry still mirrors before returning. */
+    if (!reflection) {
+        char day[11];
+        memcpy(day, timestamp, 10);
+        day[10] = '\0';
+        if (diary_replay_mirrors_unlocked(day) == 0)
+            printf("[R2 DIARY] Entry written: %s\n", timestamp);
+    }
 
     return 0;
 }
@@ -1707,15 +1709,12 @@ static int diary_append_record(char **out, size_t *length, const char *record)
     return 0;
 }
 
-/* Separate read handles keep visitors outside the writer lock and keep
-   uncommitted diary writes invisible to recall. */
+/* A read owns its SQLite handle and only needs the committed schema.
+   A simultaneous write may still be publishing secondary links or Markdown. */
 static sqlite3 *diary_open_reader(void)
 {
     sqlite3 *reader = NULL;
-    pthread_mutex_lock(&r2_diary_write_lock);
-    int ready = r2_diary_db != NULL;
-    pthread_mutex_unlock(&r2_diary_write_lock);
-    if (!ready) return NULL;
+    if (!atomic_load(&diary_read_ready)) return NULL;
     if (sqlite3_open_v2(R2_DIARY_DATABASE, &reader, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK ||
         sqlite3_busy_timeout(reader, 5000) != SQLITE_OK) {
         sqlite3_close(reader);

@@ -25,6 +25,9 @@ static int swap_diary_leaf = 0;
 static int swap_diary_parent = 0;
 static int replace_mirror_directory = 0;
 static char replaced_mirror_name[14];
+static pthread_mutex_t mirror_gate = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t mirror_changed = PTHREAD_COND_INITIALIZER;
+static int pause_mirror, mirror_paused, mirror_released, search_finished;
 static int fail_diary_readdir = 0;
 static int fail_diary_fread = 0;
 static int grow_diary_fread = 0;
@@ -50,8 +53,18 @@ static void maybe_swap_checked_workspace_open(const char *path, int flags)
 static void maybe_replace_mirror_directory(int fd, const char *path, int flags)
 {
     const size_t length = strlen(path);
-    if (replace_mirror_directory && fd >= 0 && (flags & O_APPEND) &&
-        length == 13 && strcmp(path + 10, ".md") == 0) {
+    if (fd < 0 || !(flags & O_APPEND) || length != 13 || strcmp(path + 10, ".md"))
+        return;
+    pthread_mutex_lock(&mirror_gate);
+    if (pause_mirror) {
+        pause_mirror = 0;
+        mirror_paused = 1;
+        pthread_cond_broadcast(&mirror_changed);
+        while (!mirror_released)
+            pthread_cond_wait(&mirror_changed, &mirror_gate);
+    }
+    pthread_mutex_unlock(&mirror_gate);
+    if (replace_mirror_directory) {
         replace_mirror_directory = 0;
         memcpy(replaced_mirror_name, path, length + 1);
         assert(rename(R2_DIARY_DIR, R2_DIARY_DIR ".detached-fixture") == 0);
@@ -595,6 +608,69 @@ static void *write_concurrent_diary_entries(void *opaque)
     return NULL;
 }
 
+static const char recall_during_mirror_entry[] = "  Latest diary recall fixture — exact text.\nSecond line.  ";
+
+static void *write_diary_before_mirror(void *unused)
+{
+    (void)unused;
+    assert(r2_diary_write(recall_during_mirror_entry) == 0);
+    return NULL;
+}
+
+static void *recall_diary_during_mirror(void *unused)
+{
+    (void)unused;
+    char *result = r2_diary_search("latest diary recall fixture", 1);
+    assert(result && strstr(result, recall_during_mirror_entry));
+    free(result);
+    pthread_mutex_lock(&mirror_gate);
+    search_finished = 1;
+    pthread_cond_broadcast(&mirror_changed);
+    pthread_mutex_unlock(&mirror_gate);
+    return NULL;
+}
+
+static void verify_recall_during_mirror(void)
+{
+    pthread_t writer, reader;
+    pthread_mutex_lock(&mirror_gate);
+    pause_mirror = 1;
+    assert(pthread_create(&writer, NULL, write_diary_before_mirror, NULL) == 0);
+    struct timespec deadline;
+    assert(clock_gettime(CLOCK_REALTIME, &deadline) == 0);
+    deadline.tv_sec += 5;
+    int rc = 0;
+    while (!mirror_paused && rc == 0)
+        rc = pthread_cond_timedwait(&mirror_changed, &mirror_gate, &deadline);
+    assert(mirror_paused);
+    assert(pthread_create(&reader, NULL, recall_diary_during_mirror, NULL) == 0);
+    assert(clock_gettime(CLOCK_REALTIME, &deadline) == 0);
+    deadline.tv_sec += 5;
+    while (!search_finished && rc == 0)
+        rc = pthread_cond_timedwait(&mirror_changed, &mirror_gate, &deadline);
+    int recalled_before_release = search_finished;
+    mirror_released = 1;
+    pthread_cond_broadcast(&mirror_changed);
+    pthread_mutex_unlock(&mirror_gate);
+
+    assert(pthread_join(reader, NULL) == 0);
+    assert(pthread_join(writer, NULL) == 0);
+    assert(recalled_before_release);
+    assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors m "
+                      "JOIN diary_entries d ON d.id=m.diary_entry_id "
+                      "WHERE instr(d.entry,'Latest diary recall fixture')>0;") == 0);
+
+    const char reflection[] = "Staged reflection awaits separate Markdown publication.";
+    int64_t diary_id = 0;
+    assert(r2_diary_stage_reflection(reflection, NULL, 0, &diary_id) == 0 && diary_id > 0);
+    assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors m "
+                      "JOIN diary_entries d ON d.id=m.diary_entry_id "
+                      "WHERE d.entry='Staged reflection awaits separate Markdown publication.';") == 1);
+    assert(r2_diary_replay_mirrors() == 0);
+    assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors;") == 0);
+    puts("Diary recall read the committed entry while Markdown publication waited.");
+}
+
 static int visit_legacy_diary(void *context, int64_t id, const char *row, size_t length)
 {
     int *count = context;
@@ -1133,8 +1209,10 @@ int main(void)
     verify_workspace_search_allocation();
     verify_workspace_text_byte_counts();
     verify_diary_workspace_path_swaps();
+    verify_recall_during_mirror();
     verify_diary_record_text_types();
     r2_diary_shutdown();
+    assert(r2_diary_recent(1) == NULL);
     puts("Diary/Life Log/memory integration smoke test passed.");
     return 0;
 }

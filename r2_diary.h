@@ -71,7 +71,8 @@ int r2_diary_write(
 /* Stable ID of the actual inserted row, protected by the diary write lock. */
 int r2_diary_write_with_id(const char *entry, int64_t *entry_id_out);
 
-/* Commit reflection prose and its original speech IDs in the same write. */
+/* Commit reflection prose, speech IDs and the pending Markdown record.
+   Publish the mirror separately after releasing conversation ownership. */
 int r2_diary_stage_reflection(const char *entry, const int64_t *speech_ids,
                               size_t speech_count, int64_t *entry_id_out);
 
