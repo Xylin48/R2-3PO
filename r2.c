@@ -6405,6 +6405,22 @@ static char *r2_foreground_chat(Message *messages, size_t count,
         errno = E2BIG;
         return NULL;
     }
+    size_t review_room = context_capacity - immutable - review_heading_bytes;
+    size_t exact_activity = SIZE_MAX;
+    if (review_count > 1) {
+        for (size_t i = 0; i < count; ++i) {
+            if (!r2_context_can_be_reviewed(&messages[i]) ||
+                !r2_is_cognitive_evidence(messages[i].content)) continue;
+            size_t length = strlen(messages[i].content);
+            /* Preserve evidence selected for this question when it fits
+               without taking most of the room for reviewing older history. */
+            if (length <= review_room / 2 && 2U <= review_room / 2 - length) {
+                exact_activity = i;
+                review_room -= length + 2U;
+            }
+            break;
+        }
+    }
     char *snapshot = xstrdup("");
     if (!snapshot) return NULL;
     for (size_t i = 0; i < count; ++i) {
@@ -6417,8 +6433,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
         }
     }
     char *trace = NULL;
-    char *notes = r2_review_context(query, snapshot,
-        context_capacity - immutable - review_heading_bytes, &trace);
+    char *notes = r2_review_context(query, snapshot, review_room, &trace);
     if (!notes) {
         free(trace);
         char *answer = NULL;
@@ -6464,7 +6479,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
     size_t used = 0;
     int inserted = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (r2_context_can_be_reviewed(&messages[i])) {
+        if (i != exact_activity && r2_context_can_be_reviewed(&messages[i])) {
             if (!inserted) {
                 prepared[used++] = (Message){.role = "system", .content = replacement};
                 inserted = 1;

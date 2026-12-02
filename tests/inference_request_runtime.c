@@ -3900,6 +3900,33 @@ static void check_evidence_linked_learning(void)
            captured_contains("We tried both setups.") && captured_contains(choice_query));
     free(answer);
     free(activity);
+
+    const char *recall_query = "Do you remember notebook checkpoint alpha?";
+    char *episode = r2_log_episodes("notebook", "checkpoint alpha");
+    activity = NULL;
+    assert(episode && strstr(episode, "Quiet setup reached checkpoint alpha") &&
+           asprintf(&activity, "%s (evidence only):\n%s", r2_cognitive_heading, episode) >= 0);
+    compact[1].content = activity;
+    compact[4].content = (char *)recall_query;
+    R2TurnContextReviews recall_reviews = {0};
+    r2_turn_context_reviews = &recall_reviews;
+    int before = perform_count;
+    set_response("Fixture notes omit the activity checkpoint.", "stop", 1);
+    answer = r2_compact_foreground_chat(compact, 5, 4, recall_query, 384, 60,
+        r2_text_input_bytes(2048, R2_TEXT_MIN_GENERATION));
+    assert(answer && perform_count > before + 1 &&
+           captured_contains("historical evidence review; model interpretations") &&
+           captured_contains(activity) && captured_contains("We tried both setups.") &&
+           captured_contains(recall_query));
+    assert(recall_reviews.count == 1);
+    char *archive = r2_log_read_context_review(recall_reviews.archives[0]);
+    assert(archive && strstr(archive, activity) && strstr(archive, history));
+    r2_turn_context_reviews = NULL;
+    free(recall_reviews.archives);
+    free(archive);
+    free(answer);
+    free(episode);
+    free(activity);
     free(history);
     assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
 
