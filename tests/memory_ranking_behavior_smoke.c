@@ -317,6 +317,10 @@ int main(void)
            !strstr(result, "blob payload") && !strstr(result, "malformed") &&
            !strstr(result, "invalid category") && !strstr(result, "invalid timestamp"));
     free(result);
+    result = get_relevant_memories("", 1, SIZE_MAX, &partial);
+    assert(result && partial == (R2_MEMORY_INVALID_ROW | R2_MEMORY_BOUNDED) &&
+           strstr(result, valid_unicode) && !strstr(result, "invalid timestamp"));
+    free(result);
     result = get_startup_memories(5);
     assert(result && r2_input_is_utf8(result) && strstr(result, valid_unicode) &&
            strstr(result, "4 recent records contain invalid UTF-8 or non-text fields") &&

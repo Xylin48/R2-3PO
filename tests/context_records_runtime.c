@@ -9,6 +9,7 @@ static int failed_provider;
 static const char *failed_sql;
 static int allowed_rows;
 static size_t failed_malloc_size;
+static int use_stored_memories;
 
 void *__real_malloc(size_t);
 void *__wrap_malloc(size_t n)
@@ -25,9 +26,10 @@ int __wrap_sqlite3_step(sqlite3_stmt *st)
     }
     return __real_sqlite3_step(st);
 }
-char *__wrap_r2_retrieve_memories(const char *query)
+char *__wrap_r2_retrieve_memory_evidence(const char *query, int *incomplete)
 {
-    (void)query;
+    if (use_stored_memories) return r2_retrieve_memory_evidence(query, incomplete);
+    *incomplete = 0;
     return failed_provider == 1 ? NULL : strdup(memory_text);
 }
 char *__wrap_r2_reward_context(void) { return failed_provider == 2 ? NULL : strdup(reward_text); }
@@ -421,6 +423,26 @@ int main(void)
     assert(sqlite3_exec(connection, "UPDATE diary_entries SET entry=CAST(x'410042' AS TEXT)", NULL, NULL, NULL) == SQLITE_OK);
     assert(!r2_diary_recent(20));
     assert(sqlite3_close(connection) == SQLITE_OK);
+    assert(sqlite3_open(":memory:", &db) == SQLITE_OK);
+    assert(sqlite3_exec(db,
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY,memory TEXT,category TEXT,updated_at TEXT);"
+        "INSERT INTO memories VALUES"
+        "(1,'learned lessons from the exact memory fixture','experience','2001-01-01'),"
+        "(2,'learned unreadable memory '||CAST(x'80' AS TEXT),'experience','2001-01-02');",
+        NULL, NULL, NULL) == SQLITE_OK);
+    use_stored_memories = 1;
+    char *reflection = r2_diary_build_reflection_context(20);
+    assert(reflection && strstr(reflection, "learned lessons from the exact memory fixture") &&
+           strstr(reflection, "The persistent-memory search returned a partial set of records.") &&
+           !strstr(reflection, "learned unreadable memory"));
+    free(reflection);
+    assert(!r2_retrieve_memories("learned lessons"));
+    failed_sql = "SELECT id,memory,category,updated_at FROM memories";
+    allowed_rows = 1;
+    assert(!r2_diary_build_reflection_context(20));
+    failed_sql = NULL;
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
     r2_visual_shutdown(); r2_sj_shutdown(); r2_log_shutdown(); r2_diary_shutdown();
     free(diary_text); free(visual_text); free(memory_text); free(reward_text); free(interest_text);
     puts("Complete diary/visual/reflection/learning context survives restart; partial queries and failed required providers are rejected.");

@@ -506,9 +506,10 @@ int64_t r2_log_event_with_memory(R2LogCategory category,
     return id;
 }
 
-char *r2_retrieve_memories(const char *query)
+char *r2_retrieve_memory_evidence(const char *query, int *incomplete)
 {
     (void)query;
+    *incomplete = 0;
     return strdup("Smoke-test retrieved memory: prior learning is available.");
 }
 

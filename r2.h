@@ -189,6 +189,11 @@ int r2_thinking_active(void);
  */
 char *r2_retrieve_memories(const char *query);
 
+/* Reflection may use intact records from a bounded or partially unreadable
+ * result. Report that condition through incomplete. Real read failures
+ * still return NULL. The caller owns the returned string. */
+char *r2_retrieve_memory_evidence(const char *query, int *incomplete);
+
 
 /*
  * Save a memory through R2's existing memory system.

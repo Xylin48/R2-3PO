@@ -2687,9 +2687,9 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             failed = 1;
         }
         if (!failed) {
-            /* One lookahead row distinguishes a bounded recent window
-               from a complete result without increasing returned records. */
-            rc = sqlite3_bind_int(st, 1, limit + (partial != NULL));
+            /* Evidence readers count validated records and look ahead for
+               one more. Malformed rows cannot consume the recent window. */
+            rc = sqlite3_bind_int(st, 1, partial ? -1 : limit);
             if (rc != SQLITE_OK) {
                 fprintf(stderr, "[R2 memory] Could not bind recent-memory limit: %s\n",
                         sqlite3_errmsg(reader));
@@ -2707,10 +2707,6 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 failed = 1;
                 break;
             }
-            if (seen++ == limit) {
-                if (partial) *partial |= R2_MEMORY_BOUNDED;
-                break;
-            }
             const char *fields[3];
             int field_status = memory_read_fields(st, 0, 3, fields);
             if ((field_status == MEMORY_FIELD_EMBEDDED_NUL ||
@@ -2720,6 +2716,10 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             }
             if (field_status != MEMORY_FIELD_OK) {
                 failed = 1;
+                break;
+            }
+            if (seen++ == limit) {
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
                 break;
             }
             const char *memory = fields[0] ? fields[0] : "";
@@ -11982,6 +11982,14 @@ char *r2_retrieve_memories(const char *query)
         query ? query : "",
         MAX_RELEVANT_MEMORIES, SIZE_MAX, NULL
     );
+}
+
+char *r2_retrieve_memory_evidence(const char *query, int *incomplete)
+{
+    int partial = 0;
+    char *result = get_relevant_memories(query, MAX_RELEVANT_MEMORIES, SIZE_MAX, &partial);
+    if (incomplete) *incomplete = partial != 0;
+    return result;
 }
 
 int r2_save_memory(const char *memory, const char *category)
