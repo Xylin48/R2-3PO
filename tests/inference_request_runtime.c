@@ -3331,16 +3331,21 @@ static void check_associative_planner_retains_previous_exchange(void)
     assert(r2_log_conversation_turn(first, reply) > 0);
     assert(r2_log_conversation_turn_with_notice(interrupted, notice,
                                                 NULL, 0, NULL, 0, NULL) > 0);
+    assert(r2_log_conversation_turn_with_notice(interrupted, notice,
+                                                NULL, 0, NULL, 0, NULL) > 0);
     restore_latest_conversation();
-    assert(messages.count == 3 && !strcmp(messages.items[0].content, first) &&
+    assert(messages.count == 4 && !strcmp(messages.items[0].content, first) &&
            !strcmp(messages.items[1].content, reply) &&
-           !strcmp(messages.items[2].content, interrupted));
+           !strcmp(messages.items[2].content, interrupted) &&
+           !strcmp(messages.items[3].content, interrupted));
     assert(message_add("user", query) == 0);
     set_response("astronomy\nfolder", "stop", 1);
     plan = r2_build_associative_search_query(query);
     assert(plan && strstr(plan, first) && strstr(plan, reply) && strstr(plan, interrupted));
     assert(captured_contains(first) && captured_contains(reply) &&
            captured_contains(interrupted) && !captured_contains(notice));
+    assert(json_object_object_get_ex(captured, "messages", &array));
+    assert(json_object_array_length(array) == 6);
     free(plan);
     r2_associative_query_cache_clear();
     free(response_body);

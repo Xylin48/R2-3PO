@@ -1427,33 +1427,51 @@ static int message_add_pair_locked(const char *role_a, const char *content_a,
  * retrieval planner and conversation serializer use this same live history. */
 static void restore_latest_conversation(void)
 {
-    char *user = NULL, *assistant = NULL;
-    int64_t id = r2_log_latest_conversation(&user, &assistant);
-    if (id > 0) {
-        int rc = -1;
-        if (r2_input_is_utf8(user) && (!assistant || r2_input_is_utf8(assistant))) {
-            char *earlier_user = NULL, *earlier_reply = NULL;
-            /* A runtime notice makes the latest exchange user-only. Retain
-               its preceding exchange so a retry can still resolve references. */
-            if (!assistant && r2_log_conversation_before(id, &earlier_user, &earlier_reply) < 0)
-                fprintf(stderr, "[R2 Context] Could not read the exchange preceding the runtime notice.\n");
-            pthread_mutex_lock(&messages_lock);
-            if (earlier_user && earlier_reply &&
-                r2_input_is_utf8(earlier_user) && r2_input_is_utf8(earlier_reply))
-                (void)message_add_pair_locked("user", earlier_user, "assistant", earlier_reply);
-            rc = assistant ? message_add_pair_locked("user", user, "assistant", assistant)
-                           : message_add("user", user);
-            pthread_mutex_unlock(&messages_lock);
-            free(earlier_user);
-            free(earlier_reply);
+    char *unanswered[MAX_MESSAGES];
+    size_t count = 0, bytes = 0;
+    char *user = NULL, *reply = NULL;
+    int64_t before = 0;
+    /* The newest answered exchange anchors any subsequent unanswered turns.
+       An interruption is not a new subject or a model-generated reply. */
+    while (count < MAX_MESSAGES) {
+        int64_t id = r2_log_conversation_before(before, &user, &reply);
+        if (id <= 0) {
+            if (id < 0)
+                fprintf(stderr, "[R2 Context] Could not read a committed exchange during startup.\n");
+            break;
         }
-        if (rc != 0)
-            fprintf(stderr, "[R2 Context] Could not restore the latest exchange to live dialogue.\n");
-    } else if (id < 0) {
-        fprintf(stderr, "[R2 Context] Could not read the latest committed exchange.\n");
+        if (!r2_input_is_utf8(user) || (reply && !r2_input_is_utf8(reply)))
+            break;
+        size_t remaining = MAX_LIVE_MESSAGE_BYTES - bytes;
+        size_t user_bytes = strlen(user) + sizeof("user") + 1;
+        size_t reply_bytes = reply ? strlen(reply) + sizeof("assistant") + 1 : 0;
+        if (user_bytes > remaining || reply_bytes > remaining - user_bytes ||
+            (reply && count > MAX_MESSAGES - 2)) {
+            fprintf(stderr, "[R2 Context] Older restored dialogue exceeds the live-history budget.\n");
+            break;
+        }
+        if (reply) {
+            pthread_mutex_lock(&messages_lock);
+            if (message_add_pair_locked("user", user, "assistant", reply) != 0)
+                fprintf(stderr, "[R2 Context] Could not restore the latest answered exchange.\n");
+            pthread_mutex_unlock(&messages_lock);
+            break;
+        }
+        unanswered[count++] = user;
+        bytes += user_bytes;
+        user = NULL;
+        before = id;
     }
     free(user);
-    free(assistant);
+    free(reply);
+    pthread_mutex_lock(&messages_lock);
+    while (count) {
+        char *message = unanswered[--count];
+        if (message_add("user", message) != 0)
+            fprintf(stderr, "[R2 Context] Could not restore a committed unanswered turn.\n");
+        free(message);
+    }
+    pthread_mutex_unlock(&messages_lock);
 }
 
 
@@ -7237,7 +7255,8 @@ typedef struct {
  * An unanswered turn also needs the exchange it may have referred to. */
 static void r2_associative_previous_exchange(const char *query,
                                              R2AssociativeExchange *previous,
-                                             R2AssociativeExchange *earlier)
+                                             R2AssociativeExchange *earlier,
+                                             Message *probe, size_t *count)
 {
     pthread_mutex_lock(&messages_lock);
     int found_current = 0;
@@ -7252,11 +7271,10 @@ static void r2_associative_previous_exchange(const char *query,
                 found_current = 1;
                 continue;
             }
-            if (previous->user) {
-                if (reply) *earlier = (R2AssociativeExchange){m->content, reply};
-                break;
-            }
-            *previous = (R2AssociativeExchange){m->content, reply};
+            if (!previous->user) *previous = (R2AssociativeExchange){m->content, reply};
+            else if (reply) *earlier = (R2AssociativeExchange){m->content, reply};
+            if (reply) probe[(*count)++] = (Message){.role = "assistant", .content = (char *)reply};
+            probe[(*count)++] = *m;
             if (reply) break;
             continue;
         }
@@ -7320,18 +7338,15 @@ static char *r2_build_associative_search_query(const char *query)
         "particular relationship. Prefer one concept per line. No commentary, "
         "no numbering, no JSON, and no invented claims.";
 
-    Message probe[4] = {{0}};
+    Message probe[MAX_MESSAGES];
     size_t probe_count = 0;
     R2AssociativeExchange previous = {0}, earlier = {0};
-    r2_associative_previous_exchange(query, &previous, &earlier);
-    if (earlier.user) {
-        probe[probe_count++] = (Message){.role = "user", .content = (char *)earlier.user};
-        probe[probe_count++] = (Message){.role = "assistant", .content = (char *)earlier.reply};
-    }
-    if (previous.user) {
-        probe[probe_count++] = (Message){.role = "user", .content = (char *)previous.user};
-        if (previous.reply)
-            probe[probe_count++] = (Message){.role = "assistant", .content = (char *)previous.reply};
+    r2_associative_previous_exchange(query, &previous, &earlier, probe, &probe_count);
+    for (size_t i = 0; i < probe_count / 2; ++i) {
+        size_t j = probe_count - 1 - i;
+        Message swap = probe[i];
+        probe[i] = probe[j];
+        probe[j] = swap;
     }
     probe[probe_count++] = (Message){.role = "user", .content = (char *)query};
 
