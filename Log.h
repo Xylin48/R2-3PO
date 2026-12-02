@@ -285,6 +285,8 @@ int64_t r2_log_conversation_turn(const char *user_text,
 /* Return the latest committed event ID, 0 for no turns, or -1 on error.
  * The caller frees the returned text. Runtime notices leave *assistant NULL. */
 int64_t r2_log_latest_conversation(char **user, char **assistant);
+/* Read the preceding exchange, using the same validation and notice semantics. */
+int64_t r2_log_conversation_before(int64_t before, char **user, char **assistant);
 int64_t r2_log_conversation_turn_with_links(const char *user_text, const char *assistant_text,
                                             const int64_t *speech_ids, size_t speech_count,
                                             const int64_t *review_ids, size_t review_count);

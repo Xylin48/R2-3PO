@@ -3207,8 +3207,9 @@ static int record_followup_subject_search(const char *word, int limit,
 static void check_followup_subject_reaches_associated_stores(void)
 {
     const char *query = "Could you please explain and elaborate in more detail on that?";
-    char *plan = r2_associative_fallback_query(query, "What happened?",
-                                              "I saw a meteorite.");
+    char *plan = r2_associative_search_text(query,
+        (R2AssociativeExchange){"What happened?", "I saw a meteorite."},
+        (R2AssociativeExchange){0}, NULL);
     assert(plan && strstr(plan, "I saw a meteorite."));
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t count = extract_memory_keywords(plan, keywords);
@@ -3322,6 +3323,32 @@ static void check_associative_planner_retains_previous_exchange(void)
     plan = r2_build_associative_search_query(query);
     assert(plan && perform_count == before + 1 && strstr(plan, first));
     assert(!strstr(plan, reply));
+    free(plan);
+    r2_associative_query_cache_clear();
+    message_free_all();
+    const char *interrupted = "Could you check that again?";
+    const char *notice = "Shutdown interrupted my reply.";
+    assert(r2_log_conversation_turn(first, reply) > 0);
+    assert(r2_log_conversation_turn_with_notice(interrupted, notice,
+                                                NULL, 0, NULL, 0, NULL) > 0);
+    restore_latest_conversation();
+    assert(messages.count == 3 && !strcmp(messages.items[0].content, first) &&
+           !strcmp(messages.items[1].content, reply) &&
+           !strcmp(messages.items[2].content, interrupted));
+    assert(message_add("user", query) == 0);
+    set_response("astronomy\nfolder", "stop", 1);
+    plan = r2_build_associative_search_query(query);
+    assert(plan && strstr(plan, first) && strstr(plan, reply) && strstr(plan, interrupted));
+    assert(captured_contains(first) && captured_contains(reply) &&
+           captured_contains(interrupted) && !captured_contains(notice));
+    free(plan);
+    r2_associative_query_cache_clear();
+    free(response_body);
+    response_body = strdup("{invalid planner JSON");
+    assert(response_body);
+    plan = r2_build_associative_search_query(query);
+    assert(plan && strstr(plan, first) && strstr(plan, reply) &&
+           strstr(plan, interrupted) && !strstr(plan, notice));
     free(plan);
     r2_associative_query_cache_clear();
     message_free_all();

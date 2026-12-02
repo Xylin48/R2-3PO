@@ -1432,10 +1432,20 @@ static void restore_latest_conversation(void)
     if (id > 0) {
         int rc = -1;
         if (r2_input_is_utf8(user) && (!assistant || r2_input_is_utf8(assistant))) {
+            char *earlier_user = NULL, *earlier_reply = NULL;
+            /* A runtime notice makes the latest exchange user-only. Retain
+               its preceding exchange so a retry can still resolve references. */
+            if (!assistant && r2_log_conversation_before(id, &earlier_user, &earlier_reply) < 0)
+                fprintf(stderr, "[R2 Context] Could not read the exchange preceding the runtime notice.\n");
             pthread_mutex_lock(&messages_lock);
+            if (earlier_user && earlier_reply &&
+                r2_input_is_utf8(earlier_user) && r2_input_is_utf8(earlier_reply))
+                (void)message_add_pair_locked("user", earlier_user, "assistant", earlier_reply);
             rc = assistant ? message_add_pair_locked("user", user, "assistant", assistant)
                            : message_add("user", user);
             pthread_mutex_unlock(&messages_lock);
+            free(earlier_user);
+            free(earlier_reply);
         }
         if (rc != 0)
             fprintf(stderr, "[R2 Context] Could not restore the latest exchange to live dialogue.\n");
@@ -7217,15 +7227,18 @@ static int r2_query_is_simple_social_turn(const char *query)
 
 static int r2_recent_message_is_tool_payload(const char *content);
 
+typedef struct {
+    const char *user;
+    const char *reply;
+} R2AssociativeExchange;
+
 /* Borrow the exact previous user message and any genuine answer for the
  * synchronous search planner. The accepted turn owns their lifetime.
- * An unanswered user turn remains evidence. */
+ * An unanswered turn also needs the exchange it may have referred to. */
 static void r2_associative_previous_exchange(const char *query,
-                                             const char **previous_user,
-                                             const char **previous_reply)
+                                             R2AssociativeExchange *previous,
+                                             R2AssociativeExchange *earlier)
 {
-    *previous_user = NULL;
-    *previous_reply = NULL;
     pthread_mutex_lock(&messages_lock);
     int found_current = 0;
     const char *reply = NULL;
@@ -7239,9 +7252,13 @@ static void r2_associative_previous_exchange(const char *query,
                 found_current = 1;
                 continue;
             }
-            *previous_user = m->content;
-            *previous_reply = reply;
-            break;
+            if (previous->user) {
+                if (reply) *earlier = (R2AssociativeExchange){m->content, reply};
+                break;
+            }
+            *previous = (R2AssociativeExchange){m->content, reply};
+            if (reply) break;
+            continue;
         }
         if (found_current && !reply && !strcmp(m->role, "assistant") &&
             strncmp(m->content, "[R2_INTERNAL_TOOL_REQUEST]\n",
@@ -7255,18 +7272,18 @@ static void r2_associative_previous_exchange(const char *query,
 /* A malformed or unavailable planner reply must not erase the antecedent of
  * a follow-up. These are search terms only, never a rewritten user message or
  * a claim that either speaker's words are verified facts. */
-static char *r2_associative_fallback_query(const char *query,
-                                           const char *previous_user,
-                                           const char *previous_reply)
+static char *r2_associative_search_text(const char *query, R2AssociativeExchange previous,
+                                        R2AssociativeExchange earlier, const char *concepts)
 {
-    char *fallback = NULL;
-    if (previous_user &&
-        asprintf(&fallback, "%s\n\n%s%s%s", query, previous_user,
-                 previous_reply ? "\n" : "", previous_reply ? previous_reply : "") < 0)
-        fallback = NULL;
-    if (!fallback) fallback = xstrdup(query);
-    if (fallback) r2_associative_query_cache_store(query, fallback);
-    return fallback;
+    char *combined = NULL;
+    if (asprintf(&combined, "%s%s%s%s%s%s%s%s%s%s%s",
+                 query, previous.user ? "\n\n" : "", previous.user ? previous.user : "",
+                 previous.reply ? "\n" : "", previous.reply ? previous.reply : "",
+                 earlier.user ? "\n\n" : "", earlier.user ? earlier.user : "",
+                 earlier.reply ? "\n" : "", earlier.reply ? earlier.reply : "",
+                 concepts ? "\n\n" : "", concepts ? concepts : "") < 0)
+        return NULL;
+    return combined;
 }
 
 static char *r2_build_associative_search_query(const char *query)
@@ -7290,7 +7307,7 @@ static char *r2_build_associative_search_query(const char *query)
         "You are R2's internal associative-memory retrieval planner. "
         "Do NOT answer the user, roleplay, or claim that a memory exists. "
         "Interpret the meaning of the latest user's complete message. "
-        "The preceding user message and any available assistant reply are dialogue evidence "
+        "The preceding user messages and any available assistant reply are dialogue evidence "
         "for resolving references in that latest message, not another request. Output "
         "only 6 to 10 short search concepts or paraphrases that could help "
         "find related past experiences in a database. Preserve named people, "
@@ -7303,14 +7320,18 @@ static char *r2_build_associative_search_query(const char *query)
         "particular relationship. Prefer one concept per line. No commentary, "
         "no numbering, no JSON, and no invented claims.";
 
-    Message probe[3] = {{0}};
+    Message probe[4] = {{0}};
     size_t probe_count = 0;
-    const char *previous_user = NULL, *previous_reply = NULL;
-    r2_associative_previous_exchange(query, &previous_user, &previous_reply);
-    if (previous_user) {
-        probe[probe_count++] = (Message){.role = "user", .content = (char *)previous_user};
-        if (previous_reply)
-            probe[probe_count++] = (Message){.role = "assistant", .content = (char *)previous_reply};
+    R2AssociativeExchange previous = {0}, earlier = {0};
+    r2_associative_previous_exchange(query, &previous, &earlier);
+    if (earlier.user) {
+        probe[probe_count++] = (Message){.role = "user", .content = (char *)earlier.user};
+        probe[probe_count++] = (Message){.role = "assistant", .content = (char *)earlier.reply};
+    }
+    if (previous.user) {
+        probe[probe_count++] = (Message){.role = "user", .content = (char *)previous.user};
+        if (previous.reply)
+            probe[probe_count++] = (Message){.role = "assistant", .content = (char *)previous.reply};
     }
     probe[probe_count++] = (Message){.role = "user", .content = (char *)query};
 
@@ -7326,60 +7347,22 @@ static char *r2_build_associative_search_query(const char *query)
     ollama_authoritative_user_query = previous_query;
     ollama_audit_stage = previous_stage;
 
-    if (!generated || !*generated) {
-        free(generated);
-        return r2_associative_fallback_query(query, previous_user, previous_reply);
-    }
-
-    char *clean = r2_reply_sanitize(generated);
+    char *clean = generated && *generated ? r2_reply_sanitize(generated) : NULL;
     free(generated);
-    if (!clean || !*clean) {
-        free(clean);
-        return r2_associative_fallback_query(query, previous_user, previous_reply);
-    }
-    size_t query_length = strlen(query);
-    size_t concepts_length = strlen(clean);
-    size_t previous_length = 0;
-    if (previous_user) {
-        size_t user_length = strlen(previous_user);
-        size_t reply_length = previous_reply ? strlen(previous_reply) : 0;
-        size_t delimiters = previous_reply ? 3U : 2U;
-        if (reply_length > SIZE_MAX - delimiters ||
-            user_length > SIZE_MAX - reply_length - delimiters) {
-            free(clean);
-            errno = EOVERFLOW;
-            return NULL;
-        }
-        previous_length = user_length + reply_length + delimiters;
-    }
     /* Search consumers use a bounded prefix of the keyword list. Give the
-     * user's own words those slots first, then the exact previous exchange.
+     * user's own words those slots first, then the exact exchanges.
      * A plausible but off-topic planner result must not erase the antecedent. */
-    const char separator[] = "\n\n";
-    if (query_length > SIZE_MAX - sizeof(separator) ||
-        previous_length > SIZE_MAX - sizeof(separator) - query_length ||
-        concepts_length > SIZE_MAX - sizeof(separator) - query_length - previous_length) {
-        free(clean);
-        errno = EOVERFLOW;
-        return NULL;
-    }
-    size_t total = concepts_length + sizeof(separator) + query_length + previous_length;
-    char *combined = malloc(total);
-    if (!combined) {
-        free(clean);
-        return r2_associative_fallback_query(query, previous_user, previous_reply);
-    }
-    if (previous_length)
-        snprintf(combined, total, "%s%s%s%s%s%s%s", query, separator,
-                 previous_user, previous_reply ? "\n" : "",
-                 previous_reply ? previous_reply : "", separator, clean);
-    else
-        snprintf(combined, total, "%s%s%s", query, separator, clean);
-    fprintf(stderr,
-            "[R2 Association] Generated associative retrieval cues (%zu chars); original user text remains unchanged.\n",
-            concepts_length);
+    const char *concepts = clean && *clean ? clean : NULL;
+    char *combined = r2_associative_search_text(query, previous, earlier, concepts);
+    if (combined && concepts)
+        fprintf(stderr,
+                "[R2 Association] Generated associative retrieval cues (%zu chars); original user text remains unchanged.\n",
+                strlen(concepts));
+    else if (!combined && concepts)
+        combined = r2_associative_search_text(query, previous, earlier, NULL);
     free(clean);
-    r2_associative_query_cache_store(query, combined);
+    if (!combined) combined = xstrdup(query);
+    if (combined) r2_associative_query_cache_store(query, combined);
     return combined;
 }
 

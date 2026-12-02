@@ -2018,7 +2018,7 @@ int64_t r2_log_conversation_turn(const char *user_text, const char *assistant_te
     return r2_log_conversation_turn_with_links(user_text, assistant_text, NULL, 0, NULL, 0);
 }
 
-int64_t r2_log_latest_conversation(char **user, char **assistant)
+int64_t r2_log_conversation_before(int64_t before, char **user, char **assistant)
 {
     *user = NULL;
     *assistant = NULL;
@@ -2032,8 +2032,9 @@ int64_t r2_log_latest_conversation(char **user, char **assistant)
         "CASE WHEN p.event_id IS NULL THEN c.assistant_text ELSE p.assistant_text END "
         "FROM r2_log_events e LEFT JOIN r2_log_pending_conversations p ON p.event_id=e.id "
         "LEFT JOIN r2_log_conversations c ON c.event_id=e.id "
-        "WHERE e.category='conversation' AND e.event_type='conversation_turn' "
+        "WHERE e.category='conversation' AND e.event_type='conversation_turn' AND e.id<=?1 "
         "ORDER BY e.id DESC LIMIT 1;", -1, &st, NULL) : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, before > 0 ? before - 1 : INT64_MAX);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     int64_t id = rc == SQLITE_DONE ? 0 : -1;
     const char *fields[3];
@@ -2057,6 +2058,11 @@ int64_t r2_log_latest_conversation(char **user, char **assistant)
         *assistant = NULL;
     }
     return id;
+}
+
+int64_t r2_log_latest_conversation(char **user, char **assistant)
+{
+    return r2_log_conversation_before(0, user, assistant);
 }
 
 /* ------------------------------------------------------------
