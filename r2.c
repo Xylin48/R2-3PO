@@ -7592,6 +7592,19 @@ static int r2_history_keyword_searchable(const char *word)
     return 1;
 }
 
+static size_t r2_activity_cues(const char *const *keywords, size_t count, const char *cue[2])
+{
+    size_t selected = 0;
+    for (size_t i = 0; i < count && selected < 2; ++i) {
+        if (r2_history_keyword_searchable(keywords[i]) &&
+            strcasecmp(keywords[i], "remember") && strcasecmp(keywords[i], "recall") &&
+            strcasecmp(keywords[i], "resume") && strcasecmp(keywords[i], "unfinished") &&
+            strcasecmp(keywords[i], "intentions") && strcasecmp(keywords[i], "tasks"))
+            cue[selected++] = keywords[i];
+    }
+    return selected;
+}
+
 static int r2_add_cognitive_evidence(char **context, const char *query, int recall,
                                     const char *const *keywords, size_t count)
 {
@@ -7607,26 +7620,39 @@ static int r2_add_cognitive_evidence(char **context, const char *query, int reca
         lesson) != 0);
     free(lesson);
 
-    char *intentions = resume ? r2_log_intentions(NULL) : NULL;
-    if (resume && (!intentions || r2_append_association_section(context,
-        "UNFINISHED INTENTIONS (a matching event permits reconsideration only):\n",
-        intentions) != 0)) failed = 1;
-    free(intentions);
-
-    /* Use literal current-turn cues to narrow an episode. The existing
-       associative planner and broader historical search still run below. */
-    const char *cue[2] = {0};
-    size_t selected = 0;
-    for (size_t i = 0; i < count && selected < 2; ++i) {
-        if (r2_history_keyword_searchable(keywords[i]) &&
-            strcasecmp(keywords[i], "remember") && strcasecmp(keywords[i], "recall"))
-            cue[selected++] = keywords[i];
+    /* Scope an intention request to what the user named. An open-ended
+       request should not inherit unrelated suggestions from the planner. */
+    if (resume) {
+        char *literal = xstrdup(query);
+        char *intentions = NULL;
+        if (literal) {
+            const char *words[MAX_MEMORY_KEYWORDS], *cue[2] = {0};
+            size_t n = extract_memory_keywords(literal, words);
+            r2_activity_cues(words, n, cue);
+            intentions = r2_log_intentions(cue[0]);
+            if (intentions && !*intentions && cue[1]) {
+                free(intentions);
+                intentions = r2_log_intentions(cue[1]);
+            }
+            free(literal);
+        }
+        if (!intentions || r2_append_association_section(context,
+            "UNFINISHED INTENTIONS (a matching event permits reconsideration only):\n",
+            intentions) != 0) failed = 1;
+        free(intentions);
     }
+    /* For episodes, the existing planner may also supply antecedent cues. */
+    const char *cue[2] = {0};
+    if (recall) r2_activity_cues(keywords, count, cue);
     if (recall && cue[0]) {
         char *episodes = r2_log_episodes(cue[0], cue[1]);
         if (episodes && !*episodes && cue[1]) {
             free(episodes);
             episodes = r2_log_episodes(cue[0], NULL);
+            if (episodes && !*episodes) {
+                free(episodes);
+                episodes = r2_log_episodes(cue[1], NULL);
+            }
         }
         if (!episodes || r2_append_association_section(context,
             "MATCHING ACTIVITY EPISODES (historical evidence; resolve multiple matches before attributing an outcome):\n",

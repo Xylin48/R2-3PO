@@ -3839,11 +3839,17 @@ static void check_evidence_linked_learning(void)
     result = r2_log_episodes("Notebook exercise", "checkpoint alpha");
     assert(result && strstr(result, "checkpoint alpha") && !strstr(result, "checkpoint beta"));
     free(result);
+    result = r2_log_episodes("checkpoint alpha", "fixture:quiet");
+    assert(result && strstr(result, "checkpoint alpha") && !strstr(result, "checkpoint beta"));
+    free(result);
     result = r2_log_episodes("nonexistent cue", NULL);
     assert(result && !*result);
     free(result);
 
     assert(r2_log_pause_intention("notebook rewrite", counterexample, "fixture_ready") == 0);
+    assert(r2_log_activity_start("fixture:radio", "Radio restoration", NULL) > 0);
+    int64_t radio = r2_log_activity_end("fixture:radio", "Radio wiring verified", "paused", NULL);
+    assert(radio > 0 && r2_log_pause_intention("radio repair", radio, "fixture_ready") == 0);
     assert(r2_log_pause_intention("unknown checkpoint", cognitive_trial("fixture:unknown", "unknown"),
                                   "fixture_ready") < 0);
     result = r2_log_intentions("notebook");
@@ -3863,7 +3869,13 @@ static void check_evidence_linked_learning(void)
                                                 1, cues, 2) == 0);
     assert(strstr(result, "Prefer on recorded outcomes: music") &&
            strstr(result, "eligible to reconsider") && strstr(result, "checkpoint alpha") &&
-           !strstr(result, "checkpoint beta"));
+           !strstr(result, "checkpoint beta") && !strstr(result, "radio repair"));
+    free(result);
+    result = strdup("");
+    const char *unrelated_plan[] = {"sandstone", "violin"};
+    assert(result && r2_add_cognitive_evidence(&result, "What should I resume?", 0,
+                                               unrelated_plan, 2) == 0);
+    assert(strstr(result, "notebook rewrite") && strstr(result, "radio repair"));
     free(result);
 
     const char *choice_query = "Which notebook exercise should I choose?";

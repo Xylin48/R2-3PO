@@ -4912,13 +4912,13 @@ char *r2_log_episodes(const char *cue, const char *qualifier)
     if (!cognitive_label(cue) || (qualifier && !cognitive_label(qualifier))) return NULL;
     return read_cognitive_records(
         "WITH candidates AS (SELECT a.activity_name name,a.last_verified_state checkpoint,e.local_time time,"
-        "b.id first_id,e.id last_id,t.scope,t.choice,t.outcome" LOG_ACTIVITY_EVIDENCE
-        "LEFT JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY
-        " AND instr(lower(a.activity_name||' '||a.activity_key||' '||a.last_verified_state||' '||"
-        "e.local_time||' '||coalesce(t.scope,'')||' '||coalesce(t.choice,'')),lower(?1))>0 "
-        "AND (?2 IS NULL OR instr(lower(a.activity_name||' '||a.last_verified_state||' '||e.local_time||' '||"
-        "coalesce(t.choice,'')),lower(?2))>0)), "
-        "ranked AS (SELECT *,COUNT(*) OVER () total FROM candidates) "
+        "b.id first_id,e.id last_id,t.scope,t.choice,t.outcome,"
+        "lower(a.activity_name||' '||a.activity_key||' '||a.last_verified_state||' '||"
+        "e.local_time||' '||coalesce(t.scope,'')||' '||coalesce(t.choice,'')) search_text"
+        LOG_ACTIVITY_EVIDENCE
+        "LEFT JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY "),"
+        "ranked AS (SELECT *,COUNT(*) OVER () total FROM candidates "
+        "WHERE instr(search_text,lower(?1))>0 AND (?2 IS NULL OR instr(search_text,lower(?2))>0)) "
         "SELECT printf('%s [events #%lld and #%lld; %s] %s. %s\n',"
         "CASE WHEN total>1 THEN 'Candidate episode (multiple matches)' ELSE 'Candidate episode' END,"
         "first_id,last_id,time,name,checkpoint||CASE WHEN outcome IS NULL THEN '' "
