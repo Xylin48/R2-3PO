@@ -849,17 +849,35 @@ static void verify_diary_record_text_types(void)
         "INSERT INTO r2_log_events(category,event_type,summary,details,source,local_time) "
         "VALUES('world','encoding_fixture','Encoding fixture',CAST('blob details' AS BLOB),"
         "'fixture','2001-01-02 03:04:05');", NULL, NULL, NULL) == SQLITE_OK);
-    assert(r2_diary_build_reflection_context(2) == NULL);
+    char *context = r2_diary_build_reflection_context(2);
+    assert(context && strstr(context, "Some Life Log events contained unreadable text.") &&
+           !strstr(context, "blob details"));
+    free(context);
     assert(sqlite3_exec(writer,
         "UPDATE r2_log_events SET details='invalid '||CAST(x'80' AS TEXT) "
         "WHERE event_type='encoding_fixture';", NULL, NULL, NULL) == SQLITE_OK);
-    assert(r2_diary_build_reflection_context(2) == NULL);
+    context = r2_diary_build_reflection_context(2);
+    assert(context && strstr(context, "Some Life Log events contained unreadable text.") &&
+           !strstr(context, "Encoding fixture"));
+    free(context);
     assert(sqlite3_exec(writer,
         "UPDATE r2_log_events SET details='valid caf'||CAST(x'C3A9' AS TEXT) "
         "WHERE event_type='encoding_fixture';", NULL, NULL, NULL) == SQLITE_OK);
-    char *context = r2_diary_build_reflection_context(2);
+    context = r2_diary_build_reflection_context(2);
     assert(context && strstr(context, "valid caf\xc3\xa9"));
     free(context);
+    assert(sqlite3_exec(writer,
+        "WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM rows WHERE n<18) "
+        "INSERT INTO r2_log_events(category,event_type,summary,details,source,local_time) "
+        "SELECT 'world','bad_encoding_fixture','Unreadable event',CAST('blob' AS BLOB),"
+        "'fixture','2001-01-02 03:04:05' FROM rows;", NULL, NULL, NULL) == SQLITE_OK);
+    context = r2_diary_build_reflection_context(2);
+    assert(context && strstr(context, "Some Life Log events contained unreadable text.") &&
+           strstr(context, "valid caf\xc3\xa9") && !strstr(context, "Unreadable event"));
+    free(context);
+    assert(sqlite3_exec(writer, "DELETE FROM r2_log_events WHERE event_type='bad_encoding_fixture';",
+                        NULL, NULL, NULL) == SQLITE_OK);
+
     assert(sqlite3_exec(writer,
         "INSERT INTO diary_entries(entry,created_at,timestamp) VALUES"
         "(CAST('blob fixture' AS BLOB),'2001-01-02 03:04:05','legacy'),"
@@ -870,6 +888,11 @@ static void verify_diary_record_text_types(void)
     assert(r2_diary_search("blob fixture", 1) == NULL);
     assert(r2_diary_search("malformed fixture", 1) == NULL);
     assert(r2_diary_recent(2) == NULL);
+    context = r2_diary_build_reflection_context(1);
+    assert(context && strstr(context, "Some diary entries contained unreadable text.") &&
+           strstr(context, "Staged reflection awaits separate Markdown publication.") &&
+           !strstr(context, "malformed fixture"));
+    free(context);
     assert(r2_diary_replay_mirrors() == -1);
     assert(access(R2_DIARY_DIR "/2001-01-02.md", F_OK) == -1 && errno == ENOENT);
     assert(scalar_int("SELECT COUNT(*) FROM r2_diary_pending_mirrors;") == 2);

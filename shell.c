@@ -1636,18 +1636,20 @@ static void *shell_watch_worker(void *unused)
             if (audio_known) r2_audio_discovery_free(&audio);
             break;
         }
-        int camera_available = r2_vision_camera_available();
         /* The physical camera is the Eyes organ. Movies are separate displays.
            Neither a playing media window nor its disappearance changes eyesight. */
         int eyes_permitted = r2_sense_auto_allowed(1);
         if (managed_camera &&
             (!r2_eyes_watch_owns(managed_camera) ||
-             !eyes_permitted || !camera_available || r2_eyes_status() <= 0)) {
+             !eyes_permitted || r2_eyes_status() <= 0)) {
             (void)r2_eyes_release_if_watch_owned(managed_camera);
             managed_camera = 0;
         }
-        if (eyes_permitted && !managed_camera && camera_available &&
-            r2_eyes_status() <= 0)
+        /* A discovery probe opens a separate V4L2 descriptor. A working
+           stream can own the device exclusively, so probe only closed Eyes.
+           EOF and capture errors close the live stream in Eyes itself. */
+        if (eyes_permitted && !managed_camera && r2_eyes_status() <= 0 &&
+            r2_vision_camera_available())
             managed_camera = r2_eyes_start_for_watch();
 
         if (attached_visual &&

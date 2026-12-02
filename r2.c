@@ -6913,7 +6913,8 @@ static int r2_history_append_bounded_row(void *context, int64_t id,
 }
 
 /* Search/row counts bound selection while the visitor receives complete rows.
- * Discard all accumulated rows if a provider or allocation fails. */
+ * Discard all accumulated rows if a provider or allocation fails. A provider
+ * may report omitted malformed records while returning intact rows. */
 static int r2_collect_associated_rows(
     const char *const keywords[], size_t keyword_count,
     R2AssociationSearchFn search_fn, R2HistorySelection *selection)
@@ -6925,8 +6926,9 @@ static int r2_collect_associated_rows(
         if (!keywords[i][0] || r2_keyword_is_low_signal(keywords[i])) continue;
         ++searches;
         R2BoundedAssociation bounded = {selection, 0, 2};
-        if (search_fn(keywords[i], 3, r2_history_append_bounded_row, &bounded) != 0)
-            return -1;
+        int rc = search_fn(keywords[i], 3, r2_history_append_bounded_row, &bounded);
+        if (rc < 0) return -1;
+        if (rc > 0) selection->incomplete = 1;
     }
     for (; i < keyword_count; ++i) {
         if (keywords[i][0] && !r2_keyword_is_low_signal(keywords[i])) {

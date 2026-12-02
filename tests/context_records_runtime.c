@@ -405,6 +405,19 @@ int main(void)
     assert(!r2_visual_recent(20));
     assert(sqlite3_close(connection) == SQLITE_OK);
     assert(sqlite3_open(R2_DIARY_DATABASE, &connection) == SQLITE_OK);
+    assert(sqlite3_exec(connection,
+        "INSERT INTO diary_entries(entry,created_at) "
+        "VALUES('DIARY-END unreadable UTF-8 '||CAST(x'80' AS TEXT),CURRENT_TIMESTAMP),"
+        "('DIARY-END unreadable NUL '||CAST(x'0041' AS TEXT),CURRENT_TIMESTAMP),"
+        "('DIARY-END unreadable timestamp',CAST('date' AS BLOB));",
+        NULL, NULL, NULL) == SQLITE_OK);
+    keywords[0] = "DIARY-END";
+    incomplete = 0;
+    char *intact = r2_collect_associated_records(keywords, 1, r2_diary_visit_search,
+                                                &incomplete, NULL);
+    assert(intact && incomplete && strstr(intact, diary_text) &&
+           !strstr(intact, "DIARY-END unreadable"));
+    free(intact);
     assert(sqlite3_exec(connection, "UPDATE diary_entries SET entry=CAST(x'410042' AS TEXT)", NULL, NULL, NULL) == SQLITE_OK);
     assert(!r2_diary_recent(20));
     assert(sqlite3_close(connection) == SQLITE_OK);

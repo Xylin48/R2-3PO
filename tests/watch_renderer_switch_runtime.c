@@ -120,8 +120,13 @@ int r2_ears_stop_if_watch_owned(uint64_t token) { return stop_input(0, token); }
 static uint64_t camera_owner, capture_owner;
 static int camera_open, capture_running;
 static int camera_poll_count, camera_opens, camera_releases, capture_restarts;
+static int camera_probes, camera_present = 1;
 
-int r2_vision_camera_available(void) { return 1; }
+int r2_vision_camera_available(void)
+{
+    ++camera_probes;
+    return camera_present && !camera_open; /* Active capture owns the device. */
+}
 int r2_eyes_status(void) { return camera_open; }
 int r2_vision_watch_active(void) { return capture_running; }
 int r2_eyes_watch_owns(uint64_t token) { return token && token == camera_owner; }
@@ -176,6 +181,13 @@ int r2_audio_discover_cancelable(R2AudioDiscovery *audio,
     } else if (camera_poll_count == 3) {
         assert(camera_open && camera_owner && capture_running && capture_owner);
         assert(camera_opens == 1 && camera_releases == 0 && capture_restarts == 1);
+        camera_open = capture_running = 0; /* Capture observed EOF and closed Eyes. */
+        camera_present = 0;
+    } else if (camera_poll_count == 4) {
+        assert(!camera_open && !camera_owner && camera_releases == 1);
+        camera_present = 1;
+    } else if (camera_poll_count == 5) {
+        assert(camera_open && capture_running && camera_opens == 2);
         atomic_store(&shell_watch_stop_requested, 1);
     }
     return -1; /* Audio discovery is independent of this camera recovery. */
@@ -355,7 +367,7 @@ int main(void)
     assert(mic && !strcmp(input.source, "mic"));
     free(input.source);
     assert(shell_watch_worker(NULL) == NULL);
-    assert(camera_poll_count == 3 && camera_releases == 1);
+    assert(camera_poll_count == 5 && camera_releases == 2 && camera_probes == 3);
     assert(!camera_open && !capture_running && !camera_owner && !capture_owner);
     puts("Watch switches exact renderers, preserves manual custody, and restarts capture on an open camera.");
     return 0;
