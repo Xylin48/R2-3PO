@@ -82,11 +82,17 @@ for label, source, needle in (
     if needle not in source:
         raise SystemExit(f"Missing backwards-compatibility safeguard: {label}")
 
-# The explicitly qualified scratch table belongs to SQLite's temporary schema.
-scratch_drop = 'db_exec("DROP TABLE temp.r2_memory_backfill;")'
-if core.count(scratch_drop) != 1 or "CREATE TEMP TABLE r2_memory_backfill(" not in core:
-    raise SystemExit("Memory migration must release its temporary validation table")
-persistent_sources = (core.replace(scratch_drop, ""), reality, visual, diary, life_log, addiction, alternate_self)
+# Allow only these explicitly qualified SQLite temporary validation tables.
+memory_scratch_drop = 'db_exec("DROP TABLE temp.r2_memory_backfill;")'
+diary_scratch_drop = 'sqlite3_exec(r2_diary_db, "DROP TABLE temp.r2_diary_timestamp_backfill;",'
+for source, drop, table in (
+    (core, memory_scratch_drop, "r2_memory_backfill"),
+    (diary, diary_scratch_drop, "r2_diary_timestamp_backfill"),
+):
+    if source.count(drop) != 1 or f"CREATE TEMP TABLE {table}(" not in source:
+        raise SystemExit(f"Migration must release temporary validation table {table}")
+persistent_sources = (core.replace(memory_scratch_drop, ""), reality, visual,
+                      diary.replace(diary_scratch_drop, ""), life_log, addiction, alternate_self)
 if any("DROP TABLE" in source.upper() for source in persistent_sources):
     raise SystemExit("R2 schema migrations must never drop persistent tables")
 if "DELETE FROM r2_alternate_self_branches" in alternate_self:
