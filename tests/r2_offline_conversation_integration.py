@@ -1286,12 +1286,26 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
     env["R2_SERVICE_MODE"] = "1"
     log_path = workspace.parent / "live-reflection-recovery.log"
     with sqlite3.connect(workspace / "R2" / "r2_memory.db") as db, log_path.open("w", encoding="utf-8") as log:
+        # Seed an earlier daily append to exercise the queue ordering even
+        # when the preceding test drained its own reflection before exiting.
+        previous = db.execute(
+            "INSERT INTO diary_entries(entry,created_at) "
+            "SELECT 'Earlier fixture entry awaiting Markdown publication.',created_at "
+            "FROM diary_entries ORDER BY id DESC LIMIT 1"
+        )
+        assert previous.rowcount == 1
+        previous_diary_id = previous.lastrowid
+        db.execute("INSERT INTO r2_diary_pending_mirrors(diary_entry_id) VALUES(?)", (previous_diary_id,))
         db.executescript(
             "CREATE TRIGGER block_review BEFORE INSERT ON r2_log_reflection_reviews "
             "BEGIN SELECT RAISE(ABORT,'fixture rejects reflection link'); END;"
             "CREATE TRIGGER block_mirror_ack BEFORE DELETE ON r2_diary_pending_mirrors "
+            # An earlier test can leave a committed daily append queued. Its
+            # acknowledgement must finish before the new reflection can append.
+            f"WHEN OLD.diary_entry_id>{previous_diary_id} "
             "BEGIN SELECT RAISE(IGNORE); END;"
             "CREATE TRIGGER block_diary_history BEFORE UPDATE OF log_event_id ON r2_diary_entry_links "
+            f"WHEN OLD.diary_entry_id>{previous_diary_id} "
             "BEGIN SELECT RAISE(IGNORE); END;"
             "CREATE TRIGGER block_private_extraction BEFORE UPDATE OF extraction ON r2_log_pending_self_reports "
             "WHEN OLD.event_id IN (SELECT id FROM r2_log_events WHERE event_type='reflection_completed') "
@@ -1315,7 +1329,8 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             diary_id, timestamp, entry = wait_for(lambda: db.execute(
                 "SELECT d.id,d.created_at,d.entry FROM r2_diary_pending_reflections p "
                 "JOIN diary_entries d ON d.id=p.diary_entry_id "
-                "JOIN r2_diary_pending_mirrors m ON m.diary_entry_id=d.id"
+                "JOIN r2_diary_pending_mirrors m ON m.diary_entry_id=d.id "
+                "WHERE d.id>? ORDER BY d.id LIMIT 1", (previous_diary_id,),
             ).fetchone())
             archives = db.execute(
                 "SELECT archive_id FROM r2_diary_pending_reflection_reviews WHERE diary_entry_id=? ORDER BY ordinal",
@@ -1329,6 +1344,9 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             daily = workspace / "R2_Diary" / (timestamp[:10] + ".md")
             marker = f"\n\n## {timestamp}\n\n{entry}\n"
             wait_for(lambda: daily.exists() and marker in daily.read_text(encoding="utf-8"))
+            assert not db.execute(
+                "SELECT 1 FROM r2_diary_pending_mirrors WHERE diary_entry_id=?", (previous_diary_id,),
+            ).fetchone()
             pointer_event = db.execute(
                 "SELECT id FROM r2_log_events WHERE event_type='diary_entry_linked' "
                 "AND source='r2_diary.c' AND details GLOB ?", (f"diary_entry_id={diary_id};*",),
