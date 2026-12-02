@@ -264,3 +264,14 @@ Sound assets remain host-local at `/home/x/R2_Home/R2_sounds/FX`. Check the spea
 
 **Activation boundary:** installing this service on GitHub does not activate it on the physical Linux host. Run the installer on that host, then check `systemctl status` and `journalctl` before relying on an overnight run.
 
+
+### Evidence-linked learning and unfinished intentions
+
+Existing Life Log activity start/end records form the first episode source. Use a completed activity with an actual recorded checkpoint. The optional learning annotation describes an assessment of that occurrence, identified by its end event ID.
+
+- `log episodes notebook|checkpoint alpha` finds matching episodes and shows their original start and end event IDs. Omit the qualifier to see alternatives. `log search notebook` still searches the broader original chronology.
+- `log outcome 420|notebook exercise|quiet|success` assesses one completed activity. Other ratings are `neutral` and `failure`. Repeating the same assessment does not count it twice. Assess a new independent activity to add a counterexample.
+- `log lesson notebook exercise` compares assessed options in that scope. A unique positive leader is a conditional recommendation based on the recorded sample. A single option, a tie or nonpositive results leave the comparison inconclusive.
+- `log pause notebook rewrite|420|meal_eaten` remembers a checkpoint and the exact kind of subsequent event that makes it eligible to reconsider. `log intentions` shows its status and the matching event, if any. `log cancel notebook rewrite` or `log complete notebook rewrite` closes it. A later explicit pause at a new checkpoint can open the key again. Eligibility is advisory and never runs an action by itself.
+
+Choice, recall and resumption questions can include relevant evidence in R2's existing conversation context. All records use additive tables in the existing Life Log database. Previously recorded activities can be annotated when their source events and checkpoint are available.

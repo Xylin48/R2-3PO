@@ -645,6 +645,14 @@ static void shell_help(void)
         "\n"
         "  log search <text>\n"
         "      Search the chronological Life Log.\n"
+        "  log episodes <cue>[|qualifier]\n"
+        "  log outcome <end event ID>|<scope>|<choice>|<success|neutral|failure>\n"
+        "  log lesson <scope>\n"
+        "      Inspect activity evidence, record an assessment, or compare choices.\n"
+        "  log pause <key>|<end event ID>|<condition event type>\n"
+        "  log intentions [cue]\n"
+        "  log cancel <key> / log complete <key>\n"
+        "      Save an unfinished checkpoint, check eligibility, or close an intention.\n"
         "\n"
         "  give <item> <quantity> [| description | container]\n"
         "      Create tracked items. give money <quantity> creates separate items with unspecified value.\n"
@@ -1071,6 +1079,41 @@ static void shell_addictions(void)
    LIFE LOG
    ============================================================ */
 
+static int shell_split_pipe_fields(char *text, char **fields, int capacity);
+
+static int64_t shell_log_event_id(const char *text)
+{
+    char *end = NULL;
+    errno = 0;
+    long long id = strtoll(text, &end, 10);
+    return errno || end == text || *end || id <= 0 ? 0 : (int64_t)id;
+}
+
+static void shell_log_record(const char *argument, int intention)
+{
+    char *input = strdup(argument);
+    if (!input) return;
+    char *fields[4];
+    int count = shell_split_pipe_fields(input, fields, 4);
+    int rc = -1;
+    if (intention && count == 3) {
+        rc = r2_log_pause_intention(fields[0], shell_log_event_id(fields[1]), fields[2]);
+    } else if (!intention && count == 4) {
+        int score = !strcasecmp(fields[3], "success") ? 1 :
+                    !strcasecmp(fields[3], "neutral") ? 0 :
+                    !strcasecmp(fields[3], "failure") ? -1 : -2;
+        rc = r2_log_record_trial(shell_log_event_id(fields[0]), fields[1], fields[2], score);
+    }
+    free(input);
+    if (rc == 0) {
+        puts("[Recorded in the Life Log.]");
+    } else if (intention) {
+        puts("[Expected log pause key|verified activity end event ID|condition event type.]");
+    } else {
+        puts("[Expected log outcome verified activity end event ID|scope|choice|success, neutral, or failure.]");
+    }
+}
+
 static void shell_log(const char *argument)
 {
     char *result = NULL;
@@ -1084,6 +1127,29 @@ static void shell_log(const char *argument)
         result = r2_log_recent(25);
     } else if (!strcasecmp(argument, "status")) {
         result = r2_log_status_report();
+    } else if (shell_starts_with(argument, "outcome ")) {
+        shell_log_record(argument + 8, 0);
+        return;
+    } else if (shell_starts_with(argument, "pause ")) {
+        shell_log_record(argument + 6, 1);
+        return;
+    } else if (shell_starts_with(argument, "cancel ") || shell_starts_with(argument, "complete ")) {
+        int complete = shell_starts_with(argument, "complete ");
+        puts(r2_log_close_intention(argument + (complete ? 9 : 7), complete ? "completed" : "cancelled") == 0
+            ? "[Intention closed.]" : "[Could not close that intention.]");
+        return;
+    } else if (shell_starts_with(argument, "lesson ")) {
+        result = r2_log_lesson(argument + 7);
+    } else if (shell_starts_with(argument, "episodes ")) {
+        char *input = strdup(argument + 9);
+        if (!input) return;
+        char *fields[2];
+        int count = shell_split_pipe_fields(input, fields, 2);
+        if (count == 1 || count == 2)
+            result = r2_log_episodes(fields[0], count == 2 ? fields[1] : NULL);
+        free(input);
+    } else if (!strcasecmp(argument, "intentions") || shell_starts_with(argument, "intentions ")) {
+        result = r2_log_intentions(argument[10] ? argument + 11 : NULL);
     } else if (shell_starts_with(argument, "context ")) {
         const char *id_text = shell_trim((char *)argument + 8);
         char *end = NULL;
@@ -1102,7 +1168,7 @@ static void shell_log(const char *argument)
     }
 
     if (result) {
-        printf("%s", result);
+        printf("%s", *result ? result : "[No matching records.\n]");
         free(result);
     } else {
         printf("[Could not read the Life Log.]\n");

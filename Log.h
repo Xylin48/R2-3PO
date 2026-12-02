@@ -431,6 +431,19 @@ void r2_log_release_records(R2LogRecordBatch *batch);
 
 char *r2_log_search(const char *query, int limit);
 
+/* Annotate one independently recorded activity outcome. Retrying the same
+ * annotation is idempotent. Success, neutral and failure are 1, 0 and -1. */
+int r2_log_record_trial(int64_t end_event, const char *scope, const char *choice, int outcome);
+/* Pause at a recorded activity checkpoint, or close an existing intention. */
+int r2_log_pause_intention(const char *key, int64_t end_event, const char *condition_type);
+int r2_log_close_intention(const char *key, const char *status);
+/* Compare verified trial assessments within a scope, retaining conflicting
+ * evidence. Each writer and reader uses the existing Life Log connection. */
+char *r2_log_lesson(const char *scope);
+char *r2_log_lesson_for_query(const char *query);
+char *r2_log_episodes(const char *cue, const char *qualifier);
+char *r2_log_intentions(const char *cue);
+
 /* Return non-zero when initialized. */
 int r2_log_is_initialized(void);
 

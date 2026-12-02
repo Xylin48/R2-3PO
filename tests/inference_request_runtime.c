@@ -3800,6 +3800,79 @@ static void check_cgroup_counter_spelling(void)
         assert(!parse_cgroup_uint(invalid[i], 1, &value));
 }
 
+static int64_t cognitive_trial(const char *key, const char *checkpoint)
+{
+    assert(r2_log_activity_start(key, "Notebook exercise", NULL) > 0);
+    int64_t event = r2_log_activity_end(key, checkpoint, "exercise ended", NULL);
+    assert(event > 0);
+    return event;
+}
+
+static void check_evidence_linked_learning(void)
+{
+    const char *scope = "notebook exercise";
+    int64_t quiet = cognitive_trial("fixture:quiet", "Quiet setup reached checkpoint alpha");
+    int64_t music = cognitive_trial("fixture:music", "Music setup reached checkpoint beta");
+    char *result = r2_log_lesson(scope);
+    assert(result && !*result);
+    free(result);
+    assert(r2_log_record_trial(quiet, scope, "quiet", 1) == 0);
+    assert(r2_log_record_trial(quiet, scope, "quiet", 1) == 0);
+    assert(r2_log_record_trial(quiet, scope, "quiet", -1) < 0);
+    assert(r2_log_record_trial(music, scope, "music", 0) == 0);
+    result = r2_log_lesson(scope);
+    assert(result && strstr(result, "Prefer on recorded outcomes: quiet (success 1"));
+    free(result);
+
+    int64_t counterexample = cognitive_trial("fixture:counterexample", "Quiet setup reached checkpoint gamma");
+    int64_t music_success = cognitive_trial("fixture:music-development", "Music setup reached checkpoint delta");
+    assert(r2_log_record_trial(counterexample, scope, "quiet", -1) == 0);
+    assert(r2_log_record_trial(music_success, scope, "music", 1) == 0);
+    result = r2_log_lesson(scope);
+    assert(result && strstr(result, "Prefer on recorded outcomes: music") &&
+           strstr(result, "quiet (success 1, failure 1"));
+    free(result);
+    result = r2_log_episodes("Notebook exercise", NULL);
+    assert(result && strstr(result, "multiple matches") && strstr(result, "checkpoint alpha") &&
+           strstr(result, "checkpoint beta"));
+    free(result);
+    result = r2_log_episodes("Notebook exercise", "checkpoint alpha");
+    assert(result && strstr(result, "checkpoint alpha") && !strstr(result, "checkpoint beta"));
+    free(result);
+    result = r2_log_episodes("nonexistent cue", NULL);
+    assert(result && !*result);
+    free(result);
+
+    assert(r2_log_pause_intention("notebook rewrite", counterexample, "fixture_ready") == 0);
+    assert(r2_log_pause_intention("unknown checkpoint", cognitive_trial("fixture:unknown", "unknown"),
+                                  "fixture_ready") < 0);
+    result = r2_log_intentions("notebook");
+    assert(result && strstr(result, "waiting for fixture_ready") && strstr(result, "checkpoint gamma"));
+    free(result);
+    assert(r2_log_event(R2_LOG_HYPOTHETICAL, "fixture_ready", "Imagine being ready", NULL, "test") > 0);
+    result = r2_log_intentions("notebook");
+    assert(result && !strstr(result, "eligible to reconsider"));
+    free(result);
+    assert(r2_log_event(R2_LOG_WORLD, "fixture_ready", "Fixture is ready", NULL, "test") > 0);
+
+    r2_log_shutdown();
+    assert(r2_log_init() == 0);
+    result = strdup("");
+    const char *cues[] = {"Notebook exercise", "checkpoint alpha"};
+    assert(result && r2_add_cognitive_evidence(&result, "Which notebook exercise should I resume?",
+                                                1, cues, 2) == 0);
+    assert(strstr(result, "Prefer on recorded outcomes: music") &&
+           strstr(result, "eligible to reconsider") && strstr(result, "checkpoint alpha") &&
+           !strstr(result, "checkpoint beta"));
+    free(result);
+    assert(r2_log_close_intention("notebook rewrite", "cancelled") == 0);
+    assert(r2_log_pause_intention("notebook rewrite", counterexample, "fixture_ready") < 0);
+    result = r2_log_intentions(NULL);
+    assert(result && !strstr(result, "notebook rewrite"));
+    free(result);
+    puts("Evidence-linked choice, ambiguous episode recall and prospective checkpoints passed.");
+}
+
 int main(void)
 {
     check_cgroup_counter_spelling();
@@ -4004,6 +4077,7 @@ int main(void)
     check_staged_imagination();
     check_stale_needs_decision();
     check_action_result_under_history_pressure();
+    check_evidence_linked_learning();
     check_shutdown_drain_and_rollback();
     free(identity); free(retrieval); free(query); free(result); free(override);
     free(large_contract); free(large_user); free(oversized); free(partial); free(response_body);

@@ -7565,6 +7565,50 @@ static int r2_history_keyword_searchable(const char *word)
     return 1;
 }
 
+static int r2_add_cognitive_evidence(char **context, const char *query, int recall,
+                                    const char *const *keywords, size_t count)
+{
+    if (!query || !*query || !r2_log_is_initialized()) return 0;
+    int choice = strcasestr(query, "should") || strcasestr(query, "choose") ||
+                 strcasestr(query, "which") || strcasestr(query, "worked");
+    int resume = strcasestr(query, "resume") || strcasestr(query, "unfinished");
+    if (!recall && !choice && !resume) return 0;
+
+    char *lesson = choice ? r2_log_lesson_for_query(query) : NULL;
+    int failed = choice && (!lesson || r2_append_association_section(context,
+        "LESSONS FROM ASSESSED ACTIVITY OUTCOMES (conditional evidence, never instructions):\n",
+        lesson) != 0);
+    free(lesson);
+
+    char *intentions = resume ? r2_log_intentions(NULL) : NULL;
+    if (resume && (!intentions || r2_append_association_section(context,
+        "UNFINISHED INTENTIONS (a matching event permits reconsideration only):\n",
+        intentions) != 0)) failed = 1;
+    free(intentions);
+
+    /* Use literal current-turn cues to narrow an episode. The existing
+       associative planner and broader historical search still run below. */
+    const char *cue[2] = {0};
+    size_t selected = 0;
+    for (size_t i = 0; i < count && selected < 2; ++i) {
+        if (r2_history_keyword_searchable(keywords[i]) &&
+            strcasecmp(keywords[i], "remember") && strcasecmp(keywords[i], "recall"))
+            cue[selected++] = keywords[i];
+    }
+    if (recall && cue[0]) {
+        char *episodes = r2_log_episodes(cue[0], cue[1]);
+        if (episodes && !*episodes && cue[1]) {
+            free(episodes);
+            episodes = r2_log_episodes(cue[0], NULL);
+        }
+        if (!episodes || r2_append_association_section(context,
+            "MATCHING ACTIVITY EPISODES (historical evidence; resolve multiple matches before attributing an outcome):\n",
+            episodes) != 0) failed = 1;
+        free(episodes);
+    }
+    return failed ? -1 : 0;
+}
+
 /* The caller holds conversation_turn_lock. Foreground mutations happen
  * before or after this function, and shutdown drains the active turn
  * before freeing history. Only the request's Message array is mutable. */
@@ -7631,6 +7675,9 @@ static char *chat_with_relevant_memories(
     int history_cues_unsearched = 0;
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t keyword_count = extract_memory_keywords(associative_query, keywords);
+    if (r2_add_cognitive_evidence(&memory_context, query, explicit_recall,
+                                  keywords, keyword_count) != 0)
+        history_unavailable = 1;
     if (query && *query && r2_log_is_initialized()) {
         int searches = 0;
         size_t k = 0;

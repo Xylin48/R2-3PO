@@ -30,6 +30,7 @@
 #include "Addiction.h"
 #include "r2.h"
 #include "r2_diary.h"
+#include "r2_input.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -640,7 +641,20 @@ static int ensure_tables(void)
         return -1;
 
     return exec_sql("CREATE INDEX IF NOT EXISTS r2_log_links_target_idx "
-                    "ON r2_log_links(to_event_id,relationship,from_event_id);");
+                    "ON r2_log_links(to_event_id,relationship,from_event_id);"
+                    "CREATE TABLE IF NOT EXISTS r2_log_learning_trials("
+                    "event_id INTEGER PRIMARY KEY REFERENCES r2_log_events(id),"
+                    "scope TEXT NOT NULL COLLATE NOCASE, choice TEXT NOT NULL COLLATE NOCASE,"
+                    "outcome INTEGER NOT NULL CHECK(outcome IN(-1,0,1)));"
+                    "CREATE INDEX IF NOT EXISTS r2_log_learning_trials_scope_idx "
+                    "ON r2_log_learning_trials(scope,choice,event_id);"
+                    "CREATE INDEX IF NOT EXISTS r2_log_activity_end_event_idx "
+                    "ON r2_log_activity_sessions(end_event_id);"
+                    "CREATE TABLE IF NOT EXISTS r2_log_intention_checkpoints("
+                    "item_key TEXT PRIMARY KEY COLLATE NOCASE,"
+                    "checkpoint_event_id INTEGER NOT NULL REFERENCES r2_log_events(id),"
+                    "condition_type TEXT NOT NULL, status TEXT NOT NULL "
+                    "CHECK(status IN('paused','cancelled','completed')));");
 }
 
 typedef struct R2LegacyLogLinkBackfill {
@@ -4742,4 +4756,193 @@ void r2_log_release_records(R2LogRecordBatch *batch)
     free(batch->text);
     free(batch->records);
     memset(batch, 0, sizeof(*batch));
+}
+
+/* Only a committed activity start/end pair with a known checkpoint can
+ * anchor these records. The outcome remains an explicit assessment. */
+#define LOG_ACTIVITY_EVIDENCE \
+    " FROM r2_log_activity_sessions a " \
+    "JOIN r2_log_events b ON b.id=a.start_event_id AND b.category='media' " \
+    "AND b.event_type='activity_started' AND b.source=a.activity_key " \
+    "JOIN r2_log_events e ON e.id=a.end_event_id AND e.category='media' " \
+    "AND e.event_type='activity_ended' AND e.source=a.activity_key "
+#define LOG_VERIFIED_ACTIVITY \
+    "a.status='ended' AND b.id<e.id AND length(trim(a.last_verified_state))>0 " \
+    "AND typeof(a.last_verified_state)='text' AND instr(a.last_verified_state,char(0))=0 " \
+    "AND lower(trim(a.last_verified_state)) NOT IN ('unknown','unavailable','unverified') " \
+    "AND (SELECT COUNT(*) FROM r2_log_activity_sessions exact WHERE exact.end_event_id=e.id)=1"
+
+static int cognitive_label(const char *text)
+{
+    return valid_text(text) && text[strspn(text, " ")] && strlen(text) <= 128 && !strpbrk(text, "\r\n\t") &&
+           r2_input_is_utf8(text);
+}
+
+/* Statements used here either insert one verified row, or leave the
+ * original intact. The readback also covers an idempotent retry. */
+static int write_cognitive_record(const char *sql, const char *receipt, int64_t event,
+                                  const char *first, const char *second, int outcome)
+{
+    pthread_mutex_lock(&log_lock);
+    if (!log_initialized || !log_db || exec_sql("BEGIN IMMEDIATE;") != 0) {
+        pthread_mutex_unlock(&log_lock);
+        return -1;
+    }
+    const char *statements[] = {sql, receipt};
+    int saved = 1;
+    for (size_t i = 0; saved && i < sizeof(statements) / sizeof(statements[0]); ++i) {
+        sqlite3_stmt *st = NULL;
+        int rc = sqlite3_prepare_v2(log_db, statements[i], -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 2, first);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 3, second);
+        if (rc == SQLITE_OK && sqlite3_bind_parameter_count(st) == 4)
+            rc = sqlite3_bind_int(st, 4, outcome);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        saved = i == 0 ? rc == SQLITE_DONE : rc == SQLITE_ROW && sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    }
+    int result = log_finish_write(saved);
+    pthread_mutex_unlock(&log_lock);
+    return result;
+}
+
+int r2_log_record_trial(int64_t end_event, const char *scope, const char *choice, int outcome)
+{
+    if (end_event <= 0 || !cognitive_label(scope) || !cognitive_label(choice) ||
+        outcome < -1 || outcome > 1) return -1;
+    return write_cognitive_record(
+        "INSERT INTO r2_log_learning_trials(event_id,scope,choice,outcome) "
+        "SELECT e.id,?2,?3,?4" LOG_ACTIVITY_EVIDENCE
+        "WHERE e.id=?1 AND " LOG_VERIFIED_ACTIVITY " ON CONFLICT(event_id) DO NOTHING;",
+        "SELECT 1" LOG_ACTIVITY_EVIDENCE
+        "JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE e.id=?1 "
+        "AND t.scope=?2 AND t.choice=?3 AND t.outcome=?4 AND " LOG_VERIFIED_ACTIVITY ";",
+        end_event, scope, choice, outcome);
+}
+
+int r2_log_pause_intention(const char *key, int64_t end_event, const char *condition_type)
+{
+    if (end_event <= 0 || !cognitive_label(key) || !cognitive_label(condition_type))
+        return -1;
+    return write_cognitive_record(
+        "INSERT INTO r2_log_intention_checkpoints(item_key,checkpoint_event_id,condition_type,status) "
+        "SELECT ?2,e.id,?3,'paused'" LOG_ACTIVITY_EVIDENCE
+        "WHERE e.id=?1 AND " LOG_VERIFIED_ACTIVITY " "
+        "ON CONFLICT(item_key) DO UPDATE SET checkpoint_event_id=excluded.checkpoint_event_id,"
+        "condition_type=excluded.condition_type,status='paused' "
+        "WHERE excluded.checkpoint_event_id>r2_log_intention_checkpoints.checkpoint_event_id;",
+        "SELECT 1" LOG_ACTIVITY_EVIDENCE
+        "JOIN r2_log_intention_checkpoints i ON i.checkpoint_event_id=e.id WHERE e.id=?1 "
+        "AND i.item_key=?2 AND i.condition_type=?3 AND i.status='paused' AND " LOG_VERIFIED_ACTIVITY ";",
+        end_event, key, condition_type, 0);
+}
+
+int r2_log_close_intention(const char *key, const char *status)
+{
+    if (!cognitive_label(key) || !status ||
+        (strcmp(status, "cancelled") && strcmp(status, "completed"))) return -1;
+    return write_cognitive_record(
+        "UPDATE r2_log_intention_checkpoints SET status=?3 WHERE ?1=0 AND item_key=?2 "
+        "AND status='paused';",
+        "SELECT 1 FROM r2_log_intention_checkpoints WHERE ?1=0 AND item_key=?2 AND status=?3;",
+        0, key, status, 0);
+}
+
+/* Query results are derived from stable source IDs; none overwrites the
+ * evidence or makes a repeated query a new observation. */
+static char *read_cognitive_records(const char *sql, const char *cue, const char *qualifier)
+{
+    pthread_mutex_lock(&log_lock);
+    sqlite3_stmt *st = NULL;
+    int rc = log_initialized && log_db ? sqlite3_prepare_v2(log_db, sql, -1, &st, NULL) : SQLITE_MISUSE;
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 1, cue);
+    if (rc == SQLITE_OK && sqlite3_bind_parameter_count(st) == 2)
+        rc = bind_optional_text(st, 2, qualifier);
+    char *text = malloc(1);
+    size_t length = 0, capacity = 1;
+    if (text) text[0] = '\0';
+    if (rc == SQLITE_OK && text) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            const char *row;
+            if (log_read_text_fields(st, 0, 1, &row) != 0 || !row || !r2_input_is_utf8(row)) break;
+            if (append_text(&text, &length, &capacity, "%s", row) != 0) break;
+        }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+    pthread_mutex_unlock(&log_lock);
+    if (rc == SQLITE_DONE) return text;
+    free(text);
+    return NULL;
+}
+
+static char *read_lesson(const char *scope, const char *mentioned)
+{
+    return read_cognitive_records(
+        "WITH selected_scope AS (SELECT DISTINCT scope FROM r2_log_learning_trials "
+        "WHERE scope=?1 OR (?2 IS NOT NULL AND instr(lower(?2),lower(scope))>0) "
+        "ORDER BY length(scope) DESC,scope LIMIT 1),"
+        "verified AS (SELECT t.scope,t.choice,t.outcome,e.id" LOG_ACTIVITY_EVIDENCE
+        "JOIN r2_log_learning_trials t ON t.event_id=e.id "
+        "JOIN selected_scope s ON t.scope=s.scope WHERE " LOG_VERIFIED_ACTIVITY "),"
+        "scores AS (SELECT scope,choice,COUNT(*) samples,AVG(outcome) score,"
+        "SUM(outcome=1) wins,SUM(outcome=-1) losses,MAX(id) revision FROM verified GROUP BY choice),"
+        "ranked AS (SELECT *,DENSE_RANK() OVER (ORDER BY score DESC) rank,"
+        "COUNT(*) OVER () alternatives,COUNT(*) OVER (PARTITION BY score) tied FROM scores) "
+        "SELECT printf('%s / %s: %s (success %lld, failure %lld, neutral %lld; latest evidence #%lld)\n',"
+        "scope,"
+        "CASE WHEN rank=1 AND alternatives>1 AND tied=1 AND score>0 THEN 'Prefer on recorded outcomes' "
+        "WHEN rank=1 THEN 'No supported preference' ELSE 'Alternative' END,"
+        "choice,wins,losses,samples-wins-losses,revision) "
+        "FROM ranked ORDER BY score DESC,choice COLLATE NOCASE LIMIT 8;", scope, mentioned);
+}
+
+char *r2_log_lesson(const char *scope)
+{
+    return cognitive_label(scope) ? read_lesson(scope, NULL) : NULL;
+}
+
+char *r2_log_lesson_for_query(const char *query)
+{
+    return valid_text(query) ? read_lesson(NULL, query) : NULL;
+}
+
+char *r2_log_episodes(const char *cue, const char *qualifier)
+{
+    if (!cognitive_label(cue) || (qualifier && !cognitive_label(qualifier))) return NULL;
+    return read_cognitive_records(
+        "WITH candidates AS (SELECT a.activity_name name,a.last_verified_state checkpoint,e.local_time time,"
+        "b.id first_id,e.id last_id,t.scope,t.choice,t.outcome" LOG_ACTIVITY_EVIDENCE
+        "LEFT JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY
+        " AND instr(lower(a.activity_name||' '||a.activity_key||' '||a.last_verified_state||' '||"
+        "e.local_time||' '||coalesce(t.scope,'')||' '||coalesce(t.choice,'')),lower(?1))>0 "
+        "AND (?2 IS NULL OR instr(lower(a.activity_name||' '||a.last_verified_state||' '||e.local_time||' '||"
+        "coalesce(t.choice,'')),lower(?2))>0)), "
+        "ranked AS (SELECT *,COUNT(*) OVER () total FROM candidates) "
+        "SELECT printf('%s [events #%lld and #%lld; %s] %s. %s\n',"
+        "CASE WHEN total>1 THEN 'Candidate episode (multiple matches)' ELSE 'Candidate episode' END,"
+        "first_id,last_id,time,name,checkpoint||CASE WHEN outcome IS NULL THEN '' "
+        "ELSE printf(' (assessed %s / %s: %s)',scope,choice,"
+        "CASE outcome WHEN 1 THEN 'success' WHEN -1 THEN 'failure' ELSE 'neutral' END) END) "
+        "FROM ranked ORDER BY last_id DESC LIMIT 6;", cue, qualifier);
+}
+
+char *r2_log_intentions(const char *cue)
+{
+    if (cue && !cognitive_label(cue)) return NULL;
+    return read_cognitive_records(
+        "WITH candidates AS (SELECT i.item_key,i.condition_type,e.id checkpoint_id,a.last_verified_state,"
+        "(SELECT MIN(c.id) FROM r2_log_events c WHERE c.id>e.id AND c.event_type=i.condition_type "
+        "AND c.category IN('world','media','sensory')) condition_event" LOG_ACTIVITY_EVIDENCE
+        "JOIN r2_log_intention_checkpoints i ON i.checkpoint_event_id=e.id "
+        "LEFT JOIN r2_log_continuity p ON p.item_key=i.item_key "
+        "WHERE " LOG_VERIFIED_ACTIVITY " AND i.status='paused' "
+        "AND (p.last_event_id IS NULL OR p.last_event_id<e.id OR lower(p.status) NOT IN "
+        "('cancelled','canceled','completed','complete','done','closed','resolved')) "
+        "AND (?1 IS NULL OR instr(lower(i.item_key||' '||a.activity_name||' '||a.last_verified_state),lower(?1))>0)) "
+        "SELECT printf('%s: %s [checkpoint event #%lld] %s\n',item_key,"
+        "CASE WHEN condition_event IS NULL THEN 'waiting for '||condition_type "
+        "ELSE printf('eligible to reconsider (condition event #%lld)',condition_event) END,"
+        "checkpoint_id,last_verified_state) FROM candidates ORDER BY checkpoint_id DESC LIMIT 6;",
+        cue, NULL);
 }
