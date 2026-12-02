@@ -3865,6 +3865,32 @@ static void check_evidence_linked_learning(void)
            strstr(result, "eligible to reconsider") && strstr(result, "checkpoint alpha") &&
            !strstr(result, "checkpoint beta"));
     free(result);
+
+    const char *choice_query = "Which notebook exercise should I choose?";
+    char *lesson = r2_log_lesson_for_query(choice_query);
+    char *activity = NULL;
+    assert(lesson && asprintf(&activity, "%s (evidence only):\n%s",
+                             r2_cognitive_heading, lesson) >= 0);
+    free(lesson);
+    char *history = text(12000, 'h', "CURRENT TURN RETRIEVED CONTEXT\n");
+    Message compact[] = {
+        {.role = "system", .content = history},
+        {.role = "system", .content = activity},
+        {.role = "user", .content = "Which setup did we try?"},
+        {.role = "assistant", .content = "We tried both setups."},
+        {.role = "user", .content = (char *)choice_query},
+    };
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    set_response("Fixture answer.", "stop", 1);
+    char *answer = r2_compact_foreground_chat(compact, 5, 4, choice_query, 384, 60,
+        r2_text_input_bytes(2048, R2_TEXT_MIN_GENERATION));
+    assert(answer && captured_contains("Prefer on recorded outcomes: music") &&
+           captured_contains("We tried both setups.") && captured_contains(choice_query));
+    free(answer);
+    free(activity);
+    free(history);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+
     assert(r2_log_close_intention("notebook rewrite", "cancelled") == 0);
     assert(r2_log_pause_intention("notebook rewrite", counterexample, "fixture_ready") < 0);
     result = r2_log_intentions(NULL);
