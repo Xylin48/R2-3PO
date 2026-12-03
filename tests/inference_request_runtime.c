@@ -3638,6 +3638,38 @@ static void check_private_evidence_exact_framing(void)
     reviewed_bytes = NULL;
     reviewed_size = 0;
     staged_calls = 0;
+
+    /* A fresh observation that crowds out review at the usual output
+       allowance can still fit verbatim with a smaller reply reservation. */
+    char *long_current = text(3600, 'v', "Exact fresh observation: ");
+    context = text(12000, 'h', "Complete historical diary evidence: ");
+    archive = 0;
+    capture_reviews = 1;
+    reply = generate_with_private_evidence(policy, task, context, long_current, &archive);
+    capture_reviews = 0;
+    assert(reply && archive > 0 && staged_calls > 0 && captured_contains(long_current));
+    assert(reviewed_size == strlen(context) && !strcmp(reviewed_bytes, context));
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_predict", &window) &&
+           json_object_get_int(window) < 384);
+    char *original = r2_log_read_context_review(archive);
+    assert(original && strstr(original, context) && !strstr(original, long_current));
+    free(original);
+    free(reply);
+    free(context);
+    free(reviewed_bytes);
+    reviewed_bytes = NULL;
+    reviewed_size = 0;
+    staged_calls = 0;
+
+    archive = 0;
+    int before = perform_count;
+    const char short_history[] = "A complete short diary record.";
+    reply = generate_with_private_evidence(policy, task, short_history, long_current, &archive);
+    assert(reply && perform_count == before + 1 && archive == 0 &&
+           captured_contains(short_history) && captured_contains(long_current));
+    free(reply);
+    free(long_current);
     ollama_audit_stage = saved_stage;
     ollama_authoritative_user_query = saved_query;
     ollama_isolated_request = saved_isolated;

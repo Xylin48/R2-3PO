@@ -11366,6 +11366,7 @@ static char *generate_with_private_evidence(const char *policy, const char *task
     char *trace = NULL;
     char *input = NULL;
     char *reply = NULL;
+    int expanded = 0;
     int previous_context = ollama_context_snapshot;
     ollama_context_snapshot = num_ctx;
 
@@ -11384,31 +11385,47 @@ static char *generate_with_private_evidence(const char *policy, const char *task
         size_t note_capacity = remaining - (size_t)heading;
 
         /* Keep current input separate and exact whenever notes can coexist
-           with it. Otherwise review the combined evidence, as before, and
-           archive its complete original bytes. */
+           with it. Give back generation space before summarizing a fresh
+           observation. History still goes through the normal review path. */
         if (current && (current_length >= note_capacity ||
                         2U >= note_capacity - current_length)) {
-            if (asprintf(&combined, "%s\n\n%s", context, current) < 0)
-                goto cleanup;
-            context = combined;
-            current = NULL;
-            current_length = 0;
-            separator = 0;
+            size_t maximum = r2_text_input_bytes(num_ctx, R2_TEXT_MIN_GENERATION);
+            size_t expanded_notes = maximum - policy_length - (size_t)heading;
+            if (current_length < expanded_notes &&
+                2U < expanded_notes - current_length) {
+                expanded = 1;
+                note_capacity = expanded_notes;
+            } else {
+                if (asprintf(&combined, "%s\n\n%s", context, current) < 0)
+                    goto cleanup;
+                context = combined;
+                current = NULL;
+                current_length = 0;
+                separator = 0;
+            }
         }
         note_capacity -= current_length + separator;
         int previous_sensory_input = ollama_autonomous_sensory_input;
         ollama_autonomous_sensory_input = 0;
         notes = r2_review_context(task, context, note_capacity, &trace);
         ollama_autonomous_sensory_input = previous_sensory_input;
-        if (!notes || !trace) goto cleanup;
-        int64_t review_id = r2_log_archive_context_review(task, context, trace);
-        if (review_id <= 0) goto cleanup;
-        if (archive_id) *archive_id = review_id;
-        if (asprintf(&input, review_format, (long long)review_id,
-                     notes, current ? "\n\n" : "", current ? current : "") < 0)
+        if (!notes) goto cleanup;
+        if (trace) {
+            int64_t review_id = r2_log_archive_context_review(task, context, trace);
+            if (review_id <= 0) goto cleanup;
+            if (archive_id) *archive_id = review_id;
+            if (asprintf(&input, review_format, (long long)review_id,
+                         notes, current ? "\n\n" : "", current ? current : "") < 0)
+                goto cleanup;
+        } else if (current && asprintf(&input, "%s\n\n%s", notes, current) < 0) {
             goto cleanup;
+        }
     }
     Message message = {"user", input ? input : (char *)context, 0, 0};
+    if (expanded &&
+        r2_fit_complete_input(policy_length + strlen(message.content), num_ctx,
+                              &output_tokens) != 0)
+        goto cleanup;
     reply = ollama_chat_with_limit(&message, 1, policy, output_tokens, 600L);
 
 cleanup:
