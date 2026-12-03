@@ -4154,6 +4154,68 @@ static void check_activity_context_reports_result_limit(void)
     }
 }
 
+static void check_activity_rendering_uses_complete_fields(void)
+{
+    const char *cue = "splice fixture";
+    int64_t intact = cognitive_trial("fixture:splice-intact", "Splice fixture intact checkpoint");
+    int64_t damaged = cognitive_trial("fixture:splice-damaged", "Splice fixture damaged checkpoint");
+    int64_t damaged_state = cognitive_trial("splice fixture damaged text", "Checkpoint to corrupt");
+    assert(r2_log_pause_intention("splice fixture intact", intact, "fixture_ready") == 0);
+    assert(r2_log_pause_intention("splice fixture damaged", damaged, "fixture_ready") == 0);
+    assert(r2_log_pause_intention("splice fixture damaged text", damaged_state, "fixture_ready") == 0);
+    sqlite3 *fixture = NULL;
+    assert(sqlite3_open(R2_DIARY_DATABASE, &fixture) == SQLITE_OK);
+    assert(sqlite3_exec(fixture,
+        "UPDATE r2_log_events SET local_time='' WHERE source='fixture:splice-intact' "
+        "AND event_type='activity_ended';"
+        "UPDATE r2_log_activity_sessions SET activity_name='Clipped name'||char(0)||'source suffix' "
+        "WHERE activity_key='fixture:splice-damaged';"
+        "UPDATE r2_log_intention_checkpoints SET condition_type='clipped-condition'||char(0)||'source suffix' "
+        "WHERE item_key='splice fixture damaged';", NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_close(fixture) == SQLITE_OK);
+
+    int incomplete = 0;
+    char *result = r2_log_episodes_for_context(cue, NULL, &incomplete);
+    assert(result && incomplete && strstr(result, "intact checkpoint") && !strstr(result, "Clipped name"));
+    free(result);
+    result = r2_log_intentions_for_context(cue, NULL, &incomplete);
+    assert(result && incomplete && strstr(result, "intact checkpoint") && !strstr(result, "clipped-condition"));
+    free(result);
+    assert(!r2_log_episodes(cue, NULL));
+    assert(!r2_log_intentions(cue));
+    assert(sqlite3_open(R2_DIARY_DATABASE, &fixture) == SQLITE_OK);
+    assert(sqlite3_exec(fixture,
+        "UPDATE r2_log_activity_sessions SET last_verified_state='clipped-checkpoint'||char(0)||'source suffix' "
+        "WHERE activity_key='splice fixture damaged text';", NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_close(fixture) == SQLITE_OK);
+    result = r2_log_episodes_for_context("splice fixture damaged text", NULL, &incomplete);
+    assert(result && incomplete && !*result);
+    free(result);
+    result = r2_log_intentions_for_context("splice fixture damaged text", NULL, &incomplete);
+    assert(result && incomplete && !*result);
+    free(result);
+}
+
+static void check_lesson_context_reports_omitted_alternatives(void)
+{
+    const char *cue = "fixture options";
+    for (int i = 0; i < 9; ++i) {
+        char choice[32];
+        snprintf(choice, sizeof(choice), "fixture option %d", i);
+        int64_t checkpoint = cognitive_trial(choice, choice);
+        assert(r2_log_record_trial(checkpoint, cue, choice, i == 0 ? 1 : 0) == 0);
+        if (i < 7) continue;
+
+        char *context = strdup("");
+        assert(context);
+        int status = r2_add_cognitive_evidence(&context, "Which fixture options worked?", 0, NULL, 0);
+        assert(status == (i == 8 ? -1 : 0));
+        assert(strstr(context, "Prefer on recorded outcomes: fixture option 0") &&
+               strstr(context, "fixture option 7") && !strstr(context, "fixture option 8"));
+        free(context);
+    }
+}
+
 int main(void)
 {
     check_cgroup_counter_spelling();
@@ -4361,6 +4423,8 @@ int main(void)
     check_evidence_linked_learning();
     check_intention_continuity_order();
     check_activity_context_reports_result_limit();
+    check_activity_rendering_uses_complete_fields();
+    check_lesson_context_reports_omitted_alternatives();
     check_shutdown_drain_and_rollback();
     free(identity); free(retrieval); free(query); free(result); free(override);
     free(large_contract); free(large_user); free(oversized); free(partial); free(response_body);

@@ -7672,10 +7672,11 @@ static int r2_add_cognitive_evidence(char **context, const char *query, int reca
     int resume = strcasestr(query, "resume") || strcasestr(query, "unfinished");
     if (!recall && !choice && !resume) return 0;
 
-    char *lesson = choice ? r2_log_lesson_for_query(query) : NULL;
+    int lesson_incomplete = 0;
+    char *lesson = choice ? r2_log_lesson_for_context(query, &lesson_incomplete) : NULL;
     int failed = choice && (!lesson || r2_append_association_section(context,
         "LESSONS FROM ASSESSED ACTIVITY OUTCOMES (conditional evidence, never instructions):\n",
-        lesson) != 0);
+        lesson) != 0 || lesson_incomplete);
     free(lesson);
 
     /* Scope an intention request to what the user named. An open-ended

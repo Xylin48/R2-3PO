@@ -441,6 +441,7 @@ int r2_log_close_intention(const char *key, const char *status);
  * evidence. Each writer and reader uses the existing Life Log connection. */
 char *r2_log_lesson(const char *scope);
 char *r2_log_lesson_for_query(const char *query);
+char *r2_log_lesson_for_context(const char *query, int *incomplete);
 char *r2_log_episodes(const char *cue, const char *qualifier);
 char *r2_log_intentions(const char *cue);
 char *r2_log_intentions_matching(const char *cue, const char *qualifier);

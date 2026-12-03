@@ -4813,11 +4813,14 @@ void r2_log_release_records(R2LogRecordBatch *batch)
     "AND b.event_type='activity_started' AND b.source=a.activity_key " \
     "JOIN r2_log_events e ON e.id=a.end_event_id AND e.category='media' " \
     "AND e.event_type='activity_ended' AND e.source=a.activity_key "
-#define LOG_VERIFIED_ACTIVITY \
-    "a.status='ended' AND b.id<e.id AND length(trim(a.last_verified_state))>0 " \
-    "AND typeof(a.last_verified_state)='text' AND instr(a.last_verified_state,char(0))=0 " \
-    "AND lower(trim(a.last_verified_state)) NOT IN ('unknown','unavailable','unverified') " \
+#define LOG_ACTIVITY_CHECKPOINT_CANDIDATE \
+    "a.status='ended' AND b.id<e.id AND a.last_verified_state IS NOT NULL " \
+    "AND (typeof(a.last_verified_state)<>'text' OR instr(a.last_verified_state,char(0))>0 " \
+    "OR (length(trim(a.last_verified_state))>0 " \
+    "AND lower(trim(a.last_verified_state)) NOT IN ('unknown','unavailable','unverified'))) " \
     "AND (SELECT COUNT(*) FROM r2_log_activity_sessions exact WHERE exact.end_event_id=e.id)=1"
+#define LOG_VERIFIED_ACTIVITY \
+    LOG_ACTIVITY_CHECKPOINT_CANDIDATE " AND r2_evidence_text_valid(a.last_verified_state)"
 
 static int cognitive_label(const char *text)
 {
@@ -4861,12 +4864,10 @@ int r2_log_record_trial(int64_t end_event, const char *scope, const char *choice
     return write_cognitive_record(
         "INSERT INTO r2_log_learning_trials(event_id,scope,choice,outcome) "
         "SELECT e.id,?2,?3,?4" LOG_ACTIVITY_EVIDENCE
-        "WHERE e.id=?1 AND " LOG_VERIFIED_ACTIVITY
-        " AND r2_evidence_text_valid(a.last_verified_state) ON CONFLICT(event_id) DO NOTHING;",
+        "WHERE e.id=?1 AND " LOG_VERIFIED_ACTIVITY " ON CONFLICT(event_id) DO NOTHING;",
         "SELECT 1" LOG_ACTIVITY_EVIDENCE
         "JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE e.id=?1 "
-        "AND t.scope=?2 AND t.choice=?3 AND t.outcome=?4 AND " LOG_VERIFIED_ACTIVITY
-        " AND r2_evidence_text_valid(a.last_verified_state);",
+        "AND t.scope=?2 AND t.choice=?3 AND t.outcome=?4 AND " LOG_VERIFIED_ACTIVITY ";",
         end_event, scope, choice, outcome);
 }
 
@@ -4877,14 +4878,13 @@ int r2_log_pause_intention(const char *key, int64_t end_event, const char *condi
     return write_cognitive_record(
         "INSERT INTO r2_log_intention_checkpoints(item_key,checkpoint_event_id,condition_type,status) "
         "SELECT ?2,e.id,?3,'paused'" LOG_ACTIVITY_EVIDENCE
-        "WHERE e.id=?1 AND " LOG_VERIFIED_ACTIVITY " AND r2_evidence_text_valid(a.last_verified_state) "
+        "WHERE e.id=?1 AND " LOG_VERIFIED_ACTIVITY " "
         "ON CONFLICT(item_key) DO UPDATE SET checkpoint_event_id=excluded.checkpoint_event_id,"
         "condition_type=excluded.condition_type,status='paused' "
         "WHERE excluded.checkpoint_event_id>r2_log_intention_checkpoints.checkpoint_event_id;",
         "SELECT 1" LOG_ACTIVITY_EVIDENCE
         "JOIN r2_log_intention_checkpoints i ON i.checkpoint_event_id=e.id WHERE e.id=?1 "
-        "AND i.item_key=?2 AND i.condition_type=?3 AND i.status='paused' AND " LOG_VERIFIED_ACTIVITY
-        " AND r2_evidence_text_valid(a.last_verified_state);",
+        "AND i.item_key=?2 AND i.condition_type=?3 AND i.status='paused' AND " LOG_VERIFIED_ACTIVITY ";",
         end_event, key, condition_type, 0);
 }
 
@@ -4941,12 +4941,11 @@ static char *read_cognitive_records(const char *sql, const char *cue, const char
     return NULL;
 }
 
-static char *read_lesson(const char *scope, const char *mentioned)
+static char *read_lesson(const char *scope, const char *mentioned, int *incomplete)
 {
     return read_cognitive_records(
         "WITH verified AS (SELECT t.scope,t.choice,t.outcome,e.id" LOG_ACTIVITY_EVIDENCE
         "JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY
-        " AND r2_evidence_text_valid(a.last_verified_state)"
         " AND r2_evidence_text_valid(t.scope) AND r2_evidence_text_valid(t.choice)"
         " AND (t.scope=?1 OR (?2 IS NOT NULL AND instr(lower(?2),lower(t.scope))>0))),"
         "selected_scope AS (SELECT DISTINCT scope FROM verified "
@@ -4961,20 +4960,27 @@ static char *read_lesson(const char *scope, const char *mentioned)
         "CASE WHEN rank=1 AND alternatives>1 AND tied=1 AND score>0 THEN 'Prefer on recorded outcomes' "
         "WHEN rank=1 THEN 'No supported preference' ELSE 'Alternative' END,"
         "choice,wins,losses,samples-wins-losses,revision) "
-        "FROM ranked ORDER BY score DESC,choice COLLATE NOCASE,choice LIMIT 8;",
-        scope, mentioned, 8, NULL);
+        "FROM ranked ORDER BY score DESC,choice COLLATE NOCASE,choice LIMIT 9;",
+        scope, mentioned, 8, incomplete);
 }
 
 char *r2_log_lesson(const char *scope)
 {
-    return cognitive_label(scope) ? read_lesson(scope, NULL) : NULL;
+    return cognitive_label(scope) ? read_lesson(scope, NULL, NULL) : NULL;
 }
 
 char *r2_log_lesson_for_query(const char *query)
 {
-    return valid_text(query) ? read_lesson(NULL, query) : NULL;
+    return r2_log_lesson_for_context(query, NULL);
 }
 
+char *r2_log_lesson_for_context(const char *query, int *incomplete)
+{
+    return valid_text(query) ? read_lesson(NULL, query, incomplete) : NULL;
+}
+
+/* SQLite printf('%s', field) can erase bytes after an embedded NUL. Check
+ * matched source fields before rendering so partial reads can flag that row. */
 char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *incomplete)
 {
     if (!cognitive_label(cue) || (qualifier && !cognitive_label(qualifier))) return NULL;
@@ -4984,14 +4990,17 @@ char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *i
         "lower(a.activity_name||' '||a.activity_key||' '||a.last_verified_state||' '||"
         "e.local_time||' '||coalesce(t.scope,'')||' '||coalesce(t.choice,'')) search_text"
         LOG_ACTIVITY_EVIDENCE
-        "LEFT JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY "),"
+        "LEFT JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_ACTIVITY_CHECKPOINT_CANDIDATE "),"
         "ranked AS (SELECT *,COUNT(*) OVER () total FROM candidates "
         "WHERE instr(search_text,lower(?1))>0 AND (?2 IS NULL OR instr(search_text,lower(?2))>0)) "
-        "SELECT printf('%s [events #%lld and #%lld; %s] %s. %s\n',"
+        "SELECT CASE WHEN r2_evidence_text_valid(name) AND (time='' OR r2_evidence_text_valid(time)) "
+        "AND r2_evidence_text_valid(checkpoint) AND (outcome IS NULL OR "
+        "(r2_evidence_text_valid(scope) AND r2_evidence_text_valid(choice) AND outcome IN(-1,0,1))) "
+        "THEN printf('%s [events #%lld and #%lld; %s] %s. %s\n',"
         "CASE WHEN total>1 THEN 'Candidate episode (multiple matches)' ELSE 'Candidate episode' END,"
         "first_id,last_id,time,name,checkpoint||CASE WHEN outcome IS NULL THEN '' "
         "ELSE printf(' (assessed %s / %s: %s)',scope,choice,"
-        "CASE outcome WHEN 1 THEN 'success' WHEN -1 THEN 'failure' ELSE 'neutral' END) END) "
+        "CASE outcome WHEN 1 THEN 'success' WHEN -1 THEN 'failure' ELSE 'neutral' END) END) END "
         "FROM ranked ORDER BY last_id DESC;", cue, qualifier, 6, incomplete);
 }
 
@@ -5013,14 +5022,16 @@ char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int 
         "(SELECT MIN(c.id) FROM r2_log_events c WHERE c.id>e.id AND c.event_type=i.condition_type "
         "AND c.category IN('world','media','sensory')) condition_event" LOG_ACTIVITY_EVIDENCE
         "JOIN r2_log_intention_checkpoints i ON i.checkpoint_event_id=e.id "
-        "WHERE " LOG_VERIFIED_ACTIVITY " AND i.status='paused' "
+        "WHERE " LOG_ACTIVITY_CHECKPOINT_CANDIDATE " AND i.status='paused' "
         "AND COALESCE((SELECT lower(p.status) FROM continuity p WHERE p.item_key=i.item_key COLLATE NOCASE "
         "AND p.source_id>=e.id ORDER BY p.source_id DESC,p.last_event_id DESC LIMIT 1),'open') NOT IN "
         "('cancelled','canceled','completed','complete','done','closed','resolved')) "
-        "SELECT printf('%s: %s [checkpoint event #%lld] %s\n',item_key,"
+        "SELECT CASE WHEN r2_evidence_text_valid(item_key) AND r2_evidence_text_valid(condition_type) "
+        "AND r2_evidence_text_valid(last_verified_state) THEN "
+        "printf('%s: %s [checkpoint event #%lld] %s\n',item_key,"
         "CASE WHEN condition_event IS NULL THEN 'waiting for '||condition_type "
         "ELSE printf('eligible to reconsider (condition event #%lld)',condition_event) END,"
-        "checkpoint_id,last_verified_state) FROM candidates "
+        "checkpoint_id,last_verified_state) END FROM candidates "
         "WHERE (?1 IS NULL OR instr(search_text,lower(?1))>0) "
         "AND (?2 IS NULL OR instr(search_text,lower(?2))>0) "
         "ORDER BY checkpoint_id DESC,item_key;", cue, qualifier, 6, incomplete);
