@@ -507,7 +507,9 @@ static void autonomous_needs_check(void);
 
 #define R2_CONVERSATION_STYLE \
     "Speak in everyday language. Keep simple greetings brief and personal. Mention hardware when relevant. " \
-    "Use evidence for any experiences, activities, or perceptions you describe. "
+    "Use evidence for any experiences, activities, or perceptions you describe. " \
+    "Your name does not give you the history of any fictional droid. When asked what you have been doing, " \
+    "share a relevant recorded activity only if one is available. If you have no relevant record, say so naturally. "
 
 static const char *SYSTEM_PROMPT =
 "============================================================\n"
@@ -4673,47 +4675,6 @@ static int r2_preserve_inference_units(const Message *msgs, size_t count,
 static char *ollama_submit_chat(const char *payload, int num_ctx, int num_predict,
                                 long timeout_seconds);
 
-/* The policy selector, compact allocator and wire serializer must use the
- * same generation quota. In particular, a 1024-token requested answer on a
- * 2048-token context does not actually reserve 1024 tokens on the wire. */
-static int r2_ollama_predict_budget(int num_ctx, int num_predict,
-                                    const char *system_override)
-{
-    num_predict = r2_text_predict_limit(num_ctx, num_predict);
-
-    /*
-     * Live conversation must budget input and output together. At a small
-     * context window, reserve enough room for the full conversation contract,
-     * the current user turn, and the existing 1500-character live-turn reserve
-     * before choosing the generation ceiling. Larger contexts retain their
-     * normal task-sensitive output budget.
-     */
-    if (system_override && *system_override && ollama_audit_stage &&
-        strcmp(ollama_audit_stage, "conversation-answer") == 0) {
-        size_t prompt_chars = strlen(system_override);
-        if (prompt_chars > OLLAMA_MAX_SYSTEM_MESSAGE_CHARS)
-            prompt_chars = OLLAMA_MAX_SYSTEM_MESSAGE_CHARS;
-        size_t query_chars = ollama_authoritative_user_query
-            ? strlen(ollama_authoritative_user_query) : 0;
-        if (query_chars > OLLAMA_MAX_MESSAGE_CHARS)
-            query_chars = OLLAMA_MAX_MESSAGE_CHARS;
-        if (query_chars < 1500)
-            query_chars = 1500;
-        size_t required_chars = prompt_chars + query_chars + 1500;
-        size_t required_tokens = (required_chars * R2_TEXT_BYTE_DENOMINATOR +
-                                  R2_TEXT_BYTE_NUMERATOR - 1U) / R2_TEXT_BYTE_NUMERATOR;
-        int input_fitted_output = num_ctx - R2_TEXT_TEMPLATE_RESERVE - (int)required_tokens;
-        /* Let long turns spend fewer than 256 tokens on the answer when that
-           is what it takes to keep the complete prompt and current user turn. */
-        int fitted_output_floor = input_fitted_output < R2_TEXT_MIN_GENERATION
-            ? R2_TEXT_MIN_GENERATION : input_fitted_output;
-        if (num_predict > fitted_output_floor)
-            num_predict = fitted_output_floor;
-    }
-
-    return num_predict;
-}
-
 /* Measure the most recent historical exchange using the final allocator's
  * exact byte/slot rules, including the distinction between dialogue and
  * historical (not active) action evidence. */
@@ -4765,7 +4726,7 @@ static char *ollama_chat_with_limit(
     }
 
     int num_ctx = r2_ollama_context_tokens();
-    num_predict = r2_ollama_predict_budget(num_ctx, num_predict, system_override);
+    num_predict = r2_text_predict_limit(num_ctx, num_predict);
 
     struct json_object *options = json_object_new_object();
     if (!options) {
@@ -6135,8 +6096,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
     size_t history_budget = capacity;
     size_t recent_reserve = 0;
     if (ctx > R2_TEXT_TEMPLATE_RESERVE + R2_TEXT_MIN_GENERATION) {
-        num_predict = r2_ollama_predict_budget(ctx, num_predict,
-                                              r2_compact_conversation_policy);
+        num_predict = r2_text_predict_limit(ctx, num_predict);
         size_t wire_budget = r2_text_input_bytes(ctx, num_predict);
         if (total <= wire_budget)
             recent_reserve = r2_prior_exchange_bytes(messages, count, user,
@@ -6357,7 +6317,7 @@ static char *r2_answer_after_failed_history_review(Message *messages, size_t cou
         selected[used++] = messages[i];
     }
     fprintf(stderr, "[R2 Context] Historical review unavailable; answering from the current turn and available evidence.\n");
-    num_predict = r2_ollama_predict_budget(ctx, num_predict, system);
+    num_predict = r2_text_predict_limit(ctx, num_predict);
     char *answer = r2_fit_complete_input(capacity - remaining, ctx, &num_predict) == 0
         ? ollama_chat_with_limit(selected, used, system, num_predict, timeout) : NULL;
     free(selected);
@@ -6404,7 +6364,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
     size_t recent_exchange = r2_prior_exchange_bytes(messages, count, user,
         immutable <= capacity ? capacity - immutable : 0, 1);
     if (conversation_policy) {
-        int wire_predict = r2_ollama_predict_budget(ctx, num_predict, system);
+        int wire_predict = r2_text_predict_limit(ctx, num_predict);
         size_t dialogue_capacity = r2_text_input_bytes(ctx, wire_predict);
         /* Measure at the actual available budget so the selector can keep
            visible dialogue even when old action evidence is too large. */
@@ -6530,7 +6490,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
            then replace the estimated archive heading with the full notes. */
         size_t selected_input = capacity - review_room - (size_t)heading_size +
             strlen(replacement);
-        num_predict = r2_ollama_predict_budget(ctx, num_predict, system);
+        num_predict = r2_text_predict_limit(ctx, num_predict);
         if (r2_fit_complete_input(selected_input, ctx, &num_predict) == 0)
             answer = ollama_chat_with_limit(prepared, used, system, num_predict, timeout);
     } else {
@@ -11363,7 +11323,7 @@ static char *generate_with_private_evidence(const char *policy, const char *task
     if (!policy || !task || !context) return NULL;
     const int num_ctx = r2_ollama_context_tokens();
     int output_tokens = num_ctx <= 4096 ? 384 : 1024;
-    output_tokens = r2_ollama_predict_budget(num_ctx, output_tokens, policy);
+    output_tokens = r2_text_predict_limit(num_ctx, output_tokens);
     if (num_ctx <= R2_TEXT_TEMPLATE_RESERVE + output_tokens) return NULL;
     size_t capacity = r2_text_input_bytes(num_ctx, output_tokens);
     size_t policy_length = strlen(policy);

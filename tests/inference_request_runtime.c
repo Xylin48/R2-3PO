@@ -601,6 +601,27 @@ static void check_oversized_history_leaves_room_for_complete_exchange(void)
     free(long_answer);
 }
 
+static void check_short_greeting_keeps_reply_budget(void)
+{
+    const char *query = "hello r2 darling, this is your mother speaking to you. ive missed you deeply, what have you been up to? ";
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    Message turn[] = {{.role = "user", .content = (char *)query}};
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    set_response("Hello, Mother.", "stop", 1);
+    char *reply = r2_chat_with_input_source(turn, 1, r2_conversation_system_prompt,
+                                            query, 1024, 60, NULL);
+    assert(reply && captured_contains(query));
+    struct json_object *options = NULL, *quota = NULL;
+    assert(json_object_object_get_ex(captured, "options", &options));
+    assert(json_object_object_get_ex(options, "num_predict", &quota));
+    assert(json_object_get_int(quota) == r2_text_predict_limit(2048, 1024));
+    assert(captured_contains("Your name does not give you the history of any fictional droid."));
+    free(reply);
+    ollama_authoritative_user_query = NULL;
+    ollama_audit_stage = NULL;
+}
+
 static void check_foreground_policy_with_large_prior_action(void)
 {
     const char *query = "Which shelf did we pick?";
@@ -616,7 +637,7 @@ static void check_foreground_policy_with_large_prior_action(void)
         {.role = "user", .content = (char *)query},
     };
     size_t required = strlen(r2_conversation_system_prompt) + strlen(query);
-    int wire_predict = r2_ollama_predict_budget(ctx, predict, r2_conversation_system_prompt);
+    int wire_predict = r2_text_predict_limit(ctx, predict);
     size_t regular = r2_text_input_bytes(ctx, wire_predict);
     size_t maximum = r2_text_input_bytes(ctx, R2_TEXT_MIN_GENERATION);
     assert(required < regular && regular + 256 < maximum);
@@ -2390,7 +2411,7 @@ static void check_compact_ranked_memory(void)
     char *large = text(35000, 'x', "orchard orchard orchard oversized ");
     char *first = text(8700, 'a', "orchard first complete memory ");
     char *second = text(6900, 'b', "orchard second complete memory ");
-    char *third = text(3000, 'c', "orchard third complete memory ");
+    char *third = text(2700, 'c', "orchard third complete memory ");
     char *sql = sqlite3_mprintf(
         "INSERT INTO memories VALUES (1,%Q,'self','2026-11-19'),"
         "(2,%Q,'self','2026-11-18'),(3,%Q,'self','2026-11-17'),(4,%Q,'self','2026-11-16');",
@@ -3013,7 +3034,7 @@ static void check_compact_answer_does_not_shrink_for_historical_actions(void)
     const char *request = "[R2_INTERNAL_TOOL_REQUEST]\nCompleted notebook search.";
     ollama_authoritative_user_query = query;
     ollama_audit_stage = "conversation-answer";
-    int predict = r2_ollama_predict_budget(ctx, 512, r2_compact_conversation_policy);
+    int predict = r2_text_predict_limit(ctx, 512);
     size_t regular = r2_text_input_bytes(ctx, predict);
     size_t maximum = r2_text_input_bytes(ctx, R2_TEXT_MIN_GENERATION);
     size_t fixed = strlen(r2_compact_conversation_policy) + strlen(query) +
@@ -4281,6 +4302,7 @@ int main(void)
     check_optional_snapshot_survives_provisional_budget();
     check_joined_system_exact_wire_boundary();
     check_oversized_history_leaves_room_for_complete_exchange();
+    check_short_greeting_keeps_reply_budget();
     check_foreground_policy_with_large_prior_action();
     check_history_slots_count_only_complete_exchanges();
     check_malformed_conversation_input();
