@@ -77,11 +77,11 @@ assert "vision_request_source = previous_origin;" in core
 assert "CURRENT %s VISUAL INPUT: a frame was captured but visual interpretation" in core
 assert "free(owned_media_image);" in turn and "free(owned_image);" in turn
 
-diary = core[core.index("/* Autonomous reflection can deliberately use"):
-             core.index("ollama_autonomous_sensory_input = previous_sensory_input;",
-                        core.index("/* Autonomous reflection can deliberately use"))]
-assert "r2_reflection_sensory_marker(reflection)" in diary
-assert 'extract_marker(reflection, marker, "\\n", &position)' in diary
+diary_start = core.index("static void *autonomous_thinking(void *arg)\n{")
+diary_end = core.index("ollama_autonomous_sensory_input = previous_sensory_input;", diary_start)
+diary = core[diary_start:diary_end]
+assert "r2_reflection_action(decision, &marker)" in diary
+assert 'extract_marker(decision, marker, "\\n", &position)' in diary
 assert 'else if (!strcmp(marker, "[MEDIA_FOCUS]"))' in diary
 assert "r2_process_media_focus_request(trim(request))" in diary
 assert "free(request);" in diary

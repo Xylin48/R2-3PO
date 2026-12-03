@@ -11267,13 +11267,13 @@ static void preserve_evidence_memory(const char *user, const char *reply,
 /* The isolated model bridge requires a complete system contract and current
  * input. Review oversized historical context separately and retain the exact
  * original and the model's review trace before using the resulting notes. */
-static char *generate_with_private_evidence(const char *policy, const char *task,
-                                            const char *context, const char *current,
-                                            int64_t *archive_id)
+static char *generate_private_evidence_with_budget(const char *policy, const char *task,
+                                                   const char *context, const char *current,
+                                                   int64_t *archive_id, int output_tokens)
 {
     if (!policy || !task || !context) return NULL;
     const int num_ctx = r2_ollama_context_tokens();
-    int output_tokens = num_ctx <= 4096 ? 384 : 1024;
+    if (!output_tokens) output_tokens = num_ctx <= 4096 ? 384 : 1024;
     output_tokens = r2_text_predict_limit(num_ctx, output_tokens);
     if (num_ctx <= R2_TEXT_TEMPLATE_RESERVE + output_tokens) return NULL;
     size_t capacity = r2_text_input_bytes(num_ctx, output_tokens);
@@ -11366,6 +11366,13 @@ cleanup:
     free(notes);
     free(combined);
     return reply;
+}
+
+static char *generate_with_private_evidence(const char *policy, const char *task,
+                                            const char *context, const char *current,
+                                            int64_t *archive_id)
+{
+    return generate_private_evidence_with_budget(policy, task, context, current, archive_id, 0);
 }
 
 static void record_conversation_activity(uint_fast64_t activity_ms)
@@ -11464,29 +11471,19 @@ static char *r2_reflective_recall(const char *cue)
     return result;
 }
 
-#define R2_PRIVATE_REFLECTION_VOICE \
-    "Write a private first-person diary reflection as the local robot who lived these recorded experiences. " \
-    "Choose your own subject. Use the supplied evidence and distinguish what happened from guesses, " \
-    "stories and imagined possibilities. "
-
 static const char r2_reflection_choice_prompt[] =
-    R2_PRIVATE_REFLECTION_VOICE
-    "Either write your diary entry or use one entire reply for one action. "
-    "Give the action and its argument on the same line. "
-    "To revisit a past experience, use [RECALL] search words. "
-    "To change a sense, use [SENSE] eyes|open, eyes|close, microphone|open, microphone|close, "
-    "desktop|open or desktop|close. For display attention use [MEDIA_FOCUS] watch or away. "
-    "To look at the display use [MEDIA_SEE] question. To find audio sources use [EARS_SOURCES]. "
-    "To listen use [EARS_LISTEN] recent|seconds, live|seconds, desktop_recent|seconds, "
-    "desktop_live|seconds, desktop_source_recent|exact-monitor|seconds or "
-    "desktop_source_live|exact-monitor|seconds. Treat attached camera and display observations as separate sources.";
+    "Choose what to reflect on from these private notes. If you want to look up a past experience before writing, "
+    "reply with [RECALL] followed by search words on the same line. "
+    "If a sensory action would help, choose one: [SENSE] eyes|open, eyes|close, microphone|open, microphone|close, "
+    "desktop|open or desktop|close; [MEDIA_FOCUS] watch or away; [MEDIA_SEE] question; [EARS_SOURCES]; "
+    "[EARS_LISTEN] recent|seconds, live|seconds, desktop_recent|seconds, desktop_live|seconds, "
+    "desktop_source_recent|exact-monitor|seconds or desktop_source_live|exact-monitor|seconds. "
+    "If you already have what you need, reply NONE. Give only the decision. The diary entry is written separately.";
 
 static const char r2_reflection_entry_prompt[] =
-    R2_PRIVATE_REFLECTION_VOICE
-    "Write the diary entry now. Use the supplied result as evidence for what it actually reports. "
-    "Historical records describe past events. Unavailable observations leave the current state unknown.";
-
-#undef R2_PRIVATE_REFLECTION_VOICE
+    "Write a private first-person diary reflection as the local robot who lived these recorded experiences. "
+    "Choose your own subject. Distinguish what happened from guesses, stories and imagined possibilities. "
+    "Historical records describe past events. Treat camera and display observations as separate sources.";
 
 static void *autonomous_thinking(void *arg)
 {
@@ -11588,19 +11585,20 @@ static void *autonomous_thinking(void *arg)
         const char *review_task = "Review private evidence for R2's autonomous diary reflection. "
             "Keep previous conclusions, later changes, authoritative state, source and uncertainty distinct.";
         int previous_sensory_input = ollama_autonomous_sensory_input;
-        ollama_autonomous_sensory_input = 1;
+        ollama_autonomous_sensory_input = 0;
         int64_t initial_archive = 0, followup_archive = 0;
-        char *reflection = generate_with_private_evidence(
-            r2_reflection_choice_prompt, review_task, ctx, NULL, &initial_archive);
+        char *decision = generate_private_evidence_with_budget(
+            r2_reflection_choice_prompt, review_task, ctx, NULL, &initial_archive, 64);
+        char *reflection = NULL;
+        char *followup = NULL;
 
         R2AudioTurnEvidence speech_evidence = {0};
         char *reflection_tool_result = NULL;
         /* Reflection may independently choose a memory search or a sensory action. */
         const char *marker = NULL;
-        int action = r2_reflection_action(reflection, &marker);
-        if (action < 0) {
-            free(reflection);
-            reflection = NULL;
+        int action = r2_reflection_action(decision, &marker);
+        int write_entry = decision && action == 0 && !strcasecmp(trim(decision), "NONE");
+        if (decision && action <= 0 && !write_entry) {
             r2_log_event(R2_LOG_ERROR, "reflection_invalid_action",
                          "Autonomous reflection returned an invalid action response.",
                          NULL, "autonomous_thinking");
@@ -11610,7 +11608,7 @@ static void *autonomous_thinking(void *arg)
             int recall = !strcmp(marker, "[RECALL]");
             if (recall) {
                 size_t position = 0;
-                char *request = extract_marker(reflection, marker, "\n", &position);
+                char *request = extract_marker(decision, marker, "\n", &position);
                 if (request && !shutting_down &&
                     atomic_load(&last_conversation_activity_ms) == reflection_activity_ms) {
                     heading = "HISTORICAL EVIDENCE FROM YOUR CHOSEN RECALL:";
@@ -11619,7 +11617,7 @@ static void *autonomous_thinking(void *arg)
                 free(request);
             } else if (r2_reflection_try_claim(reflection_activity_ms)) {
                 size_t position = 0;
-                char *request = extract_marker(reflection, marker, "\n", &position);
+                char *request = extract_marker(decision, marker, "\n", &position);
                 if (request) {
                     if (!strcmp(marker, "[SENSE]")) {
                         heading = "RESULT OF YOUR DELIBERATE SENSE DECISION:";
@@ -11644,33 +11642,29 @@ static void *autonomous_thinking(void *arg)
                 free(request);
                 pthread_mutex_unlock(&conversation_turn_lock);
             }
-            char *followup = NULL;
             if (heading && action_result &&
                 asprintf(&followup, "%s\n%s", heading, action_result) < 0)
                 followup = NULL;
             /* A historical search is not evidence of a new experience. */
             if (recall) free(action_result);
             else reflection_tool_result = action_result;
-            free(reflection);
-            reflection = NULL;
-            if (followup) {
-                reflection = generate_with_private_evidence(
-                    r2_reflection_entry_prompt, review_task, ctx, followup, &followup_archive);
-                free(followup);
-                const char *repeated = NULL;
-                if (r2_reflection_action(reflection, &repeated) != 0) {
-                    free(reflection);
-                    reflection = NULL;
-                    r2_log_event(R2_LOG_ERROR,
-                                 repeated && !strcmp(repeated, "[EARS_LISTEN]") ? "reflection_repeated_hearing_request" :
-                                 repeated && !strcmp(repeated, "[RECALL]") ? "reflection_repeated_recall_request" :
-                                     "reflection_repeated_sensory_request",
-                                 "Autonomous reflection emitted another action marker instead of a final diary entry.",
-                                 "No tool marker was written to the diary.",
-                                 "autonomous_thinking");
-                }
+            write_entry = followup != NULL;
+        }
+        free(decision);
+        if (write_entry) {
+            ollama_autonomous_sensory_input = 1;
+            reflection = generate_with_private_evidence(
+                r2_reflection_entry_prompt, review_task, ctx, followup, &followup_archive);
+            const char *unexpected_action = NULL;
+            if (r2_reflection_action(reflection, &unexpected_action) != 0) {
+                free(reflection);
+                reflection = NULL;
+                r2_log_event(R2_LOG_ERROR, "reflection_action_in_entry",
+                             "Diary generation returned an action instead of a diary entry.",
+                             NULL, "autonomous_thinking");
             }
         }
+        free(followup);
         ollama_autonomous_sensory_input = previous_sensory_input;
         free(ctx);
 

@@ -52,6 +52,7 @@ PRIVATE_REFLECTION_QUOTE = "I closed Eyes deliberately and kept the earlier evid
 REFLECTION_RECALL_CUE = "sundial repair outcome"
 REFLECTION_RECALL_EVENT = "I repaired the sundial with a spare copper pin."
 REFLECTION_RECALL_ENTRY = "I chose to revisit the sundial repair. The copper pin brought that afternoon back to mind."
+REFLECTION_NO_ACTION_ENTRY = "I stayed with what was already on my mind this cycle."
 REFLECTION_RECALL_HEADING = "HISTORICAL EVIDENCE FROM YOUR CHOSEN RECALL:"
 SENSE_RESULT = "SENSE RESULT: Eyes voluntarily closed; auto discovery will not reopen them."
 PRIVATE_TOOL_MEMORY = "I voluntarily closed Eyes."
@@ -126,6 +127,7 @@ IMAGINE_RESULT = "In this hypothetical scene, quartzlight illuminates snow besid
 
 class LocalOllama(BaseHTTPRequestHandler):
     reflection_recall = False
+    reflection_no_action = False
     requests: list[dict] = []
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
@@ -262,14 +264,26 @@ class LocalOllama(BaseHTTPRequestHandler):
                 reply = "NONE"
         elif "private autonomous reflection process" in system:
             reply = MANUAL_DIARY_ENTRY
-        elif "private first-person diary reflection" in system:
+        elif "The diary entry is written separately." in system:
             if self.reflection_recall:
+                reply = f"[RECALL] {REFLECTION_RECALL_CUE}"
+            elif self.reflection_no_action:
+                reply = "NONE"
+            else:
+                reply = "[SENSE] eyes|close"
+        elif "private first-person diary reflection" in system:
+            if self.reflection_no_action:
+                assert not any(SENSE_RESULT in message or REFLECTION_RECALL_HEADING in message
+                               for message in user_messages)
+                reply = REFLECTION_NO_ACTION_ENTRY
+            elif self.reflection_recall:
                 recalled = any(REFLECTION_RECALL_HEADING in message and REFLECTION_RECALL_EVENT in message
                                for message in user_messages)
-                reply = REFLECTION_RECALL_ENTRY if recalled else f"[RECALL] {REFLECTION_RECALL_CUE}"
+                assert recalled
+                reply = REFLECTION_RECALL_ENTRY
             else:
-                reply = (REFLECTION if any(SENSE_RESULT in message for message in user_messages)
-                         else "[SENSE] eyes|close")
+                assert any(SENSE_RESULT in message for message in user_messages)
+                reply = REFLECTION
         elif "private, simulated dream" in system:
             reply = DREAM
         elif "modeled subjective reaction to a food" in system and any(
@@ -1365,7 +1379,8 @@ def autonomously_recall_past_event(binary: Path, workspace: Path, url: str) -> N
             LocalOllama.reflection_recall = False
         requests = [
             request["messages"] for request in LocalOllama.requests[request_start:]
-            if "private first-person diary reflection" in request["messages"][0]["content"]
+            if "The diary entry is written separately." in request["messages"][0]["content"]
+            or "private first-person diary reflection" in request["messages"][0]["content"]
         ]
         assert len(requests) == 2, len(requests)
         assert "[RECALL]" in requests[0][0]["content"]
@@ -1381,6 +1396,15 @@ def autonomously_recall_past_event(binary: Path, workspace: Path, url: str) -> N
         assert db.execute(
             "SELECT count(*) FROM r2_log_pending_learning WHERE assistant_text=?", (REFLECTION_RECALL_ENTRY,),
         ).fetchone() == (0,)
+        LocalOllama.reflection_no_action = True
+        try:
+            run_idle_service(binary, workspace, url)
+        finally:
+            LocalOllama.reflection_no_action = False
+        assert db.execute("SELECT entry FROM diary_entries ORDER BY id DESC LIMIT 1").fetchone() == (
+            REFLECTION_NO_ACTION_ENTRY,
+        )
+        assert db.execute("SELECT count(*) FROM r2_log_conversations").fetchone() == before
     print("PASS: idle reflection chose a historical search and revisited an event outside its recent context.")
 
 
