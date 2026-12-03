@@ -3952,6 +3952,31 @@ static void check_evidence_linked_learning(void)
     result = r2_log_intentions(NULL);
     assert(result && !strstr(result, "notebook rewrite"));
     free(result);
+
+    sqlite3 *fixture = NULL;
+    assert(sqlite3_open(R2_DIARY_DATABASE, &fixture) == SQLITE_OK);
+    int64_t detailed = cognitive_trial("fixture:detailed-scope", "Detailed checkpoint");
+    assert(r2_log_record_trial(detailed, "late notebook exercise", "slow", 1) == 0);
+    assert(r2_log_pause_intention("notebook damaged", detailed, "fixture_ready") == 0);
+    assert(sqlite3_exec(fixture,
+        "UPDATE r2_log_activity_sessions SET last_verified_state='Notebook malformed '||CAST(x'80' AS TEXT) "
+        "WHERE activity_key='fixture:detailed-scope';", NULL, NULL, NULL) == SQLITE_OK);
+    result = strdup("");
+    const char *notebook_cue[] = {"notebook"};
+    assert(result && r2_add_cognitive_evidence(&result, "Which unfinished notebook tasks do you remember?",
+                                                1, notebook_cue, 1) < 0);
+    assert(strstr(result, "notebook indexing") && strstr(result, "checkpoint alpha") &&
+           !strstr(result, "Notebook malformed"));
+    free(result);
+    assert(!r2_log_intentions("notebook"));
+    assert(!r2_log_episodes("notebook", NULL));
+    assert(sqlite3_exec(fixture,
+        "UPDATE r2_log_activity_sessions SET last_verified_state='unverified' "
+        "WHERE activity_key='fixture:detailed-scope';", NULL, NULL, NULL) == SQLITE_OK);
+    result = r2_log_lesson_for_query("Which late notebook exercise should I choose?");
+    assert(result && strstr(result, "Prefer on recorded outcomes: music"));
+    free(result);
+    assert(sqlite3_close(fixture) == SQLITE_OK);
     puts("Evidence-linked choice, ambiguous episode recall and prospective checkpoints passed.");
 }
 

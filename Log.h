@@ -444,6 +444,9 @@ char *r2_log_lesson_for_query(const char *query);
 char *r2_log_episodes(const char *cue, const char *qualifier);
 char *r2_log_intentions(const char *cue);
 char *r2_log_intentions_matching(const char *cue, const char *qualifier);
+/* Context readers keep intact rows and report malformed matching records. */
+char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *incomplete);
+char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int *incomplete);
 
 /* Return non-zero when initialized. */
 int r2_log_is_initialized(void);

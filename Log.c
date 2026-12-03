@@ -4851,8 +4851,10 @@ int r2_log_close_intention(const char *key, const char *status)
 
 /* Query results are derived from stable source IDs; none overwrites the
  * evidence or makes a repeated query a new observation. */
-static char *read_cognitive_records(const char *sql, const char *cue, const char *qualifier)
+static char *read_cognitive_records(const char *sql, const char *cue, const char *qualifier,
+                                    size_t limit, int *incomplete)
 {
+    if (incomplete) *incomplete = 0;
     pthread_mutex_lock(&log_lock);
     sqlite3_stmt *st = NULL;
     int rc = log_initialized && log_db ? sqlite3_prepare_v2(log_db, sql, -1, &st, NULL) : SQLITE_MISUSE;
@@ -4863,11 +4865,18 @@ static char *read_cognitive_records(const char *sql, const char *cue, const char
     size_t length = 0, capacity = 1;
     if (text) text[0] = '\0';
     if (rc == SQLITE_OK && text) {
-        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        size_t count = 0;
+        while (count < limit && (rc = sqlite3_step(st)) == SQLITE_ROW) {
             const char *row;
-            if (log_read_text_fields(st, 0, 1, &row) != 0 || !row || !r2_input_is_utf8(row)) break;
+            if (log_read_text_fields(st, 0, 1, &row) != 0 || !row || !r2_input_is_utf8(row)) {
+                if (!incomplete || sqlite3_errcode(log_db) == SQLITE_NOMEM) break;
+                *incomplete = 1;
+                continue;
+            }
             if (append_text(&text, &length, &capacity, "%s", row) != 0) break;
+            ++count;
         }
+        if (count == limit) rc = SQLITE_DONE;
     }
     if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
     pthread_mutex_unlock(&log_lock);
@@ -4879,14 +4888,14 @@ static char *read_cognitive_records(const char *sql, const char *cue, const char
 static char *read_lesson(const char *scope, const char *mentioned)
 {
     return read_cognitive_records(
-        "WITH selected_scope AS (SELECT DISTINCT scope FROM r2_log_learning_trials "
-        "WHERE scope=?1 OR (?2 IS NOT NULL AND instr(lower(?2),lower(scope))>0) "
+        "WITH verified AS (SELECT t.scope,t.choice,t.outcome,e.id" LOG_ACTIVITY_EVIDENCE
+        "JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY
+        " AND (t.scope=?1 OR (?2 IS NOT NULL AND instr(lower(?2),lower(t.scope))>0))),"
+        "selected_scope AS (SELECT DISTINCT scope FROM verified "
         "ORDER BY length(scope) DESC,scope LIMIT 1),"
-        "verified AS (SELECT t.scope,t.choice,t.outcome,e.id" LOG_ACTIVITY_EVIDENCE
-        "JOIN r2_log_learning_trials t ON t.event_id=e.id "
-        "JOIN selected_scope s ON t.scope=s.scope WHERE " LOG_VERIFIED_ACTIVITY "),"
         "scores AS (SELECT scope,choice,COUNT(*) samples,AVG(outcome) score,"
-        "SUM(outcome=1) wins,SUM(outcome=-1) losses,MAX(id) revision FROM verified GROUP BY choice),"
+        "SUM(outcome=1) wins,SUM(outcome=-1) losses,MAX(id) revision FROM verified "
+        "WHERE scope=(SELECT scope FROM selected_scope) GROUP BY choice),"
         "ranked AS (SELECT *,DENSE_RANK() OVER (ORDER BY score DESC) rank,"
         "COUNT(*) OVER () alternatives,COUNT(*) OVER (PARTITION BY score) tied FROM scores) "
         "SELECT printf('%s / %s: %s (success %lld, failure %lld, neutral %lld; latest evidence #%lld)\n',"
@@ -4894,7 +4903,8 @@ static char *read_lesson(const char *scope, const char *mentioned)
         "CASE WHEN rank=1 AND alternatives>1 AND tied=1 AND score>0 THEN 'Prefer on recorded outcomes' "
         "WHEN rank=1 THEN 'No supported preference' ELSE 'Alternative' END,"
         "choice,wins,losses,samples-wins-losses,revision) "
-        "FROM ranked ORDER BY score DESC,choice COLLATE NOCASE LIMIT 8;", scope, mentioned);
+        "FROM ranked ORDER BY score DESC,choice COLLATE NOCASE,choice LIMIT 8;",
+        scope, mentioned, 8, NULL);
 }
 
 char *r2_log_lesson(const char *scope)
@@ -4907,7 +4917,7 @@ char *r2_log_lesson_for_query(const char *query)
     return valid_text(query) ? read_lesson(NULL, query) : NULL;
 }
 
-char *r2_log_episodes(const char *cue, const char *qualifier)
+char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *incomplete)
 {
     if (!cognitive_label(cue) || (qualifier && !cognitive_label(qualifier))) return NULL;
     return read_cognitive_records(
@@ -4924,10 +4934,15 @@ char *r2_log_episodes(const char *cue, const char *qualifier)
         "first_id,last_id,time,name,checkpoint||CASE WHEN outcome IS NULL THEN '' "
         "ELSE printf(' (assessed %s / %s: %s)',scope,choice,"
         "CASE outcome WHEN 1 THEN 'success' WHEN -1 THEN 'failure' ELSE 'neutral' END) END) "
-        "FROM ranked ORDER BY last_id DESC LIMIT 6;", cue, qualifier);
+        "FROM ranked ORDER BY last_id DESC;", cue, qualifier, 6, incomplete);
 }
 
-char *r2_log_intentions_matching(const char *cue, const char *qualifier)
+char *r2_log_episodes(const char *cue, const char *qualifier)
+{
+    return r2_log_episodes_for_context(cue, qualifier, NULL);
+}
+
+char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int *incomplete)
 {
     if ((cue && !cognitive_label(cue)) || (qualifier && !cognitive_label(qualifier)))
         return NULL;
@@ -4947,7 +4962,12 @@ char *r2_log_intentions_matching(const char *cue, const char *qualifier)
         "checkpoint_id,last_verified_state) FROM candidates "
         "WHERE (?1 IS NULL OR instr(search_text,lower(?1))>0) "
         "AND (?2 IS NULL OR instr(search_text,lower(?2))>0) "
-        "ORDER BY checkpoint_id DESC LIMIT 6;", cue, qualifier);
+        "ORDER BY checkpoint_id DESC,item_key;", cue, qualifier, 6, incomplete);
+}
+
+char *r2_log_intentions_matching(const char *cue, const char *qualifier)
+{
+    return r2_log_intentions_for_context(cue, qualifier, NULL);
 }
 
 char *r2_log_intentions(const char *cue)

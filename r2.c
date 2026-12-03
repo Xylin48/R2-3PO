@@ -7646,42 +7646,44 @@ static int r2_add_cognitive_evidence(char **context, const char *query, int reca
     if (resume) {
         char *literal = xstrdup(query);
         char *intentions = NULL;
+        int incomplete = 0;
         if (literal) {
             const char *words[MAX_MEMORY_KEYWORDS], *cue[2] = {0};
             size_t n = extract_memory_keywords(literal, words);
             r2_activity_cues(words, n, cue, 1);
-            intentions = r2_log_intentions_matching(cue[0], cue[1]);
-            if (intentions && !*intentions && cue[1]) {
+            intentions = r2_log_intentions_for_context(cue[0], cue[1], &incomplete);
+            if (intentions && !*intentions && !incomplete && cue[1]) {
                 free(intentions);
-                intentions = r2_log_intentions(cue[0]);
-                if (intentions && !*intentions) {
+                intentions = r2_log_intentions_for_context(cue[0], NULL, &incomplete);
+                if (intentions && !*intentions && !incomplete) {
                     free(intentions);
-                    intentions = r2_log_intentions(cue[1]);
+                    intentions = r2_log_intentions_for_context(cue[1], NULL, &incomplete);
                 }
             }
             free(literal);
         }
         if (!intentions || r2_append_association_section(context,
             "UNFINISHED INTENTIONS (a matching event permits reconsideration only):\n",
-            intentions) != 0) failed = 1;
+            intentions) != 0 || incomplete) failed = 1;
         free(intentions);
     }
     /* For episodes, the existing planner may also supply antecedent cues. */
     const char *cue[2] = {0};
     if (recall) r2_activity_cues(keywords, count, cue, 0);
     if (recall && cue[0]) {
-        char *episodes = r2_log_episodes(cue[0], cue[1]);
-        if (episodes && !*episodes && cue[1]) {
+        int incomplete = 0;
+        char *episodes = r2_log_episodes_for_context(cue[0], cue[1], &incomplete);
+        if (episodes && !*episodes && !incomplete && cue[1]) {
             free(episodes);
-            episodes = r2_log_episodes(cue[0], NULL);
-            if (episodes && !*episodes) {
+            episodes = r2_log_episodes_for_context(cue[0], NULL, &incomplete);
+            if (episodes && !*episodes && !incomplete) {
                 free(episodes);
-                episodes = r2_log_episodes(cue[1], NULL);
+                episodes = r2_log_episodes_for_context(cue[1], NULL, &incomplete);
             }
         }
         if (!episodes || r2_append_association_section(context,
             "MATCHING ACTIVITY EPISODES (historical evidence; resolve multiple matches before attributing an outcome):\n",
-            episodes) != 0) failed = 1;
+            episodes) != 0 || incomplete) failed = 1;
         free(episodes);
     }
     return failed ? -1 : 0;
