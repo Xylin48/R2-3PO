@@ -4927,22 +4927,30 @@ char *r2_log_episodes(const char *cue, const char *qualifier)
         "FROM ranked ORDER BY last_id DESC LIMIT 6;", cue, qualifier);
 }
 
-char *r2_log_intentions(const char *cue)
+char *r2_log_intentions_matching(const char *cue, const char *qualifier)
 {
-    if (cue && !cognitive_label(cue)) return NULL;
+    if ((cue && !cognitive_label(cue)) || (qualifier && !cognitive_label(qualifier)))
+        return NULL;
     return read_cognitive_records(
         "WITH candidates AS (SELECT i.item_key,i.condition_type,e.id checkpoint_id,a.last_verified_state,"
+        "lower(i.item_key||' '||a.activity_name||' '||a.last_verified_state) search_text,"
         "(SELECT MIN(c.id) FROM r2_log_events c WHERE c.id>e.id AND c.event_type=i.condition_type "
         "AND c.category IN('world','media','sensory')) condition_event" LOG_ACTIVITY_EVIDENCE
         "JOIN r2_log_intention_checkpoints i ON i.checkpoint_event_id=e.id "
         "LEFT JOIN r2_log_continuity p ON p.item_key=i.item_key "
         "WHERE " LOG_VERIFIED_ACTIVITY " AND i.status='paused' "
         "AND (p.last_event_id IS NULL OR p.last_event_id<e.id OR lower(p.status) NOT IN "
-        "('cancelled','canceled','completed','complete','done','closed','resolved')) "
-        "AND (?1 IS NULL OR instr(lower(i.item_key||' '||a.activity_name||' '||a.last_verified_state),lower(?1))>0)) "
+        "('cancelled','canceled','completed','complete','done','closed','resolved'))) "
         "SELECT printf('%s: %s [checkpoint event #%lld] %s\n',item_key,"
         "CASE WHEN condition_event IS NULL THEN 'waiting for '||condition_type "
         "ELSE printf('eligible to reconsider (condition event #%lld)',condition_event) END,"
-        "checkpoint_id,last_verified_state) FROM candidates ORDER BY checkpoint_id DESC LIMIT 6;",
-        cue, NULL);
+        "checkpoint_id,last_verified_state) FROM candidates "
+        "WHERE (?1 IS NULL OR instr(search_text,lower(?1))>0) "
+        "AND (?2 IS NULL OR instr(search_text,lower(?2))>0) "
+        "ORDER BY checkpoint_id DESC LIMIT 6;", cue, qualifier);
+}
+
+char *r2_log_intentions(const char *cue)
+{
+    return r2_log_intentions_matching(cue, NULL);
 }

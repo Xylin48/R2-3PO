@@ -3878,6 +3878,23 @@ static void check_evidence_linked_learning(void)
     assert(strstr(result, "notebook rewrite") && strstr(result, "radio repair"));
     free(result);
 
+    assert(r2_log_pause_intention("notebook indexing", music, "fixture_ready") == 0);
+    result = strdup("");
+    assert(result && r2_add_cognitive_evidence(&result, "Should I resume the notebook rewrite?",
+                                               0, unrelated_plan, 2) == 0);
+    assert(strstr(result, "notebook rewrite") && !strstr(result, "notebook indexing") &&
+           !strstr(result, "radio repair"));
+    free(result);
+    result = strdup("");
+    assert(result && r2_add_cognitive_evidence(&result, "Is there any unfinished work left?",
+                                               0, unrelated_plan, 2) == 0);
+    assert(strstr(result, "notebook rewrite") && strstr(result, "notebook indexing") &&
+           strstr(result, "radio repair"));
+    free(result);
+    result = r2_log_intentions("notebook");
+    assert(result && strstr(result, "notebook rewrite") && strstr(result, "notebook indexing"));
+    free(result);
+
     const char *choice_query = "Which notebook exercise should I choose?";
     char *lesson = r2_log_lesson_for_query(choice_query);
     char *activity = NULL;

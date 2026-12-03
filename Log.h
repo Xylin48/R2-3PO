@@ -443,6 +443,7 @@ char *r2_log_lesson(const char *scope);
 char *r2_log_lesson_for_query(const char *query);
 char *r2_log_episodes(const char *cue, const char *qualifier);
 char *r2_log_intentions(const char *cue);
+char *r2_log_intentions_matching(const char *cue, const char *qualifier);
 
 /* Return non-zero when initialized. */
 int r2_log_is_initialized(void);

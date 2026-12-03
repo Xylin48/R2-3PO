@@ -7607,15 +7607,21 @@ static int r2_history_keyword_searchable(const char *word)
     return 1;
 }
 
-static size_t r2_activity_cues(const char *const *keywords, size_t count, const char *cue[2])
+static size_t r2_activity_cues(const char *const *keywords, size_t count,
+                               const char *cue[2], int intention)
 {
     size_t selected = 0;
     for (size_t i = 0; i < count && selected < 2; ++i) {
-        if (r2_history_keyword_searchable(keywords[i]) &&
-            strcasecmp(keywords[i], "remember") && strcasecmp(keywords[i], "recall") &&
-            strcasecmp(keywords[i], "resume") && strcasecmp(keywords[i], "unfinished") &&
-            strcasecmp(keywords[i], "intentions") && strcasecmp(keywords[i], "tasks"))
-            cue[selected++] = keywords[i];
+        const char *word = keywords[i];
+        if (intention && (!strcasecmp(word, "any") || !strcasecmp(word, "still") ||
+            !strcasecmp(word, "left") || !strcasecmp(word, "work") ||
+            !strcasecmp(word, "task") || !strcasecmp(word, "intention")))
+            continue;
+        if (r2_history_keyword_searchable(word) &&
+            strcasecmp(word, "remember") && strcasecmp(word, "recall") &&
+            strcasecmp(word, "resume") && strcasecmp(word, "unfinished") &&
+            strcasecmp(word, "intentions") && strcasecmp(word, "tasks"))
+            cue[selected++] = word;
     }
     return selected;
 }
@@ -7643,11 +7649,15 @@ static int r2_add_cognitive_evidence(char **context, const char *query, int reca
         if (literal) {
             const char *words[MAX_MEMORY_KEYWORDS], *cue[2] = {0};
             size_t n = extract_memory_keywords(literal, words);
-            r2_activity_cues(words, n, cue);
-            intentions = r2_log_intentions(cue[0]);
+            r2_activity_cues(words, n, cue, 1);
+            intentions = r2_log_intentions_matching(cue[0], cue[1]);
             if (intentions && !*intentions && cue[1]) {
                 free(intentions);
-                intentions = r2_log_intentions(cue[1]);
+                intentions = r2_log_intentions(cue[0]);
+                if (intentions && !*intentions) {
+                    free(intentions);
+                    intentions = r2_log_intentions(cue[1]);
+                }
             }
             free(literal);
         }
@@ -7658,7 +7668,7 @@ static int r2_add_cognitive_evidence(char **context, const char *query, int reca
     }
     /* For episodes, the existing planner may also supply antecedent cues. */
     const char *cue[2] = {0};
-    if (recall) r2_activity_cues(keywords, count, cue);
+    if (recall) r2_activity_cues(keywords, count, cue, 0);
     if (recall && cue[0]) {
         char *episodes = r2_log_episodes(cue[0], cue[1]);
         if (episodes && !*episodes && cue[1]) {
@@ -7823,15 +7833,16 @@ static char *chat_with_relevant_memories(
         return NULL;
     }
     char *activity_records = xstrdup("");
-    if (!activity_records ||
+    int activity_unavailable = !activity_records ||
         r2_add_cognitive_evidence(&activity_records, query, explicit_recall,
-                                  keywords, keyword_count) != 0)
-        fprintf(stderr, "[R2 Context] Activity evidence was incomplete.\n");
+                                  keywords, keyword_count) != 0;
     char *activity_content = NULL;
     if (activity_records && *activity_records &&
         asprintf(&activity_content, "%s (evidence only):\n%s",
-                 r2_cognitive_heading, activity_records) < 0)
+                 r2_cognitive_heading, activity_records) < 0) {
         activity_content = NULL;
+        activity_unavailable = 1;
+    }
     free(activity_records);
 
     free(associative_query);
@@ -7874,9 +7885,9 @@ static char *chat_with_relevant_memories(
     char retrieval_status[512];
     const char *status = NULL;
     if (memory_unavailable || history_unavailable || diary_unavailable ||
-        archive_result != 0 || visual_unavailable) {
+        archive_result != 0 || visual_unavailable || activity_unavailable) {
         snprintf(retrieval_status, sizeof(retrieval_status),
-            "CURRENT TURN RETRIEVAL STATUS: The following sources could not be read fully:%s%s%s%s%s. "
+            "CURRENT TURN RETRIEVAL STATUS: The following sources could not be read fully:%s%s%s%s%s%s. "
             "Use available evidence and mention the gap if it affects the answer. "
             "An incomplete search does not prove a memory is absent.%s",
             memory_unavailable ? " persistent memory" : "",
@@ -7884,6 +7895,7 @@ static char *chat_with_relevant_memories(
             diary_unavailable ? " diary" : "",
             archive_result != 0 ? " original archive" : "",
             visual_unavailable ? " visual history" : "",
+            activity_unavailable ? " activity evidence" : "",
             archive_result < 0
                 ? "\nORIGINAL CONVERSATION ARCHIVE STATUS: The source could not be read completely; its contents are unverified."
                 : "");
