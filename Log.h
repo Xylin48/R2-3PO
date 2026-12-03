@@ -447,6 +447,7 @@ char *r2_log_intentions(const char *cue);
 char *r2_log_intentions_matching(const char *cue, const char *qualifier);
 /* Context readers keep intact rows and report malformed matching records. */
 char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *incomplete);
+char *r2_log_latest_activity_checkpoints(int *incomplete);
 char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int *incomplete);
 
 /* Return non-zero when initialized. */
