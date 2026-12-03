@@ -1054,6 +1054,52 @@ static void check_failed_optional_history_review(void)
     assert(!captured_contains(history) && !captured_contains("Earlier evidence review was unavailable"));
     free(answer);
     free(instructions);
+
+    const char *previous_user = "Which activity did we pause?";
+    const char *previous_answer = "We paused the notebook activity.";
+    size_t available = capacity - strlen(r2_compact_conversation_policy) -
+        strlen(query) - strlen(previous_user) - strlen(previous_answer);
+    char *activity = text(available - 2U, 'a', "CURRENT TURN ACTIVITY EVIDENCE\nExact activity checkpoint: ");
+    Message priority_turn[] = {
+        {.role = "system", .content = history},
+        {.role = "system", .content = activity},
+        {.role = "user", .content = (char *)previous_user},
+        {.role = "assistant", .content = (char *)previous_answer},
+        {.role = "user", .content = (char *)query},
+    };
+    before = perform_count;
+    fail_transport_at = before + 1;
+    answer = r2_foreground_chat(priority_turn, 5, r2_compact_conversation_policy, query, 384, 60);
+    fail_transport_at = 0;
+    assert(answer && perform_count == before + 2 && captured_contains(activity) &&
+           captured_contains(previous_answer) && captured_contains(previous_user) && captured_contains(query));
+    assert(scope.count == 2);
+    stored = r2_log_read_context_review(scope.archives[1]);
+    assert(stored && strstr(stored, activity) && strstr(stored, history));
+    free(stored);
+    free(answer);
+    free(activity);
+
+    /* The review notes fit at the minimum generation reservation, but the
+       serializer also needs to reserve the preceding dialogue explicitly. */
+    char *long_previous = text(1300, 'd', "Complete preceding reply: ");
+    size_t review_space = available + strlen(previous_answer) - strlen(long_previous);
+    assert(review_space > 350);
+    char *wide_notes = text(review_space - 350, 'r', "Complete review notes: ");
+    priority_turn[1] = (Message){.role = "system", .content = "CURRENT TURN ACTIVITY EVIDENCE\nNotebook."};
+    priority_turn[3].content = long_previous;
+    char *single_fragment = text(2500, 'h', "CURRENT TURN RETRIEVED CONTEXT\n");
+    priority_turn[0].content = single_fragment;
+    /* Use a single review fragment so the fixture produces one notes block. */
+    ollama_audit_stage = "unspecified";
+    set_response(wide_notes, "stop", 1);
+    answer = r2_foreground_chat(priority_turn, 5, r2_compact_conversation_policy, query, 384, 60);
+    assert(answer && captured_contains(wide_notes) && captured_contains(long_previous) &&
+           captured_contains(previous_user) && captured_contains(query));
+    free(answer);
+    free(single_fragment);
+    free(wide_notes);
+    free(long_previous);
     assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
     free(scope.archives);
     free(history);

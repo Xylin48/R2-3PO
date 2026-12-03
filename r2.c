@@ -6305,6 +6305,7 @@ cleanup:
    required evidence and complete historical blocks that still fit. */
 static char *r2_answer_after_failed_history_review(Message *messages, size_t count,
                                                    const char *system, size_t remaining,
+                                                   size_t capacity, int ctx,
                                                    int num_predict, long timeout, int archived)
 {
     const char *notice = archived
@@ -6318,6 +6319,19 @@ static char *r2_answer_after_failed_history_review(Message *messages, size_t cou
     Message *selected = calloc(count + 1, sizeof(*selected));
     if (!selected) return NULL;
     size_t used = 0;
+    /* Reserve directly matched evidence before the notice or broad history.
+       The activity lookup supplies at most one section per turn. */
+    size_t exact_activity = SIZE_MAX;
+    for (size_t i = 0; i < count; ++i) {
+        if (!r2_context_can_be_reviewed(&messages[i]) ||
+            !r2_is_cognitive_evidence(messages[i].content)) continue;
+        size_t length = strlen(messages[i].content);
+        if (length <= remaining && 2U <= remaining - length) {
+            exact_activity = i;
+            remaining -= length + 2U;
+        }
+        break;
+    }
     /* A notice is useful when it fits. Reserve the answer even when
        the immutable turn already fills the window. */
     if (notice_length <= remaining) {
@@ -6325,7 +6339,7 @@ static char *r2_answer_after_failed_history_review(Message *messages, size_t cou
         remaining -= notice_length;
     }
     for (size_t i = 0; i < count; ++i) {
-        if (r2_context_can_be_reviewed(&messages[i])) {
+        if (i != exact_activity && r2_context_can_be_reviewed(&messages[i])) {
             size_t length = strlen(messages[i].content);
             if (length > remaining || 2U > remaining - length) continue;
             remaining -= length + 2U;
@@ -6333,7 +6347,9 @@ static char *r2_answer_after_failed_history_review(Message *messages, size_t cou
         selected[used++] = messages[i];
     }
     fprintf(stderr, "[R2 Context] Historical review unavailable; answering from the current turn and available evidence.\n");
-    char *answer = ollama_chat_with_limit(selected, used, system, num_predict, timeout);
+    num_predict = r2_ollama_predict_budget(ctx, num_predict, system);
+    char *answer = r2_fit_complete_input(capacity - remaining, ctx, &num_predict) == 0
+        ? ollama_chat_with_limit(selected, used, system, num_predict, timeout) : NULL;
     free(selected);
     return answer;
 }
@@ -6411,7 +6427,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
         review_heading_bytes >= context_capacity - immutable) {
         if (optional_history && immutable <= context_capacity && !shutting_down)
             return r2_answer_after_failed_history_review(messages, count, system,
-                                                          context_capacity - immutable, num_predict, timeout, 0);
+                context_capacity - immutable, capacity, ctx, num_predict, timeout, 0);
         errno = E2BIG;
         return NULL;
     }
@@ -6452,7 +6468,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
                 "Historical review failed. The original evidence is retained here verbatim.");
             int archived = archive > 0 && r2_context_turn_record(archive) == 0;
             answer = r2_answer_after_failed_history_review(messages, count, system,
-                                                           context_capacity - immutable, num_predict, timeout, archived);
+                context_capacity - immutable, capacity, ctx, num_predict, timeout, archived);
         }
         free(snapshot);
         return answer;
@@ -6474,7 +6490,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
         free(notes);
         return optional_history && !shutting_down
             ? r2_answer_after_failed_history_review(messages, count, system,
-                                                   context_capacity - immutable, num_predict, timeout, 0)
+                context_capacity - immutable, capacity, ctx, num_predict, timeout, 0)
             : NULL;
     }
     char *replacement = NULL;
@@ -6498,7 +6514,18 @@ static char *r2_foreground_chat(Message *messages, size_t count,
             prepared[used++] = messages[i];
         }
     }
-    char *answer = ollama_chat_with_limit(prepared, used, system, num_predict, timeout);
+    char *answer = NULL;
+    if (optional_history) {
+        /* Account for the space already reserved for the previous exchange,
+           then replace the estimated archive heading with the full notes. */
+        size_t selected_input = capacity - review_room - (size_t)heading_size +
+            strlen(replacement);
+        num_predict = r2_ollama_predict_budget(ctx, num_predict, system);
+        if (r2_fit_complete_input(selected_input, ctx, &num_predict) == 0)
+            answer = ollama_chat_with_limit(prepared, used, system, num_predict, timeout);
+    } else {
+        answer = ollama_chat_with_limit(prepared, used, system, num_predict, timeout);
+    }
     free(prepared);
     free(replacement);
     return answer;
