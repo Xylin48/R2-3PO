@@ -231,6 +231,8 @@ static pthread_mutex_t tasks_lock =
     PTHREAD_MUTEX_INITIALIZER;
 
 static atomic_int shutting_down = ATOMIC_VAR_INIT(0);
+/* Set once by main before workers start. A closed PTY stops being a tty. */
+static int monitor_terminal_hangup;
 
 /*
  * Small RAM cache for historical context retrieval.
@@ -3488,6 +3490,14 @@ static int ollama_progress(void *userdata,
     (void)download_now;
     (void)upload_total;
     (void)upload_now;
+
+    /* A launcher can give us a PTY without making it our controlling
+       terminal. Its closure then reports POLLHUP without sending SIGHUP. */
+    if (monitor_terminal_hangup && !shutting_down) {
+        struct pollfd terminal = {.fd = STDIN_FILENO, .events = 0};
+        if (poll(&terminal, 1, 0) > 0 && (terminal.revents & (POLLHUP | POLLERR)))
+            r2_request_shutdown_from_signal();
+    }
 
     if (!shutting_down && !ollama_background_mode &&
         ollama_progress_clock_valid) {
@@ -17470,8 +17480,10 @@ int r2_init(void)
     watch_running = 0;
     startup_memory_loaded = 0;
 
-    signal(SIGINT, sigint_handler);
-    signal(SIGTERM, sigint_handler);
+    if (signal(SIGINT, sigint_handler) == SIG_ERR ||
+        signal(SIGTERM, sigint_handler) == SIG_ERR ||
+        signal(SIGHUP, sigint_handler) == SIG_ERR)
+        R2_INIT_FAIL("could not install shutdown signal handlers: %s", strerror(errno));
 
 
     /* --------------------------------------------------------
@@ -18139,6 +18151,7 @@ int main(void)
     }
 
     const char *service_mode = getenv("R2_SERVICE_MODE");
+    monitor_terminal_hangup = (!service_mode || strcmp(service_mode, "1")) && isatty(STDIN_FILENO);
     if (service_mode && !strcmp(service_mode, "1")) {
         /* systemd captures pipes, not a terminal; flush each log line promptly. */
         (void)setvbuf(stdout, NULL, _IOLBF, 0);
@@ -18147,13 +18160,14 @@ int main(void)
         /*
          * Block termination signals before r2_init creates any worker threads.
          * All workers inherit this mask, so the shell's sigsuspend() is the one
-         * place that atomically accepts SIGTERM/SIGINT; this prevents signals
+         * place that atomically accepts shutdown signals; this prevents signals
          * being delivered to a background worker while the main thread sleeps.
          */
         sigset_t service_signals;
         sigemptyset(&service_signals);
         sigaddset(&service_signals, SIGINT);
         sigaddset(&service_signals, SIGTERM);
+        sigaddset(&service_signals, SIGHUP);
         if (sigprocmask(SIG_BLOCK, &service_signals, NULL) != 0) {
             fprintf(stderr, "[R2] Could not block service termination signals safely.\n");
             return 1;

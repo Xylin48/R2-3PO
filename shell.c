@@ -2985,6 +2985,7 @@ int r2_shell_run(void)
         sigemptyset(&service_signals);
         sigaddset(&service_signals, SIGINT);
         sigaddset(&service_signals, SIGTERM);
+        sigaddset(&service_signals, SIGHUP);
         if (sigprocmask(SIG_BLOCK, &service_signals, &original_mask) != 0) {
             fprintf(stderr, "[R2 Shell] Could not prepare reliable service signal handling.\n");
             return -1;
@@ -2993,10 +2994,12 @@ int r2_shell_run(void)
         wait_mask = original_mask;
         sigdelset(&wait_mask, SIGINT);
         sigdelset(&wait_mask, SIGTERM);
+        sigdelset(&wait_mask, SIGHUP);
     }
 
     if (signal(SIGINT, shell_signal_handler) == SIG_ERR ||
-        signal(SIGTERM, shell_signal_handler) == SIG_ERR) {
+        signal(SIGTERM, shell_signal_handler) == SIG_ERR ||
+        signal(SIGHUP, shell_signal_handler) == SIG_ERR) {
         fprintf(stderr, "[R2 Shell] Could not install termination handlers.\n");
         if (service_signals_blocked)
             (void)sigprocmask(SIG_SETMASK, &original_mask, NULL);
@@ -3019,7 +3022,8 @@ int r2_shell_run(void)
     sigset_t pending;
     if (service_mode && !shell_shutdown && !r2_is_shutting_down() &&
         sigpending(&pending) == 0 &&
-        !sigismember(&pending, SIGINT) && !sigismember(&pending, SIGTERM)) {
+        !sigismember(&pending, SIGINT) && !sigismember(&pending, SIGTERM) &&
+        !sigismember(&pending, SIGHUP)) {
         printf("[R2 READY] Core initialized; entering shell.\n");
         fflush(stdout);
     }

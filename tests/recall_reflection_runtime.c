@@ -123,6 +123,23 @@ int main(void)
     assert(batch.count == 2 && !batch.incomplete);
     r2_log_release_records(&batch);
 
+    int64_t activity = r2_log_sensory("staging_note", "TRANSPORT-EVIDENCE valid experience", NULL, "staging");
+    int64_t failure = r2_log_event(R2_LOG_ERROR, "ollama_transport_failure",
+        "TRANSPORT-EVIDENCE planner timed out", "PRIVATE-TRANSPORT-DIAGNOSTIC", "llama3.1:8b");
+    int64_t http_failure = r2_log_event(R2_LOG_ERROR, "ollama_http_failure",
+        "TRANSPORT-EVIDENCE planner HTTP error", "PRIVATE-HTTP-DIAGNOSTIC", "llama3.1:8b");
+    assert(activity > 0 && failure > activity && http_failure > failure);
+    assert(r2_log_link(activity, failure, "fixture_diagnostic", NULL) == 0);
+    assert(r2_log_link(activity, http_failure, "fixture_diagnostic", NULL) == 0);
+    assert(r2_log_search_conversation_records("TRANSPORT-EVIDENCE", 1, &batch) == 0);
+    assert(batch.count == 1 && batch.records[0].event_id == activity && !batch.incomplete);
+    assert(!strstr(batch.text, "PRIVATE-TRANSPORT-DIAGNOSTIC") && !strstr(batch.text, "PRIVATE-HTTP-DIAGNOSTIC"));
+    r2_log_release_records(&batch);
+    char *diagnostics = r2_log_search("TRANSPORT-EVIDENCE", 10);
+    assert(diagnostics && strstr(diagnostics, "PRIVATE-TRANSPORT-DIAGNOSTIC") &&
+           strstr(diagnostics, "PRIVATE-HTTP-DIAGNOSTIC"));
+    free(diagnostics);
+
     int64_t speech[] = {
         r2_log_sensory("speech_transcribed", "Actual first recognized clip", "same recognized words", "physical mic"),
         r2_log_sensory("speech_transcribed", "Actual second recognized clip", "same recognized words", "movie monitor")

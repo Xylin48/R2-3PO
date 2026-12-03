@@ -4246,6 +4246,27 @@ static void check_activity_scope_and_assessment_independence(void)
 
 int main(void)
 {
+    /* A response at the byte limit still needs a separate C terminator.
+       Rejected chunks must leave the complete prefix unchanged. */
+    {
+        Buffer response = {0};
+        char *chunk = malloc(OLLAMA_MAX_RESPONSE_BYTES - 1);
+        assert(chunk);
+        memset(chunk, 'a', OLLAMA_MAX_RESPONSE_BYTES - 1);
+        assert(curl_write(chunk, 1, OLLAMA_MAX_RESPONSE_BYTES - 1, &response) ==
+               OLLAMA_MAX_RESPONSE_BYTES - 1);
+        assert(response.data[response.size] == '\0');
+        assert(curl_write("!", 1, 1, &response) == 1);
+        assert(response.size == OLLAMA_MAX_RESPONSE_BYTES);
+        assert(response.data[response.size - 1] == '!' && response.data[response.size] == '\0');
+        char *complete = response.data;
+        assert(curl_write("?", 1, 1, &response) == 0);
+        assert(curl_write("?", SIZE_MAX, 2, &response) == 0);
+        assert(response.data == complete && response.size == OLLAMA_MAX_RESPONSE_BYTES);
+        assert(response.data[response.size - 1] == '!' && response.data[response.size] == '\0');
+        free(response.data);
+        free(chunk);
+    }
     check_cgroup_counter_spelling();
     assert(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
     assert(mkdir(R2_HOME, 0700) == 0 || errno == EEXIST);

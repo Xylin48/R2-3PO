@@ -10,9 +10,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import pty
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -1245,6 +1247,48 @@ def interrupt_foreground_reply(binary: Path, workspace: Path, url: str) -> None:
     print("PASS: interactive SIGTERM cancelled active inference and preserved the accepted user turn.")
 
 
+def close_terminal_during_foreground_reply(binary: Path, workspace: Path, url: str,
+                                           controlling: bool) -> None:
+    database = workspace / "R2" / "r2_memory.db"
+    with closing(sqlite3.connect(database)) as db:
+        before = db.execute("SELECT coalesce(max(event_id),0) FROM r2_log_conversations").fetchone()[0]
+    log_path = workspace.parent / "terminal-hangup.log"
+    LocalOllama.slow_started.clear()
+    LocalOllama.slow_release.clear()
+    master, slave = pty.openpty()
+    child = "import fcntl, os, sys, termios; os.setsid(); "
+    if controlling:
+        child += "fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
+    child += "os.execv(sys.argv[1], sys.argv[1:])"
+    with log_path.open("w", encoding="utf-8") as log:
+        try:
+            process = subprocess.Popen([sys.executable, "-c", child, str(binary)],
+                cwd=workspace, env=runtime_environment(workspace, url, 2048),
+                stdin=slave, stdout=log, stderr=subprocess.STDOUT)
+        finally:
+            os.close(slave)
+        try:
+            os.write(master, f"talk {STOPPED_REQUEST}\n".encode())
+            assert LocalOllama.slow_started.wait(20), log_path.read_text()
+            os.close(master)
+            master = None
+            assert process.wait(timeout=8) == 0, (process.returncode, log_path.read_text()[-4000:])
+            assert "[R2-3PO shut down.]" in log_path.read_text()
+        finally:
+            if master is not None:
+                os.close(master)
+            LocalOllama.slow_release.set()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    with closing(sqlite3.connect(database)) as db:
+        assert db.execute("SELECT user_text,assistant_text FROM r2_log_conversations WHERE event_id>?",
+                          (before,)).fetchall() == [(STOPPED_REQUEST, INTERRUPTED_REPLY)]
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    terminal = "controlling" if controlling else "non-controlling"
+    print(f"PASS: closing the {terminal} terminal cancelled active inference and saved the accepted turn.")
+
+
 def reflection_after_long_foreground_turn(binary: Path, workspace: Path, url: str) -> None:
     log_path = workspace.parent / "long-foreground-idle.log"
     with log_path.open("w", encoding="utf-8") as log:
@@ -1971,6 +2015,8 @@ def main() -> int:
             autonomous_cycle(binary, workspace, url)
             interrupt_partial_terminal_line(binary, workspace, url)
             interrupt_foreground_reply(binary, workspace, url)
+            for controlling in (True, False):
+                close_terminal_during_foreground_reply(binary, workspace, url, controlling)
             reflection_after_long_foreground_turn(binary, workspace, url)
             recover_reflection_during_service(binary, workspace, url)
             recover_learning_after_restart(binary, workspace, url)

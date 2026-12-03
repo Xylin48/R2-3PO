@@ -4572,11 +4572,14 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "details, source, memory_saved FROM r2_log_events "
         "ORDER BY id DESC LIMIT ?;";
 
+    /* Keep model transport and HTTP failures in operational history. A failed planner
+       request can otherwise retrieve its own error as evidence for the turn. */
     const char *sql_search =
         "SELECT id, utc_time, local_time, category, event_type, summary, "
         "details, source, memory_saved FROM r2_log_events "
         "WHERE (?3=0 OR NOT (COALESCE(source,'')='r2_init' AND "
-        "COALESCE(category,'') IN ('continuity','lifecycle','system'))) AND ("
+        "COALESCE(category,'') IN ('continuity','lifecycle','system'))) "
+        "AND (?3=0 OR COALESCE(event_type,'') NOT IN ('ollama_transport_failure','ollama_http_failure')) AND ("
         "instr(lower(summary),lower(?1))>0 OR instr(lower(details),lower(?1))>0 "
         "OR instr(lower(event_type),lower(?1))>0 OR instr(lower(category),lower(?1))>0 "
         "OR instr(lower(source),lower(?1))>0 "
@@ -4621,6 +4624,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             "WHERE (l.from_event_id = ?1 OR l.to_event_id = ?1) "
             "AND (?2=0 OR NOT (COALESCE(e.source,'')='r2_init' AND "
             "COALESCE(e.category,'') IN ('continuity','lifecycle','system'))) "
+            "AND (?2=0 OR COALESCE(e.event_type,'') NOT IN ('ollama_transport_failure','ollama_http_failure')) "
             "ORDER BY l.id DESC LIMIT 5;";
         rc = sqlite3_prepare_v2(log_db, sql_links, -1, &link_statement, NULL);
         if (rc != SQLITE_OK) {
