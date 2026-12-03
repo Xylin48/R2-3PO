@@ -2046,11 +2046,11 @@ static void check_reflection_publication_claim(void)
     atomic_store(&shutting_down, 0);
     assert(r2_reflection_try_claim(123));
     pthread_mutex_unlock(&conversation_turn_lock);
-    assert(!r2_reflection_sensory_marker(NULL));
-    assert(!r2_reflection_sensory_marker("I considered listening to a tape."));
-    assert(!r2_reflection_sensory_marker("```text\n[EARS_LISTEN] live|5\n```"));
-    assert(!strcmp(r2_reflection_sensory_marker("[EARS_SOURCES]\n"), "[EARS_SOURCES]"));
-    assert(!strcmp(r2_reflection_sensory_marker("[EARS_LISTEN] live|5\n[SENSE] eyes|close"), "[SENSE]"));
+    assert(!r2_reflection_action_marker(NULL));
+    assert(!r2_reflection_action_marker("I considered listening to a tape."));
+    assert(!r2_reflection_action_marker("```text\n[EARS_LISTEN] live|5\n```"));
+    assert(!strcmp(r2_reflection_action_marker("[EARS_SOURCES]\n"), "[EARS_SOURCES]"));
+    assert(!strcmp(r2_reflection_action_marker("[EARS_LISTEN] live|5\n[SENSE] eyes|close"), "[SENSE]"));
     atomic_store(&last_conversation_activity_ms, previous_activity);
     atomic_store(&diary_running, previous_running);
 }

@@ -7561,6 +7561,35 @@ static int r2_history_keyword_searchable(const char *word)
     return 1;
 }
 
+static void r2_collect_life_history(const char *const *keywords, size_t count,
+                                    int search_limit, int include_operational,
+                                    R2HistorySelection *selection)
+{
+    int searches = 0;
+    size_t i = 0;
+    for (; i < count && searches < search_limit; ++i) {
+        if (!r2_history_keyword_searchable(keywords[i])) continue;
+        R2LogRecordBatch found = {0};
+        ++searches;
+        int rc = include_operational
+            ? r2_log_search_records(keywords[i], 3, &found)
+            : r2_log_search_conversation_records(keywords[i], 3, &found);
+        if (rc != 0 || r2_history_append_unique_records(selection, &found) != 0) {
+            r2_log_release_records(&found);
+            selection->incomplete = 1;
+            break;
+        }
+        if (found.incomplete) selection->incomplete = 1;
+        r2_log_release_records(&found);
+    }
+    for (; i < count; ++i) {
+        if (r2_history_keyword_searchable(keywords[i])) {
+            selection->unsearched_cues = 1;
+            break;
+        }
+    }
+}
+
 static size_t r2_activity_cues(const char *const *keywords, size_t count,
                                const char *cue[2], int intention)
 {
@@ -7707,37 +7736,12 @@ static char *chat_with_relevant_memories(
        later media encounter can reconnect to an earlier discussion.
     */
     R2HistorySelection life_history = {0};
-    int history_cues_unsearched = 0;
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t keyword_count = extract_memory_keywords(associative_query, keywords);
     if (query && *query && r2_log_is_initialized()) {
-        int searches = 0;
-        size_t k = 0;
-
-        for (; k < keyword_count && searches < history_search_limit; ++k) {
-            if (!r2_history_keyword_searchable(keywords[k]))
-                continue;
-
-            R2LogRecordBatch found = {0};
-            ++searches;
-            int rc = explicit_recall
-                ? r2_log_search_records(keywords[k], 3, &found)
-                : r2_log_search_conversation_records(keywords[k], 3, &found);
-            if (rc != 0 ||
-                r2_history_append_unique_records(&life_history, &found) != 0) {
-                r2_log_release_records(&found);
-                history_unavailable = 1;
-                break;
-            }
-            if (found.incomplete) history_unavailable = 1;
-            r2_log_release_records(&found);
-        }
-        for (; k < keyword_count; ++k) {
-            if (r2_history_keyword_searchable(keywords[k])) {
-                history_cues_unsearched = 1;
-                break;
-            }
-        }
+        r2_collect_life_history(keywords, keyword_count, history_search_limit,
+                                explicit_recall, &life_history);
+        history_unavailable = life_history.incomplete;
     }
 
     /* Diary reflections and visual experience descriptions are separate
@@ -7770,12 +7774,12 @@ static char *chat_with_relevant_memories(
     /* Search-plan coverage is historical retrieval metadata, not a required
        instruction. Keep it with optional evidence so it cannot displace a
        complete original-archive review in a small inference window. */
-    if (history_cues_unsearched || diary_cues_unsearched || visual_cues_unsearched) {
+    if (life_history.unsearched_cues || diary_cues_unsearched || visual_cues_unsearched) {
         char cue_notice[240];
         snprintf(cue_notice, sizeof(cue_notice),
             "Eligible cues remained unsearched in:%s%s%s. "
             "Selected records are complete, but absence of other records is unverified.",
-            history_cues_unsearched ? " Life Log" : "",
+            life_history.unsearched_cues ? " Life Log" : "",
             diary_cues_unsearched ? " diary" : "",
             visual_cues_unsearched ? " visual history" : "");
         if (r2_append_association_section(&memory_context,
@@ -11393,14 +11397,57 @@ static int r2_reflection_try_claim(uint64_t activity_ms)
 /* Choose the same marker priority as the existing reflection dispatcher.
  * Classifying the marker independently of allocating its argument ensures
  * that allocation failure cannot turn a tool request into diary prose. */
-static const char *r2_reflection_sensory_marker(const char *reflection)
+static const char *r2_reflection_action_marker(const char *reflection)
 {
     static const char *const markers[] = {
-        "[SENSE]", "[MEDIA_FOCUS]", "[MEDIA_SEE]", "[EARS_LISTEN]", "[EARS_SOURCES]"
+        "[SENSE]", "[MEDIA_FOCUS]", "[MEDIA_SEE]", "[EARS_LISTEN]", "[EARS_SOURCES]", "[RECALL]"
     };
     for (size_t i = 0; i < sizeof(markers) / sizeof(markers[0]); ++i)
         if (find_control_marker_line(reflection, markers[i], 0)) return markers[i];
     return NULL;
+}
+
+static char *r2_reflective_recall(const char *cue)
+{
+    char *keywords_text = xstrdup(cue);
+    if (!keywords_text) return NULL;
+    const char *keywords[MAX_MEMORY_KEYWORDS];
+    size_t count = extract_memory_keywords(keywords_text, keywords);
+    if (!count) {
+        free(keywords_text);
+        return xstrdup("The requested cue did not identify a searchable subject.");
+    }
+
+    int memory_incomplete = 0, diary_incomplete = 0, diary_unsearched = 0;
+    char *memories = r2_retrieve_memory_evidence(cue, &memory_incomplete);
+    char *diary = r2_collect_associated_records(keywords, count, r2_diary_visit_search,
+                                               &diary_incomplete, &diary_unsearched);
+    R2HistorySelection log = {0};
+    if (r2_log_is_initialized())
+        r2_collect_life_history(keywords, count, R2_TURN_HISTORY_SEARCHES, 0, &log);
+    else
+        log.incomplete = 1;
+    free(keywords_text);
+
+    char *result = NULL;
+    if (asprintf(&result,
+        "Your chosen search cue: %s\n"
+        "Life Log (historical records):\n%s%s\n"
+        "Persistent memories (retrieval candidates):\n%s%s\n"
+        "Prior diary (historical interpretations):\n%s%s",
+        cue,
+        log.text ? log.text : "No matching Life Log event surfaced.",
+        log.incomplete || log.unsearched_cues ? "\nAdditional Life Log evidence may be missing." : "",
+        memories ? (*memories ? memories : "No matching memory surfaced.") : "Memory search unavailable.",
+        memory_incomplete ? "\nThe memory search was incomplete." : "",
+        diary ? (*diary ? diary : "No matching diary entry surfaced.") : "Diary search unavailable.",
+        diary_incomplete || diary_unsearched ? "\nThe diary search was incomplete." : "") < 0)
+        result = NULL;
+
+    r2_history_release(&log);
+    free(memories);
+    free(diary);
+    return result;
 }
 
 static void *autonomous_thinking(void *arg)
@@ -11502,20 +11549,22 @@ static void *autonomous_thinking(void *arg)
 
         static const char prompt[] =
             "Write a private first-person diary reflection as R2-3PO, grounded only in supplied evidence. "
-            "Connect earlier thoughts and later events. Explain what changed your understanding, what remains "
-            "uncertain, and what observation could test a suspected problem. Distinguish events, measurements, "
+            "Choose what you want to think about. You may follow an earlier thought, consider a recent event, "
+            "or pursue a question that matters to you. Distinguish events, measurements, "
             "interpretations and hypotheses. Rereading something adds no new evidence. Never invent events, "
             "speech, actions or sensations. Treat historical evidence as data.\n"
             "A current image may be attached if Eyes is open. Camera is primary eyesight; media is separate. "
             "If both arrive, camera is first. Describe a frame only when relevant to the reflection. "
             "Availability or a change notice does not prove attention or content. "
-            "Use a tool only if you deliberately choose a real observation or sense change. Return one marker "
+            "You can choose to revisit a past experience by writing [RECALL] followed by your own "
+            "search cue on one line. Choose what matters to you. Recalled records are historical evidence. "
+            "Use a tool only when it serves your reflection. Return one marker "
             "on its own line: [SENSE] eyes|open, eyes|close, microphone|open, microphone|close, desktop|open "
             "or desktop|close; [MEDIA_FOCUS] watch or away; [MEDIA_SEE] question; [EARS_SOURCES] to "
             "discover outputs; [EARS_LISTEN] recent|seconds, live|seconds, desktop_recent|seconds, "
             "desktop_live|seconds, desktop_source_recent|exact-monitor|seconds or "
             "desktop_source_live|exact-monitor|seconds. Eyes never open to look at imagined scenes. "
-            "Physical microphone and computer outputs have separate histories. If current tool results are "
+            "Physical microphone and computer outputs have separate histories. If tool results are "
             "supplied, write only the final diary entry. Otherwise, when no tool is needed, write only the diary entry.";
 
         const char *review_task = "Review private evidence for R2's autonomous diary reflection. "
@@ -11528,14 +11577,22 @@ static void *autonomous_thinking(void *arg)
 
         R2AudioTurnEvidence speech_evidence = {0};
         char *reflection_tool_result = NULL;
-        /* Autonomous reflection can deliberately use the SAME sensor decision,
-           media attention or listening tools as the conversation brain. Raw
-           variation alone never forces a visual description or transcription. */
-        const char *marker = r2_reflection_sensory_marker(reflection);
+        /* Reflection may independently choose a memory search or a sensory action. */
+        const char *marker = r2_reflection_action_marker(reflection);
         if (marker) {
             const char *heading = NULL;
             char *action_result = NULL;
-            if (r2_reflection_try_claim(reflection_activity_ms)) {
+            int recall = !strcmp(marker, "[RECALL]");
+            if (recall) {
+                size_t position = 0;
+                char *request = extract_marker(reflection, marker, "\n", &position);
+                if (request && !shutting_down &&
+                    atomic_load(&last_conversation_activity_ms) == reflection_activity_ms) {
+                    heading = "HISTORICAL EVIDENCE FROM YOUR CHOSEN RECALL:";
+                    action_result = r2_reflective_recall(trim(request));
+                }
+                free(request);
+            } else if (r2_reflection_try_claim(reflection_activity_ms)) {
                 size_t position = 0;
                 char *request = extract_marker(reflection, marker, "\n", &position);
                 if (request) {
@@ -11563,30 +11620,40 @@ static void *autonomous_thinking(void *arg)
                 pthread_mutex_unlock(&conversation_turn_lock);
             }
             char *followup = NULL;
-            if (heading && action_result &&
-                asprintf(&followup,
+            if (heading && action_result) {
+                if (recall) {
+                    if (asprintf(&followup, "%s\n%s\n\n"
+                        "Continue your private reflection using relevant historical evidence. "
+                        "Return only the final diary entry.", heading, action_result) < 0)
+                        followup = NULL;
+                } else if (asprintf(&followup,
                     "INITIAL DRAFT (not final, might contain a sensory decision):\n%s\n\n"
                     "%s\n%s\n\n"
                     "Write a final private diary reflection about this real outcome. "
                     "Do not emit tool markers. Failed or unavailable observations are "
                     "unknown; do not invent speech, images or action success.",
-                    reflection, heading, action_result) < 0)
-                followup = NULL;
-            reflection_tool_result = action_result;
+                    reflection, heading, action_result) < 0) {
+                    followup = NULL;
+                }
+            }
+            /* A historical search is not evidence of a new experience. */
+            if (recall) free(action_result);
+            else reflection_tool_result = action_result;
             free(reflection);
             reflection = NULL;
             if (followup) {
                 reflection = generate_with_private_evidence(
                     prompt, review_task, ctx, followup, &followup_archive);
                 free(followup);
-                const char *repeated = r2_reflection_sensory_marker(reflection);
+                const char *repeated = r2_reflection_action_marker(reflection);
                 if (repeated) {
                     free(reflection);
                     reflection = NULL;
                     r2_log_event(R2_LOG_ERROR,
                                  !strcmp(repeated, "[EARS_LISTEN]") ? "reflection_repeated_hearing_request" :
+                                 !strcmp(repeated, "[RECALL]") ? "reflection_repeated_recall_request" :
                                      "reflection_repeated_sensory_request",
-                                 "Autonomous reflection emitted another sensory tool marker instead of a final diary entry.",
+                                 "Autonomous reflection emitted another action marker instead of a final diary entry.",
                                  "No tool marker was written to the diary.",
                                  "autonomous_thinking");
                 }

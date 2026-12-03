@@ -203,18 +203,6 @@ int main(void)
                 "memory keyword budget retains the actual relationship term and concrete pocket topic without filler");
     free(keyword_source);
 
-    ok &= check(r2_query_is_simple_social_turn("hello") &&
-                    r2_query_is_simple_social_turn("  Hi R2!!!  ") &&
-                    r2_query_is_simple_social_turn("THANK YOU."),
-                "simple greetings and thanks bypass the extra semantic-planner inference");
-    ok &= check(!r2_query_is_simple_social_turn("Who am I?") &&
-                    !r2_query_is_simple_social_turn("Hi R2, how are you today?") &&
-                    !r2_query_is_simple_social_turn("Thanks, do you remember my room?"),
-                "short recall questions and mixed-topic social messages retain semantic retrieval");
-    ok &= check(!r2_query_is_simple_social_turn(
-                    "hello this message is deliberately much longer than the simple social-turn limit and must not be truncated"),
-                "long messages are never mistaken for simple social turns");
-
     const char *retrieval_records =
         "CURRENT TURN RETRIEVED CONTEXT\nrecord-one\nrecord-two\n";
     size_t record_cap = strlen("CURRENT TURN RETRIEVED CONTEXT\nrecord-one\nrecord");

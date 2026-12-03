@@ -130,10 +130,14 @@ require(
     and "visual_unavailable = visual_rc != 0 || visual_incomplete;" in builder,
     "diary and visual retrieval retain complete selected records and report bounded matches",
 )
+life_history_start = core.index("static void r2_collect_life_history(")
+life_history_end = core.index("static size_t r2_activity_cues(", life_history_start)
+life_history = core[life_history_start:life_history_end]
 require(
     "selection->unsearched_cues = 1;" in association_search
-    and "r2_history_keyword_searchable(keywords[k])" in builder
-    and "history_cues_unsearched = 1;" in builder
+    and "r2_history_keyword_searchable(keywords[i])" in life_history
+    and "selection->unsearched_cues = 1;" in life_history
+    and "life_history.unsearched_cues" in builder
     and "ASSOCIATIVE SEARCH COVERAGE (historical search metadata)" in builder
     and "diary_unavailable = diary_incomplete || !diary_matches;" in builder,
     "unsearched cues remain optional search metadata without displacing archive reviews",

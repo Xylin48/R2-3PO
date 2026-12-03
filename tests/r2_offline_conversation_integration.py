@@ -49,6 +49,10 @@ REFLECTION = ("I closed Eyes deliberately and kept the earlier evidence separate
               "The literal `[SENSE]` label records how I made that choice.\n"
               "```text\n[EARS_LISTEN] is only a quoted example.\n```")
 PRIVATE_REFLECTION_QUOTE = "I closed Eyes deliberately and kept the earlier evidence separate."
+REFLECTION_RECALL_CUE = "sundial repair outcome"
+REFLECTION_RECALL_EVENT = "I repaired the sundial with a spare copper pin."
+REFLECTION_RECALL_ENTRY = "I chose to revisit the sundial repair. The copper pin brought that afternoon back to mind."
+REFLECTION_RECALL_HEADING = "HISTORICAL EVIDENCE FROM YOUR CHOSEN RECALL:"
 SENSE_RESULT = "SENSE RESULT: Eyes voluntarily closed; auto discovery will not reopen them."
 PRIVATE_TOOL_MEMORY = "I voluntarily closed Eyes."
 ARCHIVED_ENTRY = "Exact earlier diary evidence: " + ("évidence 🐈 " * 1000) + "final diary bytes."
@@ -121,6 +125,7 @@ IMAGINE_RESULT = "In this hypothetical scene, quartzlight illuminates snow besid
 
 
 class LocalOllama(BaseHTTPRequestHandler):
+    reflection_recall = False
     requests: list[dict] = []
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
@@ -214,6 +219,8 @@ class LocalOllama(BaseHTTPRequestHandler):
                 reply = (LONG_READ_REVIEW if any("Please read the combined fixture." in message
                                                  or LONG_READ_REVIEW in message for message in user_messages)
                          else LONG_USER_REVIEW)
+            elif self.reflection_recall and any(REFLECTION_RECALL_EVENT in message for message in user_messages):
+                reply = REFLECTION_RECALL_HEADING + "\n" + REFLECTION_RECALL_EVENT
             elif any(IDENTITY_MEMORY in message for message in user_messages):
                 reply = IDENTITY_MEMORY
             elif any("post-turn memory decision" in message for message in user_messages):
@@ -256,8 +263,13 @@ class LocalOllama(BaseHTTPRequestHandler):
         elif "private autonomous reflection process" in system:
             reply = MANUAL_DIARY_ENTRY
         elif "private first-person diary reflection" in system:
-            reply = (REFLECTION if any(SENSE_RESULT in message for message in user_messages)
-                     else "[SENSE] eyes|close")
+            if self.reflection_recall:
+                recalled = any(REFLECTION_RECALL_HEADING in message and REFLECTION_RECALL_EVENT in message
+                               for message in user_messages)
+                reply = REFLECTION_RECALL_ENTRY if recalled else f"[RECALL] {REFLECTION_RECALL_CUE}"
+            else:
+                reply = (REFLECTION if any(SENSE_RESULT in message for message in user_messages)
+                         else "[SENSE] eyes|close")
         elif "private, simulated dream" in system:
             reply = DREAM
         elif "modeled subjective reaction to a food" in system and any(
@@ -1335,6 +1347,39 @@ def reflection_after_long_foreground_turn(binary: Path, workspace: Path, url: st
     print("PASS: autonomous reflection waited a full idle interval after a long foreground turn.")
 
 
+def autonomously_recall_past_event(binary: Path, workspace: Path, url: str) -> None:
+    with sqlite3.connect(workspace / "R2" / "r2_memory.db") as db:
+        for summary in [REFLECTION_RECALL_EVENT] + [f"Later neutral event {i}" for i in range(24)]:
+            db.execute(
+                "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,source) "
+                "VALUES(CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,'world','reflection_test_event',?,'fixture')",
+                (summary,),
+            )
+        db.commit()
+        before = db.execute("SELECT count(*) FROM r2_log_conversations").fetchone()
+        request_start = len(LocalOllama.requests)
+        LocalOllama.reflection_recall = True
+        try:
+            run_idle_service(binary, workspace, url)
+        finally:
+            LocalOllama.reflection_recall = False
+        prompts = [
+            request["messages"][-1]["content"] for request in LocalOllama.requests[request_start:]
+            if "private first-person diary reflection" in request["messages"][0]["content"]
+        ]
+        assert len(prompts) == 2, len(prompts)
+        assert REFLECTION_RECALL_EVENT not in prompts[0]
+        assert REFLECTION_RECALL_HEADING in prompts[1] and REFLECTION_RECALL_EVENT in prompts[1]
+        assert db.execute("SELECT entry FROM diary_entries ORDER BY id DESC LIMIT 1").fetchone() == (
+            REFLECTION_RECALL_ENTRY,
+        )
+        assert db.execute("SELECT count(*) FROM r2_log_conversations").fetchone() == before
+        assert db.execute(
+            "SELECT count(*) FROM r2_log_pending_learning WHERE assistant_text=?", (REFLECTION_RECALL_ENTRY,),
+        ).fetchone() == (0,)
+    print("PASS: idle reflection chose a historical search and revisited an event outside its recent context.")
+
+
 def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -> None:
     env = runtime_environment(workspace, url, 2048)
     env["R2_SERVICE_MODE"] = "1"
@@ -2037,6 +2082,7 @@ def main() -> int:
             oversized_startup_memory(binary, workspace, url)
             legacy_memory_only_startup(binary, workspace, url)
             preserve_immediate_followup_after_restart(binary, workspace, url)
+            autonomously_recall_past_event(binary, workspace, url)
         finally:
             server.shutdown()
             server.server_close()
