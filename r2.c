@@ -6148,19 +6148,29 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
     if (state)
         selected[selected_count++] = (Message){.role = "system", .content = state};
 
-    /* The query-selected activity evidence can fit even when the broad
-       history cannot. Give it first use of the space after live dialogue. */
+    /* Keep query-selected activity evidence ahead of broader history.
+       Reassign generation space only after reserving the prior exchange.
+       If the complete section cannot fit, foreground review will archive it. */
     for (size_t i = 0; i < count; ++i) {
         const Message *m = &messages[i];
         if (!m->role || strcmp(m->role, "system") || !r2_is_cognitive_evidence(m->content))
             continue;
+        selected[selected_count++] = *m;
+        if (recalled) continue;
         size_t length = strlen(m->content);
         size_t spare = history_budget - total;
-        if (recalled || (length <= spare && 2U <= spare - length)) {
-            selected[selected_count++] = *m;
-            if (!recalled) total += length + 2U;
+        if (length <= spare && 2U <= spare - length) {
+            total += length + 2U;
         } else {
-            oversized_retrieval_bytes = length;
+            size_t available = capacity - recent_reserve - total;
+            if (length <= available && 2U <= available - length) {
+                total += length + 2U;
+                if (r2_fit_complete_input(total + recent_reserve, ctx, &num_predict) != 0)
+                    goto cleanup;
+            }
+            /* Broader historical blocks should not spend the room
+               allocated for exact activity evidence or its review. */
+            history_budget = total;
         }
     }
 

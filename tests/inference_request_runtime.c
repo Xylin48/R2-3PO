@@ -3918,6 +3918,40 @@ static void check_evidence_linked_learning(void)
     free(answer);
     free(activity);
 
+    /* This exact checkpoint can fit by reallocating generation space.
+       Reserve the previous exchange before measuring that space. */
+    size_t capacity = r2_text_input_bytes(2048, R2_TEXT_MIN_GENERATION);
+    size_t fixed_bytes = strlen(r2_compact_conversation_policy) + strlen(choice_query) +
+        strlen(compact[2].content) + strlen(compact[3].content) + 2U;
+    assert(fixed_bytes < capacity);
+    activity = text(capacity - fixed_bytes, 'a', "CURRENT TURN ACTIVITY EVIDENCE\nExact checkpoint: ");
+    compact[1].content = activity;
+    answer = r2_compact_foreground_chat(compact, 5, 4, choice_query, 384, 60, capacity);
+    assert(answer && captured_contains(activity) &&
+           captured_contains("We tried both setups.") && captured_contains(choice_query));
+    free(answer);
+    free(activity);
+
+    /* Activity that exceeds even the full input allowance must use the
+       historical review and preserve the original in the linked archive. */
+    activity = text(12000, 'a', "CURRENT TURN ACTIVITY EVIDENCE\nLong verified checkpoint: ");
+    compact[1].content = activity;
+    R2TurnContextReviews activity_reviews = {0};
+    r2_turn_context_reviews = &activity_reviews;
+    int before_activity = perform_count;
+    set_response("Reviewed the verified checkpoint.", "stop", 1);
+    answer = r2_compact_foreground_chat(compact, 5, 4, choice_query, 384, 60, capacity);
+    assert(answer && perform_count > before_activity + 1 && activity_reviews.count == 1 &&
+           captured_contains("Reviewed the verified checkpoint.") &&
+           captured_contains("We tried both setups.") && captured_contains(choice_query));
+    char *activity_archive = r2_log_read_context_review(activity_reviews.archives[0]);
+    assert(activity_archive && strstr(activity_archive, activity));
+    r2_turn_context_reviews = NULL;
+    free(activity_reviews.archives);
+    free(activity_archive);
+    free(answer);
+    free(activity);
+
     const char *recall_query = "Do you remember notebook checkpoint alpha?";
     char *episode = r2_log_episodes("notebook", "checkpoint alpha");
     activity = NULL;
