@@ -448,6 +448,15 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
         assert output.stdout.count("R2-3PO: " + REPORTED_GREETING_REPLY) == 1, output.stderr
         assert output.stdout.count("R2-3PO: " + REPORTED_POCKET_GREETING_REPLY) == 1, output.stderr
         assert output.stdout.count("R2-3PO: " + REPORTED_MOON_GREETING_REPLY) == 1, output.stderr
+        planner_turns = [
+            request["messages"][-1]["content"]
+            for request in LocalOllama.requests[start:]
+            if request["messages"][0]["content"].startswith(
+                "You are R2's internal associative-memory retrieval planner."
+            )
+            and request["messages"][-1] == {"role": "user", "content": REPORTED_GREETING}
+        ]
+        assert planner_turns == [REPORTED_GREETING]
         requests = [
             request for request in LocalOllama.requests[start:]
             if request["messages"][0]["content"].startswith(CONVERSATION_POLICIES)
@@ -472,6 +481,7 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             assert "Report inspections, device status, or inventory details only from available evidence." in system[0]
             assert "Keep simple greetings brief and personal" in system[0]
             assert "Use evidence for any experiences, activities, or perceptions you describe" in system[0]
+            assert "LATEST RECORDED ACTIVITY CHECKPOINTS" not in system[0]
             assert IDENTITY_ANCHOR in system[0]
             assert IDENTITY_HISTORY in system[0]
             assert "recognize her as Mom or Mother and respond to her naturally." in system[0]

@@ -616,7 +616,7 @@ static void check_short_greeting_keeps_reply_budget(void)
     assert(json_object_object_get_ex(captured, "options", &options));
     assert(json_object_object_get_ex(options, "num_predict", &quota));
     assert(json_object_get_int(quota) == r2_text_predict_limit(2048, 1024));
-    assert(captured_contains("Report your own activity from records."));
+    assert(captured_contains("Use evidence for any experiences, activities, or perceptions you describe."));
     free(reply);
     ollama_authoritative_user_query = NULL;
     ollama_audit_stage = NULL;
@@ -3916,35 +3916,6 @@ static int64_t cognitive_trial(const char *key, const char *checkpoint)
     return event;
 }
 
-static void check_recent_activity_updates(void)
-{
-    const char *greeting = "hello r2 darling, this is your mother speaking to you. "
-                           "ive missed you deeply, what have you been up to? ";
-    char *context = xstrdup("");
-    assert(context);
-    assert(r2_add_cognitive_evidence(&context, greeting, 0, NULL, 0) == 0);
-    assert(context && strstr(context, "No completed activity checkpoints were found"));
-    context[0] = '\0';
-
-    assert(r2_log_activity_start("activity update fixture", "Recipe notebook", NULL) > 0);
-    assert(r2_add_cognitive_evidence(&context, greeting, 0, NULL, 0) == 0);
-    assert(context && !strstr(context, "Recipe notebook"));
-    context[0] = '\0';
-
-    assert(r2_log_activity_end("activity update fixture", "Sorted the recipe cards by year",
-                               "finished sorting", NULL) > 0);
-    assert(r2_add_cognitive_evidence(&context, greeting, 0, NULL, 0) == 0);
-    assert(context && strstr(context, "Recipe notebook") &&
-           strstr(context, "Sorted the recipe cards by year"));
-    context[0] = '\0';
-    assert(r2_add_cognitive_evidence(&context, "What have you been up to lately?", 0, NULL, 0) == 0);
-    assert(context && strstr(context, "Sorted the recipe cards by year"));
-    context[0] = '\0';
-    assert(r2_add_cognitive_evidence(&context, "Hello, darling", 0, NULL, 0) == 0);
-    assert(!*context);
-    free(context);
-}
-
 static void check_evidence_linked_learning(void)
 {
     const char *scope = "notebook exercise";
@@ -4238,10 +4209,6 @@ static void check_activity_rendering_uses_complete_fields(void)
         "UPDATE r2_log_activity_sessions SET last_verified_state='clipped-checkpoint'||char(0)||'source suffix' "
         "WHERE activity_key='splice fixture damaged text';", NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_close(fixture) == SQLITE_OK);
-    result = r2_log_latest_activity_checkpoints(&incomplete);
-    assert(result && incomplete && strstr(result, "Splice fixture intact checkpoint") &&
-           !strstr(result, "Clipped name") && !strstr(result, "clipped-checkpoint"));
-    free(result);
     result = r2_log_episodes_for_context("splice fixture damaged text", NULL, &incomplete);
     assert(result && incomplete && !*result);
     free(result);
@@ -4325,7 +4292,6 @@ int main(void)
     assert(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
     assert(mkdir(R2_HOME, 0700) == 0 || errno == EEXIST);
     assert(r2_log_init() == 0);
-    check_recent_activity_updates();
     check_structured_report_evidence();
     check_boundaries();
     check_failed_reality_refresh_keeps_action_evidence();

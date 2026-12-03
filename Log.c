@@ -4953,8 +4953,7 @@ static char *read_cognitive_records(const char *sql, const char *cue, const char
     pthread_mutex_lock(&log_lock);
     sqlite3_stmt *st = NULL;
     int rc = log_initialized && log_db ? sqlite3_prepare_v2(log_db, sql, -1, &st, NULL) : SQLITE_MISUSE;
-    if (rc == SQLITE_OK && sqlite3_bind_parameter_count(st) >= 1)
-        rc = bind_optional_text(st, 1, cue);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 1, cue);
     if (rc == SQLITE_OK && sqlite3_bind_parameter_count(st) == 2)
         rc = bind_optional_text(st, 2, qualifier);
     char *text = malloc(1);
@@ -5058,19 +5057,6 @@ char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *i
 char *r2_log_episodes(const char *cue, const char *qualifier)
 {
     return r2_log_episodes_for_context(cue, qualifier, NULL);
-}
-
-char *r2_log_latest_activity_checkpoints(int *incomplete)
-{
-    return read_cognitive_records(
-        "SELECT CASE WHEN r2_evidence_text_valid(a.activity_name) "
-        "AND (e.local_time='' OR r2_evidence_text_valid(e.local_time)) "
-        "AND r2_evidence_text_valid(a.last_verified_state) "
-        "THEN printf('Events #%lld–#%lld [%s]: %s. Recorded checkpoint: %s\n', "
-        "b.id,e.id,e.local_time,a.activity_name,a.last_verified_state) END"
-        LOG_ACTIVITY_EVIDENCE
-        "WHERE " LOG_ACTIVITY_CHECKPOINT_CANDIDATE " ORDER BY e.id DESC;",
-        NULL, NULL, 3, incomplete);
 }
 
 char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int *incomplete)
