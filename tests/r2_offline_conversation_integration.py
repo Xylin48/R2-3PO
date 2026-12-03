@@ -452,7 +452,7 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             request["messages"][-1]["content"]
             for request in LocalOllama.requests[start:]
             if request["messages"][0]["content"].startswith(
-                "You are R2's internal associative-memory retrieval planner."
+                "You are the internal associative-memory retrieval planner for a local robot."
             )
             and request["messages"][-1] == {"role": "user", "content": REPORTED_GREETING}
         ]

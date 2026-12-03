@@ -7318,7 +7318,7 @@ static char *r2_build_associative_search_query(const char *query)
         return cached_plan;
 
     static const char retrieval_prompt[] =
-        "You are R2's internal associative-memory retrieval planner. "
+        "You are the internal associative-memory retrieval planner for a local robot. "
         "Do NOT answer the user, roleplay, or claim that a memory exists. "
         "Interpret the meaning of the latest user's complete message. "
         "The preceding user messages and any available assistant reply are dialogue evidence "
@@ -7328,7 +7328,7 @@ static char *r2_build_associative_search_query(const char *query)
         "objects, actions, unusual concepts, and relationships. Include "
         "natural paraphrases and related concepts even when the user did not "
         "use those exact words. For questions about who the current user is to "
-        "R2, whether R2 remembers them, or a personal relationship, include "
+        "the robot, whether it remembers them, or a personal relationship, include "
         "generic cues for prior explicit self-identification, current-user identity, "
         "relationship evidence, and linked Life Log records. Do not assume any "
         "particular relationship. Prefer one concept per line. No commentary, "
