@@ -207,6 +207,9 @@ int main(void)
         "SELECT archive_id FROM r2_diary_pending_reflection_reviews WHERE diary_entry_id=? AND ordinal=1",
         pending_diary) == review_id);
     assert(scalar(connection, "SELECT COUNT(*) FROM r2_log_reflection_reviews", 0) == 0);
+    char *review_report = r2_log_read_context_review(review_id);
+    assert(review_report && !strstr(review_report, "Reflection event ID:"));
+    free(review_report);
     int64_t no_speech_pending = 0;
     assert(r2_diary_stage_reflection("REFLECTION_PENDING_WITHOUT_AUDIO", NULL, 0, &no_speech_pending) == 0);
     assert(r2_log_replay_reflections() == -1);
@@ -237,6 +240,13 @@ int main(void)
     int64_t recovered = scalar(connection,
         "SELECT event_id FROM r2_sensory_journal_reflection_links WHERE diary_entry_id=?", pending_diary);
     assert(recovered > 0);
+    char reflection_label[128];
+    snprintf(reflection_label, sizeof(reflection_label), "Reflection event ID: %lld (diary entry #%lld)",
+             (long long)recovered, (long long)pending_diary);
+    review_report = r2_log_read_context_review(review_id);
+    assert(review_report && strstr(review_report, reflection_label) &&
+           strstr(review_report, "exact original") && strstr(review_report, "review trace"));
+    free(review_report);
     assert(scalar(connection,
         "SELECT archive_id FROM r2_log_reflection_reviews WHERE event_id=? AND ordinal=1",
         recovered) == review_id);
@@ -309,6 +319,12 @@ int main(void)
     }
     int64_t completed_receipt = r2_log_complete_reflection(receipt_diary);
     assert(completed_receipt > 0);
+    char completed_label[128];
+    snprintf(completed_label, sizeof(completed_label), "Reflection event ID: %lld (diary entry #%lld)",
+             (long long)completed_receipt, (long long)receipt_diary);
+    review_report = r2_log_read_context_review(review_id);
+    assert(review_report && strstr(review_report, reflection_label) && strstr(review_report, completed_label));
+    free(review_report);
     assert(r2_log_complete_reflection(receipt_diary) == 0);
     assert(scalar(connection, "SELECT diary_entry_id FROM r2_sensory_journal_reflection_links WHERE event_id=?", completed_receipt) == receipt_diary);
     assert(scalar(connection, "SELECT archive_id FROM r2_log_reflection_reviews WHERE event_id=? AND ordinal=1", completed_receipt) == review_id);

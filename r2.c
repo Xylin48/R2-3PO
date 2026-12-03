@@ -11372,6 +11372,7 @@ static char *generate_with_private_evidence(const char *policy, const char *task
 
     /* The direct route sends the exact policy and evidence. Do not reserve
        review framing unless the direct input actually exceeds the budget. */
+    size_t maximum = r2_text_input_bytes(num_ctx, R2_TEXT_MIN_GENERATION);
     if (context_length <= remaining &&
         separator <= remaining - context_length &&
         current_length <= remaining - context_length - separator) {
@@ -11389,8 +11390,15 @@ static char *generate_with_private_evidence(const char *policy, const char *task
            observation. History still goes through the normal review path. */
         if (current && (current_length >= note_capacity ||
                         2U >= note_capacity - current_length)) {
-            size_t maximum = r2_text_input_bytes(num_ctx, R2_TEXT_MIN_GENERATION);
             size_t expanded_notes = maximum - policy_length - (size_t)heading;
+            size_t direct_room = maximum - policy_length;
+            if (current_length <= direct_room && separator <= direct_room - current_length &&
+                context_length <= direct_room - current_length - separator) {
+                if (asprintf(&input, "%s\n\n%s", context, current) < 0)
+                    goto cleanup;
+                expanded = 1;
+                goto generate;
+            }
             if (current_length < expanded_notes &&
                 2U < expanded_notes - current_length) {
                 expanded = 1;
@@ -11421,6 +11429,7 @@ static char *generate_with_private_evidence(const char *policy, const char *task
             goto cleanup;
         }
     }
+generate:;
     Message message = {"user", input ? input : (char *)context, 0, 0};
     if (expanded &&
         r2_fit_complete_input(policy_length + strlen(message.content), num_ctx,

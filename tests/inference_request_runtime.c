@@ -3670,6 +3670,15 @@ static void check_private_evidence_exact_framing(void)
            captured_contains(short_history) && captured_contains(long_current));
     free(reply);
     free(long_current);
+    size_t exact_bytes = r2_text_input_bytes(2048, R2_TEXT_MIN_GENERATION) -
+        strlen(policy) - sizeof(short_history) + 1U - 2U;
+    char *exact_current = text(exact_bytes, 'v', "Observation fills the remaining window: ");
+    before = perform_count;
+    reply = generate_with_private_evidence(policy, task, short_history, exact_current, &archive);
+    assert(reply && perform_count == before + 1 && archive == 0 &&
+           captured_contains(short_history) && captured_contains(exact_current));
+    free(reply);
+    free(exact_current);
     ollama_audit_stage = saved_stage;
     ollama_authoritative_user_query = saved_query;
     ollama_isolated_request = saved_isolated;
@@ -4082,6 +4091,11 @@ static void check_evidence_linked_learning(void)
     free(result);
     assert(!r2_log_intentions("notebook"));
     assert(!r2_log_episodes("notebook", NULL));
+    assert(r2_log_record_trial(detailed, "late notebook exercise", "slow", 1) < 0);
+    assert(r2_log_pause_intention("damaged duplicate", detailed, "fixture_ready") < 0);
+    result = r2_log_lesson_for_query("Which late notebook exercise should I choose?");
+    assert(result && strstr(result, "Prefer on recorded outcomes: music") && !strstr(result, "slow"));
+    free(result);
     assert(sqlite3_exec(fixture,
         "UPDATE r2_log_activity_sessions SET last_verified_state='unverified' "
         "WHERE activity_key='fixture:detailed-scope';", NULL, NULL, NULL) == SQLITE_OK);
@@ -4090,6 +4104,54 @@ static void check_evidence_linked_learning(void)
     free(result);
     assert(sqlite3_close(fixture) == SQLITE_OK);
     puts("Evidence-linked choice, ambiguous episode recall and prospective checkpoints passed.");
+}
+
+static void check_intention_continuity_order(void)
+{
+    const char *key = "continuity order fixture";
+    int64_t old_source = r2_log_conversation_turn_for_learning(
+        "Was the old work done?", "The old work was closed.", NULL, 0, NULL, 0, NULL);
+    int64_t checkpoint = cognitive_trial("fixture:continuity-order", "Current work checkpoint");
+    assert(old_source > 0 && checkpoint > old_source);
+    assert(r2_log_pause_intention(key, checkpoint, "fixture_ready") == 0);
+    assert(r2_log_continuity_record(key, "task", key, NULL, "closed", NULL, "test",
+                                    old_source, NULL, 0) > checkpoint);
+    char *result = r2_log_intentions(key);
+    assert(result && strstr(result, "Current work checkpoint"));
+    free(result);
+
+    assert(r2_log_continuity("Continuity Order Fixture", "task", key, NULL, "completed", NULL, "test") > 0);
+    result = r2_log_intentions(key);
+    assert(result && !*result);
+    free(result);
+
+    assert(r2_log_continuity(key, "task", key, NULL, "open", NULL, "test") > 0);
+    r2_log_shutdown();
+    assert(r2_log_init() == 0);
+    result = r2_log_intentions(key);
+    assert(result && strstr(result, "Current work checkpoint"));
+    free(result);
+}
+
+static void check_activity_context_reports_result_limit(void)
+{
+    for (int i = 0; i < 7; ++i) {
+        char label[64];
+        snprintf(label, sizeof(label), "Result-limit fixture %d", i);
+        int64_t checkpoint = cognitive_trial(label, label);
+        assert(r2_log_pause_intention(label, checkpoint, "fixture_ready") == 0);
+        if (i < 5) continue;
+
+        int incomplete = -1;
+        char *result = r2_log_episodes_for_context("Result-limit fixture", NULL, &incomplete);
+        assert(result && incomplete == (i == 6) && strstr(result, label));
+        assert((strstr(result, "Result-limit fixture 0") == NULL) == (i == 6));
+        free(result);
+        result = r2_log_intentions_for_context("Result-limit fixture", NULL, &incomplete);
+        assert(result && incomplete == (i == 6) && strstr(result, label));
+        assert((strstr(result, "Result-limit fixture 0") == NULL) == (i == 6));
+        free(result);
+    }
 }
 
 int main(void)
@@ -4297,6 +4359,8 @@ int main(void)
     check_stale_needs_decision();
     check_action_result_under_history_pressure();
     check_evidence_linked_learning();
+    check_intention_continuity_order();
+    check_activity_context_reports_result_limit();
     check_shutdown_drain_and_rollback();
     free(identity); free(retrieval); free(query); free(result); free(override);
     free(large_contract); free(large_user); free(oversized); free(partial); free(response_body);
