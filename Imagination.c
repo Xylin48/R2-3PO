@@ -66,15 +66,7 @@ static int append_source(ImagineBuffer *b, const char *label, char *content)
     return rc;
 }
 
-static int mentions_any(const char *text, const char *const *terms, size_t count)
-{
-    if (!text) return 0;
-    for (size_t i = 0; i < count; ++i)
-        if (terms[i] && strcasestr(text, terms[i])) return 1;
-    return 0;
-}
-
-static char *collect_context(const char *request, const char *original_request)
+static char *collect_context(const char *request)
 {
     ImagineBuffer b = {0};
 
@@ -107,18 +99,6 @@ static char *collect_context(const char *request, const char *original_request)
                       r2_altself_list(6)) != 0)
         goto failed;
 
-    /* The fridge is a specialized, conditional source—not the definition of
-       imagination. Include it only when the request makes food/inventory relevant.
-       Current modeled contents and historical food memories remain distinct. */
-    static const char *const food_terms[] = {
-        "fridge", "refrigerator", "food", "meal", "ingredient", "cook",
-        "cooking", "eat", "eating", "snack", "burger", "sandwich",
-        "leftovers", "hungry", "kitchen", "taste", "recipe"
-    };
-    if (mentions_any(original_request, food_terms, sizeof(food_terms)/sizeof(food_terms[0])) &&
-        append_source(&b, "FRIDGE STATE (conditional context; modeled stock, not an invitation to alter it)",
-                      r2_fridge_context()) != 0)
-        goto failed;
     return b.data ? b.data : strdup("");
 
 failed:
@@ -407,7 +387,7 @@ char *r2_imagination_create(const char *request)
     char *request_trace = NULL;
     char *working_request = review_imagination_request(system, request, &request_trace);
     char *context = working_request && !r2_is_shutting_down()
-        ? collect_context(working_request, request) : NULL;
+        ? collect_context(working_request) : NULL;
     if (!context) {
         free(request_trace);
         free(working_request);

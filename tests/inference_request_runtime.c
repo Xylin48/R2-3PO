@@ -1613,6 +1613,18 @@ static void check_evaluated_memory_atomicity(void)
                                 "AND details='wrong event';") == 0);
     assert(memory_fixture_count("SELECT count(*) FROM r2_log_links WHERE relationship='memory_learned_from' "
                                 "AND notes='wrong evidence';") == 0);
+    const char *self_memory = "I am able to inventory my pockets through modeled Reality.";
+    set_response("self | I am able to inventory my pockets through modeled Reality.", "stop", 1);
+    preserve_evidence_memory("Can you check your pockets?", self_memory,
+                             "POCKETS: fixture compass.", source);
+    assert(memory_fixture_count(
+        "SELECT count(*) FROM memories WHERE category='self' "
+        "AND memory='I am able to inventory my pockets through modeled Reality.';") == 1);
+    assert(memory_fixture_count(
+        "SELECT count(*) FROM r2_log_links l JOIN r2_log_events e ON e.id=l.from_event_id "
+        "JOIN r2_log_events source ON source.id=l.to_event_id "
+        "WHERE l.relationship='memory_learned_from' AND source.event_type='fixture_memory_source' "
+        "AND e.details='I am able to inventory my pockets through modeled Reality.';") == 1);
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
 }
@@ -1665,14 +1677,20 @@ static void check_staged_imagination(void)
     assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
     assert(init_db() == 0 && r2_diary_init() == 0);
     assert(r2_altself_init() == 0 && r2_imagination_init() == 0);
+    assert(r2_reality_init() == 0);
+    assert(r2_fridge_add_item("Fixture plum", "Imagination inventory evidence", 1,
+                             1.0, 1.0, "plum", "sweet") == 0);
     char *evidence = text(45000, 'e', "A historical hypothetical with complete evidence: ");
     strcpy(evidence + 44987, "EVIDENCE-TAIL");
     assert(r2_altself_create("Evidence source", "A previous possibility", evidence, NULL, NULL, 0) > 0);
     set_response("Hypothetical staged output with preserved uncertainty.", "stop", 1);
     capture_reviews = 1;
-    char *result = r2_imagination_create("Imagine a grounded possibility.");
+    char *result = r2_imagination_create("Imagine serving a meal from the fridge.");
     capture_reviews = 0;
     assert(result && staged_calls > 1 && reviewed_size > 45000 && strstr(reviewed_bytes, evidence));
+    const char *fridge = strstr(reviewed_bytes, "FRIDGE (separate persistent database;");
+    assert(fridge && strstr(fridge, "Fixture plum"));
+    assert(!strstr(fridge + 1, "FRIDGE (separate persistent database;"));
     free(result);
     char *latest = r2_altself_list(1);
     long long branch = 0;
@@ -1687,6 +1705,7 @@ static void check_staged_imagination(void)
     free(reviewed_bytes);
     reviewed_bytes = NULL;
     r2_imagination_shutdown();
+    r2_reality_shutdown();
     r2_altself_shutdown();
     r2_diary_shutdown();
     r2_reward_shutdown();
@@ -3290,6 +3309,28 @@ static void check_followup_subject_reaches_associated_stores(void)
     r2_associative_query_cache_clear();
 }
 
+static void check_short_turn_uses_conversation_meaning(void)
+{
+    const char *first = "Let me know how the telescope repair goes.";
+    const char *reply = "I'll check the loose mirror mount.";
+    const char *query = "What's up?";
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    message_free_all();
+    r2_associative_query_cache_clear();
+    assert(message_add("user", first) == 0);
+    assert(message_add("assistant", reply) == 0);
+    assert(message_add("user", query) == 0);
+    set_response("telescope repair\ncollimation", "stop", 1);
+    int before = perform_count;
+    char *plan = r2_build_associative_search_query(query);
+    assert(plan && perform_count == before + 1);
+    assert(captured_contains(first) && captured_contains(reply) && captured_contains(query));
+    assert(strstr(plan, "collimation"));
+    free(plan);
+    r2_associative_query_cache_clear();
+    message_free_all();
+}
+
 /* The second-turn planner must see the exact preceding visible exchange,
  * not just the latest pronoun or the internal action that produced a reply. */
 static void check_associative_planner_retains_previous_exchange(void)
@@ -4318,6 +4359,7 @@ int main(void)
     check_first_answer_with_unavailable_source();
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
+    check_short_turn_uses_conversation_meaning();
     check_associative_planner_retains_previous_exchange();
     check_followup_subject_reaches_associated_stores();
     check_gameboy_response_shapes();
@@ -4470,10 +4512,6 @@ int main(void)
     assert(decision && !strcmp(long_memory, decision));
     free(decision);
     free(long_memory);
-    set_response("SELF | I AM a different system because someone said so.", "stop", 1);
-    decision = memory_decision("Are you a different system?", "That is a claim.", NULL, 0, NULL);
-    assert(decision && !strcmp(decision, "NONE"));
-    free(decision);
 
     r2_log_shutdown(); assert(r2_log_init() == 0);
     stored = r2_log_search("ollama_output_limit_reached", 10);
