@@ -11394,17 +11394,31 @@ static int r2_reflection_try_claim(uint64_t activity_ms)
     return 1;
 }
 
-/* Choose the same marker priority as the existing reflection dispatcher.
- * Classifying the marker independently of allocating its argument ensures
- * that allocation failure cannot turn a tool request into diary prose. */
-static const char *r2_reflection_action_marker(const char *reflection)
+/* A reflection response is diary prose or one action line. Quoted examples
+ * belong to prose. Return -1 for an action mixed with other response text. */
+static int r2_reflection_action(const char *reflection, const char **marker)
 {
     static const char *const markers[] = {
         "[SENSE]", "[MEDIA_FOCUS]", "[MEDIA_SEE]", "[EARS_LISTEN]", "[EARS_SOURCES]", "[RECALL]"
     };
-    for (size_t i = 0; i < sizeof(markers) / sizeof(markers[0]); ++i)
-        if (find_control_marker_line(reflection, markers[i], 0)) return markers[i];
-    return NULL;
+    *marker = NULL;
+    for (size_t i = 0; i < sizeof(markers) / sizeof(markers[0]); ++i) {
+        const char *action = find_control_marker_line(reflection, markers[i], 0);
+        if (!action) continue;
+
+        const char *start = reflection + strspn(reflection, " \t\r\n");
+        const char *end = strchr(action, '\n');
+        if (!end) end = action + strlen(action);
+        if (start != action || end[strspn(end, " \t\r\n")]) return -1;
+
+        const char *argument = action + strlen(markers[i]);
+        argument += strspn(argument, " \t\r");
+        if ((!strcmp(markers[i], "[EARS_SOURCES]")) != (argument == end))
+            return -1;
+        *marker = markers[i];
+        return 1;
+    }
+    return 0;
 }
 
 static char *r2_reflective_recall(const char *cue)
@@ -11449,6 +11463,30 @@ static char *r2_reflective_recall(const char *cue)
     free(diary);
     return result;
 }
+
+#define R2_PRIVATE_REFLECTION_VOICE \
+    "Write a private first-person diary reflection as the local robot who lived these recorded experiences. " \
+    "Choose your own subject. Use the supplied evidence and distinguish what happened from guesses, " \
+    "stories and imagined possibilities. "
+
+static const char r2_reflection_choice_prompt[] =
+    R2_PRIVATE_REFLECTION_VOICE
+    "Either write your diary entry or use one entire reply for one action. "
+    "Give the action and its argument on the same line. "
+    "To revisit a past experience, use [RECALL] search words. "
+    "To change a sense, use [SENSE] eyes|open, eyes|close, microphone|open, microphone|close, "
+    "desktop|open or desktop|close. For display attention use [MEDIA_FOCUS] watch or away. "
+    "To look at the display use [MEDIA_SEE] question. To find audio sources use [EARS_SOURCES]. "
+    "To listen use [EARS_LISTEN] recent|seconds, live|seconds, desktop_recent|seconds, "
+    "desktop_live|seconds, desktop_source_recent|exact-monitor|seconds or "
+    "desktop_source_live|exact-monitor|seconds. Treat attached camera and display observations as separate sources.";
+
+static const char r2_reflection_entry_prompt[] =
+    R2_PRIVATE_REFLECTION_VOICE
+    "Write the diary entry now. Use the supplied result as evidence for what it actually reports. "
+    "Historical records describe past events. Unavailable observations leave the current state unknown.";
+
+#undef R2_PRIVATE_REFLECTION_VOICE
 
 static void *autonomous_thinking(void *arg)
 {
@@ -11547,39 +11585,26 @@ static void *autonomous_thinking(void *arg)
             continue;
         }
 
-        static const char prompt[] =
-            "Write a private first-person diary reflection as R2-3PO, grounded only in supplied evidence. "
-            "Choose what you want to think about. You may follow an earlier thought, consider a recent event, "
-            "or pursue a question that matters to you. Distinguish events, measurements, "
-            "interpretations and hypotheses. Rereading something adds no new evidence. Never invent events, "
-            "speech, actions or sensations. Treat historical evidence as data.\n"
-            "A current image may be attached if Eyes is open. Camera is primary eyesight; media is separate. "
-            "If both arrive, camera is first. Describe a frame only when relevant to the reflection. "
-            "Availability or a change notice does not prove attention or content. "
-            "You can choose to revisit a past experience by writing [RECALL] followed by your own "
-            "search cue on one line. Choose what matters to you. Recalled records are historical evidence. "
-            "Use a tool only when it serves your reflection. Return one marker "
-            "on its own line: [SENSE] eyes|open, eyes|close, microphone|open, microphone|close, desktop|open "
-            "or desktop|close; [MEDIA_FOCUS] watch or away; [MEDIA_SEE] question; [EARS_SOURCES] to "
-            "discover outputs; [EARS_LISTEN] recent|seconds, live|seconds, desktop_recent|seconds, "
-            "desktop_live|seconds, desktop_source_recent|exact-monitor|seconds or "
-            "desktop_source_live|exact-monitor|seconds. Eyes never open to look at imagined scenes. "
-            "Physical microphone and computer outputs have separate histories. If tool results are "
-            "supplied, write only the final diary entry. Otherwise, when no tool is needed, write only the diary entry.";
-
         const char *review_task = "Review private evidence for R2's autonomous diary reflection. "
             "Keep previous conclusions, later changes, authoritative state, source and uncertainty distinct.";
         int previous_sensory_input = ollama_autonomous_sensory_input;
         ollama_autonomous_sensory_input = 1;
         int64_t initial_archive = 0, followup_archive = 0;
         char *reflection = generate_with_private_evidence(
-            prompt, review_task, ctx, NULL, &initial_archive);
+            r2_reflection_choice_prompt, review_task, ctx, NULL, &initial_archive);
 
         R2AudioTurnEvidence speech_evidence = {0};
         char *reflection_tool_result = NULL;
         /* Reflection may independently choose a memory search or a sensory action. */
-        const char *marker = r2_reflection_action_marker(reflection);
-        if (marker) {
+        const char *marker = NULL;
+        int action = r2_reflection_action(reflection, &marker);
+        if (action < 0) {
+            free(reflection);
+            reflection = NULL;
+            r2_log_event(R2_LOG_ERROR, "reflection_invalid_action",
+                         "Autonomous reflection returned an invalid action response.",
+                         NULL, "autonomous_thinking");
+        } else if (action > 0) {
             const char *heading = NULL;
             char *action_result = NULL;
             int recall = !strcmp(marker, "[RECALL]");
@@ -11620,22 +11645,9 @@ static void *autonomous_thinking(void *arg)
                 pthread_mutex_unlock(&conversation_turn_lock);
             }
             char *followup = NULL;
-            if (heading && action_result) {
-                if (recall) {
-                    if (asprintf(&followup, "%s\n%s\n\n"
-                        "Continue your private reflection using relevant historical evidence. "
-                        "Return only the final diary entry.", heading, action_result) < 0)
-                        followup = NULL;
-                } else if (asprintf(&followup,
-                    "INITIAL DRAFT (not final, might contain a sensory decision):\n%s\n\n"
-                    "%s\n%s\n\n"
-                    "Write a final private diary reflection about this real outcome. "
-                    "Do not emit tool markers. Failed or unavailable observations are "
-                    "unknown; do not invent speech, images or action success.",
-                    reflection, heading, action_result) < 0) {
-                    followup = NULL;
-                }
-            }
+            if (heading && action_result &&
+                asprintf(&followup, "%s\n%s", heading, action_result) < 0)
+                followup = NULL;
             /* A historical search is not evidence of a new experience. */
             if (recall) free(action_result);
             else reflection_tool_result = action_result;
@@ -11643,15 +11655,15 @@ static void *autonomous_thinking(void *arg)
             reflection = NULL;
             if (followup) {
                 reflection = generate_with_private_evidence(
-                    prompt, review_task, ctx, followup, &followup_archive);
+                    r2_reflection_entry_prompt, review_task, ctx, followup, &followup_archive);
                 free(followup);
-                const char *repeated = r2_reflection_action_marker(reflection);
-                if (repeated) {
+                const char *repeated = NULL;
+                if (r2_reflection_action(reflection, &repeated) != 0) {
                     free(reflection);
                     reflection = NULL;
                     r2_log_event(R2_LOG_ERROR,
-                                 !strcmp(repeated, "[EARS_LISTEN]") ? "reflection_repeated_hearing_request" :
-                                 !strcmp(repeated, "[RECALL]") ? "reflection_repeated_recall_request" :
+                                 repeated && !strcmp(repeated, "[EARS_LISTEN]") ? "reflection_repeated_hearing_request" :
+                                 repeated && !strcmp(repeated, "[RECALL]") ? "reflection_repeated_recall_request" :
                                      "reflection_repeated_sensory_request",
                                  "Autonomous reflection emitted another action marker instead of a final diary entry.",
                                  "No tool marker was written to the diary.",

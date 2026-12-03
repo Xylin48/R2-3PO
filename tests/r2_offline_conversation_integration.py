@@ -1363,13 +1363,17 @@ def autonomously_recall_past_event(binary: Path, workspace: Path, url: str) -> N
             run_idle_service(binary, workspace, url)
         finally:
             LocalOllama.reflection_recall = False
-        prompts = [
-            request["messages"][-1]["content"] for request in LocalOllama.requests[request_start:]
+        requests = [
+            request["messages"] for request in LocalOllama.requests[request_start:]
             if "private first-person diary reflection" in request["messages"][0]["content"]
         ]
-        assert len(prompts) == 2, len(prompts)
-        assert REFLECTION_RECALL_EVENT not in prompts[0]
-        assert REFLECTION_RECALL_HEADING in prompts[1] and REFLECTION_RECALL_EVENT in prompts[1]
+        assert len(requests) == 2, len(requests)
+        assert "[RECALL]" in requests[0][0]["content"]
+        assert "[RECALL]" not in requests[1][0]["content"]
+        assert "[SENSE]" not in requests[1][0]["content"]
+        assert REFLECTION_RECALL_EVENT not in requests[0][-1]["content"]
+        followup = requests[1][-1]["content"]
+        assert REFLECTION_RECALL_HEADING in followup and REFLECTION_RECALL_EVENT in followup
         assert db.execute("SELECT entry FROM diary_entries ORDER BY id DESC LIMIT 1").fetchone() == (
             REFLECTION_RECALL_ENTRY,
         )

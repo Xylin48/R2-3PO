@@ -2046,11 +2046,15 @@ static void check_reflection_publication_claim(void)
     atomic_store(&shutting_down, 0);
     assert(r2_reflection_try_claim(123));
     pthread_mutex_unlock(&conversation_turn_lock);
-    assert(!r2_reflection_action_marker(NULL));
-    assert(!r2_reflection_action_marker("I considered listening to a tape."));
-    assert(!r2_reflection_action_marker("```text\n[EARS_LISTEN] live|5\n```"));
-    assert(!strcmp(r2_reflection_action_marker("[EARS_SOURCES]\n"), "[EARS_SOURCES]"));
-    assert(!strcmp(r2_reflection_action_marker("[EARS_LISTEN] live|5\n[SENSE] eyes|close"), "[SENSE]"));
+    const char *marker = NULL;
+    assert(r2_reflection_action(NULL, &marker) == 0);
+    assert(r2_reflection_action("I considered listening to a tape.", &marker) == 0);
+    assert(r2_reflection_action("```text\n[EARS_LISTEN] live|5\n```", &marker) == 0);
+    assert(r2_reflection_action("[EARS_SOURCES]\n", &marker) == 1 && !strcmp(marker, "[EARS_SOURCES]"));
+    assert(r2_reflection_action("[RECALL] sundial repair", &marker) == 1 && !strcmp(marker, "[RECALL]"));
+    assert(r2_reflection_action("[RECALL]\nSearch cue: sundial repair", &marker) == -1);
+    assert(r2_reflection_action("[EARS_LISTEN] live|5\n[SENSE] eyes|close", &marker) == -1);
+    assert(r2_reflection_action("I remember it.\n[SENSE] eyes|open", &marker) == -1);
     atomic_store(&last_conversation_activity_ms, previous_activity);
     atomic_store(&diary_running, previous_running);
 }

@@ -79,8 +79,9 @@ tool = core[core.index("/* Decisions to open/close sensors override Watch discov
 assert 'extract_marker(reply, "[SENSE]"' in tool
 assert 'extract_marker(reply, "[MEDIA_SEE]"' in tool
 assert "r2_process_media_see_request" in tool
-diary = core[core.index("/* Autonomous reflection can deliberately use"):
-             core.index("ollama_autonomous_sensory_input = previous_sensory_input;", core.index("/* Autonomous reflection can deliberately use"))]
+diary_start = core.index("static void *autonomous_thinking(void *arg)\n{")
+diary_end = core.index("ollama_autonomous_sensory_input = previous_sensory_input;", diary_start)
+diary = core[diary_start:diary_end]
 for name in ("[SENSE]", "[MEDIA_SEE]", "[EARS_LISTEN]"):
     assert name in diary
 assert "r2_process_sense_request" in diary
