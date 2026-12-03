@@ -32,6 +32,7 @@
 #include "r2_diary.h"
 #include "r2_input.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <math.h>
@@ -215,6 +216,44 @@ static void log_evidence_text_valid(sqlite3_context *context, int argc, sqlite3_
     }
     sqlite3_result_int(context, *value && strlen(value) == (size_t)sqlite3_value_bytes(args[0]) &&
                        r2_input_is_utf8(value));
+}
+
+static int log_scope_word_byte(unsigned char byte)
+{
+    return isalnum(byte) || byte == '_' || byte >= 0x80;
+}
+
+/* Scope labels are literal phrases. Keep the database's ASCII case folding
+ * and do not allow a match inside a larger word or a UTF-8 sequence. */
+static void log_scope_mentioned(sqlite3_context *context, int argc, sqlite3_value **args)
+{
+    (void)argc;
+    if (sqlite3_value_type(args[0]) != SQLITE_TEXT || sqlite3_value_type(args[1]) != SQLITE_TEXT) {
+        sqlite3_result_int(context, 0);
+        return;
+    }
+    const char *query = (const char *)sqlite3_value_text(args[0]);
+    const char *scope = (const char *)sqlite3_value_text(args[1]);
+    if (!query || !scope) {
+        sqlite3_result_error_nomem(context);
+        return;
+    }
+    size_t length = strlen(scope);
+    int matched = 0;
+    if (length) {
+        const char *at = query;
+        while ((at = strstr(at, scope))) {
+            if ((at == query || !log_scope_word_byte((unsigned char)at[-1]) ||
+                 !log_scope_word_byte((unsigned char)scope[0])) &&
+                (!log_scope_word_byte((unsigned char)at[length]) ||
+                 !log_scope_word_byte((unsigned char)scope[length - 1]))) {
+                matched = 1;
+                break;
+            }
+            ++at;
+        }
+    }
+    sqlite3_result_int(context, matched);
 }
 
 /* Grow to preserve complete selected query records; never clip their text. */
@@ -945,6 +984,8 @@ int r2_log_init(void)
 
     int initialized = sqlite3_create_function_v2(log_db, "r2_evidence_text_valid", 1,
         SQLITE_UTF8 | SQLITE_DETERMINISTIC, NULL, log_evidence_text_valid, NULL, NULL, NULL) == SQLITE_OK &&
+        sqlite3_create_function_v2(log_db, "r2_scope_mentioned", 2,
+            SQLITE_UTF8 | SQLITE_DETERMINISTIC, NULL, log_scope_mentioned, NULL, NULL, NULL) == SQLITE_OK &&
         sqlite3_busy_timeout(log_db, 5000) == SQLITE_OK &&
         exec_sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;") == 0 &&
         exec_sql("BEGIN IMMEDIATE;") == 0;
@@ -4923,6 +4964,10 @@ static char *read_cognitive_records(const char *sql, const char *cue, const char
                 *incomplete = 1;
                 continue;
             }
+            if (sqlite3_column_count(st) == 2 && sqlite3_column_int(st, 1)) {
+                if (!incomplete) break;
+                *incomplete = 1;
+            }
             if (append_text(&text, &length, &capacity, "%s", row) != 0) break;
             ++count;
         }
@@ -4947,7 +4992,7 @@ static char *read_lesson(const char *scope, const char *mentioned, int *incomple
         "WITH verified AS (SELECT t.scope,t.choice,t.outcome,e.id" LOG_ACTIVITY_EVIDENCE
         "JOIN r2_log_learning_trials t ON t.event_id=e.id WHERE " LOG_VERIFIED_ACTIVITY
         " AND r2_evidence_text_valid(t.scope) AND r2_evidence_text_valid(t.choice)"
-        " AND (t.scope=?1 OR (?2 IS NOT NULL AND instr(lower(?2),lower(t.scope))>0))),"
+        " AND (t.scope=?1 OR r2_scope_mentioned(lower(?2),lower(t.scope)))),"
         "selected_scope AS (SELECT DISTINCT scope FROM verified "
         "ORDER BY length(scope) DESC,scope LIMIT 1),"
         "scores AS (SELECT scope,choice,COUNT(*) samples,AVG(outcome) score,"
@@ -4986,7 +5031,9 @@ char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *i
     if (!cognitive_label(cue) || (qualifier && !cognitive_label(qualifier))) return NULL;
     return read_cognitive_records(
         "WITH candidates AS (SELECT a.activity_name name,a.last_verified_state checkpoint,e.local_time time,"
-        "b.id first_id,e.id last_id,t.scope,t.choice,t.outcome,"
+        "b.id first_id,e.id last_id,t.scope,t.choice,t.outcome,t.event_id IS NOT NULL AND "
+        "NOT (r2_evidence_text_valid(t.scope) AND r2_evidence_text_valid(t.choice) "
+        "AND typeof(t.outcome)='integer' AND t.outcome IN(-1,0,1)) assessment_invalid,"
         "lower(a.activity_name||' '||a.activity_key||' '||a.last_verified_state||' '||"
         "e.local_time||' '||coalesce(t.scope,'')||' '||coalesce(t.choice,'')) search_text"
         LOG_ACTIVITY_EVIDENCE
@@ -4994,14 +5041,13 @@ char *r2_log_episodes_for_context(const char *cue, const char *qualifier, int *i
         "ranked AS (SELECT *,COUNT(*) OVER () total FROM candidates "
         "WHERE instr(search_text,lower(?1))>0 AND (?2 IS NULL OR instr(search_text,lower(?2))>0)) "
         "SELECT CASE WHEN r2_evidence_text_valid(name) AND (time='' OR r2_evidence_text_valid(time)) "
-        "AND r2_evidence_text_valid(checkpoint) AND (outcome IS NULL OR "
-        "(r2_evidence_text_valid(scope) AND r2_evidence_text_valid(choice) AND outcome IN(-1,0,1))) "
+        "AND r2_evidence_text_valid(checkpoint) "
         "THEN printf('%s [events #%lld and #%lld; %s] %s. %s\n',"
         "CASE WHEN total>1 THEN 'Candidate episode (multiple matches)' ELSE 'Candidate episode' END,"
-        "first_id,last_id,time,name,checkpoint||CASE WHEN outcome IS NULL THEN '' "
+        "first_id,last_id,time,name,checkpoint||CASE WHEN outcome IS NULL OR assessment_invalid THEN '' "
         "ELSE printf(' (assessed %s / %s: %s)',scope,choice,"
         "CASE outcome WHEN 1 THEN 'success' WHEN -1 THEN 'failure' ELSE 'neutral' END) END) END "
-        "FROM ranked ORDER BY last_id DESC;", cue, qualifier, 6, incomplete);
+        ",assessment_invalid FROM ranked ORDER BY last_id DESC;", cue, qualifier, 6, incomplete);
 }
 
 char *r2_log_episodes(const char *cue, const char *qualifier)

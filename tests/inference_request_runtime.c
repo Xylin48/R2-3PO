@@ -4216,6 +4216,34 @@ static void check_lesson_context_reports_omitted_alternatives(void)
     }
 }
 
+static void check_activity_scope_and_assessment_independence(void)
+{
+    int64_t checkpoint = cognitive_trial("fixture:art-practice", "Exact charcoal checkpoint");
+    assert(r2_log_record_trial(checkpoint, "art practice", "charcoal", 1) == 0);
+    int64_t other = cognitive_trial("fixture:press-alignment", "Exact alignment checkpoint");
+    assert(r2_log_record_trial(other, "press", "marker", 0) == 0);
+    char *lesson = r2_log_lesson_for_query("Which cart practice setup worked under pressure?");
+    assert(lesson && !*lesson);
+    free(lesson);
+    lesson = r2_log_lesson_for_query("Which (ART PRACTICE) setup worked?");
+    assert(lesson && strstr(lesson, "charcoal (success 1"));
+    free(lesson);
+
+    sqlite3 *fixture = NULL;
+    assert(sqlite3_open(R2_DIARY_DATABASE, &fixture) == SQLITE_OK);
+    assert(sqlite3_exec(fixture,
+        "UPDATE r2_log_learning_trials SET choice='false assessment prefix'||char(0)||'suffix' "
+        "WHERE scope='art practice';", NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_close(fixture) == SQLITE_OK);
+
+    int incomplete = 0;
+    char *episodes = r2_log_episodes_for_context("Exact charcoal checkpoint", NULL, &incomplete);
+    assert(episodes && incomplete && strstr(episodes, "Exact charcoal checkpoint") &&
+           !strstr(episodes, "false assessment prefix"));
+    free(episodes);
+    assert(!r2_log_episodes("Exact charcoal checkpoint", NULL));
+}
+
 int main(void)
 {
     check_cgroup_counter_spelling();
@@ -4425,6 +4453,7 @@ int main(void)
     check_activity_context_reports_result_limit();
     check_activity_rendering_uses_complete_fields();
     check_lesson_context_reports_omitted_alternatives();
+    check_activity_scope_and_assessment_independence();
     check_shutdown_drain_and_rollback();
     free(identity); free(retrieval); free(query); free(result); free(override);
     free(large_contract); free(large_user); free(oversized); free(partial); free(response_body);
