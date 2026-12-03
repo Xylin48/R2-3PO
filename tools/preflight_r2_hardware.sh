@@ -143,7 +143,7 @@ fi
 # so a partial manual copy is caught before the user is asked to continue.
 for file in \
   Makefile \
-  r2.c r2.h r2_input.h \
+  r2.c r2.h r2_input.h r2_context_budget.h \
   r2_diary.c r2_diary.h \
   Log.c Log.h \
   Reality.c Reality.h \
@@ -189,7 +189,7 @@ else printf '[INFO] no active R2 core detected\n'; fi
 section "Dedicated user, workspace, and sound assets"
 if id r2 >/dev/null 2>&1; then pass "Linux account r2 exists"; else fail "Linux account r2 missing"; fi
 if [[ -d "$R2_ROOT" && -d "$R2_SOURCE" ]]; then
-  if have sudo && id r2 >/dev/null 2>&1; then
+  if id r2 >/dev/null 2>&1; then
     for path in "$R2_ROOT" "$R2_SOURCE"; do
       if run_as_r2 test -r "$path" && run_as_r2 test -x "$path" && run_as_r2 test -w "$path"; then
         pass "r2 can read/write/traverse $path"
@@ -200,7 +200,7 @@ if [[ -d "$R2_ROOT" && -d "$R2_SOURCE" ]]; then
     # Existing persistent directories/files must be writable by the actual
     # runtime account. Missing directories are okay: the launcher creates them
     # as r2, but existing unwritable paths would otherwise fail after launch.
-    for path in "$R2_ROOT/R2_Diary" "$R2_ROOT/room" "$R2_ROOT/room/shelf" "$R2_ROOT/room/box" "$R2_ROOT/room/piggybank" "$R2_ROOT/Pockets" "$R2_ROOT/Pockets/Wallet" "$R2_ROOT/fridge"; do
+    for path in "$R2_ROOT/R2_Diary" "$R2_ROOT/R2_Log" "$R2_ROOT/room" "$R2_ROOT/room/shelf" "$R2_ROOT/room/box" "$R2_ROOT/room/piggybank" "$R2_ROOT/Pockets" "$R2_ROOT/Pockets/Wallet" "$R2_ROOT/fridge"; do
       [[ -e "$path" ]] || continue
       if run_as_r2 test -d "$path" && run_as_r2 test -r "$path" && run_as_r2 test -x "$path" && run_as_r2 test -w "$path"; then
         pass "r2 can read/write/traverse existing runtime directory $path"
@@ -208,6 +208,14 @@ if [[ -d "$R2_ROOT" && -d "$R2_SOURCE" ]]; then
         fail "existing runtime directory is not read/write/traverse accessible to r2: $path"
       fi
     done
+    debug_log="$R2_ROOT/R2_Log/Debug.txt"
+    if [[ -e "$debug_log" || -L "$debug_log" ]]; then
+      if run_as_r2 test -f "$debug_log" && run_as_r2 test -w "$debug_log"; then
+        pass "r2 can append to $debug_log"
+      else
+        fail "existing launcher log must be a writable regular file for r2: $debug_log"
+      fi
+    fi
     for database in "$R2_SOURCE/r2_memory.db" "$R2_SOURCE/r2_reality.db" "$R2_SOURCE/r2_fridge.db" "$R2_SOURCE/r2_rewards.db" "$R2_SOURCE/r2_addictions.db"; do
       if [[ -L "$database" ]]; then
         fail "refusing symlinked runtime database: $database"

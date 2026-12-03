@@ -9,6 +9,8 @@ First launch on the real workspace is the final deployment step. Complete code r
 
 ## 2. Preflight the target host before activation
 
+For a desktop update, copy the reviewed repository files into `/home/x/R2_Home/R2` and place the matching `R2_Launch_Code.sh` at `/home/x/R2_Home/R2_Launch_Code.sh`. Update the source files in place so the existing databases in `R2/` and the workspace data remain available. The launcher compiles and replaces `/home/x/R2_Home/r2` after a successful build.
+
 Run these on the target Linux machine, not in CI:
 
 ```sh

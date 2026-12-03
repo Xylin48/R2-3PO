@@ -33,6 +33,8 @@ required = (
     'existing database must be a readable/writable regular file for r2',
     'r2_diary.c r2_diary.h',
     'r2.c r2.h r2_input.h',
+    'r2_context_budget.h',
+    'existing launcher log must be a writable regular file for r2',
     'AudioCapture.c AudioCapture.h',
     'AudioDiscovery.c AudioDiscovery.h',
     'AudioFile.c AudioFile.h',
@@ -205,6 +207,43 @@ for response, expected in (
         raise SystemExit(f"wrong hardware model verdict for {response!r}: {probe}")
 
 # Run the filesystem part of the report without privileges or live paths.
+workspace_block = script.split('section "Dedicated user, workspace, and sound assets"\n', 1)[1].split('if [[ -d "$R2_FX_DIR"', 1)[0]
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    (root / "R2").mkdir()
+    log_dir = root / "R2_Log"
+    debug_log = log_dir / "Debug.txt"
+    shell_fixture = '''
+R2_ROOT="$1"
+R2_SOURCE="$1/R2"
+denied="$2"
+id() { return 0; }
+have() { return 1; }
+fail() { printf '[FAIL] %s\n' "$*"; }
+pass() { :; }
+run_as_r2() {
+    if [[ "$1" == test && "$2" == -w && "$3" == "$denied" ]]; then return 1; fi
+    "$@"
+}
+''' + workspace_block
+
+    def workspace_report(denied=""):
+        result = subprocess.run(["bash", "-ec", shell_fixture, "fixture", temp, str(denied)],
+                                text=True, capture_output=True, check=True)
+        return result.stdout
+
+    assert "[FAIL]" not in workspace_report()
+    assert not log_dir.exists(), "read-only preflight created a log directory"
+    log_dir.mkdir()
+    assert "existing runtime directory is not read/write/traverse accessible to r2" in workspace_report(log_dir)
+    debug_log.write_text("existing diagnostics\n", encoding="utf-8")
+    assert "existing launcher log must be a writable regular file for r2" in workspace_report(debug_log)
+    assert "[FAIL]" not in workspace_report()
+    assert debug_log.read_text(encoding="utf-8") == "existing diagnostics\n"
+    debug_log.unlink()
+    debug_log.mkdir()
+    assert "existing launcher log must be a writable regular file for r2" in workspace_report()
+
 database_block = script.split('    for database in ', 1)[1].split('  fi\nelse fail "workspace', 1)[0]
 with tempfile.TemporaryDirectory() as temp:
     data = Path(temp)
