@@ -4320,3 +4320,10 @@ Historical unique full-file coverage: 191 / 193 tracked files. Remaining files h
 Reality records a food choice with its learned enjoyment score in the same Addiction transaction that updates the habit target. The target previously retained its stale score even when the incoming choice event carried the learned value. An unavailable Reality rating preserves an existing habit score and starts a new target at neutral. No database schema changes were needed.
 
 The legacy memory-only fixture now checks the habit score at the moment of the second choice, before subsequent rating feedback can hide the mismatch. The previous implementation failed that assertion. The fixed implementation passed the five-store action and restart scenario, the native conversation contract, and its AddressSanitizer and UndefinedBehaviorSanitizer build. The Imagination contract fixture now supplies inventory through Reality and uses distinct notes across review windows, matching the production context path. Its strict native build passed.
+
+
+## Audit 514
+
+The exact Christmas-shell greeting reached the model answer as complete typed text, but its retrieved context contained the Imagination module's startup registration. The conversational Life Log query recognized registrations written by r2_init and missed the equivalent row written by Imagination.c. Both direct and linked lookups now apply the same provenance rule. The full operational search still exposes the registration. Historical records and the database schema are unchanged.
+
+The native linked-retrieval test failed on the prior Log.c and passed with the fix. It checks direct search, linked retrieval, diagnostic availability, and continued retrieval of a real record about an imagined scenario. Capturing the answer request from the production input path before and after the fix verified that the startup description disappeared while every character of the original greeting survived.

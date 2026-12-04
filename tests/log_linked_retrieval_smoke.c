@@ -213,6 +213,28 @@ int main(void)
     if (!archive_ok)
         fprintf(stderr, "Life Log did not return the complete original archived turn.\n");
 
+    int64_t imagination_start = r2_log_event(R2_LOG_CONTINUITY, "continuity_updated",
+        "Imagination startup bookkeeping", "Module registration", "Imagination.c");
+    int64_t imagined_event = r2_log_event(R2_LOG_HYPOTHETICAL, "scenario_created",
+        "Imagined scene about startup bookkeeping", "Copper sundial scenario", "Imagination.c");
+    int registration_ok = imagination_start > 0 && imagined_event > imagination_start &&
+        r2_log_link(imagined_event, imagination_start, "registration_related", "fixture") == 0 &&
+        r2_log_search_conversation_records("startup bookkeeping", 10, &records) == 0 &&
+        records.count == 1 && strstr(records.text, "Imagined scene") &&
+        !strstr(records.text, "Imagination startup bookkeeping");
+    r2_log_release_records(&records);
+    registration_ok = registration_ok &&
+        r2_log_search_conversation_records("Copper sundial scenario", 10, &records) == 0 &&
+        records.count == 1 && !strstr(records.text, "registration_related");
+    r2_log_release_records(&records);
+    registration_ok = registration_ok &&
+        r2_log_search_records("Copper sundial scenario", 10, &records) == 0 &&
+        records.count == 2 && strstr(records.text, "Imagination startup bookkeeping");
+    r2_log_release_records(&records);
+    if (!registration_ok)
+        fprintf(stderr, "Imagination registration reached conversational recall or vanished from diagnostics.\n");
+    archive_ok = archive_ok && registration_ok;
+
     /* Legacy rows can contain bytes that the text interface cannot render. */
     sqlite3 *legacy = NULL;
     int exact_ok = sqlite3_open(R2_DIARY_DATABASE, &legacy) == SQLITE_OK &&
