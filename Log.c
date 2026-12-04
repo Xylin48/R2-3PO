@@ -4493,7 +4493,8 @@ static int event_id_seen(const int64_t *ids, size_t count, int64_t id)
 }
 
 static int log_record_span(R2LogRecordBatch *batch, int64_t id,
-                             size_t start, size_t end)
+                             size_t start, size_t end,
+                             size_t details_offset, size_t details_length)
 {
     if (!batch) return 0;
     if (end < start || batch->count >= SIZE_MAX / sizeof(*batch->records)) return -1;
@@ -4501,7 +4502,8 @@ static int log_record_span(R2LogRecordBatch *batch, int64_t id,
                                     (batch->count + 1) * sizeof(*grown));
     if (!grown) return -1;
     batch->records = grown;
-    batch->records[batch->count++] = (R2LogRecordSpan){id, start, end - start};
+    batch->records[batch->count++] = (R2LogRecordSpan){id, start, end - start,
+                                                          details_offset, details_length};
     return 0;
 }
 
@@ -4688,7 +4690,10 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             break;
         }
 
+        size_t details_offset = 0, details_length = 0;
         if (fields[5] && *fields[5]) {
+            details_offset = length + sizeof("  Details: ") - 1;
+            details_length = strlen(fields[5]);
             if (append_text(&output, &length, &capacity,
                             "  Details: %s\n", fields[5]) != 0) {
                 free(output);
@@ -4704,7 +4709,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             break;
         }
 
-        if (log_record_span(batch, id, record_start, length) != 0) {
+        if (log_record_span(batch, id, record_start, length, details_offset, details_length) != 0) {
             free(output); output = NULL; break;
         }
         }
@@ -4767,12 +4772,16 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     output = NULL;
                     break;
                 }
-                if (linked_fields[3] && *linked_fields[3] &&
-                    append_text(&output, &length, &capacity,
-                                "    Details: %s\n", linked_fields[3]) != 0) {
-                    free(output);
-                    output = NULL;
-                    break;
+                size_t details_offset = 0, details_length = 0;
+                if (linked_fields[3] && *linked_fields[3]) {
+                    details_offset = length + sizeof("    Details: ") - 1;
+                    details_length = strlen(linked_fields[3]);
+                    if (append_text(&output, &length, &capacity,
+                                    "    Details: %s\n", linked_fields[3]) != 0) {
+                        free(output);
+                        output = NULL;
+                        break;
+                    }
                 }
                 if (append_archived_conversation(archive, linked_id, linked_fields[3],
                                                  &output, &length, &capacity) != 0 ||
@@ -4781,7 +4790,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     output = NULL;
                     break;
                 }
-                if (log_record_span(batch, linked_id, record_start, length) != 0) {
+                if (log_record_span(batch, linked_id, record_start, length, details_offset, details_length) != 0) {
                     free(output); output = NULL; break;
                 }
                 ++linked_total;

@@ -3319,6 +3319,46 @@ static void check_literal_retrieval_cues_precede_generated_cues(void)
     r2_associative_query_cache_clear();
 }
 
+static void check_archived_dialogue_overlap_serialization(void)
+{
+    char user[] = "Did we repair the sundial?";
+    char reply[] = "The pin was replaced.";
+    char original[] = "CURRENT TURN RETRIEVED CONTEXT\n"
+        "USER SAID:\nDid we repair the sundial?\nR2 REPLIED:\nThe pin was replaced.\n"
+        "COMPLETED TOOL EVIDENCE: copper pin installed.";
+    char deduplicated[] = "CURRENT TURN RETRIEVED CONTEXT\nSee dialogue.\n"
+        "COMPLETED TOOL EVIDENCE: copper pin installed.";
+    R2DialogueOverlap overlap = {original, deduplicated, user, reply};
+    Message messages[] = {
+        {.role = "system", .content = original},
+        {.role = "user", .content = user},
+        {.role = "assistant", .content = reply},
+        {.role = "user", .content = "What have you been up to?"},
+    };
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    set_response("A verified answer.", "stop", 1);
+    ollama_dialogue_overlap = &overlap;
+    for (int keep_pair = 0; keep_pair <= 1; ++keep_pair) {
+        Message wire[4];
+        memcpy(wire, messages, sizeof(wire));
+        if (!keep_pair) wire[1] = messages[3];
+        ollama_authoritative_user_query = messages[3].content;
+        char *answer = ollama_chat_with_limit(wire, keep_pair ? 4 : 2, "Fixture policy", 64, 90L);
+        assert(answer && captured_contains("COMPLETED TOOL EVIDENCE: copper pin installed."));
+        free(answer);
+        if (keep_pair) {
+            assert(captured_contains("See dialogue."));
+            assert(!captured_contains("R2 REPLIED:"));
+            assert(captured_contains(user) && captured_contains(reply));
+        } else {
+            assert(!captured_contains("See dialogue."));
+            assert(captured_contains("R2 REPLIED:") && captured_contains(reply));
+        }
+    }
+    ollama_dialogue_overlap = NULL;
+    ollama_authoritative_user_query = NULL;
+}
+
 static void check_long_reply_leaves_room_for_search_concepts(void)
 {
     const char *long_reply =
@@ -4431,6 +4471,7 @@ int main(void)
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
     check_long_reply_leaves_room_for_search_concepts();
+    check_archived_dialogue_overlap_serialization();
     check_short_turn_uses_conversation_meaning();
     check_associative_planner_retains_previous_exchange();
     check_followup_subject_reaches_associated_stores();

@@ -417,7 +417,12 @@ char *r2_log_recent(int limit);
 /* Search returns matched events plus a bounded one-hop expansion of explicit r2_log_links. */
 /* Structured boundaries are authoritative even when event text contains blank
  * lines or text resembling another event header. Caller releases the batch. */
-typedef struct { int64_t event_id; size_t offset, length; } R2LogRecordSpan;
+typedef struct {
+    int64_t event_id;
+    size_t offset, length;
+    /* Optional range within the batch text for this row’s rendered details. */
+    size_t details_offset, details_length;
+} R2LogRecordSpan;
 typedef struct {
     char *text;
     R2LogRecordSpan *records;
