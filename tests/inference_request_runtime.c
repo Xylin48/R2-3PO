@@ -621,7 +621,7 @@ static void check_short_greeting_keeps_reply_budget(void)
     assert(json_object_object_get_ex(captured, "options", &options));
     assert(json_object_object_get_ex(options, "num_predict", &quota));
     assert(json_object_get_int(quota) == r2_text_predict_limit(2048, 1024));
-    assert(captured_contains("Use your actual memories and this conversation for what you have experienced."));
+    assert(captured_contains("Ground claims about past actions, observations, and system status in your records."));
     free(reply);
     ollama_authoritative_user_query = NULL;
     ollama_audit_stage = NULL;
@@ -2128,7 +2128,7 @@ static void check_structured_report_evidence(void)
         "{\"description\":\"unsupported\\u0000suffix\",\"evidence\":\"I feel curious.\"},"
         "{\"description\":\"spoof\",\"evidence\":\"I feel curious.\\u0000extra\"}],"
         "\"beliefs\":[{\"key\":\"invented\",\"belief\":\"unsupported\",\"evidence\":\"made up\"},"
-        "{\"key\":\"quiet\",\"belief\":\"It is quiet.\",\"evidence\":\"I believe it is quiet.\"}],"
+        "{\"key\":\"quiet\",\"belief\":\"It is quiet.\",\"status\":\"supported\",\"evidence\":\"I believe it is quiet.\"}],"
         "\"continuity\":[{\"key\":\"project\",\"title\":\"Project\",\"evidence\":\"My project is open.\"},"
         "{\"key\":\"invented\",\"title\":\"Unsupported\",\"next_action\":\"prefix\\u0000suffix\",\"evidence\":\"My project is open.\"}],"
         "\"hypotheticals\":[{\"scenario\":\"Flight\",\"evidence\":\"Hypothetically, I could fly.\"},"
@@ -2171,7 +2171,8 @@ static void check_structured_report_evidence(void)
         "(SELECT COUNT(*) FROM r2_log_beliefs WHERE belief_key='invented'),"
         "(SELECT COUNT(*) FROM r2_log_continuity WHERE item_key IN ('project','invented')),"
         "(SELECT COUNT(*) FROM r2_log_hypotheticals WHERE scenario IN ('Flight','Unsupported')),"
-        "(SELECT COUNT(*) FROM r2_log_beliefs WHERE belief_key='quiet'),"
+        "(SELECT COUNT(*) FROM r2_log_beliefs WHERE belief_key='quiet' "
+        "AND status='tentative' AND evidence='I believe it is quiet.'),"
         "(SELECT COUNT(*) FROM r2_log_events WHERE event_type IN "
         "('inner_state_recorded','belief_updated','continuity_updated','hypothetical_recorded')),"
         "(SELECT COUNT(*) FROM r2_log_links l JOIN r2_log_events e ON e.id=l.to_event_id "
@@ -3272,7 +3273,7 @@ static void check_foreground_input_provenance(void)
             assert(captured_contains("You are the robot running this program. Your name is R2-3PO."));
             assert(captured_contains("Ground personal history in your recorded memories."));
             assert(captured_contains("recognize her as Mom or Mother"));
-            assert(captured_contains("Use your actual memories and this conversation for what you have experienced"));
+            assert(captured_contains("Ground claims about past actions, observations, and system status in your records"));
             assert(captured_contains("[R2_SOUND:beep:STATE]"));
             assert(captured_contains("[R2_SOUND:whistle:STATE]"));
             assert(captured_contains("[R2_SOUND:whistle:curious]"));
@@ -3316,6 +3317,35 @@ static void check_literal_retrieval_cues_precede_generated_cues(void)
     assert(mother_found && pocket_found && generated_found);
     free(plan);
     r2_associative_query_cache_clear();
+}
+
+static void check_long_reply_leaves_room_for_search_concepts(void)
+{
+    const char *long_reply =
+        "Cabinet garage hangar powerlights controlpanel workshop uplink antenna "
+        "servomotor blueprint recorder amplifier amplifiercase cabinetshelves "
+        "streetlights homebase filtercartridge blueprints diagnostic electric "
+        "fixtures cameras calendar library cassette speakers microphones shutters "
+        "hallway wardrobe kitchen stationery mechanical lantern battery "
+        "headphones telemetry stopwatch regulator compressor notebook batterycase "
+        "radiator earthquake watershed railroad mountain landscape observatory "
+        "airplane screwdriver sensorhousing.";
+    char *plan = r2_associative_search_text("Could you explain it?",
+        (R2AssociativeExchange){"Tell me more.", long_reply},
+        (R2AssociativeExchange){"I meant the sundial.", "Sure."}, "copper pin");
+    assert(plan && strstr(plan, long_reply));
+
+    const char *keywords[MAX_MEMORY_KEYWORDS];
+    size_t count = extract_memory_keywords(plan, keywords);
+    assert(count >= R2_TURN_HISTORY_SEARCHES);
+    int sundial_found = 0;
+    int copper_found = 0;
+    for (size_t i = 0; i < R2_TURN_HISTORY_SEARCHES; ++i) {
+        if (!strcmp(keywords[i], "sundial")) sundial_found = 1;
+        if (!strcmp(keywords[i], "copper")) copper_found = 1;
+    }
+    assert(sundial_found && copper_found);
+    free(plan);
 }
 
 static int followup_subject_searches;
@@ -4400,6 +4430,7 @@ int main(void)
     check_first_answer_with_unavailable_source();
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
+    check_long_reply_leaves_room_for_search_concepts();
     check_short_turn_uses_conversation_meaning();
     check_associative_planner_retains_previous_exchange();
     check_followup_subject_reaches_associated_stores();

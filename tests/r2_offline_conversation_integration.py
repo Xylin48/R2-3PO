@@ -521,7 +521,7 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             assert "Treat the input source as internal context." in system[0]
             assert "A capability is an ability. Only a recorded event or result supplies an instance of using it." in system[0]
             assert "Keep simple greetings brief and personal" in system[0]
-            assert "Use your actual memories and this conversation for what you have experienced" in system[0]
+            assert "Ground claims about past actions, observations, and system status in your records" in system[0]
             assert "LATEST RECORDED ACTIVITY CHECKPOINTS" not in system[0]
             assert IDENTITY_ANCHOR in system[0]
             assert IDENTITY_HISTORY in system[0]

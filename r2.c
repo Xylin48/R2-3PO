@@ -507,7 +507,7 @@ static void autonomous_needs_check(void);
 
 #define R2_CONVERSATION_STYLE \
     "Speak in everyday language. Keep simple greetings brief and personal. " \
-    "Use your actual memories and this conversation for what you have experienced. " \
+    "Use earlier replies to follow the conversation. Ground claims about past actions, observations, and system status in your records. " \
     "When the available records tell you little, answer naturally from the present exchange. "
 
 static const char *SYSTEM_PROMPT =
@@ -7316,10 +7316,10 @@ static char *r2_associative_search_text(const char *query, R2AssociativeExchange
     char *combined = NULL;
     if (asprintf(&combined, "%s%s%s%s%s%s%s%s%s%s%s",
                  query, previous.user ? "\n\n" : "", previous.user ? previous.user : "",
-                 previous.reply ? "\n" : "", previous.reply ? previous.reply : "",
                  earlier.user ? "\n\n" : "", earlier.user ? earlier.user : "",
-                 earlier.reply ? "\n" : "", earlier.reply ? earlier.reply : "",
-                 concepts ? "\n\n" : "", concepts ? concepts : "") < 0)
+                 concepts ? "\n\n" : "", concepts ? concepts : "",
+                 previous.reply ? "\n\n" : "", previous.reply ? previous.reply : "",
+                 earlier.reply ? "\n\n" : "", earlier.reply ? earlier.reply : "") < 0)
         return NULL;
     return combined;
 }
@@ -7376,9 +7376,9 @@ static char *r2_build_associative_search_query(const char *query)
 
     char *clean = generated && *generated ? r2_reply_sanitize(generated) : NULL;
     free(generated);
-    /* Search consumers use a bounded prefix of the keyword list. Give the
-     * user's own words those slots first, then the exact exchanges.
-     * A plausible but off-topic planner result must not erase the antecedent. */
+    /* Bounded search slots take the user's current and earlier words first,
+     * then the interpreted search concepts. Earlier replies remain useful for
+     * references but must not crowd out either of those sources. */
     const char *concepts = clean && *clean ? clean : NULL;
     char *combined = r2_associative_search_text(query, previous, earlier, concepts);
     if (combined && concepts)
@@ -15869,12 +15869,13 @@ static char *extract_structured_self_report(const char *reply, int64_t parent_ev
         "{\"states\":[{\"kind\":\"emotion|motivation|uncertainty|question|intention|preference|self_assessment\","
         "\"description\":\"...\",\"evidence\":\"exact quote\",\"confidence\":0.0}],"
         "\"beliefs\":[{\"key\":\"short-stable-key\",\"belief\":\"...\","
-        "\"evidence\":\"exact quote\",\"confidence\":0.0,\"status\":\"tentative|supported|disputed|revised|rejected\"}],"
+        "\"evidence\":\"exact quote\",\"confidence\":0.0,\"status\":\"tentative|disputed|revised|rejected\"}],"
         "\"continuity\":[{\"key\":\"short-stable-key\",\"type\":\"project|task|question|goal|relationship|routine\","
         "\"title\":\"...\",\"description\":\"...\",\"status\":\"open|in_progress|paused|blocked|completed|closed\","
         "\"next_action\":\"...\",\"evidence\":\"exact quote\"}],"
         "\"hypotheticals\":[{\"scenario\":\"...\",\"assumptions\":\"...\","
         "\"predicted_outcome\":\"...\",\"conclusion\":\"...\",\"evidence\":\"exact quote explicitly marking the scenario as hypothetical\"}]}. "
+        "A quote establishes what R2 expressed. Mark a belief tentative when only his own words supply it. "
         "Use empty arrays when there is no evidence. Include hypotheticals only when R2 explicitly labels a scenario as hypothetical or counterfactual. Confidence is evidence "
         "strength, not a measure of consciousness. Never invent exact quotes.\n\n";
     const char *heading = private_reflection
@@ -16019,6 +16020,9 @@ static void publish_structured_self_report(const char *reply, int64_t parent_eve
                 (json_object_is_type(v, json_type_double) ||
                  json_object_is_type(v, json_type_int))) confidence = json_object_get_double(v);
             if (key && *key && belief && *belief && evidence) {
+                /* The extraction receives R2's words as its only source.
+                   Preserve the claim and quote without making them corroboration. */
+                if (!strcasecmp(status, "supported")) status = "tentative";
                 if (r2_log_belief_record(key, belief, evidence, confidence, status,
                         origin,
                         parent_event_id, (int64_t)i * 4 + 1) < 0)
