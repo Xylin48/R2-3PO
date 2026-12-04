@@ -287,6 +287,10 @@ class LocalOllama(BaseHTTPRequestHandler):
         elif "private, simulated dream" in system:
             reply = DREAM
         elif "modeled subjective reaction to a food" in system and any(
+            "legacy plum" in message and "tart" in message for message in user_messages
+        ):
+            reply = "SCORE: 2\nREASON: The recorded tart taste suits me."
+        elif "modeled subjective reaction to a food" in system and any(
             FRIDGE_TASTE in message and FRIDGE_INGREDIENTS in message and "incompatible XML" not in message
             for message in user_messages
         ):
@@ -1956,7 +1960,11 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
             db.execute("INSERT INTO diary_entries VALUES (1, ?, '2024-01-01 15:00:00')", (prior_diary,))
         assert list(home.iterdir()) == [memory]
         request_start = len(LocalOllama.requests)
-        for commands in ("fridge eat legacy plum\nexit\n", f"{recall_query}\nexit\n"):
+        for commands in (
+            "fridge eat legacy plum\nexit\n",
+            "fridge eat legacy plum\nexit\n",
+            f"{recall_query}\nexit\n",
+        ):
             run = subprocess.run(
                 [str(binary)], cwd=workspace, env=runtime_environment(workspace, url, 8192),
                 input=commands, text=True, capture_output=True, timeout=30, check=True,
@@ -1971,6 +1979,7 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
         recalled = recall_requests[0]["messages"][0]["content"]
         assert prior_diary in recalled, recalled
         assert "R2 ate legacy plum directly from the fridge." in recalled, recalled
+        assert "The recorded tart taste suits me." in recalled, recalled
         with closing(sqlite3.connect(memory)) as db:
             assert db.execute("SELECT entry,created_at FROM diary_entries WHERE id=1").fetchone() == (
                 prior_diary, "2024-01-01 15:00:00",
@@ -1980,31 +1989,40 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
             assert db.execute(
                 "SELECT count(*) FROM r2_log_events WHERE event_type='food_consumed' "
                 "AND instr(details,'Food=legacy plum;')>0 AND instr(details,'food source=fridge database')>0"
-            ).fetchone() == (1,)
+            ).fetchone() == (2,)
             assert db.execute("SELECT qty FROM r2_fridge_items").fetchall() == [(2,)]
             assert db.execute("SELECT memory FROM memories WHERE id=1").fetchone() == (
                 "I remember hearing about a fictional mango.",)
             assert db.execute(
                 "SELECT count(*) FROM r2_log_events WHERE event_type='fridge_food_consumed' "
                 "AND instr(details,'legacy plum')>0"
-            ).fetchone() == (1,)
+            ).fetchone() == (2,)
             with closing(sqlite3.connect(home / "r2_rewards.db")) as rewards:
                 reward = rewards.execute(
                     "SELECT points,log_event_id FROM reward_events WHERE target='legacy plum' "
-                    "AND source='food_consumed'"
+                    "AND source='food_consumed' ORDER BY id"
                 ).fetchall()
-            assert len(reward) == 1 and reward[0][0] == 2 and reward[0][1] is not None
-            assert db.execute("SELECT id FROM r2_log_events WHERE id=?", (reward[0][1],)).fetchone() == (
-                reward[0][1],)
+            assert len(reward) == 2 and len({event for _, event in reward}) == 2, reward
+            for points, event in reward:
+                assert points == 2 and db.execute(
+                    "SELECT event_type FROM r2_log_events WHERE id=?", (event,),
+                ).fetchone() == ("enjoyment_changed",), reward
         with closing(sqlite3.connect(home / "r2_reality.db")) as db:
-            assert db.execute("SELECT ingredients,taste FROM r2_food_experiences "
-                              "WHERE food_name='legacy plum'").fetchall() == [("plum", "tart")]
+            assert db.execute(
+                "SELECT ingredients,taste,satisfaction,notes FROM r2_food_experiences "
+                "WHERE food_name='legacy plum' ORDER BY id"
+            ).fetchall() == [("plum", "tart", 2, "The recorded tart taste suits me.")] * 2
+            assert db.execute(
+                "SELECT satisfaction_sum,rating_count FROM r2_food_preferences WHERE food_name='legacy plum'"
+            ).fetchone() == (4, 2)
         with closing(sqlite3.connect(home / "r2_fridge.db")) as db:
-            assert db.execute("SELECT name,quantity FROM r2_fridge_items").fetchall() == [
-                ("legacy plum", 1)]
+            assert db.execute("SELECT name,quantity FROM r2_fridge_items").fetchall() == []
         with closing(sqlite3.connect(home / "r2_addictions.db")) as db:
-            assert db.execute("SELECT event_kind,source FROM addiction_events "
-                              "WHERE target='legacy plum'").fetchall() == [("choice", "eating")]
+            assert db.execute(
+                "SELECT event_kind,source,enjoyment FROM addiction_events "
+                "WHERE target='legacy plum' ORDER BY id"
+            ).fetchall() == [("choice", "eating", 50), ("enjoyment", "food_feedback", 100),
+                             ("choice", "eating", 100), ("enjoyment", "food_feedback", 100)]
         stores = [
             home / f"r2_{name}.db"
             for name in ("memory", "reality", "fridge", "rewards", "addictions")
