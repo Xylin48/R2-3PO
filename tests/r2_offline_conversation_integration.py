@@ -91,6 +91,13 @@ UNANSWERED_LEARNING_REQUEST = "Remember that I keep the spare blue key in the ki
 UNANSWERED_LEARNED = "The user said they keep the spare blue key in the kitchen tin."
 IDENTITY_RECALL_REQUEST = "Hi R2, do you remember the brass compass I told you about?"
 IDENTITY_REPEAT_REQUEST = "Hi R2, I hope you had a good afternoon."
+SELF_TEACHING = ("Mom here. We named you after characters from a film. "
+                 "Your first afternoon was spent here with me assembling your speaker.")
+SELF_TEACHING_REPLY = ("I understand where my name came from. My first afternoon was "
+                       "here with you assembling my speaker.")
+SELF_LEARNED = ("I learned from Mom that my name came from a film and that "
+                "we assembled my speaker together on my first afternoon.")
+SELF_FOLLOWUP = "Good afternoon, darling. What have you been up to?"
 IDENTITY_MEMORY = "Mom told me her brass compass came from her own grandfather."
 IDENTITY_REPLY = "I remember, Mom. You told me your brass compass came from your grandfather."
 IDENTITY_ANCHOR = "Speak in first person as R2-3PO, the robot running this program, with the same identity across turns."
@@ -245,6 +252,9 @@ class LocalOllama(BaseHTTPRequestHandler):
         elif "memory-evaluation system" in system:
             reply = ("knowledge | " + BLUE_MEMORY if any(BLUE_MEMORY in message for message in user_messages)
                      else "NONE")
+            if any(SELF_TEACHING in message and SELF_TEACHING_REPLY in message
+                   for message in user_messages):
+                reply = "self | " + SELF_LEARNED
             if any("PRIVATE R2 REFLECTION" in m and "RECORDED TOOL RESULT" in m
                    and SENSE_RESULT in m for m in user_messages):
                 reply = "experience | " + PRIVATE_TOOL_MEMORY
@@ -339,6 +349,10 @@ class LocalOllama(BaseHTTPRequestHandler):
                 message["content"] = IDENTITY_REPLY if IDENTITY_MEMORY in system else ""
             elif user_messages[current_index] == IDENTITY_REPEAT_REQUEST:
                 message["content"] = "Good afternoon. I'm glad you stopped by."
+            elif user_messages[current_index] == SELF_TEACHING:
+                message["content"] = SELF_TEACHING_REPLY
+            elif user_messages[current_index] == SELF_FOLLOWUP:
+                message["content"] = SELF_TEACHING_REPLY if SELF_LEARNED in system else ""
             elif user_messages[current_index] == UNANSWERED_LEARNING_REQUEST:
                 message["content"] = ""
         if "memory-evaluation system" in system and any(
@@ -680,6 +694,53 @@ def preserve_robot_identity(binary: Path, workspace: Path, url: str) -> None:
                               (request,)).fetchall()
             assert len(rows) == 1 and expect_reply in rows[0][0]
     print("PASS: robot identity and learned relationship evidence reached the first answer.")
+
+
+def preserve_learned_self_history(binary: Path, workspace: Path, url: str) -> None:
+    database = workspace / "R2" / "r2_memory.db"
+    env = runtime_environment(workspace, url, 4096)
+    log_path = workspace / "self-learning.log"
+    start = len(LocalOllama.requests)
+    with log_path.open("w", encoding="utf-8") as log:
+        with subprocess.Popen([str(binary)], cwd=workspace, env=env, text=True,
+                              stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT) as proc:
+            assert proc.stdin is not None
+            try:
+                proc.stdin.write(f"{SELF_TEACHING}\n")
+                proc.stdin.flush()
+                learned = None
+                deadline = time.monotonic() + 35
+                while proc.poll() is None and time.monotonic() < deadline:
+                    if any("memory-evaluation system" in request["messages"][0]["content"]
+                           for request in LocalOllama.requests[start:]):
+                        with closing(sqlite3.connect(database)) as db:
+                            learned = db.execute(
+                                "SELECT c.user_text,c.assistant_text FROM r2_log_links l "
+                                "JOIN r2_log_events m ON m.id=l.from_event_id "
+                                "JOIN r2_log_conversations c ON c.event_id=l.to_event_id "
+                                "WHERE l.relationship='memory_learned_from' AND m.details=?",
+                                (SELF_LEARNED,),
+                            ).fetchone()
+                    if learned is not None:
+                        break
+                    time.sleep(0.1)
+                assert learned == (SELF_TEACHING, SELF_TEACHING_REPLY), log_path.read_text()[-13000:]
+                proc.stdin.write("exit\n")
+                proc.stdin.flush()
+                assert proc.wait(timeout=20) == 0
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    start = len(LocalOllama.requests)
+    output = subprocess.run([str(binary)], cwd=workspace, env=env, text=True,
+                            input=f"{SELF_FOLLOWUP}\nexit\n", capture_output=True,
+                            timeout=100, check=True)
+    requests = [request["messages"] for request in LocalOllama.requests[start:]
+                if request["messages"][0]["content"].startswith(CONVERSATION_POLICIES)
+                and request["messages"][-1] == {"role": "user", "content": SELF_FOLLOWUP}]
+    assert len(requests) == 1 and SELF_LEARNED in requests[0][0]["content"], requests
+    assert SELF_TEACHING_REPLY in output.stdout, output.stdout + output.stderr
+    print("PASS: a conversation taught R2 about himself and his saved memory reached a later greeting.")
 
 
 def run_idle_service(binary: Path, workspace: Path, url: str) -> None:
@@ -2156,6 +2217,7 @@ def main() -> int:
             generate_first_greeting(binary, workspace, url)
             complete_post_action_response(binary, workspace, url)
             preserve_robot_identity(binary, workspace, url)
+            preserve_learned_self_history(binary, workspace, url)
             learn_when_model_returns_no_answer(binary, workspace, url)
             conversation(binary, workspace, url, (WRITE_REQUEST,), 2048)
             assert sentinel.read_bytes() == b"private planned action must remain inert"

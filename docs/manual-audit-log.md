@@ -4327,3 +4327,12 @@ The legacy memory-only fixture now checks the habit score at the moment of the s
 The exact Christmas-shell greeting reached the model answer as complete typed text, but its retrieved context contained the Imagination module's startup registration. The conversational Life Log query recognized registrations written by r2_init and missed the equivalent row written by Imagination.c. Both direct and linked lookups now apply the same provenance rule. The full operational search still exposes the registration. Historical records and the database schema are unchanged.
 
 The native linked-retrieval test failed on the prior Log.c and passed with the fix. It checks direct search, linked retrieval, diagnostic availability, and continued retrieval of a real record about an imagined scenario. Capturing the answer request from the production input path before and after the fix verified that the startup description disappeared while every character of the original greeting survived.
+
+
+## Audit 515
+
+The post-turn evaluator treated most identity-related learning as a claim about R2, even when the exchange showed that R2 understood an explanation of his own history. The evaluator now asks for durable self-knowledge from ordinary conversation with attribution and any disagreement intact. No particular origin, conversation, or response was added to production. Source turn linkage and the existing memory table store the result.
+
+A real Llama replay of the earlier evaluator returned the literal placeholder CATEGORY in its output. The writer correctly rejected that first field as an unknown category. The evaluator now explains the one-line protocol in plain language and shows complete examples instead of offering the placeholder as an exact response.
+
+The offline fixture teaches a detail through normal typed dialogue, waits for a committed memory linked to the exact source turn, restarts the core, and checks that the learned memory reaches a later ordinary answer request. The fixture supplies model responses while exercising production persistence and retrieval.
