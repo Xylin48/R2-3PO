@@ -363,7 +363,12 @@ static void check_optional_snapshots_yield_to_dialogue(void)
     assert(r2_inference_unit_required(&turns[2], 2, 5));
     char *actual_snapshot = r2_format_startup_memory_context("fixture memory\n");
     assert(actual_snapshot && r2_is_startup_memory_context(actual_snapshot));
+    assert(strstr(actual_snapshot, "fixture memory\n"));
     free(actual_snapshot);
+    char *empty_snapshot = r2_format_startup_memory_context("");
+    assert(empty_snapshot && r2_is_startup_memory_context(empty_snapshot));
+    assert(strstr(empty_snapshot, "No memory records were included in the startup snapshot."));
+    free(empty_snapshot);
     unsigned char include[6];
     size_t limits[6];
     size_t dialogue_budget = 0, all_budget = 0;
@@ -3248,6 +3253,9 @@ static void check_foreground_input_provenance(void)
             assert(captured_contains("Keep simple greetings brief and personal"));
             assert(captured_contains("recognize her as Mom or Mother"));
             assert(captured_contains("Use your actual memories and this conversation for what you have experienced"));
+            assert(captured_contains("[R2_SOUND:beep:STATE]"));
+            assert(captured_contains("[R2_SOUND:whistle:STATE]"));
+            assert(captured_contains("Keep written stage directions out of your reply."));
             if (i == 0) {
                 assert(captured_contains("Optional action syntax, separate from your reply:"));
                 assert(captured_contains("[WORLD] look (request a room inspection)"));
