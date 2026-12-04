@@ -1942,6 +1942,8 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
         home = workspace / "R2"
         home.mkdir(parents=True)
         memory = home / "r2_memory.db"
+        prior_diary = "I put the legacy plum away and wondered when I would eat it."
+        recall_query = "What do you remember about the legacy plum?"
         with sqlite3.connect(memory) as db:
             db.executescript(
                 "CREATE TABLE r2_fridge_items(name TEXT PRIMARY KEY, qty INTEGER, "
@@ -1950,14 +1952,35 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
                 "CREATE TABLE memories(id INTEGER PRIMARY KEY,memory TEXT,category TEXT);"
                 "INSERT INTO memories VALUES(1,'I remember hearing about a fictional mango.','experience');"
             )
+            db.execute("CREATE TABLE diary_entries(id INTEGER PRIMARY KEY, entry TEXT, created_at TEXT)")
+            db.execute("INSERT INTO diary_entries VALUES (1, ?, '2024-01-01 15:00:00')", (prior_diary,))
         assert list(home.iterdir()) == [memory]
-        for commands in ("fridge eat legacy plum\nexit\n", "exit\n"):
+        request_start = len(LocalOllama.requests)
+        for commands in ("fridge eat legacy plum\nexit\n", f"{recall_query}\nexit\n"):
             run = subprocess.run(
                 [str(binary)], cwd=workspace, env=runtime_environment(workspace, url, 8192),
                 input=commands, text=True, capture_output=True, timeout=30, check=True,
             )
             assert "R2-3PO ONLINE" in run.stdout and "[R2-3PO shut down.]" in run.stdout
+        recall_requests = [
+            request for request in LocalOllama.requests[request_start:]
+            if request["messages"][0]["content"].startswith(CONVERSATION_POLICIES)
+            and request["messages"][-1] == {"role": "user", "content": recall_query}
+        ]
+        assert len(recall_requests) == 1, len(recall_requests)
+        recalled = recall_requests[0]["messages"][0]["content"]
+        assert prior_diary in recalled, recalled
+        assert "R2 ate legacy plum directly from the fridge." in recalled, recalled
         with closing(sqlite3.connect(memory)) as db:
+            assert db.execute("SELECT entry,created_at FROM diary_entries WHERE id=1").fetchone() == (
+                prior_diary, "2024-01-01 15:00:00",
+            )
+            assert db.execute("SELECT assistant_text FROM r2_log_conversations WHERE user_text=?",
+                              (recall_query,)).fetchall() == [(REPLY,)]
+            assert db.execute(
+                "SELECT count(*) FROM r2_log_events WHERE event_type='food_consumed' "
+                "AND instr(details,'Food=legacy plum;')>0 AND instr(details,'food source=fridge database')>0"
+            ).fetchone() == (1,)
             assert db.execute("SELECT qty FROM r2_fridge_items").fetchall() == [(2,)]
             assert db.execute("SELECT memory FROM memories WHERE id=1").fetchone() == (
                 "I remember hearing about a fictional mango.",)
@@ -1989,7 +2012,8 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
         for path in stores:
             with closing(sqlite3.connect(path)) as db:
                 assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], path.name
-        print("PASS: memory-only startup migrated stock and connected all five stores through a meal and restart.")
+                assert db.execute("PRAGMA foreign_key_check").fetchall() == [], path.name
+        print("PASS: legacy diary and migrated stock fed an action across all five stores and the next reply after restart.")
 
         original = {path: path.read_bytes() for path in stores}
         for path in stores:

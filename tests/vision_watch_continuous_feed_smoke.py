@@ -46,11 +46,16 @@ assert "i == current_user_index" in core
 assert "strstr(content, ollama_authoritative_user_query)" in core
 assert "ollama_autonomous_sensory_input" in core
 assert "ollama_autonomous_sensory_input = 1;" in core
-reflection_start = core.index("static void *autonomous_thinking(void *arg)")
+reflection_start = core.index("static void *autonomous_thinking(void *arg)\n{")
 reflection = core[reflection_start:core.index("   MEMORY DECISION", reflection_start)]
-assert "A current image may be attached if Eyes is open." in reflection
-assert "Describe a frame only when relevant to the reflection." in reflection
-review = core[core.index("static char *generate_with_private_evidence("):reflection_start]
+decision = reflection.index("char *decision = generate_private_evidence_with_budget(")
+entry = reflection.index("reflection = generate_with_private_evidence(")
+assert reflection.index("ollama_autonomous_sensory_input = 0;") < decision
+assert decision < reflection.index("ollama_autonomous_sensory_input = 1;") < entry
+assert entry < reflection.index("ollama_autonomous_sensory_input = previous_sensory_input;")
+review = core[core.index("static char *generate_private_evidence_with_budget("):
+              core.index("static void record_conversation_activity(",
+                         core.index("static char *generate_private_evidence_with_budget("))]
 assert review.index("ollama_autonomous_sensory_input = 0;") < review.index("r2_review_context(")
 assert review.index("r2_review_context(") < review.index(
     "ollama_autonomous_sensory_input = previous_sensory_input;"

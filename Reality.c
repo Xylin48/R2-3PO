@@ -5096,8 +5096,11 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
     bridge_eventf("food_consumed",
                   length >= 0 && (size_t)length < sizeof(summary) ? summary : "R2 ate a meal.",
                   1, 0, "Food=%s; modeled fullness and satisfaction credit=%.1f points; "
-                  "fullness is capped at 100 and satisfaction at 150; tracked object consumed=%s.",
-                  food, fullness, consumed_tracked_item ? "yes" : "no");
+                  "fullness is capped at 100 and satisfaction at 150; tracked object consumed=%s; "
+                  "food source=%s.",
+                  food, fullness, consumed_tracked_item ? "yes" : "no",
+                  fridge_ingredients ? "fridge database" :
+                      consumed_tracked_item ? "tracked inventory" : "configured food metric");
     /* A real eating choice feeds the shared habit evaluator using R2's
        accumulated subjective ratings for this food; unrated food is neutral. */
     int learned_enjoyment = food_preference_enjoyment_score(food);
