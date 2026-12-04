@@ -173,6 +173,7 @@ char *r2_review_context(const char *request, const char *context,
         size_t input_capacity = r2_text_input_bytes(ctx, predict);
         size_t evidence_length = strlen(evidence);
         ImagineBuffer notes = {0};
+        size_t last_note_offset = 0;
         size_t offset = 0;
         while (offset < evidence_length) {
             size_t length;
@@ -214,13 +215,17 @@ char *r2_review_context(const char *request, const char *context,
             char reference[192];
             snprintf(reference, sizeof(reference), "\nRound %u, bytes [%zu,%zu):\n",
                      round, offset, offset + length);
-            /* Range references are part of the durable trace. Keep each
-               complete note in the model input without counting the trace
-               headings against its capacity. */
-            int rc = (notes.length && buffer_append(&notes, "\n\n") != 0) ||
-                     buffer_append(&notes, review) != 0 ||
-                     buffer_append(&trace, reference) != 0 ||
+            /* Identical adjacent notes add no content to the next prompt.
+               Keep every note and its original byte range in the trace. */
+            int rc = buffer_append(&trace, reference) != 0 ||
                      buffer_append(&trace, review) != 0;
+            if (!rc && (!notes.length || strcmp(notes.data + last_note_offset, review))) {
+                rc = notes.length && buffer_append(&notes, "\n\n") != 0;
+                if (!rc) {
+                    last_note_offset = notes.length;
+                    rc = buffer_append(&notes, review) != 0;
+                }
+            }
             free(review);
             if (rc) {
                 free(notes.data);

@@ -44,13 +44,13 @@ assert "r2_process_ears_listen_request(request)" in core
 reflection = core[core.index("static void *autonomous_thinking(void *arg)"):
                   core.index("   MEMORY DECISION")]
 assert "r2_diary_build_reflection_context(10)" in reflection
-assert "prompt, review_task, ctx, followup, &followup_archive" in reflection
+assert "r2_reflection_entry_prompt, review_task, ctx, followup, &followup_archive" in reflection
 assert "RESULT OF YOUR DELIBERATE EARS LISTEN ACTION:" in core
-assert 'extract_marker(reflection, marker, "\\n", &position)' in reflection
+assert 'extract_marker(decision, marker, "\\n", &position)' in reflection
 assert 'else if (!strcmp(marker, "[EARS_SOURCES]"))' in reflection
 assert 'RESULT OF YOUR READ-ONLY AUDIO SOURCE DISCOVERY:' in core
 assert 'action_result = r2_ears_desktop_available_sources();' in core
-assert "reflection_repeated_hearing_request" in core
+assert "reflection_action_in_entry" in reflection
 
 # Continuous capture liveness must be based on actual PCM worker state, not
 # an orphaned open Pulse source left behind when the worker reaches EOF/error.

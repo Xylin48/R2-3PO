@@ -1369,6 +1369,8 @@ def autonomously_recall_past_event(binary: Path, workspace: Path, url: str) -> N
                 "VALUES(CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,'world','reflection_test_event',?,'fixture')",
                 (summary,),
             )
+        prior_thought = "The sundial is on my mind. I don't remember how the repair ended."
+        db.execute("INSERT INTO diary_entries(entry,created_at) VALUES(?,CURRENT_TIMESTAMP)", (prior_thought,))
         db.commit()
         before = db.execute("SELECT count(*) FROM r2_log_conversations").fetchone()
         request_start = len(LocalOllama.requests)
@@ -1389,6 +1391,21 @@ def autonomously_recall_past_event(binary: Path, workspace: Path, url: str) -> N
         assert REFLECTION_RECALL_EVENT not in requests[0][-1]["content"]
         followup = requests[1][-1]["content"]
         assert REFLECTION_RECALL_HEADING in followup and REFLECTION_RECALL_EVENT in followup
+        recalled = followup.split(REFLECTION_RECALL_HEADING, 1)[1]
+        if "Prior diary (what you thought at the time):" not in recalled:
+            archive = db.execute(
+                "SELECT original_context FROM r2_log_context_reviews "
+                "WHERE instr(original_context, ?) > 0 ORDER BY id DESC LIMIT 1",
+                (REFLECTION_RECALL_HEADING,),
+            ).fetchone()
+            assert archive is not None
+            recalled = archive[0].split(REFLECTION_RECALL_HEADING, 1)[1]
+        prior_at = recalled.index("Prior diary (what you thought at the time):")
+        memory_at = recalled.index("Persistent memories (retrieval candidates):")
+        event_at = recalled.index("Life Log (recorded events):")
+        assert prior_at < recalled.index(prior_thought) < memory_at < event_at
+        assert recalled.index(REFLECTION_RECALL_EVENT) > event_at
+        assert "Memory indexed:" not in recalled
         assert db.execute("SELECT entry FROM diary_entries ORDER BY id DESC LIMIT 1").fetchone() == (
             REFLECTION_RECALL_ENTRY,
         )

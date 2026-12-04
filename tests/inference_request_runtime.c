@@ -1658,7 +1658,9 @@ static void check_long_review_request_keeps_exact_query_and_evidence(void)
     char *notes = r2_review_context(request, original, 350, &trace);
     capture_reviews = 0;
     expected_review_request = NULL;
-    assert(notes && strstr(notes, "Oak shelf.") && trace);
+    assert(notes && !strcmp(notes, "Oak shelf.") && trace);
+    const char *first_note = strstr(trace, "Oak shelf.");
+    assert(first_note && strstr(first_note + strlen("Oak shelf."), "Oak shelf."));
     assert(staged_calls > 1 && reviewed_size == strlen(original) &&
            reviewed_bytes && !strcmp(reviewed_bytes, original));
     assert(strstr(trace, "Round 0, bytes [0,") && strstr(trace, ",1500):"));

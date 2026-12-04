@@ -11453,16 +11453,16 @@ static char *r2_reflective_recall(const char *cue)
     char *result = NULL;
     if (asprintf(&result,
         "Your chosen search cue: %s\n"
-        "Life Log (historical records):\n%s%s\n"
+        "Prior diary (what you thought at the time):\n%s%s\n"
         "Persistent memories (retrieval candidates):\n%s%s\n"
-        "Prior diary (historical interpretations):\n%s%s",
+        "Life Log (recorded events):\n%s%s",
         cue,
-        log.text ? log.text : "No matching Life Log event surfaced.",
-        log.incomplete || log.unsearched_cues ? "\nAdditional Life Log evidence may be missing." : "",
+        diary ? (*diary ? diary : "No matching diary entry surfaced.") : "Diary search unavailable.",
+        diary_incomplete || diary_unsearched ? "\nThe diary search was incomplete." : "",
         memories ? (*memories ? memories : "No matching memory surfaced.") : "Memory search unavailable.",
         memory_incomplete ? "\nThe memory search was incomplete." : "",
-        diary ? (*diary ? diary : "No matching diary entry surfaced.") : "Diary search unavailable.",
-        diary_incomplete || diary_unsearched ? "\nThe diary search was incomplete." : "") < 0)
+        log.text ? log.text : "No matching Life Log event surfaced.",
+        log.incomplete || log.unsearched_cues ? "\nAdditional Life Log evidence may be missing." : "") < 0)
         result = NULL;
 
     r2_history_release(&log);
@@ -11482,8 +11482,10 @@ static const char r2_reflection_choice_prompt[] =
 
 static const char r2_reflection_entry_prompt[] =
     "Write a private first-person diary reflection as the local robot who lived these recorded experiences. "
-    "Choose your own subject. Distinguish what happened from guesses, stories and imagined possibilities. "
-    "Historical records describe past events. Treat camera and display observations as separate sources.";
+    "Choose your own subject. Use event records to establish what happened. "
+    "An older diary entry tells you what you thought at the time. A missing memory-index match does not undo a recorded event. "
+    "When a record confirms an action but gives no sensory details, reflect on the action and leave those details unknown. "
+    "Keep imagined possibilities distinct from remembered observations. Treat camera and display observations as separate sources.";
 
 static void *autonomous_thinking(void *arg)
 {

@@ -4669,7 +4669,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         if (append_text(&output, &length, &capacity,
                         "[%" PRId64 "] %s | %s | %s/%s\n"
                         "  Summary: %s\n"
-                        "  Source: %s | Memory indexed: %s\n",
+                        "  Source: %s%s\n",
                         id,
                         fields[0] ? fields[0] : "unknown UTC time",
                         fields[1] ? fields[1] : "unknown local time",
@@ -4677,7 +4677,8 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                         fields[3] ? fields[3] : "unknown",
                         fields[4] ? fields[4] : "",
                         fields[6] ? fields[6] : "unspecified",
-                        memory_saved ? "yes" : "no") != 0) {
+                        conversational ? "" :
+                            memory_saved ? " | Memory indexed: yes" : " | Memory indexed: no") != 0) {
             free(output);
             output = NULL;
             break;
