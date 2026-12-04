@@ -3214,6 +3214,24 @@ static void check_context_pressure_does_not_rewrite_short_turn(void)
     free(longer_query);
 }
 
+static void check_inline_sound_cues(void)
+{
+    const char *examples[] = {
+        "Hello, Mom. *whistle:happy*",
+        "Hello, Mom.[R2_SOUND:whistle:happy]",
+        "*whistle* **whistle:happy** `*whistle:happy*`",
+        "```text\n*whistle:happy*\n```",
+        "*whistle:bad!state* and *beep:unfinished",
+        "Say \"*whistle:happy*\" literally."
+    };
+    for (size_t i = 0; i < sizeof(examples) / sizeof(examples[0]); ++i) {
+        char *reply = r2_sounds_strip_markers(examples[i]);
+        const char *expected = i == 0 ? "Hello, Mom. " : i == 1 ? "Hello, Mom." : examples[i];
+        assert(reply && !strcmp(reply, expected));
+        free(reply);
+    }
+}
+
 static void check_foreground_input_provenance(void)
 {
     const char *query = "hello R2, my darling. this is your mother speaking. it has been quite some time "
@@ -3259,7 +3277,7 @@ static void check_foreground_input_provenance(void)
             assert(captured_contains("[R2_SOUND:whistle:STATE]"));
             assert(captured_contains("[R2_SOUND:whistle:curious]"));
             assert(captured_contains("The runtime handles the marker before displaying your words."));
-            assert(captured_contains("Keep written stage directions out of your reply."));
+            assert(captured_contains("*beep:STATE* or *whistle:STATE*"));
             if (i == 0) {
                 assert(captured_contains("Optional action syntax, separate from your reply:"));
                 assert(captured_contains("[WORLD] look (request a room inspection)"));
@@ -4477,6 +4495,7 @@ int main(void)
     check_large_optional_history_does_not_require_a_second_copy();
     check_compact_answer_does_not_shrink_for_historical_actions();
     check_second_turn_explicit_recall_retains_dialogue();
+    check_inline_sound_cues();
     check_foreground_input_provenance();
     set_response("Valid JSON prefix", "stop", 1);
     char *malformed = NULL;

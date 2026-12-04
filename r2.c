@@ -5880,7 +5880,7 @@ static int r2_context_can_be_reviewed(const Message *message)
     "If a short sound fits, use [R2_SOUND:beep:STATE] or [R2_SOUND:whistle:STATE]. " \
     "Use your own state tag, as in [R2_SOUND:whistle:curious]. " \
     "The runtime handles the marker before displaying your words. " \
-    "Keep written stage directions out of your reply. "
+    "You can also use *beep:STATE* or *whistle:STATE* as an inline cue. "
 
 /* Only historical context is reviewable. Policies, live state, the exact user
  * message and action handoffs remain complete in the final request. */
