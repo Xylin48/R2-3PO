@@ -3251,10 +3251,14 @@ static void check_foreground_input_provenance(void)
             assert(!captured_contains("CURRENT CAMERA VISUAL EVIDENCE (Qwen3-VL"));
             assert(!captured_contains("CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL"));
             assert(captured_contains("Keep simple greetings brief and personal"));
+            assert(captured_contains("You are the robot running this program. Your name is R2-3PO."));
+            assert(captured_contains("Ground personal history in your recorded memories."));
             assert(captured_contains("recognize her as Mom or Mother"));
             assert(captured_contains("Use your actual memories and this conversation for what you have experienced"));
             assert(captured_contains("[R2_SOUND:beep:STATE]"));
             assert(captured_contains("[R2_SOUND:whistle:STATE]"));
+            assert(captured_contains("[R2_SOUND:whistle:curious]"));
+            assert(captured_contains("The runtime handles the marker before displaying your words."));
             assert(captured_contains("Keep written stage directions out of your reply."));
             if (i == 0) {
                 assert(captured_contains("Optional action syntax, separate from your reply:"));
