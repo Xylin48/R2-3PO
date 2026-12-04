@@ -4920,8 +4920,8 @@ int r2_reality_remove_item(const char *name)
  * deliberately independent; unrated food starts neutral, not pre-liked. */
 static int food_preference_enjoyment_score(const char *food)
 {
-    if (!food || !*food || !reality_db) return 50;
-    int score = 50;
+    if (!food || !*food || !reality_db) return -1;
+    int score = -1;
     pthread_mutex_lock(&reality_lock);
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(reality_db,
@@ -5105,11 +5105,13 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
        accumulated subjective ratings for this food; unrated food is neutral. */
     int learned_enjoyment = food_preference_enjoyment_score(food);
     char *habit_details = NULL;
-    if (asprintf(&habit_details, "Food=%s; configured fullness=%.1f; "
-                 "learned food enjoyment=%d/100 from -2..+2 preference ratings.",
-                 food, fullness, learned_enjoyment) >= 0) {
-        (void)r2_addiction_record_choice(food, "food", learned_enjoyment,
-                                        "eating", habit_details);
+    int details_status = learned_enjoyment >= 0
+        ? asprintf(&habit_details, "Food=%s; configured fullness=%.1f; learned food enjoyment=%d/100.",
+                   food, fullness, learned_enjoyment)
+        : asprintf(&habit_details, "Food=%s; configured fullness=%.1f; no Reality rating available.",
+                   food, fullness);
+    if (details_status >= 0) {
+        (void)r2_addiction_record_food_choice(food, learned_enjoyment, habit_details);
         free(habit_details);
     }
     (void)r2_reward_apply(food, "food_consumed", 2,
@@ -5451,8 +5453,9 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
     free(rated_ingredients);
     free(rated_taste);
     int learned_enjoyment = food_preference_enjoyment_score(food);
-    (void)r2_addiction_rate_enjoyment(food, "food", learned_enjoyment,
-                                      "food_feedback", notes);
+    if (learned_enjoyment >= 0)
+        (void)r2_addiction_rate_enjoyment(food, "food", learned_enjoyment,
+                                          "food_feedback", notes);
     return 0;
 }
 

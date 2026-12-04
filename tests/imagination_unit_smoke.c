@@ -76,7 +76,8 @@ char *r2_log_search(const char *query, int limit)
 }
 char *r2_reality_context(void)
 {
-    return strdup("REALITY_SENTINEL: current modeled room and self-state.");
+    return strdup("REALITY_SENTINEL: current modeled room and self-state.\n"
+                  "FRIDGE_SENTINEL: current fridge inventory.");
 }
 int r2_visual_is_initialized(void) { return 1; }
 char *r2_visual_search(const char *query, int limit)
@@ -89,7 +90,6 @@ char *r2_altself_list(int limit)
 {
     (void)limit; return strdup("CHOICE_SENTINEL: prior hypothetical branch.");
 }
-char *r2_fridge_context(void) { return strdup("FRIDGE_SENTINEL: current fridge inventory."); }
 
 int r2_log_is_initialized(void) { return 1; }
 int64_t r2_log_continuity(const char *key, const char *type, const char *title,
@@ -187,7 +187,9 @@ char *r2_model_generate(const char *system_prompt, const char *user_prompt, int 
         if (review_note_length) {
             char *note = malloc(review_note_length + 1);
             if (!note) return NULL;
-            memset(note, 'r', review_note_length);
+            snprintf(note, review_note_length + 1, "Fragment %zu: ", begin);
+            size_t prefix = strlen(note);
+            memset(note + prefix, 'r', review_note_length - prefix);
             note[review_note_length] = '\0';
             return note;
         }
@@ -258,9 +260,9 @@ int main(void)
                && strstr(last_prompt, "HABIT_SENTINEL")
                && strstr(last_prompt, "CHOICE_SENTINEL"),
                "the generated scenario receives all relevant existing context sources")) goto done;
-    if (!check(!strstr(last_prompt, "FRIDGE_SENTINEL")
-               && !strstr(last_prompt, "NO_FRIDGE_SENTINEL"),
-               "general imagination excludes fridge stock")) goto done;
+    const char *fridge = strstr(last_prompt, "FRIDGE_SENTINEL");
+    if (!check(fridge && !strstr(fridge + 1, "FRIDGE_SENTINEL"),
+               "the Reality snapshot supplies one fridge inventory")) goto done;
     free(result); result = NULL;
 
     result = r2_imagination_create("Imagine what I can make with what I have in the fridge.");

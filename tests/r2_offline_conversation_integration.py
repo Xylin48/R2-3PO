@@ -1960,11 +1960,25 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
             db.execute("INSERT INTO diary_entries VALUES (1, ?, '2024-01-01 15:00:00')", (prior_diary,))
         assert list(home.iterdir()) == [memory]
         request_start = len(LocalOllama.requests)
-        for commands in (
+        for phase, commands in enumerate((
             "fridge eat legacy plum\nexit\n",
             "fridge eat legacy plum\nexit\n",
             f"{recall_query}\nexit\n",
-        ):
+        )):
+            if phase == 1:
+                # An old or interrupted projection can lag the saved preference.
+                with closing(sqlite3.connect(home / "r2_addictions.db")) as habits, habits:
+                    updated = habits.execute(
+                        "UPDATE addiction_targets SET enjoyment=75 WHERE target='legacy plum'"
+                    )
+                    assert updated.rowcount == 1
+                    habits.executescript(
+                        "CREATE TABLE fixture_choice_snapshot(enjoyment INTEGER);"
+                        "CREATE TRIGGER fixture_capture_choice AFTER INSERT ON addiction_events "
+                        "WHEN NEW.target='legacy plum' AND NEW.event_kind='choice' BEGIN "
+                        "INSERT INTO fixture_choice_snapshot SELECT enjoyment FROM addiction_targets "
+                        "WHERE target=NEW.target; END;"
+                    )
             run = subprocess.run(
                 [str(binary)], cwd=workspace, env=runtime_environment(workspace, url, 8192),
                 input=commands, text=True, capture_output=True, timeout=30, check=True,
@@ -2018,6 +2032,7 @@ def legacy_memory_only_startup(binary: Path, workspace: Path, url: str) -> None:
         with closing(sqlite3.connect(home / "r2_fridge.db")) as db:
             assert db.execute("SELECT name,quantity FROM r2_fridge_items").fetchall() == []
         with closing(sqlite3.connect(home / "r2_addictions.db")) as db:
+            assert db.execute("SELECT enjoyment FROM fixture_choice_snapshot").fetchall() == [(100,)]
             assert db.execute(
                 "SELECT event_kind,source,enjoyment FROM addiction_events "
                 "WHERE target='legacy plum' ORDER BY id"

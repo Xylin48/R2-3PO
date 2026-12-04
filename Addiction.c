@@ -275,9 +275,9 @@ static void log_status_change(const char *target, const char *old_status,
             summary, details, "Addiction.c", 1);
 }
 
-int r2_addiction_record_choice(const char *target, const char *target_type,
-                               int enjoyment_0_100, const char *source,
-                               const char *details)
+static int record_choice(const char *target, const char *target_type,
+                         int enjoyment_0_100, const char *source,
+                         const char *details, int use_supplied_enjoyment)
 {
     if (!valid_target(target) || enjoyment_0_100 < 0 || enjoyment_0_100 > 100)
         return -1;
@@ -329,30 +329,31 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
         }
     }
 
-    /* Preserve learned enjoyment across repeated choices. A new target starts
-       with the neutral default supplied by the caller; existing targets keep
-       their latest learned score until feedback changes it. */
     sqlite3_stmt *st = NULL;
-    int lookup = sqlite3_prepare_v2(addiction_db,
-        "SELECT enjoyment FROM addiction_targets WHERE target=? COLLATE NOCASE",
-        -1, &st, NULL);
-    if (lookup == SQLITE_OK) {
-        lookup = sqlite3_bind_text(st, 1, target, -1, SQLITE_TRANSIENT);
+    /* Ordinary choices reuse the last score. Food can supply the current
+       learned score from the authoritative ratings in Reality. */
+    if (!use_supplied_enjoyment) {
+        int lookup = sqlite3_prepare_v2(addiction_db,
+            "SELECT enjoyment FROM addiction_targets WHERE target=? COLLATE NOCASE",
+            -1, &st, NULL);
         if (lookup == SQLITE_OK) {
-            lookup = sqlite3_step(st);
-            if (lookup == SQLITE_ROW) {
-                enjoyment = sqlite3_column_int(st, 0);
-                lookup = SQLITE_OK;
-            } else if (lookup == SQLITE_DONE) {
-                lookup = SQLITE_OK;
+            lookup = sqlite3_bind_text(st, 1, target, -1, SQLITE_TRANSIENT);
+            if (lookup == SQLITE_OK) {
+                lookup = sqlite3_step(st);
+                if (lookup == SQLITE_ROW) {
+                    enjoyment = sqlite3_column_int(st, 0);
+                    lookup = SQLITE_OK;
+                } else if (lookup == SQLITE_DONE) {
+                    lookup = SQLITE_OK;
+                }
             }
         }
-    }
-    if (st) sqlite3_finalize(st);
-    st = NULL;
-    if (lookup != SQLITE_OK) {
-        pthread_mutex_unlock(&addiction_lock);
-        return -1;
+        if (st) sqlite3_finalize(st);
+        if (lookup != SQLITE_OK) {
+            pthread_mutex_unlock(&addiction_lock);
+            return -1;
+        }
+        st = NULL;
     }
     if (sqlite3_exec(addiction_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
         pthread_mutex_unlock(&addiction_lock);
@@ -401,6 +402,21 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
     if (rc != SQLITE_OK && rc != 0) return -1;
     log_status_change(target, old_status, new_status, count, days, enjoyment, source);
     return 0;
+}
+
+int r2_addiction_record_choice(const char *target, const char *target_type,
+                               int enjoyment_0_100, const char *source,
+                               const char *details)
+{
+    return record_choice(target, target_type, enjoyment_0_100, source, details, 0);
+}
+
+int r2_addiction_record_food_choice(const char *food, int learned_enjoyment,
+                                    const char *details)
+{
+    if (learned_enjoyment == -1)
+        return r2_addiction_record_choice(food, "food", 50, "eating", details);
+    return record_choice(food, "food", learned_enjoyment, "eating", details, 1);
 }
 
 int r2_addiction_rate_enjoyment(const char *target, const char *target_type,
