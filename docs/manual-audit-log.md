@@ -4336,3 +4336,14 @@ The post-turn evaluator treated most identity-related learning as a claim about 
 A real Llama replay of the earlier evaluator returned the literal placeholder CATEGORY in its output. The writer correctly rejected that first field as an unknown category. The evaluator now explains the one-line protocol in plain language and shows complete examples instead of offering the placeholder as an exact response.
 
 The offline fixture teaches a detail through normal typed dialogue, waits for a committed memory linked to the exact source turn, restarts the core, and checks that the learned memory reaches a later ordinary answer request. The fixture supplies model responses while exercising production persistence and retrieval.
+
+
+## Audit 516
+
+Recovered the staged foreground changes that followed audit 515. The shared conversation policy now uses R2's own memories and dialogue for personal history and gives him room to answer naturally when he has little to share. The typed-input note distinguishes a capability from an instance of using it. The prior compiled-core replay carried the exact learned self-memory and its source exchange into a later greeting after restart. Its one CPU-only Llama 3.1 answer nevertheless described an unrecorded room inspection and rendered the room action marker inside prose.
+
+## Audit 517
+
+Continued from a11f35e5633c483f69ef856f54bc114b41c0056a and retained audit 516's staged changes. Traced the foreground request through compact policy selection, source and history allocation, the wire serializer, standalone action dispatch, and the completed-action answer. The compact policy used the imperative “Inspect the room” to introduce its command syntax even on a greeting. Present the same commands as optional requests with an explicit order: a request comes first, and the recorded result is the evidence for its outcome. The dispatcher, source attribution, stored records, and model configuration are unchanged.
+
+At 2,048 tokens the native wire regression checks the exact current user text, typed and speech provenance, the absence of fabricated camera/display evidence, and the optional room request contract. It failed on the isolated audit 516 control and passed on the candidate. Strict optimized native tests and targeted context-budget, associative retrieval and split-model checks passed. The compiled-core restart fixture now also checks that both exact speakers' turns and the learned self-memory reach the final request without a tool result. This sandbox denied all loopback binds, so the HTTP integration and a fresh Llama replay could not run here. The revised prompt's effect on real answer quality and the intermittent host follow-up symptom remain open.

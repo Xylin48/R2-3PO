@@ -522,9 +522,9 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             assert "CURRENT CAMERA VISUAL EVIDENCE (Qwen3-VL" not in system[0]
             assert "CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL" not in system[0]
             assert "Treat the input source as internal context." in system[0]
-            assert "Report inspections, device status, or inventory details only from available evidence." in system[0]
+            assert "A capability is an ability. Only a recorded event or result supplies an instance of using it." in system[0]
             assert "Keep simple greetings brief and personal" in system[0]
-            assert "Use evidence for any experiences, activities, or perceptions you describe" in system[0]
+            assert "Use your actual memories and this conversation for what you have experienced" in system[0]
             assert "LATEST RECORDED ACTIVITY CHECKPOINTS" not in system[0]
             assert IDENTITY_ANCHOR in system[0]
             assert IDENTITY_HISTORY in system[0]
@@ -739,6 +739,17 @@ def preserve_learned_self_history(binary: Path, workspace: Path, url: str) -> No
                 if request["messages"][0]["content"].startswith(CONVERSATION_POLICIES)
                 and request["messages"][-1] == {"role": "user", "content": SELF_FOLLOWUP}]
     assert len(requests) == 1 and SELF_LEARNED in requests[0][0]["content"], requests
+    messages = requests[0]
+    assert messages[-3:] == [
+        {"role": "user", "content": SELF_TEACHING},
+        {"role": "assistant", "content": SELF_TEACHING_REPLY},
+        {"role": "user", "content": SELF_FOLLOWUP},
+    ], messages
+    assert all(message["role"] != "tool" for message in messages), messages
+    policy = messages[0]["content"]
+    assert "Optional action syntax, separate from your reply:" in policy, policy
+    assert "[WORLD] look (request a room inspection)" in policy, policy
+    assert "Describe the outcome only after you have the recorded result." in policy, policy
     assert SELF_TEACHING_REPLY in output.stdout, output.stdout + output.stderr
     print("PASS: a conversation taught R2 about himself and his saved memory reached a later greeting.")
 

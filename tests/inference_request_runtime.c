@@ -616,7 +616,7 @@ static void check_short_greeting_keeps_reply_budget(void)
     assert(json_object_object_get_ex(captured, "options", &options));
     assert(json_object_object_get_ex(options, "num_predict", &quota));
     assert(json_object_get_int(quota) == r2_text_predict_limit(2048, 1024));
-    assert(captured_contains("Use evidence for any experiences, activities, or perceptions you describe."));
+    assert(captured_contains("Use your actual memories and this conversation for what you have experienced."));
     free(reply);
     ollama_authoritative_user_query = NULL;
     ollama_audit_stage = NULL;
@@ -3247,7 +3247,12 @@ static void check_foreground_input_provenance(void)
             assert(!captured_contains("CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL"));
             assert(captured_contains("Keep simple greetings brief and personal"));
             assert(captured_contains("recognize her as Mom or Mother"));
-            assert(captured_contains("Use evidence for any experiences, activities, or perceptions you describe"));
+            assert(captured_contains("Use your actual memories and this conversation for what you have experienced"));
+            if (i == 0) {
+                assert(captured_contains("Optional action syntax, separate from your reply:"));
+                assert(captured_contains("[WORLD] look (request a room inspection)"));
+                assert(captured_contains("Describe the outcome only after you have the recorded result."));
+            }
             free(reply);
         }
     }

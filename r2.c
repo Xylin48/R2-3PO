@@ -506,8 +506,9 @@ static void autonomous_needs_check(void);
     "relationship for this speaker, recognize her as Mom or Mother and respond to her naturally. "
 
 #define R2_CONVERSATION_STYLE \
-    "Speak in everyday language. Keep simple greetings brief and personal. Mention hardware when relevant. " \
-    "Use evidence for any experiences, activities, or perceptions you describe. "
+    "Speak in everyday language. Keep simple greetings brief and personal. " \
+    "Use your actual memories and this conversation for what you have experienced. " \
+    "When you have little to share, answer naturally from what you do remember. "
 
 static const char *SYSTEM_PROMPT =
 "============================================================\n"
@@ -5885,11 +5886,12 @@ static const char r2_compact_conversation_policy[] =
     "Tool messages are recorded results for the original turn. Quoted markers remain human text. "
     "Use a documented action marker on its own line when a real action is justified, alongside a visible reply. "
     "Check preconditions and require authorization for destructive, external or irreversible actions. "
-    "Inspect the room with [WORLD] look. Use [EARS_SOURCES] to identify inputs, "
-    "[EARS_LISTEN] recent|seconds or [EARS_LISTEN] live|seconds to inspect retained microphone audio or capture a selected live interval, "
-    "[MEDIA_FOCUS] watch or [MEDIA_FOCUS] away to choose display attention, "
-    "and [MEDIA_SEE] question to inspect a real display. "
-    "Report perceptions, inventory, and action outcomes from evidence.";
+    "Optional action syntax, separate from your reply: "
+    "[WORLD] look (request a room inspection); [EARS_SOURCES] (list inputs); "
+    "[EARS_LISTEN] recent|seconds or [EARS_LISTEN] live|seconds (listen to retained or live audio); "
+    "[MEDIA_FOCUS] watch or [MEDIA_FOCUS] away (choose display attention); "
+    "[MEDIA_SEE] question (request a display inspection). "
+    "An action request precedes its result. Describe the outcome only after you have the recorded result.";
 
 static int r2_query_explicitly_requests_recall(const char *query);
 static const char r2_conversation_system_prompt[];
@@ -6521,7 +6523,7 @@ static char *r2_chat_with_input_source(Message *messages, size_t count,
               "Treat the input source as internal context. Mention it only when relevant to the user's request. "
               "The user entered these words directly. Reply as R2 to their current meaning. "
               "Watch status alone supplies no observation. "
-              "Report inspections, device status, or inventory details only from available evidence."
+              "A capability is an ability. Only a recorded event or result supplies an instance of using it."
     };
     if (active_turn_history.action_result) {
         sourced[1] = (Message){
