@@ -457,6 +457,9 @@ char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int 
 /* Return non-zero when initialized. */
 int r2_log_is_initialized(void);
 
+/* Format the local clock using the same time basis as the Life Log. */
+void r2_log_local_time(char *out, size_t size);
+
 /* Monotonic milliseconds since the current process began. */
 uint64_t r2_log_elapsed_ms(void);
 

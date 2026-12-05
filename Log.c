@@ -120,6 +120,11 @@ static void timestamp_pair(char *utc, size_t utc_size,
     }
 }
 
+void r2_log_local_time(char *out, size_t size)
+{
+    timestamp_pair(NULL, 0, out, size);
+}
+
 uint64_t r2_log_elapsed_ms(void)
 {
     struct timespec now;
@@ -4550,6 +4555,11 @@ static int append_archived_conversation(sqlite3_stmt *archive, int64_t event_id,
     "AND NOT (COALESCE(" prefix "source,'')='Imagination.c' AND " \
     "COALESCE(" prefix "category,'')='continuity' AND " \
     "COALESCE(" prefix "event_type,'')='continuity_updated') " \
+    "AND NOT (COALESCE(" prefix "source,'')='Log.c' AND " \
+    "COALESCE(" prefix "category,'')='lifecycle' AND " \
+    "COALESCE(" prefix "event_type,'')='life_log_initialized') " \
+    "AND NOT (COALESCE(" prefix "source,'')='life_log_first_initialized' AND " \
+    "COALESCE(" prefix "category,'')='milestone') " \
     "AND COALESCE(" prefix "event_type,'') NOT IN ('ollama_transport_failure','ollama_http_failure')"
 
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,

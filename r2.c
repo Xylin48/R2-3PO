@@ -6571,17 +6571,22 @@ static char *r2_chat_with_input_source(Message *messages, size_t count,
     }
     Message *sourced = malloc((count + context_count) * sizeof(*sourced));
     if (!sourced) return NULL;
-    sourced[0] = (Message){
-        .role = "system",
-        .content = r2_input_speech_event
-            ? "CURRENT USER INPUT: an Ears speech transcript. These words came from a listening result. "
-              "The transcript supplies words, without establishing tone, volume, or who spoke beyond the evidence given."
-            : "CURRENT USER INPUT: typed keyboard text. "
-              "Treat the input source as internal context. Mention it only when relevant to the user's request. "
-              "The user entered these words directly. Reply as R2 to their current meaning. "
-              "Watch status alone supplies no observation. "
-              "A capability is an ability. Only a recorded event or result supplies an instance of using it."
-    };
+    static const char speech_source[] =
+        "CURRENT USER INPUT: an Ears speech transcript. These words came from a listening result. "
+        "The transcript supplies words, without establishing tone, volume, or who spoke beyond the evidence given.";
+    static const char typed_source[] =
+        "CURRENT USER INPUT: typed keyboard text. "
+        "Treat the input source as internal context. Mention it only when relevant to the user's request. "
+        "The user entered these words directly. Reply as R2 to their current meaning. "
+        "Watch status alone supplies no observation. "
+        "A capability is an ability. Only a recorded event or result supplies an instance of using it.";
+    char local_time[40] = "unavailable";
+    r2_log_local_time(local_time, sizeof(local_time));
+    char provenance[sizeof(speech_source) + sizeof(typed_source) +
+                    sizeof(local_time) + sizeof(" Local clock: .")];
+    snprintf(provenance, sizeof(provenance), "%s Local clock: %s.",
+             r2_input_speech_event ? speech_source : typed_source, local_time);
+    sourced[0] = (Message){.role = "system", .content = provenance};
     if (active_turn_history.action_result) {
         sourced[1] = (Message){
             .role = "system",

@@ -3267,6 +3267,13 @@ static void check_foreground_input_provenance(void)
             assert(captured_contains(speech ? "The transcript supplies words" :
                                               "The user entered these words directly."));
             if (!speech) assert(captured_contains("Watch status alone supplies no observation."));
+            assert(captured_contains("Local clock: "));
+            char clock_date[40];
+            r2_log_local_time(clock_date, sizeof(clock_date));
+            assert(strlen(clock_date) >= 10);
+            char clock_label[32];
+            snprintf(clock_label, sizeof(clock_label), "Local clock: %.10s", clock_date);
+            assert(captured_contains(clock_label));
             assert(!captured_contains("CURRENT CAMERA VISUAL EVIDENCE (Qwen3-VL"));
             assert(!captured_contains("CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL"));
             assert(captured_contains("Keep simple greetings brief and personal"));

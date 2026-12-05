@@ -235,6 +235,32 @@ int main(void)
         fprintf(stderr, "Imagination registration reached conversational recall or vanished from diagnostics.\n");
     archive_ok = archive_ok && registration_ok;
 
+    int64_t schema_start = r2_log_event(R2_LOG_LIFECYCLE, "life_log_initialized",
+        "Store startup bookkeeping fixture", "Database is open.", "Log.c");
+    int64_t schema_milestone = r2_log_event(R2_LOG_MILESTONE, "milestone",
+        "Store initialization milestone fixture", "One-time schema registration.", "life_log_first_initialized");
+    int64_t real_start = r2_log_event(R2_LOG_MILESTONE, "milestone",
+        "R2's first successful startup fixture", "Physical robot startup.", "r2_first_successful_start");
+    int bookkeeping_ok = schema_start > 0 && schema_milestone > 0 && real_start > 0 &&
+        r2_log_link(real_start, schema_start, "fixture_schema_link", "fixture") == 0 &&
+        r2_log_link(real_start, schema_milestone, "fixture_schema_link", "fixture") == 0;
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_conversation_records("startup fixture", 10, &records) == 0 &&
+        records.count == 1 && strstr(records.text, "Physical robot startup.") &&
+        !strstr(records.text, "fixture_schema_link");
+    r2_log_release_records(&records);
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_conversation_records("Store initialization milestone fixture", 10, &records) == 0 &&
+        records.count == 0;
+    r2_log_release_records(&records);
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_records("startup fixture", 10, &records) == 0 &&
+        records.count == 3 && strstr(records.text, "One-time schema registration.");
+    r2_log_release_records(&records);
+    if (!bookkeeping_ok)
+        fprintf(stderr, "Life Log initialization was presented as activity or lost from operational search.\n");
+    archive_ok = archive_ok && bookkeeping_ok;
+
     /* Legacy rows can contain bytes that the text interface cannot render. */
     sqlite3 *legacy = NULL;
     int exact_ok = sqlite3_open(R2_DIARY_DATABASE, &legacy) == SQLITE_OK &&
