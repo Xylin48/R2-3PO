@@ -4434,3 +4434,12 @@ The previous production executable's broad test packet omitted the sundial repai
 ### Direct production and real-weight checks
 
 The scripted production transport passed the restart, action result, 24 queued turns across four context sizes, and all five SQLite integrity and foreign-key checks. With the same workshop-lamp question as the green-shade test in audit 525, a complete offline Llama 3.1 replay of the other history used the blue glass repair and stamp sorting from that history. The real-weight replay of the exact broad follow-up from the rebuilt executable recalled the recorded sundial and copper pin, which the previous executable's request had omitted in this fixture. The model referred to R2 as though he were a separate person and still added routine diagnostics and system status with no evidence. Keep the verified retrieval change. The broad conversational grounding and first-person attribution remain open.
+
+
+## Audit 527
+
+Restore the original startup system prompt from the creator's `main` reference. The two startup declarations in `r2.c`, including the originally expanded identity text, match the verified main file (blob `e9f495acedf07d482144826f665af79d60a03d61`). Compiled both prompt definitions under the same runtime path and used a binary comparison. Both are 23,276 bytes with SHA-256 `58e1b430198cd00411e083cefa262a69419f75f393bd804813c88aacf763e599`.
+
+Reuse the original identity language in normal and compact foreground requests, including the first-person continuity and distinction between his experiences and characters in media. Keep the newer speaker attribution in the foreground policy. Consolidate overlapping compact instructions so the longer original wording does not displace complete ranked memories or previous dialogue. The original private archive and saved memories were not edited or published.
+
+The native request suite passed, including the exact restored identity wording in typed and speech requests at three context sizes and the compact ranked-memory budget. The isolated production executable's restart request carried the original identity wording and saved name lesson over the scripted transport. The production integration also passed the restart antecedent, action-result and 24-turn tests across four context sizes, with all five fixture databases passing integrity and foreign-key checks. These establish prompt and state delivery. Actual model reply quality after the restoration has not been measured.

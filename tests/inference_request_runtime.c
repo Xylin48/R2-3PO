@@ -3334,7 +3334,8 @@ static void check_foreground_input_provenance(void)
             assert(!captured_contains("CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL"));
             assert(captured_contains("Keep simple greetings brief and personal"));
             assert(captured_contains("You are the robot running this program. Your name is R2-3PO."));
-            assert(captured_contains("Ground personal history in your recorded memories."));
+            assert(captured_contains("and recorded memories as the source of your personal history."));
+            assert(captured_contains("through media or conversation belong to their characters, even when their names resemble yours."));
             assert(captured_contains("recognize her as Mom or Mother"));
             assert(captured_contains("Ground claims about past actions, observations, and system status in your records"));
             assert(captured_contains("[R2_SOUND:beep:STATE]"));
