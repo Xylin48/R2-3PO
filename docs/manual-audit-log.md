@@ -4336,3 +4336,129 @@ The post-turn evaluator treated most identity-related learning as a claim about 
 A real Llama replay of the earlier evaluator returned the literal placeholder CATEGORY in its output. The writer correctly rejected that first field as an unknown category. The evaluator now explains the one-line protocol in plain language and shows complete examples instead of offering the placeholder as an exact response.
 
 The offline fixture teaches a detail through normal typed dialogue, waits for a committed memory linked to the exact source turn, restarts the core, and checks that the learned memory reaches a later ordinary answer request. The fixture supplies model responses while exercising production persistence and retrieval.
+
+
+## Audit 516
+
+Recovered the staged foreground changes that followed audit 515. The shared conversation policy now uses R2's own memories and dialogue for personal history and gives him room to answer naturally when he has little to share. The typed-input note distinguishes a capability from an instance of using it. The prior compiled-core replay carried the exact learned self-memory and its source exchange into a later greeting after restart. Its one CPU-only Llama 3.1 answer nevertheless described an unrecorded room inspection and rendered the room action marker inside prose.
+
+## Audit 517
+
+Continued from a11f35e5633c483f69ef856f54bc114b41c0056a and retained audit 516's staged changes. Traced the foreground request through compact policy selection, source and history allocation, the wire serializer, standalone action dispatch, and the completed-action answer. The compact policy used the imperative “Inspect the room” to introduce its command syntax even on a greeting. Present the same commands as optional requests with an explicit order: a request comes first, and the recorded result is the evidence for its outcome. The dispatcher, source attribution, stored records, and model configuration are unchanged.
+
+At 2,048 tokens the native wire regression checks the exact current user text, typed and speech provenance, the absence of fabricated camera/display evidence, and the optional room request contract. It failed on the isolated audit 516 control and passed on the candidate. Strict optimized native tests and targeted context-budget, associative retrieval and split-model checks passed. The compiled-core restart fixture now also checks that both exact speakers' turns and the learned self-memory reach the final request without a tool result. This sandbox denied all loopback binds, so the HTTP integration and a fresh Llama replay could not run here. The revised prompt's effect on real answer quality and the intermittent host follow-up symptom remain open.
+
+
+## Audit 518
+
+Rebuilt the exact audit 517 source with disposable stores and a file-based model transport. Direct execution checked the reported typed greetings, 24 queued turns across four context sizes, previous exchanges and exact SQLite rows. Both stderr routes in the interactive launcher retained dialogue across restart. An incomplete terminal line never reached inference or storage on SIGTERM. The idle reflection retrieved a Life Log event outside its recent context and wrote the diary without creating a chat turn. All five fixture databases passed integrity and foreign-key checks.
+
+Replayed the foreground with the installed Llama 3.1 weights through the local CPU inference library. The previous compact answer addressed Mother, but used written whistle and beep directions and invented a past mission on an empty memory store. The compact conversation contract omitted the sound syntax that the full policy supplied. Share that syntax and retain model choice of sound and state. Label an empty startup snapshot accurately and keep the present exchange available when the records have little to add. Nonempty snapshots and the memory schema are unchanged.
+
+The previous compact request failed the native sound-syntax assertion. The revised strict native suite passed with full and compact wire checks, empty and populated startup-memory formatting, and unchanged user provenance. A real core run with a scripted answer and simulated player selected the requested whistle asset and kept its marker out of the displayed and stored reply. These checks verify the runtime contract. Free-form live-model grounding and physical-host acceptance require their own evidence.
+
+
+## Audit 519
+
+Ran the production core with the installed Llama 3.1 weights on CPU and a file-based transport for foreground replies. The first typed greeting reached inference unchanged, and its real reply was stored exactly. The next request contained the exact greeting, the exact real reply, and the exact follow-up. The first reply invented a mission, and the second inference carried that fictional account forward. The first replay with the audit 518 prompt still introduced fictional history and wrote a state-tagged sound as stage text.
+
+Introduce R2 as the robot running this program and give his name once. Replace the duplicate identity wording and story comparison with his recorded personal history and attribution of what each speaker tells him. Include one concrete example of the existing sound marker and state that the runtime handles it before displaying the reply. No lore, greeting shortcut, reply rewrite or new fallback is embedded in the code.
+
+Strict native checks and a directly executed production-core fixture passed on the final source. The fixture sent the reported greetings exactly, retained learned self-memory and prior exchanges across restart, returned a recorded action result to the answer, preserved 24 queued turns at four context sizes, and passed all five integrity and foreign-key checks. The sound fixture exercised actual file selection with a simulated player and confirmed the marker did not appear in the saved or displayed reply. The final replay prompt and inference options match the system text and options emitted by the production core. Model quality on the revised prompt and physical-host acceptance remain open.
+
+
+## Audit 520
+
+The audit 519 real-weight greeting produced a state-tagged inline whistle even with the canonical sound example. R2's sound parser recognized only the bracketed form, so the cue would otherwise remain visible. Accept state-tagged inline beep and whistle cues alongside the bracketed format. Pass both through the existing state validator, file selection, single-effect scheduling and transcript stripping. Preserve bare emphasis, bold markup, literal code, embedded quoted examples and invalid or incomplete inline cues.
+
+A direct sound test supplied the exact cue from the Llama sample and exercised the existing asset selector and a simulated player. The production executable then accepted that cue at the model response boundary, selected the matching fixture file and saved only the dialogue. The strict native suite also passed. This establishes the sound route in the isolated executable. Full grounding of real model replies and timing on the installed host remain open.
+
+
+## Audit 521
+
+Traced the short follow-up through the associative planner, literal cue construction, the bounded keyword list, Life Log retrieval and foreground serialization. Previously a long assistant reply was appended before the older user antecedent and planner concepts. It could exhaust the keyword limit or the per-store search budget. Current and earlier user text now comes first, followed by the planner's concepts and then the earlier replies. Both speakers' full turns still reach the planner and answer, and reply words remain available to retrieval. The shared answer policy describes earlier replies as conversation context and grounds actions, observations and system status in records.
+
+Traced model-extracted beliefs through the exact-quote validator, staged extraction and Life Log projection. An extraction that only saw R2's own response or reflection could turn his unsupported statement into a belief marked supported. Keep the source quote and belief, and treat that status as tentative at this publication boundary. Independently recorded belief writers and existing database rows retain their existing behavior. No schema change.
+
+The old build failed the new cue-order regression, and the cue-order build failed the new belief-source regression. Strict native checks passed on the combined candidate. A separate rebuilt production core retrieved the exact sundial repair event after restart despite an earlier reply long enough to exhaust the old cue budget. The wire still contained both exact voices. The production conversation fixture passed 24 queued messages at four context sizes with all five SQLite stores passing integrity and foreign-key checks. Diary and Life Log reconnection, split-model source checks and 19 database preflight cases passed. The captured follow-up was submitted to the installed Llama 3.1 weights in an isolated CPU replay. Physical-host timing and overnight acceptance remain open.
+
+
+## Audit 522
+
+The real-weight replay of audit 521 named the recorded sundial repair and the recorded startup milestone. It also invented an electrical diagnostic. The captured request showed the preceding model reply twice. Its exact text appeared in live dialogue and in the recent Life Log event's details, where the diagnostic wording was repeated among the recorded evidence.
+
+Carry the byte range of the rendered details from the Life Log through selection. Match the latest durable conversation against its exact archived user and reply text. At final serialization, substitute a reference only if both complete texts were selected as live dialogue. The archived copy remains available when the live pair is absent or does not fit. The row ID, summary, origin and any tool result stay in context. Database contents, original review inputs and the actual live dialogue remain intact.
+
+The old production core failed the duplicate-copy assertion. The rebuilt production core supplied the exact dialogue once, retained the separate tool result and retrieved the repair event. Direct native and AddressSanitizer/UndefinedBehaviorSanitizer checks passed, including preservation when the live pair is absent. Direct conversation again passed 24 messages across four context sizes, restart recall and all five store checks. In this session, closing either kind of terminal or sending SIGTERM also stopped an active request through the real progress callback and durably recorded the accepted turn in an isolated fixture. The controlled real-weight comparison changes only the duplicate details. Host timing, physical-device operation and long-duration acceptance remain open.
+
+
+## Audit 523
+
+The completed audit 522 real-weight comparison recalled the repair and its spare copper pin after the duplicate was removed. It still attributed the repair to a garden and added weather and routine maintenance that were absent from the fixture. A second replay changed only the presence penalty from its existing 1.5 to 0.0. It reintroduced an invented diagnostic and maintenance checks, so the configured sampler was retained. The completed real answer was passed through the rebuilt core separately. The shell displayed it and SQLite preserved it exactly as dialogue.
+
+Foreground inference previously received dated Life Log evidence with no current clock reference. Include the process's local clock and UTC offset in the existing input provenance section for both typed text and Ears transcripts. Use the same clock formatter as the Life Log so the launcher's private calendar governs both. Life Log initialization and the one-time database setup milestone had also leaked into ordinary conversational recall. Exclude their exact runtime origins there, including linked matches, while retaining operational search and the actual first successful robot startup milestone.
+
+The old linked-retrieval build failed the new bookkeeping assertion. The strict rebuilt native and direct production fixtures passed. Both launcher diagnostics routes preserved the exact turns and shared the private 1999 clock with their Life Log rows through three restarts. The current build passed the 24-turn conversation test at four context sizes and integrity and foreign-key checks on all five SQLite stores. A separate fixture stalled post-turn learning. The second conversation proceeded, the interrupted learning resumed once, and an explicit diary request acquired the model slot and saved its exact entry. Grounded real-weight replays, installed-host timing and physical input acceptance remain distinct from this software verification.
+
+
+## Audit 524
+
+At source commit `8b81e67161c41af1edb3a306d8e1f72f08e01b86`, ran the production Makefile build and rechecked the launcher inputs. The Life Log retrieval smoke check still asserted an obsolete span signature and pre-admission condition. Updated it to follow the current record and details ranges for direct and linked rows and to check that the complete history section is built before the foreground messages. The native linked-retrieval check and the production conversation fixture separately exercised those ranges and the actual model packet.
+
+Direct, isolated tests passed for legacy memory, Life Log, visual history, fridge, reward and addiction storage. The diary integration test passed, including a read of a committed entry while Markdown publication was paused. These fixtures use rebuilds and disposable databases. They do not establish the installed host's long-duration behavior.
+
+The offline Llama 3.1 weight replays reached end of turn. With the local clock supplied and database-initialization records excluded from recall, the seeded repair replay correctly retrieved the sundial, copper pin and actual startup milestone. It still invented diagnostics, a garden, a toolbox, weather and outdoor charging. In the restart fixture the source-linked lesson Mother taught about R2's name and first afternoon reached the exact foreground request, with the original exchange and the prior answer intact. The broad activity question elicited generic system checks and diagnostics, with no supporting event. The prompt contains the same learned memory through current retrieval, its Life Log evidence and the startup snapshot. That repetition is a concrete candidate for a controlled comparison, but it has not been established as the cause of the invented answer. There is no passing real-model grounding result for these cases. Preserve source links, history and ordinary model-generated replies in future work.
+
+
+## Audit 525
+
+Trace `get_relevant_memories` from the foreground turn and compact foreground request to the SQLite ranking and serialization. The ranked and recent-evidence paths emitted the saved text and category but omitted the original save time. The startup snapshot uses its separate last-updated value, which can change when an existing memory is reinforced. The active evidence now includes the original `created_at` when available, labeled as the first save rather than the time of an event. Missing or malformed timestamp metadata leaves valid legacy text usable. Timestamp bytes are included in the complete-record budget before admission. The public plain memory listing retains its original format, and the schema, ranking, conversations and original database rows are unchanged.
+
+The directly executed strict build and native integration suite passed. The native regression checked the actual normal and compact inference packets, a newer update date on an older memory, the recent-row path, blank and malformed timestamps, and the legacy listing. The AddressSanitizer/UndefinedBehaviorSanitizer run passed with leak detection disabled. The legacy migration fixture also passed. Two independent production-core fixtures each learned three different events through foreground conversation and post-turn learning on three simulated days, then restarted and answered the identical follow-up using a scripted transport. Both carried all three original save dates and source-linked memories in their final packet, with unchanged dialogue and model settings relative to the previous executable and no evidence from the other history. These checks exercise R2's real persistence and retrieval, while the scripted answers only verify request handling. Real-weight grounding comparisons are tracked separately.
+
+
+### Offline model comparisons
+
+Two direct replays used the same Llama 3.1 weights, captured wording, sampler settings and seed as their controls, moving only the focused retrieval block nearer the latest turn. Both still began asserting unsupported diagnostics, once with the recorded repair in context and once with the source-linked name lesson. Both runs were stopped after the failure became visible. The order experiment was kept out of production.
+
+A separate complete real-weight replay used the rebuilt executable's original conversational request from the three-day green-shade fixture. It recalled the green paper shade, the move onto the iron shelf to clear the bench and the later use of the lamp to light a map, in sequence. The final clause about the light through the paper was imprecise. The other accumulated history was verified at the persistence and request boundary only. The three-day replay establishes one success with a particular history and a direct question. It does not isolate an effect of adding the first-save dates or establish that the model will prefer stored experiences on arbitrary questions.
+
+
+## Audit 526
+
+Trace the foreground associative planner, `r2_collect_life_history`, the Life Log's recent and searched record renderers, and the final model context allocation. Topic lookup requires search cues. A broad ordinary follow-up can omit a recent event if neither speaker named its object. The planner still sees the exact preceding exchange for pronoun resolution. Every normal foreground retrieval can now add up to three recent experience receipts from the Life Log independently of the search cues. Recent receipts cover captured interpretations and transcribed speech, completed media activity, and recorded world outcomes. Runtime registration, merely available sensors, dreams, and rejected activities are outside this recent view. The existing operational and explicit archive searches are intact. An ID already supplied through topic retrieval is not repeated. Additional recent context uses the existing complete-section allocation after the live exchange, so an oversized receipt cannot displace that exchange. Database schema and stored rows are unchanged.
+
+The previous production executable's broad test packet omitted the sundial repair when the planner returned only general activity cues. The rebuilt executable included the full dated repair record while retaining the exact dialogue and associated tool evidence. The same recorded event appeared once when the topic lookup independently found it. At the small context size, the native fixture preserved the exact previous exchange and current query with an oversized unrelated event in the recent window. The strict production build, native inference suite, structured linked-retrieval test, legacy Life Log migration, and AddressSanitizer/UndefinedBehaviorSanitizer run passed. Leak detection was disabled. The comparison used isolated SQLite databases and scripted transport, so the packet and storage results are separate from real-weight conversation quality.
+
+
+### Direct production and real-weight checks
+
+The scripted production transport passed the restart, action result, 24 queued turns across four context sizes, and all five SQLite integrity and foreign-key checks. With the same workshop-lamp question as the green-shade test in audit 525, a complete offline Llama 3.1 replay of the other history used the blue glass repair and stamp sorting from that history. The real-weight replay of the exact broad follow-up from the rebuilt executable recalled the recorded sundial and copper pin, which the previous executable's request had omitted in this fixture. The model referred to R2 as though he were a separate person and still added routine diagnostics and system status with no evidence. Keep the verified retrieval change. The broad conversational grounding and first-person attribution remain open.
+
+
+## Audit 527
+
+Restore the original startup system prompt from the creator's `main` reference. The two startup declarations in `r2.c`, including the originally expanded identity text, match the verified main file (blob `e9f495acedf07d482144826f665af79d60a03d61`). Compiled both prompt definitions under the same runtime path and used a binary comparison. Both are 23,276 bytes with SHA-256 `58e1b430198cd00411e083cefa262a69419f75f393bd804813c88aacf763e599`.
+
+Reuse the original identity language in normal and compact foreground requests, including the first-person continuity and distinction between his experiences and characters in media. Keep the newer speaker attribution in the foreground policy. Consolidate overlapping compact instructions so the longer original wording does not displace complete ranked memories or previous dialogue. The original private archive and saved memories were not edited or published.
+
+The native request suite passed, including the exact restored identity wording in typed and speech requests at three context sizes and the compact ranked-memory budget. The isolated production executable's restart request carried the original identity wording and saved name lesson over the scripted transport. The production integration also passed the restart antecedent, action-result and 24-turn tests across four context sizes, with all five fixture databases passing integrity and foreign-key checks. These establish prompt and state delivery. Actual model reply quality after the restoration has not been measured.
+
+
+## Audit 528
+
+Ran the sundial follow-up through the actual Llama 3.1 weights offline after restoring the startup identity. The rebuilt core supplied the dated repair, the exact current question, the archived preceding dialogue and the separate tool receipt. The new capture used a later fixture clock than audit 526, so comparison to that older capture does not isolate the identity change. The completed replay used first person and recalled the copper pin. It invented an alignment problem, a garden, a workshop, and a successfully verified shadow.
+
+Against the exact new capture, tried three controlled changes. Clarifying only the ownership in the Life Log heading kept first person but still produced a garden, unverified shadow accuracy, and maintenance. Replacing only the fixture's intentionally garbled preceding assistant reply with a natural greeting removed the workshop and diagnostics from this sample, but the garden and alignment problem remained. Setting only the generation temperature to zero still produced a garden, alignment, shadow accuracy and an inventory check. All four runs completed at end of turn. This fixture establishes a remaining generation issue with the repair present, including when the preceding reply contains no incidental workshop or diagnostic terms. No prompt or generation setting change was taken from these tests. Original startup prompt and stored history remain intact.
+
+
+## Audit 529
+
+Compared the locally installed Llama 3 (8B Q4_0) with Llama 3.1 on the exact rendered restored sundial request from audit 528 (SHA-256 `3d58d5e96d2d1b3e440958aec1900f3bb013717b54705911be79340f2f4c9570`). The token limit for the comparison was 160, above the observed output lengths. The older weights also recalled the repair in first person and the copper pin. They claimed unsupported diagnostics and normal system status. Stopped the sample after observing both. This compares the available quantized variants, including their different quantizations.
+
+Ran a separate Llama 3.1 replay changing only the fixture's repair sentence from “R2 fixed” to “I fixed”. The same seed, sampling setup, original user exchange, time and tool receipt were preserved. The reply ended normally and again recalled the repair in first person, but invented a garden, difficulty of repair and verified sundial accuracy. No production prompt, model, reply path or database was changed. Neither experiment resolves the remaining factual grounding failure.
+
+
+## Audit 530
+
+Linked Life Log renderings preserved event identity and source but discarded the linked event's own UTC and local timestamps. Direct records already included both. Carry the two recorded times through the linked row renderer so the conversation can place a linked experience in its own chronology rather than inferring time from the anchor. No schema, stored data, startup prompt, or reply transformation changed. The legacy preview fixture now uses an unmistakable older timestamp and confirms both times reach the formatted linked evidence with the exact archived conversation. The new check failed against the prior Log.c and passed against this change. The strict production build, native inference suite, and legacy Life Log migration ran successfully.

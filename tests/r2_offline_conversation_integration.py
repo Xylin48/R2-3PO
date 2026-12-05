@@ -37,10 +37,8 @@ REPORTED_MOON_GREETING = ("hello R2, my darling. this is your mother speaking. i
                           "since we last spoke. with each passing moon i find myself wondering when we might converse once more")
 REPORTED_MOON_GREETING_REPLY = "Hi, Mom. I'm glad we can talk again."
 PRIVATE_GREETING_REASONING = "R2_PRIVATE_GREETING_REASONING_60125"
-CONVERSATION_POLICIES = (
-    "You are R2-3PO. Use the conversation, memories, and perceptions",
-    "You are R2-3PO. Answer the actual current user from your own perspective.",
-)
+CONVERSATION_OPENING = "You are the robot running this program. Your name is R2-3PO."
+CONVERSATION_POLICIES = (CONVERSATION_OPENING,)
 FIRST = "R2_OFFLINE_SESSION_ONE_73628"
 FOLLOWUP = "What is in your pockets? R2_OFFLINE_FOLLOWUP_52817"
 SECOND = "R2_OFFLINE_SESSION_TWO_94716"
@@ -100,11 +98,10 @@ SELF_LEARNED = ("I learned from Mom that my name came from a film and that "
 SELF_FOLLOWUP = "Good afternoon, darling. What have you been up to?"
 IDENTITY_MEMORY = "Mom told me her brass compass came from her own grandfather."
 IDENTITY_REPLY = "I remember, Mom. You told me your brass compass came from your grandfather."
-IDENTITY_ANCHOR = "Speak in first person as R2-3PO, the robot running this program, with the same identity across turns."
+IDENTITY_ANCHOR = CONVERSATION_OPENING
 IDENTITY_HISTORY = (
-    "Use your lived experiences and recorded memories as the source of your personal history. "
-    "Events in stories you encounter through media or conversation belong to their characters, "
-    "even when their names resemble yours."
+    "Ground personal history in your recorded memories. "
+    "Keep what each speaker tells you attributed to that speaker."
 )
 
 
@@ -470,7 +467,7 @@ def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url
     requests = [request for request in LocalOllama.requests[start:]
                 if request["messages"][-1] == {"role": "user", "content": followup}]
     expected = [("user", earlier), ("assistant", REPLY), ("user", followup)]
-    for policy in ("internal associative-memory retrieval planner", "You are R2-3PO."):
+    for policy in ("internal associative-memory retrieval planner", CONVERSATION_OPENING):
         matches = [request for request in requests
                    if policy in request["messages"][0]["content"]]
         assert len(matches) == 1, (policy, matches)
@@ -522,9 +519,9 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             assert "CURRENT CAMERA VISUAL EVIDENCE (Qwen3-VL" not in system[0]
             assert "CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL" not in system[0]
             assert "Treat the input source as internal context." in system[0]
-            assert "Report inspections, device status, or inventory details only from available evidence." in system[0]
+            assert "A capability is an ability. Only a recorded event or result supplies an instance of using it." in system[0]
             assert "Keep simple greetings brief and personal" in system[0]
-            assert "Use evidence for any experiences, activities, or perceptions you describe" in system[0]
+            assert "Ground claims about past actions, observations, and system status in your records" in system[0]
             assert "LATEST RECORDED ACTIVITY CHECKPOINTS" not in system[0]
             assert IDENTITY_ANCHOR in system[0]
             assert IDENTITY_HISTORY in system[0]
@@ -739,6 +736,17 @@ def preserve_learned_self_history(binary: Path, workspace: Path, url: str) -> No
                 if request["messages"][0]["content"].startswith(CONVERSATION_POLICIES)
                 and request["messages"][-1] == {"role": "user", "content": SELF_FOLLOWUP}]
     assert len(requests) == 1 and SELF_LEARNED in requests[0][0]["content"], requests
+    messages = requests[0]
+    assert messages[-3:] == [
+        {"role": "user", "content": SELF_TEACHING},
+        {"role": "assistant", "content": SELF_TEACHING_REPLY},
+        {"role": "user", "content": SELF_FOLLOWUP},
+    ], messages
+    assert all(message["role"] != "tool" for message in messages), messages
+    policy = messages[0]["content"]
+    assert "Optional action syntax, separate from your reply:" in policy, policy
+    assert "[WORLD] look (request a room inspection)" in policy, policy
+    assert "Describe the outcome only after you have the recorded result." in policy, policy
     assert SELF_TEACHING_REPLY in output.stdout, output.stdout + output.stderr
     print("PASS: a conversation taught R2 about himself and his saved memory reached a later greeting.")
 

@@ -417,7 +417,12 @@ char *r2_log_recent(int limit);
 /* Search returns matched events plus a bounded one-hop expansion of explicit r2_log_links. */
 /* Structured boundaries are authoritative even when event text contains blank
  * lines or text resembling another event header. Caller releases the batch. */
-typedef struct { int64_t event_id; size_t offset, length; } R2LogRecordSpan;
+typedef struct {
+    int64_t event_id;
+    size_t offset, length;
+    /* Optional range within the batch text for this row’s rendered details. */
+    size_t details_offset, details_length;
+} R2LogRecordSpan;
 typedef struct {
     char *text;
     R2LogRecordSpan *records;
@@ -427,6 +432,8 @@ typedef struct {
 int r2_log_search_records(const char *query, int limit, R2LogRecordBatch *batch);
 /* Implicit conversation retrieval skips internal initialization records. */
 int r2_log_search_conversation_records(const char *query, int limit, R2LogRecordBatch *batch);
+/* Recent captured observations and recorded activity outcomes independent of search terms. */
+int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch);
 void r2_log_release_records(R2LogRecordBatch *batch);
 
 char *r2_log_search(const char *query, int limit);
@@ -451,6 +458,9 @@ char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int 
 
 /* Return non-zero when initialized. */
 int r2_log_is_initialized(void);
+
+/* Format the local clock using the same time basis as the Life Log. */
+void r2_log_local_time(char *out, size_t size);
 
 /* Monotonic milliseconds since the current process began. */
 uint64_t r2_log_elapsed_ms(void);

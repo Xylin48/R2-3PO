@@ -168,7 +168,8 @@ int main(void)
     sqlite3_stmt *preview = NULL;
     int preview_ok = sqlite3_open(R2_DIARY_DATABASE, &preview_db) == SQLITE_OK &&
         sqlite3_prepare_v2(preview_db,
-            "UPDATE r2_log_events SET details='Legacy conversation preview' WHERE id=?",
+            "UPDATE r2_log_events SET details='Legacy conversation preview', "
+            "utc_time='1999-08-23T04:00:00Z', local_time='1999-08-23 00:00:00 -0400' WHERE id=?",
             -1, &preview, NULL) == SQLITE_OK &&
         sqlite3_bind_int64(preview, 1, archived) == SQLITE_OK &&
         sqlite3_step(preview) == SQLITE_DONE && sqlite3_changes(preview_db) == 1;
@@ -186,7 +187,9 @@ int main(void)
         r2_log_link(anchor, maintenance, "maintenance_related", NULL) == 0 &&
         r2_log_search_conversation_records("deep_archive%marker", 10, &records) == 0 &&
         records.count == 2 && strstr(records.text, archived_user) &&
-        strstr(records.text, archived_reply) && !strstr(records.text, "Startup maintenance");
+        strstr(records.text, archived_reply) &&
+        strstr(records.text, "    Recorded: 1999-08-23T04:00:00Z | 1999-08-23 00:00:00 -0400") &&
+        !strstr(records.text, "Startup maintenance");
     r2_log_release_records(&records);
     archive_ok = archive_ok && r2_log_search_records("deep_archive%marker", 10, &records) == 0 &&
         records.count == 3 && strstr(records.text, "Startup maintenance");
@@ -234,6 +237,55 @@ int main(void)
     if (!registration_ok)
         fprintf(stderr, "Imagination registration reached conversational recall or vanished from diagnostics.\n");
     archive_ok = archive_ok && registration_ok;
+
+    int64_t schema_start = r2_log_event(R2_LOG_LIFECYCLE, "life_log_initialized",
+        "Store startup bookkeeping fixture", "Database is open.", "Log.c");
+    int64_t schema_milestone = r2_log_event(R2_LOG_MILESTONE, "milestone",
+        "Store initialization milestone fixture", "One-time schema registration.", "life_log_first_initialized");
+    int64_t real_start = r2_log_event(R2_LOG_MILESTONE, "milestone",
+        "R2's first successful startup fixture", "Physical robot startup.", "r2_first_successful_start");
+    int bookkeeping_ok = schema_start > 0 && schema_milestone > 0 && real_start > 0 &&
+        r2_log_link(real_start, schema_start, "fixture_schema_link", "fixture") == 0 &&
+        r2_log_link(real_start, schema_milestone, "fixture_schema_link", "fixture") == 0;
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_conversation_records("startup fixture", 10, &records) == 0 &&
+        records.count == 1 && strstr(records.text, "Physical robot startup.") &&
+        !strstr(records.text, "fixture_schema_link");
+    r2_log_release_records(&records);
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_conversation_records("Store initialization milestone fixture", 10, &records) == 0 &&
+        records.count == 0;
+    r2_log_release_records(&records);
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_records("startup fixture", 10, &records) == 0 &&
+        records.count == 3 && strstr(records.text, "One-time schema registration.");
+    r2_log_release_records(&records);
+    if (!bookkeeping_ok)
+        fprintf(stderr, "Life Log initialization was presented as activity or lost from operational search.\n");
+    archive_ok = archive_ok && bookkeeping_ok;
+
+    int64_t first_experience = r2_log_world_event("Chisel", "secured",
+        "Chisel returned to the cupboard", "Observed by the fixture.");
+    int64_t recent_experience = r2_log_world_event("Pliers", "secured",
+        "Pliers returned to the pegboard", "The pegboard slot is marked with an orange stripe.");
+    int experiential_ok = first_experience > 0 && recent_experience > first_experience &&
+        r2_log_event(R2_LOG_WORLD, "dream_reported", "Imagined a blue cabinet",
+                     NULL, "Reality.c") > 0 &&
+        r2_log_event(R2_LOG_SENSORY, "camera_visual_change_notice", "Camera availability only",
+                     NULL, "fixture") > 0 &&
+        r2_log_event(R2_LOG_WORLD, "autonomous_needs_action_rejected", "Unperformed repair",
+                     NULL, "r2") > 0 &&
+        r2_log_recent_experiences(1, &records) == 0 &&
+        records.count == 1 && records.incomplete &&
+        records.records[0].event_id == recent_experience &&
+        strstr(records.text, "The pegboard slot is marked with an orange stripe.") &&
+        !strstr(records.text, "Imagined a blue cabinet") &&
+        !strstr(records.text, "Camera availability only") &&
+        !strstr(records.text, "Unperformed repair");
+    r2_log_release_records(&records);
+    if (!experiential_ok)
+        fprintf(stderr, "Recent experience selection lost a complete recorded action.\n");
+    archive_ok = archive_ok && experiential_ok;
 
     /* Legacy rows can contain bytes that the text interface cannot render. */
     sqlite3 *legacy = NULL;

@@ -120,6 +120,11 @@ static void timestamp_pair(char *utc, size_t utc_size,
     }
 }
 
+void r2_log_local_time(char *out, size_t size)
+{
+    timestamp_pair(NULL, 0, out, size);
+}
+
 uint64_t r2_log_elapsed_ms(void)
 {
     struct timespec now;
@@ -4493,7 +4498,8 @@ static int event_id_seen(const int64_t *ids, size_t count, int64_t id)
 }
 
 static int log_record_span(R2LogRecordBatch *batch, int64_t id,
-                             size_t start, size_t end)
+                             size_t start, size_t end,
+                             size_t details_offset, size_t details_length)
 {
     if (!batch) return 0;
     if (end < start || batch->count >= SIZE_MAX / sizeof(*batch->records)) return -1;
@@ -4501,7 +4507,8 @@ static int log_record_span(R2LogRecordBatch *batch, int64_t id,
                                     (batch->count + 1) * sizeof(*grown));
     if (!grown) return -1;
     batch->records = grown;
-    batch->records[batch->count++] = (R2LogRecordSpan){id, start, end - start};
+    batch->records[batch->count++] = (R2LogRecordSpan){id, start, end - start,
+                                                          details_offset, details_length};
     return 0;
 }
 
@@ -4548,10 +4555,21 @@ static int append_archived_conversation(sqlite3_stmt *archive, int64_t event_id,
     "AND NOT (COALESCE(" prefix "source,'')='Imagination.c' AND " \
     "COALESCE(" prefix "category,'')='continuity' AND " \
     "COALESCE(" prefix "event_type,'')='continuity_updated') " \
+    "AND NOT (COALESCE(" prefix "source,'')='Log.c' AND " \
+    "COALESCE(" prefix "category,'')='lifecycle' AND " \
+    "COALESCE(" prefix "event_type,'')='life_log_initialized') " \
+    "AND NOT (COALESCE(" prefix "source,'')='life_log_first_initialized' AND " \
+    "COALESCE(" prefix "category,'')='milestone') " \
     "AND COALESCE(" prefix "event_type,'') NOT IN ('ollama_transport_failure','ollama_http_failure')"
 
+typedef enum {
+    LOG_QUERY_OPERATIONAL,
+    LOG_QUERY_CONVERSATIONAL,
+    LOG_QUERY_RECENT_EXPERIENCES,
+} LogQueryKind;
+
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
-                          int conversational)
+                          LogQueryKind kind)
 {
     sqlite3_stmt *statement = NULL;
     sqlite3_stmt *link_statement = NULL;
@@ -4569,6 +4587,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
        from a bounded result. The probe is never copied into the batch. */
     int query_limit = limit + (batch != NULL);
     int selected_events = 0;
+    int conversational = kind != LOG_QUERY_OPERATIONAL;
 
     pthread_mutex_lock(&log_lock);
 
@@ -4582,6 +4601,21 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "details, source, memory_saved FROM r2_log_events "
         "ORDER BY id DESC LIMIT ?;";
 
+    /* These records come from actions and captured observations. The
+       producer still supplies the source and any limits on its observation. */
+    const char *sql_recent_experiences =
+        "SELECT id, utc_time, local_time, category, event_type, summary, "
+        "details, source, memory_saved FROM r2_log_events WHERE "
+        "(category='world' AND (source='world' OR "
+        "(source='Reality.c' AND event_type IN ('object_added','object_moved','object_removed',"
+        "'fridge_item_taken','fridge_item_stored','fridge_food_consumed','food_consumed',"
+        "'sleep_completed','purchase','tv_power','tv_source_selected','tv_rf_tuned',"
+        "'tv_device_connected','tv_device_disconnected','vcr_tape_inserted','vcr_tape_ejected',"
+        "'vcr_transport_changed')))) "
+        "OR (category='media' AND event_type IN ('activity_ended','virtual_game_event')) "
+        "OR (category='sensory' AND event_type IN ('visual_experience','speech_transcribed')) "
+        "ORDER BY id DESC LIMIT ?;";
+
     const char *sql_search =
         "SELECT id, utc_time, local_time, category, event_type, summary, "
         "details, source, memory_saved FROM r2_log_events "
@@ -4593,9 +4627,9 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "AND (instr(lower(c.user_text),lower(?1))>0 OR instr(lower(c.assistant_text),lower(?1))>0))) "
         "ORDER BY id DESC LIMIT ?2;";
 
-    rc = sqlite3_prepare_v2(
-        log_db, query ? sql_search : sql_recent, -1, &statement, NULL
-    );
+    const char *sql = query ? sql_search : sql_recent;
+    if (kind == LOG_QUERY_RECENT_EXPERIENCES) sql = sql_recent_experiences;
+    rc = sqlite3_prepare_v2(log_db, sql, -1, &statement, NULL);
 
     if (rc != SQLITE_OK) {
         sqlite3_finalize(statement);
@@ -4624,7 +4658,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     if (query) {
         const char *sql_links =
             "SELECT l.relationship, l.notes, e.id, e.category, e.event_type, "
-            "e.summary, e.details, e.source "
+            "e.summary, e.details, e.source, e.utc_time, e.local_time "
             "FROM r2_log_links l JOIN r2_log_events e ON e.id = "
             "CASE WHEN l.from_event_id = ?1 THEN l.to_event_id ELSE l.from_event_id END "
             "WHERE (l.from_event_id = ?1 OR l.to_event_id = ?1) "
@@ -4688,7 +4722,10 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             break;
         }
 
+        size_t details_offset = 0, details_length = 0;
         if (fields[5] && *fields[5]) {
+            details_offset = length + sizeof("  Details: ") - 1;
+            details_length = strlen(fields[5]);
             if (append_text(&output, &length, &capacity,
                             "  Details: %s\n", fields[5]) != 0) {
                 free(output);
@@ -4704,7 +4741,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             break;
         }
 
-        if (log_record_span(batch, id, record_start, length) != 0) {
+        if (log_record_span(batch, id, record_start, length, details_offset, details_length) != 0) {
             free(output); output = NULL; break;
         }
         }
@@ -4740,22 +4777,25 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                 if (seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
                     seen_ids[seen_count++] = linked_id;
 
-                const char *edge[2], *linked_fields[5];
+                const char *edge[2], *linked_fields[7];
                 if (log_read_text_fields(link_statement, 0, 2, edge) != 0 ||
-                    log_read_text_fields(link_statement, 3, 5, linked_fields) != 0)
+                    log_read_text_fields(link_statement, 3, 7, linked_fields) != 0)
                     break;
                 size_t record_start = length;
 
                 if (append_text(&output, &length, &capacity,
                                 "  Linked event [%" PRId64 "] via %s | %s/%s\n"
                                 "    Summary: %s\n"
-                                "    Source: %s\n",
+                                "    Source: %s\n"
+                                "    Recorded: %s | %s\n",
                                 linked_id,
                                 edge[0] ? edge[0] : "related",
                                 linked_fields[0] ? linked_fields[0] : "unknown",
                                 linked_fields[1] ? linked_fields[1] : "unknown",
                                 linked_fields[2] ? linked_fields[2] : "",
-                                linked_fields[4] ? linked_fields[4] : "unspecified") != 0) {
+                                linked_fields[4] ? linked_fields[4] : "unspecified",
+                                valid_text(linked_fields[5]) ? linked_fields[5] : "unknown UTC time",
+                                valid_text(linked_fields[6]) ? linked_fields[6] : "unknown local time") != 0) {
                     free(output);
                     output = NULL;
                     break;
@@ -4767,12 +4807,16 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     output = NULL;
                     break;
                 }
-                if (linked_fields[3] && *linked_fields[3] &&
-                    append_text(&output, &length, &capacity,
-                                "    Details: %s\n", linked_fields[3]) != 0) {
-                    free(output);
-                    output = NULL;
-                    break;
+                size_t details_offset = 0, details_length = 0;
+                if (linked_fields[3] && *linked_fields[3]) {
+                    details_offset = length + sizeof("    Details: ") - 1;
+                    details_length = strlen(linked_fields[3]);
+                    if (append_text(&output, &length, &capacity,
+                                    "    Details: %s\n", linked_fields[3]) != 0) {
+                        free(output);
+                        output = NULL;
+                        break;
+                    }
                 }
                 if (append_archived_conversation(archive, linked_id, linked_fields[3],
                                                  &output, &length, &capacity) != 0 ||
@@ -4781,7 +4825,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     output = NULL;
                     break;
                 }
-                if (log_record_span(batch, linked_id, record_start, length) != 0) {
+                if (log_record_span(batch, linked_id, record_start, length, details_offset, details_length) != 0) {
                     free(output); output = NULL; break;
                 }
                 ++linked_total;
@@ -4816,7 +4860,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
 
 char *r2_log_recent(int limit)
 {
-    return query_events(NULL, limit, NULL, 0);
+    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL);
 }
 
 char *r2_log_search(const char *query, int limit)
@@ -4824,27 +4868,32 @@ char *r2_log_search(const char *query, int limit)
     if (!valid_text(query))
         return r2_log_recent(limit);
 
-    return query_events(query, limit, NULL, 0);
+    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL);
 }
 
 static int search_record_batch(const char *query, int limit, R2LogRecordBatch *batch,
-                               int conversational)
+                               LogQueryKind kind)
 {
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
-    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, conversational);
+    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind);
     if (!batch->text) { r2_log_release_records(batch); return -1; }
     return 0;
 }
 
 int r2_log_search_records(const char *query, int limit, R2LogRecordBatch *batch)
 {
-    return search_record_batch(query, limit, batch, 0);
+    return search_record_batch(query, limit, batch, LOG_QUERY_OPERATIONAL);
 }
 
 int r2_log_search_conversation_records(const char *query, int limit, R2LogRecordBatch *batch)
 {
-    return search_record_batch(query, limit, batch, 1);
+    return search_record_batch(query, limit, batch, LOG_QUERY_CONVERSATIONAL);
+}
+
+int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch)
+{
+    return search_record_batch(NULL, limit, batch, LOG_QUERY_RECENT_EXPERIENCES);
 }
 
 void r2_log_release_records(R2LogRecordBatch *batch)
