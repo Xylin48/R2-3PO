@@ -511,11 +511,12 @@ static void shell_banner(void)
     } else if (!strcmp(theme, "xmas")) {
         printf(
             "\n"
-            "       *\n"
+            "       ★\n"
             "      / \\\n"
-            "     /R2 \\\n"
-            "    /  *  \\\n"
-            "   /_______\\\n"
+            "     / o \\\n"
+            "    / R2  \\\n"
+            "   / o   o \\\n"
+            "  /_________\\\n"
             "  XMAS SHELL\n"
             "    R2-3PO\n"
             "%s\n"
