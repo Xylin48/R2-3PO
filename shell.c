@@ -512,12 +512,12 @@ static void shell_banner(void)
         printf(
             "\n"
             "       *\n"
-            "      /\\\n"
-            "     /R2\\\n"
-            "    / *  \\\n"
-            "   /______\\\n"
-            "    XMAS SHELL\n"
-            "      R2-3PO\n"
+            "      / \\\n"
+            "     /R2 \\\n"
+            "    /  *  \\\n"
+            "   /_______\\\n"
+            "  XMAS SHELL\n"
+            "    R2-3PO\n"
             "%s\n"
             "Type 'help' for commands. Normal text is sent directly to R2.\n\n",
             VERSION_STRING);
@@ -543,7 +543,7 @@ static void shell_prompt(void)
 {
     const char *theme = shell_theme();
     const char *prompt = !strcmp(theme, "spooky") ? "[SPOOKY] R2> " :
-                         !strcmp(theme, "xmas") ? "[XMAS] R2> " : SHELL_PROMPT;
+                         !strcmp(theme, "xmas") ? "[XMAS 🎄︎] R2> " : SHELL_PROMPT;
     fflush(stdout);
     printf("%s", prompt);
     fflush(stdout);
