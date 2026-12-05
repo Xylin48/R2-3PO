@@ -261,6 +261,29 @@ int main(void)
         fprintf(stderr, "Life Log initialization was presented as activity or lost from operational search.\n");
     archive_ok = archive_ok && bookkeeping_ok;
 
+    int64_t first_experience = r2_log_world_event("Chisel", "secured",
+        "Chisel returned to the cupboard", "Observed by the fixture.");
+    int64_t recent_experience = r2_log_world_event("Pliers", "secured",
+        "Pliers returned to the pegboard", "The pegboard slot is marked with an orange stripe.");
+    int experiential_ok = first_experience > 0 && recent_experience > first_experience &&
+        r2_log_event(R2_LOG_WORLD, "dream_reported", "Imagined a blue cabinet",
+                     NULL, "Reality.c") > 0 &&
+        r2_log_event(R2_LOG_SENSORY, "camera_visual_change_notice", "Camera availability only",
+                     NULL, "fixture") > 0 &&
+        r2_log_event(R2_LOG_WORLD, "autonomous_needs_action_rejected", "Unperformed repair",
+                     NULL, "r2") > 0 &&
+        r2_log_recent_experiences(1, &records) == 0 &&
+        records.count == 1 && records.incomplete &&
+        records.records[0].event_id == recent_experience &&
+        strstr(records.text, "The pegboard slot is marked with an orange stripe.") &&
+        !strstr(records.text, "Imagined a blue cabinet") &&
+        !strstr(records.text, "Camera availability only") &&
+        !strstr(records.text, "Unperformed repair");
+    r2_log_release_records(&records);
+    if (!experiential_ok)
+        fprintf(stderr, "Recent experience selection lost a complete recorded action.\n");
+    archive_ok = archive_ok && experiential_ok;
+
     /* Legacy rows can contain bytes that the text interface cannot render. */
     sqlite3 *legacy = NULL;
     int exact_ok = sqlite3_open(R2_DIARY_DATABASE, &legacy) == SQLITE_OK &&

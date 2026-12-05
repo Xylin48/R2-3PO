@@ -4562,8 +4562,14 @@ static int append_archived_conversation(sqlite3_stmt *archive, int64_t event_id,
     "COALESCE(" prefix "category,'')='milestone') " \
     "AND COALESCE(" prefix "event_type,'') NOT IN ('ollama_transport_failure','ollama_http_failure')"
 
+typedef enum {
+    LOG_QUERY_OPERATIONAL,
+    LOG_QUERY_CONVERSATIONAL,
+    LOG_QUERY_RECENT_EXPERIENCES,
+} LogQueryKind;
+
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
-                          int conversational)
+                          LogQueryKind kind)
 {
     sqlite3_stmt *statement = NULL;
     sqlite3_stmt *link_statement = NULL;
@@ -4581,6 +4587,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
        from a bounded result. The probe is never copied into the batch. */
     int query_limit = limit + (batch != NULL);
     int selected_events = 0;
+    int conversational = kind != LOG_QUERY_OPERATIONAL;
 
     pthread_mutex_lock(&log_lock);
 
@@ -4594,6 +4601,21 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "details, source, memory_saved FROM r2_log_events "
         "ORDER BY id DESC LIMIT ?;";
 
+    /* These records come from actions and captured observations. The
+       producer still supplies the source and any limits on its observation. */
+    const char *sql_recent_experiences =
+        "SELECT id, utc_time, local_time, category, event_type, summary, "
+        "details, source, memory_saved FROM r2_log_events WHERE "
+        "(category='world' AND (source='world' OR "
+        "(source='Reality.c' AND event_type IN ('object_added','object_moved','object_removed',"
+        "'fridge_item_taken','fridge_item_stored','fridge_food_consumed','food_consumed',"
+        "'sleep_completed','purchase','tv_power','tv_source_selected','tv_rf_tuned',"
+        "'tv_device_connected','tv_device_disconnected','vcr_tape_inserted','vcr_tape_ejected',"
+        "'vcr_transport_changed')))) "
+        "OR (category='media' AND event_type IN ('activity_ended','virtual_game_event')) "
+        "OR (category='sensory' AND event_type IN ('visual_experience','speech_transcribed')) "
+        "ORDER BY id DESC LIMIT ?;";
+
     const char *sql_search =
         "SELECT id, utc_time, local_time, category, event_type, summary, "
         "details, source, memory_saved FROM r2_log_events "
@@ -4605,9 +4627,9 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "AND (instr(lower(c.user_text),lower(?1))>0 OR instr(lower(c.assistant_text),lower(?1))>0))) "
         "ORDER BY id DESC LIMIT ?2;";
 
-    rc = sqlite3_prepare_v2(
-        log_db, query ? sql_search : sql_recent, -1, &statement, NULL
-    );
+    const char *sql = query ? sql_search : sql_recent;
+    if (kind == LOG_QUERY_RECENT_EXPERIENCES) sql = sql_recent_experiences;
+    rc = sqlite3_prepare_v2(log_db, sql, -1, &statement, NULL);
 
     if (rc != SQLITE_OK) {
         sqlite3_finalize(statement);
@@ -4835,7 +4857,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
 
 char *r2_log_recent(int limit)
 {
-    return query_events(NULL, limit, NULL, 0);
+    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL);
 }
 
 char *r2_log_search(const char *query, int limit)
@@ -4843,27 +4865,32 @@ char *r2_log_search(const char *query, int limit)
     if (!valid_text(query))
         return r2_log_recent(limit);
 
-    return query_events(query, limit, NULL, 0);
+    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL);
 }
 
 static int search_record_batch(const char *query, int limit, R2LogRecordBatch *batch,
-                               int conversational)
+                               LogQueryKind kind)
 {
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
-    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, conversational);
+    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind);
     if (!batch->text) { r2_log_release_records(batch); return -1; }
     return 0;
 }
 
 int r2_log_search_records(const char *query, int limit, R2LogRecordBatch *batch)
 {
-    return search_record_batch(query, limit, batch, 0);
+    return search_record_batch(query, limit, batch, LOG_QUERY_OPERATIONAL);
 }
 
 int r2_log_search_conversation_records(const char *query, int limit, R2LogRecordBatch *batch)
 {
-    return search_record_batch(query, limit, batch, 1);
+    return search_record_batch(query, limit, batch, LOG_QUERY_CONVERSATIONAL);
+}
+
+int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch)
+{
+    return search_record_batch(NULL, limit, batch, LOG_QUERY_RECENT_EXPERIENCES);
 }
 
 void r2_log_release_records(R2LogRecordBatch *batch)

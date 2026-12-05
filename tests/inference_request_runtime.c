@@ -2773,6 +2773,49 @@ static void check_first_answer_with_unavailable_source(void)
     db = NULL;
 }
 
+static void check_broad_recall_receives_recent_experiences(void)
+{
+    const char *query = "What have you been up to?";
+    const char *detail = "The narrow amber handle fit inside the tray.";
+    assert(r2_log_world_event("Leather punch", "put away",
+               "R2 put the leather punch away.", detail) > 0);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    assert(message_add("user", "Good afternoon.") == 0);
+    assert(message_add("assistant", "Good afternoon. Shall we talk about astronomy?") == 0);
+    assert(message_add("user", query) == 0);
+    r2_associative_query_cache_store(query, "overview");
+    set_response("I put the leather punch away.", "stop", 1);
+    char *reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(detail) && captured_contains(query));
+    assert(captured_contains("RECENT LIFE LOG EXPERIENCES"));
+    free(reply);
+
+    /* If the same event also matched a topic, serialize it once. */
+    r2_associative_query_cache_store(query, "leather punch");
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(detail));
+    struct json_object *array, *content;
+    assert(json_object_object_get_ex(captured, "messages", &array));
+    assert(json_object_object_get_ex(json_object_array_get_idx(array, 0), "content", &content));
+    const char *first = strstr(json_object_get_string(content), detail);
+    assert(first && !strstr(first + strlen(detail), detail));
+    free(reply);
+
+    /* A large unrelated event must not displace the preceding exchange. */
+    char *oversized = text(30000, 'q', "Oversized world receipt ");
+    assert(r2_log_world_event("Lathe", "closed", "The lathe cover was closed.", oversized) > 0);
+    free(oversized);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    r2_associative_query_cache_store(query, "overview");
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(query) &&
+           captured_contains("Good afternoon. Shall we talk about astronomy?"));
+    assert(!captured_contains("Oversized world receipt"));
+    free(reply);
+    r2_associative_query_cache_clear();
+    message_free_all();
+}
+
 static void check_bounded_memory_reuses_complete_selected_rows(void)
 {
     const char *query = "Which tourmaline notes are relevant?";
@@ -4488,6 +4531,7 @@ int main(void)
     check_compact_ranked_memory();
     check_context_cache_write_overlap();
     check_first_answer_with_unavailable_source();
+    check_broad_recall_receives_recent_experiences();
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
     check_long_reply_leaves_room_for_search_concepts();
