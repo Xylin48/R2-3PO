@@ -95,11 +95,14 @@ require(
     "char *memory_copy = strdup(memory);" in memory_ranker
     and "char *category_copy = strdup(category);" in memory_ranker
     and "char *updated_copy = strdup(updated);" in memory_ranker
-    and "if (!memory_copy || !category_copy || !updated_copy)" in memory_ranker
+    and "char *saved_copy = strdup(saved);" in memory_ranker
+    and "if (!memory_copy || !category_copy || !updated_copy || !saved_copy)" in memory_ranker
     and "free(memory_copy);" in memory_ranker
     and "free(category_copy);" in memory_ranker
     and "free(updated_copy);" in memory_ranker
-    and "candidates[insert_at].updated_at = updated_copy;" in memory_ranker,
+    and "free(saved_copy);" in memory_ranker
+    and "candidates[insert_at].updated_at = updated_copy;" in memory_ranker
+    and "candidates[insert_at].first_saved = saved_copy;" in memory_ranker,
     "allocation failure cannot put a partially initialized record into ranking or result formatting",
 )
 ranked_scan = memory_ranker.split("\n    } else {", 1)[0]

@@ -2444,20 +2444,44 @@ static int r2_memory_has_keyword(const char *text, const char *keyword)
     return 0;
 }
 
-static int append_memory_record(char **out, size_t *length, size_t *capacity,
-                                const char *category, const char *memory)
-{
-    if (!out || !*out || !length || !capacity || !category || !memory)
-        return -1;
+static const char memory_saved_label[] = " | first saved ";
 
-    size_t category_length = strlen(category);
-    size_t memory_length = strlen(memory);
-    if (category_length > SIZE_MAX - 4 ||
-        memory_length > SIZE_MAX - category_length - 4)
+static int memory_record_size(const char *category, const char *memory,
+                              const char *saved, size_t *size)
+{
+    size_t category_bytes = strlen(category);
+    size_t memory_bytes = strlen(memory);
+    size_t saved_bytes = strlen(saved);
+    size_t framing = 4 + (*saved ? sizeof(memory_saved_label) - 1 : 0);
+    if (category_bytes > SIZE_MAX - framing ||
+        memory_bytes > SIZE_MAX - framing - category_bytes ||
+        saved_bytes > SIZE_MAX - framing - category_bytes - memory_bytes)
         return -1;
-    size_t needed = category_length + memory_length + 4;
-    if (needed >= SIZE_MAX - *length)
+    *size = framing + category_bytes + memory_bytes + saved_bytes;
+    return 0;
+}
+
+static const char *memory_first_saved(sqlite3_stmt *statement, int column,
+                                      int include_saved_time)
+{
+    const char *saved = NULL;
+    if (include_saved_time &&
+        memory_read_fields(statement, column, 1, &saved) == MEMORY_FIELD_OK &&
+        saved && !strpbrk(saved, "\r\n"))
+        return saved;
+    return "";
+}
+
+static int append_memory_record(char **out, size_t *length, size_t *capacity,
+                                const char *category, const char *memory,
+                                const char *saved, size_t byte_budget)
+{
+    size_t needed;
+    if (memory_record_size(category, memory, saved, &needed) != 0 ||
+        needed >= SIZE_MAX - *length)
         return -1;
+    if (needed > byte_budget - *length)
+        return 1;
     size_t required = *length + needed + 1;
 
     if (required > *capacity) {
@@ -2477,7 +2501,8 @@ static int append_memory_record(char **out, size_t *length, size_t *capacity,
     }
 
     int written = snprintf(*out + *length, *capacity - *length,
-                           "[%s] %s\n", category, memory);
+                           "[%s%s%s] %s\n", category,
+                           *saved ? memory_saved_label : "", saved, memory);
     if (written < 0 || (size_t)written >= *capacity - *length)
         return -1;
     *length += (size_t)written;
@@ -2485,7 +2510,7 @@ static int append_memory_record(char **out, size_t *length, size_t *capacity,
 }
 
 static char *get_relevant_memories(const char *query, int limit, size_t byte_budget,
-                                   int *partial)
+                                   int *partial, int include_saved_time)
 {
     if (partial) *partial = 0;
     if (limit <= 0)
@@ -2540,7 +2565,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
     int rc = SQLITE_OK;
 
     if (keyword_count > 0) {
-        const char *sql = "SELECT id,memory,category,updated_at FROM memories";
+        const char *sql = "SELECT id,memory,category,updated_at,created_at FROM memories";
         rc = sqlite3_prepare_v2(reader, sql, -1, &st, NULL);
         if (rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not prepare current-turn retrieval: %s\n",
@@ -2553,6 +2578,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             char *memory;
             char *category;
             char *updated_at;
+            char *first_saved;
             int score;
         } MemoryCandidate;
 
@@ -2593,6 +2619,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             const char *memory = fields[0] ? fields[0] : "";
             const char *category = fields[1] ? fields[1] : "";
             const char *updated = fields[2] ? fields[2] : "";
+            const char *saved = memory_first_saved(st, 4, include_saved_time);
 
             size_t memory_length = strlen(memory);
             size_t category_length = strlen(category);
@@ -2638,8 +2665,12 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             /* A relevant row that cannot fit is missing evidence, not an
                empty successful search. Preserve that distinction for the
                compact answer's retrieval-status notice. */
-            if (byte_budget < 4 || category_length > byte_budget - 4 ||
-                memory_length > byte_budget - 4 - category_length) {
+            size_t row_bytes;
+            if (memory_record_size(category, memory, saved, &row_bytes) != 0) {
+                failed = 1;
+                break;
+            }
+            if (row_bytes > byte_budget) {
                 if (partial) *partial |= R2_MEMORY_BOUNDED;
                 continue;
             }
@@ -2663,10 +2694,12 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             char *memory_copy = strdup(memory);
             char *category_copy = strdup(category);
             char *updated_copy = strdup(updated);
-            if (!memory_copy || !category_copy || !updated_copy) {
+            char *saved_copy = strdup(saved);
+            if (!memory_copy || !category_copy || !updated_copy || !saved_copy) {
                 free(memory_copy);
                 free(category_copy);
                 free(updated_copy);
+                free(saved_copy);
                 fprintf(stderr, "[R2 memory] Could not retain a ranked retrieval candidate.\n");
                 failed = 1;
                 break;
@@ -2678,6 +2711,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 free(candidates[count - 1].memory);
                 free(candidates[count - 1].category);
                 free(candidates[count - 1].updated_at);
+                free(candidates[count - 1].first_saved);
             } else {
                 ++count;
             }
@@ -2687,6 +2721,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             candidates[insert_at].memory = memory_copy;
             candidates[insert_at].category = category_copy;
             candidates[insert_at].updated_at = updated_copy;
+            candidates[insert_at].first_saved = saved_copy;
             candidates[insert_at].score = score;
         }
 
@@ -2697,16 +2732,14 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
         }
         if (!failed) {
             for (size_t i = 0; i < count; ++i) {
-                size_t category_bytes = strlen(candidates[i].category);
-                size_t remaining = byte_budget - length;
-                if (remaining < 4 || category_bytes > remaining - 4 ||
-                    strlen(candidates[i].memory) > remaining - 4 - category_bytes) {
+                int appended = append_memory_record(&out, &length, &capacity,
+                    candidates[i].category, candidates[i].memory,
+                    candidates[i].first_saved, byte_budget);
+                if (appended > 0) {
                     if (partial) *partial |= R2_MEMORY_BOUNDED;
                     continue;
                 }
-                if (append_memory_record(&out, &length, &capacity,
-                                         candidates[i].category,
-                                         candidates[i].memory) != 0) {
+                if (appended < 0) {
                     fprintf(stderr, "[R2 memory] Could not serialize complete retrieved memory context.\n");
                     failed = 1;
                     break;
@@ -2717,11 +2750,13 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             free(candidates[i].memory);
             free(candidates[i].category);
             free(candidates[i].updated_at);
+            free(candidates[i].first_saved);
         }
         free(candidates);
     } else {
         const char *sql =
-            "SELECT memory,category,updated_at FROM memories ORDER BY updated_at DESC,id DESC LIMIT ?";
+            "SELECT memory,category,updated_at,created_at FROM memories "
+            "ORDER BY updated_at DESC,id DESC LIMIT ?";
         rc = sqlite3_prepare_v2(reader, sql, -1, &st, NULL);
         if (rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not prepare recent-memory context: %s\n",
@@ -2766,14 +2801,14 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             }
             const char *memory = fields[0] ? fields[0] : "";
             const char *category = fields[1] ? fields[1] : "general";
-            size_t category_bytes = strlen(category);
-            size_t remaining = byte_budget - length;
-            if (remaining < 4 || category_bytes > remaining - 4 ||
-                strlen(memory) > remaining - 4 - category_bytes) {
+            const char *saved = memory_first_saved(st, 3, include_saved_time);
+            int appended = append_memory_record(&out, &length, &capacity,
+                                                 category, memory, saved, byte_budget);
+            if (appended > 0) {
                 if (partial) *partial |= R2_MEMORY_BOUNDED;
                 continue;
             }
-            if (append_memory_record(&out, &length, &capacity, category, memory) != 0) {
+            if (appended < 0) {
                 fprintf(stderr, "[R2 memory] Could not serialize recent-memory context.\n");
                 failed = 1;
                 break;
@@ -6279,7 +6314,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
                 int partial = 0;
                 size_t row_budget = input_bytes - total - heading_bytes - 2U;
                 char *records = get_relevant_memories(plan ? plan : query, R2_TURN_MEMORY_LIMIT,
-                                                      row_budget, &partial);
+                                                      row_budget, &partial, 1);
                 free(plan);
                 if (!records || partial)
                     fprintf(stderr, "[R2 Context] Focused persistent-memory rows were incomplete.\n");
@@ -7806,7 +7841,7 @@ static char *chat_with_relevant_memories(
                                              &memory_unavailable);
     if (!memory_context) {
         memory_context = get_relevant_memories(associative_query, memory_limit, SIZE_MAX,
-                                               &memory_unavailable);
+                                               &memory_unavailable, 1);
         /* A bounded ranking is reusable with its notice. A partial read
            caused by invalid stored rows must be retried. */
         if (memory_context && !(memory_unavailable & R2_MEMORY_INVALID_ROW))
@@ -12278,14 +12313,14 @@ char *r2_retrieve_memories(const char *query)
 {
     return get_relevant_memories(
         query ? query : "",
-        MAX_RELEVANT_MEMORIES, SIZE_MAX, NULL
+        MAX_RELEVANT_MEMORIES, SIZE_MAX, NULL, 0
     );
 }
 
 char *r2_retrieve_memory_evidence(const char *query, int *incomplete)
 {
     int partial = 0;
-    char *result = get_relevant_memories(query, MAX_RELEVANT_MEMORIES, SIZE_MAX, &partial);
+    char *result = get_relevant_memories(query, MAX_RELEVANT_MEMORIES, SIZE_MAX, &partial, 1);
     if (incomplete) *incomplete = partial != 0;
     return result;
 }

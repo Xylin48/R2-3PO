@@ -2437,15 +2437,17 @@ static void check_compact_ranked_memory(void)
 {
     assert(!db && sqlite3_open(":memory:", &db) == SQLITE_OK);
     assert(sqlite3_exec(db,
-        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, updated_at TEXT);",
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, "
+        "updated_at TEXT, created_at TEXT);",
         NULL, NULL, NULL) == SQLITE_OK);
     char *large = text(35000, 'x', "orchard orchard orchard oversized ");
     char *first = text(8700, 'a', "orchard first complete memory ");
     char *second = text(6900, 'b', "orchard second complete memory ");
     char *third = text(2700, 'c', "orchard third complete memory ");
     char *sql = sqlite3_mprintf(
-        "INSERT INTO memories VALUES (1,%Q,'self','2026-11-19'),"
-        "(2,%Q,'self','2026-11-18'),(3,%Q,'self','2026-11-17'),(4,%Q,'self','2026-11-16');",
+        "INSERT INTO memories VALUES (1,%Q,'self','2026-11-19','1999-01-01'),"
+        "(2,%Q,'self','2026-11-18','1999-02-01'),(3,%Q,'self','2026-11-17',NULL),"
+        "(4,%Q,'self','2026-11-16','invalid'||char(0));",
         large, first, second, third);
     assert(sql && sqlite3_exec(db, sql, NULL, NULL, NULL) == SQLITE_OK);
     sqlite3_free(sql);
@@ -2474,6 +2476,9 @@ static void check_compact_ranked_memory(void)
     assert(answer && perform_count == before + 1);
     assert(captured_contains(identity) && captured_contains(query) &&
            captured_contains(first) && captured_contains(second) && captured_contains(third));
+    assert(captured_contains("[self | first saved 1999-02-01] orchard first complete memory"));
+    assert(captured_contains("[self] orchard second complete memory"));
+    assert(captured_contains("[self] orchard third complete memory"));
     assert(!captured_contains("orchard orchard orchard oversized") &&
            !captured_contains(history) && !captured_contains(world));
     assert(captured_contains("Focused memory retrieval was incomplete."));
@@ -2483,9 +2488,13 @@ static void check_compact_ranked_memory(void)
            json_object_get_int(value) == 8192);
     assert(json_object_object_get_ex(options, "num_predict", &value) &&
            json_object_get_int(value) == 1024);
-    char *full = get_relevant_memories("orchard", 10, SIZE_MAX, NULL);
+    char *full = r2_retrieve_memories("orchard");
     assert(full && strstr(full, large) && strstr(full, first) && strstr(full, second) &&
            strstr(full, third));
+    assert(!strstr(full, "first saved"));
+    free(full);
+    full = r2_retrieve_memory_evidence("", NULL);
+    assert(full && strstr(full, "[self | first saved 1999-01-01] orchard orchard orchard oversized"));
     free(full);
     free(answer);
 
@@ -2674,8 +2683,10 @@ static void check_first_answer_with_unavailable_source(void)
     const char *memory = "The azurite fixture has this exact recovered memory.";
     assert(db == NULL && sqlite3_open(":memory:", &db) == SQLITE_OK);
     assert(sqlite3_exec(db,
-        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, updated_at TEXT);"
-        "INSERT INTO memories VALUES(1,'The azurite fixture has this exact recovered memory.','fact','now');",
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, "
+        "updated_at TEXT, created_at TEXT DEFAULT '');"
+        "INSERT INTO memories VALUES(1,'The azurite fixture has this exact recovered memory.',"
+        "'fact','now','1999-03-01');",
         NULL, NULL, NULL) == SQLITE_OK);
     assert(message_add("user", query) == 0);
     assert(r2_log_event(R2_LOG_MEMORY, "retrieval_source_fixture", life, life, "fixture") > 0);
@@ -2694,9 +2705,11 @@ static void check_first_answer_with_unavailable_source(void)
     free(reply);
 
     assert(sqlite3_set_authorizer(db, NULL, NULL) == SQLITE_OK);
-    assert(db_exec("INSERT INTO memories VALUES(2,'azurite invalid'||char(0)||'tail','fact','now');") == 0);
+    assert(db_exec("INSERT INTO memories(id,memory,category,updated_at) "
+                   "VALUES(2,'azurite invalid'||char(0)||'tail','fact','now');") == 0);
     reply = chat_with_relevant_memories(query);
     assert(reply && perform_count == requests + 2 && captured_contains(memory));
+    assert(captured_contains("[fact | first saved 1999-03-01] The azurite fixture"));
     assert(captured_contains("could not be read fully: persistent memory"));
     assert(!captured_contains("azurite invalid"));
     free(reply);
