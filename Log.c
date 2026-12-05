@@ -4658,7 +4658,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     if (query) {
         const char *sql_links =
             "SELECT l.relationship, l.notes, e.id, e.category, e.event_type, "
-            "e.summary, e.details, e.source "
+            "e.summary, e.details, e.source, e.utc_time, e.local_time "
             "FROM r2_log_links l JOIN r2_log_events e ON e.id = "
             "CASE WHEN l.from_event_id = ?1 THEN l.to_event_id ELSE l.from_event_id END "
             "WHERE (l.from_event_id = ?1 OR l.to_event_id = ?1) "
@@ -4777,22 +4777,25 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                 if (seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
                     seen_ids[seen_count++] = linked_id;
 
-                const char *edge[2], *linked_fields[5];
+                const char *edge[2], *linked_fields[7];
                 if (log_read_text_fields(link_statement, 0, 2, edge) != 0 ||
-                    log_read_text_fields(link_statement, 3, 5, linked_fields) != 0)
+                    log_read_text_fields(link_statement, 3, 7, linked_fields) != 0)
                     break;
                 size_t record_start = length;
 
                 if (append_text(&output, &length, &capacity,
                                 "  Linked event [%" PRId64 "] via %s | %s/%s\n"
                                 "    Summary: %s\n"
-                                "    Source: %s\n",
+                                "    Source: %s\n"
+                                "    Recorded: %s | %s\n",
                                 linked_id,
                                 edge[0] ? edge[0] : "related",
                                 linked_fields[0] ? linked_fields[0] : "unknown",
                                 linked_fields[1] ? linked_fields[1] : "unknown",
                                 linked_fields[2] ? linked_fields[2] : "",
-                                linked_fields[4] ? linked_fields[4] : "unspecified") != 0) {
+                                linked_fields[4] ? linked_fields[4] : "unspecified",
+                                valid_text(linked_fields[5]) ? linked_fields[5] : "unknown UTC time",
+                                valid_text(linked_fields[6]) ? linked_fields[6] : "unknown local time") != 0) {
                     free(output);
                     output = NULL;
                     break;

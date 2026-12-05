@@ -168,7 +168,8 @@ int main(void)
     sqlite3_stmt *preview = NULL;
     int preview_ok = sqlite3_open(R2_DIARY_DATABASE, &preview_db) == SQLITE_OK &&
         sqlite3_prepare_v2(preview_db,
-            "UPDATE r2_log_events SET details='Legacy conversation preview' WHERE id=?",
+            "UPDATE r2_log_events SET details='Legacy conversation preview', "
+            "utc_time='1999-08-23T04:00:00Z', local_time='1999-08-23 00:00:00 -0400' WHERE id=?",
             -1, &preview, NULL) == SQLITE_OK &&
         sqlite3_bind_int64(preview, 1, archived) == SQLITE_OK &&
         sqlite3_step(preview) == SQLITE_DONE && sqlite3_changes(preview_db) == 1;
@@ -186,7 +187,9 @@ int main(void)
         r2_log_link(anchor, maintenance, "maintenance_related", NULL) == 0 &&
         r2_log_search_conversation_records("deep_archive%marker", 10, &records) == 0 &&
         records.count == 2 && strstr(records.text, archived_user) &&
-        strstr(records.text, archived_reply) && !strstr(records.text, "Startup maintenance");
+        strstr(records.text, archived_reply) &&
+        strstr(records.text, "    Recorded: 1999-08-23T04:00:00Z | 1999-08-23 00:00:00 -0400") &&
+        !strstr(records.text, "Startup maintenance");
     r2_log_release_records(&records);
     archive_ok = archive_ok && r2_log_search_records("deep_archive%marker", 10, &records) == 0 &&
         records.count == 3 && strstr(records.text, "Startup maintenance");
