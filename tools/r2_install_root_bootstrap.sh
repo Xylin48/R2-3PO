@@ -292,8 +292,8 @@ run_as_r2 python3 "$AUDIT_SCRIPT" "${AUDIT_ARGS[@]}" ||
     fail "database snapshot/integrity audit failed. R2 was not activated; inspect the report and preserve the snapshot/source databases."
 log "Database snapshot and integrity audit passed: $SNAPSHOT_DIR"
 
-# Keep the desktop user's Ollama service untouched. Copy only the already
-# installed model into the dedicated r2-owned model store; never download it.
+# Keep the desktop user's Ollama service untouched. Copy the already
+# installed models into the dedicated r2-owned model store.
 root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
 OLLAMA_UNIT_STATE="$(root_run systemctl is-active r2-ollama.service 2>/dev/null || true)"
 case "$OLLAMA_UNIT_STATE" in
@@ -312,14 +312,16 @@ else
     [[ "$OLLAMA_PGREP_STATUS" -eq 1 ]] ||
         fail "could not verify that no r2-owned Ollama process remains; refusing to mutate its model store."
 fi
-log "Copying the already-installed $R2_MODEL into R2's private model store..."
 # The model store belongs to r2. Run the copier without privilege: the source
 # script and destination are both in r2-writable locations, so root must never
 # execute this mutable Python file. Source model blobs are expected to be readable
 # to the desktop account/runtime user; fail closed if host permissions deny that.
-run_as_r2 python3 "$MODEL_COPY_SCRIPT" --model "$R2_MODEL" \
-    --destination-root "$R2_ROOT/.ollama/models" --owner r2 ||
-    fail "could not prepare R2's private model store. Ensure $R2_MODEL is installed in the existing local Ollama store; no external download was attempted."
+for model in "$R2_MODEL" "$R2_VISION_MODEL"; do
+    log "Copying the already-installed $model into R2's private model store..."
+    run_as_r2 python3 "$MODEL_COPY_SCRIPT" --model "$model" \
+        --destination-root "$R2_ROOT/.ollama/models" --owner r2 ||
+        fail "could not prepare R2's private model store. Ensure $model is installed in the existing local Ollama store."
+done
 
 # Reserve an exclusive runtime-owned directory beside the live executable.
 # Make's clean target can only remove the candidate inside this directory.

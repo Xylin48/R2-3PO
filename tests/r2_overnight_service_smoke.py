@@ -425,5 +425,34 @@ run_as_r2() { "$@"; }
         self.assertIn("could not verify that the private Ollama service stopped", installer)
         self.assertIn("could not verify that no r2-owned Ollama process remains", installer)
 
+    def test_installer_copies_both_local_models_before_build(self):
+        installer = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")
+        start = installer.index("# The model store belongs to r2.")
+        end = installer.index("# Reserve an exclusive runtime-owned directory", start)
+        harness = """
+set -eu
+log() { :; }
+fail() { exit 1; }
+run_as_r2() {
+    printf '%s\\n' "$4"
+    [[ "$4" != "${FAIL_MODEL:-}" ]]
+}
+R2_ROOT=/unused
+MODEL_COPY_SCRIPT=/unused/copier
+"""
+        harness += "\n".join(
+            line for line in installer.splitlines()
+            if line.startswith(("R2_MODEL=", "R2_VISION_MODEL="))
+        ) + "\n"
+        desired = ["llama3.1:8b", "qwen3-vl:4b-instruct-q4_K_M"]
+        for failed in ("", *desired):
+            result = subprocess.run(
+                ["bash", "-c", f"FAIL_MODEL={failed}\n" + harness + installer[start:end]],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, int(bool(failed)), result.stderr)
+            self.assertEqual(result.stdout.splitlines(), desired[:1] if failed == desired[0] else desired)
+
+
 if __name__ == "__main__":
     unittest.main()
