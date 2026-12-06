@@ -4471,3 +4471,10 @@ The overnight bootstrap was copying only the text model into its isolated store,
 The isolated candidate passed the installer checks, 17 model-store tests, 30 mocked model-preflight tests, 19 database-preflight tests, launcher/hardware fixture checks, and a production headless readiness/SIGTERM/restart check with all five SQLite integrity and foreign-key checks. The service test requiring TV's Unix socket could not pass in this workspace: independent Unix and loopback socket probes were denied. Privileged activation, target GPU and peripherals, and an installed overnight run were not tested.
 
 The prior wording-only real Llama 3.1 replay reached end of turn, recalled the repair and pin, and claimed the sundial was keeping accurate time without any supporting measurement. No alternate prompt wording was taken from that replay. Deployment signoff remains open independently of fixing the model-copy path.
+
+
+## Audit 532
+
+Both inference probes can succeed while placement is on CPU. Previously, a positive layer request with zero reported VRAM returned generic failure, so even the default GTX 1050 Ti policy never reached its smaller existing retry settings. A confirmed zero in either valid process report now triggers the existing retry status after both probe replies succeed, if a positive layer count was requested and GPU use is required. Missing, malformed, or unrelated reports remain generic failures. The shell scripts still govern which policies may retry. The overnight bootstrap names the actual placement failure and its pin was updated.
+
+The new CLI test failed twice on the previous implementation, once per model, and passed on the candidate. All 31 model-preflight fixture tests, 10 overnight fixture tests, existing launcher structure and trusted bootstrap checks passed. Runtime C and persistent stores are unchanged. This workspace exposes no NVIDIA device nodes and nvidia-smi could not communicate with the driver, so successful offload and the final layer/context choice still require target-host measurements.
