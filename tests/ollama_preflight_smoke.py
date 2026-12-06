@@ -194,6 +194,26 @@ class OllamaPreflightSmoke(unittest.TestCase):
             self.assertFalse(probe.preflight(timeout=1, require_gpu_offload=True))
         self.assertIn("GPU offload was required", errors.getvalue())
 
+    def test_explicit_zero_vram_requests_a_smaller_policy(self) -> None:
+        tags = {"models": [{"name": probe.MODEL}, {"name": probe.VISION_MODEL}]}
+        for model in (probe.MODEL, probe.VISION_MODEL):
+            other = probe.VISION_MODEL if model == probe.MODEL else probe.MODEL
+            for report, expected in ((0, probe.CAPACITY_EXIT), (None, 1), (False, 1)):
+                allocations = {model: report, other: 123456}
+                replies = [
+                    tags,
+                    {"done": True, "message": {"role": "assistant", "content": "R2_READY"}},
+                    {"models": [{"name": probe.MODEL, "size_vram": allocations[probe.MODEL]}]},
+                    {"done": True, "message": {"role": "assistant", "content": '{"color":"blue"}'}},
+                    {"models": [{"name": probe.VISION_MODEL, "size_vram": allocations[probe.VISION_MODEL]}]},
+                ]
+                with self.subTest(model=model, report=report), \
+                     patch.dict(probe.os.environ, {"R2_OLLAMA_NUM_GPU": "20"}), \
+                     patch.object(probe.sys, "argv", ["preflight", "--require-gpu-offload"]), \
+                     patch.object(probe, "_read_json", side_effect=replies), \
+                     contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(probe.main(), expected)
+
     def test_automatic_layer_placement_passes_with_verified_offload(self) -> None:
         replies = [
             {"models": [{"name": "llama3.1:8b"}, {"name": "qwen3-vl:4b-instruct-q4_K_M"}]},

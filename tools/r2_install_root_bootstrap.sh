@@ -498,7 +498,7 @@ if run_as_r2 env R2_MODEL="$R2_MODEL" R2_OLLAMA_BASE_URL="$R2_OLLAMA_BASE_URL" \
 else
     PREFLIGHT_STATUS=$?
     if [[ "$PREFLIGHT_STATUS" == "75" && "$PREFLIGHT_POLICY_DEFAULTED" == "1" ]]; then
-        log "Default GTX 1050 Ti preflight reported insufficient memory; retrying with 12 GPU layers and 4096 context tokens."
+        log "Default GTX 1050 Ti placement did not pass preflight; retrying with 12 GPU layers and 4096 context tokens."
         PREFLIGHT_GPU=12
         PREFLIGHT_CTX=4096
         if ! run_as_r2 env R2_MODEL="$R2_MODEL" R2_OLLAMA_BASE_URL="$R2_OLLAMA_BASE_URL" \
