@@ -53,9 +53,9 @@ if [[ "$R2_OLLAMA_BASE_URL" != "http://127.0.0.1:11435" ]]; then
     fail "overnight R2 must use its permitted isolated Ollama endpoint 127.0.0.1:11435."
 fi
 
-# Do not silently downgrade a machine with an NVIDIA PCI device to CPU-only
-# inference merely because its driver/runtime query is broken.
+# Detect NVIDIA PCI hardware independently of the host utility query.
 R2_NVIDIA_PCI_PRESENT=0
+R2_GTX_1050_TI=0
 for vendor_file in /sys/bus/pci/devices/*/vendor; do
     [[ -r "$vendor_file" ]] || continue
     R2_NVIDIA_VENDOR=""
@@ -64,7 +64,11 @@ for vendor_file in /sys/bus/pci/devices/*/vendor; do
     IFS= read -r R2_NVIDIA_CLASS < "${vendor_file%/vendor}/class" 2>/dev/null || continue
     if [[ "$R2_NVIDIA_VENDOR" == "0x10de" && "$R2_NVIDIA_CLASS" == 0x03* ]]; then
         R2_NVIDIA_PCI_PRESENT=1
-        break
+        if [[ -r "${vendor_file%/vendor}/device" ]] &&
+           IFS= read -r nvidia_device_id < "${vendor_file%/vendor}/device" &&
+           [[ "$nvidia_device_id" == "0x1c82" ]]; then
+            R2_GTX_1050_TI=1
+        fi
     fi
 done
 R2_NVIDIA_QUERY_OK=0
@@ -75,16 +79,19 @@ if command -v nvidia-smi >/dev/null 2>&1; then
         R2_NVIDIA_QUERY_OK=1
     fi
 fi
+if [[ "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
+   printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+    R2_GTX_1050_TI=1
+fi
 if [[ "$R2_NVIDIA_PCI_PRESENT" == "1" && "$R2_NVIDIA_QUERY_OK" != "1" ]]; then
-    fail "NVIDIA PCI hardware is present but nvidia-smi cannot query a GPU; refusing CPU-only fallback."
+    echo "[GPU] NVIDIA PCI hardware detected. Ollama preflight will verify GPU placement." >&2
 fi
 
 # Match the interactive launcher's smaller default KV cache on the 4 GiB
 # GTX 1050 Ti. Remember whether these values are defaults so a failed preflight
 # may fall back conservatively without overriding explicit operator settings.
 R2_OLLAMA_NUM_CTX_DEFAULTED="${R2_OLLAMA_NUM_CTX_DEFAULTED:-0}"
-if [[ -z "${R2_OLLAMA_NUM_CTX:-}" && "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
-   printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+if [[ -z "${R2_OLLAMA_NUM_CTX:-}" && "$R2_GTX_1050_TI" == "1" ]]; then
     export R2_OLLAMA_NUM_CTX=8192
     R2_OLLAMA_NUM_CTX_DEFAULTED=1
 fi
@@ -97,8 +104,7 @@ log "Ollama context policy: R2_OLLAMA_NUM_CTX=${R2_OLLAMA_NUM_CTX:-adaptive}"
 # An explicit service environment override always takes precedence.
 R2_OLLAMA_NUM_GPU_DEFAULTED="${R2_OLLAMA_NUM_GPU_DEFAULTED:-0}"
 if [[ -z "${R2_OLLAMA_NUM_GPU+x}" ]]; then
-    if [[ "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
-       printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+    if [[ "$R2_GTX_1050_TI" == "1" ]]; then
         export R2_OLLAMA_NUM_GPU=20
     else
         export R2_OLLAMA_NUM_GPU=0
@@ -196,8 +202,7 @@ else
     # when GPU placement was selected by R2, and never alter an explicit context.
     if [[ "$R2_OLLAMA_PREFLIGHT_STATUS" == "75" &&
           "$R2_OLLAMA_NUM_GPU_DEFAULTED" == "1" &&
-          "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
-       printf '%s\\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+          "$R2_GTX_1050_TI" == "1" ]]; then
         R2_OLLAMA_PREFLIGHT_OK=0
         if [[ "$R2_OLLAMA_NUM_CTX_DEFAULTED" == "1" ]]; then
             R2_OLLAMA_NUM_GPU_INITIAL="$R2_OLLAMA_NUM_GPU"

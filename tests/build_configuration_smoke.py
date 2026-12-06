@@ -58,10 +58,11 @@ require(
     and '[[ "$NVIDIA_VENDOR" == "0x10de" && "$NVIDIA_CLASS" == 0x03* ]]' in installer
     and "NVIDIA_PCI_PRESENT=0" in hardware_preflight
     and '[[ "$NVIDIA_VENDOR" == "0x10de" && "$NVIDIA_CLASS" == 0x03* ]]' in hardware_preflight
-    and "refusing CPU-only fallback" in launcher
-    and "refusing CPU-only fallback" in service_runner
-    and "refusing to silently deploy a CPU-only policy" in installer
-    and "refusing to treat this as a CPU-only host" in hardware_preflight
+    and '0x1c82' in launcher and '0x1c82' in service_runner and '0x1c82' in installer
+    and "Ollama preflight will verify GPU placement" in launcher
+    and "Ollama preflight will verify GPU placement" in service_runner
+    and "Ollama preflight will verify GPU placement" in installer
+    and "Verify placement with Ollama preflight." in hardware_preflight
     and 'root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-ollama.service"' in installer
     and 'root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-3po.service"' in installer
     and 'root_run install -m 0644 "$OLLAMA_UNIT_SOURCE"' not in installer

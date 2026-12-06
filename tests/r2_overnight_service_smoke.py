@@ -195,7 +195,7 @@ class OvernightServiceTests(unittest.TestCase):
         self.assertLess(source.index('cp "$R2_EXEC" "$BACKUP_EXEC"'),
                         source.index('mv -fT -- "$TEMP_EXEC" "$R2_EXEC"'))
         self.assertLess(
-            source.index('python3 "$R2_SOURCE/tools/preflight_ollama_model.py" --wait-seconds 60'),
+            source.index('if probe_placement "$PREFLIGHT_GPU" "$PREFLIGHT_CTX" 60'),
             source.index('BACKUP_EXEC="$(run_as_r2 mktemp "$R2_ROOT/r2.previous.XXXXXX")"'),
         )
         self.assertIn('if ! root_run systemctl start r2-3po.service; then', source)
@@ -237,8 +237,8 @@ class OvernightServiceTests(unittest.TestCase):
         self.assertIn("preflight_ollama_model.py", source)
         self.assertIn("PREFLIGHT_GPU=20", source)
         self.assertIn("PREFLIGHT_CTX=8192", source)
-        self.assertIn('R2_OLLAMA_NUM_GPU="$PREFLIGHT_GPU" R2_OLLAMA_NUM_CTX="$PREFLIGHT_CTX"', source)
-        self.assertIn("12 GPU layers and 4096 context tokens", source)
+        self.assertIn('R2_OLLAMA_NUM_GPU="$1" R2_OLLAMA_NUM_CTX="$2"', source)
+        self.assertIn("for layers in 20 12 8 4", source)
         self.assertNotIn("ollama pull", source)
         self.assertNotIn("apt-get update", source)
         self.assertIn("pgrep -x r2", source)
@@ -424,6 +424,33 @@ run_as_r2() { "$@"; }
         self.assertIn("OLLAMA_ENABLED_STATE=", installer)
         self.assertIn("could not verify that the private Ollama service stopped", installer)
         self.assertIn("could not verify that no r2-owned Ollama process remains", installer)
+
+    def test_installer_reaches_smaller_gpu_policy(self):
+        source = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")
+        block = source[source.index("probe_placement()"):source.index("# Preserve the last known executable")]
+        harness = """
+set -eu
+R2_MODEL=text R2_SOURCE=/unused R2_OLLAMA_BASE_URL=local
+PREFLIGHT_GPU=20 PREFLIGHT_CTX=8192 PREFLIGHT_POLICY_DEFAULTED=1
+PREFLIGHT_GPU_ARGS=()
+log() { :; }
+fail() { exit 19; }
+root_run() { :; }
+run_as_r2() {
+    printf '%s %s\\n' "$4" "$5"
+    if [[ "$4 $5" == "R2_OLLAMA_NUM_GPU=8 R2_OLLAMA_NUM_CTX=4096" ]]; then return 0; fi
+    return "$PROBE_STATUS"
+}
+"""
+        for status, attempts, final in ((75, 8, 0), (1, 1, 19)):
+            result = subprocess.run(
+                ["bash", "-c", f"PROBE_STATUS={status}\n" + harness + block],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, final, result.stderr)
+            self.assertEqual(len(result.stdout.splitlines()), attempts)
+            if final == 0:
+                self.assertTrue(result.stdout.endswith("R2_OLLAMA_NUM_GPU=8 R2_OLLAMA_NUM_CTX=4096\n"))
 
     def test_installer_copies_both_local_models_before_build(self):
         installer = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")

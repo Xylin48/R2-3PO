@@ -185,9 +185,9 @@ r2_apply_network_lock() {
 
 
 # Detect NVIDIA hardware independently of nvidia-smi. If the PCI device is
-# present but the driver/runtime cannot query it, fail before silently falling
-# back to CPU-only inference.
+# present, require Ollama to verify GPU placement even if the host query fails.
 R2_NVIDIA_PCI_PRESENT=0
+R2_GTX_1050_TI=0
 for vendor_file in /sys/bus/pci/devices/*/vendor; do
     [[ -r "$vendor_file" ]] || continue
     R2_NVIDIA_VENDOR=""
@@ -196,7 +196,11 @@ for vendor_file in /sys/bus/pci/devices/*/vendor; do
     IFS= read -r R2_NVIDIA_CLASS < "${vendor_file%/vendor}/class" 2>/dev/null || continue
     if [[ "$R2_NVIDIA_VENDOR" == "0x10de" && "$R2_NVIDIA_CLASS" == 0x03* ]]; then
         R2_NVIDIA_PCI_PRESENT=1
-        break
+        if [[ -r "${vendor_file%/vendor}/device" ]] &&
+           IFS= read -r nvidia_device_id < "${vendor_file%/vendor}/device" &&
+           [[ "$nvidia_device_id" == "0x1c82" ]]; then
+            R2_GTX_1050_TI=1
+        fi
     fi
 done
 R2_NVIDIA_QUERY_OK=0
@@ -207,17 +211,19 @@ if command -v nvidia-smi >/dev/null 2>&1; then
         R2_NVIDIA_QUERY_OK=1
     fi
 fi
+if [[ "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
+   printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+    R2_GTX_1050_TI=1
+fi
 if [[ "$R2_NVIDIA_PCI_PRESENT" == "1" && "$R2_NVIDIA_QUERY_OK" != "1" ]]; then
-    echo "[GPU] ERROR: NVIDIA PCI hardware is present but nvidia-smi cannot query a GPU; refusing CPU-only fallback." >&2
-    exit 1
+    echo "[GPU] NVIDIA PCI hardware detected. Ollama preflight will verify GPU placement." >&2
 fi
 
 # Keep the default KV cache within a safer budget on the 4 GiB GTX 1050 Ti.
 # Remember which values are defaults so failed preflight can retry conservatively
 # without overriding explicit operator settings.
 R2_OLLAMA_NUM_CTX_DEFAULTED=0
-if [[ -z "${R2_OLLAMA_NUM_CTX:-}" && "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
-   printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+if [[ -z "${R2_OLLAMA_NUM_CTX:-}" && "$R2_GTX_1050_TI" == "1" ]]; then
     export R2_OLLAMA_NUM_CTX=8192
     R2_OLLAMA_NUM_CTX_DEFAULTED=1
     echo "[GPU] GTX 1050 Ti detected; limiting default Ollama context to 8192 tokens."
@@ -228,8 +234,7 @@ fi
 # An explicit environment value always wins; 0 leaves placement automatic.
 R2_OLLAMA_NUM_GPU_DEFAULTED=0
 if [[ -z "${R2_OLLAMA_NUM_GPU+x}" ]]; then
-    if [[ "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
-       printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+    if [[ "$R2_GTX_1050_TI" == "1" ]]; then
         export R2_OLLAMA_NUM_GPU=20
         R2_OLLAMA_NUM_GPU_DEFAULTED=1
         echo "[GPU] NVIDIA GeForce GTX 1050 Ti detected; requesting 20 model layers on GPU."
@@ -404,8 +409,7 @@ else
     R2_OLLAMA_PREFLIGHT_STATUS=$?
     if [[ "$R2_OLLAMA_PREFLIGHT_STATUS" == "75" &&
           "$R2_OLLAMA_NUM_GPU_DEFAULTED" == "1" &&
-          "$R2_NVIDIA_QUERY_OK" == "1" ]] &&
-       printf '%s\n' "$R2_NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+          "$R2_GTX_1050_TI" == "1" ]]; then
         R2_OLLAMA_PREFLIGHT_OK=0
         # Try reducing KV-cache context at the original layer count before
         # reducing layer offload. If context was explicitly configured, keep

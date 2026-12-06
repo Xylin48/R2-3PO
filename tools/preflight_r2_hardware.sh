@@ -108,12 +108,12 @@ if have nvidia-smi; then
      [[ -n "$NVIDIA_GPU_NAMES" ]]; then
     printf '%s\n' "$NVIDIA_GPU_NAMES" | sed 's/^/GPU: /'
   elif [[ "$NVIDIA_PCI_PRESENT" == "1" ]]; then
-    fail "NVIDIA PCI hardware is present but nvidia-smi cannot query a GPU; mixed CPU/GPU inference cannot be verified."
+    warn "NVIDIA PCI hardware is present but nvidia-smi cannot query it. Verify placement with Ollama preflight."
   else
     warn "NVIDIA GPU query failed."
   fi
 elif [[ "$NVIDIA_PCI_PRESENT" == "1" ]]; then
-  fail "NVIDIA PCI hardware is present but nvidia-smi is missing; refusing to treat this as a CPU-only host."
+  warn "NVIDIA PCI hardware is present but nvidia-smi is missing. Verify placement with Ollama preflight."
 else
   printf 'GPU: no NVIDIA runtime detected; CPU inference may still work.\n'
 fi
