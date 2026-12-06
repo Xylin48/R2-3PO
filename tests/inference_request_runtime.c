@@ -2810,6 +2810,7 @@ static void check_broad_recall_receives_recent_experiences(void)
     reply = chat_with_relevant_memories(query);
     assert(reply && captured_contains(query) &&
            captured_contains("Good afternoon. Shall we talk about astronomy?"));
+    assert(captured_contains(detail));
     assert(!captured_contains("Oversized world receipt"));
     free(reply);
     r2_associative_query_cache_clear();

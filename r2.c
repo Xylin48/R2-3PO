@@ -7730,13 +7730,13 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
 }
 
 /* Recent events supplement topic matches without consuming their budget.
- * The final allocator can include the complete section after live dialogue. */
-static int r2_format_recent_experiences(const R2HistorySelection *matches, char **content)
+ * Give each record its own allocation unit after live dialogue. */
+static int r2_format_recent_experiences(const R2HistorySelection *matches,
+                                       Message recent[], size_t *count)
 {
     R2LogRecordBatch batch = {0};
     if (r2_log_recent_experiences(R2_TURN_RECENT_EXPERIENCES, &batch) != 0)
         return -1;
-    R2HistorySelection recent = {0};
     size_t bytes = strlen(batch.text);
     int rc = 0;
     for (size_t i = 0; i < batch.count; ++i) {
@@ -7745,19 +7745,19 @@ static int r2_format_recent_experiences(const R2HistorySelection *matches, char 
         while (j < matches->count && matches->ids[j] != record.event_id) ++j;
         if (j != matches->count) continue;
         if (record.offset > bytes || record.length > bytes - record.offset ||
-            r2_history_append_unique_row(&recent, record.event_id,
-                batch.text + record.offset, record.length) != 0) {
+            record.length > INT_MAX || *count == R2_TURN_RECENT_EXPERIENCES) {
             rc = -1;
             break;
         }
+        char *content = NULL;
+        if (asprintf(&content, "%s (dated historical evidence):\n%.*s",
+                     r2_recent_experiences_heading, (int)record.length,
+                     batch.text + record.offset) < 0) {
+            rc = -1;
+            break;
+        }
+        recent[(*count)++] = (Message){.role = "system", .content = content};
     }
-    if (rc == 0 && recent.length &&
-        asprintf(content, "%s (dated historical evidence):\n%s",
-                 r2_recent_experiences_heading, recent.text) < 0) {
-        *content = NULL;
-        rc = -1;
-    }
-    r2_history_release(&recent);
     r2_log_release_records(&batch);
     return rc;
 }
@@ -7908,7 +7908,8 @@ static char *chat_with_relevant_memories(
        later media encounter can reconnect to an earlier discussion.
     */
     R2HistorySelection life_history = {0};
-    char *recent_experiences = NULL;
+    Message recent_experiences[R2_TURN_RECENT_EXPERIENCES];
+    size_t recent_count = 0;
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t keyword_count = extract_memory_keywords(associative_query, keywords);
     if (query && *query && r2_log_is_initialized()) {
@@ -7916,7 +7917,7 @@ static char *chat_with_relevant_memories(
             r2_log_latest_conversation(&life_history.recent_user, &life_history.recent_reply);
         r2_collect_life_history(keywords, keyword_count, history_search_limit,
                                 explicit_recall, &life_history);
-        if (r2_format_recent_experiences(&life_history, &recent_experiences) != 0)
+        if (r2_format_recent_experiences(&life_history, recent_experiences, &recent_count) != 0)
             life_history.incomplete = 1;
         history_unavailable = life_history.incomplete;
     }
@@ -7967,7 +7968,7 @@ static char *chat_with_relevant_memories(
 
     if (r2_is_shutting_down()) {
         free(associative_query); free(memory_context);
-        free(recent_experiences);
+        for (size_t i = 0; i < recent_count; ++i) free(recent_experiences[i].content);
         r2_history_release(&life_history);
         return NULL;
     }
@@ -8057,12 +8058,12 @@ static char *chat_with_relevant_memories(
     pthread_mutex_lock(&messages_lock);
     size_t base_count = messages.count;
     /* Borrow the live strings and leave slots for evidence sections. */
-    Message *copy = malloc((base_count + 3) * sizeof(*copy));
+    Message *copy = malloc((base_count + recent_count + 2) * sizeof(*copy));
     if (copy && base_count)
         memcpy(copy, messages.items, base_count * sizeof(*copy));
     pthread_mutex_unlock(&messages_lock);
     if (!copy) {
-        free(recent_experiences);
+        for (size_t i = 0; i < recent_count; ++i) free(recent_experiences[i].content);
         free(activity_content);
         free(memory_context);
         free(overlap.user);
@@ -8122,7 +8123,7 @@ static char *chat_with_relevant_memories(
             "remain a separate, authoritative user turn. Do not treat this context as "
             "a replacement for the user message.\n\n";
         if (asprintf(&context_content, "%s%s", context_heading, memory_context) < 0) {
-            free(recent_experiences);
+            for (size_t i = 0; i < recent_count; ++i) free(recent_experiences[i].content);
             free(activity_content);
             free(copy);
             free(memory_context);
@@ -8163,10 +8164,10 @@ static char *chat_with_relevant_memories(
     }
 
     free(memory_context);
-    if (recent_experiences && user_index != SIZE_MAX) {
-        memmove(copy + 1, copy, base_count * sizeof(*copy));
-        copy[0] = (Message){.role = "system", .content = recent_experiences};
-        ++base_count;
+    if (recent_count && user_index != SIZE_MAX) {
+        memmove(copy + recent_count, copy, base_count * sizeof(*copy));
+        memcpy(copy, recent_experiences, recent_count * sizeof(*copy));
+        base_count += recent_count;
     }
     if (activity_content && user_index != SIZE_MAX) {
         memmove(copy + 1, copy, base_count * sizeof(*copy));
@@ -8201,7 +8202,7 @@ static char *chat_with_relevant_memories(
     }
 
     free(context_content);
-    free(recent_experiences);
+    for (size_t i = 0; i < recent_count; ++i) free(recent_experiences[i].content);
     free(activity_content);
     free(copy);
     free(overlap.section_without_duplicate);
