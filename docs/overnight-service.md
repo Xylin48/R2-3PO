@@ -41,7 +41,7 @@ It checks the source/deployment files, the local Ollama API and both required mo
    curl -fsS http://127.0.0.1:11434/api/tags
    ```
 
-   If Ollama is installed without a system unit named `ollama.service`, start it using the host's existing method. The installer copies the already-installed Llama 3.1 and Qwen3-VL blobs into R2's private model store and starts `r2-ollama.service` on port 11435. It then requires both a real Llama 3.1 text completion and a separate Qwen3-VL 640x480 image-bearing JSON-mode completion that identifies a known blue square, with the same context-dependent output cap used by Visual.c, using the selected GPU/context policy (up to 180 seconds per inference request) before starting the R2 core. This catches image-encoder/KV-cache OOMs that a text-only probe can miss; the default GTX 1050 Ti policy retries once at 12 GPU layers / 4096 context when both settings were defaults. The copy and inference checks do not download model weights or contact an external API; the host Ollama service on port 11434 is left running and unmodified.
+   If Ollama is installed without a system unit named `ollama.service`, start it using the host's existing method. The installer copies the already-installed Llama 3.1 and Qwen3-VL blobs into R2's private model store and starts `r2-ollama.service` on port 11435. It then requires both a real Llama 3.1 text completion and a separate Qwen3-VL 640x480 image-bearing JSON-mode completion that identifies a known blue square, with the same context-dependent output cap used by Visual.c, using the selected GPU/context policy (up to 180 seconds per inference request) before starting the R2 core. This catches image-encoder/KV-cache OOMs that a text-only probe can miss; the default GTX 1050 Ti policy uses the same smaller layer and context settings as the service on a placement or capacity failure. The copy and inference checks do not download model weights or contact an external API; the host Ollama service on port 11434 is left running and unmodified.
 
 5. Confirm the service account can access the existing workspace and local FX assets. Do not solve permission problems with broad `chmod 777` permissions:
 
@@ -153,8 +153,8 @@ Do **not** run a source-tree script with `sudo`. The checkout under `/home/x/R2_
 Do **not** copy the bootstrap directly from `/home/x/R2_Home/R2`: that tree is writable by `r2`, so checking it and then running `sudo install` from the same path leaves a time-of-check/time-of-use gap. Fetch the reviewed bootstrap from an immutable commit into the desktop user's home (outside the R2-writable tree), verify its Git blob ID, then install that exact file:
 
 ```sh
-BOOTSTRAP_COMMIT=177c0c0b3cba2f0fad952545077205baae287359
-BOOTSTRAP_BLOB_SHA=03f481d313897d179f6c959a607971ba154c6a95
+BOOTSTRAP_COMMIT=298baeced1f820c81fcbf855a11f163272cf919f
+BOOTSTRAP_BLOB_SHA=91638f5143735c97f3214fbadadad8ea4ab3bd72
 umask 077
 curl -fsSL \
   "https://raw.githubusercontent.com/Xylin48/R2-3PO/${BOOTSTRAP_COMMIT}/tools/r2_install_root_bootstrap.sh" \
