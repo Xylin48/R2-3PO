@@ -4462,3 +4462,12 @@ Ran a separate Llama 3.1 replay changing only the fixture's repair sentence from
 ## Audit 530
 
 Linked Life Log renderings preserved event identity and source but discarded the linked event's own UTC and local timestamps. Direct records already included both. Carry the two recorded times through the linked row renderer so the conversation can place a linked experience in its own chronology rather than inferring time from the anchor. No schema, stored data, startup prompt, or reply transformation changed. The legacy preview fixture now uses an unmistakable older timestamp and confirms both times reach the formatted linked evidence with the exact archived conversation. The new check failed against the prior Log.c and passed against this change. The strict production build, native inference suite, and legacy Life Log migration ran successfully.
+
+
+## Audit 531
+
+The overnight bootstrap was copying only the text model into its isolated store, then requiring both text and vision in preflight. A first installation with no private Qwen manifest would fail despite both model tags being present on the host. Copy both required local models under the existing runtime account before build, then proceed to the preflight. The execution regression failed on the previous copy block and passed on the candidate. It also checks that either copy failure stops the install sequence, including when the text copy succeeds and the vision copy fails. The wrapper and guide now pin the exact new bootstrap bytes via commit `5fe52acbf50c3d0671682cc3030725809f6b6499`.
+
+The isolated candidate passed the installer checks, 17 model-store tests, 30 mocked model-preflight tests, 19 database-preflight tests, launcher/hardware fixture checks, and a production headless readiness/SIGTERM/restart check with all five SQLite integrity and foreign-key checks. The service test requiring TV's Unix socket could not pass in this workspace: independent Unix and loopback socket probes were denied. Privileged activation, target GPU and peripherals, and an installed overnight run were not tested.
+
+The prior wording-only real Llama 3.1 replay reached end of turn, recalled the repair and pin, and claimed the sundial was keeping accurate time without any supporting measurement. No alternate prompt wording was taken from that replay. Deployment signoff remains open independently of fixing the model-copy path.
