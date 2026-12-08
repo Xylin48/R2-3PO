@@ -2529,6 +2529,50 @@ static void check_compact_ranked_memory(void)
         free(answer);
     }
 
+    /* A missing associated source is not a missing ranked-memory section.
+       Preserve a small memory and other associated sources without replacing
+       them with unrelated rows from the memory database. */
+    char *memory = r2_wrap_retrieved_context("[self] Exact already-selected memory.", 0, NULL);
+    char *diary = r2_wrap_retrieved_context(
+        "RELATED DIARY REFLECTIONS:\nA complete diary fixture.", 1, NULL);
+    char *visual = r2_wrap_retrieved_context(
+        "RELATED VISUAL EXPERIENCES:\nA complete visual fixture.", 1, NULL);
+    char *huge_association = r2_wrap_retrieved_context(history, 1, NULL);
+    assert(memory && diary && visual && huge_association);
+    Message sources[] = {
+        {.role = "system", .content = (char *)identity},
+        {.role = "system", .content = world},
+        {.role = "system", .content = memory},
+        {.role = "system", .content = huge_association},
+        {.role = "system", .content = diary},
+        {.role = "system", .content = visual},
+        {.role = "user", .content = (char *)query}
+    };
+    r2_associative_query_cache_store(query, "orchard");
+    before = perform_count;
+    answer = r2_foreground_chat(sources, 7, r2_conversation_system_prompt, query, 1024, 60);
+    assert(answer && perform_count == before + 1);
+    assert(captured_contains(query) && captured_contains(memory) &&
+           captured_contains(diary) && captured_contains(visual));
+    assert(captured_contains(notice) && !captured_contains(first) &&
+           !captured_contains(huge_association));
+    free(answer);
+
+    /* When ranked memory is oversized, associated sources remain eligible
+       and only the omitted memory source is re-ranked in the remaining room. */
+    sources[2].content = history;
+    sources[3].content = (char *)"";
+    before = perform_count;
+    answer = r2_foreground_chat(sources, 7, r2_conversation_system_prompt, query, 1024, 60);
+    assert(answer && perform_count == before + 1 && captured_contains(query));
+    assert(captured_contains(diary) && captured_contains(visual) && captured_contains(first));
+    assert(captured_contains(notice) && !captured_contains(history));
+    free(answer);
+    free(memory);
+    free(diary);
+    free(visual);
+    free(huge_association);
+
     free(history);
     free(world);
     free(large);
