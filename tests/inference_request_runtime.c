@@ -2586,6 +2586,62 @@ static void check_compact_ranked_memory(void)
     db = NULL;
 }
 
+static void check_associated_record_allocation(void)
+{
+    const char *query = "How did the lantern project go?";
+    const char *diary = "[1999-02-03]\nI learned that the copper pin fit.\n\n";
+    const char *visual = "[1999-02-04]\nA copper pin beside the lantern.\n\n";
+    char *large = text(30000, 'x', "Oversized diary fixture ");
+    R2HistorySelection selection = {0};
+    Message rows[4];
+    size_t count = 0;
+    assert(r2_history_append_unique_row(&selection, 1, large, strlen(large)) == 0);
+    assert(r2_history_append_unique_row(&selection, 2, diary, strlen(diary)) == 0);
+    assert(r2_history_append_unique_row(&selection, 2, diary, strlen(diary)) == 0);
+    assert(selection.count == 2);
+    assert(r2_history_append_messages(&selection, 0, "RELATED DIARY REFLECTIONS:\n",
+                                      rows, &count, 1) == -1 && count == 0);
+    assert(r2_history_append_messages(&selection, 0, "RELATED DIARY REFLECTIONS:\n",
+                                      rows, &count, 4) == 0 && count == 2);
+    assert(strstr(rows[1].content, diary) && !strstr(rows[0].content, diary));
+    size_t first = selection.count;
+    free(selection.text);
+    selection.text = NULL;
+    selection.length = 0;
+    assert(r2_history_append_unique_row(&selection, 2, diary, strlen(diary)) == 0);
+    assert(r2_history_append_unique_row(&selection, 3, visual, strlen(visual)) == 0);
+    assert(r2_history_append_messages(&selection, first, "PRIOR VISUAL EXPERIENCES:\n",
+                                      rows, &count, 4) == 0 && count == 3);
+    assert(strstr(rows[2].content, visual) && !strstr(rows[2].content, diary));
+
+    Message turn[6];
+    memcpy(turn, rows, count * sizeof(*rows));
+    turn[3] = (Message){.role = "user", .content = "Let's talk about the lantern."};
+    turn[4] = (Message){.role = "assistant", .content = "I remember that project."};
+    turn[5] = (Message){.role = "user", .content = (char *)query};
+    const char *old_query = ollama_authoritative_user_query;
+    const char *old_stage = ollama_audit_stage;
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    set_response("I remember the copper pin.", "stop", 1);
+    int before = perform_count;
+    char *answer = r2_compact_foreground_chat(turn, 6, 5, query, 1024, 60,
+        r2_text_input_bytes(4096, R2_TEXT_MIN_GENERATION));
+    assert(answer && perform_count == before + 1);
+    assert(captured_contains(query) && captured_contains(turn[4].content) &&
+           captured_contains(diary) && captured_contains(visual));
+    assert(!captured_contains("Oversized diary fixture"));
+    assert(captured_contains("Focused memory retrieval was incomplete."));
+    free(answer);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    ollama_authoritative_user_query = old_query;
+    ollama_audit_stage = old_stage;
+    r2_free_associated_messages(rows, count);
+    r2_history_release(&selection);
+    free(large);
+}
+
 static void check_foreground_answer_single_request(void)
 {
     const char *query = "Which book did we put on the shelf?";
@@ -4592,6 +4648,7 @@ int main(void)
     check_failed_optional_history_review();
     check_multiple_required_result_reviews();
     check_compact_ranked_memory();
+    check_associated_record_allocation();
     check_context_cache_write_overlap();
     check_first_answer_with_unavailable_source();
     check_broad_recall_receives_recent_experiences();
