@@ -115,21 +115,25 @@ require(
     "keyword ranking retains only top results and avoids quadratic C and full-table SQL sorts",
 )
 require(
-    "r2_diary_visit_search" in builder and "r2_append_visual_associations" in builder
-    and "r2_visual_visit_search" in core,
+    "r2_collect_diary_messages(" in builder and "r2_collect_visual_messages(" in builder
+    and "r2_diary_visit_search" in core and "r2_visual_visit_search" in core,
     "the same associations also search the separate diary and visual experience stores",
 )
 association_start = core.find("static int r2_collect_associated_rows(")
 association_end = core.find("static pthread_mutex_t r2_associative_query_cache_lock", association_start)
 association_search = core[association_start:association_end] if association_start >= 0 and association_end > association_start else ""
 require(
-    "searches < 6" in association_search
-    and "keywords, keyword_count, r2_diary_visit_search" in builder
+    "#define R2_ASSOCIATION_CUE_LIMIT 6" in core
+    and "#define R2_ASSOCIATION_ROWS_PER_CUE 2" in core
+    and "#define R2_ASSOCIATION_RECENT_VISUAL_LIMIT 3" in core
+    and "searches < R2_ASSOCIATION_CUE_LIMIT" in association_search
+    and "r2_collect_associated_rows(keywords, keyword_count, r2_diary_visit_search" in association_search
     and "r2_collect_associated_rows(keywords, keyword_count, r2_visual_visit_search" in association_search
-    and "search_fn(keywords[i], 3, r2_history_append_bounded_row, &bounded)" in association_search
-    and "r2_visual_visit_recent(4, r2_history_append_bounded_row, &bounded)" in association_search
+    and "search_fn(keywords[i], R2_ASSOCIATION_ROWS_PER_CUE + 1," in association_search
+    and "r2_visual_visit_recent(R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1," in association_search
     and "bounded->selection->incomplete = 1" in core
-    and "diary_unavailable = diary_incomplete || !diary_matches;" in builder
+    and "r2_history_append_messages(&selection" in association_search
+    and "diary_unavailable = diary_rc != 0 || diary_incomplete;" in builder
     and "visual_unavailable = visual_rc != 0 || visual_incomplete;" in builder,
     "diary and visual retrieval retain complete selected records and report bounded matches",
 )
@@ -142,16 +146,17 @@ require(
     and "selection->unsearched_cues = 1;" in life_history
     and "life_history.unsearched_cues" in builder
     and "ASSOCIATIVE SEARCH COVERAGE (historical search metadata)" in builder
-    and "diary_unavailable = diary_incomplete || !diary_matches;" in builder,
+    and "diary_unavailable = diary_rc != 0 || diary_incomplete;" in builder,
     "unsearched cues remain optional search metadata without displacing archive reviews",
 )
 require(
-    "RELATED DIARY REFLECTIONS" in builder and "RELATED VISUAL EXPERIENCES" in association_search,
+    "RELATED DIARY REFLECTIONS" in association_search and "RELATED VISUAL EXPERIENCES" in association_search,
     "diary and visual evidence is labeled as historical context rather than current fact",
 )
 require(
     "message_add(\"user\", message)" in core
-    and "CURRENT TURN RETRIEVED CONTEXT" in builder,
+    and "r2_wrap_retrieved_context(evidence[i]," in builder
+    and "CURRENT TURN RETRIEVED CONTEXT (associated historical evidence" in core,
     "the original user message remains a separate authoritative turn",
 )
 require(

@@ -2831,16 +2831,21 @@ static void check_first_answer_with_unavailable_source(void)
     int previous_archive_mode = original_archive_on_disk;
     original_archive_on_disk = 1;
     const char *cues[] = {"azurite"};
-    char *archive_context = strdup("Other verified evidence.");
-    assert(archive_context);
-    assert(r2_append_original_archive_matches(&archive_context, cues, 1, NULL) == 1);
-    assert(!strstr(archive_context, "record 0."));
+    Message archive_rows[MAX_ORIGINAL_ARCHIVE_MATCHES + 1] = {
+        {.role = "system", .content = "Other verified evidence."}
+    };
+    size_t archive_count = 1;
+    assert(r2_collect_original_archive_messages(archive_rows, &archive_count,
+        MAX_ORIGINAL_ARCHIVE_MATCHES + 1, cues, 1, NULL) == 1);
+    assert(archive_count == 5);
     for (int i = 1; i < 5; ++i) {
         char marker[32];
         snprintf(marker, sizeof(marker), "record %d.", i);
-        assert(strstr(archive_context, marker));
+        assert(strstr(archive_rows[i].content, marker));
+        assert(!strstr(archive_rows[i].content, "record 0."));
     }
-    free(archive_context);
+    r2_free_associated_messages(archive_rows + 1, archive_count - 1);
+    archive_count = 1;
 
     /* A malformed tail invalidates the whole scan, even after valid matches.
        Its specific status must survive compact history selection. */
@@ -2850,11 +2855,10 @@ static void check_first_answer_with_unavailable_source(void)
         assert(fputs("azurite archive fixture record 0.\n", archive) >= 0);
         assert(fputc(malformed ? 0xff : 0, archive) != EOF);
         assert(fclose(archive) == 0);
-        archive_context = strdup("Other verified evidence.");
-        assert(archive_context);
-        assert(r2_append_original_archive_matches(&archive_context, cues, 1, NULL) < 0);
-        assert(!strcmp(archive_context, "Other verified evidence."));
-        free(archive_context);
+        assert(r2_collect_original_archive_messages(archive_rows, &archive_count,
+            MAX_ORIGINAL_ARCHIVE_MATCHES + 1, cues, 1, NULL) < 0);
+        assert(archive_count == 1 &&
+               !strcmp(archive_rows[0].content, "Other verified evidence."));
         assert(setenv("R2_OLLAMA_NUM_CTX", malformed ? "8192" : "2048", 1) == 0);
         reply = chat_with_relevant_memories(query);
         assert(reply && captured_contains(query));
