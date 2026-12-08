@@ -2806,7 +2806,9 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 failed = 1;
                 break;
             }
-            if (seen++ == limit) {
+            /* The record limit counts admitted complete records, not rows
+               that cannot fit in the remaining byte budget. */
+            if (seen == limit) {
                 if (partial) *partial |= R2_MEMORY_BOUNDED;
                 break;
             }
@@ -2824,6 +2826,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 failed = 1;
                 break;
             }
+            ++seen;
         }
         if (st)
             sqlite3_finalize(st);
