@@ -2803,7 +2803,8 @@ static void check_broad_recall_receives_recent_experiences(void)
 
     /* A large unrelated event must not displace the preceding exchange. */
     char *oversized = text(30000, 'q', "Oversized world receipt ");
-    assert(r2_log_world_event("Lathe", "closed", "The lathe cover was closed.", oversized) > 0);
+    assert(r2_log_world_event("Lathe", "closed",
+               "The lathe cover was closed near the leather punch.", oversized) > 0);
     free(oversized);
     assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
     r2_associative_query_cache_store(query, "overview");
@@ -2812,6 +2813,22 @@ static void check_broad_recall_receives_recent_experiences(void)
            captured_contains("Good afternoon. Shall we talk about astronomy?"));
     assert(captured_contains(detail));
     assert(!captured_contains("Oversized world receipt"));
+    free(reply);
+
+    /* Both recent records now also match the topic. The oversized combined
+       retrieval is omitted on the compact path, so its short matched record
+       must still be independently eligible. */
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    r2_associative_query_cache_store(query, "leather punch");
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(query) && captured_contains(detail));
+    assert(captured_contains("Good afternoon. Shall we talk about astronomy?"));
+    assert(captured_contains("RECENT LIFE LOG EXPERIENCES"));
+    assert(!captured_contains("Oversized world receipt"));
+    assert(json_object_object_get_ex(captured, "messages", &array));
+    assert(json_object_object_get_ex(json_object_array_get_idx(array, 0), "content", &content));
+    first = strstr(json_object_get_string(content), detail);
+    assert(first && !strstr(first + strlen(detail), detail));
     free(reply);
     r2_associative_query_cache_clear();
     message_free_all();
