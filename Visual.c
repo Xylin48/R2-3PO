@@ -4,6 +4,7 @@
 #include "Visual.h"
 #include "Log.h"
 #include "r2.h"
+#include "r2_input.h"
 
 #include <curl/curl.h>
 #include <json-c/json.h>
@@ -1890,7 +1891,8 @@ failed:
 }
 
 static int visual_query(const char *query, int limit,
-    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+    int (*visit)(void *, int64_t, const char *, size_t), void *context,
+    int *omitted)
 {
     if (limit < 1) limit = 1;
     if (limit > 100) limit = 100;
@@ -1916,11 +1918,14 @@ static int visual_query(const char *query, int limit,
         return -1;
     }
 
+    /* Strict listing keeps its original SQL limit. Evidence visitors count
+       complete records so malformed rows cannot consume the entire limit. */
+    int query_limit = omitted ? -1 : limit;
     if (query) {
         rc = sqlite3_bind_text(st, 1, query, -1, SQLITE_TRANSIENT);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 2, limit);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 2, query_limit);
     } else {
-        rc = sqlite3_bind_int(st, 1, limit);
+        rc = sqlite3_bind_int(st, 1, query_limit);
     }
 
     if (rc != SQLITE_OK) {
@@ -1930,34 +1935,40 @@ static int visual_query(const char *query, int limit,
     }
 
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
-        const unsigned char *created = sqlite3_column_text(st, 0);
-        const unsigned char *source = sqlite3_column_text(st, 1);
-        const unsigned char *model = sqlite3_column_text(st, 2);
-        const unsigned char *desc = sqlite3_column_text(st, 3);
-        const unsigned char *path = sqlite3_column_text(st, 4);
-        const char *fields[] = {(const char *)created, (const char *)source,
-            (const char *)model, (const char *)desc, (const char *)path};
+        const char *fields[5] = {0};
+        int malformed = 0;
         for (int i = 0; i < 5; ++i) {
-            if ((!fields[i] && sqlite3_column_type(st, i) != SQLITE_NULL) ||
-                (fields[i] && strlen(fields[i]) != (size_t)sqlite3_column_bytes(st, i))) {
-                failed = 1; break;
+            int type = sqlite3_column_type(st, i);
+            fields[i] = (const char *)sqlite3_column_text(st, i);
+            if (!fields[i] && type != SQLITE_NULL) {
+                failed = 1;
+                break;
             }
+            if (fields[i] &&
+                (strlen(fields[i]) != (size_t)sqlite3_column_bytes(st, i) ||
+                 !r2_input_is_utf8(fields[i]))) malformed = 1;
         }
         if (failed) break;
+        if (malformed) {
+            if (!omitted) { failed = 1; break; }
+            *omitted = 1;
+            continue;
+        }
         char *line = NULL;
         int n = asprintf(&line, "[%s] source=%s model=%s image=%s\n%s\n\n",
-            created ? (const char *)created : "?", source ? (const char *)source : "?",
-            model ? (const char *)model : "?", path ? (const char *)path : "?",
-            desc ? (const char *)desc : "(no description)");
+            fields[0] ? fields[0] : "?", fields[1] ? fields[1] : "?",
+            fields[2] ? fields[2] : "?", fields[4] ? fields[4] : "?",
+            fields[3] ? fields[3] : "(no description)");
         if (n < 0) { failed = 1; break; }
         int append_rc = visit(context, sqlite3_column_int64(st, 5), line, (size_t)n);
         free(line);
         if (append_rc != 0) { failed = 1; break; }
+        if (omitted && --limit == 0) break;
     }
 
-    if (rc != SQLITE_DONE)
+    if (rc != SQLITE_DONE && !(omitted && rc == SQLITE_ROW && limit == 0))
         failed = 1;
-    sqlite3_finalize(st);
+    if (sqlite3_finalize(st) != SQLITE_OK) failed = 1;
     pthread_mutex_unlock(&visual_lock);
 
     return failed ? -1 : 0;
@@ -1980,20 +1991,22 @@ int r2_visual_visit_search(const char *query, int limit,
     int (*visit)(void *, int64_t, const char *, size_t), void *context)
 {
     if (!query || !*query || !visit) return -1;
-    return visual_query(query, limit, visit, context);
+    int omitted = 0;
+    return visual_query(query, limit, visit, context, &omitted) != 0 ? -1 : omitted;
 }
 
 int r2_visual_visit_recent(int limit,
     int (*visit)(void *, int64_t, const char *, size_t), void *context)
 {
     if (!visit) return -1;
-    return visual_query(NULL, limit, visit, context);
+    int omitted = 0;
+    return visual_query(NULL, limit, visit, context, &omitted) != 0 ? -1 : omitted;
 }
 
 char *r2_visual_search(const char *query, int limit)
 {
     struct response_buffer text = {0};
-    if (visual_query(query && *query ? query : NULL, limit, visual_collect_row, &text) != 0) {
+    if (visual_query(query && *query ? query : NULL, limit, visual_collect_row, &text, NULL) != 0) {
         free(text.data);
         return NULL;
     }

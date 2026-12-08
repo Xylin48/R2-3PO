@@ -7217,11 +7217,16 @@ static int r2_append_visual_associations(char **context,
         selection.text = NULL;
         selection.length = 0;
         R2BoundedAssociation bounded = {&selection, 0, 3};
-        rc = r2_visual_visit_recent(4, r2_history_append_bounded_row, &bounded);
-        if (rc == 0 && selection.text)
-            rc = r2_append_association_section(context,
-                "PRIOR VISUAL EXPERIENCES (historical; may not describe the current scene):\n",
-                selection.text);
+        int recent_rc = r2_visual_visit_recent(4, r2_history_append_bounded_row, &bounded);
+        if (recent_rc < 0) {
+            rc = recent_rc;
+        } else {
+            if (recent_rc > 0) selection.incomplete = 1;
+            if (selection.text)
+                rc = r2_append_association_section(context,
+                    "PRIOR VISUAL EXPERIENCES (historical; may not describe the current scene):\n",
+                    selection.text);
+        }
     }
     if (rc == 0 && incomplete) *incomplete = selection.incomplete;
     if (rc == 0 && unsearched_cues) *unsearched_cues = selection.unsearched_cues;
