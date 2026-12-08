@@ -2915,15 +2915,14 @@ static void check_broad_recall_receives_recent_experiences(void)
     assert(!captured_contains("Oversized world receipt"));
     free(reply);
 
-    /* Both recent records now also match the topic. The oversized combined
-       retrieval is omitted on the compact path, so its short matched record
-       must still be independently eligible. */
+    /* Both recent records also match the topic. The oversized topic row
+       must not displace its smaller sibling or the preceding dialogue. */
     assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
     r2_associative_query_cache_store(query, "leather punch");
     reply = chat_with_relevant_memories(query);
     assert(reply && captured_contains(query) && captured_contains(detail));
     assert(captured_contains("Good afternoon. Shall we talk about astronomy?"));
-    assert(captured_contains("RECENT LIFE LOG EXPERIENCES"));
+    assert(captured_contains("RELATED LIFE LOG HISTORY"));
     assert(!captured_contains("Oversized world receipt"));
     assert(json_object_object_get_ex(captured, "messages", &array));
     assert(json_object_object_get_ex(json_object_array_get_idx(array, 0), "content", &content));
@@ -3499,6 +3498,56 @@ static void check_literal_retrieval_cues_precede_generated_cues(void)
     assert(mother_found && pocket_found && generated_found);
     free(plan);
     r2_associative_query_cache_clear();
+}
+
+static void check_individual_life_log_overlap(void)
+{
+    char topic_large[] = "TOPIC: large record";
+    char topic_dialogue[] = "TOPIC: exact dialogue TOOL RECEIPT";
+    char topic_small[] = "TOPIC: small record";
+    char recent_large[] = "RECENT: large record";
+    char recent_small[] = "RECENT: small record";
+    char recent_distinct[] = "RECENT: small record";
+    Message rows[] = {
+        {.role = "system", .content = topic_large},
+        {.role = "system", .content = topic_dialogue},
+        {.role = "system", .content = topic_small}
+    };
+    int64_t ids[] = {101, 102, 103}, recent_ids[] = {101, 103, 999};
+    size_t lengths[] = {strlen("large record"), strlen("exact dialogue TOOL RECEIPT"),
+                        strlen("small record")};
+    R2HistorySelection history = {
+        .ids = ids, .lengths = lengths, .count = 3, .recent_conversation_id = 102,
+        .recent_user = strdup("user"), .recent_reply = strdup("reply"),
+        .duplicate_offset = lengths[0], .duplicate_length = strlen("exact dialogue")
+    };
+    assert(history.recent_user && history.recent_reply);
+    const char *topics[3] = {0};
+    const char *records[] = {recent_large, recent_small, recent_distinct};
+    R2DialogueOverlap dialogue = {0};
+    r2_bind_life_overlaps(&history, rows, recent_ids, 3, topics, &dialogue);
+    assert(topics[0] == topic_large && topics[1] == topic_small && !topics[2]);
+    assert(dialogue.original_section == topic_dialogue && dialogue.section_without_duplicate);
+    assert(!strcmp(dialogue.section_without_duplicate, "TOPIC: See dialogue. TOOL RECEIPT"));
+    assert(!history.recent_user && !history.recent_reply);
+    R2RecentExperienceOverlap overlap = {topics, records, 3};
+    const R2RecentExperienceOverlap *previous = ollama_recent_experience_overlap;
+    ollama_recent_experience_overlap = &overlap;
+    unsigned char include[] = {0, 1, 1};
+    size_t limits[] = {0, strlen(topic_dialogue), strlen(topic_small)};
+    assert(!r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_large));
+    assert(r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_small));
+    assert(!r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_distinct));
+    include[0] = 1;
+    limits[0] = strlen(topic_large) - 1;
+    assert(!r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_large));
+    ++limits[0];
+    assert(r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_large));
+    assert(!r2_recent_experience_is_duplicate(rows, 2, include, limits, recent_small));
+    ollama_recent_experience_overlap = previous;
+    free(dialogue.section_without_duplicate);
+    free(dialogue.user);
+    free(dialogue.reply);
 }
 
 static void check_archived_dialogue_overlap_serialization(void)
@@ -4655,6 +4704,7 @@ int main(void)
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
     check_long_reply_leaves_room_for_search_concepts();
+    check_individual_life_log_overlap();
     check_archived_dialogue_overlap_serialization();
     check_short_turn_uses_conversation_meaning();
     check_associative_planner_retains_previous_exchange();
