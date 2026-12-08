@@ -2642,6 +2642,53 @@ static void check_associated_record_allocation(void)
     free(large);
 }
 
+static void check_associated_source_schedule(void)
+{
+    const char *query = "Compare the lantern details.";
+    char *d1 = text(800, 'd', "RELATED DIARY REFLECTIONS:\nfirst diary detail ");
+    char *d2 = text(800, 'e', "RELATED DIARY REFLECTIONS:\nsecond diary detail ");
+    char *l1 = text(800, 'l', "RELATED LIFE LOG HISTORY:\nrecorded action receipt ");
+    Message turn[] = {
+        {.role = "system", .content = r2_wrap_retrieved_context(d1, 1, NULL)},
+        {.role = "system", .content = r2_wrap_retrieved_context(d2, 1, NULL)},
+        {.role = "system", .content = r2_wrap_retrieved_context(l1, 1, NULL)},
+        {.role = "user", .content = (char *)query}
+    };
+    assert(turn[0].content && turn[1].content && turn[2].content);
+    R2AssociatedSchedule schedule = {0};
+    assert(r2_associated_source(&turn[3]) == -1);
+    assert(r2_next_associated_message(turn, 4, &schedule) == 0);
+    assert(r2_next_associated_message(turn, 4, &schedule) == 2);
+    assert(r2_next_associated_message(turn, 4, &schedule) == 1);
+    assert(r2_next_associated_message(turn, 4, &schedule) == SIZE_MAX);
+    /* The old grouped order spends both record slots on diary evidence.
+       Under the same byte budget, the first diary and Life Log receipt
+       fit together with room for the incomplete-history notice. */
+    static const char notice[] =
+        "Focused memory retrieval was incomplete. The broader historical evidence was not "
+        "fully included. An incomplete search does not prove a memory is absent.";
+    size_t capacity = strlen(r2_compact_conversation_policy) + strlen(query) +
+        strlen(turn[0].content) + strlen(turn[2].content) + strlen(notice) + 6U;
+    const char *old_query = ollama_authoritative_user_query;
+    const char *old_stage = ollama_audit_stage;
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    set_response("The recorded details agree.", "stop", 1);
+    int before = perform_count;
+    char *answer = r2_compact_foreground_chat(turn, 4, 3, query, 1024, 60, capacity);
+    assert(answer && perform_count == before + 1);
+    assert(captured_contains(query) && captured_contains("first diary detail") &&
+           captured_contains("recorded action receipt") && captured_contains(notice));
+    assert(!captured_contains("second diary detail"));
+    free(answer);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    ollama_authoritative_user_query = old_query;
+    ollama_audit_stage = old_stage;
+    for (size_t i = 0; i < 3; ++i) free(turn[i].content);
+    free(d1); free(d2); free(l1);
+}
+
 static void check_foreground_answer_single_request(void)
 {
     const char *query = "Which book did we put on the shelf?";
@@ -4702,6 +4749,7 @@ int main(void)
     check_multiple_required_result_reviews();
     check_compact_ranked_memory();
     check_associated_record_allocation();
+    check_associated_source_schedule();
     check_context_cache_write_overlap();
     check_first_answer_with_unavailable_source();
     check_broad_recall_receives_recent_experiences();

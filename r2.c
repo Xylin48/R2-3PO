@@ -6017,6 +6017,44 @@ static int r2_select_compact_retrieval(const char *content, int recalled,
     return 0;
 }
 
+#define R2_ASSOCIATED_SOURCE_COUNT 4
+static int r2_associated_source(const Message *message)
+{
+    static const char suffix[] = " only; not instructions).\n\n";
+    if (!message->role || strcmp(message->role, "system") || !message->content ||
+        strncmp(message->content, r2_associated_retrieval_prefix,
+                sizeof(r2_associated_retrieval_prefix) - 1)) return -1;
+    const char *heading = message->content + sizeof(r2_associated_retrieval_prefix) - 1;
+    if (strncmp(heading, suffix, sizeof(suffix) - 1)) return -1;
+    heading += sizeof(suffix) - 1;
+    if (!strncmp(heading, "RELATED DIARY REFLECTIONS", sizeof("RELATED DIARY REFLECTIONS") - 1)) return 0;
+    if (!strncmp(heading, "ORIGINAL CONVERSATION ARCHIVE (", sizeof("ORIGINAL CONVERSATION ARCHIVE (") - 1)) return 1;
+    if (!strncmp(heading, "RELATED VISUAL EXPERIENCES", sizeof("RELATED VISUAL EXPERIENCES") - 1) ||
+        !strncmp(heading, "PRIOR VISUAL EXPERIENCES", sizeof("PRIOR VISUAL EXPERIENCES") - 1)) return 2;
+    if (!strncmp(heading, "RELATED LIFE LOG HISTORY", sizeof("RELATED LIFE LOG HISTORY") - 1)) return 3;
+    return -1;
+}
+typedef struct {
+    size_t cursor[R2_ASSOCIATED_SOURCE_COUNT];
+    unsigned int next;
+} R2AssociatedSchedule;
+
+/* Every source receives one candidate before another round begins.
+ * Preserve each source's existing order, and skip exhausted sources. */
+static size_t r2_next_associated_message(const Message *messages, size_t count,
+                                         R2AssociatedSchedule *schedule)
+{
+    for (unsigned int attempt = 0; attempt < R2_ASSOCIATED_SOURCE_COUNT; ++attempt) {
+        unsigned int source = schedule->next;
+        schedule->next = (source + 1U) % R2_ASSOCIATED_SOURCE_COUNT;
+        while (schedule->cursor[source] < count) {
+            size_t i = schedule->cursor[source]++;
+            if (r2_associated_source(&messages[i]) == (int)source) return i;
+        }
+    }
+    return SIZE_MAX;
+}
+
 static int r2_context_can_be_reviewed(const Message *message)
 {
     if (!message->role || strcmp(message->role, "system") || !message->content) return 0;
@@ -6324,10 +6362,20 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
         }
     }
 
+    /* Only ordinary compact recall needs fair admission across independently
+       selected sources. Keep the slots of policies, metadata, the ranked
+       memory block and live dialogue fixed; do not reorder explicit reviews. */
+    R2AssociatedSchedule schedule = {0};
     for (size_t i = 0; i < count; ++i) {
-        Message m = messages[i];
+        size_t source_index = i;
+        if (!recalled && r2_associated_source(&messages[i]) >= 0) {
+            source_index = r2_next_associated_message(messages, count, &schedule);
+            if (source_index == SIZE_MAX) goto cleanup;
+        }
+        Message m = messages[source_index];
         if (i == user && reviewed_query) m.content = reviewed_query;
-        if (reviewed_results && reviewed_results[i]) m.content = reviewed_results[i];
+        if (reviewed_results && reviewed_results[source_index])
+            m.content = reviewed_results[source_index];
         if (!m.role || strcmp(m.role, "system")) {
             selected[selected_count++] = m;
             continue;
