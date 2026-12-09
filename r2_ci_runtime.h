@@ -82,6 +82,8 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
      * must restore it before its existing token/schema readers can work. */
     if(sqlite3_exec(index,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
         (ie && !r2_ci_schema_ready(index))) return R2_CI_PREPARE_PREFLIGHT;
+    if(sqlite3_exec(work,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_exec(queue,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARE_PREFLIGHT;
     if(we) {
         R2CIWorkspace old={0};
         if(r2_ci_workspace_load(work,&old) || memcmp(old.quota,policy.quota,sizeof(old.quota)) ||
