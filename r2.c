@@ -118,7 +118,7 @@
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_turn_context.h"
-#include "r2_ci_reasoning_model.h"
+#include "r2_ci_formation_model.h"
 #endif
 
 
@@ -225,7 +225,8 @@ static atomic_int post_turn_scheduler_started = ATOMIC_VAR_INIT(0);
 /* Published once after scheduler preparation. The lifecycle joins the
  * scheduler and drains foreground turns before another core init. */
 static atomic_int cognitive_context_ready = ATOMIC_VAR_INIT(0);
-static R2EvidenceGeneration cognitive_context_target, cognitive_context_journal;
+static R2EvidenceGeneration cognitive_context_target, cognitive_context_journal, cognitive_context_queue;
+static atomic_int cognitive_formation_ready = ATOMIC_VAR_INIT(0);
 #endif
 /* A conversation turn must be atomic so failed-turn rollback cannot erase another turn. */
 static pthread_mutex_t conversation_turn_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -522,6 +523,9 @@ static void r2_audio_turn_record(int64_t event_id)
 typedef struct {
     int64_t *archives;
     size_t count;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    R2EvidenceKey formation_cue;
+#endif
 } R2TurnContextReviews;
 static _Thread_local R2TurnContextReviews *r2_turn_context_reviews;
 
@@ -8205,6 +8209,55 @@ static char *r2_wrap_retrieved_context(const char *records, int associated,
 /* Borrow exact IDs from the existing native topic selection. Open only
  * a read-only connection to the scheduler's bound destination. No
  * persistent messages, cache mutation, extra model call, or new worker. */
+/* Capture one complete native conversation selected by the original
+ * topic lookup. This is a retrieval opportunity, not a learned relation.
+ * Keep the generation with the selected ID; never resolve an old numeric
+ * ID against a newly opened source generation. */
+static void r2_cognitive_formation_cue(const int64_t *ids, size_t count)
+{
+    R2TurnContextReviews *scope = r2_turn_context_reviews;
+    if (!scope || !ids || !atomic_load(&cognitive_formation_ready) ||
+        r2_evidence_key_valid(&scope->formation_cue)) return;
+    if (count > R2_CI_CONTEXT_CUES) count = R2_CI_CONTEXT_CUES;
+    for (size_t i = 0; i < count; ++i) {
+        R2EvidenceScopedPage p = {0};
+        if (ids[i] <= 0) continue;
+        int rc = r2_ci_owner_reader(NULL, R2_EVIDENCE_LIFE_LOG, ids[i]-1, ids[i], 1, &p);
+        R2EvidenceKey key = {p.generation, R2_EVIDENCE_LIFE_LOG, ids[i]};
+        int ok = !rc && r2_evidence_key_valid(&key) && p.page.count == 1 &&
+            p.page.records && !p.page.has_more && p.page.next_after_id == ids[i] &&
+            p.page.records->id == ids[i] && r2_ci_reasoning_user(p.page.records);
+        r2_evidence_scoped_release(&p);
+        if (ok) {scope->formation_cue = key;return;}
+    }
+}
+
+/* The authoritative Life Log commit precedes this optional derived
+ * admission. A failure cannot undo the accepted turn or invent a cue.
+ * The scheduler is the sole model/index writer; this short foreground
+ * queue transaction only records the exact pair. */
+static void r2_cognitive_formation_publish(int64_t turn)
+{
+    const R2TurnContextReviews *scope = r2_turn_context_reviews;
+    if (!scope || !atomic_load(&cognitive_formation_ready) ||
+        !r2_evidence_key_valid(&scope->formation_cue) || turn <= scope->formation_cue.id) return;
+    R2EvidenceBounds bounds = {0};
+    if (r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, &bounds) ||
+        bounds.owner != R2_EVIDENCE_LIFE_LOG || bounds.through < turn ||
+        memcmp(bounds.generation.bytes, scope->formation_cue.generation.bytes, 16)) return;
+    const char *path = getenv("R2_COGNITIVE_QUEUE");
+    if (!path || path[0] != '/') return;
+    sqlite3 *queue = NULL;
+    int64_t offer = 0;
+    int rc = sqlite3_open_v2(path, &queue, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, NULL);
+    if (rc == SQLITE_OK)
+        rc = r2_ci_formation_offer_add(queue, &cognitive_context_queue,
+            &cognitive_context_target, &bounds.generation, scope->formation_cue.id, turn, &offer);
+    if (queue) sqlite3_close(queue);
+    if (rc)
+        fprintf(stderr, "[R2 Cognitive] Formation opportunity not admitted for committed turn %" PRId64 ". Original experience retained.\n", turn);
+}
+
 static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
 {
     if (!count || !atomic_load(&cognitive_context_ready)) return NULL;
@@ -8484,6 +8537,7 @@ static char *chat_with_relevant_memories(
             r2_bind_life_overlaps(&life_history, life_rows, recent_ids, recent_count,
                                   recent_topic_sections, &overlap);
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+            r2_cognitive_formation_cue(life_history.ids, life_count);
             char *concept = r2_cognitive_turn_metadata(life_history.ids, life_count);
             if (concept) {
                 if (r2_append_association_section(&evidence[RETRIEVED_COVERAGE],
@@ -17351,6 +17405,8 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
         fprintf(stderr, "[R2 Cognitive] Reasoning activation failed; deterministic maintenance remains available.\n");
     cognitive_context_target = runtime->recurrent.maintenance.target;
     cognitive_context_journal = runtime->recurrent.maintenance.journal;
+    cognitive_context_queue = runtime->recurrent.maintenance.queue;
+    atomic_store(&cognitive_formation_ready, runtime->reasoning_enabled);
     atomic_store(&cognitive_context_ready, 1);
     fprintf(stderr, "[R2 Cognitive] Recurrent storage coordinator attached to persistent scheduler.\n");
 }
@@ -17406,6 +17462,7 @@ static void *post_turn_scheduler(void *opaque)
 #endif
     }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    atomic_store(&cognitive_formation_ready, 0);
     atomic_store(&cognitive_context_ready, 0);
     r2_ci_scheduler_close(&cognitive);
 #endif
@@ -18044,6 +18101,10 @@ finalize_reply:
             turn_event_id, save_ended_ms >= save_started_ms ? save_ended_ms - save_started_ms : 0,
             generated_reply);
     *turn_event_id_out = turn_event_id;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    if (generated_reply && !shutting_down && turn_event_id > 0)
+        r2_cognitive_formation_publish(turn_event_id);
+#endif
     if (!shutting_down && hands_result_id > 0 && generated_reply && turn_event_id > 0 &&
         r2_log_deliver_hands_result(hands_result_id, turn_event_id) != 0)
         fprintf(stderr, "[R2] Hands result remains pending after the conversation write.\n");
