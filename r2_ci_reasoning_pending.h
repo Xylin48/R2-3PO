@@ -11,7 +11,7 @@ static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIR
     *out=(R2CIReasoningReceipt){0};
     if(after<0 || !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work)) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,"SELECT r.id,r.thread,r.version,r.wait,r.note,r.polarity,r.generation,r.native_id,r.observation,r.revision,r.digest,r.quote_offset,r.quote_length,c.candidate,c.target,c.journal,c.digest "
+    int rc=sqlite3_prepare_v2(work,"SELECT r.id,r.thread,r.version,r.wait,r.note,r.polarity,r.generation,r.native_id,r.observation,r.revision,r.digest,r.quote_offset,r.quote_length,c.candidate,c.target,c.journal,c.digest,EXISTS(SELECT 1 FROM main.ci_concept_reasoning_source s WHERE s.receipt=r.id AND s.generation=r.generation AND s.native_id=r.native_id AND s.observation=r.observation AND s.revision=r.revision AND s.digest=r.digest) "
         "FROM main.ci_concept_reasoning r LEFT JOIN main.ci_concept_checkpoint c USING(thread,version) "
         "WHERE r.status=1 AND r.id>?1 ORDER BY r.id LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
@@ -44,7 +44,7 @@ static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIR
         v.review.candidate=sqlite3_column_int64(st,13);
         if(v.id<=after || v.thread<=0 || v.version<=0 || v.review.candidate<=0 || !d->polarity ||
             !r2_evidence_generation_valid(&v.review.target) || !r2_evidence_generation_valid(&v.review.journal) ||
-            !r2_ci_reasoning_decision_valid(d)) ok=0;
+            !r2_ci_reasoning_intent_valid(d) || sqlite3_column_type(st,17)!=SQLITE_INTEGER || sqlite3_column_int(st,17)!=1) ok=0;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
