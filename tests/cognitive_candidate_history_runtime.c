@@ -5,6 +5,8 @@
 #include "r2_ci_reasoning_model.h"
 #include <assert.h>
 #include <stdio.h>
+#include <unistd.h>
+static int yield_now(void *ctx){return *(int *)ctx;}
 
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
@@ -14,7 +16,8 @@ static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
 int main(void)
 {
     sqlite3 *work=NULL,*queue=NULL,*index=NULL,*src=NULL;
-    assert(!sqlite3_open(":memory:",&work) && !sqlite3_open(":memory:",&queue) &&
+    char workspace_path[]="/tmp/r2-ci-history-XXXXXX";int fd=mkstemp(workspace_path);assert(fd>=0 && !close(fd));
+    assert(!sqlite3_open(workspace_path,&work) && !sqlite3_open(":memory:",&queue) &&
         !sqlite3_open(":memory:",&index) && !sqlite3_open(":memory:",&src));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
@@ -61,6 +64,20 @@ int main(void)
         assert(p.next_after==after);
     }while(p.has_more);
     assert(total==101 && after==through);
+    R2CIHistoryScan scan={0},saved={0},last={0};int stop=0;
+#define SCAN(now,repeat,ctx) r2_ci_history_scan_step(&r.maintenance,work,queue,index,candidate,now,repeat,reader,ctx,yield_now,&stop,&scan)
+    assert(SCAN(100,0,src)==R2_CI_HISTORY_PROGRESS && scan.pass==1 && scan.through==through && !scan.visited);
+    stop=1;assert(SCAN(100,0,src)==R2_CI_HISTORY_YIELDED);stop=0;
+    assert(SCAN(100,0,src)==R2_CI_HISTORY_PROGRESS && scan.visited==1 && scan.negative==1 && scan.first_negative>0);
+    saved=scan;
+    sql(work,"CREATE TRIGGER fail_history BEFORE UPDATE ON ci_history_scan BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(SCAN(100,0,src)==R2_CI_HISTORY_ERROR);
+    assert(r2_ci_history_scan_read(work,&r.maintenance,candidate,&scan)==1 && r2_ci_history_scan_same(&saved,&scan));
+    sql(work,"DROP TRIGGER fail_history;");
+    assert(!sqlite3_close(work) && !sqlite3_open(workspace_path,&work));
+    assert(r2_ci_runtime_prepare(&r,work,queue,index,quotas)==R2_CI_PREPARE_OK);
+    assert(r2_ci_history_scan_read(work,&r.maintenance,candidate,&scan)==1 && r2_ci_history_scan_same(&saved,&scan));
+    assert(SCAN(100,0,NULL)==R2_CI_HISTORY_PROGRESS && scan.visited==2 && scan.unavailable==1);
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='new revision after boundary' WHERE event_id=3;");
     assert(r2_ci_turn_refresh(index,&c,reader,src,&revision)==R2_CI_TURN_OK);
     assert(!r2_ci_candidate_add(index,candidate,&c,1,reader,src));
@@ -68,6 +85,27 @@ int main(void)
         !r2_ci_concept_same(&review,&next) && next.review.evidence.history_through>through);
     assert(r2_ci_candidate_history_page(index,candidate,through,through,7,&p)==1 && !p.count && !p.has_more);
     assert(r2_ci_candidate_history_page(index,candidate,through,next.review.evidence.history_through,7,&p)==1 && p.count==1);
-    assert(!sqlite3_close(src) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index));
+    int source_changes=sqlite3_total_changes(src);
+    for(int i=0;i<110 && !scan.complete;i++) {
+        R2CIHistoryResult rc=SCAN(100,0,src);
+        assert(rc==R2_CI_HISTORY_PROGRESS || rc==R2_CI_HISTORY_COMPLETE);
+        assert(scan.through==through);
+    }
+    assert(scan.complete && scan.visited==101 && scan.current==1 && scan.changed==99 &&
+        scan.unavailable==1 && scan.negative==1);
+    assert(r2_ci_history_completed_read(work,&r.maintenance,candidate,&last)==1 && r2_ci_history_scan_same(&last,&scan));
+    assert(SCAN(101,0,src)==R2_CI_HISTORY_PROGRESS && scan.pass==2 && !scan.visited &&
+        scan.through==next.review.evidence.history_through);
+    assert(r2_ci_history_completed_read(work,&r.maintenance,candidate,&saved)==1 && r2_ci_history_scan_same(&last,&saved));
+    for(int i=0;i<110 && !scan.complete;i++) {
+        R2CIHistoryResult rc=SCAN(101,0,src);
+        assert(rc==R2_CI_HISTORY_PROGRESS || rc==R2_CI_HISTORY_COMPLETE);
+    }
+    assert(scan.complete && scan.visited==102 && scan.current==2 && scan.changed==100 &&
+        !scan.unavailable && scan.negative==1 && scan.completed_at==101);
+    assert(sqlite3_total_changes(src)==source_changes);
+    assert(SCAN(102,0,src)==R2_CI_HISTORY_IDLE);
+    assert(SCAN(1001,1,src)==R2_CI_HISTORY_PROGRESS && scan.pass==3 && !scan.visited);
+    assert(!sqlite3_close(src) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index) && !unlink(workspace_path));
     puts("Native accumulating classification history fixture passed.");return 0;
 }
