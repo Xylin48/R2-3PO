@@ -16,6 +16,7 @@ typedef struct {
     unsigned char digest[R2_CI_DIGEST_BYTES];
     R2CIMetaReview review;
     size_t comparisons;
+    R2CIHistoryRow history_focus[R2_CI_HISTORY_FOCUS_MAX];
 } R2CIConceptReview;
 
 static inline int r2_ci_concept_hash_bytes(EVP_MD_CTX *ctx,const void *p,size_t n)
@@ -150,6 +151,35 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
         ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1);
         for(size_t i=0;ok && i<sizeof(fields)/sizeof(fields[0]);i++)
             ok=r2_ci_digest_u64(ctx,(uint64_t)fields[i]);
+        R2CIHistoryFocus focus={0};
+        if(ok) ok=r2_ci_history_focus_read_tx(db,candidate,&focus)==1 &&
+            focus.epoch==w->epoch && focus.through==w->through;
+        /* No suffix for an empty selection. Old small-history receipts
+           and unaffected whole-history receipts retain their encoding. */
+        int any=0;
+        for(size_t i=0;ok && i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+            int n=r2_ci_history_focus_row_tx(db,&focus,i,v.review.evidence.history_before,&v.history_focus[i]);
+            ok=n>=0;any|=n==1;
+        }
+        if(ok && any) {
+            const char focus_tag[]="older-classification-focus-v1";
+            ok=r2_ci_concept_hash_bytes(ctx,focus_tag,sizeof(focus_tag)-1);
+            for(size_t i=0;ok && i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+                const R2CIHistoryRow *row=&v.history_focus[i];
+                ok=r2_ci_digest_u64(ctx,(uint64_t)row->id);
+                if(ok && row->id) {
+                    const R2CIRevision *a=&row->lineage.evidence,*b=&row->lineage.root;
+                    ok=r2_ci_digest_u64(ctx,(uint64_t)(row->polarity+1)) &&
+                        r2_ci_digest_u64(ctx,(uint64_t)row->lineage.basis) &&
+                        r2_ci_digest_u64(ctx,(uint64_t)a->revision) &&
+                        r2_ci_concept_hash_bytes(ctx,a->digest,32) &&
+                        r2_ci_digest_u64(ctx,(uint64_t)b->revision) &&
+                        r2_ci_concept_hash_bytes(ctx,b->digest,32) &&
+                        r2_ci_concept_hash_source(db,ctx,&a->key) &&
+                        r2_ci_concept_hash_source(db,ctx,&b->key);
+                }
+            }
+        }
     }
     unsigned int bytes=0;
     if(ok) ok=EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
