@@ -70,7 +70,18 @@ int main(void)
     assert(sqlite3_total_changes(src)==sw && sqlite3_total_changes(idx)==iw && sqlite3_total_changes(work)==ww);
     /* Old cache activation remains a discovery cue, not current evidence. */
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=1;");
-    ar=refresh(idx,src,a);
+    assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
+    int correction_seen=0;
+    for(int i=0;i<24 && !correction_seen;i++) {
+        R2CIRecurrentStep step={0};
+        assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&step));
+        assert(step.status!=R2_CI_RECURRENT_BLOCKED);
+        if(step.lane==R2_CI_RECURRENT_REFRESH && step.page.refresh.activation==aid) {
+            assert(step.page.refresh.observed==R2_CI_INVALID && step.page.refresh.latest.revision>ar.revision);
+            ar=step.page.refresh.latest;correction_seen=1;
+        }
+    }
+    assert(correction_seen);
     assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p));
     assert(p.cues[0].observed==R2_CI_INVALID && p.items[0].matched==3 && p.items[0].current==2);
     assert(p.items[0].review.hypothesis.incomplete && p.items[0].review.hypothesis.state==R2_CI_META_UNRESOLVED);
@@ -78,17 +89,18 @@ int main(void)
     assert(!sqlite3_close(work) && !sqlite3_open(path,&work));
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,quotas)==R2_CI_PREPARE_OK);
     assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
-    int seen_h=0,seen_a=0;
+    int seen_h=0,seen_a=0,seen_r=0;
     for(int i=0;i<24;i++) {
         R2CIRecurrentStep step={0};
         assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&step));
         assert(step.status!=R2_CI_RECURRENT_BLOCKED);
+        if(step.lane==R2_CI_RECURRENT_REFRESH && step.page.refresh.activation) seen_r++;
         if(step.lane==R2_CI_RECURRENT_KNOWLEDGE) {
             if(step.page.knowledge.kind==R2_CI_KNOWLEDGE_HYPOTHESIS) seen_h++;
             else if(step.page.knowledge.kind==R2_CI_KNOWLEDGE_ASSOCIATION) seen_a++;
         }
     }
-    assert(seen_h && seen_a);
+    assert(seen_h && seen_a && seen_r);
     assert(!r2_ci_workspace_load(work,&w) && !r2_ci_workspace_deactivate(&w,aid,0) && !r2_ci_workspace_deactivate(&w,bid,0) && !r2_ci_workspace_checkpoint(work,&w));
     assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p) && !p.count && !p.cue_count);
     assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
