@@ -7,6 +7,8 @@
 
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
+static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 int main(void)
 {
     sqlite3 *work=NULL,*queue=NULL,*idx=NULL,*legacy=NULL,*wrong=NULL;
@@ -38,6 +40,23 @@ int main(void)
     assert(!r2_ci_init(wrong) && !r2_ci_revision_init(wrong) && !r2_ci_registry_init(wrong) && !r2_ci_consolidation_init(wrong) && !r2_ci_delivery_init(wrong));
     assert(r2_ci_runtime_prepare(&r,work,queue,wrong,quota)==R2_CI_PREPARE_PREFLIGHT && !r.next);
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,quota)==R2_CI_PREPARE_OK && r2_ci_coordinator_same(&binding,&r.maintenance));
+    /* A populated workspace without a delivery binding cannot silently
+       acquire a destination index. Preserve its original activations. */
+    sqlite3 *orphan=NULL,*freshq=NULL,*src=NULL,*ro=NULL;
+    assert(!sqlite3_open(":memory:",&orphan) && !sqlite3_open(":memory:",&freshq) && !sqlite3_open(":memory:",&src));
+    sql(src,"CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at);INSERT INTO memories VALUES(1,'evidence','a','a','a');");
+    R2EvidenceGeneration gen={0};assert(!r2_evidence_generation_ensure(src,&gen));
+    R2EvidenceKey key={gen,R2_EVIDENCE_MEMORY,1};R2CIRevision rev={0};R2EvidenceScopedPage p={0};
+    assert(!r2_ci_revision_refresh(idx,&key,reader,src,&rev,&p));r2_evidence_scoped_release(&p);
+    R2CIWorkspace w={0};int64_t activation=0;
+    assert(!r2_ci_workspace_db_init(orphan,quota) && !r2_ci_workspace_load(orphan,&w));
+    assert(!r2_ci_workspace_activate(&w,idx,&rev,R2_CI_FOCUS_TASK,&activation) && !r2_ci_workspace_checkpoint(orphan,&w));
+    assert(r2_ci_runtime_prepare(&r,orphan,freshq,idx,quota)==R2_CI_PREPARE_PREFLIGHT && !r.next);
+    R2CIWorkspace check={0};assert(!r2_ci_workspace_load(orphan,&check) && r2_ci_workspace_equal(&w,&check));
+    assert(!scalar(freshq,"PRAGMA application_id;"));
+    assert(!sqlite3_open_v2(path,&ro,SQLITE_OPEN_READONLY,NULL));
+    assert(r2_ci_runtime_prepare(&r,work,queue,ro,quota)==R2_CI_PREPARE_PREFLIGHT && !r.next);
+    assert(!sqlite3_close(ro) && !sqlite3_close(src) && !sqlite3_close(freshq) && !sqlite3_close(orphan));
     assert(!sqlite3_close(wrong) && !sqlite3_close(legacy) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !unlink(path));
     puts("Cognitive runtime preparation fixture passed.");return 0;
 }
