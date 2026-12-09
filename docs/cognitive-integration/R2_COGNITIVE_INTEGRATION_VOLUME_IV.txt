@@ -61,6 +61,24 @@ forward compatibility. Preserve writes by legacy owners; reconcile
 them through native interfaces. Never use the registry as a reason
 to freeze an active database or silently discard a legacy record.
 
+
+FIGURE IV-01 — Nintendo-style architectural continuity
+Companion graphic: figures/IV-01.svg
+Conceptual illustration; not runtime verification.
+
+  [ GameCube foundation ]
+          |
+          v
+  [ Triforce: arcade extension ]
+          |
+          v
+  [ Wii: later extension ]
+          |
+          v
+  [ R2: native owners + shared facilities ]
+
+Analogy only; not universal hardware compatibility.
+
 03. RESPONSIBILITY AND AUTHORITY
 --------------------------------
 Original owners: authoritative observations, diary entries, dialogue,
@@ -175,6 +193,24 @@ Only an authoritative receipt establishes an action outcome. A restart
 does not prove a device is still running or an intention still valid.
 An old worker generation cannot replace a newer active checkpoint.
 
+
+FIGURE IV-02 — Persistent cognitive cache
+Companion graphic: figures/IV-02.svg
+Conceptual illustration; not runtime verification.
+
+  [ Native evidence references ]
+          |
+          v
+  [ Disposable materializations ]
+          |
+          v
+  [ Durable thread checkpoints ]
+          |
+          v
+  [ Reconcile and resume ]
+
+Evict materializations, not unfinished durable work.
+
 07. ATTENTION AND RESOURCE ALLOCATION
 --------------------------------------
 Perception is not attention. A source can be available, capturing,
@@ -279,6 +315,31 @@ every layer or require a model call for deterministic bookkeeping.
 The registry resolves dependencies; the coordinator schedules work;
 the cache retains unfinished state. They do not compete to generate
 replies or own domain state.
+
+
+FIGURE IV-03 — Recurrent cognitive integration
+Companion graphic: figures/IV-03.svg
+Conceptual illustration; not runtime verification.
+
+  [ Native owner commit ]
+          |
+          v
+  [ Registry identity / revision ]
+          |
+          v
+  [ Workspace and cognitive cache ]
+          |
+          v
+  [ Integration / episodes / associations ]
+          |
+          v
+  [ Reasoning and choice ]
+          |
+          v
+  [ New observation or authorized action ]
+  New evidence returns to the native owner commit.
+
+Recurrent, not mandatory linear processing; no fabricated experience.
 
 12. BACKWARD-COMPATIBLE IMPLEMENTATION ORDER
 --------------------------------------------
