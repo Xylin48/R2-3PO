@@ -6,9 +6,10 @@
  * classified evidence/canonical roots in its active window, including inactive cache keys.
  * Keep classification lineage separate from source identity. No source
  * payload is copied into the associative index or continuation store. */
-#define R2_CI_CONCEPT_SOURCE_MAX (2+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW)
+#define R2_CI_CONCEPT_SOURCE_MAX (2+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW+2*R2_CI_HISTORY_FOCUS_MAX)
 enum {R2_CI_CONCEPT_SUBJECT=1u,R2_CI_CONCEPT_OBJECT=2u,
-    R2_CI_CONCEPT_EVIDENCE=4u,R2_CI_CONCEPT_ROOT=8u,R2_CI_CONCEPT_COMPARISON=16u};
+    R2_CI_CONCEPT_EVIDENCE=4u,R2_CI_CONCEPT_ROOT=8u,R2_CI_CONCEPT_COMPARISON=16u,
+    R2_CI_CONCEPT_OLDER_EVIDENCE=32u,R2_CI_CONCEPT_OLDER_ROOT=64u};
 typedef struct {
     R2EvidenceKey key;
     unsigned roles;
@@ -25,6 +26,7 @@ typedef struct {
     char predicate[1025],scope[2049];
     size_t count,classifications;
     int64_t history_before,history_through;
+    int64_t focus_ids[R2_CI_HISTORY_FOCUS_MAX];
     R2CIConceptSource sources[R2_CI_CONCEPT_SOURCE_MAX];
     R2CIConceptClassification classification[R2_CI_CANDIDATE_LIMIT];
 } R2CIConceptSources;
@@ -98,6 +100,13 @@ static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CICon
     if(r2_ci_candidate_cues_tx(db,candidate,cues,&nc) || nc!=v.comparisons) return -1;
     for(size_t i=0;i<nc;i++)
         if(r2_ci_concept_source_add(&s,&cues[i].key,R2_CI_CONCEPT_COMPARISON,&pos)) return -1;
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        const R2CIHistoryRow *row=&v.history_focus[i];
+        if(!row->id) continue;
+        s.focus_ids[i]=row->id;
+        if(r2_ci_concept_source_add(&s,&row->lineage.evidence.key,R2_CI_CONCEPT_OLDER_EVIDENCE,&pos) ||
+            r2_ci_concept_source_add(&s,&row->lineage.root.key,R2_CI_CONCEPT_OLDER_ROOT,&pos)) return -1;
+    }
     *out=s;*review=v;return 1;
 }
 static inline int r2_ci_concept_sources(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
@@ -121,6 +130,7 @@ static inline int r2_ci_concept_sources_same(const R2CIConceptSources *a,const R
         a->count!=b->count || a->count>R2_CI_CONCEPT_SOURCE_MAX ||
         a->classifications!=b->classifications || a->classifications>R2_CI_CANDIDATE_LIMIT ||
         a->history_before!=b->history_before || a->history_through!=b->history_through ||
+        memcmp(a->focus_ids,b->focus_ids,sizeof(a->focus_ids)) ||
         memcmp(a->target.bytes,b->target.bytes,16) || memcmp(a->journal.bytes,b->journal.bytes,16) ||
         strcmp(a->predicate,b->predicate) || strcmp(a->scope,b->scope)) return 0;
     for(size_t i=0;i<a->count;i++) if(a->sources[i].roles!=b->sources[i].roles ||
