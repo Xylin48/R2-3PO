@@ -32,6 +32,8 @@ typedef struct {
     R2CIReasoningState intent_state;
     R2CIHistoryResult history_result;
     R2CIHistoryScan history;
+    R2CIHistoryReduceResult reduction_result;
+    R2CIHistoryReduction reduction;
 } R2CISchedulerReport;
 
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
@@ -133,10 +135,23 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
     R2CIHistoryScan last={0};
     int n=r2_ci_history_completed_read(s->work,&s->recurrent.maintenance,id,&last);
     if(n<0) return -1;
-    int repeat=n==1 && now>=last.completed_at && now-last.completed_at>=900;
+    /* First finish the captured source pass. Then reduce the entire
+       observed ledger, without native callbacks. A periodic rescan may
+       begin after a complete epoch-current reduction. A new append
+       still starts a new source pass through scan_step's own boundary. */
+    R2CIHistoryReduction reduced={0};
+    int complete=r2_ci_history_reduce_read(s->index,id,&reduced);
+    if(complete<0) return -1;
+    int repeat=n==1 && complete==1 && now>=last.completed_at && now-last.completed_at>=900;
     out->history_result=r2_ci_history_scan_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
         id,now,repeat,read,source,yield,yield_ctx,&out->history);
     if(out->history_result==R2_CI_HISTORY_ERROR) return -1;
+    if(out->history_result==R2_CI_HISTORY_IDLE && n==1 && complete==0) {
+        if(yield && yield(yield_ctx)) return 0;
+        out->reduction_result=r2_ci_history_reduce_step(s->index,id,&out->reduction);
+        if(out->reduction_result==R2_CI_REDUCE_ERROR) return -1;
+        return out->reduction_result!=R2_CI_REDUCE_IDLE;
+    }
     return out->history_result!=R2_CI_HISTORY_IDLE && out->history_result!=R2_CI_HISTORY_YIELDED;
 }
 static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
