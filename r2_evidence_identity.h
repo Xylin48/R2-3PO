@@ -276,4 +276,22 @@ typedef struct {
  * are the supported scan range; report excluded legacy IDs separately. */
 int r2_log_evidence_bounds(R2EvidenceOwner owner,R2EvidenceBounds *out);
 
+/* Original directed edge and both endpoints in one Life Log snapshot. */
+typedef struct {
+    R2EvidenceScopedPage edge, from, to;
+    int refs_valid;
+} R2EvidenceRelationBundle;
+
+static inline void r2_evidence_relation_bundle_release(R2EvidenceRelationBundle *b)
+{
+    if (!b) return;
+    r2_evidence_scoped_release(&b->edge);
+    r2_evidence_scoped_release(&b->from);
+    r2_evidence_scoped_release(&b->to);
+    *b=(R2EvidenceRelationBundle){0};
+}
+
+int r2_log_relation_evidence_bundle(int64_t edge_id,R2EvidenceRelationBundle *out);
+int r2_log_relation_evidence_next(int64_t after,int64_t through,R2EvidenceRelationBundle *out);
+
 #endif

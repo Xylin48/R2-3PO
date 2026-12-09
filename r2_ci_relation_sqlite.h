@@ -209,4 +209,58 @@ static inline int r2_ci_resolve_relation(sqlite3 *db,int64_t id,R2CISourceReader
     return 1;
 }
 
+static inline int r2_ci_ingest_relation_bundle(sqlite3 *db,const R2EvidenceRelationBundle *b,int64_t *out)
+{
+    if (!out) return -1;
+    *out=0;
+    if (!b || !b->refs_valid) return -1;
+    return r2_ci_ingest_relation(db,&b->edge,&b->from,&b->to,out);
+}
+
+typedef int (*R2CIRelationReader)(void *context,int64_t edge_id,R2EvidenceRelationBundle *out);
+
+static inline int r2_ci_owner_relation_reader(void *context,int64_t id,R2EvidenceRelationBundle *out)
+{
+    (void)context;
+    return r2_log_relation_evidence_bundle(id,out);
+}
+
+static inline R2CIResolution r2_ci_bundle_page_status(const R2EvidenceScopedPage *p,const R2EvidenceKey *key)
+{
+    if (!r2_evidence_generation_valid(&p->generation)) return R2_CI_INVALID;
+    if (memcmp(p->generation.bytes,key->generation.bytes,R2_EVIDENCE_GENERATION_BYTES)) return R2_CI_GENERATION_CHANGED;
+    if (!p->page.count && !p->page.has_more && p->page.next_after_id==key->id-1) return R2_CI_MISSING;
+    R2EvidenceKey actual={0};
+    return r2_ci_relation_snapshot_key(p,key->owner,&actual)==0 && r2_evidence_key_equal(&actual,key)
+        ? R2_CI_RESOLVED:R2_CI_INVALID;
+}
+
+/* Preferred resolver: validate current original edge and both endpoints
+ * from a single committed owner snapshot, not three separate reads. */
+static inline int r2_ci_resolve_relation_bundle(sqlite3 *db,int64_t id,R2CIRelationReader read,
+    void *context,R2CIResolvedRelation *out)
+{
+    if (!out) return -1;
+    *out=(R2CIResolvedRelation){0};
+    if (!read) return -1;
+    int rc=r2_ci_read_relation(db,id,&out->relation);
+    if (rc!=1) return rc;
+    R2EvidenceRelationBundle b={0};
+    rc=read(context,out->relation.edge.id,&b);
+    out->edge_status=rc==1?R2_CI_UNENROLLED:rc!=0?R2_CI_UNAVAILABLE:
+        r2_ci_bundle_page_status(&b.edge,&out->relation.edge);
+    if (out->edge_status==R2_CI_RESOLVED && (!b.refs_valid ||
+        !r2_ci_relation_matches(b.edge.page.records,&out->relation))) out->edge_status=R2_CI_INVALID;
+    if (out->edge_status==R2_CI_RESOLVED) {
+        out->from_status=r2_ci_bundle_page_status(&b.from,&out->relation.from);
+        out->to_status=r2_ci_bundle_page_status(&b.to,&out->relation.to);
+        if (out->from_status==R2_CI_RESOLVED && out->to_status==R2_CI_RESOLVED) {
+            out->edge=b.edge;out->from=b.from;out->to=b.to;
+            return 1;
+        }
+    }
+    r2_evidence_relation_bundle_release(&b);
+    return 1;
+}
+
 #endif

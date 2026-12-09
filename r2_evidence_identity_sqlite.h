@@ -186,4 +186,46 @@ static inline int r2_evidence_read_bounds_sqlite(sqlite3 *db,R2EvidenceOwner own
     return -1;
 }
 
+/* Keep direction and endpoint payloads pinned to the original edge snapshot. */
+static inline int r2_evidence_read_relation_next_sqlite(sqlite3 *db,int64_t after,int64_t through,
+    R2EvidenceRelationBundle *out)
+{
+    if (!out) return -1;
+    *out=(R2EvidenceRelationBundle){0};
+    if (!db || after<0 || through<after || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2EvidenceGeneration generation={0};
+    int status=r2_evidence_generation_read(db,&generation);
+    if (status==1) {
+        if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_LIFE_LINK,after,through,1,&out->edge.page)) status=-1;
+        else {
+            out->edge.generation=generation;
+            if (out->edge.page.count==1) {
+                R2EvidenceNativeRefs refs={0};
+                if (r2_evidence_native_refs(out->edge.page.records,&refs)==0 && refs.count==2 &&
+                    refs.refs[0].role==R2_EVIDENCE_REF_EDGE_FROM && refs.refs[1].role==R2_EVIDENCE_REF_EDGE_TO) {
+                    out->refs_valid=1;
+                    int64_t from=refs.refs[0].id,to=refs.refs[1].id;
+                    if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_LIFE_LOG,from-1,from,1,&out->from.page)) status=-1;
+                    else out->from.generation=generation;
+                    if (status==1) {
+                        if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_LIFE_LOG,to-1,to,1,&out->to.page)) status=-1;
+                        else out->to.generation=generation;
+                    }
+                }
+            }
+        }
+    }
+    if (status>=0 && sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK) return status==0?1:0;
+    if (!sqlite3_get_autocommit(db)) (void)sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL);
+    r2_evidence_relation_bundle_release(out);
+    return -1;
+}
+
+static inline int r2_evidence_read_relation_bundle_sqlite(sqlite3 *db,int64_t id,R2EvidenceRelationBundle *out)
+{
+    if (id<=0) { if (out) *out=(R2EvidenceRelationBundle){0}; return -1; }
+    return r2_evidence_read_relation_next_sqlite(db,id-1,id,out);
+}
+
 #endif

@@ -784,3 +784,61 @@ open. A scan rereads a changing source and is not globally atomic.
 Replaying a stale or conflicting lifecycle snapshot blocks rather
 than silently rewriting a closed episode. No hardware or model run.
 =======================================================================
+
+8 December 2026 | Phase B, atomic directed relationship evidence
+Parent: e07bfeeaedeb901e8120eb6f4a4a1261266e4727
+
+Traced the existing Game Boy activity reconciliation in Log.c. It
+explicitly records physical_and_virtual_views_of_same_session between
+physical and virtual activity start events. Preserve that directed
+source relationship; it does not establish that the two episodes are
+identical or that a virtual event happened physically. No general
+persisted resumption relation was established in the inspected paths,
+so no continuation is synthesized from activity titles or timing.
+
+Added exact and range relationship bundle APIs to the existing Life Log
+owner. The generation, native directed edge and both endpoint events
+are read in one transaction under the original owner lock. Missing
+edge/endpoints and malformed native references remain explicit; failed
+reads expose no partial bundle. Existing separate page APIs remain.
+Preferred bundle ingestion delegates to the existing stable identity
+and relation transaction. Bundle resolution validates the indexed edge
+and its original direction against the current source bundle and only
+returns payload when both original endpoints resolve. A corrected edge
+can be re-ingested under its stable identity. Activity bundle resolution
+now shares the common scoped-page status helper without changing its
+public interface. No existing domain writer or source schema changed.
+
+ACTUAL EXECUTION
+Recompiled and ran all ten cognitive runtime fixture programs in
+/tmp/r2-evidence-phase-a with GCC 14.2.0, SQLite 3.46.1, -std=c11
+-Wall -Wextra -Werror -g -fsanitize=address,undefined and
+ASAN_OPTIONS=detect_leaks=1. All ten exited 0 with no sanitizer
+diagnostics. New test printed:
+  Cognitive atomic relation bundle fixture passed.
+The new fixture uses two actual connections to a temporary WAL store.
+The second connection reverses a directed edge and changes an endpoint
+after the first connection has read the edge but before the first
+endpoint SELECT. The first bundle returns matching old records. The
+next read rejects the stale index, and subsequent ingestion updates its
+mapping without changing the edge identity. Also tested original
+physical/virtual predicate, corrected notes, bounded lookahead, a
+self-edge, missing edge/endpoint, invalid native reference, generation
+mismatch and preserving a caller-owned transaction.
+
+Locally compiled files match uploaded blob hashes:
+  r2_evidence_identity.h        c8b91acc518ee421e2c77477e7bd28f630b42a5d
+  r2_evidence_identity_sqlite.h 6f09d2d593fa020ab2aa772ad880a443692785dd
+  r2_ci_relation_sqlite.h       2f5c155f7a7ab310c6db75548216c26223551226
+  r2_ci_activity_sqlite.h       9ec182d692dafe96900cf32fb3cc6ff9d5c72b63
+  tests/cognitive_relation_bundle_runtime.c
+                                55afd164e5016171e16e9a84fbee6174bc55e6b3
+
+This remains an isolated shadow-index implementation. Full production
+compilation, actual owner wrapper execution, legacy installation
+migration and deployed-host tests are still open. A source snapshot
+does not guarantee current hardware state. Next: historical relation
+backfill, typed episode joins, explicit revision/reconciliation of
+source changes and a bounded workspace consumer. No automatic
+enrollment or live integration scheduler has been enabled.
+=======================================================================

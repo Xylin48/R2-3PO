@@ -232,12 +232,7 @@ static inline int r2_ci_owner_activity_reader(void *context,int64_t id,R2Evidenc
 
 static inline R2CIResolution r2_ci_activity_page_status(const R2EvidenceScopedPage *p,const R2EvidenceKey *key)
 {
-    if (!r2_evidence_generation_valid(&p->generation)) return R2_CI_INVALID;
-    if (memcmp(p->generation.bytes,key->generation.bytes,R2_EVIDENCE_GENERATION_BYTES)) return R2_CI_GENERATION_CHANGED;
-    if (!p->page.count && !p->page.has_more && p->page.next_after_id==key->id-1) return R2_CI_MISSING;
-    R2EvidenceKey actual={0};
-    return r2_ci_relation_snapshot_key(p,key->owner,&actual)==0 && r2_evidence_key_equal(&actual,key)
-        ? R2_CI_RESOLVED:R2_CI_INVALID;
+    return r2_ci_bundle_page_status(p,key);
 }
 
 /* Preferred resolver: session and boundaries come from one source snapshot.
