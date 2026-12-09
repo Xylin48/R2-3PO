@@ -101,11 +101,11 @@ static inline int r2_ci_turn_scan_mode(sqlite3 *db,int64_t id,const R2EvidenceGe
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 
-static inline int r2_ci_turn_scan_read(sqlite3 *db,int64_t id,R2CITurnScan *out)
+static inline int r2_ci_turn_scan_read_tx(sqlite3 *db,int64_t id,R2CITurnScan *out)
 {
     if (!out) return -1;
     *out=(R2CITurnScan){0};
-    if (!db || id<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    if (!db || id<=0 || !r2_ci_schema_ready(db)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT generation,through_id,after_id,done FROM main.ci_turn_scan WHERE id=?1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
@@ -125,6 +125,15 @@ static inline int r2_ci_turn_scan_read(sqlite3 *db,int64_t id,R2CITurnScan *out)
     if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if (found) *out=s;
     return found;
+}
+
+/* Preserve the original standalone reader's transaction contract. */
+static inline int r2_ci_turn_scan_read(sqlite3 *db,int64_t id,R2CITurnScan *out)
+{
+    if(!out) return -1;
+    *out=(R2CITurnScan){0};
+    if(!db || !sqlite3_get_autocommit(db)) return -1;
+    return r2_ci_turn_scan_read_tx(db,id,out);
 }
 
 /* Atomically record the examined position and any invalid-turn gap.
