@@ -8,11 +8,11 @@ void holiday_christmas_banner(const char *version)
         "       ★\n"
         "      / \\\n"
         "     / \033[31m●\033[39m \\\n"
-        "    /     \\\n"
+        "    / R2  \\\n"
         "   / \033[34m●\033[39m   \033[33m●\033[39m \\\n"
         "  /_________\\\n"
-        "  XMAS SHELL\n"
-        "    R2-3PO\n"
+        "   XMAS SHELL\n"
+        "     R2-3PO\n"
         "%s\n"
         "Type 'help' for commands. Normal text is sent directly to R2.\n\n",
         version);
