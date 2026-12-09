@@ -208,16 +208,29 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int6
 /* Only a complete result of the current observed epoch is visible.
  * The caller must still establish the appropriate native freshness and
  * review origin/scope before making any semantic decision. */
+static inline int r2_ci_history_reduce_observed_tx(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
+{
+    if(!out) return -1;
+    *out=(R2CIHistoryReduction){0};
+    if(!db || candidate<=0 || sqlite3_get_autocommit(db)) return -1;
+    int64_t exists=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_history_reduction';",&exists)) return -1;
+    if(!exists) return 0;
+    int64_t epoch=0;R2CIHistoryReduction v={0};
+    int n=r2_ci_history_epoch_read_tx(db,&epoch)?-1:r2_ci_history_reduce_read_tx(db,candidate,&v);
+    if(n<0) return -1;
+    if(n==1 && v.complete && v.epoch==epoch) {*out=v;return 1;}
+    return 0;
+}
 static inline int r2_ci_history_reduce_read(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
 {
     if(!out) return -1;
     *out=(R2CIHistoryReduction){0};
     if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int64_t epoch=0;R2CIHistoryReduction v={0};
-    int n=r2_ci_history_epoch_read_tx(db,&epoch)?-1:r2_ci_history_reduce_read_tx(db,candidate,&v);
+    R2CIHistoryReduction v={0};int n=r2_ci_history_reduce_observed_tx(db,candidate,&v);
     if(r2_ci_finish(db,n>=0)) return -1;
-    if(n==1 && v.complete && v.epoch==epoch) {*out=v;return 1;}
-    return 0;
+    if(n==1) *out=v;
+    return n;
 }
 #endif
