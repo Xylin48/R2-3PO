@@ -61,7 +61,11 @@ static inline int r2_ci_candidate_init(sqlite3 *db)
         "root_rev INTEGER NOT NULL CHECK(root_rev>0),ev_digest BLOB NOT NULL CHECK(typeof(ev_digest)='blob' AND length(ev_digest)=32),"
         "root_digest BLOB NOT NULL CHECK(typeof(root_digest)='blob' AND length(root_digest)=32),"
         "polarity INTEGER NOT NULL CHECK(polarity IN(-1,1)),basis INTEGER NOT NULL CHECK(basis IN(1,2)),"
-        "UNIQUE(candidate,evidence,ev_rev,root_rev,ev_digest,root_digest,polarity));",NULL,NULL,NULL)==SQLITE_OK;
+        "UNIQUE(candidate,evidence,ev_rev,root_rev,ev_digest,root_digest,polarity));"
+        "CREATE INDEX IF NOT EXISTS main.ci_candidate_subject ON ci_candidate(subject,id);"
+        "CREATE INDEX IF NOT EXISTS main.ci_candidate_object ON ci_candidate(object,id);"
+        "CREATE INDEX IF NOT EXISTS main.ci_candidate_evidence_cue ON ci_candidate_evidence(evidence,candidate);"
+        "CREATE INDEX IF NOT EXISTS main.ci_candidate_root_cue ON ci_candidate_evidence(root,candidate);",NULL,NULL,NULL)==SQLITE_OK;
     sqlite3_stmt *st=NULL;
     if (ok) ok=sqlite3_prepare_v2(db,"SELECT c.id,c.subject,c.object,c.predicate,c.scope,e.evidence,e.root,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,e.polarity,e.basis FROM main.ci_candidate c JOIN main.ci_candidate_evidence e ON e.candidate=c.id LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if (sqlite3_finalize(st)!=SQLITE_OK) ok=0;
