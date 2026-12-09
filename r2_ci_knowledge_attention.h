@@ -1,0 +1,128 @@
+#ifndef R2_CI_KNOWLEDGE_ATTENTION_H
+#define R2_CI_KNOWLEDGE_ATTENTION_H
+#include "r2_ci_attention.h"
+#include "r2_ci_metacognition.h"
+#include "r2_ci_association.h"
+
+/* Existing workspace cues can bring an unresolved hypothesis or native
+ * association into consideration. Only exact source identity matches;
+ * repeated classification and mirrored evidence do not increase rank.
+ * No new learned relation, belief score or source payload is generated. */
+typedef enum {R2_CI_KNOWLEDGE_HYPOTHESIS=1,R2_CI_KNOWLEDGE_ASSOCIATION} R2CIKnowledgeKind;
+typedef struct {
+    R2CIAssociation receipt;
+    int materialized;
+    R2CIResolution edge,from,to;
+} R2CIKnowledgeAssociation;
+typedef struct {
+    int64_t id;
+    uint64_t matched,current;
+    union {R2CIMetaReview hypothesis;R2CIKnowledgeAssociation association;} review;
+} R2CIKnowledgeItem;
+typedef struct {
+    R2EvidenceGeneration workspace,target;
+    int64_t workspace_generation,next_after;
+    R2CIKnowledgeKind kind;
+    size_t cue_count,count;
+    int has_more;
+    R2CIAttentionCue cues[R2_CI_WORKSPACE_MAX];
+    R2CIKnowledgeItem items[R2_CI_THREAD_PAGE_MAX];
+} R2CIKnowledgePage;
+
+/* Maintain the smallest cap distinct IDs and all matching cue bits.
+ * Each query uses an existing source-ref index and bounded lookahead.
+ * IDs define pagination, not confidence or strength of association. */
+static inline void r2_ci_knowledge_insert(R2CIKnowledgeItem *items,size_t *n,
+    size_t cap,int64_t id,uint64_t bit)
+{
+    size_t i=0;while(i<*n && items[i].id<id)i++;
+    if(i<*n && items[i].id==id) {items[i].matched|=bit;return;}
+    if(i==cap) return;
+    if(*n<cap) (*n)++;
+    for(size_t j=*n-1;j>i;j--) items[j]=items[j-1];
+    items[i]=(R2CIKnowledgeItem){.id=id,.matched=bit};
+}
+static inline int r2_ci_knowledge_collect(sqlite3 *index,const char *sql,
+    const R2EvidenceKey *key,int64_t after,int64_t through,size_t cap,uint64_t bit,
+    R2CIKnowledgeItem *items,size_t *n)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(index,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,(int64_t)cap);
+    int64_t prev=after;size_t rows=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t id=sqlite3_column_int64(st,0);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through || ++rows>cap) {rc=SQLITE_ERROR;break;}
+        prev=id;r2_ci_knowledge_insert(items,n,cap,id,bit);
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+#define R2_CI_KNOWLEDGE_REF "(SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3)"
+#define R2_CI_KNOWLEDGE_QUERY(table,ref,id) "SELECT DISTINCT " id " FROM main." table " WHERE " ref "=" R2_CI_KNOWLEDGE_REF " AND " id ">?4 AND " id "<=?5 ORDER BY " id " LIMIT ?6;"
+
+/* Two sequential snapshots, no cross-store locks. An observed-current
+ * cue is relevance only; review metadata does not establish truth.
+ * Association discovery includes unmateralized native relation mappings
+ * so the owner may choose to resolve/refresh them later. Never expose
+ * source payload from this page. Resolve fresh native evidence for use. */
+static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
+    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out)
+{
+    if(!out) return -1;
+    *out=(R2CIKnowledgePage){0};
+    if(!work || !index || work==index || kind<1 || kind>2 ||
+        after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
+        !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
+    R2CIWorkspace w={0};
+    if(r2_ci_workspace_load(work,&w)) return -1;
+    R2CIKnowledgePage p={.workspace=w.store,.workspace_generation=w.generation,.kind=kind,.next_after=after};
+    R2CIKnowledgeItem candidates[R2_CI_THREAD_PAGE_MAX+1]={0};
+    static const char *const hypotheses[]={
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate","subject","id"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate","object","id"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","evidence","candidate"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","root","candidate")};
+    static const char *const associations[]={
+        R2_CI_KNOWLEDGE_QUERY("ci_relation","edge_ref","edge_ref"),
+        R2_CI_KNOWLEDGE_QUERY("ci_relation","from_ref","edge_ref"),
+        R2_CI_KNOWLEDGE_QUERY("ci_relation","to_ref","edge_ref")};
+    const char *const *queries=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?hypotheses:associations;
+    size_t queries_n=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?4:3,n=0;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=r2_ci_consolidation_token(index,&p.target)==0;
+    uint64_t current=0;
+    for(size_t i=0;ok && i<w.count;i++) {
+        const R2CIActivation *a=&w.items[i];
+        if(a->state!=R2_CI_ACTIVE) continue;
+        uint64_t bit=UINT64_C(1)<<p.cue_count;
+        R2CIResolution observed=r2_ci_registry_dependency_tx(index,&a->receipt);
+        p.cues[p.cue_count++]=(R2CIAttentionCue){.activation=a->id,.priority=a->priority,.observed=observed};
+        if(observed==R2_CI_RESOLVED) current|=bit;
+        for(size_t j=0;ok && j<queries_n;j++)
+            ok=!r2_ci_knowledge_collect(index,queries[j],&a->receipt.key,after,through,limit+1,bit,candidates,&n);
+    }
+    p.has_more=n>limit;p.count=p.has_more?limit:n;
+    for(size_t i=0;ok && i<p.count;i++) {
+        R2CIKnowledgeItem *item=&p.items[i];*item=candidates[i];item->current=item->matched&current;
+        p.next_after=item->id;
+        if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) ok=r2_ci_meta_review_tx(index,item->id,&item->review.hypothesis)==1;
+        else {
+            R2CIRelation r={0};R2CIKnowledgeAssociation *a=&item->review.association;
+            ok=r2_ci_relation_read_tx(index,item->id,&r)==1;
+            if(ok) {
+                int found=r2_ci_assoc_read_tx(index,item->id,&a->receipt);
+                ok=found>=0;a->materialized=found==1;
+                a->edge=r2_ci_meta_endpoint_tx(index,&r.edge);
+                a->from=r2_ci_meta_endpoint_tx(index,&r.from);
+                a->to=r2_ci_meta_endpoint_tx(index,&r.to);
+            }
+        }
+    }
+    if(r2_ci_finish(index,ok)) return -1;
+    *out=p;return 0;
+}
+#undef R2_CI_KNOWLEDGE_QUERY
+#undef R2_CI_KNOWLEDGE_REF
+#endif
