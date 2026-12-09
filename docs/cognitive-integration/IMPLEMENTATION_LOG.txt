@@ -145,3 +145,77 @@ All full-integration, historical migration and deployment gates remain
 open. Next: establish explicit lineage and revision/identity semantics,
 including missing/contradictory links, before durable episode ingestion.
 =======================================================================
+
+8 December 2026 | Phase A, scoped identity and explicit native references
+Parent: 9085370a96a935b824ca199f821d2d3e0205813f
+
+Read existing Diary linkage creation/recovery, Visual detached linkage,
+Life Log event and relationship contracts, and Sensory Journal indexes.
+An explicit native link is not necessarily same-observation lineage.
+Sensory index IDs refer to the Life Log event; diary/visual have distinct
+native identities and related event IDs; a directed relationship has its
+own ID and two endpoints. Do not equate these categories or count linked
+records as independent observations simply because the row count grows.
+
+New r2_evidence_identity.h provides generation-scoped record keys,
+selected-field shape validation, exact snapshot comparison and explicit
+native endpoint extraction with separate relationship roles. Comparison
+includes SQLite type, integer/real value, text/blob lengths and bytes;
+timestamps alone are not a revision. Equal content in different records
+or different database generations does not establish identity. Invalid
+link data returns an error without a partial reference set. Diary's
+existing zero sentinel is treated as an unlinked field; other malformed
+nonpositive references remain errors. Native targets are unresolved:
+the future consumer must resolve them under the correct owner generation
+and determine provenance. Neither endpoint extraction nor byte equality
+establishes independent evidence or the truth of a proposition.
+
+New r2_evidence_identity_sqlite.h contains an opt-in, standalone generation
+metadata reader and transactional initializer. An additive singleton
+table r2_ci_store_identity holds a nonzero 16-byte generation token.
+The read path distinguishes absent table, valid identity, and invalid
+or unavailable identity. Creation is transactional and does not modify
+existing source rows; re-running it with a valid identity preserves that
+identity. An empty/malformed existing table is an error, not permission
+to silently reassign identity. An existing source with no token must be
+enrolled deliberately. Shared physical databases must share the token
+while their semantic owner namespaces remain distinct. Copying/restoring
+a database preserves its token; divergent copies or restoring an older
+snapshot require explicit reconciliation. A persistent token does not by
+itself solve replacement, deletion, restore or row-ID reuse.
+
+No automatic generation-table migration is wired into existing startup,
+no production owner writes are added, and no old file or schema is
+changed by deployment of these headers alone. Existing behavior is
+unchanged. Before activation, inspect database-set preflight/backup,
+permissions, owner lifecycle/lock order and older release compatibility.
+The actual source identities must be captured together with snapshots
+under the respective owner contract; callers must not invent tokens.
+
+ACTUAL EXECUTION
+The previous local fixture directory contains the exact prior committed
+headers and test file (git hash-object checked). Direct git ls-remote
+still failed DNS; repository changes use GitHub connector. Created new
+headers and fixture locally; compiled and ran:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. \
+    tests/cognitive_evidence_identity_runtime.c -lsqlite3 -o /tmp/r2-ci-identity-test
+  ASAN_OPTIONS=detect_leaks=1 /tmp/r2-ci-identity-test
+Output: Cognitive evidence identity fixture passed.
+Exit: 0; no sanitizer diagnostics. Git hashes match uploaded blobs:
+  r2_evidence_identity.h        9cc2055b010075729f8196246536d49524d30ac4
+  r2_evidence_identity_sqlite.h 938850370a372e04340df8ff257e6629a418d90a
+  tests/cognitive_evidence_identity_runtime.c
+                                35e0093407f644bb2913b2305dfaae9a586844d7
+
+Fixture tests legacy-schema enrollment, actual file close/reopen,
+read-only access, idempotent initialization, different database tokens,
+distinct equal-content IDs, unchanged-timestamp mutation including NUL,
+mismatched key/record rejection, open transaction rejection, malformed
+identity table/view rejection, separate sensory/reflection links,
+directed edge endpoints, invalid link rejection and missing/legacy-zero
+diary links. This is a prototype tested against real SQLite, not a full
+native R2 build. No actual robot database was opened or changed.
+Source enrollment, atomic generation/snapshot capture, revision
+reconciliation, resolved lineage and long-term episode persistence
+remain to be integrated. All full-system compatibility gates stay open.
+=======================================================================

@@ -1,0 +1,71 @@
+#ifndef R2_EVIDENCE_IDENTITY_SQLITE_H
+#define R2_EVIDENCE_IDENTITY_SQLITE_H
+
+#include "r2_evidence_identity.h"
+#include <sqlite3.h>
+
+/* Optional additive generation metadata. A copied/restored database retains
+ * its lineage token; detecting divergent restores needs explicit reconciliation.
+ * Caller must own the connection and serialize access. This is not invoked
+ * during existing startup yet. Never derive an identity from a file path. */
+static inline int r2_evidence_generation_read(sqlite3 *db,
+                                               R2EvidenceGeneration *out)
+{
+    if (!out) return -1;
+    *out = (R2EvidenceGeneration){0};
+    if (!db) return -1;
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "SELECT type FROM main.sqlite_schema WHERE name='r2_ci_store_identity' COLLATE NOCASE;",
+        -1,&st,NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_DONE) return sqlite3_finalize(st) == SQLITE_OK ? 0 : -1;
+    const unsigned char *type = rc == SQLITE_ROW ? sqlite3_column_text(st,0) : NULL;
+    int valid = type && sqlite3_column_bytes(st,0) == 5 && !memcmp(type,"table",5);
+    if (valid) valid = sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK || !valid) return -1;
+    st = NULL;
+    rc = sqlite3_prepare_v2(db,"SELECT id,generation FROM main.r2_ci_store_identity;",-1,&st,NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    R2EvidenceGeneration value = {0};
+    valid = rc == SQLITE_ROW && sqlite3_column_type(st,0) == SQLITE_INTEGER &&
+        sqlite3_column_int64(st,0) == 1 && sqlite3_column_type(st,1) == SQLITE_BLOB &&
+        sqlite3_column_bytes(st,1) == R2_EVIDENCE_GENERATION_BYTES;
+    const void *bytes = valid ? sqlite3_column_blob(st,1) : NULL;
+    if (bytes) memcpy(value.bytes,bytes,sizeof(value.bytes));
+    valid = bytes && r2_evidence_generation_valid(&value) && sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK || !valid) return -1;
+    *out = value;
+    return 1;
+}
+
+/* Explicit opt-in, owns an entire transaction, returns 0 on success.
+ * An existing malformed or empty identity table is an error, not a request
+ * to silently replace the original identity. A read-only caller uses read(). */
+static inline int r2_evidence_generation_ensure(sqlite3 *db,
+                                                 R2EvidenceGeneration *out)
+{
+    if (!out) return -1;
+    *out = (R2EvidenceGeneration){0};
+    if (!db || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL) != SQLITE_OK) return -1;
+    R2EvidenceGeneration value = {0};
+    int status = r2_evidence_generation_read(db,&value);
+    if (status == 0) {
+        int rc = sqlite3_exec(db,
+            "CREATE TABLE main.r2_ci_store_identity("
+            "id INTEGER PRIMARY KEY CHECK(id=1),generation BLOB NOT NULL "
+            "CHECK(typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16)));"
+            "INSERT INTO main.r2_ci_store_identity(id,generation) VALUES(1,randomblob(16));",
+            NULL,NULL,NULL);
+        status = rc == SQLITE_OK ? r2_evidence_generation_read(db,&value) : -1;
+    }
+    if (status == 1 && sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL) == SQLITE_OK) {
+        *out = value;
+        return 0;
+    }
+    if (!sqlite3_get_autocommit(db)) (void)sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL);
+    return -1;
+}
+
+#endif
