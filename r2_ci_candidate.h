@@ -4,7 +4,7 @@
 #include "r2_ci_relation_sqlite.h"
 #include "r2_ci_registry.h"
 
-#define R2_CI_CANDIDATE_LIMIT 32
+#define R2_CI_CANDIDATE_LIMIT 32 /* active review window, not storage capacity */
 
 typedef enum {R2_CI_LINEAGE_DIRECT=1,R2_CI_LINEAGE_JOURNAL=2} R2CILineageBasis;
 typedef struct {
@@ -65,7 +65,8 @@ static inline int r2_ci_candidate_init(sqlite3 *db)
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_subject ON ci_candidate(subject,id);"
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_object ON ci_candidate(object,id);"
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_evidence_cue ON ci_candidate_evidence(evidence,candidate);"
-        "CREATE INDEX IF NOT EXISTS main.ci_candidate_root_cue ON ci_candidate_evidence(root,candidate);",NULL,NULL,NULL)==SQLITE_OK;
+        "CREATE INDEX IF NOT EXISTS main.ci_candidate_root_cue ON ci_candidate_evidence(root,candidate);"
+        "CREATE INDEX IF NOT EXISTS main.ci_candidate_history ON ci_candidate_evidence(candidate,id);",NULL,NULL,NULL)==SQLITE_OK;
     sqlite3_stmt *st=NULL;
     if (ok) ok=sqlite3_prepare_v2(db,"SELECT c.id,c.subject,c.object,c.predicate,c.scope,e.evidence,e.root,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,e.polarity,e.basis FROM main.ci_candidate c JOIN main.ci_candidate_evidence e ON e.candidate=c.id LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if (sqlite3_finalize(st)!=SQLITE_OK) ok=0;
@@ -152,12 +153,12 @@ static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
     int ok=r2_ci_ref(db,&v.evidence.key,&a)==0 && r2_ci_ref(db,&v.root.key,&b)==0;
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(db,"SELECT EXISTS(SELECT 1 FROM main.ci_candidate WHERE id=?1),"
-        "(SELECT count(*) FROM main.ci_candidate_evidence WHERE candidate=?1),"
+        "0,"
         "EXISTS(SELECT 1 FROM main.ci_candidate_evidence WHERE candidate=?1 AND evidence=?2 AND root=?3 AND ev_rev=?4 AND root_rev=?5 AND ev_digest=?6 AND root_digest=?7 AND polarity=?8 AND basis=?9);",-1,&st,NULL):SQLITE_ERROR;
-    int count=0,duplicate=0;
+    int duplicate=0;
     for (int pass=0;pass<3;pass++) {
         if (pass==1) {
-            if (!ok || duplicate || count>=R2_CI_CANDIDATE_LIMIT) break;
+            if (!ok || duplicate) break;
             rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_candidate_evidence(candidate,evidence,root,ev_rev,root_rev,ev_digest,root_digest,polarity,basis) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9);",-1,&st,NULL);
         }
         if (pass==2) {
@@ -175,13 +176,12 @@ static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
         if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,9,v.basis);
         if (rc==SQLITE_OK) rc=sqlite3_step(st);
         if (!pass) {
-            if (rc==SQLITE_ROW && sqlite3_column_int(st,0)==1) {count=sqlite3_column_int(st,1);duplicate=sqlite3_column_int(st,2);rc=sqlite3_step(st);}
+            if (rc==SQLITE_ROW && sqlite3_column_int(st,0)==1) {duplicate=sqlite3_column_int(st,2);rc=sqlite3_step(st);}
             else rc=SQLITE_ERROR;
         }
         if (pass==2) rc=rc==SQLITE_ROW?sqlite3_step(st):SQLITE_ERROR;
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && (pass!=1 || sqlite3_changes(db)==1);st=NULL;
     }
-    if(ok && !duplicate && count>=R2_CI_CANDIDATE_LIMIT) return 1;
     return ok?0:-1;
 }
 
@@ -201,6 +201,7 @@ static inline int r2_ci_candidate_add(sqlite3 *db,int64_t candidate,const R2Evid
 typedef struct {
     size_t records,stale,unavailable,supporting,contradicting,mixed;
     size_t historical,later_supporting;
+    int64_t history_before,history_through; /* older rows end at before, newest at through */
 } R2CICandidateReview;
 
 typedef struct {
@@ -231,6 +232,35 @@ static inline int r2_ci_candidate_historical(const R2CICandidateReviewedRow *old
     return 0;
 }
 
+/* Read at most one lookahead row beyond the active review window.
+ * The composite (candidate,id) index keeps admission and this lookup
+ * independent of the lifetime history count. No history is removed.
+ * 0 success; before=0 means this window includes every stored row.
+ * In the caller's transaction, (before,through] is the exact active
+ * range, even if IDs belonging to other candidates are interleaved. */
+static inline int r2_ci_candidate_window_tx(sqlite3 *db,int64_t candidate,
+    int64_t *before,int64_t *through)
+{
+    if(!before || !through) return -1;
+    *before=0;*through=0;
+    if(!db || candidate<=0 || sqlite3_get_autocommit(db)) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
+        "SELECT id FROM main.ci_candidate_evidence WHERE candidate=?1 ORDER BY id DESC LIMIT ?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,2,R2_CI_CANDIDATE_LIMIT+1);
+    int64_t first=0,last=0,older=0;size_t n=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t id=sqlite3_column_int64(st,0);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=0 ||
+            (n && id>=last) || ++n>R2_CI_CANDIDATE_LIMIT+1) {rc=SQLITE_ERROR;break;}
+        if(n==1) first=id;
+        if(n==R2_CI_CANDIDATE_LIMIT+1) older=id;
+        last=id;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *before=older;*through=first;return 0;
+}
+
 /* Compare persisted classifications to latest OBSERVED receipts. No
  * confidence estimate, fresh source assertion or automatic promotion.
  * All original rows remain in the index and review fingerprint.
@@ -252,12 +282,16 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
     }
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if (!ok || !found) return ok?0:-1;
+    R2CICandidateReview v={0};
+    if(r2_ci_candidate_window_tx(db,candidate,&v.history_before,&v.history_through)) return -1;
     st=NULL;rc=sqlite3_prepare_v2(db,"SELECT e.root,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,"
         "a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
         "FROM main.ci_candidate_evidence e LEFT JOIN main.ci_ref a ON a.id=e.evidence LEFT JOIN main.ci_ref b ON b.id=e.root "
-        "WHERE e.candidate=?1 ORDER BY e.id LIMIT 33;",-1,&st,NULL);
+        "WHERE e.candidate=?1 AND e.id>?2 AND e.id<=?3 ORDER BY e.id LIMIT 33;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
-    R2CICandidateReview v={0};int64_t roots[R2_CI_CANDIDATE_LIMIT]={0};unsigned masks[R2_CI_CANDIDATE_LIMIT]={0};size_t n=0;
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,v.history_before);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,v.history_through);
+   int64_t roots[R2_CI_CANDIDATE_LIMIT]={0};unsigned masks[R2_CI_CANDIDATE_LIMIT]={0};size_t n=0;
     R2CICandidateReviewedRow rows[R2_CI_CANDIDATE_LIMIT]={0};
     if (rc==SQLITE_OK) while ((rc=sqlite3_step(st))==SQLITE_ROW) {
         if (v.records>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
@@ -302,7 +336,9 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
     *out=v;return 1;
 }
 
-/* Preserve the original observed-record-only review contract. */
+/* Preserve the original observed-record-only review for small histories.
+ * For extended histories return a bounded window with explicit coverage.
+ * Callers must not treat its counts as global when history_before!=0. */
 static inline int r2_ci_candidate_review(sqlite3 *db,int64_t candidate,R2CICandidateReview *out)
 {
     if(!out) return -1;
