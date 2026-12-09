@@ -58,6 +58,28 @@ int main(void)
     /* The old scan still works with its original cursor and direct ingestion. */
     assert(!r2_ci_turn_scan_step(idx,direct,reader,src));
     assert(scalar(idx,"SELECT count(*) FROM ci_episode;")==2);
+    /* The existing coordinator can now schedule a native scan alongside
+       maintenance, attention and prospective discovery, with no new worker. */
+    int64_t scheduled=0;assert(!r2_ci_turn_queue_scan_begin(queue,idx,&bounds,&scheduled));
+    assert(r2_ci_recurrent_attach_turn_scan(&r,work,queue,idx,direct)==-1);
+    assert(!r2_ci_recurrent_attach_turn_scan(&r,work,queue,idx,scheduled));
+    assert(r2_ci_recurrent_attach_turn_scan(&r,work,queue,idx,scan)==-1);
+    unsigned seen=0;int blocked=0;
+    for(int i=0;i<100 && r.turn_scan;i++) {
+        R2CIRecurrentStep step={0};
+        void *source=(!blocked && r.next==R2_CI_RECURRENT_SOURCE)?NULL:src;
+        assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,source,100,2,NULL,NULL,&step));
+        seen|=1u<<step.lane;
+        if(!source) {
+            assert(step.lane==R2_CI_RECURRENT_SOURCE && step.status==R2_CI_RECURRENT_BLOCKED);
+            assert(r2_ci_turn_scan_read(idx,scheduled,&cursor)==1 && cursor.after==0);
+            blocked=1;
+        } else assert(step.status!=R2_CI_RECURRENT_BLOCKED);
+    }
+    assert(blocked && !r.turn_scan && seen==30u && r.next==R2_CI_RECURRENT_MAINTENANCE);
+    assert(r2_ci_turn_scan_read(idx,scheduled,&cursor)==1 && cursor.done);
+    assert(scalar(queue,"SELECT count(*) FROM ci_job;")==2 && scalar(idx,"SELECT count(*) FROM ci_episode;")==2);
+    assert(sqlite3_total_changes(src)==sw);
     assert(!sqlite3_close(wrong) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
     puts("Cognitive queue-bound historical turn scan fixture passed.");return 0;
 }
