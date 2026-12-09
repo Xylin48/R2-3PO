@@ -1,0 +1,73 @@
+#define _POSIX_C_SOURCE 200809L
+#include "r2_evidence_identity_sqlite.h"
+#include "r2_ci_thread.h"
+#include <assert.h>
+#include <stdio.h>
+#include <unistd.h>
+static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
+static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+static R2CIRevision refresh(sqlite3 *idx,sqlite3 *source,R2EvidenceKey key)
+{
+    R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(idx,&key,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
+    r2_evidence_scoped_release(&p);return r;
+}
+int main(void)
+{
+    sqlite3 *source=NULL,*idx=NULL,*db=NULL,*other=NULL;
+    char path[]="/tmp/r2-ci-thread-XXXXXX";int fd=mkstemp(path);assert(fd>=0 && close(fd)==0);
+    assert(sqlite3_open(":memory:",&source)==SQLITE_OK && sqlite3_open(":memory:",&idx)==SQLITE_OK);
+    sql(source,"CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at);INSERT INTO memories VALUES(1,'one','a','a','a'),(2,'two','a','a','a');");
+    R2EvidenceGeneration g={0};assert(r2_evidence_generation_ensure(source,&g)==0);
+    assert(r2_ci_init(idx)==0 && r2_ci_revision_init(idx)==0 && r2_ci_registry_init(idx)==0 && r2_ci_consolidation_init(idx)==0);
+    size_t quota[5]={1,1,1,1,1};assert(sqlite3_open(path,&db)==SQLITE_OK && r2_ci_workspace_db_init(db,quota)==0 && r2_ci_thread_init(db)==0);
+    assert(r2_ci_thread_init(source)==-1 && r2_ci_thread_init(idx)==-1);
+    R2CIThread t={0},saved={0};assert(r2_ci_thread_prepare(db,idx,&t)==0);
+    R2EvidenceKey k={g,R2_EVIDENCE_MEMORY,1},k2={g,R2_EVIDENCE_MEMORY,2};
+    t.deps[0]=refresh(idx,source,k);t.deps[1]=refresh(idx,source,k2);t.count=2;t.stage=3;strcpy(t.note,"unfinished comparison");
+    int writes=sqlite3_total_changes(source);
+    assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==0 && t.id>0 && t.version==1);
+    assert(r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&t));
+    R2CIWorkspace w={0};assert(r2_ci_workspace_load(db,&w)==0 && w.count==0);
+    int64_t activation=0;assert(r2_ci_workspace_activate(&w,idx,&t.deps[0],R2_CI_FOCUS_TASK,&activation)==0);
+    assert(r2_ci_workspace_checkpoint(db,&w)==0 && r2_ci_workspace_deactivate(&w,activation,1)==0 && r2_ci_workspace_checkpoint(db,&w)==0);
+    assert(r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&t));
+    assert(sqlite3_close(db)==SQLITE_OK && sqlite3_open(path,&db)==SQLITE_OK && r2_ci_workspace_db_init(db,quota)==0 && r2_ci_thread_init(db)==0);
+    assert(r2_ci_thread_load(db,t.id,&t)==1 && t.stage==3 && !strcmp(t.note,"unfinished comparison"));
+    R2CIThread stale=t;t.state=R2_CI_THREAD_ACTIVE;
+    assert(r2_ci_thread_save(db,idx,&t,reader,NULL)==1 && t.version==1);
+    assert(r2_ci_thread_load(db,t.id,&saved)==1 && saved.state==R2_CI_THREAD_SUSPENDED);
+    assert(r2_ci_thread_save(db,idx,&t,reader,source)==0 && t.version==2 && t.state==R2_CI_THREAD_ACTIVE);
+    assert(sqlite3_open(path,&other)==SQLITE_OK);stale.stage=99;
+    assert(r2_ci_thread_save(other,idx,&stale,NULL,NULL)==1);
+    t.state=R2_CI_THREAD_WAITING;t.stage=4;
+    sql(db,"CREATE TRIGGER alter_thread AFTER UPDATE ON ci_thread BEGIN UPDATE ci_thread SET stage=new.stage+1 WHERE id=new.id; END;");
+    assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==-1 && t.version==2);
+    assert(r2_ci_thread_load(db,t.id,&saved)==1 && saved.stage==3 && saved.version==2);
+    sql(db,"DROP TRIGGER alter_thread; CREATE TRIGGER block_dependency BEFORE INSERT ON ci_thread_dep BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==-1 && r2_ci_thread_load(db,t.id,&saved)==1 && saved.version==2 && saved.count==2);
+    sql(db,"DROP TRIGGER block_dependency;");assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==0 && t.version==3);
+    assert(sqlite3_total_changes(source)==writes);
+    sql(source,"UPDATE memories SET memory='corrected' WHERE id=1;");t.state=R2_CI_THREAD_ACTIVE;
+    assert(r2_ci_thread_save(db,idx,&t,reader,source)==1 && t.version==3);
+    assert(r2_ci_thread_load(db,t.id,&saved)==1 && saved.state==R2_CI_THREAD_WAITING && saved.deps[0].revision==1);
+    t.deps[0]=refresh(idx,source,k);assert(t.deps[0].revision==2 && r2_ci_thread_save(db,idx,&t,reader,source)==0 && t.version==4);
+    sqlite3 *wrong=NULL;assert(sqlite3_open(":memory:",&wrong)==SQLITE_OK && r2_ci_init(wrong)==0 && r2_ci_consolidation_init(wrong)==0);
+    assert(r2_ci_thread_save(db,wrong,&t,reader,source)==-1 && sqlite3_close(wrong)==SQLITE_OK);
+    assert(sqlite3_open(":memory:",&wrong)==SQLITE_OK && r2_ci_workspace_db_init(wrong,quota)==0 && r2_ci_thread_init(wrong)==0);
+    assert(r2_ci_thread_save(wrong,idx,&t,reader,source)==-1 && sqlite3_close(wrong)==SQLITE_OK);
+    t.state=R2_CI_THREAD_COMPLETED;assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==0 && t.version==5);
+    t.state=R2_CI_THREAD_ACTIVE;assert(r2_ci_thread_save(db,idx,&t,reader,source)==1);
+    assert(r2_ci_thread_load(db,t.id,&saved)==1 && saved.state==R2_CI_THREAD_COMPLETED && saved.stage==4);
+    R2CIThread first={0},second={0};R2CIThreadPage page={0};
+    assert(r2_ci_thread_prepare(db,idx,&first)==0 && r2_ci_thread_prepare(db,idx,&second)==0);
+    strcpy(first.note,"first unresolved");strcpy(second.note,"second unresolved");
+    assert(r2_ci_thread_save(db,idx,&first,NULL,NULL)==0 && r2_ci_thread_save(db,idx,&second,NULL,NULL)==0);
+    int changes=sqlite3_total_changes(db);
+    assert(r2_ci_thread_page(db,R2_CI_THREAD_SUSPENDED,0,second.id,1,&page)==0 && page.count==1 && page.has_more && page.items[0].id==first.id);
+    assert(r2_ci_thread_page(db,R2_CI_THREAD_SUSPENDED,page.next_after,second.id,1,&page)==0 && page.count==1 && !page.has_more && page.items[0].id==second.id);
+    assert(r2_ci_thread_page(db,R2_CI_THREAD_ACTIVE,0,INT64_MAX,1,&page)==0 && !page.count && !page.has_more);
+    assert(sqlite3_total_changes(db)==changes);
+    assert(sqlite3_close(other)==SQLITE_OK && sqlite3_close(db)==SQLITE_OK && sqlite3_close(idx)==SQLITE_OK && sqlite3_close(source)==SQLITE_OK && unlink(path)==0);
+    puts("Cognitive durable thread continuation fixture passed.");return 0;
+}

@@ -1,0 +1,66 @@
+9 December 2026 | Volume IV: durable cognitive thread continuations
+Developed against 869321d8adab412982f346df28522a322983f123;
+rebased additively onto a9f7d162688ce0ab7e3b8640bcf3adb37ee679ee.
+Intervening holiday shell changes do not overlap the cognitive headers.
+
+New r2_ci_thread.h extends the existing optional workspace checkpoint
+database with ci_thread and ci_thread_dep. Reuse the workspace store
+identity, integration destination token, native source keys, revision
+receipts and neurological registry. No new competing workspace or
+source identity store. Thread identity, checkpoint version, caller-owned
+stage, bounded continuation note and exact dependency set persist
+independently of ordinary active-reference retirement. Recorded states
+are suspended, waiting, active, completed and abandoned. Completion
+means cognitive thread completion, not a verified real-world action.
+No execution or autonomous resume is triggered by loading a checkpoint.
+
+Saving an active checkpoint probes each involved owner once, refreshes
+each exact dependency and checks the resulting receipts in one registry
+snapshot before saving the thread. Changed or unavailable evidence
+blocks activation without overwriting the old persisted checkpoint.
+Explicitly revised dependencies can be supplied by the caller; the
+caller remains responsible for reconsidering the interpretation and
+stage. Suspended or terminal checkpoint saves need the correct
+integration store identity but do not require accessible original
+sources. Such saved dependency receipts are not independently certified
+current. Checkpoint replacement and dependency writes commit in one
+workspace transaction, verify the actual saved state, and reject stale
+checkpoint versions and terminal-thread updates. Failed saves leave
+the previous durable checkpoint; the caller's proposed edits remain
+in its own RAM value, not an acknowledged checkpoint. Bounded
+state-filtered discovery supports restart without prior thread IDs.
+
+Actual execution: /tmp/r2-evidence-phase-a. Verified existing workspace,
+registry and revision header hashes against branch. GCC 14.2.0,
+SQLite 3.46.1, OpenSSL 3.5.7. Compiled and executed all 20 isolated
+cognitive_*runtime.c fixtures with:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 20 exited zero, no sanitizer diagnostics. New fixture printed
+"Cognitive durable thread continuation fixture passed."
+Tested reopen of suspended checkpoint, active-reference retirement
+without thread loss, unavailable-source activation rejection, exact
+revision revalidation, competing checkpoint version across two
+connections, altered-write and dependency insert rollback, changed
+evidence and explicit rebinding, wrong destination/workspace identity,
+terminal thread rejection, state-filtered bounded discovery and no
+source writes during normal thread processing.
+Exact locally compiled Git blob hashes:
+  r2_ci_thread.h 17c833e0481cbb016fdfb608c1145532f5725aaf
+  tests/cognitive_thread_runtime.c 7879f7019be3f6458159cffff2b7f20588cc306d
+
+Limitations: provisional 16 dependencies, 1024-byte caller-written
+continuation note, 8 threads per returned page. Latest checkpoint only,
+not append-only thread history. No idempotent create operation key,
+multiworker lease, actual task owner/turn links or action receipts.
+Source checks and workspace commits are separate snapshots; changes
+after checks remain possible. No guarantee of fresh evidence from a
+loaded ACTIVE label. No automatic scheduling, disposable materialization
+cache, retention/purge or coordinated cross-store restore. The
+continuation note is derived data and needs retention policy before
+deployment. No owner schema or production startup/action path changed
+by this commit. Full production compilation and historical install
+compatibility are still unverified, including concurrent holiday
+work. Next: bounded reverse dependency discovery, explicit invalidation
+and resumable work ownership, then materialization and coordinator
+integration with measured resource budgets.
