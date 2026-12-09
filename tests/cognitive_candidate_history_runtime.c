@@ -22,10 +22,11 @@ int main(void)
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
         "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
-        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(2,'a','a',2,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(3,'a','a',3,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
-        "INSERT INTO r2_log_pending_conversations VALUES(1,'first','reply'),(2,'second','reply'),(3,'later','reply');");
+        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(2,'a','a',2,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(3,'a','a',3,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(4,'a','a',4,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1,'first','reply'),(2,'second','reply'),(3,'later','reply'),(4,'older exception','reply');");
     R2EvidenceGeneration generation={0};assert(!r2_evidence_generation_ensure(src,&generation));
     R2EvidenceKey a={generation,R2_EVIDENCE_LIFE_LOG,1},b={generation,R2_EVIDENCE_LIFE_LOG,2},c={generation,R2_EVIDENCE_LIFE_LOG,3};
+    R2EvidenceKey older={generation,R2_EVIDENCE_LIFE_LOG,4};
     size_t quotas[5]={2,2,2,2,2};R2CIRecurrent r={0};
     assert(r2_ci_runtime_prepare(&r,work,queue,index,quotas)==R2_CI_PREPARE_OK);
     int64_t candidate=0,other=0;
@@ -34,7 +35,8 @@ int main(void)
     R2CIRevision revision={0};
     assert(r2_ci_turn_refresh(index,&a,reader,src,&revision)==R2_CI_TURN_OK);
     assert(r2_ci_turn_refresh(index,&b,reader,src,&revision)==R2_CI_TURN_OK);
-    assert(!r2_ci_candidate_add(index,candidate,&a,-1,reader,src));
+    assert(r2_ci_turn_refresh(index,&older,reader,src,&revision)==R2_CI_TURN_OK);
+    assert(!r2_ci_candidate_add(index,candidate,&older,-1,reader,src));
     for(int n=1;n<=100;n++) {
         char statement[160];
         assert(snprintf(statement,sizeof(statement),"UPDATE r2_log_pending_conversations SET user_text='revision %d' WHERE event_id=3;",n)>0);
@@ -121,14 +123,32 @@ int main(void)
         global.review.whole_history.contradicting==1 && !global.review.evidence.contradicting &&
         global.review.incomplete && !r2_ci_concept_same(&next,&global));
     assert(r2_ci_meta_learning_eligibility(&global.review)==R2_CI_LEARN_DISPUTED);
+    assert(global.history_focus[R2_CI_HISTORY_FOCUS_NEGATIVE].id>0 &&
+        global.history_focus[R2_CI_HISTORY_FOCUS_NEGATIVE].lineage.root.key.id==4);
+    R2CIConceptSources full={0};R2CIConceptReview fresh={0};
+    assert(r2_ci_concept_sources(index,candidate,&full,&fresh)==1 && full.count==4 && full.classifications==32);
+    assert(full.sources[3].key.id==4 && (full.sources[3].roles&R2_CI_CONCEPT_OLDER_ROOT));
+    R2CIThread thread={0};
+    assert(r2_ci_concept_thread_begin(&r.maintenance,work,queue,index,&global,&thread)==R2_CI_CONCEPT_OK);
+    R2CIConceptSelection selection={0};
+    assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,index,thread.id,thread.version,&selection)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    for(size_t j=0;j<full.count;j++) {
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,index,&selection,reader,src);
+        assert(rc==(j+1==full.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS));
+    }
+    R2CIReasoningInput input={0};
+    assert(r2_ci_reasoning_input(&r.maintenance,work,queue,index,&selection,reader,src,NULL,NULL,&input)==1 &&
+        input.count==3 && input.items[0].receipt.key.id==4 && !strcmp(input.items[0].text,"older exception") &&
+        strstr(input.json,"\"older_classifications\"") && strstr(input.json,"\"root_revision_matches_input\":true"));
+    r2_ci_reasoning_input_release(&input);
     prior=reduced;
     assert(r2_ci_turn_refresh(index,&c,reader,src,&revision)==R2_CI_TURN_OK);
     assert(r2_ci_history_reduce_read(index,candidate,&reduced)==1 && reduced.epoch==prior.epoch);
     assert(!r2_ci_candidate_add(index,other,&b,1,reader,src));
     assert(r2_ci_history_reduce_read(index,candidate,&reduced)==1 && reduced.epoch==prior.epoch);
     assert(sqlite3_total_changes(src)==source_changes);
-    sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected first' WHERE event_id=1;");
-    assert(r2_ci_turn_refresh(index,&a,reader,src,&revision)==R2_CI_TURN_OK);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected exception' WHERE event_id=4;");
+    assert(r2_ci_turn_refresh(index,&older,reader,src,&revision)==R2_CI_TURN_OK);
     assert(r2_ci_history_reduce_read(index,candidate,&reduced)==0);
     assert(r2_ci_concept_review(index,candidate,&global)==1 && !global.review.whole_history.complete);
     assert(r2_ci_history_reduce_step(index,candidate,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
@@ -138,14 +158,35 @@ int main(void)
     }
     assert(reduced.complete && reduced.visited==102 && reduced.stale==1 &&
         reduced.historical==100 && reduced.supporting==1 && !reduced.contradicting);
-    assert(!r2_ci_candidate_add(index,candidate,&a,1,reader,src));
+    assert(r2_ci_concept_review(index,candidate,&global)==1 &&
+        !global.history_focus[R2_CI_HISTORY_FOCUS_NEGATIVE].id &&
+        global.history_focus[R2_CI_HISTORY_FOCUS_STALE].lineage.root.key.id==4);
+    assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,index,thread.id,thread.version,&selection)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    while(selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,index,&selection,reader,src);
+        assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
+    }
+    assert(r2_ci_reasoning_input(&r.maintenance,work,queue,index,&selection,reader,src,NULL,NULL,&input)==1 &&
+        input.items[0].receipt.key.id==4 && !strcmp(input.items[0].text,"corrected exception") &&
+        strstr(input.json,"\"root_revision_matches_input\":false"));
+    struct json_object *decision=json_tokener_parse("{\"wait\":true,\"note\":\"Reconsider the corrected evidence.\",\"classification\":{\"slot\":1,\"polarity\":1,\"quote\":\"corrected exception\"}}");
+    R2CIReasoningDecision d={0};R2CIThread returned={0};
+    assert(decision && !r2_ci_reasoning_parse(&input,decision,&d));
+    json_object_put(decision);
+    assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&returned)==R2_CI_CONCEPT_OK);
+    assert(returned.id==thread.id && returned.version==thread.version+1);
+    r2_ci_reasoning_input_release(&input);
+    R2CIReasoningReceipt pending={0};
+    assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,index,0,reader,src,&pending)==1 &&
+        pending.state==R2_CI_REASON_APPLIED);
+    assert(scalar(index,"SELECT count(*) FROM ci_candidate_evidence;")==113);
     assert(r2_ci_history_reduce_step(index,candidate,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
     for(int i=0;i<110 && !reduced.complete;i++) {
         R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,candidate,&reduced);
         assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
     }
     assert(reduced.complete && reduced.visited==103 && reduced.current==2 &&
-        reduced.historical==101 && reduced.supporting==2 && !reduced.stale && !reduced.contradicting);
+        reduced.historical==101 && reduced.supporting==2 && reduced.later_supporting==2 && !reduced.stale && !reduced.contradicting);
     assert(!sqlite3_close(src) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index) && !unlink(workspace_path));
     puts("Native accumulating classification history fixture passed.");return 0;
 }
