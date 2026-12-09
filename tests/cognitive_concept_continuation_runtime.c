@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_runtime.h"
+#include "r2_ci_turn_context.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -37,6 +38,25 @@ int main(void)
     assert(!r2_ci_candidate_add(idx,candidate,&c,1,reader,src));
     R2CIConceptReview first={0},again={0},changed={0};
     assert(r2_ci_concept_review(idx,candidate,&first)==1 && first.review.state==R2_CI_META_SUPPORT_ONLY);
+    /* Current inference can use a bounded review of its actually selected
+       native topic record, without mutating the index or source. */
+    R2CITurnConceptContext context={0};int64_t selected[]={1,1,3};
+    int iw=sqlite3_total_changes(idx),sw_context=sqlite3_total_changes(src);
+    assert(r2_ci_turn_concept_context(idx,&r.maintenance.target,&r.maintenance.journal,
+        selected,3,reader,src,&context)==1 && context.cue.id==1 &&
+        context.review.candidate==candidate && context.sources==3 && context.verified==3 &&
+        context.review.review.state==R2_CI_META_SUPPORT_ONLY);
+    assert(sqlite3_total_changes(idx)==iw && sqlite3_total_changes(src)==sw_context);
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='unobserved correction' WHERE event_id=3;");
+    assert(r2_ci_turn_concept_context(idx,&r.maintenance.target,&r.maintenance.journal,
+        selected,1,reader,src,&context)==1 && context.verified==2 &&
+        context.review.review.incomplete && !context.review.review.evidence.records);
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='reply' WHERE event_id=3;");
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='unobserved cue change' WHERE event_id=1;");
+    assert(r2_ci_turn_concept_context(idx,&r.maintenance.target,&r.maintenance.journal,
+        selected,1,reader,src,&context)==0 && !context.sources);
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='reply' WHERE event_id=1;");
+    assert(sqlite3_total_changes(idx)==iw);
     assert(r2_ci_concept_review(idx,INT64_MAX,&again)==0 && !again.candidate);
     /* Routine reads and repeated admission do not produce new review revisions. */
     assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_LIFE_LOG,reader,src,&o));
