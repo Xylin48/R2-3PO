@@ -85,6 +85,13 @@ static inline int r2_ci_knowledge_collect_key(sqlite3 *index,R2CIKnowledgeKind k
     size_t queries_n=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?4:3;
     for(size_t j=0;j<queries_n;j++)
         if(r2_ci_knowledge_collect(index,queries[j],key,after,through,cap,bit,items,n)) return -1;
+    if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) {
+        int present=r2_ci_candidate_cues_present(index);
+        if(present<0) return -1;
+        if(present && r2_ci_knowledge_collect(index,
+            R2_CI_KNOWLEDGE_QUERY("ci_candidate_cue","source","candidate"),
+            key,after,through,cap,bit,items,n)) return -1;
+    }
     return 0;
 }
 
