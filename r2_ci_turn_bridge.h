@@ -1,6 +1,6 @@
 #ifndef R2_CI_TURN_BRIDGE_H
 #define R2_CI_TURN_BRIDGE_H
-#include "r2_ci_recurrent.h"
+#include "r2_ci_coordinator.h"
 
 /* Connect committed conversation evidence to the existing queue, and
  * acknowledged historical evidence back to the existing workspace. No
