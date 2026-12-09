@@ -309,3 +309,70 @@ action path changed. Production build, legacy installation and physical
 host compatibility remain unverified. Next: bounded prospective
 discovery and metacognitive uncertainty review, then integration with
 existing lifecycle under measured resource constraints.
+
+9 December 2026 | Volume IV: prospective discovery and uncertainty review
+Parent: 8f152110ea19ec4799547562edd0234127aa58a5
+
+Extracted the existing trigger evaluation condition into a shared
+transaction-owned registry snapshot helper, preserving the public
+single-trigger interface. Added r2_ci_prospective_scan.h with bounded
+read-only discovery of armed triggers, due-time candidates, and exact
+context/revision-key candidates. One workspace snapshot loads trigger
+and thread records; a separate registry snapshot evaluates those
+records with the same condition helper. Cursor is an ID, independent
+of condition outcome. Obsolete and unknown candidates remain visible;
+closed triggers are excluded. Added optional source/kind indexes.
+The caller supplies time, bounds and source key; no new worker,
+clock, action, automatic completion or resumption.
+
+Extracted the existing candidate review transaction body while
+preserving the original observed-record-only public API. Added a
+registry-aware review mode and r2_ci_metacognition.h to evaluate
+classification receipts plus owner availability, generation and
+candidate endpoint availability in one index snapshot. Deduplicated
+lineage counts and conflicting classifications are retained. Expose
+unresolved, support-only, contradiction-only or disputed as the
+status of classifications, not the truth of a proposition. An
+incomplete review cannot produce a support-only or contradiction-only
+conclusion; disagreement can remain visible even if review is
+incomplete. No confidence score, truth promotion or new belief
+ledger. No source read or mutation during review.
+
+Actual execution in /tmp/r2-evidence-phase-a: compiled and ran all
+26 cognitive_*runtime.c fixtures:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 26 exited zero and printed passed messages, without sanitizer
+diagnostics. Expanded existing prospective and candidate fixtures
+rather than counting them as additional fixture executables.
+Prospective tests cover pagination, due threshold, exact context and
+revision discovery, closed exclusion and obsolete candidate reporting.
+Uncertainty tests cover unprobed owner, contradictory/mixed evidence,
+no classified evidence, missing candidate, support-only, owner
+unavailability and recovery, stale classifications, dispute despite
+incompleteness and read-only review. Existing regression checks
+continue to pass.
+
+Exact locally compiled Git blobs:
+  r2_ci_candidate.h 9bd89668d6396bf9fddaac463c1d4f83380663da
+  r2_ci_prospective.h 56f4f705296f3a5529d4d80ada3e976425242176
+  r2_ci_metacognition.h 22bf6c9d8cf6ace3b376c0ab3a13518bfeb589db
+  r2_ci_prospective_scan.h e7a5e8c066d7973ab2d58b9babcf915490dd5759
+  tests/cognitive_candidate_runtime.c c48043ac7bdde4d4b629e2e132f99724a5fa8892
+  tests/cognitive_prospective_runtime.c 6b7075a91d7792c2e787e0a93f0b97dad967fb72
+
+Limitations: candidate endpoints are checked for latest observed
+availability, not their original proposal-time revisions. Historical
+stale classifications conservatively mark a review incomplete; no
+supersession/resolution workflow yet. Review cannot verify caller
+classification accuracy or claim current native state. Prospective
+pages return at most eight candidates but do not guarantee bounded
+SQLite execution time; due-time filtering can examine additional
+rows. Separate snapshots and pages may change, and target checks
+are candidate-specific when candidates exist. No scheduler lane,
+native event feed, integrated cognitive decision or production startup
+changes. Production build, historical compatibility and physical host
+verification remain outstanding. Next: explicit bounded coordination
+of discovered cognitive work and integration tests spanning the
+existing owner and foreground lifecycle, with measured resource
+constraints.

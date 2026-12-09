@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
-#include "r2_ci_candidate.h"
+#include "r2_ci_metacognition.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -42,16 +42,35 @@ int main(void)
     assert(r2_ci_candidate_add(db,id,&mirror,-1,reader,source)==0);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.records==4 && v.supporting==1 && v.mixed==1);
     assert(sqlite3_total_changes(source)==writes);
+    R2CIMetaReview meta={0};R2CIRegistryOwner owner={0};
+    assert(!r2_ci_registry_init(db));
+    assert(r2_ci_meta_review(db,id,&meta)==1 && meta.incomplete && meta.state==R2_CI_META_UNRESOLVED && meta.evidence.unavailable==4);
+    assert(!r2_ci_registry_probe(db,R2_EVIDENCE_LIFE_LOG,reader,source,&owner));
+    assert(!r2_ci_registry_probe(db,R2_EVIDENCE_SENSORY_INDEX,reader,source,&owner));
+    int unchanged=sqlite3_total_changes(db);
+    assert(r2_ci_meta_review(db,id,&meta)==1 && !meta.incomplete && meta.state==R2_CI_META_DISPUTED && meta.evidence.mixed==1 && meta.evidence.supporting==1);
+    assert(r2_ci_meta_review(db,other,&meta)==1 && !meta.incomplete && meta.state==R2_CI_META_UNRESOLVED);
+    assert(r2_ci_meta_review(db,INT64_MAX,&meta)==0);
+    assert(sqlite3_total_changes(db)==unchanged);
+    assert(!r2_ci_candidate_add(db,other,&one,1,reader,source));
+    assert(r2_ci_meta_review(db,other,&meta)==1 && !meta.incomplete && meta.state==R2_CI_META_SUPPORT_ONLY);
+    assert(!r2_ci_registry_probe(db,R2_EVIDENCE_LIFE_LOG,reader,NULL,&owner));
+    assert(r2_ci_meta_review(db,other,&meta)==1 && meta.incomplete && meta.state==R2_CI_META_UNRESOLVED && meta.evidence.unavailable==1);
+    assert(!r2_ci_registry_probe(db,R2_EVIDENCE_LIFE_LOG,reader,source,&owner));
+    assert(r2_ci_meta_review(db,other,&meta)==1 && meta.state==R2_CI_META_SUPPORT_ONLY);
+    sql(db,"DELETE FROM ci_candidate_evidence WHERE candidate=2;");
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_open(path,&db)==SQLITE_OK && r2_ci_init(db)==0 && r2_ci_candidate_init(db)==0);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.records==4 && v.mixed==1);
     sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=1;");
     assert(r2_ci_turn_lineage(db,&mirror,reader,source,&l)==0 && l.root.revision==2);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.stale==3 && v.supporting==1 && !v.mixed);
+    assert(r2_ci_meta_review(db,id,&meta)==1 && meta.incomplete && meta.state==R2_CI_META_UNRESOLVED && meta.evidence.stale==3);
     sql(db,"CREATE TRIGGER flip_classification AFTER INSERT ON ci_candidate_evidence BEGIN UPDATE ci_candidate_evidence SET polarity=-new.polarity WHERE id=new.id; END;");
     assert(r2_ci_candidate_add(db,id,&one,-1,reader,source)==-1 && scalar(db,"SELECT count(*) FROM ci_candidate_evidence;")==4);
     sql(db,"DROP TRIGGER flip_classification;");
     assert(r2_ci_candidate_add(db,id,&one,-1,reader,source)==0);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.records==5 && v.stale==3 && v.supporting==1 && v.contradicting==1);
+    assert(r2_ci_meta_review(db,id,&meta)==1 && meta.incomplete && meta.state==R2_CI_META_DISPUTED);
     assert(r2_ci_turn_lineage(db,&two,reader,NULL,&l)==1);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.unavailable==1 && !v.supporting && v.contradicting==1);
     assert(r2_ci_candidate_review(db,other,&v)==1 && !v.records);

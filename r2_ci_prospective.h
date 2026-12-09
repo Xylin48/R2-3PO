@@ -99,6 +99,27 @@ static inline int r2_ci_trigger_close(sqlite3 *db,const R2CITrigger *t,R2CITrigg
     return r2_ci_finish(db,ok);
 }
 typedef enum {R2_CI_PROSPECT_ERROR=-1,R2_CI_PROSPECT_WAIT=0,R2_CI_PROSPECT_RECONSIDER,R2_CI_PROSPECT_OBSOLETE,R2_CI_PROSPECT_UNKNOWN,R2_CI_PROSPECT_CLOSED} R2CIProspect;
+/* Evaluate the loaded checkpoint in a caller-owned registry snapshot. */
+static inline R2CIProspect r2_ci_trigger_condition_tx(sqlite3 *index,const R2CITrigger *t,const R2CIThread *thread,const R2CIWorkspace *w,int64_t now)
+{
+    R2CIProspect result=R2_CI_PROSPECT_WAIT;
+    {
+        if(t->state!=R2_CI_TRIGGER_ARMED) result=R2_CI_PROSPECT_CLOSED;
+        else if(thread->version!=t->checkpoint || (thread->state!=R2_CI_THREAD_SUSPENDED && thread->state!=R2_CI_THREAD_WAITING)) result=R2_CI_PROSPECT_OBSOLETE;
+        else if(t->kind==R2_CI_TRIGGER_TIME) result=now>=t->due?R2_CI_PROSPECT_RECONSIDER:R2_CI_PROSPECT_WAIT;
+        else if(t->kind==R2_CI_TRIGGER_CONTEXT) {
+            for(size_t i=0;i<w->count;i++) if(w->items[i].state==R2_CI_ACTIVE && r2_evidence_key_equal(&w->items[i].receipt.key,&t->key)) {
+                result=r2_ci_registry_dependency_tx(index,&w->items[i].receipt)==R2_CI_RESOLVED?R2_CI_PROSPECT_RECONSIDER:R2_CI_PROSPECT_UNKNOWN;break;
+            }
+        } else {
+            R2CIRevision r={0};int found=r2_ci_revision_read_tx(index,&t->key,&r);
+            if(found<0) return R2_CI_PROSPECT_ERROR;
+            else if(!found || r2_ci_registry_dependency_tx(index,&r)!=R2_CI_RESOLVED || r.revision<t->baseline) result=R2_CI_PROSPECT_UNKNOWN;
+            else if(r.revision>t->baseline) result=R2_CI_PROSPECT_RECONSIDER;
+        }
+    }
+    return result;
+}
 /* Read-only evaluation of current checkpoint and trigger. A due condition
  * means reconsider, NOT ready to execute. Registry observations are not
  * fresh source reads. No automatic state change or timer. */
@@ -113,22 +134,8 @@ static inline R2CIProspect r2_ci_trigger_evaluate(sqlite3 *db,sqlite3 *index,int
     R2EvidenceGeneration target={0};
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PROSPECT_ERROR;
     ok=!r2_ci_consolidation_token(index,&target) && !memcmp(target.bytes,thread.target.bytes,16);
-    R2CIProspect result=R2_CI_PROSPECT_WAIT;
-    if(ok) {
-        if(t.state!=R2_CI_TRIGGER_ARMED) result=R2_CI_PROSPECT_CLOSED;
-        else if(thread.version!=t.checkpoint || (thread.state!=R2_CI_THREAD_SUSPENDED && thread.state!=R2_CI_THREAD_WAITING)) result=R2_CI_PROSPECT_OBSOLETE;
-        else if(t.kind==R2_CI_TRIGGER_TIME) result=now>=t.due?R2_CI_PROSPECT_RECONSIDER:R2_CI_PROSPECT_WAIT;
-        else if(t.kind==R2_CI_TRIGGER_CONTEXT) {
-            for(size_t i=0;i<w.count;i++) if(w.items[i].state==R2_CI_ACTIVE && r2_evidence_key_equal(&w.items[i].receipt.key,&t.key)) {
-                result=r2_ci_registry_dependency_tx(index,&w.items[i].receipt)==R2_CI_RESOLVED?R2_CI_PROSPECT_RECONSIDER:R2_CI_PROSPECT_UNKNOWN;break;
-            }
-        } else {
-            R2CIRevision r={0};int found=r2_ci_revision_read_tx(index,&t.key,&r);
-            if(found<0) ok=0;
-            else if(!found || r2_ci_registry_dependency_tx(index,&r)!=R2_CI_RESOLVED || r.revision<t.baseline) result=R2_CI_PROSPECT_UNKNOWN;
-            else if(r.revision>t.baseline) result=R2_CI_PROSPECT_RECONSIDER;
-        }
-    }
+    R2CIProspect result=ok?r2_ci_trigger_condition_tx(index,&t,&thread,&w,now):R2_CI_PROSPECT_ERROR;
+    ok=ok && result!=R2_CI_PROSPECT_ERROR;
     if(r2_ci_finish(index,ok)) return R2_CI_PROSPECT_ERROR;
     *out=t;return result;
 }

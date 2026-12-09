@@ -2,7 +2,7 @@
 #define R2_CI_CANDIDATE_H
 
 #include "r2_ci_relation_sqlite.h"
-#include "r2_ci_revision.h"
+#include "r2_ci_registry.h"
 
 #define R2_CI_CANDIDATE_LIMIT 32
 
@@ -161,18 +161,18 @@ typedef struct {size_t records,stale,unavailable,supporting,contradicting,mixed;
 /* Compare persisted classification to latest OBSERVED receipts. This is
  * not a fresh source read or confidence estimate. Caller must refresh
  * relevant source keys before relying on results. No automatic promotion. */
-static inline int r2_ci_candidate_review(sqlite3 *db,int64_t candidate,R2CICandidateReview *out)
+static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int registry,R2CICandidateReview *out)
 {
     if (!out) return -1;
     *out=(R2CICandidateReview){0};
-    if (!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if (!db || candidate<=0 || sqlite3_get_autocommit(db)) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT id FROM main.ci_candidate WHERE id=?1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if (found) rc=sqlite3_step(st);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if (!ok || !found) return r2_ci_finish(db,ok)?-1:0;
+    if (!ok || !found) return ok?0:-1;
     st=NULL;rc=sqlite3_prepare_v2(db,"SELECT e.root,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,"
         "a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
         "FROM main.ci_candidate_evidence e LEFT JOIN main.ci_ref a ON a.id=e.evidence LEFT JOIN main.ci_ref b ON b.id=e.root "
@@ -196,14 +196,26 @@ static inline int r2_ci_candidate_review(sqlite3 *db,int64_t candidate,R2CICandi
         if (x<0 || y<0) {rc=SQLITE_ERROR;break;}
         if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {v.unavailable++;continue;}
         if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {v.stale++;continue;}
+        if (registry && (r2_ci_registry_dependency_tx(db,&nowa)!=R2_CI_RESOLVED || r2_ci_registry_dependency_tx(db,&nowb)!=R2_CI_RESOLVED)) {v.unavailable++;continue;}
         size_t i=0;while(i<n && roots[i]!=rootid)i++;
         if(i==n) roots[n++]=rootid;
         masks[i]|=polarity==1?1u:2u;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if (r2_ci_finish(db,ok)) return -1;
+    if (!ok) return -1;
     for(size_t i=0;i<n;i++) {if(masks[i]==1)v.supporting++;else if(masks[i]==2)v.contradicting++;else v.mixed++;}
     *out=v;return 1;
 }
 
+/* Preserve the original observed-record-only review contract. */
+static inline int r2_ci_candidate_review(sqlite3 *db,int64_t candidate,R2CICandidateReview *out)
+{
+    if(!out) return -1;
+    *out=(R2CICandidateReview){0};
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CICandidateReview v={0};int rc=r2_ci_candidate_review_tx(db,candidate,0,&v);
+    if(r2_ci_finish(db,rc>=0)) return -1;
+    if(rc==1) *out=v;
+    return rc;
+}
 #endif

@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
-#include "r2_ci_prospective.h"
+#include "r2_ci_prospective_scan.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -33,6 +33,12 @@ int main(void)
     sql(db,"CREATE TRIGGER alter_arm AFTER INSERT ON ci_trigger BEGIN UPDATE ci_trigger SET state=2 WHERE id=new.id; END;");
     assert(r2_ci_trigger_arm(db,&a,&time)==-1 && !time.id);sql(db,"DROP TRIGGER alter_arm;");
     assert(!r2_ci_trigger_arm(db,&a,&time) && !r2_ci_trigger_arm(db,&b,&context) && !r2_ci_trigger_arm(db,&c,&revision));
+    assert(!r2_ci_trigger_scan_init(db));
+    R2CITriggerPage page={0};
+    assert(!r2_ci_trigger_page(db,idx,0,NULL,99,0,INT64_MAX,2,&page) && page.count==2 && page.has_more && page.items[0].trigger.id==time.id && page.items[0].result==R2_CI_PROSPECT_WAIT);
+    assert(!r2_ci_trigger_page(db,idx,0,NULL,99,page.next_after,INT64_MAX,2,&page) && page.count==1 && !page.has_more && page.items[0].trigger.id==revision.id);
+    assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_TIME,NULL,99,0,INT64_MAX,8,&page) && !page.count);
+    assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_TIME,NULL,100,0,INT64_MAX,8,&page) && page.count==1 && page.items[0].result==R2_CI_PROSPECT_RECONSIDER);
     R2CITrigger repeat=proposal(a,R2_CI_TRIGGER_TIME);repeat.due=100;assert(!r2_ci_trigger_arm(db,&a,&repeat) && repeat.id==time.id);repeat.id=0;repeat.due=101;assert(r2_ci_trigger_arm(db,&a,&repeat)==-1);
     int ww=sqlite3_total_changes(db),iw=sqlite3_total_changes(idx),sw=sqlite3_total_changes(src);
     assert(r2_ci_trigger_evaluate(db,idx,time.id,99,&out)==R2_CI_PROSPECT_WAIT && r2_ci_trigger_evaluate(db,idx,time.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
@@ -40,8 +46,10 @@ int main(void)
     assert(sqlite3_total_changes(db)==ww && sqlite3_total_changes(idx)==iw && sqlite3_total_changes(src)==sw);
     R2CIWorkspace w={0};int64_t activation=0;assert(!r2_ci_workspace_load(db,&w) && !r2_ci_workspace_activate(&w,idx,&r,R2_CI_FOCUS_TASK,&activation) && !r2_ci_workspace_checkpoint(db,&w));
     assert(r2_ci_trigger_evaluate(db,idx,context.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
+    assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_CONTEXT,&k,100,0,INT64_MAX,8,&page) && page.count==1 && page.items[0].result==R2_CI_PROSPECT_RECONSIDER);
     sql(src,"UPDATE memories SET memory='corrected' WHERE id=1;");r=refresh(idx,src,k);
     assert(r2_ci_trigger_evaluate(db,idx,context.id,100,&out)==R2_CI_PROSPECT_UNKNOWN && r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
+    assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_REVISION,&k,100,0,INT64_MAX,8,&page) && page.count==1 && page.items[0].result==R2_CI_PROSPECT_RECONSIDER);
     assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_MEMORY,reader,NULL,&probe));assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_UNKNOWN);
     assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_MEMORY,reader,src,&probe));
     assert(r2_ci_thread_load(db,c.id,&saved)==1 && r2_ci_thread_equal(&c,&saved));
@@ -50,7 +58,9 @@ int main(void)
     assert(r2_ci_trigger_evaluate(db,idx,time.id,1000,&out)==R2_CI_PROSPECT_CLOSED && out.state==R2_CI_TRIGGER_CANCELLED);
     repeat=proposal(a,R2_CI_TRIGGER_TIME);repeat.due=100;assert(!r2_ci_trigger_arm(db,&a,&repeat) && repeat.state==R2_CI_TRIGGER_CANCELLED);
     assert(r2_ci_trigger_close(db,&time,R2_CI_TRIGGER_REVIEWED)==-1);
+    assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_TIME,NULL,1000,0,INT64_MAX,8,&page) && !page.count);
     b.stage++;assert(!r2_ci_thread_save(db,idx,&b,NULL,NULL));assert(r2_ci_trigger_evaluate(db,idx,context.id,100,&out)==R2_CI_PROSPECT_OBSOLETE);
+    assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_CONTEXT,&k,100,0,INT64_MAX,8,&page) && page.count==1 && page.items[0].result==R2_CI_PROSPECT_OBSOLETE);
     assert(!r2_ci_trigger_close(db,&revision,R2_CI_TRIGGER_REVIEWED));assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_CLOSED);
     assert(!sqlite3_close(db) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
     puts("Cognitive prospective memory trigger fixture passed.");return 0;
