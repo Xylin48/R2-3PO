@@ -6,7 +6,7 @@
 #include "r2_ci_turn_queue_scan.h"
 #include "r2_ci_knowledge_attention.h"
 #include "r2_ci_workspace_refresh.h"
-#include "r2_ci_concept_thread.h"
+#include "r2_ci_concept_selection.h"
 
 /* Optional extension of the existing cooperative coordinator. One call
  * attempts at most one maintenance unit or discovery page. The caller
@@ -20,7 +20,8 @@ typedef enum {
     R2_CI_RECURRENT_SOURCE,
     R2_CI_RECURRENT_KNOWLEDGE,
     R2_CI_RECURRENT_REFRESH,
-    R2_CI_RECURRENT_CONCEPT
+    R2_CI_RECURRENT_CONCEPT,
+    R2_CI_RECURRENT_CONCEPT_SOURCE
 } R2CIRecurrentLane;
 typedef enum {
     R2_CI_RECURRENT_IDLE=0,
@@ -37,6 +38,7 @@ typedef struct {
     R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
     R2CIRecurrentCursor hypotheses,associations,refresh,concepts;
     int concept_enabled;
+    R2CIConceptSelection selection;
 } R2CIRecurrent;
 typedef struct {
     R2CIRecurrentLane lane;
@@ -50,6 +52,11 @@ typedef struct {
         R2CIKnowledgePage knowledge;
         R2CICueRefresh refresh;
         R2CIConceptPage concepts;
+        struct {
+            int64_t thread,version,candidate;
+            size_t attempted,total;
+            R2CIConceptRefreshResult result;
+        } concept_source;
     } page;
 } R2CIRecurrentStep;
 
@@ -101,6 +108,21 @@ static inline int r2_ci_recurrent_enable_concepts(R2CIRecurrent *r,
         r2_ci_recurrent_enable_knowledge(r,work,queue,index)) return -1;
     r->concept_enabled=1;return 0;
 }
+/* Select one discovered thread explicitly. The selection remains owned
+ * by the caller until released, even when a refresh fails or completes.
+ * This is not a queue for a second inference worker. */
+static inline R2CIConceptRefreshResult r2_ci_recurrent_select_concept(R2CIRecurrent *r,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t thread,int64_t version)
+{
+    if(!r || !r->concept_enabled || r->selection.thread) return R2_CI_CONCEPT_REFRESH_ERROR;
+    return r2_ci_concept_selection_begin(&r->maintenance,work,queue,index,thread,version,&r->selection);
+}
+static inline void r2_ci_recurrent_release_concept(R2CIRecurrent *r)
+{
+    if(!r) return;
+    r->selection=(R2CIConceptSelection){0};
+    if(r->next==R2_CI_RECURRENT_CONCEPT_SOURCE) r->next=R2_CI_RECURRENT_MAINTENANCE;
+}
 static inline int r2_ci_recurrent_cursor_valid(R2CIRecurrentCursor c)
 {return c.after>=0 && c.through>=c.after && (!c.through || c.after<c.through);}
 static inline int r2_ci_recurrent_page_valid(const R2CICoordinator *c,
@@ -136,7 +158,10 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(!out) return -1;
     *out=(R2CIRecurrentStep){0};
     if(!r || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX ||
-        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_CONCEPT ||
+        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_CONCEPT_SOURCE ||
+        (r->selection.thread && !r->concept_enabled) ||
+        (r->next==R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            (!r->selection.thread || r->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS)) ||
         (r->concept_enabled!=0 && r->concept_enabled!=1) ||
         (r->concept_enabled && !r->knowledge_next) ||
         (r->next==R2_CI_RECURRENT_CONCEPT && !r->concept_enabled) ||
@@ -153,12 +178,28 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CIRecurrentLane lane=r->next;
     out->lane=lane;
-    if(lane==R2_CI_RECURRENT_CONCEPT) r->next=R2_CI_RECURRENT_MAINTENANCE;
+    if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) r->next=R2_CI_RECURRENT_MAINTENANCE;
+    else if(lane==R2_CI_RECURRENT_CONCEPT) r->next=r->selection.thread &&
+        r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS?R2_CI_RECURRENT_CONCEPT_SOURCE:R2_CI_RECURRENT_MAINTENANCE;
     else if(lane==R2_CI_RECURRENT_REFRESH) r->next=r->concept_enabled?R2_CI_RECURRENT_CONCEPT:R2_CI_RECURRENT_MAINTENANCE;
     else if(lane==R2_CI_RECURRENT_KNOWLEDGE) r->next=R2_CI_RECURRENT_REFRESH;
     else if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !r->turn_scan))
         r->next=r->knowledge_next?R2_CI_RECURRENT_KNOWLEDGE:R2_CI_RECURRENT_MAINTENANCE;
     else r->next=(R2CIRecurrentLane)(lane+1);
+    if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) {
+        R2CIConceptSelection *s=&r->selection;
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r->maintenance,work,queue,index,s,read,source);
+        out->page.concept_source.thread=s->thread;
+        out->page.concept_source.version=s->version;
+        out->page.concept_source.candidate=s->refresh.sources.candidate;
+        out->page.concept_source.attempted=s->refresh.next;
+        out->page.concept_source.total=s->refresh.sources.count;
+        out->page.concept_source.result=rc;
+        out->status=rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE?
+            R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_BLOCKED;
+        out->sweep_complete=rc==R2_CI_CONCEPT_REFRESH_COMPLETE;
+        return 0;
+    }
     if(lane==R2_CI_RECURRENT_CONCEPT) {
         R2CIRecurrentCursor scan=r->concepts;
         if(!scan.through && (r2_ci_scalar(work,"SELECT coalesce(max(thread),0) FROM main.ci_concept_checkpoint;",&scan.through) || scan.through<0)) {
