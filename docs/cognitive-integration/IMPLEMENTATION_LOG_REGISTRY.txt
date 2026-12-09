@@ -104,3 +104,62 @@ native owner schemas unchanged; full production build, historical
 installation and host tests outstanding. Next: resource-bounded
 coordinator tick and prospective-memory integration after reviewing
 actual owner lifecycle contracts.
+
+9 December 2026 | Volume IV: cooperative deterministic coordinator
+Parent: 72558f6d51c0ebb39d41d8c471ce520a0d203864
+
+Added r2_ci_coordinator.h to connect existing durable change delivery
+and conversation consolidation without duplicating either implementation.
+Inspected r2.c background-worker entry points; no production worker
+or startup path changed. The caller owns one serialized coordinator
+and its connections. Bind workspace, intermediate queue, destination
+and journal identities; reject mismatched stores before processing.
+An explicit tick attempts at most 32 caller-budgeted work units,
+alternating delivery and pending consolidation across successive
+ticks, even with a budget of one. One delivery unit uses the existing
+checkpointed step. One consolidation unit selects a pending job,
+claims it and processes it via existing revision/receipt logic.
+Idle or blocked lanes are not repeatedly polled during a tick.
+A blocked lane does not prevent the other from progressing, and
+the returned report separates delivery progress, acknowledged,
+deferred, superseded, idle, blocked and failed job identity.
+
+A caller-supplied cooperative yield function is checked before
+binding reads and before each unit. No timer, sleeping, new thread,
+model inference, physical action or automatic cognitive resumption.
+The unit bound is not a wall-time guarantee; an individual SQLite
+operation or owner callback may block. Production foreground
+ownership and shutdown hooks still need direct integration and
+latency measurement. Deferred and interrupted claimed jobs are not
+automatically retried by the tick. Explicit retry requires the caller
+to establish exclusive ownership and that an old worker has stopped;
+reclaim increments the attempt and fences old acknowledgments.
+Recovery uses existing destination receipts and does not duplicate
+committed episodes. Round-robin preference is volatile; durable
+progress remains in the existing journal cursor and queue.
+
+Actual execution: /tmp/r2-evidence-phase-a. Verified existing
+delivery, consolidation and handoff Git blob hashes. Compiled and
+executed all 24 cognitive_*runtime.c fixtures using GCC 14.2.0:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 24 printed passed messages and exited zero. No sanitizer
+diagnostics. New fixture: Cognitive cooperative coordinator fixture
+passed. Covers immediate and mid-tick yield, invalid budget,
+one-unit round-robin, no owner reads for delivery, independent lane
+progress under failed delivery, deferred job no tight retry,
+explicit supersession, failed acknowledgment after committed episode,
+explicit interrupted-claim recovery without source reread, stale
+attempt rejection, eventual journal drain and wrong queue identity.
+Exact locally compiled Git blob hashes:
+  r2_ci_coordinator.h 42b83e7d1c3809e9663950102372db63e15911ce
+  tests/cognitive_coordinator_runtime.c 00fad3049bc9b0079801c44e8f386fb2082b099b
+
+Limitations: isolated prototype only. The coordinator processes only
+already admitted observed notifications and pending conversation
+consolidation. Native change discovery, real scheduling, prospective
+memory, attention, task/turn authority, wall-time cancellation,
+multiworker lifecycle, journal retention and actual host deployment
+remain open. No original source schema, startup prompt, model split,
+foreground behavior or action path changed. Full production build,
+legacy installation and host performance remain unverified.

@@ -1,0 +1,109 @@
+#ifndef R2_CI_COORDINATOR_H
+#define R2_CI_COORDINATOR_H
+#include "r2_ci_delivery.h"
+#include "r2_ci_workspace_handoff.h"
+
+/* Cooperative deterministic maintenance only. The caller owns one serialized
+ * worker and the three database connections. No inference, hardware actions,
+ * timer, sleep, or autonomous task resumption. A unit count is not a time limit. */
+#define R2_CI_TICK_MAX 32
+#define R2_CI_LANE_DELIVERY 1u
+#define R2_CI_LANE_CONSOLIDATION 2u
+typedef struct {
+    R2EvidenceGeneration workspace,queue,target,journal;
+    unsigned next_lane;
+} R2CICoordinator;
+typedef struct {
+    size_t attempted,delivery_steps,acknowledged,deferred,superseded;
+    unsigned idle,blocked;
+    int yielded;
+    int64_t failed_job;
+} R2CITick;
+typedef int (*R2CIYield)(void *context);
+
+static inline int r2_ci_coordinator_binding(sqlite3 *work,sqlite3 *queue,sqlite3 *index,R2CICoordinator *out)
+{
+    *out=(R2CICoordinator){0};R2CIWorkspace w={0};R2CIDelivery d={0};
+    R2CICoordinator c={.next_lane=R2_CI_LANE_DELIVERY};R2EvidenceGeneration qtarget={0};
+    if(!work || !queue || !index || work==queue || work==index || queue==index ||
+        !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(queue) || !sqlite3_get_autocommit(index) ||
+        r2_ci_workspace_load(work,&w) || r2_ci_delivery_cursor_tx(work,&d) ||
+        r2_ci_queue_token(queue,&c.queue,&qtarget) || r2_ci_consolidation_token(index,&c.target) ||
+        r2_ci_delivery_token(index,&c.journal) || memcmp(qtarget.bytes,c.target.bytes,16) ||
+        memcmp(d.target.bytes,c.target.bytes,16) || memcmp(d.journal.bytes,c.journal.bytes,16)) return -1;
+    c.workspace=w.store;*out=c;return 0;
+}
+static inline int r2_ci_coordinator_init(R2CICoordinator *out,sqlite3 *work,sqlite3 *queue,sqlite3 *index)
+{
+    if(!out) return -1;
+    return r2_ci_coordinator_binding(work,queue,index,out);
+}
+static inline int r2_ci_coordinator_same(const R2CICoordinator *a,const R2CICoordinator *b)
+{
+    return !memcmp(a->workspace.bytes,b->workspace.bytes,16) && !memcmp(a->queue.bytes,b->queue.bytes,16) &&
+        !memcmp(a->target.bytes,b->target.bytes,16) && !memcmp(a->journal.bytes,b->journal.bytes,16);
+}
+
+/* A tick alternates lanes, including when budget=1. Idle or blocked lanes
+ * are not polled repeatedly in the same tick. A later tick may revisit them.
+ * Only PENDING jobs are claimed; deferred work and interrupted claims need
+ * an explicit owner decision. A failed process retains its durable claim.
+ * Return 0 for a reported tick, -1 for invalid arguments/binding. Lane
+ * failures are reported in blocked, not concealed by other lane progress.
+ * The yield callback is checked before binding reads and between units;
+ * it cannot interrupt an in-flight SQLite operation or source callback. */
+static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    R2CISourceReader read,void *source,size_t budget,R2CIYield yield,void *yield_ctx,R2CITick *out)
+{
+    if(!out) return -1;
+    *out=(R2CITick){0};
+    if(!c || !read || !budget || budget>R2_CI_TICK_MAX ||
+        (c->next_lane!=R2_CI_LANE_DELIVERY && c->next_lane!=R2_CI_LANE_CONSOLIDATION)) return -1;
+    if(yield && yield(yield_ctx)) {out->yielded=1;return 0;}
+    R2CICoordinator actual={0};
+    if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(c,&actual)) return -1;
+    while(out->attempted<budget) {
+        unsigned stopped=out->idle|out->blocked;
+        if(stopped==(R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION)) break;
+        if(yield && yield(yield_ctx)) {out->yielded=1;break;}
+        unsigned lane=c->next_lane;
+        if(stopped&lane) lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
+        c->next_lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
+        out->attempted++;
+        if(lane==R2_CI_LANE_DELIVERY) {
+            int rc=r2_ci_delivery_step(work,index);
+            if(rc<0) out->blocked|=lane;
+            else if(!rc) out->idle|=lane;
+            else out->delivery_steps++;
+        } else {
+            R2CIJobPage page={0};R2CIJob claimed={0};
+            if(r2_ci_job_page(queue,R2_CI_JOB_PENDING,0,INT64_MAX,1,&page)) {out->blocked|=lane;continue;}
+            if(!page.count) {out->idle|=lane;continue;}
+            int64_t id=page.jobs[0].id;
+            if(r2_ci_job_claim(queue,id,&claimed)) {out->blocked|=lane;out->failed_job=id;continue;}
+            int rc=r2_ci_job_process(queue,index,&claimed,read,source);
+            if(rc==0) out->acknowledged++;
+            else if(rc==1) out->deferred++;
+            else if(rc==2) out->superseded++;
+            else {out->blocked|=lane;out->failed_job=id;}
+        }
+    }
+    return 0;
+}
+
+/* Explicit retry or interrupted-claim recovery by the serialized owner.
+ * Caller must establish the prior worker has stopped before calling.
+ * Reclaim advances the attempt number and fences stale acknowledgments.
+ * No loop, no automatic recovery based on elapsed time. */
+static inline int r2_ci_coordinator_retry(sqlite3 *queue,sqlite3 *index,int64_t id,R2CISourceReader read,void *source)
+{
+    if(!read || !r2_ci_handoff_target(queue,index)) return -1;
+    R2CIJob j={0};
+    if(r2_ci_job_read(queue,id,&j)!=1) return -1;
+    if(j.state==R2_CI_JOB_CLAIMED) {
+        if(r2_ci_job_defer(queue,&j)) return -1;
+    } else if(j.state!=R2_CI_JOB_DEFERRED) return -1;
+    if(r2_ci_job_claim(queue,id,&j)) return -1;
+    return r2_ci_job_process(queue,index,&j,read,source);
+}
+#endif
