@@ -31,11 +31,14 @@ static inline int r2_ci_runtime_store_kind(sqlite3 *db,int64_t expected,int64_t 
 /* If a prior workspace already has a delivery cursor or durable threads,
  * they cannot be attached to a different index by a fresh initialization.
  * This preflight is for explicit preparation, not a foreground tick. */
-static inline int r2_ci_runtime_workspace_target(sqlite3 *work,sqlite3 *index,int index_exists)
+static inline int r2_ci_runtime_workspace_target(sqlite3 *work,sqlite3 *index,int index_exists,size_t active_count)
 {
     int64_t has_delivery=0,has_threads=0;
     if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_delivery' COLLATE NOCASE;",&has_delivery) ||
         r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_thread' COLLATE NOCASE;",&has_threads)) return -1;
+    /* An activation-only workspace predates an explicit index binding.
+     * Preserve it for reconciliation instead of guessing its index. */
+    if(!has_delivery && active_count) return -1;
     if(!has_delivery && !has_threads) return 0;
     if(has_delivery) {
         R2CIDelivery d={0};R2EvidenceGeneration target={0},journal={0};
@@ -82,7 +85,7 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
     if(we) {
         R2CIWorkspace old={0};
         if(r2_ci_workspace_load(work,&old) || memcmp(old.quota,policy.quota,sizeof(old.quota)) ||
-            r2_ci_runtime_workspace_target(work,index,ie)) return R2_CI_PREPARE_PREFLIGHT;
+            r2_ci_runtime_workspace_target(work,index,ie,old.count)) return R2_CI_PREPARE_PREFLIGHT;
     }
     if(qe) {
         R2EvidenceGeneration q={0},target={0},actual={0};
