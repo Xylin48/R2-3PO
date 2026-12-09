@@ -54,8 +54,8 @@ static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2
         r2_ci_concept_hash_bytes(ctx,r.digest,sizeof(r.digest));
 }
 
-/* 1 found, 0 absent, -1 invalid. All classification rows (at most 32)
- * participate, including stale and contradictory ones. Their latest
+/* 1 found, 0 absent, -1 invalid. The bounded active classification
+ * window participates, including stale and contradictory rows. Its latest
  * observed source and canonical root revisions are part of the receipt.
  * This does not assert that the original endpoints were pinned when the
  * candidate was first created. It pins the particular review being saved. */
@@ -94,8 +94,10 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
     rc=ok?sqlite3_prepare_v2(db,"SELECT e.id,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,"
         "a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
         "FROM main.ci_candidate_evidence e JOIN main.ci_ref a ON a.id=e.evidence JOIN main.ci_ref b ON b.id=e.root "
-        "WHERE e.candidate=?1 ORDER BY e.id LIMIT 33;",-1,&st,NULL):SQLITE_ERROR;
+        "WHERE e.candidate=?1 AND e.id>?2 AND e.id<=?3 ORDER BY e.id LIMIT 33;",-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,v.review.evidence.history_before);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,v.review.evidence.history_through);
     size_t n=0;int64_t prev=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         int64_t id=sqlite3_column_int64(st,0);
@@ -133,6 +135,12 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
         const char tag[]="classification-history-v1";
         ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
             r2_ci_digest_u64(ctx,v.review.evidence.historical);
+    }
+    if(ok && v.review.evidence.history_before) {
+        const char tag[]="bounded-history-window-v1";
+        ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+            r2_ci_digest_u64(ctx,(uint64_t)v.review.evidence.history_before) &&
+            r2_ci_digest_u64(ctx,(uint64_t)v.review.evidence.history_through);
     }
     unsigned int bytes=0;
     if(ok) ok=EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
