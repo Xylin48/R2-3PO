@@ -1188,3 +1188,60 @@ R2 startup. Next: bounded queue enumeration/recovery, explicit handoff
 from active evidence to confirmed durable outcome, typed multi-evidence
 operations and associative knowledge according to the handbook.
 =======================================================================
+
+8 December 2026 | Phase C/D, workspace-to-consolidation handoff
+Parent: 063f3959f9ee65e1087b4be069df1d253e21f3cb
+
+New r2_ci_workspace_handoff.h connects the reference workspace,
+intermediate queue and long-term receipt store. Bounded queue-state
+enumeration returns typed jobs from one committed queue snapshot,
+with explicit after/through bounds and one-row lookahead. Enumeration
+does not claim jobs, repeat deferred work, or infer that a stopped
+worker may be reclaimed. Caller scheduling and exclusive recovery
+remain necessary.
+
+Explicit submission verifies the queue's destination identity,
+refreshes the activation's original source revision, verifies complete
+structured conversation evidence, and enqueues the deterministic
+operation. Submission is idempotent and does not consume the active
+or suspended reference. An unrelated, changed, or unavailable input
+does not produce a successful handoff.
+
+Explicit retirement verifies the acknowledged job matches the exact
+activation revision, checks the destination receipt and episode,
+refreshes the source again, and persists a new bounded workspace
+checkpoint before replacing the RAM working set. Failed checkpoint
+writes leave the original workspace intact. No original source,
+episode, job or receipt is deleted. A caller must still decide that
+the reference is no longer needed; there is no automatic attention
+eviction and no retirement of uncommitted thoughts. Older receipts
+cannot authorize retirement of revised source evidence. The handoff
+does not assert globally atomic state across independent databases.
+No original source or runtime startup path changed.
+
+ACTUAL EXECUTION
+Compiled and ran all sixteen cognitive C/SQLite fixture programs
+using the previous command with GCC, SQLite, OpenSSL libcrypto,
+warnings-as-errors, ASan, UBSan and leak detection. All sixteen
+exited 0, without sanitizer diagnostics. New fixture printed:
+  Cognitive workspace consolidation handoff fixture passed.
+Tested state-filtered queue pagination and no writes during enumeration,
+active and suspended submission, repeated operation identity, incomplete
+job rejection, unrelated receipt rejection, failed workspace checkpoint
+with unchanged RAM and persisted state, unavailable input, successful
+retirement without source writes, corrected evidence preventing
+submission/retirement, explicit rebinding and reconsolidation, preserved
+original episode identity. Existing fifteen regression fixtures passed.
+
+Exact locally tested blob hashes:
+  r2_ci_workspace_handoff.h    2f195c7ccc80bb0584ba5c201e013433cbc778c9
+  tests/cognitive_workspace_handoff_runtime.c
+                               ece89b592ac0cbd958399ec456b134cb56316a40
+
+Remaining: full task/turn ownership, current request/action continuity,
+typed multiple-evidence consolidation, associative knowledge, resource
+scheduling, production integration, same-generation restore reconciliation,
+retention/purge and historical installation compatibility. The handoff
+is limited to complete committed conversation references. It does not
+replace existing foreground state or automatically activate any database.
+=======================================================================
