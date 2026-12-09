@@ -98,33 +98,16 @@ static inline int r2_ci_thread_prepare(sqlite3 *db,sqlite3 *index,R2CIThread *ou
     if(!index || r2_ci_workspace_load(db,&w) || !sqlite3_get_autocommit(index) || r2_ci_consolidation_token(index,&t.target)) return -1;
     t.store=w.store;*out=t;return 0;
 }
-/* Return 0 committed, 1 stale/unavailable evidence or competing checkpoint,
- * -1 error. Active checkpoints require fresh exact dependency resolution.
- * Suspended/terminal checkpoints preserve progress even during source outage.
- * Caller owns the thread, serializes connections and decides when to resume.
- * No source lock spans a workspace transaction; no global atomic snapshot. */
-static inline int r2_ci_thread_save(sqlite3 *db,sqlite3 *index,R2CIThread *t,R2CISourceReader read,void *ctx)
+/* Internal transaction-owned checkpoint write. Caller verifies target and
+ * fresh evidence when needed, owns rollback/commit and publishes only after
+ * commit. This allows creation receipts and checkpoints to commit together. */
+static inline int r2_ci_thread_save_tx(sqlite3 *db,R2CIThread *t)
 {
-    R2EvidenceGeneration target={0};R2CIWorkspace w={0};
-    if(!r2_ci_thread_valid(t) || t->version==INT64_MAX || !r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) || !index || !sqlite3_get_autocommit(index) || r2_ci_consolidation_token(index,&target) || memcmp(target.bytes,t->target.bytes,16)) return -1;
-    R2CIThread next=*t;
-    if(t->state==R2_CI_THREAD_ACTIVE) {
-        if(!read) return -1;
-        unsigned probed=0;
-        for(size_t i=0;i<t->count;i++) {
-            const R2CIRevision *r=&t->deps[i];unsigned mask=1u<<r->key.owner;
-            if(!(probed&mask)) {R2CIRegistryOwner o={0};int rc=r2_ci_registry_probe(index,r->key.owner,read,ctx,&o);if(rc) return rc;if(o.status!=R2_CI_RESOLVED || memcmp(o.last_generation.bytes,r->key.generation.bytes,16)) return 1;probed|=mask;}
-            R2CIRevision now={0};R2EvidenceScopedPage p={0};int rc=r2_ci_revision_refresh(index,&r->key,read,ctx,&now,&p);r2_evidence_scoped_release(&p);
-            if(rc) return rc;
-            if(!r2_ci_revision_matches(r,&now)) return 1;
-            next.deps[i]=now;
-        }
-        if(t->count) {R2CIResolution status[R2_CI_THREAD_DEPS];if(r2_ci_registry_dependencies(index,next.deps,next.count,status)) return -1;for(size_t i=0;i<next.count;i++) if(status[i]!=R2_CI_RESOLVED) return 1;}
-    }
-    if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || sqlite3_get_autocommit(db) || !r2_ci_thread_valid(t) || t->version==INT64_MAX) return -1;
+    R2CIWorkspace w={0};R2CIThread next=*t;
     int ok=r2_ci_workspace_load_tx(db,&w)==0 && !memcmp(w.store.bytes,t->store.bytes,16);
-    if(!ok) return r2_ci_finish(db,0);
-    if(t->id) {R2CIThread old={0};int rc=r2_ci_thread_load_tx(db,t->id,&old);if(rc<0) return r2_ci_finish(db,0);if(rc!=1 || old.version!=t->version || old.state>=R2_CI_THREAD_COMPLETED || memcmp(old.target.bytes,t->target.bytes,16)) {r2_ci_finish(db,0);return 1;}}
+    if(!ok) return -1;
+    if(t->id) {R2CIThread old={0};int rc=r2_ci_thread_load_tx(db,t->id,&old);if(rc<0) return -1;if(rc!=1 || old.version!=t->version || old.state>=R2_CI_THREAD_COMPLETED || memcmp(old.target.bytes,t->target.bytes,16)) {return 1;}}
     sqlite3_stmt *st=NULL;next.version++;
     int rc=sqlite3_prepare_v2(db,t->id?"UPDATE main.ci_thread SET version=?1,target=?2,stage=?3,state=?4,note=?5 WHERE id=?6 AND version=?7;":"INSERT INTO main.ci_thread(version,target,stage,state,note) VALUES(?1,?2,?3,?4,?5);",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next.version);
@@ -156,8 +139,37 @@ static inline int r2_ci_thread_save(sqlite3 *db,sqlite3 *index,R2CIThread *t,R2C
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_OK;
     R2CIThread saved={0};if(ok) ok=r2_ci_thread_load_tx(db,next.id,&saved)==1 && r2_ci_thread_equal(&next,&saved);
-    if(r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
     *t=saved;return 0;
+}
+/* Return 0 committed, 1 stale/unavailable evidence or competing checkpoint,
+ * -1 error. Active checkpoints require fresh exact dependency resolution.
+ * Suspended/terminal checkpoints preserve progress even during source outage.
+ * Caller owns the thread, serializes connections and decides when to resume.
+ * No source lock spans a workspace transaction; no global atomic snapshot. */
+static inline int r2_ci_thread_save(sqlite3 *db,sqlite3 *index,R2CIThread *t,R2CISourceReader read,void *ctx)
+{
+    R2EvidenceGeneration target={0};
+    if(!r2_ci_thread_valid(t) || t->version==INT64_MAX || !r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) || !index || !sqlite3_get_autocommit(index) || r2_ci_consolidation_token(index,&target) || memcmp(target.bytes,t->target.bytes,16)) return -1;
+    R2CIThread next=*t;
+    if(t->state==R2_CI_THREAD_ACTIVE) {
+        if(!read) return -1;
+        unsigned probed=0;
+        for(size_t i=0;i<t->count;i++) {
+            const R2CIRevision *r=&t->deps[i];unsigned mask=1u<<r->key.owner;
+            if(!(probed&mask)) {R2CIRegistryOwner o={0};int rc=r2_ci_registry_probe(index,r->key.owner,read,ctx,&o);if(rc) return rc;if(o.status!=R2_CI_RESOLVED || memcmp(o.last_generation.bytes,r->key.generation.bytes,16)) return 1;probed|=mask;}
+            R2CIRevision now={0};R2EvidenceScopedPage p={0};int rc=r2_ci_revision_refresh(index,&r->key,read,ctx,&now,&p);r2_evidence_scoped_release(&p);
+            if(rc) return rc;
+            if(!r2_ci_revision_matches(r,&now)) return 1;
+            next.deps[i]=now;
+        }
+        if(t->count) {R2CIResolution status[R2_CI_THREAD_DEPS];if(r2_ci_registry_dependencies(index,next.deps,next.count,status)) return -1;for(size_t i=0;i<next.count;i++) if(status[i]!=R2_CI_RESOLVED) return 1;}
+    }
+    if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int rc=r2_ci_thread_save_tx(db,&next);
+    if(rc) {r2_ci_finish(db,0);return rc;}
+    if(r2_ci_finish(db,1)) return -1;
+    *t=next;return 0;
 }
 /* Bounded discovery, not a scheduler: load complete thread checkpoints
  * in one snapshot. A recorded ACTIVE thread still needs reconciliation. */

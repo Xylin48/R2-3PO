@@ -122,3 +122,71 @@ Full production build and actual host/legacy installation verification
 remain outstanding. Next: durable operation ownership and idempotent
 thread creation, bounded delivery/reconciliation, and coordinator
 connections after the native owner contracts are checked.
+
+9 December 2026 | Volume IV: durable cognitive task admission and origin
+Parent: e39e0d8285299d1abba1137fa90ebc3cdd9d1fb9
+
+Extended the existing workspace with ci_thread_origin, not a new task
+database. A caller-issued nonzero 16-byte operation token identifies one
+admission in that workspace. A new source-backed admission is suspended,
+with the first initial dependency designated by the caller as its origin.
+The origin key, observed revision and fingerprint persist independently
+of mutable continuation dependencies and state. Admission identity does
+not grant permission to execute anything or establish a worker lease.
+
+Initial proposal fingerprint format 1 includes store and destination
+identities, stage, state, length-delimited note, ordered native evidence
+keys, revisions and digests. Observation counters are excluded so rereads
+of unchanged evidence do not create different admission inputs. SHA-256
+is a fingerprint rather than proof of equality. A repeated operation
+token and matching initial proposal recovers the current thread, even
+after completion or origin unavailability. Different proposals under
+the same token conflict rather than replacing the original. Distinct
+tokens can create separate tasks with identical evidence. The caller
+must durably retain the token before submission; no caller delivery
+outbox has been integrated. Admission requires an observed resolved
+origin receipt in the intended index for new work, not a fresh source
+read. Other dependencies remain provisional until active checkpoint
+revalidation. Recovery by token returns stored state, not a resume
+decision.
+
+Refactored r2_ci_thread_save into the existing public transaction wrapper
+and a transaction-owned internal checkpoint writer. The latter allows
+the new thread, dependencies and immutable admission receipt to commit
+together. Readback checks actual receipt and checkpoint before commit.
+Failed or altered admission writes roll back all thread metadata.
+No source lock spans the workspace transaction; no global atomic
+source/index/workspace snapshot. Existing unkeyed thread API remains
+compatible and does not gain automatic admission deduplication.
+
+Actual execution in /tmp/r2-evidence-phase-a: verified existing
+thread, registry, workspace and revision header blob hashes.
+GCC 14.2.0, SQLite 3.46.1, OpenSSL 3.5.7. Compiled and ran all 22
+cognitive_*runtime.c fixtures with:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 22 exited zero and printed passed messages, no sanitizer diagnostics.
+New fixture: Cognitive durable thread admission fixture passed.
+Covers invalid token, failed admission receipt rollback, altered receipt
+rollback, idempotent replay/no writes, equal revision newer observation,
+changed initial stage or dependency order conflict, distinct tokens with
+same evidence, second connection replay, origin persists after completed
+thread drops dependencies, no source writes, replay during unavailable
+origin, refusal of new admission during unavailable origin, file reopen,
+wrong workspace identity, corrected origin revision and new admission.
+Exact locally compiled Git blobs:
+  r2_ci_thread.h 0ecef3691d8b7e5b7512a1fbeaa6627c201c3ff7
+  r2_ci_thread_owner.h db63dcf4e719d765207735f15a1e1290cd8703d8
+  tests/cognitive_thread_owner_runtime.c e0ecb29ae527e501e92f54fd87b904f166be2bb9
+
+Limitations: initial origin is one caller-designated source receipt,
+not a general task/turn authority or actual action receipt. Owner index
+may change between observed receipt check and admission commit. Only
+new source-backed suspended admissions receive operation identity;
+unowned and internally originated tasks need separate semantics.
+No thread lease, origin delivery cursor, prospective trigger, automated
+worker, retention/purge or same-token backup reconciliation. No production
+startup, native owner schema, model or action path changed. Full production
+build and historical installation/host compatibility remain outstanding.
+Next: durable registry change delivery, bounded reconciliation cursor
+and explicit worker lifecycle integration.
