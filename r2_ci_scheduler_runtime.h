@@ -16,7 +16,7 @@ typedef struct {
     unsigned ticks_until_feed;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
-    int64_t pending_after,candidate_after,formation_after;
+    int64_t pending_after,candidate_after,formation_after,history_after;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -27,9 +27,11 @@ typedef struct {
     int bounds_status;
     R2CIFeedResult feed;
     R2CIRecurrentStep step;
-    unsigned intent_lane; /* 1 pending classification, 2 candidate admission */
+    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history */
     int64_t intent_id;
     R2CIReasoningState intent_state;
+    R2CIHistoryResult history_result;
+    R2CIHistoryScan history;
 } R2CISchedulerReport;
 
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
@@ -108,8 +110,37 @@ static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t
     if(result!=R2_CI_CONCEPT_OK) return -1;
     *id=t.id;return 1;
 }
+/* Visit one candidate per history opportunity. A long history cannot
+ * monopolize the scheduler. Its own cursor survives round-robin visits
+ * and restarts. Completed histories are revisited after a provisional
+ * 900-second interval or a new append; backward clocks wait for their
+ * former timestamp instead of repeatedly forcing a scan. */
+static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
+    int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(s->index,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->history_after);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;int64_t id=0;
+    if(found) {
+        id=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>s->history_after?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!found) {s->history_after=0;return 0;}
+    s->history_after=id;out->intent_id=id;
+    R2CIHistoryScan last={0};
+    int n=r2_ci_history_completed_read(s->work,&s->recurrent.maintenance,id,&last);
+    if(n<0) return -1;
+    int repeat=n==1 && now>=last.completed_at && now-last.completed_at>=900;
+    out->history_result=r2_ci_history_scan_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        id,now,repeat,read,source,yield,yield_ctx,&out->history);
+    if(out->history_result==R2_CI_HISTORY_ERROR) return -1;
+    return out->history_result!=R2_CI_HISTORY_IDLE && out->history_result!=R2_CI_HISTORY_YIELDED;
+}
 static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
-    R2CISchedulerReport *out)
+    int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     if(!s->intent_lane) {
         out->intent_lane=1;s->intent_lane=1;
@@ -119,8 +150,12 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         else if(!rc) s->pending_after=0;
         return rc;
     }
-    out->intent_lane=2;s->intent_lane=0;
-    return r2_ci_scheduler_candidate_next(s,&out->intent_id);
+    if(s->intent_lane==1) {
+        out->intent_lane=2;s->intent_lane=2;
+        return r2_ci_scheduler_candidate_next(s,&out->intent_id);
+    }
+    out->intent_lane=3;s->intent_lane=0;
+    return r2_ci_scheduler_history_next(s,read,source,now,yield,yield_ctx,out);
 }
 
 /* One formation opportunity per call. Reconcile a committed result
@@ -208,7 +243,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         /* Rotate delivery and initial admission, even if a source is
            temporarily unavailable. Do not replace recurrent maintenance. */
         s->ticks_until_intent=4;
-        int rc=r2_ci_scheduler_intent(s,read,source,out);
+        int rc=r2_ci_scheduler_intent(s,read,source,now,yield,yield_ctx,out);
         if(rc>=0) out->status=rc?R2_CI_SCHED_UNIT:R2_CI_SCHED_IDLE;
         return out->status;
     }
