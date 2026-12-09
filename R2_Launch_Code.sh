@@ -587,6 +587,26 @@ REQUIRED_FILES=(
     "$R2_SOURCE/holidays/SpookyShell.h"
 )
 
+R2_COGNITIVE_CFLAGS=()
+R2_COGNITIVE_LIBS=()
+R2_COGNITIVE_ENV=()
+if [[ "${R2_ENABLE_COGNITIVE_INTEGRATION:-0}" == 1 ]]; then
+    if [[ "${R2_COGNITIVE_WORKSPACE:-}" != /* || "${R2_COGNITIVE_QUEUE:-}" != /* ||
+          "${R2_COGNITIVE_INDEX:-}" != /* ]]; then
+        echo "ERROR: Cognitive integration requires three explicit absolute database paths."
+        exit 1
+    fi
+    REQUIRED_FILES+=("$R2_SOURCE/r2_ci_scheduler_runtime.h")
+    R2_COGNITIVE_CFLAGS=(-DR2_ENABLE_COGNITIVE_INTEGRATION)
+    R2_COGNITIVE_LIBS=(-lcrypto)
+    R2_COGNITIVE_ENV=(
+        "R2_COGNITIVE_WORKSPACE=$R2_COGNITIVE_WORKSPACE"
+        "R2_COGNITIVE_QUEUE=$R2_COGNITIVE_QUEUE"
+        "R2_COGNITIVE_INDEX=$R2_COGNITIVE_INDEX"
+        "R2_COGNITIVE_ENROLL=${R2_COGNITIVE_ENROLL:-0}"
+    )
+fi
+
 for FILE in "${REQUIRED_FILES[@]}"; do
     if [ ! -f "$FILE" ]; then
         echo "ERROR: Missing R2 source file:"
@@ -780,7 +800,7 @@ if ! R2_BUILD_DIR="$(run_as_r2 mktemp -d -- "$R2_ROOT/.r2-build.XXXXXXXX")"; the
 fi
 TEMP_EXEC="$R2_BUILD_DIR/r2"
 
-run_as_r2 gcc -std=c11 -Wall -Wextra -Werror -O2 \
+run_as_r2 gcc -std=c11 -Wall -Wextra -Werror -O2 "${R2_COGNITIVE_CFLAGS[@]}" \
     "$R2_SOURCE/r2.c" \
     "$R2_SOURCE/shell.c" \
     "$R2_SOURCE/holidays/XmasShell.c" \
@@ -808,7 +828,7 @@ run_as_r2 gcc -std=c11 -Wall -Wextra -Werror -O2 \
     -ljson-c \
     -lpulse-simple \
     -lpulse \
-    -lm
+    -lm "${R2_COGNITIVE_LIBS[@]}"
 
 status=$?
 
@@ -914,7 +934,7 @@ if [[ "${R2_LIVE_DIAGNOSTICS:-0}" == 1 ]]; then
 fi
 
 # Apply the private clock only to the core and its children.
-run_as_r2 env \
+run_as_r2 env "${R2_COGNITIVE_ENV[@]}" \
     DISPLAY="${DISPLAY:-}" \
     R2_SOURCE="$R2_SOURCE" \
     XAUTHORITY="${XAUTHORITY:-}" \
