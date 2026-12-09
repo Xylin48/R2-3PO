@@ -4987,6 +4987,15 @@ int r2_log_link_evidence_scoped_page(int64_t after, int64_t through,
     return rc;
 }
 
+int r2_log_activity_evidence_bundle(int64_t session_id,R2EvidenceActivityBundle *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_activity_bundle_sqlite(log_initialized ? log_db : NULL,
+                                                     session_id,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
 int r2_log_activity_evidence_scoped_page(int64_t after, int64_t through,
                                         size_t limit, R2EvidenceScopedPage *out)
 {

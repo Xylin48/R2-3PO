@@ -659,3 +659,57 @@ owner snapshot; add bounded activity backfill and explicit coverage
 tracking. Continue with source revision reconciliation and the
 short-term workspace according to the handbook.
 =======================================================================
+
+8 December 2026 | Phase B, atomic activity source bundle
+Parent: f15a974c017caeaeb7b58b0229254e89d3abb2c0
+
+Life Log owns the session and both of its boundary events in one
+SQLite main database. Instead of requiring separate scoped reads,
+r2_log_activity_evidence_bundle now captures the store generation,
+native session and both requested boundary records within one read
+transaction under the existing owner lock. Invalid native references
+and missing rows are explicit; an unavailable or failed read exposes
+no partial bundle. Unenrolled remains distinct from a missing session.
+The interface rejects a caller-owned transaction without rolling it
+back. The prior page APIs are preserved.
+
+The new preferred bundle ingestion and resolution paths share the
+activity episode validation and transactional write logic. Source
+generation and boundary identities are checked before exposing
+evidence, and a stale indexed open boundary is not mistaken for an
+ended activity. Current source prose remains owned by Life Log.
+A committed bundle is a point-in-time observation, not a promise that
+a subsequent hardware action remains valid. No action is triggered.
+No production scheduler or startup path is activated.
+
+ACTUAL EXECUTION
+Recompiled and ran the eight isolated cognitive runtime fixtures with
+GCC -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined,
+SQLite and ASAN_OPTIONS=detect_leaks=1 as in the previous entry.
+All eight exited 0 without sanitizer diagnostics, including:
+  Cognitive atomic activity bundle fixture passed.
+The new fixture uses two real connections to a temporary WAL database.
+A trace callback commits a source session transition and start-event
+change on the second connection after the first connection reads the
+session but before it reads the start event. The first bundle returns
+the old matching pair; the next bundle returns the new matching
+session/start/end. Tests also cover stale index rejection, stable
+episode ID through the transition, missing end evidence, malformed
+native boundary IDs, missing session versus unenrolled source, caller
+transaction preservation and generation mismatch.
+
+Local git hash-object exactly matches uploaded blobs:
+  r2_evidence_identity.h        c3ed5ddab419d1476be1dd8031f6d11ce2883975
+  r2_evidence_identity_sqlite.h 303d3a2aecbf1c8fc46893d0986d56c99a29a145
+  r2_ci_activity_sqlite.h       553e50fbe63c41a146a348f467082d870fb260a4
+  tests/cognitive_activity_bundle_runtime.c
+                                d9b8c7e765e942c9505f8ffd8f81750a1a418a06
+
+Still open: production module compilation and wrapper execution,
+actual historical migration, performance measurement, deployment.
+The activity index uses typed episode IDs, not interchangeable naked
+IDs. No fabricated interruption/resumption links are generated.
+Next: bounded activity backfill with persisted gaps and owner-issued
+high-water marks; reconcile revised/deleted records and actual
+continuation relationships before active workspace integration.
+=======================================================================

@@ -211,4 +211,66 @@ static inline int r2_ci_resolve_activity(sqlite3 *db,int64_t id,R2CISourceReader
     return 1;
 }
 
+/* Prefer a single-owner bundle to separately read boundary snapshots. */
+static inline int r2_ci_ingest_activity_bundle(sqlite3 *db,
+    const R2EvidenceActivityBundle *bundle,int64_t *out)
+{
+    if (!out) return -1;
+    *out=0;
+    if (!bundle || !bundle->refs_valid) return -1;
+    return r2_ci_ingest_activity(db,&bundle->session,&bundle->start,
+        bundle->has_end?&bundle->end:NULL,out);
+}
+
+typedef int (*R2CIActivityReader)(void *context,int64_t session_id,R2EvidenceActivityBundle *out);
+
+static inline int r2_ci_owner_activity_reader(void *context,int64_t id,R2EvidenceActivityBundle *out)
+{
+    (void)context;
+    return r2_log_activity_evidence_bundle(id,out);
+}
+
+static inline R2CIResolution r2_ci_activity_page_status(const R2EvidenceScopedPage *p,const R2EvidenceKey *key)
+{
+    if (!r2_evidence_generation_valid(&p->generation)) return R2_CI_INVALID;
+    if (memcmp(p->generation.bytes,key->generation.bytes,R2_EVIDENCE_GENERATION_BYTES)) return R2_CI_GENERATION_CHANGED;
+    if (!p->page.count && !p->page.has_more && p->page.next_after_id==key->id-1) return R2_CI_MISSING;
+    R2EvidenceKey actual={0};
+    return r2_ci_relation_snapshot_key(p,key->owner,&actual)==0 && r2_evidence_key_equal(&actual,key)
+        ? R2_CI_RESOLVED:R2_CI_INVALID;
+}
+
+/* Preferred resolver: session and boundaries come from one source snapshot.
+ * Distinguish stale index boundaries from a missing original record. */
+static inline int r2_ci_resolve_activity_bundle(sqlite3 *db,int64_t id,
+    R2CIActivityReader read,void *context,R2CIResolvedActivity *out)
+{
+    if (!out) return -1;
+    *out=(R2CIResolvedActivity){0};
+    if (!read) return -1;
+    int rc=r2_ci_read_activity(db,id,&out->episode);
+    if (rc!=1) return rc;
+    R2EvidenceActivityBundle b={0};
+    rc=read(context,out->episode.session.id,&b);
+    out->session_status=rc==1?R2_CI_UNENROLLED:rc!=0?R2_CI_UNAVAILABLE:
+        r2_ci_activity_page_status(&b.session,&out->episode.session);
+    if (out->session_status==R2_CI_RESOLVED) {
+        if (!b.refs_valid || b.has_end!=out->episode.ended) out->session_status=R2_CI_INVALID;
+        else {
+            out->start_status=r2_ci_activity_page_status(&b.start,&out->episode.start);
+            if (b.has_end) out->end_status=r2_ci_activity_page_status(&b.end,&out->episode.end);
+            if (out->start_status==R2_CI_RESOLVED && (!b.has_end || out->end_status==R2_CI_RESOLVED)) {
+                if (r2_ci_activity_matches(&out->episode,b.session.page.records,b.start.page.records,
+                        b.has_end?b.end.page.records:NULL)) {
+                    out->session=b.session;out->start=b.start;out->end=b.end;
+                    return 1;
+                }
+                out->session_status=R2_CI_INVALID;
+            }
+        }
+    }
+    r2_evidence_activity_bundle_release(&b);
+    return 1;
+}
+
 #endif

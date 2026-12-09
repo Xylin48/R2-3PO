@@ -243,4 +243,24 @@ int r2_log_link_evidence_scoped_page(int64_t after, int64_t through,
 int r2_log_activity_evidence_scoped_page(int64_t after, int64_t through,
                                         size_t limit, R2EvidenceScopedPage *out);
 
+/* Session and both boundary events from a single Life Log read transaction.
+ * Missing rows remain empty pages; malformed native references are explicit.
+ * The returned open/ended state is historical owner state, not live hardware. */
+typedef struct {
+    R2EvidenceScopedPage session, start, end;
+    int refs_valid, has_end;
+} R2EvidenceActivityBundle;
+
+static inline void r2_evidence_activity_bundle_release(R2EvidenceActivityBundle *b)
+{
+    if (!b) return;
+    r2_evidence_scoped_release(&b->session);
+    r2_evidence_scoped_release(&b->start);
+    r2_evidence_scoped_release(&b->end);
+    *b=(R2EvidenceActivityBundle){0};
+}
+
+/* 0 committed snapshot (possibly missing session), 1 unenrolled, -1 error. */
+int r2_log_activity_evidence_bundle(int64_t session_id,R2EvidenceActivityBundle *out);
+
 #endif

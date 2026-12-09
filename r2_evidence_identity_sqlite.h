@@ -95,4 +95,44 @@ static inline int r2_evidence_read_scoped_sqlite(sqlite3 *db,
     return -1;
 }
 
+/* All constituent reads are pinned to the same generation and snapshot.
+ * Never borrow the caller's transaction or publish a partially read bundle. */
+static inline int r2_evidence_read_activity_bundle_sqlite(sqlite3 *db,int64_t id,
+    R2EvidenceActivityBundle *out)
+{
+    if (!out) return -1;
+    *out=(R2EvidenceActivityBundle){0};
+    if (!db || id<=0 || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2EvidenceGeneration generation={0};
+    int status=r2_evidence_generation_read(db,&generation);
+    if (status==1) {
+        if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_ACTIVITY,id-1,id,1,&out->session.page)) status=-1;
+        else {
+            out->session.generation=generation;
+            if (out->session.page.count==1) {
+                R2EvidenceNativeRefs refs={0};
+                if (r2_evidence_native_refs(out->session.page.records,&refs)==0 &&
+                    (refs.count==1 || refs.count==2)) {
+                    out->refs_valid=1;
+                    out->has_end=refs.count==2;
+                    int64_t start=refs.refs[0].id;
+                    if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_LIFE_LOG,start-1,start,1,&out->start.page)) status=-1;
+                    else out->start.generation=generation;
+                    if (status==1 && out->has_end) {
+                        int64_t end=refs.refs[1].id;
+                        if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_LIFE_LOG,end-1,end,1,&out->end.page)) status=-1;
+                        else out->end.generation=generation;
+                    }
+                }
+            }
+        }
+    }
+    if (status>=0 && sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK)
+        return status==0?1:0;
+    if (!sqlite3_get_autocommit(db)) (void)sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL);
+    r2_evidence_activity_bundle_release(out);
+    return -1;
+}
+
 #endif
