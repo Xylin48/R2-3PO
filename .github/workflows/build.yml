@@ -90,6 +90,7 @@ jobs:
         run: |
           python3 -m py_compile tests/seasonal_shell_smoke.py
           python3 tests/seasonal_shell_smoke.py
+          python3 tests/holiday_shell_runtime.py
       - name: Check fail-closed Ollama message serialization
         run: |
           python3 -m py_compile tests/ollama_payload_allocation_smoke.py
@@ -177,7 +178,7 @@ jobs:
 
       - name: Verify Whisper WAV conversion and exact clip duration
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_whisper_wav_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-whisper-wav-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_whisper_wav_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-whisper-wav-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-ears-whisper-wav-test
 
 
@@ -203,12 +204,12 @@ jobs:
 
       - name: Capture every simultaneous desktop output independently and preserve PCM identities
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_multi_output_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-multi-output -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_open_desktop_source_cancelable -Wl,--wrap=r2_ears_read -Wl,--wrap=r2_ears_is_open
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_multi_output_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-multi-output -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_open_desktop_source_cancelable -Wl,--wrap=r2_ears_read -Wl,--wrap=r2_ears_is_open
           /tmp/r2-ears-multi-output
 
       - name: Cancel supplementary output handshakes before joining Watch
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_extra_connect_cancel_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-extra-connect-cancel -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_open_desktop_source_cancelable -Wl,--wrap=r2_audio_capture_connect -Wl,--wrap=r2_audio_capture_new -Wl,--wrap=r2_audio_capture_cancel -Wl,--wrap=r2_ears_open_source_cancelable -Wl,--wrap=r2_audio_capture_read -Wl,--wrap=r2_audio_capture_read_cancelable -Wl,--wrap=r2_audio_discover_cancelable -Wl,--wrap=r2_audio_discover_selected
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_extra_connect_cancel_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-extra-connect-cancel -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_open_desktop_source_cancelable -Wl,--wrap=r2_audio_capture_connect -Wl,--wrap=r2_audio_capture_new -Wl,--wrap=r2_audio_capture_cancel -Wl,--wrap=r2_ears_open_source_cancelable -Wl,--wrap=r2_audio_capture_read -Wl,--wrap=r2_audio_capture_read_cancelable -Wl,--wrap=r2_audio_discover_cancelable -Wl,--wrap=r2_audio_discover_selected
           /tmp/r2-ears-extra-connect-cancel
 
       - name: Cancel a real libpulse handshake stalled on a silent local server
@@ -218,12 +219,12 @@ jobs:
 
       - name: Preserve source-specific raw primary history generations and journal identities
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_primary_history_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-primary-history -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_get_event -Wl,--wrap=r2_ears_read -Wl,--wrap=r2_log_sensory -Wl,--wrap=r2_ears_is_open
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_primary_history_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-primary-history -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_get_event -Wl,--wrap=r2_ears_read -Wl,--wrap=r2_log_sensory -Wl,--wrap=r2_ears_is_open
           /tmp/r2-ears-primary-history
 
       - name: Stream exact live Ears intervals longer than the rolling history
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_live_interval_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-live-interval -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_is_open
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_live_interval_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-live-interval -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_is_open
           timeout 20s /tmp/r2-ears-live-interval
 
       - name: Exercise visual request response encoder and library session boundaries
@@ -231,40 +232,40 @@ jobs:
           VISUAL_ROOT="$(mktemp -d /tmp/r2-visual-request-XXXXXX)"
           trap 'rm -rf "$VISUAL_ROOT"' EXIT
           cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$VISUAL_ROOT\"" -Dmain=r2_program_main -c r2.c -o /tmp/r2-visual-request-core.o
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$VISUAL_ROOT\"" tests/visual_request_runtime.c /tmp/r2-visual-request-core.o shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-visual-request -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=curl_easy_init -Wl,--wrap=curl_easy_setopt -Wl,--wrap=curl_easy_perform -Wl,--wrap=curl_easy_getinfo -Wl,--wrap=curl_easy_cleanup -Wl,--wrap=curl_slist_append -Wl,--wrap=mkstemps -Wl,--wrap=write -Wl,--wrap=fsync -Wl,--wrap=close -Wl,--wrap=read -Wl,--wrap=fork -Wl,--wrap=waitpid -Wl,--wrap=kill -Wl,--wrap=clock_gettime -Wl,--wrap=r2_ollama_vision_request_begin -Wl,--wrap=r2_ollama_vision_request_end -Wl,--wrap=r2_ollama_vision_request_should_abort -Wl,--wrap=r2_eyes_preview_session -Wl,--wrap=r2_log_save_shared_sensory
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$VISUAL_ROOT\"" tests/visual_request_runtime.c /tmp/r2-visual-request-core.o shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-visual-request -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=curl_easy_init -Wl,--wrap=curl_easy_setopt -Wl,--wrap=curl_easy_perform -Wl,--wrap=curl_easy_getinfo -Wl,--wrap=curl_easy_cleanup -Wl,--wrap=curl_slist_append -Wl,--wrap=mkstemps -Wl,--wrap=write -Wl,--wrap=fsync -Wl,--wrap=close -Wl,--wrap=read -Wl,--wrap=fork -Wl,--wrap=waitpid -Wl,--wrap=kill -Wl,--wrap=clock_gettime -Wl,--wrap=r2_ollama_vision_request_begin -Wl,--wrap=r2_ollama_vision_request_end -Wl,--wrap=r2_ollama_vision_request_should_abort -Wl,--wrap=r2_eyes_preview_session -Wl,--wrap=r2_log_save_shared_sensory
           /tmp/r2-visual-request
 
       - name: Exercise complete real request allocation transport setup and incomplete output
         run: |
           REQUEST_ROOT="$(mktemp -d /tmp/r2-inference-request-XXXXXX)"
           trap 'rm -rf "$REQUEST_ROOT"' EXIT
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$REQUEST_ROOT\"" tests/inference_request_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-inference-request -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=curl_easy_setopt -Wl,--wrap=curl_easy_perform -Wl,--wrap=curl_easy_getinfo -Wl,--wrap=curl_easy_cleanup -Wl,--wrap=json_object_object_add -Wl,--wrap=strdup
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$REQUEST_ROOT\"" tests/inference_request_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-inference-request -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=curl_easy_setopt -Wl,--wrap=curl_easy_perform -Wl,--wrap=curl_easy_getinfo -Wl,--wrap=curl_easy_cleanup -Wl,--wrap=json_object_object_add -Wl,--wrap=strdup
           /tmp/r2-inference-request
 
       - name: Preserve complete diary visual and learning context across read failures
         run: |
           RECORD_ROOT="$(mktemp -d /tmp/r2-context-records-XXXXXX)"
           trap 'rm -rf "$RECORD_ROOT"' EXIT
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$RECORD_ROOT\"" tests/context_records_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-context-records -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_reward_context -Wl,--wrap=r2_addiction_report -Wl,--wrap=r2_retrieve_memory_evidence -Wl,--wrap=sqlite3_step -Wl,--wrap=malloc
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$RECORD_ROOT\"" tests/context_records_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-context-records -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_reward_context -Wl,--wrap=r2_addiction_report -Wl,--wrap=r2_retrieve_memory_evidence -Wl,--wrap=sqlite3_step -Wl,--wrap=malloc
           /tmp/r2-context-records
 
       - name: Preserve complete recall records and exact reflection evidence
         run: |
           RECALL_ROOT="$(mktemp -d /tmp/r2-recall-reflection-XXXXXX)"
           trap 'rm -rf "$RECALL_ROOT"' EXIT
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$RECALL_ROOT\"" tests/recall_reflection_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-recall-reflection -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_reality_context -Wl,--wrap=r2_reward_context -Wl,--wrap=r2_addiction_report
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$RECALL_ROOT\"" tests/recall_reflection_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-recall-reflection -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_reality_context -Wl,--wrap=r2_reward_context -Wl,--wrap=r2_addiction_report
           /tmp/r2-recall-reflection
 
       - name: Persist exact selected audio sources and complete transcript/conversation payloads
         run: |
           PROVENANCE_ROOT="$(mktemp -d /tmp/r2-audio-provenance-XXXXXX)"
           trap 'rm -rf "$PROVENANCE_ROOT"' EXIT
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$PROVENANCE_ROOT\"" tests/audio_provenance_persistence_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-audio-provenance -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_get_event -Wl,--wrap=waitpid -Wl,--wrap=getdelim -Wl,--wrap=fsync -Wl,--wrap=r2_visual_frame_base64 -Wl,--wrap=r2_ears_is_open -Wl,--wrap=r2_ears_get_open_event
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT="\"$PROVENANCE_ROOT\"" tests/audio_provenance_persistence_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-audio-provenance -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_get_event -Wl,--wrap=waitpid -Wl,--wrap=getdelim -Wl,--wrap=fsync -Wl,--wrap=r2_visual_frame_base64 -Wl,--wrap=r2_ears_is_open -Wl,--wrap=r2_ears_get_open_event
           timeout -k 2s 45s /tmp/r2-audio-provenance
 
       - name: Check live Watch ownership tokens against external capture takeover
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_watch_ownership_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-watch-ownership -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_open_microphone -Wl,--wrap=r2_ears_open_microphone_source -Wl,--wrap=r2_ears_open_desktop -Wl,--wrap=r2_ears_open_desktop_source -Wl,--wrap=r2_ears_read -Wl,--wrap=r2_ears_read_live_cancelable -Wl,--wrap=r2_ears_close -Wl,--wrap=r2_ears_get_event -Wl,--wrap=r2_ears_open_source_cancelable -Wl,--wrap=r2_ears_open_desktop_cancelable -Wl,--wrap=r2_ears_is_open -Wl,--wrap=r2_ears_get_open_event
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/ears_watch_ownership_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-ears-watch-ownership -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_ears_open_microphone -Wl,--wrap=r2_ears_open_microphone_source -Wl,--wrap=r2_ears_open_desktop -Wl,--wrap=r2_ears_open_desktop_source -Wl,--wrap=r2_ears_read -Wl,--wrap=r2_ears_read_live_cancelable -Wl,--wrap=r2_ears_close -Wl,--wrap=r2_ears_get_event -Wl,--wrap=r2_ears_open_source_cancelable -Wl,--wrap=r2_ears_open_desktop_cancelable -Wl,--wrap=r2_ears_is_open -Wl,--wrap=r2_ears_get_open_event
           timeout -k 2s 30s /tmp/r2-ears-watch-ownership
 
       - name: Require source-specific raw hearing, deliberate attention, and shutdown
@@ -285,7 +286,7 @@ jobs:
 
       - name: Protect camera and media from stale Watch ownership and manual takeover races
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/watch_visual_ownership_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-watch-visual-ownership -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_visual_is_initialized -Wl,--wrap=r2_eyes_is_open
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/watch_visual_ownership_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-watch-visual-ownership -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_visual_is_initialized -Wl,--wrap=r2_eyes_is_open
           timeout -k 2s 30s /tmp/r2-watch-visual-ownership
 
       - name: Check Watch coordinator worker lifecycle
@@ -299,12 +300,12 @@ jobs:
 
       - name: Verify camera-first media image order in a real JSON payload
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/media_focus_payload_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-media-focus-payload-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/media_focus_payload_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-media-focus-payload-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-media-focus-payload-test
 
       - name: Check visual decoder shutdown, restart and full source identity
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/eyes_capture_lifecycle_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-eyes-capture-lifecycle -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_visual_is_initialized -Wl,--wrap=r2_visual_analyze_frame -Wl,--wrap=pthread_cond_clockwait
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/eyes_capture_lifecycle_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-eyes-capture-lifecycle -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=r2_visual_is_initialized -Wl,--wrap=r2_visual_analyze_frame -Wl,--wrap=pthread_cond_clockwait
           timeout -k 2s 35s /tmp/r2-eyes-capture-lifecycle
 
       - name: Verify real decoded file geometry and exact track selection
@@ -347,7 +348,7 @@ jobs:
           rm -rf "$ROOT"
           mkdir -p "$ROOT/R2"
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS tests/recent_context_budget_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-recent-context-runtime-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS tests/recent_context_budget_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-recent-context-runtime-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-recent-context-runtime-test
 
       - name: Check multi-turn recovery and conversation serialization
@@ -425,7 +426,7 @@ jobs:
           rm -rf "$ROOT" /tmp/r2-task-shutdown-smoke-test
           mkdir -p "$ROOT/R2"
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS tests/r2_task_shutdown_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-task-shutdown-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=asprintf -Wl,--wrap=__asprintf_chk -Wl,--wrap=realloc -Wl,--wrap=free
+          cc $FLAGS tests/r2_task_shutdown_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-task-shutdown-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=asprintf -Wl,--wrap=__asprintf_chk -Wl,--wrap=realloc -Wl,--wrap=free
           /tmp/r2-task-shutdown-smoke-test
 
       - name: Exercise conversation context and completed-task evidence
@@ -434,7 +435,7 @@ jobs:
           rm -rf "$ROOT"
           mkdir -p "$ROOT/R2"
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS -DR2_COMPLETED_FAILURE_TEST tests/r2_conversation_context_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-conversation-context-runtime-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS -DR2_COMPLETED_FAILURE_TEST tests/r2_conversation_context_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-conversation-context-runtime-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-conversation-context-runtime-test
 
       - name: Reject workspace read and directory-list symlink swaps after path validation
@@ -442,7 +443,7 @@ jobs:
           ROOT=/tmp/r2-workspace-read-race
           rm -rf "$ROOT" /tmp/r2-workspace-read-race-test /tmp/r2-workspace-read-outside-fixture /tmp/r2-workspace-list-outside-fixture
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS tests/workspace_read_inode_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-workspace-read-race-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=openat
+          cc $FLAGS tests/workspace_read_inode_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-workspace-read-race-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=openat
           /tmp/r2-workspace-read-race-test
 
       - name: Guard against silent conversation failures
@@ -462,7 +463,7 @@ jobs:
           rm -rf "$ROOT"
           mkdir -p "$ROOT/R2"
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS tests/memory_schema_migration_smoke.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-memory-schema-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS tests/memory_schema_migration_smoke.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-memory-schema-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-memory-schema-smoke-test
 
       - name: Exercise persistent-memory top-k ranking behavior
@@ -471,7 +472,7 @@ jobs:
           rm -rf "$ROOT"
           mkdir -p "$ROOT/R2"
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS tests/memory_ranking_behavior_smoke.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-memory-ranking-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=sqlite3_step
+          cc $FLAGS tests/memory_ranking_behavior_smoke.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-memory-ranking-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm -Wl,--wrap=sqlite3_step
           /tmp/r2-memory-ranking-smoke-test
 
       - name: Check R2 shell Game Boy control-plane routing
@@ -520,7 +521,7 @@ jobs:
           rm -rf "$ROOT" /tmp/r2-wallet-smoke-r2.o /tmp/r2-wallet-smoke-test
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
           cc $FLAGS -Dmain=r2_program_main -c r2.c -o /tmp/r2-wallet-smoke-r2.o
-          cc $FLAGS -DR2_MONEY_TEST_FAILURE_INJECTION tests/money_wallet_smoke.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-wallet-smoke-r2.o -o /tmp/r2-wallet-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS -DR2_MONEY_TEST_FAILURE_INJECTION tests/money_wallet_smoke.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-wallet-smoke-r2.o -o /tmp/r2-wallet-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-wallet-smoke-test
 
       - name: Preserve unique creator money item names across same-second commands
@@ -532,7 +533,7 @@ jobs:
         run: |
           ROOT=/tmp/r2-wallet-smoke
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
-          cc $FLAGS tests/ollama_gate_smoke.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-wallet-smoke-r2.o -o /tmp/r2-ollama-gate-smoke -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS tests/ollama_gate_smoke.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-wallet-smoke-r2.o -o /tmp/r2-ollama-gate-smoke -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-ollama-gate-smoke
 
       - name: Exercise Alternate-Self Lab persistence
@@ -616,12 +617,12 @@ jobs:
           rm -rf "$ROOT" /tmp/r2-needs-smoke-r2.o /tmp/r2-needs-smoke-test
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_INVENTORY_TEST_FAILURE_INJECTION -DR2_MONEY_TEST_FAILURE_INJECTION -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
           cc $FLAGS -Dmain=r2_program_main -c r2.c -o /tmp/r2-needs-smoke-r2.o
-          cc $FLAGS tests/reality_needs_smoke.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-needs-smoke-r2.o -o /tmp/r2-needs-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS tests/reality_needs_smoke.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-needs-smoke-r2.o -o /tmp/r2-needs-smoke-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-needs-smoke-test
 
       - name: Preserve complete dream context without silent fixed-size clipping
         run: |
-          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/dream_context_integrity_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-dream-context-integrity-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/dream_context_integrity_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c -o /tmp/r2-dream-context-integrity-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-dream-context-integrity-test
 
       - name: Check fridge context against real inventory semantics
@@ -683,7 +684,7 @@ jobs:
           mkdir -p "$ROOT"
           FLAGS="-std=c11 -Wall -Wextra -Werror -O2 -I. -DR2_ROOT=\"$ROOT\" -DR2_HOME=\"$ROOT/R2\" -DR2_WORKSPACE=\"$ROOT\" -DR2_DIARY_DATABASE=\"$ROOT/R2/r2_memory.db\" -DR2_DIARY_DIR=\"$ROOT/R2_Diary\""
           cc $FLAGS -DR2_TEST_STARTUP_FAILURE_INJECTION -Dmain=r2_program_main -c r2.c -o /tmp/r2-startup-unwind-r2.o
-          cc $FLAGS tests/startup_failure_unwind_runtime.c shell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-startup-unwind-r2.o -o /tmp/r2-startup-unwind-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
+          cc $FLAGS tests/startup_failure_unwind_runtime.c shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c /tmp/r2-startup-unwind-r2.o -o /tmp/r2-startup-unwind-test -lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm
           /tmp/r2-startup-unwind-test locked
           /tmp/r2-startup-unwind-test hands
           rm -rf "$ROOT"
