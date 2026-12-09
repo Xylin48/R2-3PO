@@ -705,3 +705,96 @@ acceptance. Do not equate deterministic metacognition review with
 completed autonomous metacognition or assume deployment readiness.
 Keep the same workbook and branch; continue connecting the existing
 cache, concept work and inference lifecycle before enabling by default.
+
+
+9 December 2026 | Phase F: Section 10, persistent concept development
+Parent: d7fbc1456abd39fe90524f280011094c9a2f78b8
+
+Continuing Volume IV Sections 09–11. The creator approved the Alternate
+Self Lab as the NEXT separate neurological project after this update
+and Phase G. Its eventual databases and recurrent integration are
+deferred; no Alternate Self Lab implementation is included here.
+
+Added r2_ci_concept_review.h, a read-only, transaction-owned review
+receipt over the existing candidate and registry, using the existing
+SHA-256 encoding helper. Domain-separated fingerprint includes the
+bound destination and journal, candidate identity, predicate/scope,
+endpoint identities, all bounded historical classification rows and
+the observed revision/availability of each referenced evidence/root.
+Observation counters alone do not change the fingerprint. Changed
+endpoints can invalidate a review even when classification counts
+remain identical. This pins an observed review, not the original
+proposal endpoint revision at candidate creation or a fresh native
+snapshot. The digest alone does not reconstruct old native payloads.
+
+Added r2_ci_concept_thread.h, which persists a review receipt beside
+the existing durable thread version. Candidate, classifications and
+native evidence remain in their existing owners. One additive table
+in the workspace, not an additional physical database or belief
+ledger. Existing thread save CAS is reused within the same workspace
+transaction as the concept receipt. A failed receipt insert rolls
+back the thread checkpoint. An already existing thread is required;
+a lost response cannot automatically create another thread. A
+different candidate cannot silently repurpose an existing concept
+thread. Explicit later review creates a new receipt, preserving the
+previous one. A regular checkpoint increment is distinguished from
+a changed review. A missing candidate or unavailable source is
+reported, not treated as a learned conclusion. Completed threads
+are excluded from discovery while their historical receipts remain.
+
+The existing recurrent coordinator now offers an explicit optional
+concept continuation lane with finite thread-ID sweeps. It uses
+the knowledge lane's existing schemas and the original cache,
+and returns compact review/continuation cues. Retains original lane
+behavior unless enabled. Runtime preparation initializes the
+additive checkpoint table. Discovery does not automatically resume
+a thread, invent a classification, promote a hypothesis or invoke
+a second model. Selected work can be pinned via the new review API.
+The active native refresh lane is unchanged; inactive concept source
+refresh and actual model context consumption remain to be connected.
+A new physical database, source mutation, model, startup prompt,
+or independent scheduler was not introduced.
+
+Added tests/cognitive_concept_continuation_runtime.c (native fixture,
+authored/read back, NOT executed in this environment): routine reread
+stability, changed endpoint with unchanged evidence counts, competing
+classifications, rollback on interrupted receipt write, stale thread
+and stale review rejection, different-candidate conflict, checkpoint
+history, workspace reopening, unavailable/restored owner, ordinary
+checkpoint advancement, recurrent discovery and terminal exclusion.
+
+Actual isolated verification this turn:
+  git ls-remote against the branch failed with DNS resolution error.
+  Reconstructed the two actual committed headers under
+  /tmp/r2-concept-audit and verified git hash-object exact matches:
+    r2_ci_concept_review.h 01eb41e94fd66ec2089657871edcd77c83477798
+    r2_ci_concept_thread.h e9317cd7135d479d712f0e5abd19a1a3f3b2c64c
+  Compiled boundary.c and thread_boundary.c separately with
+    gcc -std=c11 -Wall -Wextra -Werror -g
+        -fsanitize=address,undefined -fno-sanitize-recover=all
+        -no-pie ... -lsqlite3 -lcrypto
+  Ran both with ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+  UBSAN_OPTIONS=halt_on_error=1. Both passed with exit zero and no
+  sanitizer diagnostics on final run.
+  Review test: real SQLite row queries and OpenSSL hashing; simulated
+  registry, metacognition and owner providers. Tested observation
+  counter stability, endpoint revision, outage/restoration, journal,
+  polarity and row-count changes, scope change, missing candidate,
+  read-only discovery, registry failure and classification limit.
+  Thread test: real SQLite checkpoint table, transactions, reopen,
+  pagination and foreign keys; simulated existing thread and binding
+  APIs. Tested atomic rollback, CAS conflict, stale review rejection,
+  changed candidate conflict, revised review, reopening, separate
+  checkpoint/review change, missing candidate, terminal exclusion
+  and wrong binding. Initial assertion failed because the harness
+  reused a second candidate receipt after changing its shared endpoint.
+  Corrected the harness to acquire a current review, not the production
+  header. Recompiled and passed.
+  These are boundary tests, not a native full-system acceptance.
+
+Remaining: revisit inactive dependencies in unfinished concepts,
+preserve explicit readable historical review basis where required,
+connect freshly resolved selected evidence and concept work to the
+normal reasoning context and existing scheduler; finish concept
+development and evidence policy before promotion. Native compilation,
+legacy rollback, resource measurements and Phase G remain open.
