@@ -63,6 +63,31 @@ static inline int r2_ci_knowledge_collect(sqlite3 *index,const char *sql,
 #define R2_CI_KNOWLEDGE_REF "(SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3)"
 #define R2_CI_KNOWLEDGE_QUERY(table,ref,id) "SELECT DISTINCT " id " FROM main." table " WHERE " ref "=" R2_CI_KNOWLEDGE_REF " AND " id ">?4 AND " id "<=?5 ORDER BY " id " LIMIT ?6;"
 
+/* Reuse the same exact-key discovery for request-local and persistent
+ * workspace cues. Caller owns the registry snapshot and bounded array. */
+static inline int r2_ci_knowledge_collect_key(sqlite3 *index,R2CIKnowledgeKind kind,
+    const R2EvidenceKey *key,int64_t after,int64_t through,size_t cap,uint64_t bit,
+    R2CIKnowledgeItem *items,size_t *n)
+{
+    if(!index || !r2_evidence_key_valid(key) || kind<1 || kind>2 ||
+        after<0 || through<after || !cap || cap>R2_CI_THREAD_PAGE_MAX+1 ||
+        !items || !n || *n>cap || !bit) return -1;
+    static const char *const hypotheses[]={
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate","subject","id"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate","object","id"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","evidence","candidate"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","root","candidate")};
+    static const char *const associations[]={
+        "SELECT edge_ref FROM main.ci_relation WHERE edge_ref=" R2_CI_KNOWLEDGE_REF " AND edge_ref>?4 AND edge_ref<=?5 LIMIT ?6;",
+        R2_CI_KNOWLEDGE_QUERY("ci_relation","from_ref","edge_ref"),
+        R2_CI_KNOWLEDGE_QUERY("ci_relation","to_ref","edge_ref")};
+    const char *const *queries=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?hypotheses:associations;
+    size_t queries_n=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?4:3;
+    for(size_t j=0;j<queries_n;j++)
+        if(r2_ci_knowledge_collect(index,queries[j],key,after,through,cap,bit,items,n)) return -1;
+    return 0;
+}
+
 /* Two sequential snapshots, no cross-store locks. An observed-current
  * cue is relevance only; review metadata does not establish truth.
  * Association discovery includes unmateralized native relation mappings
@@ -84,17 +109,7 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
     if(r2_ci_finish(work,work_ok)) return -1;
     R2CIKnowledgePage p={.workspace=w.store,.workspace_generation=w.generation,.kind=kind,.next_after=after};
     R2CIKnowledgeItem candidates[R2_CI_THREAD_PAGE_MAX+1]={0};
-    static const char *const hypotheses[]={
-        R2_CI_KNOWLEDGE_QUERY("ci_candidate","subject","id"),
-        R2_CI_KNOWLEDGE_QUERY("ci_candidate","object","id"),
-        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","evidence","candidate"),
-        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","root","candidate")};
-    static const char *const associations[]={
-        "SELECT edge_ref FROM main.ci_relation WHERE edge_ref=" R2_CI_KNOWLEDGE_REF " AND edge_ref>?4 AND edge_ref<=?5 LIMIT ?6;",
-        R2_CI_KNOWLEDGE_QUERY("ci_relation","from_ref","edge_ref"),
-        R2_CI_KNOWLEDGE_QUERY("ci_relation","to_ref","edge_ref")};
-    const char *const *queries=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?hypotheses:associations;
-    size_t queries_n=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?4:3,n=0;
+    size_t n=0;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2EvidenceGeneration journal={0};
     int ok=r2_ci_consolidation_token(index,&p.target)==0 && !r2_ci_delivery_token(index,&journal) &&
@@ -107,8 +122,7 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
         R2CIResolution observed=r2_ci_registry_dependency_tx(index,&a->receipt);
         p.cues[p.cue_count++]=(R2CIAttentionCue){.activation=a->id,.priority=a->priority,.observed=observed};
         if(observed==R2_CI_RESOLVED) current|=bit;
-        for(size_t j=0;ok && j<queries_n;j++)
-            ok=!r2_ci_knowledge_collect(index,queries[j],&a->receipt.key,after,through,limit+1,bit,candidates,&n);
+        ok=!r2_ci_knowledge_collect_key(index,kind,&a->receipt.key,after,through,limit+1,bit,candidates,&n);
     }
     p.has_more=n>limit;p.count=p.has_more?limit:n;
     for(size_t i=0;ok && i<p.count;i++) {
