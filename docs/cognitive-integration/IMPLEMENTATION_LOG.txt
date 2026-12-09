@@ -956,3 +956,82 @@ compatibility remain open. Continue with durable source revisions,
 explicit reconciliation, and the bounded short-term cognitive
 workspace. Do not activate incomplete shadow paths as replacements.
 =======================================================================
+
+8 December 2026 | Phase A/B, persistent observed source revisions
+Parent: fc2d7cfc63e884f0c47198b336fe2eda0ddc7b0b
+
+Revisited Volume II source identity, revisions, freshness, retention and
+workspace evidence contracts. New r2_ci_revision.h records the latest
+observed content revision for a generation-scoped native source key.
+This is distinct from the episode membership revision and from a
+belief or appraisal revision. The independent additive registry
+supports all seven evidence namespaces without changing ci_ref's
+original owner constraint or any original source table.
+
+The canonical fingerprint format uses version 1, generation, owner,
+native ID, field count, explicit field types, big-endian scalar
+encoding and length-delimited exact selected text/blob bytes. SHA-256
+is provided by OpenSSL EVP, avoiding a new handwritten hash function.
+Fingerprint equality is a probabilistic change-detection mechanism,
+not exact identity or proof of independent evidence. The adapter
+field order and binary64 representation are part of this format.
+Archive publication and computed metadata changes can advance this
+record revision even when the underlying experience is unchanged.
+The latest fingerprint only is retained, not historical source
+payloads or an append-only revision history. Fingerprints themselves
+are derived personal data; retention/purge policy remains to be
+implemented before deployment.
+
+A successful exact source resolution yields a receipt and its original
+payload. Repeated equal observations advance the observation counter
+without changing the content revision. Observed missing transitions
+advance the content revision and remove the old fingerprint; repeated
+absence does not create additional revisions. Unavailable, invalid,
+unenrolled and different-generation results preserve the last known
+state and revision but cannot qualify as resolved evidence. A
+reappearing native ID advances the revision even if its bytes match
+an earlier observation. This is not proof that the reappearing row
+represents the original occurrence. Same-generation restores and
+unobserved changes still require reconciliation.
+
+The source read occurs without holding a destination write transaction.
+The destination transaction checks the previously observed receipt
+counter before committing; another committed refresh forces a retry
+instead of overwriting the newer receipt. This is optimistic conflict
+detection, not an authoritative source change sequence or global
+snapshot. No receipt or source payload escapes a failed transaction.
+Matching revision receipts indicate an observed version only; a fresh
+source read is required for freshness. No existing source writer,
+startup path, build flags or inference behavior changed. OpenSSL
+libcrypto is an additional dependency of this isolated prototype;
+production dependency/launcher compatibility must be reviewed
+before activation.
+
+ACTUAL EXECUTION
+Verified prior local header hashes and direct GitHub checkout DNS
+failure. Local OpenSSL 3.5.7 and SQLite 3.46.1. Compiled and ran all
+thirteen cognitive fixture programs:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -lcrypto -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+All thirteen exited 0, no sanitizer diagnostics. New test:
+  Cognitive source revision fixture passed.
+Verified exact local git hash-object matches uploaded blobs:
+  r2_ci_revision.h             557aa2360cb5eed4afdd835ffd144528ebb969de
+  tests/cognitive_revision_runtime.c
+                               40e250f8d0e25891e5f753203ced3d423bdd1aff
+Fixture tests initial and repeated observation, equal content distinct
+keys, unchanged timestamps with embedded-NUL mutation, text-to-blob
+revision, unavailable/recovered source, observed absence/reappearance,
+file reopen, competing refresh using two index connections, rollback
+of a failed revision write, changed generation, and independent new
+generation identity. Original source writes unchanged during reads.
+
+Remaining: revision-aware workspace, evidence-set reconciliation of
+existing episode references, retention/purge policy, stale backfill
+mapping reconciliation, large-record path, full production build,
+host compatibility/performance tests. No deployment or automatic
+source enrollment occurred.
+=======================================================================
