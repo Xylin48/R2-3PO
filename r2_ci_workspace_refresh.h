@@ -6,10 +6,12 @@
  * selected active source per unit, through its actual owner. The existing
  * registry and change journal publish any observed dependency changes.
  * Do not rebind, suspend, retire or replace the cache activation here:
- * its original receipt remains available for the owner's reconsideration. */
+ * its original receipt remains available for the owner's reconsideration.
+ * A corrected complete conversation also enters the existing consolidation
+ * queue by its new revision; no second observation or episode is created. */
 typedef struct {
     R2EvidenceGeneration workspace,target;
-    int64_t workspace_generation,activation;
+    int64_t workspace_generation,activation,job;
     R2CIRevision expected,latest;
     R2CIResolution observed;
 } R2CICueRefresh;
@@ -47,8 +49,16 @@ static inline int r2_ci_workspace_refresh_next(const R2CICoordinator *binding,
     else {
         R2EvidenceScopedPage p={0};
         int rc=r2_ci_revision_refresh(index,&a->receipt.key,read,source,&v.latest,&p);
+        int revised_turn=!rc && v.latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
+            v.latest.status==R2_CI_RESOLVED && p.page.count==1 &&
+            r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&a->receipt,&v.latest);
         r2_evidence_scoped_release(&p);
         if(rc || r2_ci_registry_dependencies(index,&a->receipt,1,&v.observed)) return -1;
+        if(revised_turn) {
+            R2CIResolution current=R2_CI_NOT_REQUESTED;
+            if(r2_ci_registry_dependencies(index,&v.latest,1,&current) ||
+                current!=R2_CI_RESOLVED || r2_ci_job_enqueue(queue,&v.latest,&v.job)) return -1;
+        }
     }
     *out=v;return 1;
 }
