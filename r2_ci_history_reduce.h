@@ -159,7 +159,7 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int6
     if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_REDUCE_ERROR;
     int64_t epoch=0,before=0,through=0;
-    int ok=!r2_ci_history_epoch_read_tx(db,&epoch) && !r2_ci_candidate_window_tx(db,candidate,&before,&through);
+    int ok=!r2_ci_history_epoch_read_tx(db,candidate,&epoch) && !r2_ci_candidate_window_tx(db,candidate,&before,&through);
     if(!ok) {r2_ci_finish(db,0);return R2_CI_REDUCE_ERROR;}
     if(!before) return r2_ci_finish(db,1)?R2_CI_REDUCE_ERROR:R2_CI_REDUCE_IDLE;
     sqlite3_stmt *st=NULL;
@@ -217,7 +217,7 @@ static inline int r2_ci_history_reduce_observed_tx(sqlite3 *db,int64_t candidate
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_history_reduction';",&exists)) return -1;
     if(!exists) return 0;
     int64_t epoch=0;R2CIHistoryReduction v={0};
-    int n=r2_ci_history_epoch_read_tx(db,&epoch)?-1:r2_ci_history_reduce_read_tx(db,candidate,&v);
+    int n=r2_ci_history_epoch_read_tx(db,candidate,&epoch)?-1:r2_ci_history_reduce_read_tx(db,candidate,&v);
     if(n<0) return -1;
     if(n==1 && v.complete && v.epoch==epoch) {*out=v;return 1;}
     return 0;
