@@ -898,3 +898,114 @@ Alternate Self Lab with dedicated persistent database responsibilities
 and integration into the same recurrent architecture. Its exact layout
 and scope await the later workbook/research; no Alternate Self Lab code
 or database changes are part of this workload.
+
+
+9 December 2026 | Phase F, Section 11: production lifecycle and request-local reasoning
+Parent: 52b4ab50686d648e9841f36dd31806eb91fbbda7
+
+The existing post_turn_scheduler in r2.c now owns optional recurrent
+maintenance. Added r2_ci_scheduler_runtime.h for explicit derived
+store open/prepare/tick/close. All three paths must be absolute,
+distinct regular files; compare device/inode before initialization,
+including aliases/hard links. Existing application IDs, quotas,
+binding tokens and preflight remain authoritative. No automatic
+replacement of a native store. Restore connection-local foreign-key
+enforcement on all three derived connections. Corrected workspace
+initialization so quota readback cannot mask a prior failed check.
+
+Admission uses the existing durable turn feed: obtain Life Log bounds
+through the native owner and reattach an unfinished range or admit an
+incremental range. One separate admission opportunity, or one existing
+recurrent unit, per tick. The scheduler's original periodic evidence
+replay and learning dispatch remain first. Foreground conversation,
+foreground inference and active post-turn workers take priority at
+cooperative yield boundaries. An already entered owner callback is
+not preemptible. Feed failures do not stop the other lanes. Scheduler
+opens after original owner initialization and closes before its thread
+returns; existing shutdown joins it before closing native stores.
+
+Deployment is explicitly opt-in during verification:
+  Makefile: make COGNITIVE=1 (separate r2-cognitive default target).
+  Existing launcher: R2_ENABLE_COGNITIVE_INTEGRATION=1.
+  Both require explicitly selected absolute R2_COGNITIVE_WORKSPACE,
+  R2_COGNITIVE_QUEUE, R2_COGNITIVE_INDEX for actual runtime activation.
+  R2_COGNITIVE_ENROLL=1 explicitly requests additive enrollment through
+  five original native owner interfaces; no automatic enrollment
+  otherwise. No fixed physical path assigned. Provisional cache
+  quotas: 16 request, 16 dialogue, 8 state, 8 task, 8 background.
+  Provisional feed admission interval: 30 eligible maintenance units;
+  recurrent page limit: 2. These are unmeasured engineering choices.
+  OpenSSL libcrypto links only in the opted-in build. Existing launcher
+  user handoff, model selection, time configuration and original startup
+  prompt unchanged. Default build has no new link dependency.
+
+Added r2_ci_turn_context.h and factored the existing exact-key knowledge
+queries into r2_ci_knowledge_collect_key. The normal
+chat_with_relevant_memories path retains the native event IDs of its
+already selected Life Log topic records until request-local formatting.
+The opted-in foreground path opens a read-only connection to the
+scheduler-published destination/journal identity. It discovers one
+related provisional hypothesis using up to two selected native cues,
+checks at most six distinct source identities against the registry's
+observed digest, and rechecks the review fingerprint after native reads.
+No index transaction spans an owner read. No additional model request,
+native mutation, raw payload persistence or new worker. If the matching
+cue itself cannot be verified, omit the optional proposal. If another
+source changed or is unavailable, expose only an explicitly incomplete
+review, not old counts as current. A concurrent review change invalidates
+the result. A complete source check still does not prove the hypothesis
+true or classifications independent.
+
+The resulting metadata is admitted through the existing request-local
+retrieved-context section, not permanent history or the current user
+message. JSON-quote proposal predicate/scope; cap their combined encoded
+length at 1024 bytes without truncation. Selection is a provisional
+bounded ID-based discovery policy, not a learned ranking or autonomous
+choice. The first eligible ID can exclude other candidates; larger
+concepts use the selected background interfaces. Exact native reads
+can block on original owner locks; a unit/record cap is not a latency
+or payload-byte bound. No claim of model reasoning quality yet.
+No automatic classification, learned promotion or model-generated
+continuation write introduced by this hook.
+
+Verification in this workload:
+  git ls-remote still failed DNS resolution.
+  /tmp/r2-scheduler-audit/r2_ci_scheduler_runtime.h exact blob
+    9ad857a131354df5eb023930221e0bb59ac780a8
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
+    -fno-sanitize-recover=all -no-pie boundary.c -lsqlite3
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+  UBSAN_OPTIONS=halt_on_error=1
+  Executed successfully, exit zero. Actual filesystem/SQLite opens,
+  alias rejection, preparation/binding failure cleanup, reopening,
+  foreground yield, feed blocked/rewound states, rotation and close.
+  Underlying cognitive provider APIs simulated, not full native suite.
+
+  /tmp/r2-turn-context-audit/r2_ci_turn_context.h exact blob
+    470b9e806d22b73b1e5ba468ccc91cf38a31aefa
+  Real SQLite exact-key discovery queries and exact existing concept
+  source/review SHA-256 code; simulated native owner, registry and
+  metacognition providers. Compiled boundary.c with same GCC/sanitizer
+  flags plus -lsqlite3 -lcrypto; executed exit zero, no diagnostics.
+  Checked bounded cue count, deduplicated source identity, no writes
+  during review, unrelated cue, changed evidence versus changed cue,
+  source-generation and destination mismatches, concurrent proposal
+  edit. Native record digest provider in this isolated fixture is
+  simulated, not a real owner adapter test.
+
+Native fixtures authored/read back, not executed:
+  tests/cognitive_scheduler_runtime.c: real derived store setup,
+  alias rejection, foreign keys, foreground yield, interrupted feed
+  reattachment and acknowledgment.
+  tests/cognitive_concept_continuation_runtime.c: added request-local
+  review, unobserved source and cue changes, no index/source mutation.
+  Full core compilation, optional launcher execution, real model
+  response/context preservation and all native integration fixtures
+  still require a complete checkout. Existing normal build is
+  source-compatible by conditional compilation, not yet certified by
+  full regression. No physical host run or deployment performed.
+
+Next: connect selected durable concept reasoning and result return to
+the existing inference/learning owner with explicit evidence-backed
+classification, test production context and resource effects, complete
+Phase F before Phase G. Alternate Self Lab remains the later project.
