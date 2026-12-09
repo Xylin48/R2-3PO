@@ -153,7 +153,7 @@ static inline int r2_ci_workspace_db_init(sqlite3 *db,const size_t quota[R2_CI_W
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(db,"SELECT q1,q2,q3,q4,q5 FROM main.ci_workspace_meta WHERE id=1;",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=rc==SQLITE_ROW;
+    ok=ok && rc==SQLITE_ROW;
     for (int i=0;ok && i<5;i++) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER && sqlite3_column_int64(st,i)==(int64_t)quota[i];
     if (ok) ok=sqlite3_step(st)==SQLITE_DONE;
     if (sqlite3_finalize(st)!=SQLITE_OK) ok=0;
