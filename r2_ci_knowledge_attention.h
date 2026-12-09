@@ -1,7 +1,7 @@
 #ifndef R2_CI_KNOWLEDGE_ATTENTION_H
 #define R2_CI_KNOWLEDGE_ATTENTION_H
 #include "r2_ci_attention.h"
-#include "r2_ci_metacognition.h"
+#include "r2_ci_concept_review.h"
 #include "r2_ci_association.h"
 #include "r2_ci_delivery.h"
 
@@ -67,7 +67,9 @@ static inline int r2_ci_knowledge_collect(sqlite3 *index,const char *sql,
  * cue is relevance only; review metadata does not establish truth.
  * Association discovery includes unmateralized native relation mappings
  * so the owner may choose to resolve/refresh them later. Never expose
- * source payload from this page. Resolve fresh native evidence for use. */
+ * source payload from this page. Resolve fresh native evidence for use.
+ * A selected hypothesis can be pinned with r2_ci_concept_review before
+ * committing its continuation; discovery is not a review receipt. */
 static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
     R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out)
 {
