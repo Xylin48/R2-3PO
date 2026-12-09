@@ -107,6 +107,7 @@
 #include "Ears.h"
 #include "AudioDiscovery.h"
 #include "Log.h"
+#include "r2_evidence_sqlite.h"
 #include "Reality.h"
 #include "AlternateSelf.h"
 #include "Imagination.h"
@@ -12771,6 +12772,27 @@ int r2_worker_count(void)
     return (hands_thread_started ? 1 : 0) +
            (diary_thread_started ? 1 : 0) +
            (atomic_load(&post_turn_scheduler_started) ? 1 : 0);
+}
+
+/* Read-only integration adapter: the Memory owner retains its connection
+ * and lock. No new schema, writer, or alternate response path. */
+int r2_memory_evidence_page(int64_t after_id, int64_t through_id,
+                            size_t limit, R2EvidencePage *page)
+{
+    pthread_mutex_lock(&db_lock);
+    int rc = r2_evidence_read_sqlite(db, R2_EVIDENCE_MEMORY,
+                                     after_id, through_id, limit, page);
+    pthread_mutex_unlock(&db_lock);
+    return rc;
+}
+
+int r2_memory_evidence_get(int64_t id, R2EvidencePage *page)
+{
+    if (id <= 0) {
+        if (page) *page = (R2EvidencePage){0};
+        return -1;
+    }
+    return r2_memory_evidence_page(id - 1, id, 1, page);
 }
 
 long r2_memory_count(void)

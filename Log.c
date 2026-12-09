@@ -26,6 +26,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "Log.h"
+#include "r2_evidence_sqlite.h"
 #include "SensoryJournal.h"
 #include "Addiction.h"
 #include "r2.h"
@@ -4936,6 +4937,26 @@ int r2_log_search_additional_records(const char *query, int limit, int include_o
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch)
 {
     return search_record_batch(NULL, limit, batch, LOG_QUERY_RECENT_EXPERIENCES);
+}
+
+/* The same owner lock covers the full SQLite statement snapshot. */
+int r2_log_evidence_page(int64_t after_id, int64_t through_id,
+                         size_t limit, R2EvidencePage *page)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_sqlite(log_initialized ? log_db : NULL,
+        R2_EVIDENCE_LIFE_LOG, after_id, through_id, limit, page);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
+int r2_log_evidence_get(int64_t id, R2EvidencePage *page)
+{
+    if (id <= 0) {
+        if (page) *page = (R2EvidencePage){0};
+        return -1;
+    }
+    return r2_log_evidence_page(id - 1, id, 1, page);
 }
 
 void r2_log_release_records(R2LogRecordBatch *batch)

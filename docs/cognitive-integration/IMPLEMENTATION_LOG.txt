@@ -1,0 +1,89 @@
+=======================================================================
+COGNITIVE INTEGRATION IMPLEMENTATION LOG
+=======================================================================
+8 December 2026 | Phase A, initial source adapters
+Workbook: Volumes I-III, especially Volume III sections 02-03.
+Baseline: ca9ab13ff0261616182a415ac98d7f7b9beab966
+
+Compatibility rule reaffirmed by the user: follow the spirit of Nintendo
+generation-to-generation backwards compatibility. Existing data, formats
+and working behavior must remain usable as the new architecture is added.
+Do not require rebuilding R2's memories or resetting the installation.
+
+SOURCE INVENTORY / FIRST SLICE
+Memory owner: r2.c, db protected by db_lock. memories has native id,
+memory, category, created_at and updated_at columns; existing migration
+backfills canonical columns from legacy aliases. Preserve native row IDs,
+not content hashes. Equal text is not evidence of equal occurrences.
+Life Log owner: Log.c, log_db protected by log_lock and log_initialized.
+r2_log_events holds the factual chronology, source, category/type, session,
+related event ID, timestamps and memory_saved state. Archived conversation
+pairs and pending conversation pairs have separate existing tables.
+The native event ID remains distinct from the conversation archive ID.
+These owners can share a physical source file without sharing a semantic
+identity namespace.
+
+Implemented additive r2_evidence.h / r2_evidence_sqlite.h and four owner
+read methods: r2_memory_evidence_page/get and r2_log_evidence_page/get.
+These use the existing owner connection and lock, not another writer.
+The shared internal reader performs bounded ascending positive-ID keyset
+pagination with an explicit upper bound and one-row completeness probe.
+It copies selected fields as typed SQLite values, using explicit byte
+lengths for UTF-8 text and blobs, including embedded NULs. Archive and
+pending dialogue are returned separately, not silently substituted for
+one another or rendered as new factual events. Missing IDs return an
+empty successful page; unavailable/failed source reads return an error
+and no partial page. Reject a connection with an open transaction to
+avoid exposing uncommitted evidence through this interface.
+
+No existing schema, write path, prompt, retrieval path, model or source
+record was changed. Existing Makefile source list and launcher compilation
+list stay unchanged; both new headers are tracked in their dependency /
+source-file checks. Existing launcher executable mode is preserved.
+No new runtime integration database is created in this slice.
+
+SCOPE / OPEN CONTRACTS
+This is an initial two-owner snapshot interface, not a complete SourceRef
+registry. Persistent store-generation identity, independent evidence
+lineage across mirrors, typed relationship enumeration, source watermark
+capture, notifications, reconciliation of deletions/updates, and adapters
+for other source owners remain open. Each page is a statement snapshot,
+not a multi-page consistent snapshot. The current API is scoped to
+positive native IDs in the current initialized database set; legacy
+nonpositive or anomalous identities require inventory before claiming
+complete historical coverage. It does not use timestamps alone as a
+revision guarantee. Raw snapshots are not model-ready text, proof that
+an event occurred, or a confidence estimate. Future consumers must
+classify provenance, validate source revisions, and preserve existing
+retention/deletion semantics. Page count is bounded but bytes are not
+yet globally budgeted; measure large-record behavior before scheduling
+foreground ingestion. No existing legacy row is deleted or rewritten.
+
+ACTUAL EXECUTION
+Direct git ls-remote failed with "Could not resolve host: github.com".
+Used GitHub repository connector for source reads and commits. Recreated
+the three isolated fixture files locally and verified git hash-object
+matched the uploaded blobs:
+  r2_evidence.h                d8b19c9fd2d062c8980a1a70a598dd3777965f11
+  r2_evidence_sqlite.h          874869af5f07af6c74098586dcc8ce743373577a
+  tests/cognitive_evidence_runtime.c
+                               5d283d26aa0b33d2128dcbebebd0fc620872e446
+GCC 14.2.0 (Debian 14.2.0-19), SQLite 3.46.1.
+Command:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. \
+    tests/cognitive_evidence_runtime.c -lsqlite3 -o /tmp/r2-evidence-test
+  ASAN_OPTIONS=detect_leaks=1 /tmp/r2-evidence-test
+Output: Cognitive evidence snapshot fixture passed.
+Exit: 0. No sanitizer diagnostics in the recorded run.
+Tests cover owner ID separation, distinct equal-text rows, page boundaries,
+sparse IDs, explicit upper bounds, NULL and zero-length blob distinction,
+embedded NUL text/blob bytes, original archive ID and pair versus pending
+pair, old snapshot stability after mutation, no source writes, invalid
+bounds, transaction rejection and unavailable source/schema failure.
+
+The fixture runs the exact shared SQLite adapter implementation on an
+in-memory representative schema. It does not compile/link full r2.c or
+Log.c, execute the production owner wrappers, run the existing complete
+regression suite, verify real historical databases, or test real models.
+G0/G1 and all subsequent integration deployment gates remain OPEN.
+=======================================================================

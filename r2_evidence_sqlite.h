@@ -1,0 +1,117 @@
+#ifndef R2_EVIDENCE_SQLITE_H
+#define R2_EVIDENCE_SQLITE_H
+
+#include "r2_evidence.h"
+#include <sqlite3.h>
+#include <string.h>
+
+/* Private implementation shared by the two existing owner connections.
+ * Caller holds the owner's lock for prepare through finalize. */
+static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
+                                         R2EvidenceField *field)
+{
+    int type = sqlite3_column_type(st, column);
+    switch (type) {
+        case SQLITE_NULL: field->type = R2_EVIDENCE_NULL; return 0;
+        case SQLITE_INTEGER:
+            field->type = R2_EVIDENCE_INTEGER;
+            field->integer = sqlite3_column_int64(st, column);
+            return 0;
+        case SQLITE_FLOAT:
+            field->type = R2_EVIDENCE_REAL;
+            field->real = sqlite3_column_double(st, column);
+            return 0;
+        case SQLITE_TEXT:
+        case SQLITE_BLOB: {
+            const void *value = type == SQLITE_TEXT
+                ? (const void *)sqlite3_column_text(st, column)
+                : sqlite3_column_blob(st, column);
+            int length = sqlite3_column_bytes(st, column);
+            if (length < 0 || (!value && (length || type == SQLITE_TEXT)) ||
+                (!value && sqlite3_errcode(sqlite3_db_handle(st)) == SQLITE_NOMEM))
+                return -1;
+            field->bytes = malloc((size_t)length + 1);
+            if (!field->bytes) return -1;
+            if (length) memcpy(field->bytes, value, (size_t)length);
+            field->bytes[length] = 0; /* convenience only; length is authoritative */
+            field->length = (size_t)length;
+            field->type = type == SQLITE_TEXT ? R2_EVIDENCE_TEXT : R2_EVIDENCE_BLOB;
+            return 0;
+        }
+        default: return -1;
+    }
+}
+
+static inline int r2_evidence_read_sqlite(sqlite3 *connection,
+    R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
+    size_t limit, R2EvidencePage *page)
+{
+    if (!page) return -1;
+    *page = (R2EvidencePage){0};
+    if (!connection || after_id < 0 || through_id < after_id ||
+        !limit || limit > R2_EVIDENCE_MAX_PAGE ||
+        !sqlite3_get_autocommit(connection)) return -1;
+
+    const char *sql;
+    size_t fields;
+    if (owner == R2_EVIDENCE_MEMORY) {
+        sql = "SELECT id,memory,category,created_at,updated_at FROM memories "
+              "WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
+        fields = R2_EVIDENCE_MEMORY_FIELDS;
+    } else if (owner == R2_EVIDENCE_LIFE_LOG) {
+        /* Do not substitute a legacy preview for the original dialogue.
+         * Retain both archive and pending fields as separate evidence. */
+        sql = "SELECT e.id,e.utc_time,e.local_time,e.monotonic_ms,e.session_id,"
+              "e.category,e.event_type,e.summary,e.details,e.source,"
+              "e.related_event_id,e.memory_saved,c.id,c.user_text,c.assistant_text,"
+              "p.user_text,p.assistant_text FROM r2_log_events e "
+              "LEFT JOIN r2_log_conversations c ON c.event_id=e.id "
+              "LEFT JOIN r2_log_pending_conversations p ON p.event_id=e.id "
+              "WHERE e.id>?1 AND e.id<=?2 ORDER BY e.id LIMIT ?3;";
+        fields = R2_EVIDENCE_LOG_FIELDS;
+    } else return -1;
+
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, after_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, through_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, (int)limit + 1);
+    if (rc == SQLITE_OK && sqlite3_column_count(st) != (int)fields + 1)
+        rc = SQLITE_ERROR;
+    if (rc != SQLITE_OK) goto fail;
+
+    page->records = calloc(limit, sizeof(*page->records));
+    if (!page->records) goto fail;
+    page->next_after_id = after_id;
+    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        int64_t id = sqlite3_column_int64(st, 0);
+        /* Detect malformed/duplicated joined identities, including a probe. */
+        if (sqlite3_column_type(st, 0) != SQLITE_INTEGER ||
+            id <= page->next_after_id || id > through_id) goto fail;
+        if (page->count == limit) {
+            page->has_more = 1;
+            rc = SQLITE_DONE;
+            break;
+        }
+        R2EvidenceRecord *record = &page->records[page->count++];
+        record->owner = owner;
+        record->id = id;
+        record->field_count = fields;
+        for (size_t i = 0; i < fields; ++i)
+            if (r2_evidence_copy_field(st, (int)i + 1, &record->fields[i]) != 0)
+                goto fail;
+        page->next_after_id = id;
+    }
+    if (rc != SQLITE_DONE) goto fail;
+    if (sqlite3_finalize(st) != SQLITE_OK) {
+        st = NULL;
+        goto fail;
+    }
+    return 0;
+fail:
+    sqlite3_finalize(st);
+    r2_evidence_release(page);
+    return -1;
+}
+
+#endif
