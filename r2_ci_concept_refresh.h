@@ -1,0 +1,148 @@
+#ifndef R2_CI_CONCEPT_REFRESH_H
+#define R2_CI_CONCEPT_REFRESH_H
+#include "r2_ci_concept_sources.h"
+
+/* Disposable cursor for explicit selected-concept reasoning. The existing
+ * durable thread stores the last considered review, not the in-flight
+ * payload. One step probes one owner and reads at most one native record.
+ * Complete means every key was attempted; unavailable remains unknown.
+ * No transaction is held during an owner callback. */
+typedef enum {
+    R2_CI_CONCEPT_REFRESH_ERROR=-1,R2_CI_CONCEPT_REFRESH_PROGRESS=0,
+    R2_CI_CONCEPT_REFRESH_COMPLETE,R2_CI_CONCEPT_REFRESH_RETRY,
+    R2_CI_CONCEPT_REFRESH_ABSENT,R2_CI_CONCEPT_REFRESH_UNAVAILABLE
+} R2CIConceptRefreshResult;
+typedef struct {
+    R2CIRegistryOwner owner;
+    R2CIRevision receipt;
+    R2CIResolution status;
+    int exact_observation;
+} R2CIConceptObservation;
+typedef struct {
+    R2CIConceptSources sources;
+    size_t next;
+    R2CIConceptObservation observations[R2_CI_CONCEPT_SOURCE_MAX];
+} R2CIConceptRefresh;
+
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_begin(sqlite3 *index,
+    int64_t candidate,R2CIConceptRefresh *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2CIConceptRefresh){0};
+    R2CIConceptReview v={0};R2CIConceptSources s={0};
+    int rc=r2_ci_concept_sources(index,candidate,&s,&v);
+    if(rc<0) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(!rc) return R2_CI_CONCEPT_REFRESH_ABSENT;
+    out->sources=s;return R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+static inline int r2_ci_concept_refresh_binding(sqlite3 *index,const R2CIConceptRefresh *r)
+{
+    R2EvidenceGeneration target={0},journal={0};
+    return index && r && r->sources.candidate>0 && r->sources.count>0 &&
+        r->sources.count<=R2_CI_CONCEPT_SOURCE_MAX && r->next<=r->sources.count &&
+        sqlite3_get_autocommit(index) && r2_ci_schema_ready(index) &&
+        !r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(target.bytes,r->sources.target.bytes,16) && !memcmp(journal.bytes,r->sources.journal.bytes,16);
+}
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step(sqlite3 *index,
+    R2CIConceptRefresh *r,R2CISourceReader read,void *source)
+{
+    if(!read || !r2_ci_concept_refresh_binding(index,r)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(r->next==r->sources.count) return R2_CI_CONCEPT_REFRESH_COMPLETE;
+    const R2EvidenceKey *key=&r->sources.sources[r->next].key;
+    if(!r2_evidence_key_valid(key)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptObservation v={0};
+    int rc=r2_ci_registry_probe(index,key->owner,read,source,&v.owner);
+    if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
+    if(v.owner.status!=R2_CI_RESOLVED) v.status=v.owner.status;
+    else if(memcmp(v.owner.last_generation.bytes,key->generation.bytes,16)) v.status=R2_CI_GENERATION_CHANGED;
+    else {
+        R2EvidenceScopedPage p={0};
+        rc=r2_ci_revision_refresh(index,key,read,source,&v.receipt,&p);
+        r2_evidence_scoped_release(&p);
+        if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
+        v.exact_observation=1;v.status=v.receipt.status;
+    }
+    r->observations[r->next++]=v;
+    return r->next==r->sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+static inline int r2_ci_concept_observation_same(const R2CIRevision *a,const R2CIRevision *b)
+{
+    return r2_evidence_key_equal(&a->key,&b->key) && a->observation<=b->observation &&
+        a->revision==b->revision && a->status==b->status && a->known==b->known &&
+        !memcmp(a->digest,b->digest,32);
+}
+
+/* Verify that the source inventory and observed revisions still correspond
+ * to the completed sweep. This is one registry snapshot, not a simultaneous
+ * read of all native owners. A competing classification or observed change
+ * requires a new sweep, rather than silently using a mixture of reviews. */
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish(sqlite3 *index,
+    const R2CIConceptRefresh *r,R2CIConceptReview *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2CIConceptReview){0};
+    if(!r2_ci_concept_refresh_binding(index,r) || r->next!=r->sources.count ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptSources s={0};R2CIConceptReview v={0};
+    int found=r2_ci_concept_sources_tx(index,r->sources.candidate,&s,&v);
+    R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_COMPLETE;
+    if(found<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
+    else if(!found) result=R2_CI_CONCEPT_REFRESH_ABSENT;
+    else if(!r2_ci_concept_sources_same(&r->sources,&s)) result=R2_CI_CONCEPT_REFRESH_RETRY;
+    for(size_t i=0;result==R2_CI_CONCEPT_REFRESH_COMPLETE && i<r->next;i++) {
+        const R2EvidenceKey *key=&r->sources.sources[i].key;
+        const R2CIConceptObservation *old=&r->observations[i];
+        R2CIRegistryOwner owner={0};int n=r2_ci_registry_read_tx(index,key->owner,&owner);
+        if(n<0) {result=R2_CI_CONCEPT_REFRESH_ERROR;break;}
+        if(!n || owner.status!=old->owner.status || owner.observation<old->owner.observation ||
+            memcmp(owner.last_generation.bytes,old->owner.last_generation.bytes,16)) {
+            result=R2_CI_CONCEPT_REFRESH_RETRY;break;
+        }
+        if(old->exact_observation) {
+            R2CIRevision now={0};n=r2_ci_revision_read_tx(index,key,&now);
+            if(n<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
+            else if(!n || !r2_ci_concept_observation_same(&old->receipt,&now)) result=R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
+    if(result==R2_CI_CONCEPT_REFRESH_ERROR) {(void)r2_ci_finish(index,0);return result;}
+    if(r2_ci_finish(index,1)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(result==R2_CI_CONCEPT_REFRESH_COMPLETE) *out=v;
+    return result;
+}
+
+/* Explicitly resolve one source for a selected reasoning operation. Reuse
+ * the real owner reader and revision registry. No old content is returned
+ * when a revision changed or the owner is unavailable. The caller owns the
+ * returned page and must release it. Fetching evidence is not a new
+ * independent experience, and does not update its classification. */
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload(sqlite3 *index,
+    const R2CIConceptRefresh *r,const R2CIConceptReview *review,size_t position,
+    R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2EvidenceScopedPage){0};
+    if(!r || !review || !read || position>=r->sources.count || position>=R2_CI_CONCEPT_SOURCE_MAX)
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptReview current={0};
+    R2CIConceptRefreshResult rc=r2_ci_concept_refresh_finish(index,r,&current);
+    if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) return rc;
+    if(!r2_ci_concept_same(review,&current)) return R2_CI_CONCEPT_REFRESH_RETRY;
+    const R2CIConceptObservation *old=&r->observations[position];
+    if(!old->exact_observation || old->status!=R2_CI_RESOLVED) return R2_CI_CONCEPT_REFRESH_UNAVAILABLE;
+    const R2EvidenceKey *key=&r->sources.sources[position].key;
+    R2CIRevision now={0};
+    int n=r2_ci_revision_refresh(index,key,read,source,&now,out);
+    if(n || !r2_ci_revision_matches(&old->receipt,&now)) {
+        r2_evidence_scoped_release(out);
+        return n<0?R2_CI_CONCEPT_REFRESH_ERROR:
+            !n && now.status!=R2_CI_RESOLVED?R2_CI_CONCEPT_REFRESH_UNAVAILABLE:R2_CI_CONCEPT_REFRESH_RETRY;
+    }
+    rc=r2_ci_concept_refresh_finish(index,r,&current);
+    if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(review,&current)) {
+        r2_evidence_scoped_release(out);
+        return rc==R2_CI_CONCEPT_REFRESH_COMPLETE?R2_CI_CONCEPT_REFRESH_RETRY:rc;
+    }
+    return R2_CI_CONCEPT_REFRESH_COMPLETE;
+}
+#endif
