@@ -607,3 +607,101 @@ Next: run the entire native suite against exact committed files,
 connect explicit source scan admission/reattachment and evidence
 selection to the existing persistent scheduler/context lifecycle,
 then measure before enabling in production.
+
+
+9 December 2026 | Phase F: metacognition, associative knowledge and cache recurrence
+Parent: 59e8e57337dd697d95424f29855cc3c69d7c35dc
+Continues the same branch and Vol IV sections 09–12, not a new design.
+
+The previous session added a persistent append feed and transactional
+range admission but did not prepare its schema. Runtime preparation
+now calls the feed initializer and prepares the already existing
+relation, association and candidate schemas. Added a native feed
+fixture covering atomic admission failure, initial empty lineage,
+restart with unfinished range, immutable high-water, incremental
+append, no duplicate jobs, lower maximum and changed source generation.
+
+Metacognition previously reviewed a single candidate using the observed
+registry. It did not participate in active workspace attention. Refactored
+the public review through a transaction-owned implementation, retaining
+the standalone API and its missing-candidate behavior. Added indexes
+for subject, object, classification and canonical-root lookup. Knowledge
+attention uses the active cache snapshot, destination/journal binding,
+and one registry snapshot to discover related candidates and native
+associations. It returns matched and observed-current cue masks,
+candidate evidence/uncertainty, native relation endpoints and whether
+an association has been materialized. No automatic reclassification,
+confidence inflation, relation promotion, or source payload duplication.
+Distinct bounded keyset queries do not count repeated mirrors as
+additional attention cues. A later owner decision must freshly resolve
+any selected evidence; current registry status is not ground truth.
+
+Added knowledge and active-source refresh lanes to the existing
+cooperative coordinator. Knowledge alternates finite candidate and
+association sweeps, independently retaining their cursors. Refresh
+re-observes one active native cache dependency at a time. A changed
+owner generation or unavailable source is recorded distinctly. A
+changed complete Life Log turn is queued under its newly observed
+revision through the existing consolidation mechanism; its original
+historical receipt, cache activation and candidate classifications
+remain intact. The existing delivery journal exposes observed changes
+to dependent threads. A queue failure leaves the old activation
+unchanged and retry reuses the exact revised operation. A revised
+acknowledged episode can return through existing explicit reactivation.
+This closes the deterministic evidence/cache/registry/knowledge
+circuit for selected active evidence, not the production inference loop.
+The original coordinator's three/four-lane behavior remains when the
+knowledge lanes are not explicitly enabled. Propagated foreground
+yield callback into maintenance, retaining its lane when yielded before
+attempting a unit. No independent worker, timer, model, belief ledger,
+new physical database layout, startup prompt or native owner mutation.
+
+Native fixtures authored but not executed:
+  tests/cognitive_knowledge_attention_runtime.c
+    Real owner-shaped SQLite fixture. Active/suspended cache cues,
+    hypotheses/associations, distinct matches, mirror deduplication,
+    read-only discovery, source correction discovered by recurrent
+    refresh, new queue revision, same acknowledged episode, dependent
+    unfinished thread waiting, explicit reactivation, unresolved
+    historical classifications and persisted workspace reopening.
+  tests/cognitive_turn_feed_runtime.c
+    Feed and scan admission continuity described above.
+
+Actual direct tests in the isolated container this turn:
+  git ls-remote failed: Could not resolve host github.com.
+  Reconstructed exact changed headers in /tmp/r2-knowledge-audit;
+  git hash-object matched all three branch blobs:
+    r2_ci_metacognition.h 7c15426a9b422ee5866edfb97eafc2935dfddf47
+    r2_ci_knowledge_attention.h c7a6be4c62bc2221391532aeb6648a54a4f5e406
+    r2_ci_workspace_refresh.h 819cb545a42410db309c5f333691c01c82b4beae
+  Compiled boundary.c with GCC -std=c11 -Wall -Wextra -Werror -g
+  -fsanitize=address,undefined -no-pie -lsqlite3. Executed with
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+  UBSAN_OPTIONS=halt_on_error=1; exit zero, no sanitizer diagnostics.
+  The three actual headers used real SQLite discovery/endpoint
+  queries and simulated workspace, source, revision, classification
+  and queue providers. Checked bounded pagination, duplicate cue masks,
+  observed disputed/incomplete states, wrong destination, no index
+  writes on discovery, changed revision, failed queue admission and
+  idempotent retry, unchanged cache receipt, suspended-cue exclusion,
+  outage and generation change. This is a boundary test, not native
+  provider or production scheduler verification.
+  Separately ran the seven discovery query shapes on an isolated SQLite
+  fixture with EXPLAIN QUERY PLAN. Initial harness had a Python expected
+  empty-set typo, corrected. Second run exposed unnecessary temporary
+  sorting for a single edge primary-key lookup; removed DISTINCT/ORDER
+  BY for that query and reran. All seven returned expected distinct
+  IDs, all used indexed searches without full scans or temporary sort
+  trees in that fixture, mismatched generation returned no matches.
+  Not a production latency or general query planner guarantee.
+
+Remaining open: full native fixture compilation and execution, actual
+production scheduler/context consumption, explicit candidate endpoint
+revision and classification-version policy (existing review reports
+observed endpoint availability, not a pinned proposal endpoint revision),
+refresh of inactive historical dependencies, concept promotion under an
+evidence policy, resource measurements and Phase G migration/rollback
+acceptance. Do not equate deterministic metacognition review with
+completed autonomous metacognition or assume deployment readiness.
+Keep the same workbook and branch; continue connecting the existing
+cache, concept work and inference lifecycle before enabling by default.
