@@ -34,7 +34,8 @@ static inline int r2_ci_concept_thread_init(sqlite3 *work)
         "journal BLOB NOT NULL CHECK(typeof(journal)='blob' AND length(journal)=16 AND journal<>zeroblob(16)),"
         "format INTEGER NOT NULL CHECK(format=1),"
         "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
-        "PRIMARY KEY(thread,version));",NULL,NULL,NULL)==SQLITE_OK;
+        "PRIMARY KEY(thread,version));"
+        "CREATE INDEX IF NOT EXISTS main.ci_concept_checkpoint_candidate ON ci_concept_checkpoint(candidate,target,journal,thread);",NULL,NULL,NULL)==SQLITE_OK;
     sqlite3_stmt *st=NULL;
     if(ok) ok=sqlite3_prepare_v2(work,"SELECT thread,version,candidate,target,journal,format,digest FROM main.ci_concept_checkpoint LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
@@ -68,6 +69,34 @@ static inline int r2_ci_concept_checkpoint_matches(const R2CIConceptCheckpoint *
         !memcmp(a->journal.bytes,b->journal.bytes,16) && !memcmp(a->digest,b->digest,32);
 }
 
+/* Insert one review receipt in the caller-owned workspace transaction. */
+static inline int r2_ci_concept_checkpoint_insert_tx(sqlite3 *work,const R2CIThread *next,
+    const R2CIConceptReview *current)
+{
+    if(!work || sqlite3_get_autocommit(work) || !r2_ci_thread_valid(next) ||
+        next->id<=0 || !current || current->candidate<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"INSERT INTO main.ci_concept_checkpoint(thread,version,candidate,target,journal,format,digest) VALUES(?1,?2,?3,?4,?5,1,?6);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next->id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next->version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,current->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,current->target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,current->journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,current->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
+    R2CIConceptCheckpoint saved={0};
+    if(ok) ok=r2_ci_concept_checkpoint_latest_tx(work,next->id,&saved)==1 &&
+        saved.version==next->version && r2_ci_concept_checkpoint_matches(&saved,current);
+    return ok?0:-1;
+}
+
+/* Optional additional continuation metadata shares the checkpoint
+ * transaction. Callback receives only the committed-version candidate,
+ * and must not commit, roll back, invoke inference or touch other stores. */
+typedef int (*R2CIConceptAppend)(sqlite3 *work,const R2CIThread *thread,
+    const R2CIConceptReview *review,void *context);
+
 /* Explicit continuation checkpoint for an already durable thread.
  * The caller supplies the expected checkpoint and updated note/stage/
  * dependencies, and the review it actually considered. Existing thread
@@ -78,9 +107,9 @@ static inline int r2_ci_concept_checkpoint_matches(const R2CIConceptCheckpoint *
  * the observed snapshot, not a cross-database atomic source assertion.
  * New thread creation stays with r2_ci_thread_save; this API cannot
  * duplicate a thread after an interrupted response. */
-static inline R2CIConceptResult r2_ci_concept_checkpoint_save(const R2CICoordinator *binding,
+static inline R2CIConceptResult r2_ci_concept_checkpoint_save_with(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptReview *expected,
-    R2CIThread *thread)
+    R2CIThread *thread,R2CIConceptAppend append,void *append_context)
 {
     R2CICoordinator actual={0};
     if(!binding || !expected || !r2_ci_thread_valid(thread) || thread->id<=0 ||
@@ -107,19 +136,8 @@ static inline R2CIConceptResult r2_ci_concept_checkpoint_save(const R2CICoordina
     }
     rc=r2_ci_thread_save_tx(work,&next);
     if(rc) {result=rc==1?R2_CI_CONCEPT_RETRY:R2_CI_CONCEPT_ERROR;goto finish;}
-    sqlite3_stmt *st=NULL;
-    rc=sqlite3_prepare_v2(work,"INSERT INTO main.ci_concept_checkpoint(thread,version,candidate,target,journal,format,digest) VALUES(?1,?2,?3,?4,?5,1,?6);",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next.id);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next.version);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,current.candidate);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,current.target.bytes,16,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,current.journal.bytes,16,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,current.digest,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
-    R2CIConceptCheckpoint saved={0};
-    if(ok) ok=r2_ci_concept_checkpoint_latest_tx(work,next.id,&saved)==1 &&
-        saved.version==next.version && r2_ci_concept_checkpoint_matches(&saved,&current);
+    int ok=!r2_ci_concept_checkpoint_insert_tx(work,&next,&current);
+    if(ok && append) ok=append(work,&next,&current,append_context)==0;
     if(ok) result=R2_CI_CONCEPT_OK;
 finish:
     if(result!=R2_CI_CONCEPT_OK) {
@@ -127,6 +145,59 @@ finish:
     }
     if(r2_ci_finish(work,1)) return R2_CI_CONCEPT_ERROR;
     *thread=next;return R2_CI_CONCEPT_OK;
+}
+
+static inline R2CIConceptResult r2_ci_concept_checkpoint_save(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptReview *expected,R2CIThread *thread)
+{
+    return r2_ci_concept_checkpoint_save_with(binding,work,queue,index,expected,thread,NULL,NULL);
+}
+
+/* Initial selected concept continuation. Create the thread and its first
+ * review together. Repeated selection finds the existing thread, including
+ * a terminal one; it does not resurrect completed work or create a second
+ * automatic thread. Existing explicitly created threads are not altered.
+ * Caller chooses a real candidate, not a generated ID. */
+static inline R2CIConceptResult r2_ci_concept_thread_begin(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptReview *expected,
+    R2CIThread *out)
+{
+    if(!out) return R2_CI_CONCEPT_ERROR;
+    *out=(R2CIThread){0};R2CICoordinator actual={0};
+    if(!binding || !expected || expected->candidate<=0 ||
+        r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(binding,&actual) ||
+        memcmp(expected->target.bytes,binding->target.bytes,16) ||
+        memcmp(expected->journal.bytes,binding->journal.bytes,16)) return R2_CI_CONCEPT_ERROR;
+    R2CIConceptReview current={0};int n=r2_ci_concept_review(index,expected->candidate,&current);
+    if(n<0) return R2_CI_CONCEPT_ERROR;
+    if(!n || !r2_ci_concept_same(expected,&current)) return R2_CI_CONCEPT_RETRY;
+    R2CIThread t={.store=binding->workspace,.target=binding->target,.state=R2_CI_THREAD_SUSPENDED};
+    if(sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_ERROR;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT thread FROM main.ci_concept_checkpoint WHERE candidate=?1 AND target=?2 AND journal=?3 ORDER BY thread LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,current.candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,current.target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,current.journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t existing=0;
+    if(rc==SQLITE_ROW) {
+        existing=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && existing>0?sqlite3_step(st):SQLITE_ERROR;
+    }
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    if(ok && existing) {
+        R2CIConceptCheckpoint old={0};
+        ok=r2_ci_thread_load_tx(work,existing,&t)==1 &&
+            r2_ci_concept_checkpoint_latest_tx(work,existing,&old)==1 &&
+            old.candidate==current.candidate && old.version<=t.version &&
+            !memcmp(t.target.bytes,current.target.bytes,16) &&
+            !memcmp(old.target.bytes,current.target.bytes,16) &&
+            !memcmp(old.journal.bytes,current.journal.bytes,16);
+    } else if(ok) ok=r2_ci_thread_save_tx(work,&t)==0 &&
+        r2_ci_concept_checkpoint_insert_tx(work,&t,&current)==0;
+    if(r2_ci_finish(work,ok)) return R2_CI_CONCEPT_ERROR;
+    *out=t;return R2_CI_CONCEPT_OK;
 }
 
 /* Read persisted continuation and current review in separate snapshots.
@@ -164,7 +235,7 @@ static inline R2CIConceptResult r2_ci_concept_continuation(const R2CICoordinator
  * The page returns no old note or dependency payload. Each item is a
  * sequential observed review, not a globally atomic multi-store snapshot. */
 typedef struct {
-    int64_t thread,version,candidate,reviewed_version;
+    int64_t thread,version,candidate,reviewed_version,stage;
     R2CIThreadState state;
     int checkpoint_changed,review_changed,candidate_missing;
     R2CIMetaReview review;
@@ -208,7 +279,7 @@ static inline int r2_ci_concept_page(const R2CICoordinator *binding,
         if(r2_ci_concept_continuation(binding,work,queue,index,ids[i],&v)!=R2_CI_CONCEPT_OK ||
             v.thread.state>=R2_CI_THREAD_COMPLETED) return -1;
         p.items[i]=(R2CIConceptCue){.thread=v.thread.id,.version=v.thread.version,
-            .candidate=v.saved.candidate,.reviewed_version=v.saved.version,.state=v.thread.state,
+            .candidate=v.saved.candidate,.reviewed_version=v.saved.version,.stage=v.thread.stage,.state=v.thread.state,
             .checkpoint_changed=v.checkpoint_changed,.review_changed=v.review_changed,
             .candidate_missing=v.candidate_missing,.review=v.current.review};
         p.next_after=ids[i];
