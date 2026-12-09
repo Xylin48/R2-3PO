@@ -190,3 +190,66 @@ startup, native owner schema, model or action path changed. Full production
 build and historical installation/host compatibility remain outstanding.
 Next: durable registry change delivery, bounded reconciliation cursor
 and explicit worker lifecycle integration.
+
+9 December 2026 | Volume IV: evidence-directed attention candidates
+Parent: 691645f1323f9d9f8719202dc10184f3fe73ab1d
+
+New r2_ci_attention.h provides read-only discovery and per-page ranking
+of unfinished threads related to the persisted active workspace.
+It uses the existing exact native dependency index and workspace focus
+classes, not keywords, scripted preferences, usage counts or additional
+inference. For each active cue, read at most limit+1 matching unfinished
+thread IDs and merge the smallest distinct IDs into a bounded page.
+Load those threads in the same workspace snapshot. Suspended activations
+and terminal threads do not become candidates. A separate registry
+snapshot checks observed source revisions, owner availability and each
+candidate's destination identity.
+
+The result contains workspace generation, thread ID/version/state,
+matched activation identities (via masks), observed cue resolution
+status, exact revision matches, per-priority current cue counts and
+unresolved dependency count. No continuation note or source payload
+is returned. A changed thread dependency can match the current source
+identity without matching its current revision; this is relevance for
+reconsideration, not authorization to resume. A stale or unavailable
+cue contributes no current match count. Lexicographic ordering by the
+existing five focus classes prioritizes request context over optional
+background matches, then uses ID as a deterministic tie-break. This
+is an initial relevance heuristic, not evidence strength or learned
+importance. Cursor advances in ID order independently of presentation
+order, and multiple cues for the same thread yield only one candidate
+per stable scan. No writes or automatic thread state changes occur.
+
+Actual execution in /tmp/r2-evidence-phase-a: verified existing
+coordinator, thread, registry and workspace Git blob hashes against
+branch. GCC Debian 14.2.0-19, SQLite 3.46.1, OpenSSL 3.5.7.
+Compiled and executed all 25 cognitive_*runtime.c fixtures with:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 25 exited zero and printed their passed messages, with no sanitizer
+diagnostics. New fixture: Cognitive evidence-directed attention fixture
+passed. Covers multi-cue deduplication, cursor independent of ranking,
+request/background ordering, matching exact revision, stale cue exclusion
+from counts, revised cue with older thread dependency, unavailable owner,
+terminal and suspended-cue exclusion, no source/index/workspace writes
+during discovery, wrong target with candidates, empty focus and limit
+validation. Exact locally compiled Git blobs:
+  r2_ci_attention.h e6da6dde639236952530cd35ca2d10a35b3b7a84
+  tests/cognitive_attention_runtime.c 05787f8ed4d3bc1c69e60306aebc8f185b393b98
+
+Limitations: ranking is per page rather than global; up to 64 persisted
+active cues and 8 candidate threads per page, not a bounded SQLite
+wall-time guarantee. Distinct cue counts are not independent evidence
+counts. Two database snapshots and separate pages can change; caller
+must recheck workspace/thread versions and freshly resolve evidence
+before using the result. Wrong destination detection is candidate-specific
+when there are candidates. The workspace focus used here is the last
+durable checkpoint, not necessarily all current foreground RAM state.
+No semantic cue retrieval, explicit task goal weighting, novelty,
+interruption cost estimates, persistent selection decision, learned
+attention, automatic resume or real scheduler integration. No source
+owner schema, action path, model, startup or production behavior changed.
+Next: prospective-memory trigger representation and explicit reevaluation,
+then measured integration with existing owner and coordinator lifecycle.
+Production build, retention, rollback and historical host compatibility
+remain unverified.
