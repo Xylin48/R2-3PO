@@ -48,7 +48,7 @@
 #include <stdatomic.h>
 
 #include "shell.h"
-#include "holidays/christmas.h"
+#include "holidays/XmasShell.h"
 #include "r2.h"
 #include "Ears.h"
 #include "AudioDiscovery.h"
