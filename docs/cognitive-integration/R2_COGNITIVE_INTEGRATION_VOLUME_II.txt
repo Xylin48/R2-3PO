@@ -94,6 +94,27 @@ A recall can activate old material without creating a new source
 event or a new copy of an episode. No stage must be forced to wait
 for a universal timer or model call.
 
+
+FIGURE II-01 — Four interacting memory roles
+Companion graphic: figures/II-01.svg
+Conceptual illustration; not runtime verification.
+
+  [ Native source owners ]
+          |
+          v
+  [ Short-term activation ]
+          |
+          v
+  [ Intermediate integration ]
+          |
+          v
+  [ Long-term episodes ]
+          |
+          v
+  [ Associative knowledge ]
+
+Logical roles, not mandated physical files; recurrent coordination.
+
 02. IDENTITY, EVIDENCE REFERENCES AND TEMPORAL SEMANTICS
 --------------------------------------------------------
 A reference must identify the logical source owner, the stable record
@@ -646,6 +667,27 @@ Cognitive continuity does not require perpetual activity or model
 generation. A dormant task remains a record until meaningful
 resumption. An idle period may allow consolidation, but an absence
 of work does not constitute an invented experience.
+
+
+FIGURE II-02 — Interrupted cognitive activity
+Companion graphic: figures/II-02.svg
+Conceptual illustration; not runtime verification.
+
+  [ Active task ]
+          |
+          v
+  [ Suspend + checkpoint ]
+          |
+          v
+  [ Other activity ]
+          |
+          v
+  [ Reconcile owner state ]
+          |
+          v
+  [ Resume or retire ]
+
+A checkpoint does not prove a device is still active.
 
 13. PERSISTENCE, TRANSACTIONS, RECOVERY AND RETENTION
 -----------------------------------------------------
