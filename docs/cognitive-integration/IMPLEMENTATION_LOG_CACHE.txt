@@ -1225,3 +1225,171 @@ revision/reaffirmation rather than replacing historical origin,
 evidence-backed concept promotion, complete native compilation
 and end-to-end inference verification, resource and compatibility
 measurements. No claim of a finished Phase F or Phase G readiness.
+
+
+2026-12-09 — Phase F, sections 10–11: accumulating comparison material and evolving classification history
+Parent: 0bb78f02739e689864c9151b724a219620689d31
+Continues the existing formation, metacognitive and continuation paths.
+No new physical database, startup identity change, model worker, or
+Alternate Self Lab implementation.
+
+The previous formation lifecycle could originate candidates, but an
+existing candidate's source inventory consisted only of its original
+endpoints and sources that already had a classification. This meant
+later experiences could originate more proposals without becoming
+comparison material for the original concept.
+
+Added r2_ci_candidate_cues.h and additive ci_candidate_cue metadata
+in the associative index. In the same transaction as a formation
+result (including an explicit no-proposal decision), link its later
+native record to existing candidates sharing the exact selected prior
+endpoint. Exclude candidates for which the later source is already
+an endpoint. Retain the formation receipt and matching native anchor
+as provenance. Unique candidate/source pairs are not repeated votes.
+The new material is explicitly UNCLASSIFIED. There is no inferred
+semantic equivalence, corroboration, or automatically changed
+polarity from the retrieval match.
+
+Provisional bounded discovery policy: up to four matching candidates,
+newest IDs first, per formation result; newest eight distinct
+comparison sources participate in a concept review. Keep all older
+cue rows. These limits are engineering choices, not learned ranks.
+The history does not yet have a complete older-cue pagination policy.
+Admission is after a successful formation decision; a failed or
+canceled formation inference does not yet deliver its comparison
+opportunity. Foreground queue contention and durable replay of
+unadmitted native retrieval cues remain outstanding from the previous
+workload. No claim of exhaustive evidence acquisition.
+
+Include current comparison identities/revisions in the existing review
+fingerprint under a tagged suffix. Empty comparison windows retain the
+old digest. Extend the selected source inventory with a comparison
+role, merging identical source keys with existing evidence roles.
+The existing native refresh, selection, and return interfaces use this
+inventory; adding a comparison invalidates an older selected review.
+The selected reasoning input reserves its first opportunity for an
+available unclassified comparison, then retains original source order.
+This is bounded selection, not exhaustive examination of all sources.
+Record its actual native receipt in the same existing reasoning
+checkpoint. JSON labels distinguish comparison material from proposal
+endpoints. The model may decline to classify irrelevant material.
+Exact-key knowledge discovery also searches the comparison-source
+index. An older cue outside the review window may discover a concept
+without supplying fresh request-local concept metadata.
+
+Classification history previously left a stale classification counted
+as unresolved even after its corrected source had been explicitly
+classified again. Registry-aware candidate review now distinguishes
+historical superseded rows. If a current explicit classification of
+the same canonical root has a higher root revision, earlier root
+revisions are historical; a mirror-only revision change requires
+a new classification of that same evidence key and root. Preserve
+all original rows and all current competing polarities. A source
+change alone never resolves an older interpretation. Historical
+rows do not vote, do not erase a contradiction at the current
+revision, and no older source payload is fabricated. Unresolved
+stale/unavailable rows remain distinct. The observed-only legacy
+candidate review retains its prior stale-count semantics; the
+registry-aware metacognitive review receives the new semantics.
+Track current supporting canonical roots outside the original
+endpoints separately. Include an additional tagged digest suffix
+only where historical classification semantics apply, so an older
+checkpoint can detect this revised interpretation of its review.
+
+Provisional evidence eligibility v1 (not adoption):
+  - current recorded original formation basis;
+  - complete observed registry review and resolved endpoints;
+  - no unresolved stale or unavailable classifications;
+  - no contradictory or mixed current canonical roots;
+  - at least two distinct current supporting canonical turns,
+    including at least one outside the original proposal endpoints.
+This is an engineering proposal, not an established learning law,
+proof of source independence, or proof of truth. A later explicit
+reasoning decision must assess relevance, scope and dependence.
+Legacy candidates without recorded origin remain usable as
+proposals, not given invented original evidence. Expose eligibility,
+historical classification count and extra-endpoint supporting roots
+in private reasoning input; include historical count in optional
+ordinary conversation metadata. No automatic learned-relation
+adoption or factual promotion has been implemented.
+
+Direct checks in this workload:
+  git ls-remote continued to fail DNS resolution. Actual committed
+  code was retrieved through the connector. Complete native
+  dependency tree/core build remains unavailable.
+
+  /tmp/r2-comparison-audit/boundary.c compiled the exact
+  r2_ci_candidate_cues.h blob c4b604a9318de60d18510bcde6e5b77292c1c30d
+  with SQLite and simulated reference/schema providers. Tested legacy
+  absence, actual committed-pair binding, fanout, duplicate admission,
+  bounded newest-eight window retaining twelve historical rows,
+  no classification insert, trigger failure and atomic rollback.
+  Passed.
+
+  /tmp/r2-comparison-audit/integrated/integration.c compiled exact
+  comparison, concept review, source inventory and refresh headers
+  at the then-current stage:
+    r2_ci_concept_review.h d0eb5d9503eef9ea7eb6fa9db1b1a38a7a1343aa
+    r2_ci_concept_sources.h 1a84bffd51ddee05f5f1cc30fea0e2dd5b89392d
+    r2_ci_concept_refresh.h 1758eb4ebb3161c4146a459e4e7a7a2bff464d84
+  Real SQLite and SHA-256, simulated native registry/owner providers.
+  Verified unchanged legacy digest with an empty table, new comparison
+  invalidating an old sweep and receipt, exact fresh comparison source
+  payload, and corrected revision invalidating the prior receipt.
+  Passed.
+
+  /tmp/r2-comparison-audit/reasoning/boundary.c used exact changed
+  reasoning model and review headers, with real SQLite/JSON/SHA-256
+  and simulated thread/registry/native providers. Verified original
+  endpoint ordering without a comparison, new comparison first with
+  both endpoints retained, null-classification decision returning to
+  the same thread, all three input receipts preserved, and no extra
+  evidence vote. Initial compilation exposed duplicate helper names
+  in combined test stubs; removed the duplicate stub definitions.
+  Reran successfully; no committed production header change needed
+  for the stub conflict. Reconstructed latest exact review/model
+  blobs and reran after historical/eligibility additions:
+    r2_ci_concept_review.h 7796e45b01a012786c25351520fbdf789eb655ea
+    r2_ci_reasoning_model.h 6decb49b698454cc0b8669d751b1e950fe049777
+  Checked the policy function copied from the committed source:
+  original endpoints alone insufficient, additional supporting root
+  eligible for explicit review, mixed evidence disputed, changed
+  origin and unavailable evidence unresolved. Passed. The meta
+  provider in this combined test remains simulated.
+
+  /tmp/r2-classification-history-audit/review.inc is the committed
+  classification review type/helper/function slice from
+  r2_ci_candidate.h d92c486fc72e4b4a2b312ebd65035c84546d7e26.
+  Verified matching 6082 ASCII bytes and FNV-1a 3da777cc against
+  the connector source slice. Compiled against real SQLite with
+  simulated registry/revision providers. Tested root deduplication,
+  changed but unreclassified evidence remaining stale, explicit
+  later revision classification moving old rows to history, opposing
+  current polarities, owner outage, mirror-only correction requiring
+  explicit mirror reclassification, and unchanged legacy counts.
+  Passed. This is a function-level test, not the complete native
+  candidate header or actual owner adapter test.
+
+  All four C boundary executables compiled with -std=c11 -Wall
+  -Wextra -Werror -g -fsanitize=address,undefined
+  -fno-sanitize-recover=all -no-pie, linking SQLite and where
+  needed libcrypto/libjson-c. Ran with leak detection and
+  halt-on-error for ASan/UBSan; final runs exited zero without
+  sanitizer diagnostics.
+
+Extended tests/cognitive_formation_runtime.c to exercise later
+comparison admission from an explicit null formation result,
+selection into actual source inventory, priority in actual reasoning
+input, mock no-classification checkpoint, changed classification,
+historical supersession, current conflict and eligibility. Authored
+and read back, not compiled/executed as a full native fixture.
+
+Remaining Section 10 work: explicit reasoning-backed adoption and
+revision/reaffirmation of changed original proposal bases; durable
+reconciliation of retrieval opportunities, source coverage beyond
+the bounded comparison window, and the existing 32-total-
+classification history ceiling (cannot be treated as a lifetime
+learning limit). Need separate bounded current-evidence processing
+from unbounded preserved historical classification storage. Complete
+native and production tests remain outstanding. No deployment or
+Phase G readiness claimed.
