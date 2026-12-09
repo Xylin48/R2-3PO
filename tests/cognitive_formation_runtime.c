@@ -117,6 +117,37 @@ int main(void)
     assert(scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning_source;")==3);
     r2_ci_reasoning_input_release(&reasoning);
     r2_ci_recurrent_release_concept(&s.recurrent);
+    /* Fixture classifications test the revision policy, not whether a
+       model's conclusion about these utterances is semantically true. */
+    R2EvidenceKey extra={g,R2_EVIDENCE_LIFE_LOG,3};
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='I dislike green apples' WHERE event_id=3;");
+    assert(r2_ci_turn_refresh(s.index,&extra,reader,src,&v)==R2_CI_TURN_OK);
+    assert(!r2_ci_candidate_add(s.index,candidate,&extra,-1,reader,src));
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='I like green apples' WHERE event_id=3;");
+    assert(r2_ci_turn_refresh(s.index,&extra,reader,src,&v)==R2_CI_TURN_OK);
+    R2CIMetaReview meta={0};
+    assert(r2_ci_meta_review(s.index,candidate,&meta)==1 && meta.evidence.stale==1 &&
+        !meta.evidence.historical && !meta.evidence.supporting);
+    assert(!r2_ci_candidate_add(s.index,candidate,&extra,1,reader,src));
+    assert(r2_ci_meta_review(s.index,candidate,&meta)==1 && meta.evidence.records==2 &&
+        meta.evidence.historical==1 && !meta.evidence.stale && meta.evidence.supporting==1 &&
+        meta.evidence.later_supporting==1 && meta.origin.state==R2_CI_ORIGIN_CHANGED);
+    assert(r2_ci_meta_learning_eligibility(&meta)==R2_CI_LEARN_UNRESOLVED);
+    R2CICandidateReview legacy={0};
+    assert(r2_ci_candidate_review(s.index,candidate,&legacy)==1 && legacy.stale==1 && !legacy.historical);
+    assert(!r2_ci_candidate_add(s.index,candidate,&extra,-1,reader,src));
+    assert(r2_ci_meta_review(s.index,candidate,&meta)==1 && meta.evidence.records==3 &&
+        meta.evidence.historical==1 && meta.evidence.mixed==1 &&
+        meta.state==R2_CI_META_DISPUTED && r2_ci_meta_learning_eligibility(&meta)==R2_CI_LEARN_DISPUTED);
+    /* A synthetic policy boundary checks eligibility only, not adoption. */
+    R2CIMetaReview policy={.subject=R2_CI_RESOLVED,.object=R2_CI_RESOLVED,
+        .state=R2_CI_META_SUPPORT_ONLY,.origin={.state=R2_CI_ORIGIN_CURRENT},
+        .evidence={.supporting=2}};
+    assert(r2_ci_meta_learning_eligibility(&policy)==R2_CI_LEARN_INSUFFICIENT);
+    policy.evidence.later_supporting=1;
+    assert(r2_ci_meta_learning_eligibility(&policy)==R2_CI_LEARN_ELIGIBLE);
+    policy.incomplete=1;
+    assert(r2_ci_meta_learning_eligibility(&policy)==R2_CI_LEARN_UNRESOLVED);
     r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native formation and original proposal provenance fixture passed.");return 0;
