@@ -3,6 +3,7 @@
 #include "r2_ci_coordinator.h"
 #include "r2_ci_attention.h"
 #include "r2_ci_prospective_scan.h"
+#include "r2_ci_turn_queue_scan.h"
 
 /* Optional extension of the existing cooperative coordinator. One call
  * attempts at most one maintenance unit or discovery page. The caller
@@ -12,7 +13,8 @@
 typedef enum {
     R2_CI_RECURRENT_MAINTENANCE=1,
     R2_CI_RECURRENT_ATTENTION,
-    R2_CI_RECURRENT_PROSPECTIVE
+    R2_CI_RECURRENT_PROSPECTIVE,
+    R2_CI_RECURRENT_SOURCE
 } R2CIRecurrentLane;
 typedef enum {
     R2_CI_RECURRENT_IDLE=0,
@@ -25,6 +27,7 @@ typedef struct {
     R2CICoordinator maintenance;
     R2CIRecurrentLane next;
     R2CIRecurrentCursor attention,prospective;
+    int64_t turn_scan; /* optional durable scan ID; no new source owner */
 } R2CIRecurrent;
 typedef struct {
     R2CIRecurrentLane lane;
@@ -34,6 +37,7 @@ typedef struct {
         R2CITick maintenance;
         R2CIAttentionPage attention;
         R2CITriggerPage prospective;
+        R2CITurnScan source;
     } page;
 } R2CIRecurrentStep;
 
@@ -44,6 +48,20 @@ static inline int r2_ci_recurrent_init(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(r2_ci_coordinator_init(&r->maintenance,work,queue,index)) return -1;
     r->next=R2_CI_RECURRENT_MAINTENANCE;
     return 0;
+}
+/* Explicitly attach one already admitted queue-bound scan. On restart
+ * the owner may attach the durable ID again. Do not replace unfinished
+ * discovery with a different scan or silently restart a full-history pass. */
+static inline int r2_ci_recurrent_attach_turn_scan(R2CIRecurrent *r,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t scan)
+{
+    R2CICoordinator actual={0};R2CITurnScan s={0};
+    if(!r || scan<=0 || (r->turn_scan && r->turn_scan!=scan) ||
+        r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(&r->maintenance,&actual) ||
+        r2_ci_turn_scan_read(index,scan,&s)!=1 ||
+        r2_ci_turn_scan_mode(index,scan,&actual.queue)) return -1;
+    r->turn_scan=scan;return 0;
 }
 static inline int r2_ci_recurrent_cursor_valid(R2CIRecurrentCursor c)
 {return c.after>=0 && c.through>=c.after && (!c.through || c.after<c.through);}
@@ -80,7 +98,8 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(!out) return -1;
     *out=(R2CIRecurrentStep){0};
     if(!r || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX ||
-        r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_PROSPECTIVE ||
+        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_SOURCE ||
+        (r->next==R2_CI_RECURRENT_SOURCE && !r->turn_scan) ||
         !r2_ci_recurrent_cursor_valid(r->attention) || !r2_ci_recurrent_cursor_valid(r->prospective)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CICoordinator actual={0};
@@ -88,7 +107,19 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CIRecurrentLane lane=r->next;
     out->lane=lane;
-    r->next=lane==R2_CI_RECURRENT_PROSPECTIVE?R2_CI_RECURRENT_MAINTENANCE:(R2CIRecurrentLane)(lane+1);
+    r->next=lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !r->turn_scan)?
+        R2_CI_RECURRENT_MAINTENANCE:(R2CIRecurrentLane)(lane+1);
+    if(lane==R2_CI_RECURRENT_SOURCE) {
+        int rc=r2_ci_turn_queue_scan_step(queue,index,r->turn_scan,read,source);
+        if(rc<0 || r2_ci_turn_scan_read(index,r->turn_scan,&out->page.source)!=1 ||
+            out->page.source.done!=(rc==1)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        out->status=R2_CI_RECURRENT_PROGRESS;
+        out->sweep_complete=rc==1;
+        if(rc==1) r->turn_scan=0;
+        return 0;
+    }
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {
         R2CITick t={0};
         if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,1,NULL,NULL,&t)) {
