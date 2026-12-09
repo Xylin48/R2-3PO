@@ -88,7 +88,7 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
         R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","evidence","candidate"),
         R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","root","candidate")};
     static const char *const associations[]={
-        R2_CI_KNOWLEDGE_QUERY("ci_relation","edge_ref","edge_ref"),
+        "SELECT edge_ref FROM main.ci_relation WHERE edge_ref=" R2_CI_KNOWLEDGE_REF " AND edge_ref>?4 AND edge_ref<=?5 LIMIT ?6;",
         R2_CI_KNOWLEDGE_QUERY("ci_relation","from_ref","edge_ref"),
         R2_CI_KNOWLEDGE_QUERY("ci_relation","to_ref","edge_ref")};
     const char *const *queries=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?hypotheses:associations;
