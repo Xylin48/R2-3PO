@@ -17319,9 +17319,7 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         r2_ci_recurrent_release_concept(r);return 0;
     }
     const uint64_t interval = (uint64_t)THINK_INTERVAL * 1000U;
-    if (*attempted && (now < *last_attempt || now - *last_attempt < interval)) {
-        r2_ci_recurrent_release_concept(r);return 0;
-    }
+    if (*attempted && (now < *last_attempt || now - *last_attempt < interval)) return 0;
     if (r2_cognitive_scheduler_yield(NULL)) return 0;
     static const char system[] =
         "Review your provisional concept using the supplied historical user utterances and your previous note. "
@@ -17480,7 +17478,7 @@ static void *post_turn_scheduler(void *opaque)
     R2CISchedulerRuntime cognitive = {0};
     r2_cognitive_scheduler_open(&cognitive);
     int last_cognitive_issue = 0, cognitive_attempted = 0;
-    int formation_first = 1;
+    int formation_first = 1, cognitive_maintenance_due = 0;
     uint64_t last_cognitive_attempt = 0;
 #endif
     const uint64_t interval_ms = (uint64_t)THINK_INTERVAL * 1000U;
@@ -17498,21 +17496,29 @@ static void *post_turn_scheduler(void *opaque)
             resume_post_turn_learning();
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         if (cognitive.ready && !r2_cognitive_scheduler_yield(NULL)) {
-            /* Give each model task first opportunity in turn. The same
-               global attempt timestamp bounds their combined inference
-               load. A deterministic formation unit does not skip the
-               recurrent rotation indefinitely: alternate its priority. */
-            int first = formation_first;
-            formation_first = !formation_first;
-            int cognitive_used = first ?
-                r2_cognitive_formation_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted) :
-                r2_cognitive_reasoning_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted);
-            if (!cognitive_used) cognitive_used = first ?
-                r2_cognitive_reasoning_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted) :
-                r2_cognitive_formation_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted);
-            /* A model request is a separate unit; otherwise allow the
-               normal bounded maintenance tick on the next iteration. */
-            if (cognitive_used) continue;
+            /* Every optional preparation/inference unit is followed by
+               ordinary maintenance. Alternate model priority after an
+               actual attempt, not after each one-second clock tick.
+               Preserve a completed selection during the shared cooldown;
+               its native receipts are checked again before inference. */
+            if (!cognitive_maintenance_due) {
+                int first = formation_first;
+                int was_attempted = cognitive_attempted;
+                uint64_t before = last_cognitive_attempt;
+                int used = first ?
+                    r2_cognitive_formation_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted) :
+                    r2_cognitive_reasoning_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted);
+                if (!used) {
+                    first = !first;
+                    used = first ?
+                        r2_cognitive_formation_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted) :
+                        r2_cognitive_reasoning_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted);
+                }
+                if (cognitive_attempted && (!was_attempted || before != last_cognitive_attempt))
+                    formation_first = !first;
+                if (used) {cognitive_maintenance_due = 1;continue;}
+            }
+            cognitive_maintenance_due = 0;
             time_t wall = time(NULL);
             if (wall != (time_t)-1) {
                 R2CISchedulerReport report = {0};
