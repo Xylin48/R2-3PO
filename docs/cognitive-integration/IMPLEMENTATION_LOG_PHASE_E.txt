@@ -36,3 +36,74 @@ No globally atomic owner/index snapshot. Retention/purge, full production
 build, historical installation and actual host verification remain open.
 Next: typed evidence lineage, provisional associations, support versus
 contradiction, promotion policy, registry coverage and durable continuations.
+
+9 December 2026 | Phase E: conversation lineage and provisional candidates
+Parent: 4ad9d65009b94b438d9115437351a0dd8d656a59
+
+Re-read Volume IV acceptance A06/A21/A22/A24 and concept formation
+requirements. Inspected actual Log.c and SensoryJournal.c SQLite open
+paths and journal initialization. Both open R2_DIARY_DATABASE, and
+journal event_id is an index of the original event. Implement only
+the proven conversation-turn lineage: complete original turn and
+conversation-kind index of the same native ID and physical generation.
+Other owners are unsupported for this rule. Diary/reflection/visual
+links do not establish equivalence. Separate roots establish distinct
+recorded turns, not independent verification of external facts.
+
+New r2_ci_candidate.h adds optional provisional scoped hypotheses
+with two resolved Life Log endpoint identities, caller-proposed
+predicate and scope, and append-only bounded evidence classifications.
+The existing ci_ref and source revision registry are reused. No
+concept label, predicate, lesson or preference is prepopulated.
+Proposal identity is idempotent for exact directed endpoints,
+predicate and scope; differing scope remains distinct. Support and
+contradiction are caller classifications, not owner-confirmed truth.
+Each classification retains source reference, canonical lineage root,
+both observed content revisions and fingerprints, and explicit
+direct/index basis. Duplicate submission does not add a classification.
+Source refresh occurs before the index write transaction; both
+observed revision receipts are checked again inside it. Written
+classification is verified before commit.
+
+Review is a bounded snapshot of latest OBSERVED registry receipts,
+not a fresh read of every owner. Classifications with unresolved or
+changed revisions are excluded from the current tally, but retained
+historically. Matching original and index references contribute at
+most one recorded root; opposing classifications on one root are
+mixed, not two independent votes. Different roots are not assumed
+independent in the statistical or factual sense. No confidence
+score, automatic promotion, owner belief update or action execution.
+Separate source reads are not globally atomic. Subject/object
+identities resolve on creation, but are not revalidated by review.
+Future consumers must refresh all dependencies before using results.
+
+Actual execution: /tmp/r2-evidence-phase-a, GCC 14.2.0, SQLite 3.46.1,
+OpenSSL 3.5.7. All eighteen cognitive_*runtime.c fixtures compiled
+with -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
+-I. -lsqlite3 -lcrypto, then executed with ASAN_OPTIONS=detect_leaks=1.
+All eighteen exited zero, no sanitizer diagnostics. New fixture:
+  Cognitive provisional candidate and lineage fixture passed.
+Tests: exact native lineage; missing root; same text distinct turn;
+duplicate classification; scoped candidate identity; shared lineage
+deduplication; mixed support/contradiction; reopening persisted
+index; revised root invalidates direct and indexed classifications;
+silent trigger alteration rollback; fresh revision classification;
+unavailable source excluded; 32-record capacity; duplicate replay
+at capacity; no source writes during integration. Existing seventeen
+fixtures also passed.
+Exact locally compiled Git blobs:
+  r2_ci_candidate.h f3fa0303f6a5c0200fe9b90c43a7e66d1d81cee8
+  tests/cognitive_candidate_runtime.c 1cdce19a2ec1feddf923a3461550f04b0ab2a93b
+
+Limitations: 32 classifications per candidate is a provisional
+prototype bound, including historical revisions. Capacity returns
+unresolved instead of deleting history. Add bounded pagination/
+retention before general use. Proposal author/method provenance,
+concept identity, arbitrary lineage, independent evidence policy,
+fresh dependency enumeration, promotion and purge are still open.
+The new tables are in the existing shadow integration database;
+physical split remains provisional. No owner schema, startup,
+model, action path or normal foreground behavior changed. Full
+production build, actual historical installation and host tests
+remain unverified. Do not equate this fixture with a completed
+learning system.
