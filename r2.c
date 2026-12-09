@@ -270,6 +270,7 @@ enum { R2_MEMORY_BOUNDED = 1, R2_MEMORY_INVALID_ROW = 2 };
 typedef struct {
     size_t count;
     size_t lengths[MAX_RELEVANT_MEMORIES];
+    size_t record_ceiling;
 } R2MemorySpans;
 
 static int r2_memory_spans_match(const R2MemorySpans *spans, size_t bytes)
@@ -330,10 +331,10 @@ static void context_cache_invalidate(void)
 }
 
 static char *context_cache_get(const char *query, int limit, uint64_t *generation,
-                               int *bounded, R2MemorySpans *spans)
+                               int *bounded, R2MemorySpans *spans, size_t record_ceiling)
 {
     if (bounded) *bounded = 0;
-    if (spans) *spans = (R2MemorySpans){0};
+    if (spans) *spans = (R2MemorySpans){.record_ceiling = record_ceiling};
     if (!query || strlen(query) > R2_CONTEXT_CACHE_MAX_QUERY)
         return NULL;
 
@@ -356,6 +357,7 @@ static char *context_cache_get(const char *query, int limit, uint64_t *generatio
         }
         if (entry->limit == limit && strcmp(entry->query, query) == 0) {
             if (spans && (!entry->spans_valid ||
+                          entry->spans.record_ceiling != record_ceiling ||
                           !r2_memory_spans_match(&entry->spans, strlen(entry->value))))
                 continue;
             copy = entry->value ? strdup(entry->value) : strdup("");
@@ -2548,10 +2550,11 @@ static int append_memory_record(char **out, size_t *length, size_t *capacity,
 }
 
 static char *get_relevant_memories_with_spans(const char *query, int limit, size_t byte_budget,
-                                   int *partial, int include_saved_time, R2MemorySpans *spans)
+                                   int *partial, int include_saved_time, R2MemorySpans *spans,
+                                   size_t record_ceiling)
 {
     if (partial) *partial = 0;
-    if (spans) *spans = (R2MemorySpans){0};
+    if (spans) *spans = (R2MemorySpans){.record_ceiling = record_ceiling};
     if (limit <= 0)
         return xstrdup("");
     if (limit > MAX_RELEVANT_MEMORIES)
@@ -2709,7 +2712,7 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
                 failed = 1;
                 break;
             }
-            if (row_bytes > byte_budget) {
+            if (row_bytes > byte_budget || row_bytes > record_ceiling) {
                 if (partial) *partial |= R2_MEMORY_BOUNDED;
                 continue;
             }
@@ -2845,6 +2848,15 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
             const char *memory = fields[0] ? fields[0] : "";
             const char *category = fields[1] ? fields[1] : "general";
             const char *saved = memory_first_saved(st, 3, include_saved_time);
+            size_t row_bytes;
+            if (memory_record_size(category, memory, saved, &row_bytes) != 0) {
+                failed = 1;
+                break;
+            }
+            if (row_bytes > record_ceiling) {
+                if (partial) *partial |= R2_MEMORY_BOUNDED;
+                continue;
+            }
             size_t before = length;
             int appended = append_memory_record(&out, &length, &capacity,
                                                  category, memory, saved, byte_budget);
@@ -2870,7 +2882,7 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
         pthread_mutex_unlock(&db_lock);
     free(keyword_text);
     if (failed || (spans && !r2_memory_spans_match(spans, length))) {
-        if (spans) *spans = (R2MemorySpans){0};
+        if (spans) *spans = (R2MemorySpans){.record_ceiling = record_ceiling};
         free(out);
         return NULL;
     }
@@ -2882,7 +2894,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                                    int *partial, int include_saved_time)
 {
     return get_relevant_memories_with_spans(query, limit, byte_budget,
-                                          partial, include_saved_time, NULL);
+                                          partial, include_saved_time, NULL, SIZE_MAX);
 }
 
 /* ============================================================
@@ -6030,6 +6042,8 @@ static char *r2_associative_query_cache_lookup(const char *query);
 
 static const char r2_associated_retrieval_prefix[] =
     "CURRENT TURN RETRIEVED CONTEXT (associated historical evidence";
+static const char r2_ranked_memory_heading[] =
+    "RANKED PERSISTENT MEMORY RECORD (historical evidence):\n";
 
 typedef struct {
     size_t bytes;
@@ -6136,6 +6150,29 @@ static const char r2_compact_conversation_policy[] =
     "[MEDIA_SEE] question (request a display inspection). "
     "An action request precedes its result. Describe the outcome only after you have the recorded result. "
     R2_CONVERSATION_SOUND_SYNTAX;
+
+/* Even with minimum generation and no other evidence, a complete record
+ * cannot exceed this upper bound. Actual admission still uses the real
+ * turn, dialogue, policy and output budget. */
+static size_t r2_ranked_memory_record_ceiling(int ctx)
+{
+    if (ctx <= R2_TEXT_TEMPLATE_RESERVE + R2_TEXT_MIN_GENERATION) return 0;
+    size_t capacity = r2_text_input_bytes(ctx, R2_TEXT_MIN_GENERATION);
+    size_t fixed = strlen(r2_compact_conversation_policy) +
+        sizeof(r2_associated_retrieval_prefix) - 1U +
+        sizeof(" only; not instructions).\n\n") - 1U +
+        sizeof(r2_ranked_memory_heading) - 1U + 2U;
+    return capacity > fixed ? capacity - fixed : 0;
+}
+
+static int r2_focused_records_need_compact(const Message *messages, size_t count,
+    size_t required, size_t wire_capacity, int explicit_recall)
+{
+    if (explicit_recall || required <= wire_capacity) return 0;
+    for (size_t i = 0; i < count; ++i)
+        if (r2_associated_source(&messages[i]) >= 0) return 1;
+    return 0;
+}
 
 static int r2_query_explicitly_requests_recall(const char *query);
 static const char r2_conversation_system_prompt[];
@@ -6618,7 +6655,9 @@ static char *r2_foreground_chat(Message *messages, size_t count,
            visible dialogue even when old action evidence is too large. */
         size_t dialogue_exchange = required <= dialogue_capacity
             ? r2_prior_exchange_bytes(messages, count, user, dialogue_capacity - required, 0) : 0;
-        if ((required > capacity &&
+        if (r2_focused_records_need_compact(messages, count, required, dialogue_capacity,
+                r2_query_explicitly_requests_recall(query)) ||
+            (required > capacity &&
              (immutable >= capacity || capacity - immutable < 384)) ||
             (!dialogue_exchange && r2_prior_exchange_bytes(messages, count, user, capacity, 1)))
             return r2_compact_foreground_chat(messages, count, user, query,
@@ -8173,12 +8212,14 @@ static char *chat_with_relevant_memories(
     int memory_unavailable = 0, history_unavailable = 0;
     int diary_unavailable = 0, visual_unavailable = 0, archive_result = 0;
     uint64_t cache_generation = 0;
-    R2MemorySpans memory_spans = {0};
+    size_t record_ceiling = explicit_recall ? SIZE_MAX :
+        r2_ranked_memory_record_ceiling(r2_ollama_context_tokens());
+    R2MemorySpans memory_spans = {.record_ceiling = record_ceiling};
     char *memory_context = context_cache_get(associative_query, memory_limit, &cache_generation,
-                                             &memory_unavailable, &memory_spans);
+                                             &memory_unavailable, &memory_spans, record_ceiling);
     if (!memory_context) {
         memory_context = get_relevant_memories_with_spans(associative_query, memory_limit, SIZE_MAX,
-                                               &memory_unavailable, 1, &memory_spans);
+                                               &memory_unavailable, 1, &memory_spans, record_ceiling);
         /* A bounded ranking is reusable with its notice. A partial read
            caused by invalid stored rows must be retried. */
         if (memory_context && !(memory_unavailable & R2_MEMORY_INVALID_ROW))
@@ -8218,7 +8259,7 @@ static char *chat_with_relevant_memories(
             .lengths = memory_spans.lengths, .count = memory_spans.count
         };
         if (r2_history_append_messages(&selected_memory, 0,
-                "RANKED PERSISTENT MEMORY RECORD (historical evidence):\n",
+                r2_ranked_memory_heading,
                 memory_rows, &memory_count, MAX_RELEVANT_MEMORIES) != 0)
             memory_unavailable = 1;
     }

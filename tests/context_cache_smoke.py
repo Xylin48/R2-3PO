@@ -24,6 +24,7 @@ for token, message in (
     ("context_cache_get(associative_query, memory_limit, &cache_generation,", "the conversation path reuses only results for the exact semantic retrieval query"),
     ("if (copy && bounded) *bounded = entry->bounded;", "cached ranked rows retain the bounded-retrieval notice"),
     ("if (copy && spans) *spans = entry->spans;", "cached ranked rows retain their exact record boundaries"),
+    ("entry->spans.record_ceiling != record_ceiling", "cached rankings use the same individual-record ceiling"),
     ("r2_vision_current_frame_base64(&camera)", "raw live visual input is captured and encoded separately for the active brain turn"),
     ("char *context = r2_reality_context();", "Reality remains refreshed rather than served from historical cache"),
     ("prompt_tokens=%lld prompt_s=%.3f", "inference logs include prompt processing metrics"),
