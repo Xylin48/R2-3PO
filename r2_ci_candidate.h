@@ -72,21 +72,19 @@ static inline int r2_ci_candidate_init(sqlite3 *db)
     return r2_ci_finish(db,ok);
 }
 
-static inline int r2_ci_candidate_create(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,
-    const char *predicate,const char *scope,R2CISourceReader read,void *ctx,int64_t *out)
+/* Transaction-owned proposal insertion. A caller performing inference
+ * must first resolve its exact native input receipts. No transaction
+ * crosses an owner callback. Preserve the original idempotent identity. */
+static inline int r2_ci_candidate_create_tx(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,
+    const char *predicate,const char *scope,int64_t *out)
 {
-    if (!out) return -1;
+    if(!out) return -1;
     *out=0;
-    if (!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || !read ||
-        !r2_evidence_key_valid(subject) || !r2_evidence_key_valid(object) || subject->owner!=R2_EVIDENCE_LIFE_LOG || object->owner!=R2_EVIDENCE_LIFE_LOG ||
+    if(!db || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        !r2_evidence_key_valid(subject) || !r2_evidence_key_valid(object) ||
+        subject->owner!=R2_EVIDENCE_LIFE_LOG || object->owner!=R2_EVIDENCE_LIFE_LOG ||
         !predicate || !scope || !*predicate || !*scope || strlen(predicate)>256 || strlen(scope)>512) return -1;
-    R2EvidenceScopedPage p={0};
-    int ok=r2_ci_resolve_key(read,ctx,subject,&p)==R2_CI_RESOLVED;
-    r2_evidence_scoped_release(&p);
-    if (!ok) return -1;
-    ok=r2_ci_resolve_key(read,ctx,object,&p)==R2_CI_RESOLVED;
-    r2_evidence_scoped_release(&p);
-    if (!ok || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=1;
     int64_t a=0,b=0,id=0;
     ok=r2_ci_ref(db,subject,&a)==0 && r2_ci_ref(db,object,&b)==0;
     sqlite3_stmt *st=NULL;
@@ -101,7 +99,27 @@ static inline int r2_ci_candidate_create(sqlite3 *db,const R2EvidenceKey *subjec
         if (pass && rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {id=sqlite3_column_int64(st,0);rc=sqlite3_step(st);}
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;st=NULL;
     }
-    if (r2_ci_finish(db,ok && id>0)) return -1;
+    if(!ok || id<=0) return -1;
+    *out=id;return 0;
+}
+
+static inline int r2_ci_candidate_create(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,
+    const char *predicate,const char *scope,R2CISourceReader read,void *ctx,int64_t *out)
+{
+    if(!out) return -1;
+    *out=0;
+    if (!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || !read ||
+        !r2_evidence_key_valid(subject) || !r2_evidence_key_valid(object) || subject->owner!=R2_EVIDENCE_LIFE_LOG || object->owner!=R2_EVIDENCE_LIFE_LOG ||
+        !predicate || !scope || !*predicate || !*scope || strlen(predicate)>256 || strlen(scope)>512) return -1;
+    R2EvidenceScopedPage p={0};
+    int ok=r2_ci_resolve_key(read,ctx,subject,&p)==R2_CI_RESOLVED;
+    r2_evidence_scoped_release(&p);
+    if(!ok) return -1;
+    ok=r2_ci_resolve_key(read,ctx,object,&p)==R2_CI_RESOLVED;
+    r2_evidence_scoped_release(&p);
+    if(!ok || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t id=0;
+    if(r2_ci_finish(db,!r2_ci_candidate_create_tx(db,subject,object,predicate,scope,&id))) return -1;
     *out=id;return 0;
 }
 
