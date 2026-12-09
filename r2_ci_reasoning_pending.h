@@ -48,8 +48,26 @@ static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIR
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    if(found) *out=v;
-    return found;
+    if(!found) return 0;
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,"SELECT slot,generation,native_id,observation,revision,digest FROM main.ci_concept_reasoning_source WHERE receipt=?1 ORDER BY slot LIMIT 4;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.id);
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        R2CIReasoningDecision *d=&v.decision;
+        const void *g=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
+        const void *digest=sqlite3_column_type(st,5)==SQLITE_BLOB && sqlite3_column_bytes(st,5)==32?sqlite3_column_blob(st,5):NULL;
+        if(d->considered_count>=R2_CI_REASON_INPUT_MAX || !g || !digest ||
+            sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_int64(st,0)!=(int64_t)d->considered_count+1 ||
+            sqlite3_column_type(st,2)!=SQLITE_INTEGER || sqlite3_column_type(st,3)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,4)!=SQLITE_INTEGER) {rc=SQLITE_ERROR;break;}
+        R2CIRevision *p=&d->considered[d->considered_count++];
+        p->key.owner=R2_EVIDENCE_LIFE_LOG;p->key.id=sqlite3_column_int64(st,2);
+        p->observation=sqlite3_column_int64(st,3);p->revision=sqlite3_column_int64(st,4);
+        p->status=R2_CI_RESOLVED;p->known=R2_CI_REV_PRESENT;
+        memcpy(p->key.generation.bytes,g,16);memcpy(p->digest,digest,32);
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_reasoning_decision_valid(&v.decision)) return -1;
+    *out=v;return 1;
 }
 
 /* Find the exact append operation even after its source or other
@@ -110,12 +128,22 @@ static inline int r2_ci_reasoning_pending_step(const R2CICoordinator *binding,
     if(exists<0) return -1;
     if(exists) result=R2_CI_REASON_APPLIED;
     else {
-        R2CIRevision now={0};R2CITurnResult fresh=r2_ci_turn_refresh(index,&r.decision.source.key,read,source,&now);
-        if(fresh==R2_CI_TURN_ERROR) return -1;
-        if(fresh==R2_CI_TURN_STALE || fresh==R2_CI_TURN_INCOMPLETE ||
-            (fresh==R2_CI_TURN_OK && !r2_ci_revision_matches(&r.decision.source,&now)))
-            result=R2_CI_REASON_OBSOLETE;
-        else if(fresh==R2_CI_TURN_OK) {
+        R2CIRevision now={0};int ready=1;
+        /* The quoted record alone is not the reasoning basis. Recheck all
+           supplied utterances (at most three), including unclassified ones. */
+        for(size_t i=0;i<r.decision.considered_count;i++) {
+            const R2CIRevision *expected=&r.decision.considered[i];
+            R2CIRevision current={0};
+            R2CITurnResult fresh=r2_ci_turn_refresh(index,&expected->key,read,source,&current);
+            if(fresh==R2_CI_TURN_ERROR) return -1;
+            if(fresh==R2_CI_TURN_STALE || fresh==R2_CI_TURN_INCOMPLETE ||
+                (fresh==R2_CI_TURN_OK && !r2_ci_revision_matches(expected,&current))) {
+                result=R2_CI_REASON_OBSOLETE;ready=0;break;
+            }
+            if(fresh!=R2_CI_TURN_OK) ready=0;
+            else if(r2_evidence_key_equal(&expected->key,&r.decision.source.key)) now=current;
+        }
+        if(ready && r2_ci_revision_matches(&r.decision.source,&now)) {
             /* Verify the reviewed basis and insert the pinned classification
                in one index transaction, with no native owner locks held. */
             if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
