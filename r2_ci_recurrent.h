@@ -1,0 +1,129 @@
+#ifndef R2_CI_RECURRENT_H
+#define R2_CI_RECURRENT_H
+#include "r2_ci_coordinator.h"
+#include "r2_ci_attention.h"
+#include "r2_ci_prospective_scan.h"
+
+/* Optional extension of the existing cooperative coordinator. One call
+ * attempts at most one maintenance unit or discovery page. The caller
+ * owns scheduling, foreground priority, all connections and the result.
+ * No new worker, inference, action execution or reminder consumption.
+ * Cursors are disposable; durable threads and triggers remain in work. */
+typedef enum {
+    R2_CI_RECURRENT_MAINTENANCE=1,
+    R2_CI_RECURRENT_ATTENTION,
+    R2_CI_RECURRENT_PROSPECTIVE
+} R2CIRecurrentLane;
+typedef enum {
+    R2_CI_RECURRENT_IDLE=0,
+    R2_CI_RECURRENT_PROGRESS,
+    R2_CI_RECURRENT_BLOCKED,
+    R2_CI_RECURRENT_YIELDED
+} R2CIRecurrentStatus;
+typedef struct {int64_t after,through;} R2CIRecurrentCursor;
+typedef struct {
+    R2CICoordinator maintenance;
+    R2CIRecurrentLane next;
+    R2CIRecurrentCursor attention,prospective;
+} R2CIRecurrent;
+typedef struct {
+    R2CIRecurrentLane lane;
+    R2CIRecurrentStatus status;
+    int sweep_complete;
+    union {
+        R2CITick maintenance;
+        R2CIAttentionPage attention;
+        R2CITriggerPage prospective;
+    } page;
+} R2CIRecurrentStep;
+
+static inline int r2_ci_recurrent_init(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *index)
+{
+    if(!r) return -1;
+    *r=(R2CIRecurrent){0};
+    if(r2_ci_coordinator_init(&r->maintenance,work,queue,index)) return -1;
+    r->next=R2_CI_RECURRENT_MAINTENANCE;
+    return 0;
+}
+static inline int r2_ci_recurrent_cursor_valid(R2CIRecurrentCursor c)
+{return c.after>=0 && c.through>=c.after && (!c.through || c.after<c.through);}
+static inline int r2_ci_recurrent_page_valid(const R2CICoordinator *c,
+    const R2EvidenceGeneration *work,const R2EvidenceGeneration *target,
+    R2CIRecurrentCursor cursor,int64_t next,size_t count,size_t limit,int more)
+{
+    return !memcmp(c->workspace.bytes,work->bytes,16) &&
+        !memcmp(c->target.bytes,target->bytes,16) &&
+        count<=limit && (more==0 || more==1) &&
+        (count?next>cursor.after && next<=cursor.through:next==cursor.after) &&
+        (!more || (count==limit && next<cursor.through));
+}
+static inline void r2_ci_recurrent_advance(R2CIRecurrentCursor *c,
+    int64_t next,int more)
+{
+    if(more) c->after=next;
+    else *c=(R2CIRecurrentCursor){0};
+}
+
+/* Fair across lanes and across finite high-water sweeps. Newly inserted
+ * IDs above the captured maximum enter a later sweep, rather than
+ * extending this one indefinitely. Pages may observe different workspace
+ * generations; this is discovery, not a consistent global ranking.
+ * Repeated results are intentional until the owner changes their state.
+ * On a failed page retain the cursor and rotate to the next lane.
+ * A successful page is metadata only: recheck versions and resolve native
+ * dependencies before reconsidering a thread. A unit is not a time limit.
+ * Return -1 for invalid inputs/binding; otherwise inspect status. */
+static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    R2CISourceReader read,void *source,int64_t now,size_t limit,
+    R2CIYield yield,void *yield_ctx,R2CIRecurrentStep *out)
+{
+    if(!out) return -1;
+    *out=(R2CIRecurrentStep){0};
+    if(!r || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX ||
+        r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_PROSPECTIVE ||
+        !r2_ci_recurrent_cursor_valid(r->attention) || !r2_ci_recurrent_cursor_valid(r->prospective)) return -1;
+    if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
+    R2CICoordinator actual={0};
+    if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(&r->maintenance,&actual)) return -1;
+    if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
+    R2CIRecurrentLane lane=r->next;
+    out->lane=lane;
+    r->next=lane==R2_CI_RECURRENT_PROSPECTIVE?R2_CI_RECURRENT_MAINTENANCE:(R2CIRecurrentLane)(lane+1);
+    if(lane==R2_CI_RECURRENT_MAINTENANCE) {
+        R2CITick t={0};
+        if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,1,NULL,NULL,&t)) {
+            *out=(R2CIRecurrentStep){0};r->next=lane;return -1;
+        }
+        out->page.maintenance=t;
+        out->status=t.blocked?R2_CI_RECURRENT_BLOCKED:t.idle?R2_CI_RECURRENT_IDLE:R2_CI_RECURRENT_PROGRESS;
+        return 0;
+    }
+    R2CIRecurrentCursor *saved=lane==R2_CI_RECURRENT_ATTENTION?&r->attention:&r->prospective;
+    R2CIRecurrentCursor scan=*saved;
+    if(!scan.through && (r2_ci_scalar(work,lane==R2_CI_RECURRENT_ATTENTION?
+        "SELECT coalesce(max(id),0) FROM main.ci_thread;":
+        "SELECT coalesce(max(id),0) FROM main.ci_trigger;",&scan.through) || scan.through<0)) {
+        out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+    }
+    size_t count=0;int more=0;int64_t next=0;
+    if(lane==R2_CI_RECURRENT_ATTENTION) {
+        R2CIAttentionPage p={0};
+        if(r2_ci_attention_page(work,index,scan.after,scan.through,limit,&p) ||
+            !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        out->page.attention=p;count=p.count;more=p.has_more;next=p.next_after;
+    } else {
+        R2CITriggerPage p={0};
+        if(r2_ci_trigger_page(work,index,0,NULL,now,scan.after,scan.through,limit,&p) ||
+            !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        out->page.prospective=p;count=p.count;more=p.has_more;next=p.next_after;
+    }
+    r2_ci_recurrent_advance(&scan,next,more);*saved=scan;
+    out->sweep_complete=!more;
+    out->status=count?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
+    return 0;
+}
+#endif
