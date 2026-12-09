@@ -1393,3 +1393,112 @@ learning limit). Need separate bounded current-evidence processing
 from unbounded preserved historical classification storage. Complete
 native and production tests remain outstanding. No deployment or
 Phase G readiness claimed.
+
+
+2026-12-09 — Phase F, sections 10–11: separate durable classification history from active processing
+Parent: 0e147434251c3f6e9e22a58031586e1eb2c8a10a
+
+Removed the lifetime 32-classification admission refusal in
+r2_ci_candidate_add_lineage_tx. Retain original append-only identity,
+native receipt validation, idempotency, exact readback and transactional
+rollback. No table replacement, history deletion or new physical DB.
+Add the (candidate,id) index to support bounded indexed retrieval.
+R2_CI_CANDIDATE_LIMIT now denotes an active review window, not a
+storage quota. Existing storage limits still depend on SQLite and
+available disk space. An old binary containing the former 32-row
+assumption is not certified to review an extended history.
+
+Registry-aware and observed-only candidate review now obtain the newest
+32 classification IDs with one lookahead in the same transaction.
+history_before is the greatest omitted older classification ID (zero
+for complete coverage), history_through the greatest included ID (zero
+for empty history). The active range (history_before,history_through]
+retains its original ascending order. Every count in that review is
+window-local; no inferred whole-history support or absence of
+contradictions. Older classifications are retained, including those
+outside the window that have never been superseded. A window-limited
+metacognitive review is incomplete, and explicit eligibility rejects
+it even if the visible roots are supporting. No hidden automatic
+adoption. Small-history review behavior remains as before.
+
+Concept fingerprint and source inventory use the same bounded range
+inside their review snapshot. Compare both boundaries when verifying
+an in-flight sweep. Add a tagged fingerprint suffix only when older
+history is omitted; small-history digests retain the prior encoding.
+Private reasoning JSON reports the active classification row count
+and whether older classifications were not reviewed. Optional ordinary
+conversation metadata explicitly scopes its counts to the window.
+This prevents window-local classification counts from being silently
+presented as full-history findings. A changed native source outside
+the bounded window is not asserted to have been observed.
+
+Added r2_ci_candidate_history.h read-only page interface:
+  r2_ci_candidate_history_page(db,candidate,after,through,limit,out)
+Ascending ID traversal with a fixed caller-supplied high-water mark,
+at most 32 rows and one validated lookahead. Preserve actual original
+classification ID, polarity, lineage, endpoint source identities,
+revision and digest. The original historical schema did not retain
+an observation counter; leave it unknown rather than invent one.
+No native payload copy or owner read. The caller must maintain the
+same index identity across pages; pages are not a whole-history
+atomic native observation. Interleaved candidate IDs and concurrent
+appends above the captured boundary do not alter the traversal.
+This is the history access foundation, not yet a persistent scheduler
+cursor or a complete global evidence reducer. Newest-first window
+selection is a provisional engineering decision, not a learned rank.
+Older history cannot yet automatically enter a full reconsideration
+sweep; implement bounded incremental coverage before allowing
+promotion of long-history concepts.
+
+Added tests/cognitive_candidate_history_runtime.c for native owner
+fixture growth beyond 100 classifications, interleaved candidates,
+duplicate replay, incomplete review and paginated history. Updated
+tests/cognitive_candidate_runtime.c to expect successful 33rd
+classification and distinguish prior superseded rows from current
+disputes. Native fixture execution remains pending.
+
+Direct verification:
+  git ls-remote failed DNS resolution; GitHub connector reads/writes
+  succeeded. The existing local /tmp fixtures were available.
+  /tmp/r2-history-window-audit/review.inc: exact committed review
+  type/helper/function slice from r2_ci_candidate.h
+    cfe173ba13945b4e41acdfcba68ce73d6b01704b
+  7930 ASCII bytes, FNV-1a e6d9b481, matching connector slice.
+  /tmp/r2-history-window-audit/insert.inc: exact receipt-current
+  and transaction-owned insertion slice, 3658 ASCII bytes,
+  FNV-1a 746e3996, matching connector slice.
+  /tmp/r2-history-window-audit/r2_ci_candidate_history.h matched
+  committed Git blob 7346a0c5c873717a6cb0d47ee3b21c8877c7b9fa.
+
+  Compiled and executed boundary.c (previous small-history regression)
+  and growth.c (new extended-history boundary), with real SQLite and
+  simulated registry/revision/reference providers. Checked 102
+  retained classifications, 32 active rows, prior contradiction
+  preserved in older history, interleaved candidate IDs, duplicate
+  replay, fixed-highwater seven-row pages excluding subsequent
+  append, absent candidate, invalid limit and stale insertion.
+  Both exited zero with no sanitizer diagnostics.
+
+  /tmp/r2-history-window-audit/integrated: exact reconstructed
+  committed headers (git hash-object matched):
+    r2_ci_concept_review.h c964aa6930c268bdd99d461d4e7e8a14475e8a45
+    r2_ci_concept_sources.h 33eef9afc6c5172ed20d47b5b8ccd5c28bd7b953
+    r2_ci_reasoning_model.h 5446bec2aad9f9ed0a51620397b438bf8b8617a1
+  Executed boundary.c with actual SQLite/JSON/SHA-256 and simulated
+  meta/native/thread providers. Rechecked previous comparison
+  continuation, created 40 history rows, verified active inventory
+  IDs 9..40, incomplete review, explicit older history JSON metadata,
+  selected source sweep, and append invalidating the selected result.
+  Exited zero with no sanitizer diagnostics.
+  All three executables compiled -std=c11 -Wall -Wextra -Werror -g
+  -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie;
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+  UBSAN_OPTIONS=halt_on_error=1. Linked SQLite and, for integrated
+  fixture, libcrypto and libjson-c. These are direct boundary tests,
+  not a native full-tree build or real model run.
+
+Remaining: persistent history coverage and global revision-aware
+classification evaluation, explicit learned-relation adoption and
+original basis reaffirmation, durable cue reconciliation, native
+compilation and full production verification. No physical host launch
+or deployment. Alternate Self Lab remains the later project.
