@@ -512,3 +512,98 @@ and source discovery to the existing persistent scheduler. Preserve
 foreground priority, explicit shutdown ownership, native history,
 model split and all old APIs. Do not enable by default or claim
 production/legacy compatibility before the workbook acceptance gates.
+
+
+9 December 2026 | Phase F: native conversation circuit and source lane
+Parent: 7757bcb08384ba1b7e66649a53b83a53bb165035
+
+Followed Volume II section 07, Volume III Phase F, Volume IV
+sections 05–08, 11–13. Inspected the native owner readers and bounds,
+revision registry, original historical turn scanner, consolidation
+queue and destination receipts, workspace activation/retirement,
+attention, prospective triggers and durable dependency delivery.
+
+Added r2_ci_turn_bridge.h: an explicitly selected native Life Log
+turn is probed and freshly resolved against its actual generation,
+classified as complete or incomplete, and submitted through the
+existing revision-bound consolidation queue. A duplicate observation
+reuses the existing job. A caller-selected acknowledged historical job
+can return to the workspace only when its durable destination receipt
+matches and its original native turn still has that exact revision.
+Use the existing workspace checkpoint and capacity contracts. A full
+focus class does not displace unrelated work. No learned preference,
+new observation, native action or model output is synthesized.
+A revised source is recorded through the existing registry and delivery
+mechanisms; old receipt recall cannot expose the stale payload.
+
+Extended r2_ci_turn_scan.h with an additive per-scan queue-token
+binding. The original direct scanner retains its signatures and
+behavior for unbound scan IDs, including pre-extension stores.
+The queue-bound scan and legacy direct scanner cannot consume each
+other's cursor in this version. r2_ci_turn_queue_scan.h uses actual
+native bounds and the same existing scan cursor, gap recording and
+revision-bound queue. Queue commit precedes cursor advancement; replay
+of an unchanged revision is idempotent. Scan admission verifies its
+queue binding before commit. A completed scan means its finite range
+was examined, not that every job was acknowledged or all mutable
+records have been reconciled. Old binaries that predate queue binding
+must not operate the new queue-bound scan IDs.
+
+The existing recurrent coordinator accepts an explicitly attached
+durable queue-bound scan ID. When attached, one source-discovery unit
+rotates alongside maintenance, attention and prospective discovery.
+A blocked source does not prevent other lanes from receiving their
+next turn. Completion detaches the finite scan, not its history.
+The caller may reattach its durable ID after restart. This adds no
+worker or inference owner, and the original three-lane behavior is
+unchanged when no scan is attached. Runtime preparation now prepares
+the additive scanner tables in the existing derived index.
+
+Added native fixtures:
+  tests/cognitive_turn_bridge_runtime.c: committed turn -> revision ->
+    queue -> acknowledged episode -> workspace -> attention; source
+    correction -> registry delivery -> waiting thread -> prospective
+    reconsideration -> revised acknowledgment and explicit reactivation.
+    Includes distinct equal-text native turns, repeated admission,
+    incomplete/missing turns, source outage, capacity, checkpoint failure
+    and stale historical recall.
+  tests/cognitive_turn_queue_scan_runtime.c: native bounded scan ->
+    queue handoff, failed enqueue, interrupted cursor update, reopen,
+    idempotent replay, gap retention, wrong queue/mode, direct scan
+    compatibility, and attached source lane fairness/outage.
+Both native fixtures were authored and inspected, not executed here.
+
+Actual execution: reconstructed the revised recurrent header from
+the prior locally verified blob with the exact committed changes.
+git hash-object matched 8a4d4f52683f863e90a9471cb861b27770842c1f.
+Compiled and ran /tmp/r2-cycle-audit/boundary.c with GCC, actual
+SQLite high-water queries, and simulated subsystem lane providers:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
+      -no-pie boundary.c -lsqlite3 -o boundary
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+  UBSAN_OPTIONS=halt_on_error=1 ./boundary
+Exit zero; no sanitizer diagnostics. Exercises old three-lane checks
+and new source lane attachment, wrong scan rejection, blocked source
+rotation, completion and detachment. This verifies the scheduling
+boundary only, not real owner/queue/registry integration.
+
+Exact read-back Git blobs:
+  r2_ci_turn_bridge.h 5e1c97033e3d986285f3be3867592ba13df0bffb
+  r2_ci_turn_scan.h 9f78c412d26553a6841d48335a4e96578e8ed31d
+  r2_ci_turn_queue_scan.h 49c7bb25f08b524213b60dff2062b9bc42bcce24
+  r2_ci_recurrent.h 8a4d4f52683f863e90a9471cb861b27770842c1f
+  r2_ci_runtime.h c378f253a24bbe56a3f82bafe31d96567ff82055
+  tests/cognitive_turn_bridge_runtime.c 42ed1815f156004e80bae7843a4d3be9559c4966
+  tests/cognitive_turn_queue_scan_runtime.c 9848488b2a6800da61abf84e2e2d498923864844
+
+Direct clone remains blocked by DNS (git ls-remote failed this turn).
+Full native execution, legacy binary/version-pair verification,
+same-generation restore reconciliation, mutable-record discovery,
+durable scan selection after restart and real resource measurements
+remain open. Only explicitly selected turn references are reactivated.
+No automatic model or action choice, production startup hook,
+source enrollment or new physical database location is introduced.
+Next: run the entire native suite against exact committed files,
+connect explicit source scan admission/reattachment and evidence
+selection to the existing persistent scheduler/context lifecycle,
+then measure before enabling in production.
