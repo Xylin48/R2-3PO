@@ -56,6 +56,8 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"recorded_formation_basis",json_object_new_string(
             m->origin.state==R2_CI_ORIGIN_CURRENT?"observed current":m->origin.state==R2_CI_ORIGIN_CHANGED?"changed":
             m->origin.state==R2_CI_ORIGIN_UNAVAILABLE?"unavailable":"not recorded")) &&
+        !r2_ci_reasoning_json_add(root,"learning_eligibility",json_object_new_string(
+            r2_ci_meta_learning_label(r2_ci_meta_learning_eligibility(m)))) &&
         !r2_ci_reasoning_json_add(root,"historical_classifications",json_object_new_int64((int64_t)m->evidence.historical)) &&
         !r2_ci_reasoning_json_add(root,"observed_supporting_roots",json_object_new_int64((int64_t)m->evidence.supporting)) &&
         !r2_ci_reasoning_json_add(root,"supporting_roots_outside_endpoints",json_object_new_int64((int64_t)m->evidence.later_supporting)) &&
