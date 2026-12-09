@@ -1,6 +1,6 @@
 #ifndef R2_CI_RUNTIME_H
 #define R2_CI_RUNTIME_H
-#include "r2_ci_recurrent.h"
+#include "r2_ci_turn_feed.h"
 
 /* Explicit preparation of the minimum derived stores required by recurrent
  * coordination. This is not startup enrollment, path discovery, a scheduler,
@@ -95,7 +95,8 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
     }
     if(r2_ci_init(index) || r2_ci_revision_init(index) || r2_ci_registry_init(index) ||
         r2_ci_consolidation_init(index) || r2_ci_delivery_init(index) ||
-        r2_ci_turn_scan_init(index)) return R2_CI_PREPARE_INDEX;
+        r2_ci_turn_scan_init(index) || r2_ci_turn_feed_init(index) ||
+        r2_ci_relation_init(index) || r2_ci_assoc_init(index) || r2_ci_candidate_init(index)) return R2_CI_PREPARE_INDEX;
     if(r2_ci_queue_init(queue,index)) return R2_CI_PREPARE_QUEUE;
     if(r2_ci_workspace_db_init(work,quota) || r2_ci_thread_init(work) ||
         r2_ci_thread_reconcile_init(work) || r2_ci_delivery_workspace_init(work,index) ||
