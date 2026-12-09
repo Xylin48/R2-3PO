@@ -17130,7 +17130,7 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
     const char *work = getenv("R2_COGNITIVE_WORKSPACE");
     const char *queue = getenv("R2_COGNITIVE_QUEUE");
     const char *index = getenv("R2_COGNITIVE_INDEX");
-    if (!work && !queue && !index) return;
+    if ((!work || !*work) && (!queue || !*queue) && (!index || !*index)) return;
     /* Provisional reservation policy for the explicitly enabled build.
        Do not migrate an existing workspace with different reservations. */
     const size_t quota[R2_CI_WORKSPACE_CLASSES] = {16, 16, 8, 8, 8};
