@@ -1,0 +1,96 @@
+#define _POSIX_C_SOURCE 200809L
+#include "r2_evidence_identity_sqlite.h"
+#include "r2_ci_runtime.h"
+#include <assert.h>
+#include <stdio.h>
+#include <unistd.h>
+static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
+static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+static int relation_reader(void *ctx,int64_t id,R2EvidenceRelationBundle *out)
+{return r2_evidence_read_relation_bundle_sqlite(ctx,id,out);}
+static R2CIRevision refresh(sqlite3 *idx,sqlite3 *src,R2EvidenceKey key)
+{
+    R2CIRevision r={0};R2EvidenceScopedPage p={0};
+    assert(!r2_ci_revision_refresh(idx,&key,reader,src,&r,&p));
+    r2_evidence_scoped_release(&p);return r;
+}
+static int64_t hypothesis(sqlite3 *idx,sqlite3 *src,R2EvidenceKey a,R2EvidenceKey b,const char *scope)
+{
+    int64_t id=0;assert(!r2_ci_candidate_create(idx,&a,&b,"proposed_relation",scope,reader,src,&id) && id>0);return id;
+}
+int main(void)
+{
+    sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
+    char path[]="/tmp/r2-ci-knowledge-cache-XXXXXX";int fd=mkstemp(path);assert(fd>=0 && !close(fd));
+    assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(":memory:",&idx) && !sqlite3_open(":memory:",&queue) && !sqlite3_open(path,&work));
+    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY,journal_kind TEXT,indexed_utc TEXT);"
+        "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
+        "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
+        "CREATE TABLE r2_log_links(id INTEGER PRIMARY KEY,from_event_id INTEGER,to_event_id INTEGER,relationship TEXT,notes TEXT,created_utc TEXT);"
+        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(2,'a','a',2,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(3,'a','a',3,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1,'one','reply'),(2,'two','reply'),(3,'three','reply');"
+        "INSERT INTO r2_sensory_journal VALUES(1,'conversation','a');"
+        "INSERT INTO r2_log_links VALUES(1,1,2,'related','original','a'),(2,2,3,'related',NULL,'a');");
+    R2EvidenceGeneration g={0};assert(!r2_evidence_generation_ensure(src,&g));
+    size_t quotas[5]={2,2,2,2,2};R2CIRecurrent r={0};
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,quotas)==R2_CI_PREPARE_OK);
+    R2EvidenceKey a={g,R2_EVIDENCE_LIFE_LOG,1},b={g,R2_EVIDENCE_LIFE_LOG,2},c={g,R2_EVIDENCE_LIFE_LOG,3},mirror={g,R2_EVIDENCE_SENSORY_INDEX,1};
+    R2CIRegistryOwner owner={0};assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
+    assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
+    R2CIRevision ar=refresh(idx,src,a),br=refresh(idx,src,b),cr=refresh(idx,src,c);
+    int64_t first=hypothesis(idx,src,a,b,"first scope"),second=hypothesis(idx,src,b,c,"second scope"),third=hypothesis(idx,src,c,b,"third scope");
+    assert(!r2_ci_candidate_add(idx,first,&a,1,reader,src) && !r2_ci_candidate_add(idx,first,&mirror,1,reader,src));
+    assert(!r2_ci_candidate_add(idx,first,&b,-1,reader,src));
+    assert(!r2_ci_candidate_add(idx,third,&a,1,reader,src));
+    R2CIWorkspace w={0};int64_t aid=0,bid=0,cid=0;
+    assert(!r2_ci_workspace_load(work,&w));
+    assert(!r2_ci_workspace_activate(&w,idx,&ar,R2_CI_FOCUS_REQUEST,&aid));
+    assert(!r2_ci_workspace_activate(&w,idx,&br,R2_CI_FOCUS_BACKGROUND,&bid));
+    assert(!r2_ci_workspace_activate(&w,idx,&cr,R2_CI_FOCUS_TASK,&cid));
+    assert(!r2_ci_workspace_deactivate(&w,cid,0) && !r2_ci_workspace_checkpoint(work,&w));
+    R2EvidenceRelationBundle bundle={0};int64_t edge=0,edge2=0;
+    assert(!relation_reader(src,1,&bundle) && !r2_ci_ingest_relation_bundle(idx,&bundle,&edge));
+    r2_evidence_relation_bundle_release(&bundle);
+    assert(!relation_reader(src,2,&bundle) && !r2_ci_ingest_relation_bundle(idx,&bundle,&edge2));
+    r2_evidence_relation_bundle_release(&bundle);
+    R2CIAssociation assoc={0};assert(r2_ci_assoc_refresh(idx,edge,relation_reader,src,&assoc)==R2_CI_ASSOC_READY);
+    R2CIKnowledgePage p={0};int sw=sqlite3_total_changes(src),iw=sqlite3_total_changes(idx),ww=sqlite3_total_changes(work);
+    assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,1,&p));
+    assert(p.count==1 && p.has_more && p.next_after==first && p.items[0].matched==3 && p.items[0].current==3);
+    assert(p.items[0].review.hypothesis.state==R2_CI_META_DISPUTED && p.items[0].review.hypothesis.evidence.supporting==1);
+    assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,first,INT64_MAX,8,&p));
+    assert(p.count==2 && !p.has_more && p.items[0].id==second && p.items[0].matched==2 && p.items[1].id==third && p.items[1].matched==3);
+    assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_ASSOCIATION,0,INT64_MAX,8,&p) && p.count==2);
+    assert(p.items[0].id==edge && p.items[0].review.association.materialized && p.items[0].matched==3);
+    assert(p.items[1].id==edge2 && !p.items[1].review.association.materialized && p.items[1].matched==2);
+    assert(sqlite3_total_changes(src)==sw && sqlite3_total_changes(idx)==iw && sqlite3_total_changes(work)==ww);
+    /* Old cache activation remains a discovery cue, not current evidence. */
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=1;");
+    ar=refresh(idx,src,a);
+    assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p));
+    assert(p.cues[0].observed==R2_CI_INVALID && p.items[0].matched==3 && p.items[0].current==2);
+    assert(p.items[0].review.hypothesis.incomplete && p.items[0].review.hypothesis.state==R2_CI_META_UNRESOLVED);
+    assert(!r2_ci_workspace_activate(&w,idx,&ar,R2_CI_FOCUS_REQUEST,&aid) && !r2_ci_workspace_checkpoint(work,&w));
+    assert(!sqlite3_close(work) && !sqlite3_open(path,&work));
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,quotas)==R2_CI_PREPARE_OK);
+    assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
+    int seen_h=0,seen_a=0;
+    for(int i=0;i<24;i++) {
+        R2CIRecurrentStep step={0};
+        assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&step));
+        assert(step.status!=R2_CI_RECURRENT_BLOCKED);
+        if(step.lane==R2_CI_RECURRENT_KNOWLEDGE) {
+            if(step.page.knowledge.kind==R2_CI_KNOWLEDGE_HYPOTHESIS) seen_h++;
+            else if(step.page.knowledge.kind==R2_CI_KNOWLEDGE_ASSOCIATION) seen_a++;
+        }
+    }
+    assert(seen_h && seen_a);
+    assert(!r2_ci_workspace_load(work,&w) && !r2_ci_workspace_deactivate(&w,aid,0) && !r2_ci_workspace_deactivate(&w,bid,0) && !r2_ci_workspace_checkpoint(work,&w));
+    assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p) && !p.count && !p.cue_count);
+    assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
+    puts("Cognitive cache-driven knowledge attention fixture passed.");return 0;
+}
