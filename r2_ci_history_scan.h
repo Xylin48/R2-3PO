@@ -9,7 +9,7 @@
  * Never use this receipt to authorize learned-knowledge adoption. */
 typedef struct {
     int64_t candidate,pass,after,through,visited,current,changed,unavailable,negative;
-    int64_t first_negative;
+    int64_t first_negative,completed_at;
     int complete;
 } R2CIHistoryScan;
 
@@ -30,12 +30,18 @@ static inline int r2_ci_history_scan_init(sqlite3 *work)
         "unavailable INTEGER NOT NULL CHECK(unavailable=visited-current-changed),"
         "negative INTEGER NOT NULL CHECK(negative>=0 AND negative<=current),"
         "first_negative INTEGER NOT NULL CHECK(first_negative>=0 AND first_negative<=cursor),"
-        "complete INTEGER NOT NULL CHECK(complete IN(0,1)),"
-        "CHECK((negative=0)=(first_negative=0)),CHECK((complete=1)=(cursor=through)));",
+        "complete INTEGER NOT NULL CHECK(complete IN(0,1)),completed_at INTEGER NOT NULL CHECK(completed_at>=0 AND (complete=1 OR completed_at=0)),"
+        "CHECK((negative=0)=(first_negative=0)),CHECK((complete=1)=(cursor=through)));"
+        "CREATE TABLE IF NOT EXISTS main.ci_history_completed("
+        "candidate INTEGER PRIMARY KEY REFERENCES ci_history_scan(candidate),"
+        "target BLOB NOT NULL,journal BLOB NOT NULL,pass INTEGER NOT NULL,cursor INTEGER NOT NULL,"
+        "through INTEGER NOT NULL,visited INTEGER NOT NULL,current INTEGER NOT NULL,changed INTEGER NOT NULL,"
+        "unavailable INTEGER NOT NULL,negative INTEGER NOT NULL,first_negative INTEGER NOT NULL,"
+        "complete INTEGER NOT NULL CHECK(complete=1),completed_at INTEGER NOT NULL);",
         NULL,NULL,NULL)==SQLITE_OK;
     sqlite3_stmt *st=NULL;
     if(ok) ok=sqlite3_prepare_v2(work,
-        "SELECT candidate,target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete FROM main.ci_history_scan LIMIT 0;",
+        "SELECT candidate,target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete,completed_at FROM main.ci_history_scan LIMIT 0;",
         -1,&st,NULL)==SQLITE_OK;
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
     return r2_ci_finish(work,ok);
@@ -50,18 +56,20 @@ static inline int r2_ci_history_scan_valid(const R2CIHistoryScan *s)
         s->negative>=0 && s->negative<=s->current &&
         s->first_negative>=0 && s->first_negative<=s->after &&
         (!s->negative)==(!s->first_negative) &&
+        s->completed_at>=0 && (s->complete || !s->completed_at) &&
         (s->complete==0 || s->complete==1) && s->complete==(s->after==s->through);
 }
 /* 1 found, 0 absent, -1 invalid or mismatched destination. */
-static inline int r2_ci_history_scan_read(sqlite3 *work,const R2CICoordinator *b,
-    int64_t candidate,R2CIHistoryScan *out)
+static inline int r2_ci_history_scan_read_kind(sqlite3 *work,const R2CICoordinator *b,
+    int64_t candidate,int completed,R2CIHistoryScan *out)
 {
     if(!out) return -1;
     *out=(R2CIHistoryScan){0};
     if(!work || !b || candidate<=0) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
-        "SELECT target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete FROM main.ci_history_scan WHERE candidate=?1;",
+        completed?"SELECT target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete,completed_at FROM main.ci_history_completed WHERE candidate=?1;":
+        "SELECT target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete,completed_at FROM main.ci_history_scan WHERE candidate=?1;",
         -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -70,25 +78,33 @@ static inline int r2_ci_history_scan_read(sqlite3 *work,const R2CICoordinator *b
         const void *t=sqlite3_column_type(st,0)==SQLITE_BLOB && sqlite3_column_bytes(st,0)==16?sqlite3_column_blob(st,0):NULL;
         const void *j=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
         int ok=t && j && !memcmp(t,b->target.bytes,16) && !memcmp(j,b->journal.bytes,16);
-        for(int i=2;i<12;i++) if(sqlite3_column_type(st,i)!=SQLITE_INTEGER) ok=0;
+        for(int i=2;i<13;i++) if(sqlite3_column_type(st,i)!=SQLITE_INTEGER) ok=0;
         s.pass=sqlite3_column_int64(st,2);s.after=sqlite3_column_int64(st,3);
         s.through=sqlite3_column_int64(st,4);s.visited=sqlite3_column_int64(st,5);
         s.current=sqlite3_column_int64(st,6);s.changed=sqlite3_column_int64(st,7);
         s.unavailable=sqlite3_column_int64(st,8);s.negative=sqlite3_column_int64(st,9);
         s.first_negative=sqlite3_column_int64(st,10);
         int64_t complete=sqlite3_column_int64(st,11);s.complete=complete==1;
-        rc=ok && (complete==0 || complete==1) && r2_ci_history_scan_valid(&s)?sqlite3_step(st):SQLITE_ERROR;
+        s.completed_at=sqlite3_column_int64(st,12);
+        rc=ok && (complete==0 || complete==1) && (!completed || s.complete) && r2_ci_history_scan_valid(&s)?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if(found) *out=s;
     return found;
 }
+static inline int r2_ci_history_scan_read(sqlite3 *work,const R2CICoordinator *b,
+    int64_t candidate,R2CIHistoryScan *out)
+{return r2_ci_history_scan_read_kind(work,b,candidate,0,out);}
+static inline int r2_ci_history_completed_read(sqlite3 *work,const R2CICoordinator *b,
+    int64_t candidate,R2CIHistoryScan *out)
+{return r2_ci_history_scan_read_kind(work,b,candidate,1,out);}
 static inline int r2_ci_history_scan_same(const R2CIHistoryScan *a,const R2CIHistoryScan *b)
 {
     return a->candidate==b->candidate && a->pass==b->pass && a->after==b->after &&
         a->through==b->through && a->visited==b->visited && a->current==b->current &&
         a->changed==b->changed && a->unavailable==b->unavailable &&
-        a->negative==b->negative && a->first_negative==b->first_negative && a->complete==b->complete;
+        a->negative==b->negative && a->first_negative==b->first_negative && a->complete==b->complete &&
+        a->completed_at==b->completed_at;
 }
 
 /* Compare-and-set a durable progress receipt. A completed pass stays
@@ -108,22 +124,35 @@ static inline int r2_ci_history_scan_write(sqlite3 *work,const R2CICoordinator *
     }
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
-        "INSERT INTO main.ci_history_scan(candidate,target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete)"
-        " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)"
+        "INSERT INTO main.ci_history_scan(candidate,target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete,completed_at)"
+        " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)"
         " ON CONFLICT(candidate) DO UPDATE SET pass=excluded.pass,cursor=excluded.cursor,through=excluded.through,"
         "visited=excluded.visited,current=excluded.current,changed=excluded.changed,unavailable=excluded.unavailable,"
-        "negative=excluded.negative,first_negative=excluded.first_negative,complete=excluded.complete;",
+        "negative=excluded.negative,first_negative=excluded.first_negative,complete=excluded.complete,completed_at=excluded.completed_at;",
         -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next->candidate);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,b->target.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,b->journal.bytes,16,SQLITE_TRANSIENT);
     const int64_t values[]={next->pass,next->after,next->through,next->visited,next->current,next->changed,
-        next->unavailable,next->negative,next->first_negative,next->complete};
-    for(int i=0;rc==SQLITE_OK && i<10;i++) rc=sqlite3_bind_int64(st,4+i,values[i]);
+        next->unavailable,next->negative,next->first_negative,next->complete,next->completed_at};
+    for(int i=0;rc==SQLITE_OK && i<11;i++) rc=sqlite3_bind_int64(st,4+i,values[i]);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
     R2CIHistoryScan saved={0};
     if(ok) ok=r2_ci_history_scan_read(work,b,next->candidate,&saved)==1 && r2_ci_history_scan_same(&saved,next);
+    if(ok && next->complete) {
+        st=NULL;
+        rc=sqlite3_prepare_v2(work,
+            "INSERT INTO main.ci_history_completed SELECT * FROM main.ci_history_scan WHERE candidate=?1 "
+            "ON CONFLICT(candidate) DO UPDATE SET pass=excluded.pass,cursor=excluded.cursor,through=excluded.through,"
+            "visited=excluded.visited,current=excluded.current,changed=excluded.changed,unavailable=excluded.unavailable,"
+            "negative=excluded.negative,first_negative=excluded.first_negative,complete=excluded.complete,completed_at=excluded.completed_at;",
+            -1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next->candidate);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
+        if(ok) ok=r2_ci_history_completed_read(work,b,next->candidate,&saved)==1 && r2_ci_history_scan_same(&saved,next);
+    }
     return r2_ci_finish(work,ok);
 }
 
@@ -168,12 +197,12 @@ typedef enum {
  * On cache commit failure the cursor stays put and replay is idempotent
  * with respect to coverage counters. Registry observations may advance. */
 static inline R2CIHistoryResult r2_ci_history_scan_step(const R2CICoordinator *binding,
-    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t candidate,int repeat,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t candidate,int64_t now,int repeat,
     R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIHistoryScan *out)
 {
     if(!out) return R2_CI_HISTORY_ERROR;
     *out=(R2CIHistoryScan){0};
-    if(!binding || !read || candidate<=0 || (repeat!=0 && repeat!=1)) return R2_CI_HISTORY_ERROR;
+    if(!binding || !read || candidate<=0 || now<0 || (repeat!=0 && repeat!=1)) return R2_CI_HISTORY_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_HISTORY_YIELDED;
     R2CICoordinator actual={0};
     if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual))
@@ -222,6 +251,7 @@ static inline R2CIHistoryResult r2_ci_history_scan_step(const R2CICoordinator *b
         }
     }
     next.complete=next.after==next.through;
+    if(next.complete) next.completed_at=now;
     int rc=r2_ci_history_scan_write(work,binding,&old,&next);
     if(rc) return rc<0?R2_CI_HISTORY_ERROR:R2_CI_HISTORY_RETRY;
     *out=next;return next.complete?R2_CI_HISTORY_COMPLETE:R2_CI_HISTORY_PROGRESS;
