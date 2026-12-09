@@ -54,7 +54,7 @@ test with the locally installed Ollama model and actual Eyes/TV setup.
 
 ## Compilation source inventory
 
-The Makefile lists all 18 C translation units and their headers. The core and shell own startup, shutdown and interaction. The Diary, Life Log, Sensory Journal, Reality, Reward, Addiction, Alternate-Self and Imagination modules own their respective state. Eyes and Visual handle frames and interpretation. Ears uses Audio Discovery, Audio Capture and Audio File for independent PCM sources. R2Sounds and R2Reply handle local sound effects and reply cleanup.
+The Makefile lists all 20 C translation units and their headers. The core and shell own startup, shutdown and interaction. The two holiday modules supply presentation while the shell retains theme selection. The Diary, Life Log, Sensory Journal, Reality, Reward, Addiction, Alternate-Self and Imagination modules own their respective state. Eyes and Visual handle frames and interpretation. Ears uses Audio Discovery, Audio Capture and Audio File for independent PCM sources. R2Sounds and R2Reply handle local sound effects and reply cleanup.
 
 In an interactive session, the display-only `V-Webcam.py` window mirrors the existing Eyes frame stream. Visual inference can publish a normalized focus region for the overlay. The viewer uses the already captured frames.
 
