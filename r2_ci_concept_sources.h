@@ -3,7 +3,7 @@
 #include "r2_ci_concept_review.h"
 
 /* A selected concept's source inventory includes its endpoints and all
- * classified evidence/canonical roots, including inactive cache keys.
+ * classified evidence/canonical roots in its active window, including inactive cache keys.
  * Keep classification lineage separate from source identity. No source
  * payload is copied into the associative index or continuation store. */
 #define R2_CI_CONCEPT_SOURCE_MAX (2+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW)
@@ -24,6 +24,7 @@ typedef struct {
     int64_t candidate;
     char predicate[1025],scope[2049];
     size_t count,classifications;
+    int64_t history_before,history_through;
     R2CIConceptSource sources[R2_CI_CONCEPT_SOURCE_MAX];
     R2CIConceptClassification classification[R2_CI_CANDIDATE_LIMIT];
 } R2CIConceptSources;
@@ -53,7 +54,8 @@ static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CICon
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
     R2CIConceptReview v={0};int found=r2_ci_concept_review_tx(db,candidate,&v);
     if(found!=1) return found;
-    R2CIConceptSources s={.candidate=candidate,.target=v.target,.journal=v.journal};
+    R2CIConceptSources s={.candidate=candidate,.target=v.target,.journal=v.journal,
+        .history_before=v.review.evidence.history_before,.history_through=v.review.evidence.history_through};
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
         "SELECT c.predicate,c.scope,a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
         "FROM main.ci_candidate c JOIN main.ci_ref a ON a.id=c.subject JOIN main.ci_ref b ON b.id=c.object WHERE c.id=?1;",-1,&st,NULL);
@@ -70,8 +72,10 @@ static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CICon
     rc=ok?sqlite3_prepare_v2(db,"SELECT e.id,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,"
         "a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
         "FROM main.ci_candidate_evidence e JOIN main.ci_ref a ON a.id=e.evidence JOIN main.ci_ref b ON b.id=e.root "
-        "WHERE e.candidate=?1 ORDER BY e.id LIMIT 33;",-1,&st,NULL):SQLITE_ERROR;
+        "WHERE e.candidate=?1 AND e.id>?2 AND e.id<=?3 ORDER BY e.id LIMIT 33;",-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,s.history_before);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,s.history_through);
     int64_t prev=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         if(s.classifications>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
@@ -116,6 +120,7 @@ static inline int r2_ci_concept_sources_same(const R2CIConceptSources *a,const R
     if(!a || !b || a->candidate<=0 || a->candidate!=b->candidate ||
         a->count!=b->count || a->count>R2_CI_CONCEPT_SOURCE_MAX ||
         a->classifications!=b->classifications || a->classifications>R2_CI_CANDIDATE_LIMIT ||
+        a->history_before!=b->history_before || a->history_through!=b->history_through ||
         memcmp(a->target.bytes,b->target.bytes,16) || memcmp(a->journal.bytes,b->journal.bytes,16) ||
         strcmp(a->predicate,b->predicate) || strcmp(a->scope,b->scope)) return 0;
     for(size_t i=0;i<a->count;i++) if(a->sources[i].roles!=b->sources[i].roles ||
