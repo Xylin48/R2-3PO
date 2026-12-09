@@ -48,6 +48,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "r2_diary.h"
+#include "r2_evidence_sqlite.h"
 #include "r2.h"
 #include "r2_input.h"
 #include "Log.h"
@@ -1737,6 +1738,31 @@ static sqlite3 *diary_open_reader(void)
         return NULL;
     }
     return reader;
+}
+
+/* Follow the existing diary read-only connection lifecycle, not its
+ * writer lock. Secondary publication state remains separate fields. */
+int r2_diary_evidence_page(int64_t after_id, int64_t through_id,
+                           size_t limit, R2EvidencePage *page)
+{
+    if (!page) return -1;
+    sqlite3 *reader = diary_open_reader();
+    int rc = r2_evidence_read_sqlite(reader, R2_EVIDENCE_DIARY,
+                                     after_id, through_id, limit, page);
+    if (reader && sqlite3_close(reader) != SQLITE_OK) {
+        r2_evidence_release(page);
+        return -1;
+    }
+    return rc;
+}
+
+int r2_diary_evidence_get(int64_t id, R2EvidencePage *page)
+{
+    if (id <= 0) {
+        if (page) *page = (R2EvidencePage){0};
+        return -1;
+    }
+    return r2_diary_evidence_page(id - 1, id, 1, page);
 }
 
 static int diary_query(const char *query, int limit, int allow_wildcards,

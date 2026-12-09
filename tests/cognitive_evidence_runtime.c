@@ -31,6 +31,31 @@ int main(void)
             "INSERT INTO r2_log_events VALUES(1,'utc','local',12,7,'conversation','turn','preview',NULL,'core',NULL,0);"
             "INSERT INTO r2_log_conversations VALUES(33,1,'original'||char(0)||'tail','reply');"
             "INSERT INTO r2_log_pending_conversations VALUES(1,'pending','pending reply');");
+    sql(db,"CREATE TABLE diary_entries(id INTEGER PRIMARY KEY,entry TEXT,created_at TEXT);"
+            "CREATE TABLE r2_diary_entry_links(diary_entry_id INTEGER PRIMARY KEY,log_event_id INTEGER,"
+            "relationship TEXT,linked_at TEXT,memory_indexed INTEGER);"
+            "CREATE TABLE r2_diary_pending_reflections(diary_entry_id INTEGER PRIMARY KEY,speech_count INTEGER);"
+            "CREATE TABLE r2_diary_pending_reflection_tool(diary_entry_id INTEGER PRIMARY KEY,result TEXT);"
+            "CREATE TABLE r2_diary_pending_mirrors(diary_entry_id INTEGER PRIMARY KEY);"
+            "INSERT INTO diary_entries VALUES(1,'reflection','a'),(2,'reflection','a');"
+            "INSERT INTO r2_diary_entry_links VALUES(1,1,'reflection','b',1);"
+            "INSERT INTO r2_diary_pending_reflections VALUES(2,3);"
+            "INSERT INTO r2_diary_pending_reflection_tool VALUES(2,'tool result');"
+            "INSERT INTO r2_diary_pending_mirrors VALUES(2);"
+            "CREATE TABLE r2_visual_experiences(id INTEGER PRIMARY KEY,created_utc TEXT,source TEXT,"
+            "image_path TEXT,model TEXT,prompt TEXT,description TEXT,width INTEGER,height INTEGER,"
+            "frame_number INTEGER,frame_timestamp INTEGER,life_log_event_id INTEGER);"
+            "INSERT INTO r2_visual_experiences VALUES(1,'a','camera','old.jpg','vision',NULL,'observed',640,480,12,100,1);"
+            "CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY,journal_kind TEXT,indexed_utc TEXT);"
+            "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
+            "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
+            "INSERT INTO r2_sensory_journal VALUES(1,'conversation','a');"
+            "INSERT INTO r2_sensory_journal_diary_links VALUES(1,1,'b');"
+            "INSERT INTO r2_sensory_journal_reflection_links VALUES(1,2);"
+            "CREATE TABLE r2_log_links(id INTEGER PRIMARY KEY,from_event_id INTEGER,to_event_id INTEGER,"
+            "relationship TEXT,notes TEXT,created_utc TEXT);"
+            "INSERT INTO r2_log_links VALUES(1,7,2,'supports','original direction','a'),"
+            "(2,7,2,'describes',NULL,'b');");
     int writes = sqlite3_total_changes(db);
 
     assert(r2_evidence_read_sqlite(db,R2_EVIDENCE_MEMORY,0,INT64_MAX,2,&p)==0);
@@ -63,6 +88,36 @@ int main(void)
     assert(!strcmp((char *)q.records[0].fields[R2_EVIDENCE_LOG_PENDING_USER].bytes,"pending"));
     assert(q.records[0].fields[R2_EVIDENCE_LOG_DETAILS].type==R2_EVIDENCE_NULL);
     assert(q.records[0].fields[R2_EVIDENCE_LOG_MONOTONIC].integer==12);
+    assert(sqlite3_total_changes(db)==writes);
+    r2_evidence_release(&q);
+
+    /* Each representation retains its own identity and explicit owner links. */
+    assert(r2_evidence_read_sqlite(db,R2_EVIDENCE_DIARY,0,2,2,&q)==0);
+    assert(q.count==2 && !q.has_more && q.records[0].owner==R2_EVIDENCE_DIARY);
+    assert(q.records[0].fields[R2_EVIDENCE_DIARY_LOG_ID].integer==1);
+    assert(q.records[1].fields[R2_EVIDENCE_DIARY_LOG_ID].type==R2_EVIDENCE_NULL);
+    assert(q.records[1].fields[R2_EVIDENCE_DIARY_PENDING_SPEECH_COUNT].integer==3);
+    assert(q.records[1].fields[R2_EVIDENCE_DIARY_PENDING_MIRROR_ID].integer==2);
+    assert(!strcmp((char *)q.records[1].fields[R2_EVIDENCE_DIARY_PENDING_TOOL].bytes,"tool result"));
+    r2_evidence_release(&q);
+    assert(r2_evidence_read_sqlite(db,R2_EVIDENCE_VISUAL,0,1,1,&q)==0);
+    assert(q.count==1 && q.records[0].owner==R2_EVIDENCE_VISUAL);
+    assert(q.records[0].fields[R2_EVIDENCE_VISUAL_LOG_ID].integer==1);
+    assert(q.records[0].fields[R2_EVIDENCE_VISUAL_WIDTH].integer==640);
+    assert(!strcmp((char *)q.records[0].fields[R2_EVIDENCE_VISUAL_SOURCE].bytes,"camera"));
+    r2_evidence_release(&q);
+    assert(r2_evidence_read_sqlite(db,R2_EVIDENCE_SENSORY_INDEX,0,1,1,&q)==0);
+    assert(q.count==1 && q.records[0].owner==R2_EVIDENCE_SENSORY_INDEX && q.records[0].id==1);
+    assert(q.records[0].fields[R2_EVIDENCE_SENSORY_DIARY_ID].integer==1);
+    assert(q.records[0].fields[R2_EVIDENCE_SENSORY_REFLECTION_DIARY_ID].integer==2);
+    r2_evidence_release(&q);
+    assert(r2_evidence_read_sqlite(db,R2_EVIDENCE_LIFE_LINK,0,2,2,&q)==0);
+    assert(q.count==2 && q.records[0].owner==R2_EVIDENCE_LIFE_LINK);
+    assert(q.records[0].fields[R2_EVIDENCE_LINK_FROM].integer==7);
+    assert(q.records[0].fields[R2_EVIDENCE_LINK_TO].integer==2);
+    assert(!strcmp((char *)q.records[0].fields[R2_EVIDENCE_LINK_PREDICATE].bytes,"supports"));
+    assert(!strcmp((char *)q.records[1].fields[R2_EVIDENCE_LINK_PREDICATE].bytes,"describes"));
+    assert(q.records[1].fields[R2_EVIDENCE_LINK_NOTES].type==R2_EVIDENCE_NULL);
     assert(sqlite3_total_changes(db)==writes);
     r2_evidence_release(&q);
 

@@ -69,7 +69,33 @@ static inline int r2_evidence_read_sqlite(sqlite3 *connection,
               "LEFT JOIN r2_log_pending_conversations p ON p.event_id=e.id "
               "WHERE e.id>?1 AND e.id<=?2 ORDER BY e.id LIMIT ?3;";
         fields = R2_EVIDENCE_LOG_FIELDS;
+    } else if (owner == R2_EVIDENCE_DIARY) {
+        sql = "SELECT d.id,d.entry,d.created_at,l.log_event_id,l.relationship,"
+              "l.linked_at,l.memory_indexed,p.speech_count,t.result,m.diary_entry_id "
+              "FROM diary_entries d LEFT JOIN r2_diary_entry_links l ON l.diary_entry_id=d.id "
+              "LEFT JOIN r2_diary_pending_reflections p ON p.diary_entry_id=d.id "
+              "LEFT JOIN r2_diary_pending_reflection_tool t ON t.diary_entry_id=d.id "
+              "LEFT JOIN r2_diary_pending_mirrors m ON m.diary_entry_id=d.id "
+              "WHERE d.id>?1 AND d.id<=?2 ORDER BY d.id LIMIT ?3;";
+        fields = R2_EVIDENCE_DIARY_FIELDS;
+    } else if (owner == R2_EVIDENCE_VISUAL) {
+        sql = "SELECT id,created_utc,source,image_path,model,prompt,description,"
+              "width,height,frame_number,frame_timestamp,life_log_event_id "
+              "FROM r2_visual_experiences WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
+        fields = R2_EVIDENCE_VISUAL_FIELDS;
+    } else if (owner == R2_EVIDENCE_SENSORY_INDEX) {
+        sql = "SELECT j.event_id,j.journal_kind,j.indexed_utc,d.diary_entry_id,"
+              "d.linked_utc,r.diary_entry_id FROM r2_sensory_journal j "
+              "LEFT JOIN r2_sensory_journal_diary_links d ON d.event_id=j.event_id "
+              "LEFT JOIN r2_sensory_journal_reflection_links r ON r.event_id=j.event_id "
+              "WHERE j.event_id>?1 AND j.event_id<=?2 ORDER BY j.event_id LIMIT ?3;";
+        fields = R2_EVIDENCE_SENSORY_FIELDS;
+    } else if (owner == R2_EVIDENCE_LIFE_LINK) {
+        sql = "SELECT id,from_event_id,to_event_id,relationship,notes,created_utc "
+              "FROM r2_log_links WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
+        fields = R2_EVIDENCE_LINK_FIELDS;
     } else return -1;
+    if (fields > R2_EVIDENCE_MAX_FIELDS) return -1;
 
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);

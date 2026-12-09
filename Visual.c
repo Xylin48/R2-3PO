@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "Visual.h"
+#include "r2_evidence_sqlite.h"
 #include "Log.h"
 #include "r2.h"
 #include "r2_input.h"
@@ -1888,6 +1889,25 @@ failed:
     json_object_put(focus);
     free(description);
     return NULL;
+}
+
+int r2_visual_evidence_page(int64_t after_id, int64_t through_id,
+                            size_t limit, R2EvidencePage *page)
+{
+    pthread_mutex_lock(&visual_lock);
+    int rc = r2_evidence_read_sqlite(visual_initialized ? visual_db : NULL,
+        R2_EVIDENCE_VISUAL, after_id, through_id, limit, page);
+    pthread_mutex_unlock(&visual_lock);
+    return rc;
+}
+
+int r2_visual_evidence_get(int64_t id, R2EvidencePage *page)
+{
+    if (id <= 0) {
+        if (page) *page = (R2EvidencePage){0};
+        return -1;
+    }
+    return r2_visual_evidence_page(id - 1, id, 1, page);
 }
 
 static int visual_query(const char *query, int limit,

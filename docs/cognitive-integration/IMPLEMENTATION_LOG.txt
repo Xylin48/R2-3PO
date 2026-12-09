@@ -87,3 +87,61 @@ Log.c, execute the production owner wrappers, run the existing complete
 regression suite, verify real historical databases, or test real models.
 G0/G1 and all subsequent integration deployment gates remain OPEN.
 =======================================================================
+
+8 December 2026 | Phase A, cross-source linkage extension
+Parent: 552591f45713a088455c9361eb081062f942dcd2
+
+Extended the exact snapshot reader with four additional namespaces:
+  DIARY: diary entry ID and text/time, existing entry-to-Life-Log
+    relationship and linkage state, pending reflection speech count,
+    pending tool result, pending mirror identity. Uses the owner's
+    existing independent read-only connection lifecycle. Pending fields
+    are not equivalent to completed publication or actual action.
+  VISUAL: stored visual experience ID, creation time, source,
+    image-path metadata, model, prompt, description, frame dimensions
+    and identity/timestamp, existing Life Log link. Uses visual_lock
+    and visual_initialized. Does not open image files, retrieve JPEG
+    blobs, or characterize this as live perception.
+  SENSORY_INDEX: source event ID, journal kind/index timestamp,
+    existing diary association and separate reflection association.
+    Uses sj_lock and sj_ready. The journal row is an index of a Life
+    Log event, not a second independent observation.
+  LIFE_LINK: actual link ID, from/to event IDs, relationship, notes,
+    creation time. Uses the Life Log owner lock. Separate edge
+    identity and direction survive even if endpoints match other
+    links or have the same text.
+
+Existing numeric namespace values and field indices are unchanged;
+new values and APIs are additive. No source SQL migration or writer
+was changed. No existing foreground retrieval, inference, model,
+prompt or domain operation was replaced. No new physical integration
+database yet. These APIs expose source references as stored; they
+do not claim that an edge is factually valid, resolve missing endpoints,
+or infer equivalence of two records from similar prose. Before
+consumption, implement explicit lineage and source revision validation.
+Reflection speech and review membership enumeration, belief/continuity/
+trial and Reality/Reward/Addiction adapters, source-store generations,
+source-watermark and revision/deletion reconciliation are still open.
+
+ACTUAL EXECUTION
+Recreated the updated header and test changes locally. git hash-object
+matched all three repository blobs:
+  r2_evidence.h                cd902d1daf9a3a8d2c9cd73a019d9097b4bbb8e4
+  r2_evidence_sqlite.h          2e58d2686ffc875963201959b7fa21f8e3a27d7d
+  tests/cognitive_evidence_runtime.c
+                               bbb09f60eeda170925f0602c33f1a5dd60a86142
+Compiled and executed using the same GCC/SQLite command and sanitizer
+configuration as the initial slice. Exit 0; printed:
+  Cognitive evidence snapshot fixture passed.
+No sanitizer diagnostics were emitted by the recorded run. The extended
+fixture checks separate diary IDs despite identical prose, linked and
+unlinked/pending diary state, historical visual metadata and link,
+sensory index's original event and separate diary/reflection associations,
+two distinct directed relations with the same endpoints, and no source
+writes. It repeats the initial Memory and Life Log cases.
+This remains an isolated SQLite fixture of the shared adapter, not
+production module compilation or a test of native owner initialization.
+All full-integration, historical migration and deployment gates remain
+open. Next: establish explicit lineage and revision/identity semantics,
+including missing/contradictory links, before durable episode ingestion.
+=======================================================================

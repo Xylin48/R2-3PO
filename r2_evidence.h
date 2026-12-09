@@ -11,7 +11,11 @@
  * from a filename or from equality of record contents. */
 typedef enum {
     R2_EVIDENCE_MEMORY = 1,
-    R2_EVIDENCE_LIFE_LOG = 2
+    R2_EVIDENCE_LIFE_LOG = 2,
+    R2_EVIDENCE_DIARY = 3,
+    R2_EVIDENCE_VISUAL = 4,
+    R2_EVIDENCE_SENSORY_INDEX = 5,
+    R2_EVIDENCE_LIFE_LINK = 6
 } R2EvidenceOwner;
 
 typedef enum {
@@ -44,6 +48,33 @@ enum {
     R2_EVIDENCE_LOG_ARCHIVE_ID, R2_EVIDENCE_LOG_ARCHIVE_USER,
     R2_EVIDENCE_LOG_ARCHIVE_REPLY, R2_EVIDENCE_LOG_PENDING_USER,
     R2_EVIDENCE_LOG_PENDING_REPLY, R2_EVIDENCE_LOG_FIELDS
+};
+
+enum {
+    R2_EVIDENCE_DIARY_ENTRY, R2_EVIDENCE_DIARY_CREATED,
+    R2_EVIDENCE_DIARY_LOG_ID, R2_EVIDENCE_DIARY_RELATIONSHIP,
+    R2_EVIDENCE_DIARY_LINKED, R2_EVIDENCE_DIARY_MEMORY_INDEXED,
+    R2_EVIDENCE_DIARY_PENDING_SPEECH_COUNT, R2_EVIDENCE_DIARY_PENDING_TOOL,
+    R2_EVIDENCE_DIARY_PENDING_MIRROR_ID,
+    R2_EVIDENCE_DIARY_FIELDS
+};
+enum {
+    R2_EVIDENCE_VISUAL_CREATED, R2_EVIDENCE_VISUAL_SOURCE,
+    R2_EVIDENCE_VISUAL_IMAGE_PATH, R2_EVIDENCE_VISUAL_MODEL,
+    R2_EVIDENCE_VISUAL_PROMPT, R2_EVIDENCE_VISUAL_DESCRIPTION,
+    R2_EVIDENCE_VISUAL_WIDTH, R2_EVIDENCE_VISUAL_HEIGHT,
+    R2_EVIDENCE_VISUAL_FRAME, R2_EVIDENCE_VISUAL_TIMESTAMP,
+    R2_EVIDENCE_VISUAL_LOG_ID, R2_EVIDENCE_VISUAL_FIELDS
+};
+enum {
+    R2_EVIDENCE_SENSORY_KIND, R2_EVIDENCE_SENSORY_INDEXED,
+    R2_EVIDENCE_SENSORY_DIARY_ID, R2_EVIDENCE_SENSORY_LINKED,
+    R2_EVIDENCE_SENSORY_REFLECTION_DIARY_ID, R2_EVIDENCE_SENSORY_FIELDS
+};
+enum {
+    R2_EVIDENCE_LINK_FROM, R2_EVIDENCE_LINK_TO,
+    R2_EVIDENCE_LINK_PREDICATE, R2_EVIDENCE_LINK_NOTES,
+    R2_EVIDENCE_LINK_CREATED, R2_EVIDENCE_LINK_FIELDS
 };
 
 #define R2_EVIDENCE_MAX_FIELDS R2_EVIDENCE_LOG_FIELDS
@@ -88,5 +119,20 @@ int r2_log_evidence_page(int64_t after_id, int64_t through_id,
                          size_t limit, R2EvidencePage *page);
 int r2_memory_evidence_get(int64_t id, R2EvidencePage *page);
 int r2_log_evidence_get(int64_t id, R2EvidencePage *page);
+int r2_diary_evidence_page(int64_t after_id, int64_t through_id,
+                           size_t limit, R2EvidencePage *page);
+int r2_diary_evidence_get(int64_t id, R2EvidencePage *page);
+/* Stored visual metadata/description, not live camera evidence or JPEG data. */
+int r2_visual_evidence_page(int64_t after_id, int64_t through_id,
+                            size_t limit, R2EvidencePage *page);
+int r2_visual_evidence_get(int64_t id, R2EvidencePage *page);
+/* Sensory index ID is the original Life Log event ID, not a new occurrence. */
+int r2_sj_evidence_page(int64_t after_id, int64_t through_id,
+                        size_t limit, R2EvidencePage *page);
+int r2_sj_evidence_get(int64_t id, R2EvidencePage *page);
+/* Link ID is the edge's identity; neither endpoint is the edge ID. */
+int r2_log_link_evidence_page(int64_t after_id, int64_t through_id,
+                              size_t limit, R2EvidencePage *page);
+int r2_log_link_evidence_get(int64_t id, R2EvidencePage *page);
 
 #endif
