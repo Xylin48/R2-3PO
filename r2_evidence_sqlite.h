@@ -94,6 +94,14 @@ static inline int r2_evidence_read_snapshot_sqlite(sqlite3 *connection,
         sql = "SELECT id,from_event_id,to_event_id,relationship,notes,created_utc "
               "FROM main.r2_log_links WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
         fields = R2_EVIDENCE_LINK_FIELDS;
+    } else if (owner == R2_EVIDENCE_ACTIVITY) {
+        sql = "SELECT a.id,a.activity_key,a.activity_name,a.started_utc,a.started_local,"
+              "a.started_epoch,a.start_monotonic_ms,a.ended_utc,a.ended_local,a.ended_epoch,"
+              "a.duration_ms,a.last_verified_state,a.stop_reason,a.start_event_id,a.end_event_id,a.status,"
+              "NOT EXISTS(SELECT 1 FROM main.r2_log_activity_sessions b WHERE b.id<>a.id AND "
+              "(b.start_event_id=a.start_event_id OR (a.end_event_id IS NOT NULL AND b.end_event_id=a.end_event_id))) "
+              "FROM main.r2_log_activity_sessions a WHERE a.id>?1 AND a.id<=?2 ORDER BY a.id LIMIT ?3;";
+        fields = R2_EVIDENCE_ACTIVITY_FIELDS;
     } else return -1;
     if (fields > R2_EVIDENCE_MAX_FIELDS) return -1;
 

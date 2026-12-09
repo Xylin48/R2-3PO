@@ -25,7 +25,9 @@ typedef enum {
     R2_EVIDENCE_REF_INDEX_DIARY,
     R2_EVIDENCE_REF_REFLECTION_DIARY,
     R2_EVIDENCE_REF_EDGE_FROM,
-    R2_EVIDENCE_REF_EDGE_TO
+    R2_EVIDENCE_REF_EDGE_TO,
+    R2_EVIDENCE_REF_ACTIVITY_START,
+    R2_EVIDENCE_REF_ACTIVITY_END
 } R2EvidenceRefRole;
 
 typedef struct {
@@ -48,6 +50,7 @@ static inline size_t r2_evidence_field_count(R2EvidenceOwner owner)
         case R2_EVIDENCE_VISUAL: return R2_EVIDENCE_VISUAL_FIELDS;
         case R2_EVIDENCE_SENSORY_INDEX: return R2_EVIDENCE_SENSORY_FIELDS;
         case R2_EVIDENCE_LIFE_LINK: return R2_EVIDENCE_LINK_FIELDS;
+        case R2_EVIDENCE_ACTIVITY: return R2_EVIDENCE_ACTIVITY_FIELDS;
         default: return 0;
     }
 }
@@ -190,6 +193,12 @@ static inline int r2_evidence_native_refs(const R2EvidenceRecord *r,
                 r2_evidence_ref_field(&result,&r->fields[R2_EVIDENCE_LINK_TO],
                     R2_EVIDENCE_LIFE_LOG,R2_EVIDENCE_REF_EDGE_TO,0,0)) return -1;
             break;
+        case R2_EVIDENCE_ACTIVITY:
+            if (r2_evidence_ref_field(&result,&r->fields[R2_EVIDENCE_ACTIVITY_START_ID],
+                    R2_EVIDENCE_LIFE_LOG,R2_EVIDENCE_REF_ACTIVITY_START,0,0) ||
+                r2_evidence_ref_field(&result,&r->fields[R2_EVIDENCE_ACTIVITY_END_ID],
+                    R2_EVIDENCE_LIFE_LOG,R2_EVIDENCE_REF_ACTIVITY_END,1,0)) return -1;
+            break;
         default: return -1;
     }
     *out = result;
@@ -231,5 +240,7 @@ int r2_sj_evidence_scoped_page(int64_t after, int64_t through,
                               size_t limit, R2EvidenceScopedPage *out);
 int r2_log_link_evidence_scoped_page(int64_t after, int64_t through,
                                     size_t limit, R2EvidenceScopedPage *out);
+int r2_log_activity_evidence_scoped_page(int64_t after, int64_t through,
+                                        size_t limit, R2EvidenceScopedPage *out);
 
 #endif

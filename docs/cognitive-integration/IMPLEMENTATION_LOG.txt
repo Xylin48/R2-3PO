@@ -570,3 +570,92 @@ boundaries and lifecycle revisions. Capture owner-issued high-water
 bounds, reconcile changed/deleted records, and add bounded association
 and sensory membership backfill before enabling active context.
 =======================================================================
+
+8 December 2026 | Phase B, activity-session lifecycle integration
+Parent: 836183486d823c4b28439ea19b78278f3af8df64
+
+Traced log_activity_start_with_choice(), log_activity_receipt_matches_locked()
+and the activity-end transaction. The native activity session row is
+distinct from both Life Log boundary events. Existing committed owner
+data includes the activity key, timestamps, duration, last verified
+state, stop reason and status. Do not derive boundaries from names,
+similar prose or timing alone.
+
+Added R2_EVIDENCE_ACTIVITY as namespace 7 (all preceding numeric
+values and field indices unchanged), using the existing Life Log
+connection, lock and generation. The structured read includes the
+15 original session fields and a computed boundary-uniqueness field.
+Explicit start/end native reference roles preserve their distinction.
+A legacy session sharing a start or end event with another session
+is not admitted as a uniquely established episode. Original legacy
+data remains untouched and available through existing paths.
+The uniqueness query may be expensive on large archives; benchmark
+before scheduling bulk activity scans.
+
+New r2_ci_activity_sqlite.h adds an optional ci_activity table to the
+dedicated version-1 shadow index. Activity episode IDs are typed and
+separate from conversation episode IDs, avoiding a destructive migration
+of the existing v1 schema. Their boundary events use the shared ci_ref
+registry; session generation/native ID is the activity anchor. Future
+generic episode handles must include kind; never compare naked IDs
+from the two episode tables. No original data or text is duplicated.
+Both open and ended session records must agree with explicit media
+start/end events, IDs, generation and activity key. The only accepted
+automatic lifecycle revision is a verified open-to-ended transition;
+the episode ID survives that transition. Duplicate delivery is
+idempotent, stale open snapshots cannot reopen a closed episode, and
+conflicting boundary corrections require explicit reconciliation.
+End status does not imply success; the original checkpoint and stop
+reason remain available from the source. Recorded open is not live
+hardware state. A later session with the same name is distinct.
+No actual action, interruption, resumption or reward is performed
+by the integration layer, and no resumption relationship is invented.
+
+Read-time resolution obtains the current session and boundary events,
+checks their structural agreement, and suppresses payloads on missing
+or mismatched evidence. These reads currently use separate scoped
+snapshots; a single-source activity bundle is a next improvement.
+No automatic enrollment, source writes, source migrations, normal
+startup changes or foreground model behavior were introduced.
+
+ACTUAL EXECUTION
+Checked prior local fixture file hashes against the current branch.
+Compiled and executed all seven isolated C/SQLite fixtures:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+First compile detected an enum comparison warning in the static
+capacity assertion; corrected it using explicit integer casts.
+Final run: seven exit-0 results, no sanitizer diagnostics.
+  Cognitive activity lifecycle fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive directed relation fixture passed.
+  Cognitive bounded turn scan fixture passed.
+Exact local git hash-object matches uploaded blobs:
+  r2_evidence.h                 310e971272a16f26540351a2c94cce5196d43457
+  r2_evidence_identity.h        e40b9c3824b5c22543afe006bb6772e3238ba60f
+  r2_evidence_sqlite.h          9fa55f4935f054fa651dc42ea8a275a6d80d57aa
+  r2_ci_resolve.h               9288664495e7d20af27a90e13e8724968c7d7663
+  r2_ci_activity_sqlite.h       530e3b5fcc94a9cdc865b5cc02039f2acf26ed01
+  tests/cognitive_activity_runtime.c
+                                d1fab9f80ef3a8dbfabc5a090524e7b713cc3f0a
+The new fixture checks same-name distinct sessions, wrong boundary
+rejection, replay with unchanged destination write count, unchanged
+source writes during ingestion, open-to-ended lifecycle revision,
+rollback of injected end-transition failure including the new event
+reference, stale open replay rejection, close/reopen persistence,
+retained stop reason and checkpoint, ambiguous boundary rejection,
+and missing endpoint suppression. Full production compilation,
+actual owner wrapper operation, historical installations and
+authorized deployment-host tests are still open.
+
+NEXT: obtain activity session and both boundaries in one committed
+owner snapshot; add bounded activity backfill and explicit coverage
+tracking. Continue with source revision reconciliation and the
+short-term workspace according to the handbook.
+=======================================================================

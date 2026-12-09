@@ -30,6 +30,7 @@ static inline int r2_ci_owner_reader(void *context,R2EvidenceOwner owner,
         case R2_EVIDENCE_VISUAL: return r2_visual_evidence_scoped_page(after,through,limit,out);
         case R2_EVIDENCE_SENSORY_INDEX: return r2_sj_evidence_scoped_page(after,through,limit,out);
         case R2_EVIDENCE_LIFE_LINK: return r2_log_link_evidence_scoped_page(after,through,limit,out);
+        case R2_EVIDENCE_ACTIVITY: return r2_log_activity_evidence_scoped_page(after,through,limit,out);
         default: if (out) *out=(R2EvidenceScopedPage){0}; return -1;
     }
 }
