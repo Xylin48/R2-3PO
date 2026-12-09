@@ -161,6 +161,24 @@ are useful for restart continuity. Avoid a synchronous SQLite write on
 every attention fluctuation, sensor frame, or model token. The biological
 analogy concerns functional selection, not continuous physical writes.
 
+
+FIGURE I-01 — Working memory and control
+Companion graphic: figures/I-01.svg
+Conceptual illustration; not runtime verification.
+
+  [ Perception and prior knowledge ]
+          |
+          v
+  [ Selective activation ]
+          |
+          v
+  [ Working context ]
+          |
+          v
+  [ Reasoning and choice ]
+
+Attention is selective; activation is not permanent storage.
+
 04. FAST ENCODING AND SLOW INTEGRATION
 -------------------------------------
 Complementary learning systems (CLS) theory [4,5] explains a tension:
@@ -359,6 +377,24 @@ Reactivation should have an independent identity and purpose.
 It is not a new occurrence of the old event. A replay may support a
 new inference, but cannot repeat a reward transaction, move a real
 object, mark a task complete, or alter the original observation.
+
+
+FIGURE I-02 — Experience and later revision
+Companion graphic: figures/I-02.svg
+Conceptual illustration; not runtime verification.
+
+  [ Original observation ]
+          |
+          v
+  [ Fast encoding ]
+          |
+          v
+  [ Later integration / replay ]
+          |
+          v
+  [ Revised interpretation ]
+
+Preserve original evidence; interpretation may change.
 
 10. RELATIONAL KNOWLEDGE, PLASTICITY AND LEARNED COMPETENCE
 ----------------------------------------------------------
