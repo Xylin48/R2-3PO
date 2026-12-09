@@ -842,3 +842,64 @@ backfill, typed episode joins, explicit revision/reconciliation of
 source changes and a bounded workspace consumer. No automatic
 enrollment or live integration scheduler has been enabled.
 =======================================================================
+
+8 December 2026 | Phase B, relationship backfill and typed episode joins
+Parent: b40fe29f352cdef3baa361a94e20f9c79db893f8
+
+New r2_ci_relation_scan.h applies the existing durable scan contract
+to Life Log edges. The owner-issued generation, positive high-water
+ID and excluded nonpositive count identify a finite scan. Each step
+reads one atomic edge/endpoint bundle, records invalid source structure
+as a gap or ingests the valid original edge before checkpointing.
+Destination failure blocks rather than silently dropping work.
+An interrupted checkpoint can be replayed idempotently. A later scan
+can include new edges and corrected mappings, with the same original
+edge identity; historical gaps remain separate scan receipts.
+No automatic source deletion or same-generation restore reconciliation
+is introduced. This follows the existing single-writer connection
+contract; stale source snapshots are not durably version-ordered.
+
+New r2_ci_episode_join.h exposes typed conversation and activity
+episode handles for each indexed directed endpoint. Start, end and
+conversation anchor roles remain distinct; identical numeric IDs
+in the two episode tables do not mean equal episodes. Both endpoint
+candidate sets and the edge mapping are read in one integration
+database snapshot. Edges can be indexed before episodes; subsequent
+episode ingestion exposes joins without rewriting edges. No new
+membership, observation equivalence or continuation claim is inferred.
+These are derived index candidates, not currently validated source
+evidence. Original edge and episode owners must be resolved before
+recall. The API requires the activity and relation index extensions.
+
+ACTUAL EXECUTION
+Verified existing local headers against the branch blob hashes.
+Compiled and executed all eleven isolated cognitive runtime fixtures:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+All eleven exited 0 without sanitizer diagnostics, including:
+  Cognitive historical relation and typed episode join fixture passed.
+The fixture covers sparse source IDs, excluded legacy ID, later edge
+beyond the captured bound, interruption between durable ingestion and
+checkpoint, retry after database reopen, unavailable source, atomic
+gap/checkpoint rollback, missing endpoint, corrected edge and gap on
+rescan, generation mismatch, equal numeric conversation/activity IDs,
+edge-before-episode ingestion, direction and activity start/end role
+preservation, unchanged source write count. Exact local git hash-object
+values match uploaded blobs:
+  r2_ci_relation_scan.h         6d6486f3f9964941372502139ba2ce2f1633358b
+  r2_ci_episode_join.h          869647f64594ef36a4beb5eec35e3415b0776704
+  tests/cognitive_relation_scan_runtime.c
+                               29c568431fa206e1e4844af167d6a6b465ac78d8
+
+All new work is additive and remains in the shadow index. Existing
+source schemas, startup paths and runtime behavior are untouched.
+Full owner compilation/linking and native installation remain untested.
+The scan checkpoint code follows the prior typed scan implementation;
+factor shared mechanics after contracts stabilize. Next priority:
+source revision/deletion reconciliation, bounded evidence bytes and
+a bounded typed workspace that references rather than duplicates
+long-term records. No live deployment or autonomous scheduler yet.
+=======================================================================
