@@ -1,0 +1,114 @@
+#ifndef R2_CI_TURN_FEED_H
+#define R2_CI_TURN_FEED_H
+#include "r2_ci_recurrent.h"
+
+/* One persistent append-discovery selection per existing queue. The
+ * selected ci_turn_scan remains the actual durable cursor. No duplicate
+ * delivery cursor or new physical store. An explicit historical rescan
+ * is independent and never advances this append-only watermark. */
+typedef enum {
+    R2_CI_FEED_ERROR=-1,R2_CI_FEED_IDLE=0,R2_CI_FEED_ATTACH,
+    R2_CI_FEED_SOURCE_CHANGED,R2_CI_FEED_REWOUND
+} R2CIFeedResult;
+static inline int r2_ci_turn_feed_init(sqlite3 *index)
+{
+    if(!index || !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index) ||
+        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=sqlite3_exec(index,"CREATE TABLE IF NOT EXISTS main.ci_turn_feed("
+        "queue BLOB PRIMARY KEY NOT NULL CHECK(typeof(queue)='blob' AND length(queue)=16 AND queue<>zeroblob(16)),"
+        "scan_id INTEGER NOT NULL REFERENCES ci_turn_scan_queue(scan_id));",NULL,NULL,NULL)==SQLITE_OK;
+    return r2_ci_finish(index,ok);
+}
+/* Internal lookup also works inside the feed admission transaction. */
+static inline int r2_ci_turn_feed_selected_tx(sqlite3 *index,const R2EvidenceGeneration *queue,int64_t *id)
+{
+    *id=0;sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,"SELECT scan_id FROM main.ci_turn_feed WHERE queue=?1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,queue->bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;int64_t value=0;
+    if(found) {
+        value=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && value>0?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE ||
+        (found && r2_ci_turn_scan_mode(index,value,queue))) return -1;
+    if(found) *id=value;
+    return found;
+}
+/* Read the existing cursor in a caller-owned transaction. Keep validation
+ * identical to the public scanner reader, which requires autocommit. */
+static inline int r2_ci_turn_feed_cursor_tx(sqlite3 *index,int64_t id,R2CITurnScan *out)
+{
+    return r2_ci_turn_scan_read_tx(index,id,out);
+}
+
+/* Bounds come from one native Life Log snapshot, outside the destination
+ * transaction. A running scan never changes its high-water mark.
+ * Completed ranges append from the examined watermark, not zero.
+ * Changed generation or a lower observed maximum stops admission;
+ * the owner must explicitly reconcile the lineage. This cannot detect
+ * in-place edits or a divergent restore with the same high-water mark.
+ * The pointer and new range commit atomically; restart reuses the ID.
+ * ATTACH means discovery work, not successful consolidation. */
+static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *index,
+    const R2EvidenceBounds *bounds,int64_t *scan)
+{
+    if(!scan) return R2_CI_FEED_ERROR;
+    *scan=0;R2EvidenceGeneration token={0},target={0};
+    if(!bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
+        bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
+        !r2_ci_handoff_target(queue,index) || r2_ci_queue_token(queue,&token,&target) ||
+        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FEED_ERROR;
+    int64_t old=0,id=0,start=0;
+    int found=r2_ci_turn_feed_selected_tx(index,&token,&old);
+    R2CIFeedResult result=R2_CI_FEED_ERROR;
+    if(found<0) goto finish;
+    if(found) {
+        R2CITurnScan s={0};
+        if(r2_ci_turn_feed_cursor_tx(index,old,&s)!=1) goto finish;
+        if(memcmp(s.generation.bytes,bounds->generation.bytes,16)) {result=R2_CI_FEED_SOURCE_CHANGED;goto finish;}
+        if(bounds->through<s.through) {result=R2_CI_FEED_REWOUND;goto finish;}
+        if(!s.done) {id=old;result=R2_CI_FEED_ATTACH;goto finish;}
+        start=s.through;
+        if(bounds->through==start) {result=R2_CI_FEED_IDLE;goto finish;}
+    }
+    /* Even an empty first range establishes the observed source lineage. */
+    if(r2_ci_turn_scan_begin_range_tx(index,&bounds->generation,start,bounds->through,&token,&id)) goto finish;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,"INSERT INTO main.ci_turn_feed(queue,scan_id) VALUES(?1,?2) "
+        "ON CONFLICT(queue) DO UPDATE SET scan_id=excluded.scan_id WHERE scan_id=?3;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,token.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,old);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(index)!=1) goto finish;
+    int64_t check=0;
+    if(r2_ci_turn_feed_selected_tx(index,&token,&check)!=1 || check!=id) goto finish;
+    R2CITurnScan saved={0};
+    if(r2_ci_turn_feed_cursor_tx(index,id,&saved)!=1 || saved.after!=start ||
+        saved.through!=bounds->through || saved.done!=(start==bounds->through) ||
+        memcmp(saved.generation.bytes,bounds->generation.bytes,16)) goto finish;
+    result=saved.done?R2_CI_FEED_IDLE:R2_CI_FEED_ATTACH;
+finish:
+    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR)) return R2_CI_FEED_ERROR;
+    if(result==R2_CI_FEED_ATTACH) *scan=id;
+    return result;
+}
+
+/* Explicit scheduling boundary for the existing serialized owner.
+ * Do not displace a manually attached scan. A retry after interrupted
+ * attachment recovers the same durable selection. */
+static inline R2CIFeedResult r2_ci_turn_feed_attach(R2CIRecurrent *r,sqlite3 *work,
+    sqlite3 *queue,sqlite3 *index,const R2EvidenceBounds *bounds)
+{
+    R2CICoordinator actual={0};
+    if(!r || r->turn_scan || r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(&r->maintenance,&actual)) return R2_CI_FEED_ERROR;
+    int64_t scan=0;
+    R2CIFeedResult rc=r2_ci_turn_feed_select(queue,index,bounds,&scan);
+    if(rc==R2_CI_FEED_ATTACH && r2_ci_recurrent_attach_turn_scan(r,work,queue,index,scan))
+        return R2_CI_FEED_ERROR;
+    return rc;
+}
+#endif
