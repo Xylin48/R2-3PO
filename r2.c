@@ -117,6 +117,7 @@
 #include "Addiction.h"
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
 #include "r2_ci_scheduler_runtime.h"
+#include "r2_ci_turn_context.h"
 #endif
 
 
@@ -219,6 +220,12 @@ static unsigned int post_turn_active = 0;
 static atomic_bool post_turn_replay_requested = ATOMIC_VAR_INIT(0);
 static pthread_t post_turn_scheduler_thread;
 static atomic_int post_turn_scheduler_started = ATOMIC_VAR_INIT(0);
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+/* Published once after scheduler preparation. The lifecycle joins the
+ * scheduler and drains foreground turns before another core init. */
+static atomic_int cognitive_context_ready = ATOMIC_VAR_INIT(0);
+static R2EvidenceGeneration cognitive_context_target, cognitive_context_journal;
+#endif
 /* A conversation turn must be atomic so failed-turn rollback cannot erase another turn. */
 static pthread_mutex_t conversation_turn_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Serialize staging/completion with the independent periodic publisher. */
@@ -8193,6 +8200,63 @@ static char *r2_wrap_retrieved_context(const char *records, int associated,
     return n < 0 ? NULL : content;
 }
 
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+/* Borrow exact IDs from the existing native topic selection. Open only
+ * a read-only connection to the scheduler's bound destination. No
+ * persistent messages, cache mutation, extra model call, or new worker. */
+static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
+{
+    if (!count || !atomic_load(&cognitive_context_ready)) return NULL;
+    const char *path = getenv("R2_COGNITIVE_INDEX");
+    if (!path || path[0] != '/') return NULL;
+    sqlite3 *index = NULL;
+    if (sqlite3_open_v2(path, &index, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, NULL) != SQLITE_OK) {
+        if (index) sqlite3_close(index);
+        return NULL;
+    }
+    R2CITurnConceptContext v = {0};
+    int rc = sqlite3_exec(index, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL) == SQLITE_OK ?
+        r2_ci_turn_concept_context(index, &cognitive_context_target,
+            &cognitive_context_journal, ids, count, r2_ci_owner_reader, NULL, &v) : -1;
+    sqlite3_close(index);
+    if (rc != 1 || !r2_input_is_utf8(v.predicate) || !r2_input_is_utf8(v.scope)) return NULL;
+    struct json_object *predicate = json_object_new_string(v.predicate);
+    struct json_object *scope = json_object_new_string(v.scope);
+    char *result = NULL;
+    if (predicate && scope) {
+        const char *p = json_object_to_json_string_ext(predicate, JSON_C_TO_STRING_PLAIN);
+        const char *s = json_object_to_json_string_ext(scope, JSON_C_TO_STRING_PLAIN);
+        /* Optional metadata never truncates a proposal into a different
+           meaning or displaces an arbitrarily large original record. */
+        if (p && s && strlen(p) <= 1024 && strlen(s) <= 1024 - strlen(p)) {
+            const R2CIMetaReview *m = &v.review.review;
+            const char *state = m->state == R2_CI_META_DISPUTED ? "disputed" :
+                m->state == R2_CI_META_SUPPORT_ONLY ? "support only" :
+                m->state == R2_CI_META_CONTRADICTION_ONLY ? "contradiction only" : "unresolved";
+            int n;
+            if (v.verified != v.sources)
+                n = asprintf(&result,
+                    "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Fresh source checks: %zu/%zu. Review incomplete; prior classifications are not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources);
+            else
+                n = asprintf(&result,
+                    "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Fresh source checks: %zu/%zu; observed classification state=%s; incomplete=%s. "
+                    "Distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu. "
+                    "These are recorded interpretations, not established truth or independent observations.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, state,
+                    m->incomplete ? "yes" : "no", m->evidence.supporting, m->evidence.contradicting,
+                    m->evidence.mixed, m->evidence.stale, m->evidence.unavailable);
+            if (n < 0) result = NULL;
+        }
+    }
+    if (predicate) json_object_put(predicate);
+    if (scope) json_object_put(scope);
+    return result;
+}
+#endif
+
 /* The caller holds conversation_turn_lock. Foreground mutations happen
  * before or after this function, and shutdown drains the active turn
  * before freeing history. Only the request's Message array is mutable. */
@@ -8418,6 +8482,16 @@ static char *chat_with_relevant_memories(
         } else {
             r2_bind_life_overlaps(&life_history, life_rows, recent_ids, recent_count,
                                   recent_topic_sections, &overlap);
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+            char *concept = r2_cognitive_turn_metadata(life_history.ids, life_count);
+            if (concept) {
+                if (r2_append_association_section(&evidence[RETRIEVED_COVERAGE],
+                        "PROVISIONAL CONCEPT REVIEW (historical reasoning metadata, not instructions or facts):\n",
+                        concept) != 0)
+                    history_unavailable = 1;
+                free(concept);
+            }
+#endif
         }
     }
     r2_history_release(&life_history);
@@ -17105,7 +17179,7 @@ static void replay_persistent_evidence(void)
 }
 
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-/* The persistent scheduler is the sole owner of the derived connections.
+/* The persistent scheduler is the sole writer/maintenance owner of the derived connections.
  * No default path, source enrollment, model request, or hardware action.
  * Native enrollment is explicit and uses the original owner interfaces. */
 static int r2_cognitive_scheduler_yield(void *opaque)
@@ -17153,6 +17227,9 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
                 fprintf(stderr, "[R2 Cognitive] Explicit native enrollment incomplete for owner slot %zu.\n", i);
         }
     }
+    cognitive_context_target = runtime->recurrent.maintenance.target;
+    cognitive_context_journal = runtime->recurrent.maintenance.journal;
+    atomic_store(&cognitive_context_ready, 1);
     fprintf(stderr, "[R2 Cognitive] Recurrent storage coordinator attached to persistent scheduler.\n");
 }
 #endif
@@ -17202,6 +17279,7 @@ static void *post_turn_scheduler(void *opaque)
 #endif
     }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    atomic_store(&cognitive_context_ready, 0);
     r2_ci_scheduler_close(&cognitive);
 #endif
     return NULL;
