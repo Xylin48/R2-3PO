@@ -97,17 +97,17 @@ static inline int r2_evidence_read_scoped_sqlite(sqlite3 *db,
 
 /* All constituent reads are pinned to the same generation and snapshot.
  * Never borrow the caller's transaction or publish a partially read bundle. */
-static inline int r2_evidence_read_activity_bundle_sqlite(sqlite3 *db,int64_t id,
+static inline int r2_evidence_read_activity_next_sqlite(sqlite3 *db,int64_t after,int64_t through,
     R2EvidenceActivityBundle *out)
 {
     if (!out) return -1;
     *out=(R2EvidenceActivityBundle){0};
-    if (!db || id<=0 || !sqlite3_get_autocommit(db) ||
+    if (!db || after<0 || through<after || !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2EvidenceGeneration generation={0};
     int status=r2_evidence_generation_read(db,&generation);
     if (status==1) {
-        if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_ACTIVITY,id-1,id,1,&out->session.page)) status=-1;
+        if (r2_evidence_read_snapshot_sqlite(db,R2_EVIDENCE_ACTIVITY,after,through,1,&out->session.page)) status=-1;
         else {
             out->session.generation=generation;
             if (out->session.page.count==1) {
@@ -132,6 +132,57 @@ static inline int r2_evidence_read_activity_bundle_sqlite(sqlite3 *db,int64_t id
         return status==0?1:0;
     if (!sqlite3_get_autocommit(db)) (void)sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL);
     r2_evidence_activity_bundle_release(out);
+    return -1;
+}
+
+static inline int r2_evidence_read_activity_bundle_sqlite(sqlite3 *db,int64_t id,
+    R2EvidenceActivityBundle *out)
+{
+    if (id<=0) { if (out) *out=(R2EvidenceActivityBundle){0}; return -1; }
+    return r2_evidence_read_activity_next_sqlite(db,id-1,id,out);
+}
+
+/* Fixed owner queries; never derive an SQL table name from supplied text.
+ * MAX uses the native primary key; excluded count is a separate range. */
+static inline int r2_evidence_read_bounds_sqlite(sqlite3 *db,R2EvidenceOwner owner,
+    R2EvidenceBounds *out)
+{
+    if (!out) return -1;
+    *out=(R2EvidenceBounds){0};
+    const char *sql;
+    switch (owner) {
+        case R2_EVIDENCE_LIFE_LOG:
+            sql="SELECT coalesce((SELECT max(id) FROM main.r2_log_events WHERE id>0),0),"
+                "(SELECT count(*) FROM main.r2_log_events WHERE id<=0);";break;
+        case R2_EVIDENCE_ACTIVITY:
+            sql="SELECT coalesce((SELECT max(id) FROM main.r2_log_activity_sessions WHERE id>0),0),"
+                "(SELECT count(*) FROM main.r2_log_activity_sessions WHERE id<=0);";break;
+        case R2_EVIDENCE_LIFE_LINK:
+            sql="SELECT coalesce((SELECT max(id) FROM main.r2_log_links WHERE id>0),0),"
+                "(SELECT count(*) FROM main.r2_log_links WHERE id<=0);";break;
+        default:return -1;
+    }
+    if (!db || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2EvidenceBounds value={.owner=owner};
+    int status=r2_evidence_generation_read(db,&value.generation);
+    if (status==1) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+        if (rc==SQLITE_OK) rc=sqlite3_step(st);
+        if (rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER) {
+            value.through=sqlite3_column_int64(st,0);
+            value.excluded_nonpositive=sqlite3_column_int64(st,1);
+            rc=value.through>=0 && value.excluded_nonpositive>=0?sqlite3_step(st):SQLITE_ERROR;
+        } else rc=SQLITE_ERROR;
+        if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) status=-1;
+    }
+    if (status>=0 && sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK) {
+        if (!status) return 1;
+        *out=value;
+        return 0;
+    }
+    if (!sqlite3_get_autocommit(db)) (void)sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL);
     return -1;
 }
 

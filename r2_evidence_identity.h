@@ -262,5 +262,18 @@ static inline void r2_evidence_activity_bundle_release(R2EvidenceActivityBundle 
 
 /* 0 committed snapshot (possibly missing session), 1 unenrolled, -1 error. */
 int r2_log_activity_evidence_bundle(int64_t session_id,R2EvidenceActivityBundle *out);
+/* A bounded next-session bundle, including its original event boundaries.
+ * session.page retains its keyset cursor and one-row lookahead. */
+int r2_log_activity_evidence_next(int64_t after,int64_t through,R2EvidenceActivityBundle *out);
+
+typedef struct {
+    R2EvidenceGeneration generation;
+    R2EvidenceOwner owner;
+    int64_t through, excluded_nonpositive;
+} R2EvidenceBounds;
+
+/* Generation and high-water ID from the same source snapshot. Positive IDs
+ * are the supported scan range; report excluded legacy IDs separately. */
+int r2_log_evidence_bounds(R2EvidenceOwner owner,R2EvidenceBounds *out);
 
 #endif

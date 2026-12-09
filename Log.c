@@ -4987,6 +4987,23 @@ int r2_log_link_evidence_scoped_page(int64_t after, int64_t through,
     return rc;
 }
 
+int r2_log_evidence_bounds(R2EvidenceOwner owner,R2EvidenceBounds *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_bounds_sqlite(log_initialized ? log_db : NULL,owner,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
+int r2_log_activity_evidence_next(int64_t after,int64_t through,R2EvidenceActivityBundle *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_activity_next_sqlite(log_initialized ? log_db : NULL,
+                                                   after,through,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
 int r2_log_activity_evidence_bundle(int64_t session_id,R2EvidenceActivityBundle *out)
 {
     pthread_mutex_lock(&log_lock);

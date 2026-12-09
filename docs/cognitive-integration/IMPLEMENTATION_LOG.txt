@@ -713,3 +713,74 @@ Next: bounded activity backfill with persisted gaps and owner-issued
 high-water marks; reconcile revised/deleted records and actual
 continuation relationships before active workspace integration.
 =======================================================================
+
+8 December 2026 | Phase B, owner-issued bounds and historical activity backfill
+Parent: a7c806c1a38e7b79498bfe0806b68375cd3dded2
+
+Added read-only bounds acquisition for Life Log events, activity sessions
+and Life Log edges. The original owner's generation and highest positive
+native ID are captured together in one SQLite read transaction. Count
+nonpositive legacy IDs separately; do not claim they were integrated.
+The result is a point-in-time high-water bound, not an immutable source
+snapshot or a change feed. No original schema or owner writer changes.
+
+Extended the atomic activity bundle reader to read the next native
+session in a bounded keyset range, with one-row lookahead. The existing
+exact-ID bundle API delegates to that implementation and retains its
+contract. Both paths acquire the Life Log owner's existing lock in
+production. Each bundle contains session and boundary records from the
+same transaction; no source data is duplicated into the derived index.
+
+New r2_ci_activity_scan.h provides an additive, independently typed
+activity scan checkpoint and gap table in the v1 shadow integration
+database. Its scan begins from owner bounds including excluded legacy
+count. It processes one session per step, records structurally invalid
+sessions (including missing boundaries) as gaps, and advances only
+after successful ingestion or an atomic gap/checkpoint commit. A
+destination write failure or source failure/generation mismatch blocks
+progress. Replays after interruption reuse the existing episode identity.
+A later scan can recover corrected gaps, index new records beyond the
+prior bound, or advance a previously open session to its observed ending.
+Prior scan gaps remain historical receipts, not necessarily current gaps.
+A completed range does not imply all records were integrated.
+
+ACTUAL EXECUTION
+The prior local fixture directory was verified against committed blob
+hashes. Direct git ls-remote again failed DNS. Compiled all nine fixtures
+using GCC 14.2.0, SQLite 3.46.1, -std=c11 -Wall -Wextra -Werror -g
+-fsanitize=address,undefined and ASAN_OPTIONS=detect_leaks=1.
+All nine exited 0; no sanitizer diagnostics were emitted:
+  Cognitive atomic activity bundle fixture passed.
+  Cognitive activity lifecycle fixture passed.
+  Cognitive bounded activity scan fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive directed relation fixture passed.
+  Cognitive bounded turn scan fixture passed.
+
+New tests cover owner-issued bounds, nonpositive excluded records,
+unenrolled and empty namespaces, caller transaction preservation,
+sparse IDs, exclusion of sessions added beyond the captured bound,
+interrupted checkpoint writes with idempotent restart, missing boundary
+gaps, failed gap transaction rollback, unavailable source, corrected
+historical gaps, open-to-ended revision behind a cursor, generation
+mismatch, and unchanged source write count during backfill.
+
+Exact locally compiled headers/fixture hashes match uploaded blobs:
+  r2_evidence_identity.h        5d099e33bf9aa2a038b727288c6346a879f2e224
+  r2_evidence_identity_sqlite.h  db177509451bc8bd69a8fa6d3147debcfce85691
+  r2_ci_activity_scan.h         4363f38ddfea37c1b422b3979a696853bbe404e7
+  tests/cognitive_activity_scan_runtime.c
+                                8eebc86befd368a7540e5fcfa621875a71a7ed9f
+
+Open limitations: scan implementation remains opt-in, isolated from
+live startup and scheduler; production wrappers are source-reviewed
+but not compiled or executed against the full installation. Source
+replacement with the same generation, deletion reconciliation, byte
+budgets, durable content revisions and true continuation links remain
+open. A scan rereads a changing source and is not globally atomic.
+Replaying a stale or conflicting lifecycle snapshot blocks rather
+than silently rewriting a closed episode. No hardware or model run.
+=======================================================================
