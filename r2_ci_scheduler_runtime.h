@@ -38,7 +38,7 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     const size_t quota[R2_CI_WORKSPACE_CLASSES])
 {
     if(!s || s->ready || s->work || s->queue || s->index ||
-        !work || !*work || !queue || !*queue || !index || !*index ||
+        !work || work[0]!='/' || !queue || queue[0]!='/' || !index || index[0]!='/' ||
         !strcmp(work,queue) || !strcmp(work,index) || !strcmp(queue,index))
         return R2_CI_PREPARE_ARGUMENT;
     /* No SQLite URI options, no attached schemas, no replacement of
