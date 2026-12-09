@@ -46,3 +46,61 @@ or deployment activation. Full production compilation, historical
 installation and actual host verification remain outstanding.
 Next: persist typed dependency sets and connect them to durable suspended
 cognitive threads without duplicating the existing workspace.
+
+9 December 2026 | Volume IV: durable observed-change delivery
+Parent: 32b4689726e6fc86da62caaa5c881ef15301d334
+
+New r2_ci_delivery.h extends the optional integration database with a
+change journal and its identity token. SQLite triggers append exact
+native-key notifications on initial record observations and meaningful
+status/revision/fingerprint changes, and owner-wide notifications on
+initial probes or status/generation changes. Observation-counter-only
+updates do not create notifications. The notification commits in the
+same transaction as the observed registry update; failure rolls back
+that update. No native owner schema or writer is modified. Initial
+enrollment appends seven owner-wide sweeps for pre-existing dependencies.
+The journal is not a native change feed or a historical record of every
+intermediate state; consumers review the latest observed receipts.
+
+The existing workspace holds a persistent single-consumer cursor,
+bound to the integration and journal tokens. Each explicit step begins
+an event with a thread ID high-water bound, reconciles at most one
+indexed dependent, or completes an event. A cursor update compares
+previous persisted state and verifies its committed replacement.
+Reconciliation commits before cursor advance; replay of already waiting
+threads does not repeat the transition. No database lock spans a call
+into the other database. Idle checking detects a missing last-acknowledged
+event. A mismatched journal identity prevents processing. New dependencies
+admitted behind the cursor still require fresh validation on activation.
+This is bounded explicit delivery, not automatic scheduling or a
+globally atomic snapshot.
+
+Actual execution in /tmp/r2-evidence-phase-a: local thread, registry,
+revision and reconciliation header Git hashes checked against the branch.
+Compiled and executed all 23 cognitive_*runtime.c fixtures:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 23 printed passed messages and exited zero, without sanitizer
+diagnostics. New fixture: Cognitive durable observed-change delivery
+fixture passed. Tests cover pre-enrollment stale dependencies, idempotent
+journal initialization, unchanged observation suppression, atomic failed
+notification rollback, persisted active event, failed cursor update
+after committed thread reconciliation, reopen of both stores, idempotent
+replay, multiple affected threads, unaffected thread, owner-wide outage
+and recovery without automatic resume, changed journal token refusal.
+Exact locally compiled Git blobs:
+  r2_ci_delivery.h bc9b0387e15cb3330f694c2f0171fc3a29cc10f2
+  tests/cognitive_delivery_runtime.c d484c5fadee0ddd1050d9c6d0f499087fdf82234
+
+Limitations: notifications cover observed registry changes only, not
+unobserved native changes or deletion/purge operations. Current-state
+review can coalesce a transient outage that recovered before delivery.
+Single serialized consumer required; no pruning or backlog compaction,
+full schema/trigger integrity audit, multi-consumer acknowledgment,
+time budget, automatic scheduling, native owner polling or complete
+coverage under concurrent dependency edits. Same-token coordinated
+backup/restore and retention remain open. Production startup and
+native owner schemas unchanged; full production build, historical
+installation and host tests outstanding. Next: resource-bounded
+coordinator tick and prospective-memory integration after reviewing
+actual owner lifecycle contracts.
