@@ -96,4 +96,27 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_payload(
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return rc;}
     return R2_CI_CONCEPT_REFRESH_COMPLETE;
 }
+
+/* Return a completed reasoning operation to its original durable thread.
+ * Caller supplies the updated suspended/waiting checkpoint after reasoning.
+ * A changed observed review or thread version requires reconsideration.
+ * This does not generate a classification, promote a relation, or assert
+ * that the caller's conclusion is true. Existing checkpoint transaction
+ * commits the updated continuation and its review receipt together. */
+static inline R2CIConceptResult r2_ci_concept_selection_save(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    const R2CIConceptSelection *s,R2CIThread *updated)
+{
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !updated ||
+        updated->id!=s->thread || updated->version!=s->version)
+        return R2_CI_CONCEPT_ERROR;
+    R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,s);
+    if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS)
+        return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+    R2CIConceptReview current={0};
+    rc=r2_ci_concept_refresh_finish(index,&s->refresh,&current);
+    if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&s->review,&current))
+        return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+    return r2_ci_concept_checkpoint_save(binding,work,queue,index,&current,updated);
+}
 #endif
