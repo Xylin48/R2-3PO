@@ -118,7 +118,7 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(!r || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX ||
         r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_KNOWLEDGE ||
         (r->next==R2_CI_RECURRENT_KNOWLEDGE && !r->knowledge_next) ||
-        r->knowledge_next<0 || r->knowledge_next>R2_CI_KNOWLEDGE_ASSOCIATION ||
+        (unsigned)r->knowledge_next>R2_CI_KNOWLEDGE_ASSOCIATION ||
         !r2_ci_recurrent_cursor_valid(r->hypotheses) || !r2_ci_recurrent_cursor_valid(r->associations) ||
         (r->next==R2_CI_RECURRENT_SOURCE && !r->turn_scan) ||
         !r2_ci_recurrent_cursor_valid(r->attention) || !r2_ci_recurrent_cursor_valid(r->prospective)) return -1;
