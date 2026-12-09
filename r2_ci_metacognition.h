@@ -21,13 +21,14 @@ static inline R2CIResolution r2_ci_meta_endpoint_tx(sqlite3 *db,const R2Evidence
     if(r.status!=R2_CI_RESOLVED) return r.status;
     return r2_ci_registry_dependency_tx(db,&r);
 }
-static inline int r2_ci_meta_review(sqlite3 *db,int64_t candidate,R2CIMetaReview *out)
+/* Shared transaction-owned review for one coherent registry snapshot. */
+static inline int r2_ci_meta_review_tx(sqlite3 *db,int64_t candidate,R2CIMetaReview *out)
 {
     if(!out) return -1;
     *out=(R2CIMetaReview){0};
-    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || candidate<=0 || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
     R2CIMetaReview v={0};int found=r2_ci_candidate_review_tx(db,candidate,1,&v.evidence);
-    if(found<=0) return r2_ci_finish(db,found==0)?-1:0;
+    if(found<=0) return found;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id FROM main.ci_candidate c LEFT JOIN main.ci_ref a ON a.id=c.subject LEFT JOIN main.ci_ref b ON b.id=c.object WHERE c.id=?1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -35,11 +36,23 @@ static inline int r2_ci_meta_review(sqlite3 *db,int64_t candidate,R2CIMetaReview
     if(rc==SQLITE_ROW && !r2_ci_relation_key(st,0,&a) && !r2_ci_relation_key(st,3,&b) && a.owner==R2_EVIDENCE_LIFE_LOG && b.owner==R2_EVIDENCE_LIFE_LOG) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if(ok) {v.subject=r2_ci_meta_endpoint_tx(db,&a);v.object=r2_ci_meta_endpoint_tx(db,&b);}
-    if(r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
     v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable;
     if(v.evidence.mixed || (v.evidence.supporting && v.evidence.contradicting)) v.state=R2_CI_META_DISPUTED;
     else if(!v.incomplete && v.evidence.supporting) v.state=R2_CI_META_SUPPORT_ONLY;
     else if(!v.incomplete && v.evidence.contradicting) v.state=R2_CI_META_CONTRADICTION_ONLY;
     *out=v;return 1;
+}
+/* Preserve the original public standalone review contract. */
+static inline int r2_ci_meta_review(sqlite3 *db,int64_t candidate,R2CIMetaReview *out)
+{
+    if(!out) return -1;
+    *out=(R2CIMetaReview){0};
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIMetaReview v={0};int rc=r2_ci_meta_review_tx(db,candidate,&v);
+    if(r2_ci_finish(db,rc>=0)) return -1;
+    if(rc==1) *out=v;
+    return rc;
 }
 #endif
