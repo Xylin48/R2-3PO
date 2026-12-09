@@ -1,0 +1,48 @@
+9 December 2026 | Volume IV, registry owner catalog and observed dependency checks
+Parent: cd013601bb67d6d5dfe3e0716c23f2571d6d4c91
+
+New r2_ci_registry.h extends the existing long-term integration database
+with an additive ci_owner_probe table and a compiled adapter capability
+catalog for the seven current namespaces. It reuses existing native keys,
+generation tokens and ci_source_revision; no competing identity or payload
+store. Capability flags describe available adapter interfaces, not permissions
+or actual runtime availability. Owner probes read an empty scoped native
+range, checking generation and query preparation without enrolling or
+enumerating records. Unenrolled, unavailable and malformed results remain
+distinct. An outage preserves the last known token, but does not establish
+availability. Probe write transactions compare prior observation counters
+and verify committed values; a competing probe requests a retry.
+No index transaction is held across owner access.
+
+A bounded dependency checker evaluates up to 64 existing revision receipts
+against the observed owner status, generation and latest observed record
+revision in one read transaction. It returns observed resolution statuses,
+never payloads. A missing probe or receipt is not-requested; changed
+revision currently maps to INVALID; owner generation mismatch maps to
+GENERATION_CHANGED. This does not replace fresh source reads or establish
+a global snapshot. No legacy schema, startup, action or inference changes.
+
+Actual execution in /tmp/r2-evidence-phase-a: all 19 cognitive_*runtime.c
+fixtures compiled and executed with GCC 14.2.0, SQLite 3.46.1, OpenSSL 3.5.7:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All exited zero and printed passed messages, no sanitizer diagnostics.
+New fixture covers unrelated DB refusal, capability catalog, unenrolled
+source without writes, live probe, absent source schema, malformed probe,
+changed/missing dependencies, competing probe on another connection,
+retained generation on outage, altered-write rollback, changed generation
+and persistent catalog after reopen.
+Exact compiled Git blobs:
+ r2_ci_registry.h 4b59ea912c525c6d47cf340d317f737e9dd6cb0c
+ tests/cognitive_registry_runtime.c 84625a3f97860f53a87ce65692cf32a22ffcd49c
+
+Limitations: owner status is last observed, not live health. Capability
+catalog is compiled, not discovered dynamically; no full schema audit,
+owner schema version tracking, durable dependency reverse index or delivery
+registry yet. Dependency status reports invalid for changed revision as well
+as malformed metadata; callers must not treat it as absence. Prototype
+namespace bound is seven. No source writers, automatic probes, scheduling
+or deployment activation. Full production compilation, historical
+installation and actual host verification remain outstanding.
+Next: persist typed dependency sets and connect them to durable suspended
+cognitive threads without duplicating the existing workspace.

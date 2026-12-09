@@ -1,0 +1,141 @@
+#ifndef R2_CI_REGISTRY_H
+#define R2_CI_REGISTRY_H
+
+#include "r2_ci_revision.h"
+
+/* Capabilities of the compiled adapter, not authorization or an assertion
+ * that its source is available. No owner path or executable SQL is stored. */
+enum { R2_CI_CAP_EXACT=1, R2_CI_CAP_PAGE=2, R2_CI_CAP_REVISION=4,
+    R2_CI_CAP_NATIVE_REFS=8, R2_CI_CAP_BOUNDS=16, R2_CI_CAP_BUNDLE=32 };
+static inline unsigned r2_ci_registry_caps(R2EvidenceOwner owner)
+{
+    if (!r2_evidence_field_count(owner)) return 0;
+    unsigned caps=R2_CI_CAP_EXACT|R2_CI_CAP_PAGE|R2_CI_CAP_REVISION|R2_CI_CAP_NATIVE_REFS;
+    if (owner==R2_EVIDENCE_LIFE_LOG || owner==R2_EVIDENCE_LIFE_LINK || owner==R2_EVIDENCE_ACTIVITY) caps|=R2_CI_CAP_BOUNDS;
+    if (owner==R2_EVIDENCE_LIFE_LINK || owner==R2_EVIDENCE_ACTIVITY) caps|=R2_CI_CAP_BUNDLE;
+    return caps;
+}
+
+typedef struct {
+    R2EvidenceOwner owner;
+    int64_t observation;
+    R2CIResolution status;
+    R2EvidenceGeneration last_generation;
+} R2CIRegistryOwner;
+
+/* Additive catalog beside canonical source revision records. No competing
+ * source identity registry. A probe failure retains the last known token. */
+static inline int r2_ci_registry_init(sqlite3 *db)
+{
+    if (!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=sqlite3_exec(db,"CREATE TABLE IF NOT EXISTS main.ci_owner_probe("
+        "owner INTEGER PRIMARY KEY CHECK(owner BETWEEN 1 AND 7),"
+        "observation INTEGER NOT NULL CHECK(observation>0),"
+        "status INTEGER NOT NULL CHECK(status IN(1,3,5,6)),"
+        "generation BLOB CHECK(generation IS NULL OR (typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16))),"
+        "CHECK(status<>1 OR generation IS NOT NULL));",NULL,NULL,NULL)==SQLITE_OK;
+    sqlite3_stmt *st=NULL;
+    if (ok) ok=sqlite3_prepare_v2(db,"SELECT owner,observation,status,generation FROM main.ci_owner_probe LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
+    if (sqlite3_finalize(st)!=SQLITE_OK) ok=0;
+    return r2_ci_finish(db,ok);
+}
+
+static inline int r2_ci_registry_read_tx(sqlite3 *db,R2EvidenceOwner owner,R2CIRegistryOwner *out)
+{
+    *out=(R2CIRegistryOwner){0};sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT observation,status,generation FROM main.ci_owner_probe WHERE owner=?1;",-1,&st,NULL);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,owner);
+    if (rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIRegistryOwner v={.owner=owner};
+    if (found) {
+        v.observation=sqlite3_column_int64(st,0);v.status=sqlite3_column_int(st,1);
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER && v.observation>0 &&
+            (v.status==R2_CI_RESOLVED || v.status==R2_CI_UNENROLLED || v.status==R2_CI_UNAVAILABLE || v.status==R2_CI_INVALID);
+        if (sqlite3_column_type(st,2)!=SQLITE_NULL) {
+            const void *g=sqlite3_column_type(st,2)==SQLITE_BLOB && sqlite3_column_bytes(st,2)==16?sqlite3_column_blob(st,2):NULL;
+            if (g) memcpy(v.last_generation.bytes,g,16);else ok=0;
+            ok=ok && r2_evidence_generation_valid(&v.last_generation);
+        } else if (v.status==R2_CI_RESOLVED) ok=0;
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if (found) *out=v;
+    return found;
+}
+
+static inline int r2_ci_registry_read(sqlite3 *db,R2EvidenceOwner owner,R2CIRegistryOwner *out)
+{
+    if (!out) return -1;
+    *out=(R2CIRegistryOwner){0};
+    if (!db || !r2_ci_registry_caps(owner) || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    return r2_ci_registry_read_tx(db,owner,out);
+}
+
+/* Read an empty native range to check schema preparation and generation.
+ * Never enroll, enumerate history, or hold a destination lock over owner
+ * access. 0 recorded, 1 competing probe won, -1 error. Availability is
+ * observed at probe time, not a promise of current source health. */
+static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,R2CIRegistryOwner *out)
+{
+    if (!out) return -1;
+    *out=(R2CIRegistryOwner){0};R2CIRegistryOwner old={0};
+    int found=r2_ci_registry_read(db,owner,&old);
+    if (found<0 || !read || old.observation==INT64_MAX) return -1;
+    R2CIRegistryOwner next=old;next.owner=owner;next.observation++;
+    R2EvidenceScopedPage p={0};int rc=read(ctx,owner,0,0,1,&p);
+    if (rc==1) next.status=R2_CI_UNENROLLED;
+    else if (rc) next.status=R2_CI_UNAVAILABLE;
+    else if (!r2_evidence_generation_valid(&p.generation) || p.page.count || p.page.has_more || p.page.next_after_id) next.status=R2_CI_INVALID;
+    else {next.status=R2_CI_RESOLVED;next.last_generation=p.generation;}
+    r2_evidence_scoped_release(&p);
+    if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIRegistryOwner current={0};int now=r2_ci_registry_read_tx(db,owner,&current);
+    if (now<0) return r2_ci_finish(db,0);
+    if (now!=found || current.observation!=old.observation) {r2_ci_finish(db,0);return 1;}
+    sqlite3_stmt *st=NULL;rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_owner_probe VALUES(?1,?2,?3,?4) ON CONFLICT(owner) DO UPDATE SET observation=excluded.observation,status=excluded.status,generation=excluded.generation;",-1,&st,NULL);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,owner);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next.observation);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,next.status);
+    if (rc==SQLITE_OK) rc=r2_evidence_generation_valid(&next.last_generation)?sqlite3_bind_blob(st,4,next.last_generation.bytes,16,SQLITE_TRANSIENT):sqlite3_bind_null(st,4);
+    if (rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    R2CIRegistryOwner receipt={0};
+    if (ok) ok=r2_ci_registry_read_tx(db,owner,&receipt)==1 && receipt.observation==next.observation && receipt.status==next.status && !memcmp(receipt.last_generation.bytes,next.last_generation.bytes,16);
+    if (r2_ci_finish(db,ok)) return -1;
+    *out=receipt;return 0;
+}
+
+/* Compare a dependency receipt to the latest observed owner generation
+ * and exact record revision. A catalog entry never substitutes for fresh
+ * owner resolution. No mutation or new source identity. */
+static inline R2CIResolution r2_ci_registry_dependency_tx(sqlite3 *db,const R2CIRevision *expected)
+{
+    if (!expected || !r2_evidence_key_valid(&expected->key) || expected->status!=R2_CI_RESOLVED || expected->known!=R2_CI_REV_PRESENT || expected->revision<=0 || expected->observation<expected->revision) return R2_CI_INVALID;
+    R2CIRegistryOwner owner={0};int n=r2_ci_registry_read_tx(db,expected->key.owner,&owner);
+    if (n<0) return R2_CI_INVALID;
+    if (!n) return R2_CI_NOT_REQUESTED;
+    if (owner.status!=R2_CI_RESOLVED) return owner.status;
+    if (memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return R2_CI_GENERATION_CHANGED;
+    R2CIRevision current={0};n=r2_ci_revision_read_tx(db,&expected->key,&current);
+    if (n<0) return R2_CI_INVALID;
+    if (!n) return R2_CI_NOT_REQUESTED;
+    if (current.status!=R2_CI_RESOLVED) return current.status;
+    return r2_ci_revision_matches(expected,&current) && expected->observation<=current.observation?R2_CI_RESOLVED:R2_CI_INVALID;
+}
+
+#define R2_CI_DEPENDENCY_MAX 64
+/* One consistent index snapshot for a bounded group of dependencies.
+ * Returns observed statuses only; fresh source reads remain mandatory. */
+static inline int r2_ci_registry_dependencies(sqlite3 *db,const R2CIRevision *refs,size_t count,R2CIResolution *out)
+{
+    if (!out || count>R2_CI_DEPENDENCY_MAX) return -1;
+    for (size_t i=0;i<count;i++) out[i]=R2_CI_NOT_REQUESTED;
+    if (!db || !refs || !count || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIResolution status[R2_CI_DEPENDENCY_MAX]={0};
+    for (size_t i=0;i<count;i++) status[i]=r2_ci_registry_dependency_tx(db,&refs[i]);
+    if (r2_ci_finish(db,1)) return -1;
+    memcpy(out,status,count*sizeof(*out));return 0;
+}
+
+#endif
