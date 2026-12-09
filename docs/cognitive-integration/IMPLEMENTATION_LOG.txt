@@ -505,3 +505,68 @@ session evidence and bounded, restartable source backfill with durable
 coverage and reconciliation; then short-term activation. Do not claim
 that an incomplete index is complete historical memory.
 =======================================================================
+
+8 December 2026 | Phase B, bounded restartable conversation backfill
+Parent: eabad5453255d8698fb6fcf855a34e21186f0619
+
+New r2_ci_turn_scan.h adds a durable scan identity, expected source
+generation, explicit caller-supplied high-water ID, examined cursor
+and completion flag. An additive scan-gap table records structurally
+invalid conversation turns by original native ID. Each step reads one
+source event, processes valid conversation anchors through the existing
+idempotent ingestion contract, skips other event kinds, and advances
+the durable cursor only after successful processing. Invalid turn
+evidence records a gap and the cursor in the same destination
+transaction. Unavailable, unenrolled, invalid or changed-generation
+source reads do not advance progress. A stale checkpoint cannot
+overwrite a newer position.
+
+The episode receipt precedes the cursor transaction. If interruption
+occurs after the episode commit but before checkpointing, replay
+reuses the existing episode ID. A subsequent scan can incorporate
+corrected evidence without changing old scan records. Completion
+means the specified range was examined across successive source
+snapshots, not that every original record was indexed, that all
+gaps are resolved, or that current source coverage is complete.
+This initial scan indexes conversation anchors only, not sensory
+members, activities, relationships or other owners. High-water
+capture, change notifications, updates/deletions behind the cursor,
+generation restore reconciliation and large-byte budgets remain
+open. The source is never modified by the scan. No automatic
+startup or foreground/background scan scheduler is enabled.
+
+ACTUAL EXECUTION
+Recompiled and executed all six isolated C/SQLite fixtures:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime cognitive_episode_runtime cognitive_relation_runtime cognitive_turn_scan_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All six exited 0 with no sanitizer diagnostics in the run:
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive directed relation fixture passed.
+  Cognitive bounded turn scan fixture passed.
+Exact local git hash-object matches uploaded blobs:
+  r2_ci_turn_scan.h              e98ad5f450dcc9b08186a381354c6dde6eaf366e
+  tests/cognitive_turn_scan_runtime.c
+                                 b8ffbbcad1a651910f0590fa9dff868348deb9d5
+
+The new fixture demonstrates sparse IDs, unrelated events, invalid
+turn coverage gaps, injected failure after durable episode insertion
+before cursor commit, retry after file reopen without duplicate
+episode, unavailable-source non-advancement, atomic rollback of a
+failed gap insert, a later corrected turn recovered by rescan, and
+generation-change non-advancement. Original source writes remain
+unchanged during backfill. Full production and historical installation
+tests remain open. The logical integration index remains a shadow
+prototype; no real robot database was accessed.
+
+NEXT
+Extend the exact evidence interface to activity/session identities,
+then implement durable activity episodes with observed open/end
+boundaries and lifecycle revisions. Capture owner-issued high-water
+bounds, reconcile changed/deleted records, and add bounded association
+and sensory membership backfill before enabling active context.
+=======================================================================
