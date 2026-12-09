@@ -38,6 +38,37 @@ static inline int r2_ci_reasoning_json_add(struct json_object *obj,const char *k
     }
     return 0;
 }
+/* Historical classification labels refer to an original receipt,
+ * never to the freshly resolved utterance unless its revision matches.
+ * Preserve every selected classification of this root, including
+ * conflicting or unresolved lineage. No old prose is reconstructed. */
+static inline int r2_ci_reasoning_history_json(struct json_object *row,
+    const R2CIConceptReview *review,const R2CIRevision *fresh)
+{
+    struct json_object *items=NULL;
+    const char *kind[]={"observed negative","stale classification","unavailable classification"};
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        const R2CIHistoryRow *old=&review->history_focus[i];
+        if(!old->id || !r2_evidence_key_equal(&old->lineage.root.key,&fresh->key)) continue;
+        if(!items) items=json_object_new_array();
+        if(!items) return -1;
+        struct json_object *v=json_object_new_object();
+        int ok=v &&
+            !r2_ci_reasoning_json_add(v,"classification_id",json_object_new_int64(old->id)) &&
+            !r2_ci_reasoning_json_add(v,"prior_polarity",json_object_new_int(old->polarity)) &&
+            !r2_ci_reasoning_json_add(v,"observed_category",json_object_new_string(kind[i])) &&
+            !r2_ci_reasoning_json_add(v,"classified_root_revision",json_object_new_int64(old->lineage.root.revision)) &&
+            !r2_ci_reasoning_json_add(v,"classified_evidence_owner",json_object_new_int(old->lineage.evidence.key.owner)) &&
+            !r2_ci_reasoning_json_add(v,"classified_evidence_revision",json_object_new_int64(old->lineage.evidence.revision)) &&
+            !r2_ci_reasoning_json_add(v,"root_revision_matches_input",json_object_new_boolean(
+                r2_ci_revision_matches(&old->lineage.root,fresh)));
+        if(!ok || json_object_array_add(items,v)) {
+            if(v) json_object_put(v);
+            json_object_put(items);return -1;
+        }
+    }
+    return items?r2_ci_reasoning_json_add(row,"older_classifications",items):0;
+}
 static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
 {
     struct json_object *root=json_object_new_object(),*rows=json_object_new_array();
@@ -91,6 +122,7 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
             !r2_ci_reasoning_json_add(row,"proposal_endpoint",json_object_new_boolean(
                 (sources->sources[a->position].roles & (R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))!=0)) &&
             !r2_ci_reasoning_json_add(row,"user_text",json_object_new_string_len(a->text,(int)a->length));
+        if(ok) ok=!r2_ci_reasoning_history_json(row,&s->review,&a->receipt);
         if(ok && !json_object_array_add(rows,row)) row=NULL;
         else ok=0;
         if(row) json_object_put(row);
@@ -131,16 +163,31 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
        experience. Preserve endpoints and existing source order after
        it. A bounded inference is not exhaustive comparison coverage. */
     if(v.total>R2_CI_CONCEPT_SOURCE_MAX) return -1;
-    size_t order[R2_CI_CONCEPT_SOURCE_MAX],n=0,priority=SIZE_MAX;
+    size_t order[R2_CI_CONCEPT_SOURCE_MAX],n=0,priority=SIZE_MAX,older=SIZE_MAX;
+    /* Preserve the three-slot receipt contract. Give one historical
+       root first opportunity and rotate categories on later checkpoints.
+       This is bounded selection, not a claim that every old root has
+       received semantic review. Unavailable payloads remain omitted. */
+    for(size_t k=0;k<R2_CI_HISTORY_FOCUS_MAX && older==SIZE_MAX;k++) {
+        size_t kind=((size_t)(t.version-1)%R2_CI_HISTORY_FOCUS_MAX+k)%R2_CI_HISTORY_FOCUS_MAX;
+        const R2CIHistoryRow *row=&s->review.history_focus[kind];
+        if(!row->id) continue;
+        for(size_t i=0;i<v.total;i++) if(
+            (s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_OLDER_ROOT) &&
+            r2_evidence_key_equal(&s->refresh.sources.sources[i].key,&row->lineage.root.key) &&
+            s->refresh.observations[i].exact_observation &&
+            s->refresh.observations[i].status==R2_CI_RESOLVED) {older=i;break;}
+    }
     for(size_t i=0;i<v.total;i++) {
         unsigned roles=s->refresh.sources.sources[i].roles;
-        if((roles&R2_CI_CONCEPT_COMPARISON) &&
-            !(roles&(R2_CI_CONCEPT_EVIDENCE|R2_CI_CONCEPT_ROOT)) &&
+        if(i!=older && (roles&R2_CI_CONCEPT_COMPARISON) &&
+            !(roles&(R2_CI_CONCEPT_EVIDENCE|R2_CI_CONCEPT_ROOT|R2_CI_CONCEPT_OLDER_EVIDENCE|R2_CI_CONCEPT_OLDER_ROOT)) &&
             s->refresh.observations[i].exact_observation &&
             s->refresh.observations[i].status==R2_CI_RESOLVED) {priority=i;break;}
     }
+    if(older!=SIZE_MAX) order[n++]=older;
     if(priority!=SIZE_MAX) order[n++]=priority;
-    for(size_t i=0;i<v.total;i++) if(i!=priority) order[n++]=i;
+    for(size_t i=0;i<v.total;i++) if(i!=priority && i!=older) order[n++]=i;
     size_t reads=0;
     for(size_t k=0;k<n && v.count<R2_CI_REASON_INPUT_MAX && reads<R2_CI_REASON_READ_MAX;k++) {
         size_t i=order[k];
