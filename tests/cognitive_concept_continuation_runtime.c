@@ -152,9 +152,27 @@ int main(void)
     assert(r.selection.review.review.incomplete &&
         r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,0,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_UNAVAILABLE && !payload.page.records);
     r2_ci_recurrent_release_concept(&r);
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(r2_ci_concept_selection_step(&r.maintenance,work,queue,idx,&r.selection,reader,src)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(!r2_ci_candidate_add(idx,candidate,&c,-1,reader,src));
+    assert(r2_ci_concept_selection_step(&r.maintenance,work,queue,idx,&r.selection,reader,src)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(r2_ci_concept_selection_step(&r.maintenance,work,queue,idx,&r.selection,reader,src)==R2_CI_CONCEPT_REFRESH_RETRY);
+    r2_ci_recurrent_release_concept(&r);
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    for(size_t i=0;i<3;i++) {
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,idx,&r.selection,reader,src);
+        assert(rc==(i==2?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS));
+    }
+    R2CIThread previous=t;
+    t.stage++;strcpy(t.note,"reconsidered the changed evidence; comparison remains unfinished");
+    assert(r2_ci_concept_selection_save(&r.maintenance,work,queue,idx,&r.selection,&t)==R2_CI_CONCEPT_OK && t.version==previous.version+1);
+    assert(r2_ci_concept_selection_save(&r.maintenance,work,queue,idx,&r.selection,&previous)==R2_CI_CONCEPT_RETRY);
+    assert(r2_ci_concept_continuation(&r.maintenance,work,queue,idx,t.id,&continuation)==R2_CI_CONCEPT_OK &&
+        !continuation.checkpoint_changed && !continuation.review_changed && !strcmp(continuation.thread.note,t.note));
+    r2_ci_recurrent_release_concept(&r);
     t.state=R2_CI_THREAD_COMPLETED;assert(!r2_ci_thread_save(work,idx,&t,NULL,NULL));
     R2CIConceptPage page={0};assert(!r2_ci_concept_page(&r.maintenance,work,queue,idx,0,INT64_MAX,8,&page) && !page.count);
-    assert(scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;")==2);
+    assert(scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;")==3);
     assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
     puts("Cognitive persistent concept continuation fixture passed.");return 0;
 }
