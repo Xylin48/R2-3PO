@@ -22,18 +22,21 @@ static inline int r2_ci_turn_scan_init(sqlite3 *db)
         "through_id INTEGER NOT NULL CHECK(through_id>=0),after_id INTEGER NOT NULL DEFAULT 0 CHECK(after_id>=0 AND after_id<=through_id),"
         "done INTEGER NOT NULL DEFAULT 0 CHECK(done IN(0,1) AND (done=0 OR after_id=through_id)));"
         "CREATE TABLE IF NOT EXISTS main.ci_turn_scan_gap(scan_id INTEGER NOT NULL REFERENCES ci_turn_scan(id),"
-        "native_id INTEGER NOT NULL CHECK(native_id>0),reason INTEGER NOT NULL CHECK(reason=1),PRIMARY KEY(scan_id,native_id));",
+        "native_id INTEGER NOT NULL CHECK(native_id>0),reason INTEGER NOT NULL CHECK(reason=1),PRIMARY KEY(scan_id,native_id));"
+        "CREATE TABLE IF NOT EXISTS main.ci_turn_scan_queue(scan_id INTEGER PRIMARY KEY REFERENCES ci_turn_scan(id),"
+        "queue BLOB NOT NULL CHECK(typeof(queue)='blob' AND length(queue)=16 AND queue<>zeroblob(16)));",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
 
 /* A new scan is deliberate: later rescans can examine corrected source rows. */
-static inline int r2_ci_turn_scan_begin(sqlite3 *db,const R2EvidenceGeneration *generation,
-    int64_t through,int64_t *out)
+static inline int r2_ci_turn_scan_begin_mode(sqlite3 *db,const R2EvidenceGeneration *generation,
+    int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
 {
     if (!out) return -1;
     *out=0;
     if (!db || !r2_evidence_generation_valid(generation) || through<0 ||
+        (queue && !r2_evidence_generation_valid(queue)) ||
         !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3_stmt *st=NULL;
@@ -43,9 +46,40 @@ static inline int r2_ci_turn_scan_begin(sqlite3 *db,const R2EvidenceGeneration *
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t id=sqlite3_last_insert_rowid(db);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1 && id>0;
+    if(ok && queue) {
+        st=NULL;rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_scan_queue(scan_id,queue) VALUES(?1,?2);",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,queue->bytes,16,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    }
     if (r2_ci_finish(db,ok)) return -1;
     *out=id;
     return 0;
+}
+
+/* Existing direct-index scan admission remains source-compatible. */
+static inline int r2_ci_turn_scan_begin(sqlite3 *db,const R2EvidenceGeneration *generation,
+    int64_t through,int64_t *out)
+{return r2_ci_turn_scan_begin_mode(db,generation,through,NULL,out);}
+
+/* Never mix direct-index and queue-bound processing on one durable cursor.
+ * A pre-extension database without this table contains only direct scans. */
+static inline int r2_ci_turn_scan_mode(sqlite3 *db,int64_t id,const R2EvidenceGeneration *queue)
+{
+    int64_t exists=0;
+    if(!db || id<=0 || (queue && !r2_evidence_generation_valid(queue)) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_turn_scan_queue' COLLATE NOCASE;",&exists)) return -1;
+    if(!exists) return queue?-1:0;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT queue FROM main.ci_turn_scan_queue WHERE scan_id=?1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=0;
+    if(rc==SQLITE_ROW && queue) {
+        const void *g=sqlite3_column_type(st,0)==SQLITE_BLOB && sqlite3_column_bytes(st,0)==16?sqlite3_column_blob(st,0):NULL;
+        ok=g && !memcmp(g,queue->bytes,16) && sqlite3_step(st)==SQLITE_DONE;
+    } else if(rc==SQLITE_DONE && !queue) ok=1;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 
 static inline int r2_ci_turn_scan_read(sqlite3 *db,int64_t id,R2CITurnScan *out)
@@ -106,10 +140,17 @@ static inline int r2_ci_turn_scan_checkpoint(sqlite3 *db,const R2CITurnScan *s,
  * Never advance on unavailable, unenrolled or mismatched generation reads.
  * Ingest precedes checkpoint: interruption between the transactions is
  * harmless because a repeated turn is idempotent. One owner row per step. */
-static inline int r2_ci_turn_scan_step(sqlite3 *db,int64_t scan,R2CISourceReader read,void *context)
+typedef int (*R2CITurnScanVisitor)(sqlite3 *index,const R2EvidenceScopedPage *turn,void *context);
+static inline int r2_ci_turn_scan_direct(sqlite3 *db,const R2EvidenceScopedPage *turn,void *context)
+{
+    (void)context;int64_t episode=0;
+    return r2_ci_ingest_turn(db,turn,NULL,&episode)==0 && episode>0?0:-1;
+}
+static inline int r2_ci_turn_scan_step_mode(sqlite3 *db,int64_t scan,const R2EvidenceGeneration *queue,
+    R2CISourceReader read,void *context,R2CITurnScanVisitor visit,void *visit_context)
 {
     R2CITurnScan s={0};
-    if (!read || r2_ci_turn_scan_read(db,scan,&s)!=1) return -1;
+    if (!read || !visit || r2_ci_turn_scan_read(db,scan,&s)!=1 || r2_ci_turn_scan_mode(db,scan,queue)) return -1;
     if (s.done) return 1;
     R2EvidenceScopedPage p={0};
     int rc=read(context,R2_EVIDENCE_LIFE_LOG,s.after,s.through,1,&p);
@@ -125,7 +166,7 @@ static inline int r2_ci_turn_scan_step(sqlite3 *db,int64_t scan,R2CISourceReader
         if (ok) {
             if (r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_TYPE],"conversation_turn")) {
                 if (r2_ci_turn_valid(r)) {
-                    int64_t episode=0;ok=r2_ci_ingest_turn(db,&p,NULL,&episode)==0 && episode>0;
+                    ok=visit(db,&p,visit_context)==0;
                 } else gap=r->id;
             }
             done=!p.page.has_more;next=done?s.through:r->id;
@@ -135,5 +176,9 @@ static inline int r2_ci_turn_scan_step(sqlite3 *db,int64_t scan,R2CISourceReader
     if (!ok || r2_ci_turn_scan_checkpoint(db,&s,next,done,gap)) return -1;
     return done;
 }
+
+/* Preserve the original direct ingestion contract and cursor semantics. */
+static inline int r2_ci_turn_scan_step(sqlite3 *db,int64_t scan,R2CISourceReader read,void *context)
+{return r2_ci_turn_scan_step_mode(db,scan,NULL,read,context,r2_ci_turn_scan_direct,NULL);}
 
 #endif
