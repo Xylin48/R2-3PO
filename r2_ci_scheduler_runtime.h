@@ -156,8 +156,11 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         if(rc>=0) out->status=rc?R2_CI_SCHED_UNIT:R2_CI_SCHED_IDLE;
         return out->status;
     }
+    /* A production selection consumes one concept from a page. Do not
+       advance past a second candidate that the owner did not consider. */
+    size_t page_limit=s->reasoning_enabled && s->recurrent.next==R2_CI_RECURRENT_CONCEPT?1:limit;
     if(r2_ci_recurrent_step(&s->recurrent,s->work,s->queue,s->index,read,source,now,
-        limit,yield,yield_ctx,&out->step)) return out->status;
+        page_limit,yield,yield_ctx,&out->step)) return out->status;
     if(out->step.status==R2_CI_RECURRENT_YIELDED) out->status=R2_CI_SCHED_YIELDED;
     else {
         if(s->ticks_until_feed) s->ticks_until_feed--;
