@@ -19,6 +19,7 @@ typedef struct {
 static inline R2CITurnResult r2_ci_turn_refresh(sqlite3 *index,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out)
 {
+    if(!out) return R2_CI_TURN_ERROR;
     *out=(R2CIRevision){0};
     if(!r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG || !read)
         return R2_CI_TURN_ERROR;
