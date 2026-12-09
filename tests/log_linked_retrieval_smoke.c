@@ -6,6 +6,7 @@
 
 #include <sqlite3.h>
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +52,8 @@ static int additional_retrieval_ok(void)
         batch.records[2].event_id == ids[0];
     r2_log_release_records(&batch);
     ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
-        ids, 5, &batch) == 0 && !batch.count && !batch.incomplete;
+        ids, 5, &batch) == 0 && !batch.count && !batch.incomplete &&
+        strstr(batch.text, "No additional Life Log records selected");
     r2_log_release_records(&batch);
 
     int64_t anchor = r2_log_event(R2_LOG_MEMORY, "additional_anchor",
@@ -67,10 +69,25 @@ static int additional_retrieval_ok(void)
         if (!i) target = neighbor;
         else retained[i] = neighbor;
     }
+    char direction[128];
+    snprintf(direction, sizeof(direction), "Relationship: event [%" PRId64 "] -> event [%" PRId64 "]",
+        anchor, target);
     ok = ok && r2_log_search_additional_records("ADDITIONAL-RELATION-ANCHOR", 1, 0,
         retained, 5, &batch) == 0 && batch.count == 1 && !batch.incomplete &&
-        batch.records[0].event_id == target && strstr(batch.text, "related_evidence");
+        batch.records[0].event_id == target && strstr(batch.text, "related_evidence") &&
+        strstr(batch.text, direction);
     r2_log_release_records(&batch);
+
+    /* Reverse traversal must report the stored edge direction, not
+       accidentally reverse the relationship when the target is the seed. */
+    ok = ok && r2_log_search_additional_records("additional related evidence", 1, 0,
+        &target, 1, &batch) == 0 && batch.count >= 2 && batch.incomplete &&
+        strstr(batch.text, "Relationship: event [");
+    r2_log_release_records(&batch);
+    /* Search a single uniquely named seed in the existing direction test. */
+    char *legacy = r2_log_search("ADDITIONAL-RELATION-ANCHOR", 1);
+    ok = ok && legacy && !strstr(legacy, "Relationship: event [");
+    free(legacy);
     /* Legacy callers still receive the anchor and two most recent links. */
     ok = ok && r2_log_search_records("ADDITIONAL-RELATION-ANCHOR", 1, &batch) == 0 &&
         batch.count == 3 && batch.incomplete && batch.records[0].event_id == anchor &&

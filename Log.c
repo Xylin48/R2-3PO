@@ -4661,7 +4661,8 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     if (query) {
         const char *sql_links =
             "SELECT l.relationship, l.notes, e.id, e.category, e.event_type, "
-            "e.summary, e.details, e.source, e.utc_time, e.local_time "
+            "e.summary, e.details, e.source, e.utc_time, e.local_time, "
+            "l.from_event_id, l.to_event_id "
             "FROM r2_log_links l JOIN r2_log_events e ON e.id = "
             "CASE WHEN l.from_event_id = ?1 THEN l.to_event_id ELSE l.from_event_id END "
             "WHERE (l.from_event_id = ?1 OR l.to_event_id = ?1) "
@@ -4813,6 +4814,17 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     output = NULL;
                     break;
                 }
+                /* Structured linked records can be admitted independently
+                   of their seed. Preserve the stored direction on the row
+                   itself; do not infer it from the surrounding prose. */
+                if (batch && append_text(&output, &length, &capacity,
+                        "    Relationship: event [%" PRId64 "] -> event [%" PRId64 "]\n",
+                        (int64_t)sqlite3_column_int64(link_statement, 10),
+                        (int64_t)sqlite3_column_int64(link_statement, 11)) != 0) {
+                    free(output);
+                    output = NULL;
+                    break;
+                }
                 if (edge[1] && *edge[1] &&
                     append_text(&output, &length, &capacity,
                                 "    Link notes: %s\n", edge[1]) != 0) {
@@ -4859,9 +4871,10 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     }
 
     if (output && length == 0) {
-        const char *empty = query
-            ? "No Life Log events matched that search.\n"
-            : "The Life Log contains no events yet.\n";
+        const char *empty = selected_count
+            ? "No additional Life Log records selected for that search.\n"
+            : query ? "No Life Log events matched that search.\n"
+                    : "The Life Log contains no events yet.\n";
         snprintf(output, capacity, "%s", empty);
     }
     sqlite3_finalize(statement);
