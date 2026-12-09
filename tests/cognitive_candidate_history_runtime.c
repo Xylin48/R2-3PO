@@ -179,7 +179,7 @@ int main(void)
     R2CIReasoningReceipt pending={0};
     assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,index,0,reader,src,&pending)==1 &&
         pending.state==R2_CI_REASON_APPLIED);
-    assert(scalar(index,"SELECT count(*) FROM ci_candidate_evidence;")==113);
+    assert(scalar(index,"SELECT count(*) FROM ci_candidate_evidence;")==114);
     assert(r2_ci_history_reduce_step(index,candidate,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
     for(int i=0;i<110 && !reduced.complete;i++) {
         R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,candidate,&reduced);
