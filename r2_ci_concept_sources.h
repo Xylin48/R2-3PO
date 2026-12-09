@@ -6,9 +6,9 @@
  * classified evidence/canonical roots, including inactive cache keys.
  * Keep classification lineage separate from source identity. No source
  * payload is copied into the associative index or continuation store. */
-#define R2_CI_CONCEPT_SOURCE_MAX (2+2*R2_CI_CANDIDATE_LIMIT)
+#define R2_CI_CONCEPT_SOURCE_MAX (2+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW)
 enum {R2_CI_CONCEPT_SUBJECT=1u,R2_CI_CONCEPT_OBJECT=2u,
-    R2_CI_CONCEPT_EVIDENCE=4u,R2_CI_CONCEPT_ROOT=8u};
+    R2_CI_CONCEPT_EVIDENCE=4u,R2_CI_CONCEPT_ROOT=8u,R2_CI_CONCEPT_COMPARISON=16u};
 typedef struct {
     R2EvidenceKey key;
     unsigned roles;
@@ -90,6 +90,10 @@ static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CICon
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && s.classifications==v.review.evidence.records;
     if(!ok) return -1;
+    R2CIComparisonCue cues[R2_CI_CUE_WINDOW]={0};size_t nc=0;
+    if(r2_ci_candidate_cues_tx(db,candidate,cues,&nc) || nc!=v.comparisons) return -1;
+    for(size_t i=0;i<nc;i++)
+        if(r2_ci_concept_source_add(&s,&cues[i].key,R2_CI_CONCEPT_COMPARISON,&pos)) return -1;
     *out=s;*review=v;return 1;
 }
 static inline int r2_ci_concept_sources(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
