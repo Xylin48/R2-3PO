@@ -111,18 +111,25 @@ static inline int r2_ci_candidate_receipt_current_tx(sqlite3 *db,const R2CIRevis
     return rc<0?-1:rc==1 && r2_ci_revision_matches(r,&now);
 }
 
-/* Record a proposed classification of one complete turn (or its journal
- * index). Append historical classifications rather than overwriting them.
- * 0 recorded/replayed, 1 unresolved/capacity, -1 error. No promotion. */
-static inline int r2_ci_candidate_add(sqlite3 *db,int64_t candidate,const R2EvidenceKey *key,
-    int polarity,R2CISourceReader read,void *ctx)
+/* Transaction-owned classification insertion. The caller must establish
+ * native lineage before entering the transaction, and roll back on any
+ * nonzero result. Never resolve a different current revision in place of
+ * the one actually classified by a reasoning operation. */
+static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
+    const R2CILineage *lineage,int polarity)
 {
-    if (!db || candidate<=0 || (polarity!=1 && polarity!=-1)) return -1;
-    R2CILineage v={0};int result=r2_ci_turn_lineage(db,key,read,ctx,&v);
-    if (result) return result;
-    if (sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || sqlite3_get_autocommit(db) || candidate<=0 || !lineage ||
+        (polarity!=1 && polarity!=-1)) return -1;
+    R2CILineage v=*lineage;
+    if(!r2_evidence_key_valid(&v.evidence.key) || !r2_evidence_key_valid(&v.root.key) ||
+        v.root.key.owner!=R2_EVIDENCE_LIFE_LOG || v.evidence.key.id!=v.root.key.id ||
+        memcmp(v.evidence.key.generation.bytes,v.root.key.generation.bytes,16) ||
+        !((v.basis==R2_CI_LINEAGE_DIRECT && v.evidence.key.owner==R2_EVIDENCE_LIFE_LOG &&
+           r2_ci_revision_matches(&v.evidence,&v.root)) ||
+          (v.basis==R2_CI_LINEAGE_JOURNAL && v.evidence.key.owner==R2_EVIDENCE_SENSORY_INDEX)))
+        return -1;
     int ev=r2_ci_candidate_receipt_current_tx(db,&v.evidence),root=r2_ci_candidate_receipt_current_tx(db,&v.root);
-    if (ev!=1 || root!=1) {r2_ci_finish(db,0);return ev<0 || root<0?-1:1;}
+    if(ev!=1 || root!=1) return ev<0 || root<0?-1:1;
     int64_t a=0,b=0;
     int ok=r2_ci_ref(db,&v.evidence.key,&a)==0 && r2_ci_ref(db,&v.root.key,&b)==0;
     sqlite3_stmt *st=NULL;
@@ -156,8 +163,21 @@ static inline int r2_ci_candidate_add(sqlite3 *db,int64_t candidate,const R2Evid
         if (pass==2) rc=rc==SQLITE_ROW?sqlite3_step(st):SQLITE_ERROR;
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && (pass!=1 || sqlite3_changes(db)==1);st=NULL;
     }
-    if (ok && !duplicate && count>=R2_CI_CANDIDATE_LIMIT) {r2_ci_finish(db,0);return 1;}
-    return r2_ci_finish(db,ok);
+    if(ok && !duplicate && count>=R2_CI_CANDIDATE_LIMIT) return 1;
+    return ok?0:-1;
+}
+
+/* Preserve the original source-resolving public API and return values. */
+static inline int r2_ci_candidate_add(sqlite3 *db,int64_t candidate,const R2EvidenceKey *key,
+    int polarity,R2CISourceReader read,void *ctx)
+{
+    if(!db || candidate<=0 || (polarity!=1 && polarity!=-1)) return -1;
+    R2CILineage v={0};int result=r2_ci_turn_lineage(db,key,read,ctx,&v);
+    if(result) return result;
+    if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    result=r2_ci_candidate_add_lineage_tx(db,candidate,&v,polarity);
+    if(result) {r2_ci_finish(db,0);return result;}
+    return r2_ci_finish(db,1);
 }
 
 typedef struct {size_t records,stale,unavailable,supporting,contradicting,mixed;} R2CICandidateReview;
