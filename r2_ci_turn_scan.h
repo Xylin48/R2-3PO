@@ -29,6 +29,8 @@ static inline int r2_ci_turn_scan_init(sqlite3 *db)
     return r2_ci_finish(db,ok);
 }
 
+static inline int r2_ci_turn_scan_mode(sqlite3 *db,int64_t id,const R2EvidenceGeneration *queue);
+
 /* A new scan is deliberate: later rescans can examine corrected source rows. */
 static inline int r2_ci_turn_scan_begin_mode(sqlite3 *db,const R2EvidenceGeneration *generation,
     int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
@@ -53,6 +55,7 @@ static inline int r2_ci_turn_scan_begin_mode(sqlite3 *db,const R2EvidenceGenerat
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
+    if(ok && queue) ok=r2_ci_turn_scan_mode(db,id,queue)==0;
     if (r2_ci_finish(db,ok)) return -1;
     *out=id;
     return 0;
