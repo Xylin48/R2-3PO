@@ -1109,3 +1109,119 @@ from actual relevant cues, proposal endpoint receipts and promotion
 policy; integrate learned results into retrieval; native verification
 and resource measurement before Phase G. Alternate Self Lab remains
 the subsequent separate project.
+
+
+2026-12-09 — Phase F, sections 10–11: new concept formation in the recurrent lifecycle
+Parent: 0bb362f7436fcb3314b5131d65f4e8f46f86b821
+Continues the formation queue/result/model interfaces introduced in
+the preceding workload. No Alternate Self Lab implementation or new
+physical database.
+
+Runtime preparation now initializes ci_formation_offer in the
+existing derived queue and ci_formation_result in the existing
+associative index. During ordinary topic retrieval, the opted-in
+conversation path can retain one complete native historical
+conversation cue (first usable of up to two selected IDs) in the
+request-local scope. The original native turn must commit with a
+generated response before the derived pair is admitted. Check the
+Life Log generation and high-water and published queue/target tokens.
+No actual claim is inferred from the fact that retrieval selected
+a record. Only the scheduler runs formation inference and writes
+the associative index. The separate foreground queue admission is
+best effort: contention or failure is reported, does not roll back
+the native turn, and is not yet a durable replay of unadmitted cues.
+
+Scheduler consumes a pending formation opportunity, first checking
+for an already committed result. A prior index commit can therefore
+be acknowledged after a queue write failure or restart, without
+another model request or duplicate candidate. Native source outages
+retain the opportunity and advance the disposable cursor; incompatible
+source identity or incomplete turn becomes obsolete; oversized input
+is deferred. Explicit deferred re-admission policy is still open.
+The model receives exact complete native user utterances, not R2's
+generated replies. It may produce a scoped provisional claim with
+two matching quotations or an explicit null proposal. The existing
+r2_model_generate gate, complete JSON parser and context fitting
+are used. A canceled, malformed or changed-input result does not
+become a decision. Commit the provisional candidate and original
+endpoint revision/digest/quote spans in one index transaction;
+acknowledge separately. Newly created candidates enter the existing
+candidate admission and concept continuation paths. Formation does
+not implicitly add support classifications or promote a proposition.
+
+The same R2_COGNITIVE_REASONING opt-in controls both reconsideration
+and formation. Both share the original global THINK_INTERVAL attempt
+cadence. Alternate model-task priority after actual attempts, and
+force ordinary maintenance between optional units. Preserve a ready
+concept selection across the cooldown and recheck its evidence before
+use. This avoids the prior possibility that a series of unavailable
+formation opportunities consumes every eligible maintenance iteration.
+One global rate limit, single scheduler thread and original shared
+text-model gate; no new inference worker. Fairness and latency remain
+unmeasured under real workloads.
+
+Metacognition now separately reviews a recorded formation basis via
+r2_ci_candidate_origin.h. Distinguish no recorded origin, observed
+current, changed, and unavailable. Older candidates retain their old
+contract: absent formation metadata is not a fabricated origin.
+If multiple recorded bases exist, inspect a deterministic queue/offer
+ordered receipt, not an asserted chronological first or extra support.
+The original basis remains historical and is never silently repinned.
+Changed/unavailable origin contributes to incomplete review; it is
+not a contradiction classification. Extend the review fingerprint
+only when a recorded origin exists, preserving the legacy encoding
+otherwise. Include status in selected private reasoning and optional
+foreground concept metadata. Incomplete fresh retrieval must not
+claim current origin. Explicit revision/reaffirmation of a changed
+proposal basis and evidence-backed promotion policy remain open.
+
+New native fixture tests/cognitive_formation_runtime.c exercises
+binding and duplicate admission, source-only JSON, invalid quote,
+transaction rollback, changed input, split commit/acknowledgment
+restart, original proposal basis correction and continuation
+invalidation, outage, and no-proposal result. Authored and read back;
+not run against the native dependency tree.
+
+Direct local verification this workload:
+  git ls-remote failed DNS resolution again. Connector source reads
+  and writes succeeded. Complete native checkout remains unavailable.
+  /tmp/r2-formation-audit/schema_test.py executed successfully using
+  extracted exact SQL schema, insert/select/update statements from
+  the committed formation queue and result headers. Checked binding
+  constraints, unique pair identity, invalid IDs/generation,
+  transactional rollback with trigger failure, separate index commit
+  and queue acknowledgment failure/reopening, conditional acknowledgment,
+  explicit no-proposal persistence and indexed pending/origin lookups.
+  This is a SQL-level fixture, not execution of the full C result path.
+
+  Exact reconstructed headers matched Git blob hashes:
+    r2_ci_formation_queue.h a77d6ba7c9a19e1ff8e72de94b7f622402a5e70a
+    r2_ci_candidate_origin.h c6f364eb52b862337bf219b6430b9cbd4b44a079
+  Compiled queue_boundary.c and origin_boundary.c independently using
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
+      -fno-sanitize-recover=all -no-pie <fixture> -lsqlite3
+  Ran with ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+  UBSAN_OPTIONS=halt_on_error=1. Both exited zero; no sanitizer
+  diagnostics. Queue test uses real SQLite files and competing
+  connections with simulated queue token provider. Origin test uses
+  actual SQL and simulated revision/registry provider. Origin fixture
+  initially failed strict warnings due to a test initializer missing
+  braces; corrected the fixture, not the committed header. Checked
+  legacy no-origin, current basis, repeated observation, changed
+  revision/digest, missing source, outage, mismatched endpoint and
+  malformed receipt. These are bounded direct tests, not a full native
+  model/scheduler run. No physical host launch, default activation,
+  or deployment performed.
+
+  Readback:
+    r2_ci_formation_result.h 3b299bba28cdf929c30af8bd29ef8826c12ed18c
+    r2_ci_formation_model.h c3ce4cbd9b4f571f15caaa522e1db9ad0f3d3e65
+    r2_ci_metacognition.h dbb2b4547184c0c45645d169f2b58871200080c6
+    r2_ci_concept_review.h 44d86e9845a6e63a41f8dfa21375e14b7b9d70e8
+    tests/cognitive_formation_runtime.c 1bbb6c041d954aff2e19316f773afc11bd3acfe1
+
+Remaining: durable cue admission reconciliation, selected proposal
+revision/reaffirmation rather than replacing historical origin,
+evidence-backed concept promotion, complete native compilation
+and end-to-end inference verification, resource and compatibility
+measurements. No claim of a finished Phase F or Phase G readiness.
