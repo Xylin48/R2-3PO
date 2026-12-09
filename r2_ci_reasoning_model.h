@@ -52,6 +52,9 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"source_identities",json_object_new_int64((int64_t)v->total)) &&
         !r2_ci_reasoning_json_add(root,"included_user_utterances",json_object_new_int64((int64_t)v->count)) &&
         !r2_ci_reasoning_json_add(root,"registry_review_incomplete",json_object_new_boolean(m->incomplete)) &&
+        !r2_ci_reasoning_json_add(root,"recorded_formation_basis",json_object_new_string(
+            m->origin.state==R2_CI_ORIGIN_CURRENT?"observed current":m->origin.state==R2_CI_ORIGIN_CHANGED?"changed":
+            m->origin.state==R2_CI_ORIGIN_UNAVAILABLE?"unavailable":"not recorded")) &&
         !r2_ci_reasoning_json_add(root,"observed_supporting_roots",json_object_new_int64((int64_t)m->evidence.supporting)) &&
         !r2_ci_reasoning_json_add(root,"observed_contradicting_roots",json_object_new_int64((int64_t)m->evidence.contradicting)) &&
         !r2_ci_reasoning_json_add(root,"observed_mixed_roots",json_object_new_int64((int64_t)m->evidence.mixed));
