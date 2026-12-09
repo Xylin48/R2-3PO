@@ -8287,19 +8287,22 @@ static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
             const char *state = m->state == R2_CI_META_DISPUTED ? "disputed" :
                 m->state == R2_CI_META_SUPPORT_ONLY ? "support only" :
                 m->state == R2_CI_META_CONTRADICTION_ONLY ? "contradiction only" : "unresolved";
+            const char *basis = m->origin.state == R2_CI_ORIGIN_CURRENT ? "observed current" :
+                m->origin.state == R2_CI_ORIGIN_CHANGED ? "changed" :
+                m->origin.state == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
             int n;
             if (v.verified != v.sources)
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu. Review incomplete; prior classifications are not current evidence.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources);
+                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s. Review incomplete; prior classifications are not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis);
             else
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu; observed classification state=%s; incomplete=%s. "
+                    "Fresh source checks: %zu/%zu; recorded formation basis=%s; observed classification state=%s; incomplete=%s. "
                     "Distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu. "
                     "These are recorded interpretations, not established truth or independent observations.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, state,
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, state,
                     m->incomplete ? "yes" : "no", m->evidence.supporting, m->evidence.contradicting,
                     m->evidence.mixed, m->evidence.stale, m->evidence.unavailable);
             if (n < 0) result = NULL;
