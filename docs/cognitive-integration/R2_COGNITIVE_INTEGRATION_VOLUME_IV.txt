@@ -1,0 +1,379 @@
+=======================================================================
+R2-3PO: COGNITIVE INTEGRATION WORKBOOK
+VOLUME IV — SHARED NEUROLOGICAL ARCHITECTURE AND PERSISTENT COGNITIVE CACHE
+=======================================================================
+8 December 2026 | Revision 1.0 | Approved design direction; implementation pending
+Companion to Volumes I–III. Reference head: 97e39bad5505e7167102a236197d18ac57ff6215.
+
+01. PURPOSE AND CONTINUITY
+-------------------------
+The creator approved a database for the databases and a persistent
+cognitive cache, with the Nintendo Triforce/GameCube/Wii relationship
+as the architectural analogy. This volume extends, not replaces, the
+four-layer program in Volumes I–III. The creator also approved attention,
+prospective memory, metacognition and concept formation as development
+directions, with the explicit requirement that learned contents must
+not be hardcoded.
+
+Memory preserves experience. The registry connects information.
+The cognitive cache maintains continuity of thought.
+
+The four established logical roles remain short-term activation,
+intermediate integration, long-term integrated history and associative
+knowledge. Volume II already anticipates canonical identity and active
+workspace mechanisms. Extend those mechanisms into the two new roles
+rather than creating competing identity systems or parallel workspaces.
+Two additional logical responsibilities do not necessarily mean two
+additional physical files. Candidate names r2_neurological_registry.db
+and r2_cognitive_cache.db are provisional; inventory existing code,
+tables and deployment constraints before deciding physical placement.
+The existing recurrent coordinator remains the execution authority for
+integration scheduling, not a seventh memory database or separate agent.
+
+02. THE NINTENDO COMPATIBILITY PRINCIPLE
+----------------------------------------
+Triforce is an arcade platform derived from GameCube architecture;
+Wii is a later console that extends the GameCube architectural family
+and supports native GameCube compatibility on compatible models.
+Triforce is not a predecessor that Wii universally emulates, and not
+every Wii model has GameCube compatibility. The analogy concerns shared
+foundations and extensions, not identical hardware or universal binary
+interchangeability.
+
+Apply this principle to R2: keep the original subsystem contracts and
+authoritative data intact while introducing common facilities usable
+by both old and new code. A new facility must extend capabilities,
+not force every existing caller to speak a new protocol before it can
+continue its established job. Do not replace a working owner with a
+simplified facsimile. Adapters expose existing native semantics rather
+than pretending to be the owner. Existing installations must retain
+history, learned relationships, configuration, record IDs, timestamps,
+action semantics and ordinary startup/shutdown behavior.
+
+Compatibility has several dimensions: source/API, on-disk data,
+behavior, deployment, operational performance and recovery. Passing a
+schema migration or compilation alone does not establish compatibility.
+Document supported version pairs; do not claim that an old executable
+can read a new schema until tested. New code must read supported legacy
+stores. Where old executables cannot safely read new data, retain an
+explicit reversible deployment boundary rather than promise impossible
+forward compatibility. Preserve writes by legacy owners; reconcile
+them through native interfaces. Never use the registry as a reason
+to freeze an active database or silently discard a legacy record.
+
+03. RESPONSIBILITY AND AUTHORITY
+--------------------------------
+Original owners: authoritative observations, diary entries, dialogue,
+modeled state, action receipts, reinforcement and other domain records.
+Short-term: recent context and current activation.
+Intermediate: pending evidence binding and consolidation.
+Long-term: durable integrated episodes and membership.
+Associations: learned concepts, relations and their evidence revisions.
+Registry: canonical cross-owner addressing, capabilities, lineage,
+revision and dependency resolution.
+Cache: persistent resumable cognitive work, references and working-set
+selection, including unresolved questions and deferred intentions.
+Coordinator: schedules work and reconciles generations through existing
+orchestration. It does not invent evidence or execute a new action path.
+
+The registry is a control-plane catalog and reference graph, not a
+universal payload store. The cache is a working-set and continuation
+facility, not a second authoritative biography. Cache entries may
+reference all four memory layers and original owners. They must never
+become a second copy of an experience merely by being activated.
+
+04. REGISTRY: CANONICAL ADDRESSING AND CAPABILITIES
+--------------------------------------------------
+Use the existing evidence identity interfaces and source adapters
+described in Volume II and Phase A of Volume III as the starting point.
+Inspect r2_evidence*.h and the r2_ci_* integration headers before
+adding interfaces; filenames alone do not establish implementation.
+
+Candidate logical records:
+ owner(owner_id, stable_namespace, schema_version, adapter_version,
+       capability_set, availability, last_verified_generation)
+ identity(ref_id, owner_id, native_key, incarnation, record_kind)
+ revision(ref_id, revision_token, observed_at, source_status)
+ lineage(child_ref, parent_ref, relation_kind, evidence_basis)
+ dependency(derived_id, source_ref, source_revision, dependency_kind)
+ delivery(owner_id, durable_cursor, watermark, reconciliation_state)
+
+The native key is opaque to other owners. A source reference includes
+owner identity, record identity and revision, not a guessed filesystem
+path. Use incarnation or equivalent identity protection if an owner
+can reuse native keys. Two owners with numeric ID 42 must not collide;
+two actual observations with identical text must remain distinct;
+mirrors must retain their record identity while sharing evidence lineage.
+Keep owner availability distinct from record absence and deletion.
+Unknown or unavailable must not be converted to false or empty evidence.
+
+Capabilities describe supported operations, not permissions to act.
+Examples: enumerate committed changes, resolve exact record, inspect
+revision, describe lineage and reconcile a cursor. A missing adapter
+is an explicit coverage gap. Registry data is not executable instruction.
+Use typed owner interfaces and existing authorization boundaries.
+Registry lookup never grants new hardware, filesystem or network access.
+
+05. REGISTRY LIFECYCLE AND CROSS-STORE CONSISTENCY
+-------------------------------------------------
+Register owners after their normal initialization and validate schema
+capabilities. Do not make an optional derived index a prerequisite for
+opening authoritative stores. Bootstrap from committed records, capture
+a watermark, then reconcile live changes without losing the interval
+between scanning and subscription. Mutable records need revision-aware
+reconciliation, not just increasing row IDs.
+
+Use durable delivery or replayable owner scans. Do not assume separate
+SQLite files commit atomically, especially under WAL. A source commit
+can precede registry publication; persist delivery progress only after
+the corresponding derived update commits. Replay must be idempotent.
+Avoid holding an owner write lock while invoking a second owner or
+waiting for model inference. Establish a documented lock ordering and
+bounded batches. Verify cursor recovery under interruption and duplicate
+notifications. Use actual owner transaction boundaries.
+
+When a source changes, mark dependent representations stale and
+revalidate before using them as current. Preserve historical revisions
+where supported; do not rewrite history to match a new interpretation.
+If a source is removed according to its owner policy, propagate the
+appropriate invalidation or deletion without reconstructing deleted
+payloads from derived copies. Never treat a registry entry as proof
+that a source is currently accessible.
+
+06. PERSISTENT COGNITIVE CACHE: NOT AN ORDINARY CACHE
+---------------------------------------------------
+A conventional cache is an optimization and may be disposable. This
+design has two distinct categories: disposable materialized retrieval
+results, and durable continuation checkpoints whose loss would erase
+unfinished cognitive work. Separate their retention and recovery
+contracts. Do not evict an unresolved intention merely to reclaim a
+page-cache slot. The durable portion is a workspace extension, not a
+duplicate of r2_short_term.db. Reuse existing workspace/checkpoint
+structures wherever their semantics already match.
+
+Candidate logical records:
+ thread(thread_id, kind, status, created_at, updated_at, generation)
+ activation(thread_id, ref_id, revision, relevance, origin, activated_at)
+ checkpoint(thread_id, generation, stage, continuation_data, owner_receipt)
+ question(thread_id, question_text, evidence_refs, uncertainty_status)
+ intention(thread_id, trigger_kind, trigger_ref, due_at, state, receipt_ref)
+ attention(thread_id, target_ref, reason, score_components, generation)
+ materialization(key, dependency_versions, payload, size, expiry)
+
+These are conceptual contracts, not mandated SQL. Use normalized
+reference tables where needed rather than opaque lists that cannot
+be validated. A continuation stores the task state, unresolved
+alternatives and evidence links needed to resume, not an assumed
+verbatim hidden model reasoning transcript. Do not claim access to
+unavailable internal model state. Preserve exact source records at
+their owners and resolve them when needed.
+
+Thread states may include active, suspended, awaiting_evidence,
+ready_to_resume, completed, abandoned and invalidated. Distinguish
+completion of thought from completion of a real-world action.
+Only an authoritative receipt establishes an action outcome. A restart
+does not prove a device is still running or an intention still valid.
+An old worker generation cannot replace a newer active checkpoint.
+
+07. ATTENTION AND RESOURCE ALLOCATION
+--------------------------------------
+Perception is not attention. A source can be available, capturing,
+processed, attended or acted upon; keep these states distinct.
+Use existing relevance, novelty, uncertainty, current goals, learned
+preferences, interruption cost and source freshness as candidate
+signals. Record why an item was selected and allow evidence to revise
+its relevance. Do not hardcode that a particular film, holiday, word
+or person always deserves attention. Existing identity and user
+control remain intact. A score is an engineering estimate, not proof
+of subjective interest.
+
+Attention must not monopolize the inference engine. Foreground
+conversation and explicit user requests retain their existing service
+contracts. Background processing is bounded and interruptible.
+Distinguish activation count, bytes, token budget, model time and
+SQLite page-cache usage. Preserve exact accepted input and essential
+follow-up context. Optional work can be deferred without dropping
+its durable checkpoint. Avoid periodic full-history scans; use
+indexed references, incremental updates and measured scheduling.
+No new model or GPU requirement is implied by this design.
+
+08. PROSPECTIVE MEMORY
+-----------------------
+Prospective memory is remembering an intention at a relevant future
+time or event, not merely recalling a previous conversation. Support
+time-based, event-based and context-based triggers. Preserve the
+difference between a user request, an independently proposed intention,
+a hypothetical action and an actual authorized action.
+
+An intention can be formed, deferred, reconsidered, canceled or
+completed. Persist its origin, relevant evidence, trigger, current
+state and completion receipt. Reevaluate conditions when triggered;
+do not execute stale instructions automatically. Existing action
+owners, permissions and user control govern execution. Do not bypass
+ordinary confirmation or shutdown semantics. Prevent duplicate
+execution across restart by reconciling owner receipts and stable
+operation IDs. Missed deadlines are not fabricated successes.
+
+Example: a planned return to a book is suspended during conversation.
+The cache retains the actual reading checkpoint and intention.
+When the relevant context returns, the coordinator can surface the
+intention; the established reading/media owner verifies availability.
+This is a conceptual scenario, not a claim that deferred reading
+features have been implemented.
+
+09. METACOGNITION AND UNCERTAINTY
+---------------------------------
+Represent what is known, reported, inferred, hypothetical, disputed,
+unknown or unavailable. Keep confidence separate from truth and
+source access. A model's confident statement is not independent
+evidence. Track evidence dependencies, competing interpretations,
+missing observations and revision history. Permit a question to
+remain unresolved indefinitely when evidence is insufficient.
+
+When new evidence arrives, reconsider affected interpretations
+without erasing the original observation. If a belief is revised,
+record the basis and previous revision. A correction to a derived
+claim must not mutate the original dialogue or sensory record.
+Do not manufacture an answer to fill a gap. Do not infer consciousness
+from the presence of a metacognitive state table.
+
+10. CONCEPT FORMATION AND LEARNING
+----------------------------------
+Implement mechanisms of learning, not predetermined conclusions.
+The existing associative layer remains the durable owner of learned
+relations. The cache holds candidate concepts and unresolved
+comparisons while intermediate integration binds supporting evidence.
+Promote a relation only under a documented evidence policy; preserve
+exceptions, contradictory observations and source independence.
+Repeated recall, mirrored rows and model-generated paraphrases are
+not independent corroboration.
+
+A candidate concept may emerge from multiple episodes sharing a
+pattern. Keep identity, similarity and causality distinct. A concept
+may remain provisional or split into multiple concepts when evidence
+requires it. The registry supplies stable references; the associative
+layer owns the learned relation; the cache supplies continuity of
+the work. No predetermined preferences, fabricated biography or
+fixed response table should be inserted to demonstrate success.
+
+Example: Christmas-related observations over multiple years may
+support a learned seasonal concept or preference. The system must
+not be seeded with the conclusion that R2 enjoys Christmas. It may
+develop a different preference or none. Test the mechanism with
+multiple different evidence sequences and compare their outcomes.
+
+11. RECURRENT FLOW: THE STRAIGHT LINE BECOMES A CIRCLE
+------------------------------------------------------
+Actual event -> native owner commit -> registry reference/revision ->
+activation in existing short-term workspace/cache -> intermediate
+binding -> durable episode and/or associative revision -> subsequent
+attention and retrieval -> reasoning/choice -> authorized action or
+observation -> actual owner commit.
+
+This is not a compulsory linear pipeline. A recalled association may
+change attention before new consolidation; a suspended thread may
+resume from an old episode; an observation may require no inference.
+Use explicit event kinds and causal lineage to prevent feedback loops
+from creating artificial experience. Do not send every event through
+every layer or require a model call for deterministic bookkeeping.
+The registry resolves dependencies; the coordinator schedules work;
+the cache retains unfinished state. They do not compete to generate
+replies or own domain state.
+
+12. BACKWARD-COMPATIBLE IMPLEMENTATION ORDER
+--------------------------------------------
+A. Inventory current branch and actual source/legacy schemas. Map
+   Volume II identity, workspace and association structures to the
+   new responsibilities. Record existing coverage and gaps.
+B. Extend the canonical registry in shadow mode; validate source
+   identity, revision and native lookup without changing foreground
+   behavior. Backfill incrementally from committed evidence.
+C. Extend the existing workspace with durable thread/checkpoint
+   semantics. Separate reconstructible materializations from durable
+   continuation records. Preserve original retrieval and owner APIs.
+D. Connect intermediate/long-term/associative references using
+   idempotent delivery and revision-aware dependency tracking.
+E. Introduce attention and prospective-memory scheduling through
+   existing coordinator and action boundaries.
+F. Add evidence-backed metacognitive and concept-development state,
+   reusing associative knowledge rather than duplicating it.
+G. Measure and validate integrated operation, migration, rollback
+   and long-running behavior before enabling by default.
+
+Use additive versioned migrations, transactional schema changes
+where supported, isolated legacy fixtures and verified backups.
+Do not rename or drop legacy tables merely to match this volume.
+If a physical split is justified, document file ownership, backup
+consistency, initialization order, migration and rollback. Keep
+legacy paths usable while derived stores are unavailable; this is
+native compatibility, not a canned-reply recovery mechanism.
+No migration may silently truncate dialogue, IDs or source records.
+A failed migration must be reported and leave recoverable data.
+Do not modify main without creator authorization.
+
+13. ACCEPTANCE WORKBOOK (PROPOSED, NOT EXECUTED)
+-----------------------------------------------
+Each case needs actual input, expected owner state, expected derived
+state, trace of the real call path, measured result and exact code
+head. Use isolated copies, never destructive checks on active data.
+
+A01 Legacy install opens with all original records and native APIs.
+A02 Fresh install initializes owners and optional integration stores.
+A03 Old owner writes are discovered without rewriting owner history.
+A04 Same numeric key in two owners resolves to distinct identities.
+A05 Duplicate delivery is idempotent; genuine repeated events remain.
+A06 Mirrored evidence does not inflate independent support.
+A07 Mutable revision invalidates dependent materialization.
+A08 Unavailable source differs from absent/deleted record.
+A09 Crash between owner commit and registry publication reconciles.
+A10 Crash during backfill resumes without gaps or duplicate records.
+A11 Concurrent owner writes and integration reads do not deadlock.
+A12 Cache materialization eviction leaves original evidence intact.
+A13 Durable suspended thread survives eviction and restart.
+A14 Stale worker cannot overwrite newer foreground generation.
+A15 Direct second-turn follow-up retains exact relevant exchange.
+A16 Older relevant episode can activate beside current context.
+A17 Attention varies with evidence and goals, not scripted keywords.
+A18 Time/event intention resumes only when current conditions hold.
+A19 Canceled intention remains canceled after restart.
+A20 Action receipt prevents duplicate execution and false success.
+A21 Contradictory evidence revises a belief without rewriting history.
+A22 Unknown remains unknown; model speculation is not observation.
+A23 Different experience sequences can produce different concepts.
+A24 Recall and reflection do not create fictitious independent events.
+A25 Original startup prompt, model split and sensory provenance intact.
+A26 Registry/cache unavailable: native legacy operations still work.
+A27 Supported rollback/version pairs tested with actual old fixtures.
+A28 Resource pressure preserves essential context and durable work.
+A29 Normal shutdown cancels workers and commits required checkpoints.
+A30 Long-duration host acceptance verifies bounded growth and latency.
+
+Compare cold/warm retrieval, p50/p95 foreground latency, CPU time,
+RSS, SQLite cache usage, model context size, storage growth, restart
+time and reconciliation backlog on the same corpus and configuration.
+Measure correctness first; a faster incomplete answer is not an
+improvement. Do not infer physical-host success from synthetic tests.
+
+14. DECISION RECORD AND OPEN QUESTIONS
+--------------------------------------
+Approved: shared architecture, registry and persistent cognitive
+cache concepts, Nintendo-style native compatibility, learning
+mechanisms rather than hardcoded learned contents, and the four
+cognitive capabilities discussed above.
+
+Proposed engineering decisions requiring source verification:
+physical file count, table names, revision encoding, thread state
+representation, scheduling policy, retention limits, migration
+version pairs and integration with current r2_ci_* implementations.
+No numerical thresholds are mandated by this volume. No additional
+Living Colors integration, startup prompt rewrite or model change
+is authorized here. Preserve all prior workbook decisions unless
+explicitly revised and record conflicts rather than silently replace
+them.
+
+This volume is a design extension only. No executable code, schema
+migration, runtime database or acceptance test is produced by it.
+The next implementation session must inspect the latest branch and
+implementation log, reconcile overlap with existing work and follow
+the dependency order in Volume III as extended here.
+=======================================================================
