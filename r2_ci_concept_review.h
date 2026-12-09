@@ -1,6 +1,7 @@
 #ifndef R2_CI_CONCEPT_REVIEW_H
 #define R2_CI_CONCEPT_REVIEW_H
 #include "r2_ci_metacognition.h"
+#include "r2_ci_candidate_cues.h"
 #include "r2_ci_delivery.h"
 
 /* A snapshot receipt for ongoing concept work, not a learned assertion.
@@ -14,6 +15,7 @@ typedef struct {
     int64_t candidate;
     unsigned char digest[R2_CI_DIGEST_BYTES];
     R2CIMetaReview review;
+    size_t comparisons;
 } R2CIConceptReview;
 
 static inline int r2_ci_concept_hash_bytes(EVP_MD_CTX *ctx,const void *p,size_t n)
@@ -118,6 +120,14 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
         for(size_t i=0;ok && i<2;i++) ok=r2_ci_digest_u64(ctx,(uint64_t)o->endpoints[i].revision) &&
             r2_ci_concept_hash_bytes(ctx,o->endpoints[i].digest,32) &&
             r2_ci_digest_u64(ctx,o->offset[i]) && r2_ci_digest_u64(ctx,o->length[i]);
+    }
+    R2CIComparisonCue cues[R2_CI_CUE_WINDOW]={0};
+    if(ok) ok=!r2_ci_candidate_cues_tx(db,candidate,cues,&v.comparisons);
+    if(ok && v.comparisons) {
+        const char tag[]="comparison-window-v1";
+        ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) && r2_ci_digest_u64(ctx,v.comparisons);
+        for(size_t i=0;ok && i<v.comparisons;i++)
+            ok=r2_ci_digest_u64(ctx,(uint64_t)cues[i].id) && r2_ci_concept_hash_source(db,ctx,&cues[i].key);
     }
     unsigned int bytes=0;
     if(ok) ok=EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
