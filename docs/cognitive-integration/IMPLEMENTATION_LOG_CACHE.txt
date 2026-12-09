@@ -64,3 +64,61 @@ compatibility are still unverified, including concurrent holiday
 work. Next: bounded reverse dependency discovery, explicit invalidation
 and resumable work ownership, then materialization and coordinator
 integration with measured resource budgets.
+
+9 December 2026 | Volume IV: reverse dependency discovery and reconciliation
+Parent: cc4835dae945cc67c43d454604e6088fa3f5e03e
+
+New r2_ci_thread_reconcile.h reuses ci_thread_dep and its exact-source
+index; adds an optional owner/thread index for owner-wide lookup.
+Bounded reverse lookup returns unfinished complete thread checkpoints
+for an exact generation-scoped native key or an owner namespace. A
+thread with several dependencies on one owner appears once. Terminal
+threads are excluded; separate pages are separate snapshots. No claim
+of complete coverage under concurrent changes or bounded SQLite CPU
+time. No source history is scanned or copied by reverse lookup.
+
+Thread review checks the integration store identity and observed
+registry dependency receipts in one index read transaction. It returns
+per-dependency resolution status and unresolved count. INVALID can mean
+changed content or malformed metadata. Review is not a fresh owner read.
+Explicit reconciliation compares the discovered checkpoint to the
+current persisted checkpoint. If an active checkpoint has unresolved
+dependencies, save WAITING through the existing versioned transactional
+checkpoint path, preserving note, stage and original dependency receipts.
+Stale checkpoint edits request retry; failed save preserves the prior
+checkpoint. Suspended, waiting and terminal checkpoints are not
+automatically modified or resumed. Source recovery alone does not resume
+a thread. Rebinding/reconsideration and fresh source resolution remain
+required for activation. WAITING persists; review reasons are returned
+to caller, not stored as a historical invalidation event. This is
+checkpoint reconciliation, not live-worker cancellation or scheduling.
+
+Actual execution: verified local thread, registry, revision and
+workspace header hashes against branch. In /tmp/r2-evidence-phase-a,
+compiled and ran all 21 cognitive_*runtime.c fixtures with GCC 14.2.0,
+SQLite 3.46.1, OpenSSL 3.5.7:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 21 exited zero and printed passed messages with no sanitizer
+diagnostics. New fixture: Cognitive reverse dependency and thread
+reconciliation fixture passed.
+Tests cover exact and owner-wide reverse lookup, deduplication, paging,
+terminal exclusion, changed revision, unaffected dependency, failed
+checkpoint rollback, preserved continuation and dependency receipt,
+persistent waiting after reopen, suspended/terminal preservation,
+unavailable owner, recovery without automatic resume, explicit rebind,
+competing checkpoint update and generation replacement.
+Exact compiled Git blobs:
+  r2_ci_thread_reconcile.h abe3f2d1d85db2723a64a0b01b2560f566dadc69
+  tests/cognitive_thread_reconcile_runtime.c 8dc2dfded65c6d229511cab084e00bdf4d07da0c
+
+No original source schema, production startup or action path changed.
+The registry and workspace remain separate transactional snapshots;
+a newer observation may arrive after review. Caller must serialize
+live workers. No durable delivery cursor/event journal, automatic
+invalidations, full lineage registry, task/turn ownership, disposable
+materialization cache, retention/purge or coordinated restore yet.
+Full production build and actual host/legacy installation verification
+remain outstanding. Next: durable operation ownership and idempotent
+thread creation, bounded delivery/reconciliation, and coordinator
+connections after the native owner contracts are checked.
