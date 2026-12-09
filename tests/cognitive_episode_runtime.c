@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
-#include "r2_ci_episode_sqlite.h"
+#include "r2_ci_resolve.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -18,6 +18,11 @@ static int64_t scalar(sqlite3 *db,const char *s)
 static void get(sqlite3 *db,R2EvidenceOwner owner,int64_t id,R2EvidenceScopedPage *p)
 {
     assert(r2_evidence_read_scoped_sqlite(db,owner,id-1,id,1,p)==0 && p->page.count==1);
+}
+
+static int source_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);
 }
 
 int main(void)
@@ -93,6 +98,42 @@ int main(void)
     assert(!memcmp(s.generation.bytes,view.sensory.generation.bytes,16));
     assert(r2_ci_turn_valid(t.page.records));
     r2_evidence_scoped_release(&t);r2_evidence_scoped_release(&s);
+    R2CIResolvedTurn resolved={0};
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_RESOLVED && resolved.sensory_status==R2_CI_RESOLVED);
+    assert(!memcmp(resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_USER].bytes,"hello",5));
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"UPDATE r2_log_conversations SET user_text='corrected' WHERE event_id=1;");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_RESOLVED && resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_USER].length==9);
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"UPDATE r2_sensory_journal SET journal_kind='thinking' WHERE event_id=1;");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_RESOLVED && resolved.sensory_status==R2_CI_INVALID && !resolved.sensory.page.records);
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"DELETE FROM r2_sensory_journal WHERE event_id=1;");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_RESOLVED && resolved.sensory_status==R2_CI_MISSING);
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"DELETE FROM r2_log_conversations WHERE event_id=1;");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_INVALID && resolved.sensory_status==R2_CI_NOT_REQUESTED && !resolved.anchor.page.records);
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"DELETE FROM r2_log_events WHERE id=1;");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_MISSING && !resolved.anchor.page.records);
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"UPDATE r2_ci_store_identity SET generation=randomblob(16);");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_GENERATION_CHANGED && !resolved.anchor.page.records);
+    r2_ci_resolved_turn_release(&resolved);
+    assert(r2_ci_resolve_turn(index,id,source_reader,NULL,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_UNAVAILABLE && !resolved.anchor.page.records);
+    r2_ci_resolved_turn_release(&resolved);
+    sql(source,"DROP TABLE r2_ci_store_identity;");
+    assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
+    assert(resolved.anchor_status==R2_CI_UNENROLLED && !resolved.anchor.page.records);
+    r2_ci_resolved_turn_release(&resolved);
     assert(r2_ci_read_turn(index,999,&view)==0);
     assert(scalar(index,"SELECT count(*) FROM ci_episode;")==2);
     assert(sqlite3_open(":memory:",&other)==SQLITE_OK);

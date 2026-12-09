@@ -380,3 +380,59 @@ sources, stale membership), explicit activity/session evidence and
 directed relationship ingestion. No model or foreground behavior
 changed.
 =======================================================================
+
+8 December 2026 | Phase B, current source resolution
+Parent: d483bdbd14c488609ca6ca323ce2d3fd61a92b3f
+
+Added r2_ci_resolve.h, a source-resolution interface for the durable
+conversation episode index. The production dispatcher names the existing
+six scoped owner APIs; the independent test uses the same shared SQLite
+reader against fixtures. No new owner, writer, inference path or
+automatic enrollment is introduced.
+
+The resolver reads exactly one native ID under the stored owner and
+generation. It distinguishes resolved, missing within the expected
+generation, unenrolled, different generation, unavailable, invalid
+and not requested. An index entry can exist while its evidence is
+unavailable; an absent index entry is not an absence of source history.
+Nonresolved source results carry no original payload. The conversation
+anchor must still have valid structured turn evidence; an unavailable
+or invalid anchor prevents handing out its sensory member as episode
+evidence. A sensory member must still identify the expected index
+kind. Corrected source content is fetched directly, not recovered
+from a cached copy. The index contains references only.
+
+This is read-time revalidation, not full durable reconciliation.
+Separate owner reads do not provide a globally atomic snapshot.
+In particular, an old backup with the same generation token needs
+additional revision/restore reconciliation. No deletion tombstone,
+automatic pruning, persisted source-content revision, scan cursor
+or cross-store episode membership policy was introduced in this
+slice. A missing source is not classified as intentionally deleted.
+
+ACTUAL EXECUTION
+Re-ran all four fixtures locally with GCC 14.2.0, SQLite 3.46.1,
+-Wall -Wextra -Werror, AddressSanitizer, UndefinedBehaviorSanitizer
+and ASAN_OPTIONS=detect_leaks=1, using the commands in the previous
+entry. All four exited 0 with no sanitizer diagnostics:
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+
+Extended the episode fixture to independently resolve stored anchor
+and sensory references, observe corrected conversation text, reject a
+changed sensory kind, distinguish missing member from missing or
+invalid anchor, suppress payload on generation change or unavailable
+source, and distinguish unenrolled sources. Local git hash-object
+matched the uploaded blobs:
+  r2_ci_resolve.h                4ffc40e1c361cec3395ceeb874baa7fd45787b2c
+  tests/cognitive_episode_runtime.c
+                                 25a6c5513087f18126e64f73b752f1aa80507be9
+
+Full production build and owner-dispatch execution, historical
+installation migration and live robot verification remain open.
+Continue with activity/session identities, explicit relation storage,
+source reconciliation and bounded backfill before activating normal
+foreground or background ingestion. Preserve existing R2 behavior.
+=======================================================================
