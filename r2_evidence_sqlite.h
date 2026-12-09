@@ -5,10 +5,15 @@
 #include <sqlite3.h>
 #include <string.h>
 
+/* Limit adapter-owned text/blob allocations, including terminators.
+ * SQLite internal working memory and fixed record arrays are separate. */
+#define R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET (8u * 1024u * 1024u)
+#define R2_EVIDENCE_PAYLOAD_TOO_LARGE (-2)
+
 /* Private implementation shared by the existing owner connections.
  * Caller holds the owner's lock for prepare through finalize. */
 static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
-                                         R2EvidenceField *field)
+                                         R2EvidenceField *field, size_t *remaining)
 {
     int type = sqlite3_column_type(st, column);
     switch (type) {
@@ -30,10 +35,13 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
             if (length < 0 || (!value && (length || type == SQLITE_TEXT)) ||
                 (!value && sqlite3_errcode(sqlite3_db_handle(st)) == SQLITE_NOMEM))
                 return -1;
-            field->bytes = malloc((size_t)length + 1);
+            size_t need = (size_t)length + 1;
+            if (need > *remaining) return R2_EVIDENCE_PAYLOAD_TOO_LARGE;
+            field->bytes = malloc(need);
             if (!field->bytes) return -1;
             if (length) memcpy(field->bytes, value, (size_t)length);
             field->bytes[length] = 0; /* convenience only; length is authoritative */
+            *remaining -= need;
             field->length = (size_t)length;
             field->type = type == SQLITE_TEXT ? R2_EVIDENCE_TEXT : R2_EVIDENCE_BLOB;
             return 0;
@@ -42,10 +50,12 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
     }
 }
 
-/* Internal: caller owns the statement or an explicitly opened read transaction. */
-static inline int r2_evidence_read_snapshot_sqlite(sqlite3 *connection,
+/* Internal: caller owns the statement or an explicitly opened read transaction.
+ * Return -2 if the first complete record cannot fit, -1 for other errors.
+ * A later oversized row is deferred to the next page, never truncated. */
+static inline int r2_evidence_read_snapshot_budget_sqlite(sqlite3 *connection,
     R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
-    size_t limit, R2EvidencePage *page)
+    size_t limit, size_t payload_budget, R2EvidencePage *page)
 {
     if (!page) return -1;
     *page = (R2EvidencePage){0};
@@ -117,6 +127,7 @@ static inline int r2_evidence_read_snapshot_sqlite(sqlite3 *connection,
     page->records = calloc(limit, sizeof(*page->records));
     if (!page->records) goto fail;
     page->next_after_id = after_id;
+    size_t remaining = payload_budget;
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
         int64_t id = sqlite3_column_int64(st, 0);
         /* Detect malformed/duplicated joined identities, including a probe. */
@@ -131,9 +142,27 @@ static inline int r2_evidence_read_snapshot_sqlite(sqlite3 *connection,
         record->owner = owner;
         record->id = id;
         record->field_count = fields;
-        for (size_t i = 0; i < fields; ++i)
-            if (r2_evidence_copy_field(st, (int)i + 1, &record->fields[i]) != 0)
-                goto fail;
+        int copied = 0;
+        for (size_t i = 0; i < fields; ++i) {
+            copied = r2_evidence_copy_field(st, (int)i + 1, &record->fields[i], &remaining);
+            if (copied) break;
+        }
+        if (copied == R2_EVIDENCE_PAYLOAD_TOO_LARGE) {
+            /* Drop only the partially copied row. Cursor remains at the
+             * last complete record. The next read retries this native ID. */
+            for (size_t i = 0; i < fields; ++i) free(record->fields[i].bytes);
+            *record = (R2EvidenceRecord){0};
+            --page->count;
+            if (!page->count) {
+                int finished = sqlite3_finalize(st);
+                r2_evidence_release(page);
+                return finished == SQLITE_OK ? R2_EVIDENCE_PAYLOAD_TOO_LARGE : -1;
+            }
+            page->has_more = 1;
+            rc = SQLITE_DONE;
+            break;
+        }
+        if (copied) goto fail;
         page->next_after_id = id;
     }
     if (rc != SQLITE_DONE) goto fail;
@@ -146,6 +175,16 @@ fail:
     sqlite3_finalize(st);
     r2_evidence_release(page);
     return -1;
+}
+
+/* Existing owner APIs retain 0/-1 status and complete-record semantics.
+ * An over-budget first row is unavailable to this page, not absent. */
+static inline int r2_evidence_read_snapshot_sqlite(sqlite3 *connection,
+    R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
+    size_t limit, R2EvidencePage *page)
+{
+    return r2_evidence_read_snapshot_budget_sqlite(connection,owner,after_id,
+        through_id,limit,R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET,page)==0 ? 0 : -1;
 }
 
 /* Preserve the existing committed-only adapter contract. */

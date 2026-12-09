@@ -903,3 +903,56 @@ source revision/deletion reconciliation, bounded evidence bytes and
 a bounded typed workspace that references rather than duplicates
 long-term records. No live deployment or autonomous scheduler yet.
 =======================================================================
+
+8 December 2026 | Phase A/B, bounded evidence payload allocation
+Parent: 43bf91981c33ab40d707e7ed076bcde68346d195
+
+The previous evidence page contract limited row count but not aggregate
+copied bytes. A single unusually large record or multiple large fields
+could allocate an unbounded adapter-owned payload while holding a
+source owner lock. The shared SQLite reader now accounts for every
+text/blob allocation, including its convenience terminator, before
+allocating the field. Numeric/null fields use the fixed record array.
+Default per-page copied payload budget is 8 MiB, provisional pending
+measurement on the actual R2 host. SQLite's own memory and record array
+allocations are not included; this is not a total-process memory limit.
+Activity and relationship bundles can contain up to three such pages.
+
+A complete prefix is returned if a later record does not fit. Its
+partially copied fields are freed; the cursor stays at the last
+complete native record and has_more is set. No partial or truncated
+record is returned. If the first record alone exceeds the budget, the
+internal explicit-budget reader returns -2 and clears the page.
+Existing owner API status contracts remain 0/-1 (over-budget becomes
+unavailable, not absent); scans do not advance past that record.
+The internal explicit-budget function can retrieve larger complete
+records when a future caller deliberately provisions enough memory.
+No source data is altered. Existing legacy foreground retrieval is
+unchanged, since the new evidence interfaces are not yet activated.
+Future work must propagate the oversize cause through scoped APIs
+and provide a scheduled large-record path instead of indefinitely
+blocking a scan.
+
+ACTUAL EXECUTION
+Compiled and executed all twelve isolated cognitive C/SQLite fixtures
+using GCC -std=c11 -Wall -Wextra -Werror -g
+-fsanitize=address,undefined and ASAN_OPTIONS=detect_leaks=1.
+All twelve exited 0 without sanitizer diagnostics, including:
+  Cognitive evidence payload budget fixture passed.
+The new fixture checks exact budget boundaries, partial-row cleanup,
+cursor continuity, embedded NUL text, binary payload, zero-byte
+numeric-only row, empty range, default-budget scoped pagination,
+first-row budget failure, restored autocommit and explicit retrieval
+of the untouched original 8 MiB blob with sufficient budget.
+Source write count is unchanged.
+Exact locally compiled blob hashes:
+  r2_evidence_sqlite.h         f3ed47c0b5d208b59ea58a3852a699f969d82c61
+  tests/cognitive_evidence_budget_runtime.c
+                               3895304ab782e81a87c62b8dd7398784bc9760f6
+
+No original source schema, legacy retrieval API or startup behavior
+was changed. Full production compilation and historical installation
+compatibility remain open. Continue with durable source revisions,
+explicit reconciliation, and the bounded short-term cognitive
+workspace. Do not activate incomplete shadow paths as replacements.
+=======================================================================
