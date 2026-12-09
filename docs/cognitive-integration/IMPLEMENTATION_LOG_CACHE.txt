@@ -1009,3 +1009,103 @@ Next: connect selected durable concept reasoning and result return to
 the existing inference/learning owner with explicit evidence-backed
 classification, test production context and resource effects, complete
 Phase F before Phase G. Alternate Self Lab remains the later project.
+
+
+2026-12-09 — Phase F, section 11: selected reasoning and durable return
+Parent: b525dc259852861d75ea1c9ee8249467d1143196
+
+Selected concept reconsideration is now connected to the existing
+post-turn scheduler and isolated r2_model_generate interface. No new
+inference worker, model, native observation, startup prompt, action
+dispatch or physical database was introduced. Existing candidates can
+admit an initial durable concept thread; a repeated admission finds
+the same thread, including terminal threads. This is NOT autonomous
+creation of new candidates from native experiences.
+
+The selected operation receives up to three complete native user
+utterances (six source-read attempts, 1536 bytes per utterance, 8192
+bytes serialized input). Omitted sources are counted. Model-generated
+replies and previous reasoning notes are not independent observations.
+The strict result object contains wait, note, and a nullable proposed
+classification with exact input slot, polarity and verbatim quote.
+No command or hardware action is accepted by this interface. All
+considered source receipts are preserved, including when the decision
+has no classification. A matching quote proves attribution to a
+supplied utterance, not the correctness of the model's interpretation.
+
+The original thread checkpoint, reasoning note, exact considered
+source revisions and optional pending classification intent commit
+in one workspace transaction. Every considered native record is
+rechecked before acceptance. A changed selection, revision, review,
+or failed write does not replace the prior checkpoint. Reasoning notes
+remain interpretations, not native evidence rows.
+
+Pending classification is delivered separately to the existing
+associative index. Check exact already-committed classification first
+for replay after acknowledgment failure. Otherwise refresh all
+considered receipts, not merely the quoted source; recheck the
+original review inside the index transaction; insert the exact
+lineage classification using the shared transaction-owned candidate
+helper. Changed premise is obsolete, unavailable owner remains
+pending, capacity refusal is recorded without a partial insertion.
+The index commit and workspace acknowledgment are separate, not a
+distributed atomic transaction. Existing classification and thread
+APIs retain their wrapper contracts. Reasoning-source and receipt
+tables are additive to the existing derived workspace.
+
+The optional scheduler alternates pending delivery and initial
+candidate admission every four recurrent units; each concept page
+has one selection when reasoning is enabled. Original feed and
+foreground yield handling remain. R2_COGNITIVE_REASONING=1 is an
+additional explicit opt-in, passed by the existing launcher; no extra
+model calls by default. A global THINK_INTERVAL (900 seconds) limits
+reasoning attempts; existing model request gate, foreground and
+shutdown cancellation apply. Stable waiting threads receive native
+review refresh without necessarily invoking the model. The existing
+scheduler runs the model request synchronously; maintenance may pause
+until it returns or cancels. Cadence, input caps and selection order
+are provisional engineering choices, not measured resource policy
+or proof of fair selection over an arbitrary large backlog.
+
+Verification (local isolated fixtures, not CI):
+  /tmp/r2-reasoning-audit exact committed headers:
+    r2_ci_concept_thread.h d19c0a699ee147e33e60ef34a8cc0e15e68f1e64
+    r2_ci_reasoning_receipt.h 7bf871f1c321bc857388d43b4baae9aee4f2218a
+    r2_ci_reasoning_pending.h 7ddc52a4d903c55ed7a72521619c935abdcfc553
+    r2_ci_reasoning_model.h 4693505a4baa6d476334acc4dc357cba823573c7
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
+    -fno-sanitize-recover=all -no-pie boundary.c
+    -lsqlite3 -lcrypto -ljson-c -o boundary
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+  UBSAN_OPTIONS=halt_on_error=1
+  Executed exit zero, no sanitizer diagnostics. Real SQLite
+  transactions, JSON-C parsing and SHA-256; simulated native owner,
+  registry and thread providers, with exact extracted candidate
+  classification insertion body. Cases: initial admission/replay,
+  typed output and quote validation, rejection of assistant-only
+  quote, source receipt rollback, reopening, commit-before-ack
+  interruption/replay, changed unquoted premise, owner outage and
+  restoration, changed source during model operation.
+
+  /tmp/r2-reason-sched-audit/r2_ci_scheduler_runtime.h
+    exact blob 89081035fdcfad55b8aa5c29855a827b591e9a45
+  Compiled legacy.c and reasoning.c with same strict warnings,
+  ASan/UBSan flags and -lsqlite3. Both executed exit zero with
+  no sanitizer diagnostics. Original file/connection lifecycle
+  and feed/yield cases pass; reasoning opt-in, real SQLite candidate
+  keyset cursor, alternating intent lanes, empty cursor reset,
+  error rotation and one-concept page exercised. Delivery/recurrent
+  providers simulated.
+
+Native fixture tests/cognitive_reasoning_runtime.c added and runner
+updated to link JSON-C and include r2_input.h in input hashes.
+Fixture committed/read back but NOT compiled or executed against the
+complete native tree. Git checkout remains blocked by DNS; connector
+file reads/writes available, but complete native source transfer
+not achieved. No actual Llama inference, host launch or deployment
+performed. No full production build or backward compatibility
+certification yet. Next: evidence-backed new candidate formation
+from actual relevant cues, proposal endpoint receipts and promotion
+policy; integrate learned results into retrieval; native verification
+and resource measurement before Phase G. Alternate Self Lab remains
+the subsequent separate project.
