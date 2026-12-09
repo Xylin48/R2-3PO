@@ -376,3 +376,64 @@ verification remain outstanding. Next: explicit bounded coordination
 of discovered cognitive work and integration tests spanning the
 existing owner and foreground lifecycle, with measured resource
 constraints.
+
+
+9 December 2026 | Volume IV: recurrent coordinator discovery lanes
+Parent before cognitive changes: 2e5c647f730d6d7951692d7cf47cfc8f4590d893
+
+Followed Volume II section 07, Volume III phase F, and Volume IV
+sections 06–08, 11–13. Inspected the current coordinator, attention,
+prospective scan, trigger, delivery and thread contracts. Added
+r2_ci_recurrent.h as an optional extension of the existing serialized
+cooperative coordinator. The maintenance lane delegates exactly one
+unit to the existing alternating delivery/consolidation implementation.
+The other two lanes surface one bounded attention or prospective page.
+They rotate even when one lane is blocked. The caller can yield before
+binding reads and again before the work unit; no independent scheduler,
+inference, action or automatic reminder consumption is introduced.
+
+Each discovery sweep captures a finite maximum native thread/trigger ID.
+New rows above that maximum enter a subsequent sweep. Cursors advance
+only after a successful page matching the coordinator's bound workspace
+and index generation, including empty pages. Failed scans retain the
+previous cursor. End-of-sweep resets the cursor; a restart can begin
+again because discovery is read-only and durable work is owned elsewhere.
+Results are candidate metadata, not fresh owner resolution, global
+ranking, completed work, or authorization to execute. Separate pages
+can see different generations; the caller must revalidate versions.
+Missing optional prospective tables do not prevent maintenance or
+attention. No migration, database owner, old coordinator API,
+startup, model, prompt, existing action or foreground path modified.
+
+Direct execution in /tmp/r2-recurrent-audit: GCC Debian 14.2.0-19,
+SQLite 3.46.1. The locally compiled header matched the committed Git
+blob 7415dfec106690b37e376a5e9afeff023e326649. A boundary harness
+used stubbed coordinator/attention/prospective providers and actual
+SQLite high-water queries, compiled with -std=c11 -Wall -Wextra
+-Werror -g -fsanitize=address,undefined -no-pie -lsqlite3; ran with
+ASAN_OPTIONS=detect_leaks=1. Exit zero; no sanitizer diagnostics.
+Verified lane rotation, both yield checks, missing table isolation,
+failed-page cursor preservation, wrong-page target rejection, finite
+sweeps with new inserts, reset and subsequent sweep inclusion.
+This is a boundary test, NOT a native integration test.
+
+Added tests/cognitive_recurrent_runtime.c (blob
+57818bea490200d0ad1da2a168238c1b0653f5fe) using actual registry,
+workspace, coordinator, thread and trigger APIs. It covers yield,
+wrong queue, maintenance delivery, missing prospective schema,
+high-water sweep, due/not-due reminders, read-only discovery,
+cancellation and workspace reopen. Authored and inspected but NOT
+compiled or executed: direct Git clone failed DNS resolution and
+archive retrieval failed in the current environment. The existing
+26 native fixtures have not been rerun during this workload. The
+previously tested coordinator, attention, and prospective scan headers
+remain unchanged. Do not infer native integration success from the
+boundary fixture.
+
+Next: compile and run the new native fixture and all prior fixtures
+on the exact branch, then trace existing runtime ownership, foreground
+yield and shutdown paths before connecting the cooperative extension.
+Measure actual latency, SQLite work and memory before enabling it.
+No wall-time bound follows from a page limit. Continuous periodic
+scan cost, event-triggered scheduling, restore/version checks and
+durable reconsideration decisions remain open.
