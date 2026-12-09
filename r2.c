@@ -7292,6 +7292,10 @@ static int r2_history_append_bounded_row(void *context, int64_t id,
                                          const char *row, size_t length)
 {
     R2BoundedAssociation *bounded = context;
+    /* A row already retained for another cue (or the visual topic pass)
+       is neither a new selection nor evidence of an omitted experience. */
+    for (size_t i = 0; i < bounded->selection->count; ++i)
+        if (bounded->selection->ids[i] == id) return 0;
     if (bounded->selected == bounded->limit) {
         bounded->selection->incomplete = 1;
         return 0; /* The extra row is a probe, not selected evidence. */
@@ -7314,7 +7318,11 @@ static int r2_collect_associated_rows(
         if (!keywords[i][0] || r2_keyword_is_low_signal(keywords[i])) continue;
         ++searches;
         R2BoundedAssociation bounded = {selection, 0, R2_ASSOCIATION_ROWS_PER_CUE};
-        int rc = search_fn(keywords[i], R2_ASSOCIATION_ROWS_PER_CUE + 1,
+        /* At most two records per earlier cue are already retained.
+           Allow those IDs to recur without spending the new cue's slots.
+           Even the final cue requests at most 13 rows (diary cap: 20). */
+        int probe_limit = (int)selection->count + R2_ASSOCIATION_ROWS_PER_CUE + 1;
+        int rc = search_fn(keywords[i], probe_limit,
                            r2_history_append_bounded_row, &bounded);
         if (rc < 0) return -1;
         if (rc > 0) selection->incomplete = 1;
@@ -7413,7 +7421,10 @@ static int r2_collect_visual_messages(Message *rows, size_t *count, size_t capac
         selection.text = NULL;
         selection.length = 0;
         R2BoundedAssociation bounded = {&selection, 0, R2_ASSOCIATION_RECENT_VISUAL_LIMIT};
-        int recent_rc = r2_visual_visit_recent(R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1,
+        /* Topic matches may also lead the recent stream. Skip their IDs
+           while retaining up to three additional recent experiences. */
+        int probe_limit = (int)first + R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1;
+        int recent_rc = r2_visual_visit_recent(probe_limit,
                                                r2_history_append_bounded_row, &bounded);
         if (recent_rc < 0) {
             rc = recent_rc;

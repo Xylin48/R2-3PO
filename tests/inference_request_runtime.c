@@ -2642,6 +2642,41 @@ static void check_associated_record_allocation(void)
     free(large);
 }
 
+static int duplicate_association_search(const char *query, int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+{
+    const int64_t ids[] = {4, 3, 2, 1, 5};
+    size_t count = !strcmp(query, "lantern") ? 2U : 4U;
+    assert(limit == (!strcmp(query, "lantern") ? 3 : 5));
+    for (size_t i = 0; i < count && i < (size_t)limit; ++i)
+        if (visit(context, ids[i], "row\n", 4) != 0) return -1;
+    return 0;
+}
+
+static void check_associated_duplicate_slots(void)
+{
+    const char *keywords[] = {"lantern", "meteorite"};
+    R2HistorySelection selection = {0};
+    assert(r2_collect_associated_rows(keywords, 2, duplicate_association_search,
+                                     &selection) == 0);
+    assert(selection.count == 4 && !selection.incomplete &&
+           selection.ids[0] == 4 && selection.ids[1] == 3 &&
+           selection.ids[2] == 2 && selection.ids[3] == 1);
+
+    /* Visual recent pass: topic duplicates do not use new-row slots,
+       including duplicates encountered after the quota is filled. */
+    R2BoundedAssociation bounded = {&selection, 0, 3};
+    assert(r2_history_append_bounded_row(&bounded, 4, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 5, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 6, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 7, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 3, "row\n", 4) == 0);
+    assert(bounded.selected == 3 && selection.count == 7 && !selection.incomplete);
+    assert(r2_history_append_bounded_row(&bounded, 8, "row\n", 4) == 0);
+    assert(selection.count == 7 && selection.incomplete);
+    r2_history_release(&selection);
+}
+
 static void check_associated_source_schedule(void)
 {
     const char *query = "Compare the lantern details.";
@@ -4825,6 +4860,7 @@ int main(void)
     check_multiple_required_result_reviews();
     check_compact_ranked_memory();
     check_associated_record_allocation();
+    check_associated_duplicate_slots();
     check_associated_source_schedule();
     check_ranked_memory_spans_and_schedule();
     check_context_cache_write_overlap();
