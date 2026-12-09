@@ -581,6 +581,10 @@ REQUIRED_FILES=(
 
     "$R2_SOURCE/shell.c"
     "$R2_SOURCE/shell.h"
+    "$R2_SOURCE/holidays/XmasShell.c"
+    "$R2_SOURCE/holidays/XmasShell.h"
+    "$R2_SOURCE/holidays/SpookyShell.c"
+    "$R2_SOURCE/holidays/SpookyShell.h"
 )
 
 for FILE in "${REQUIRED_FILES[@]}"; do
@@ -779,6 +783,8 @@ TEMP_EXEC="$R2_BUILD_DIR/r2"
 run_as_r2 gcc -std=c11 -Wall -Wextra -Werror -O2 \
     "$R2_SOURCE/r2.c" \
     "$R2_SOURCE/shell.c" \
+    "$R2_SOURCE/holidays/XmasShell.c" \
+    "$R2_SOURCE/holidays/SpookyShell.c" \
     "$R2_SOURCE/r2_diary.c" \
     "$R2_SOURCE/Log.c" \
     "$R2_SOURCE/Reality.c" \
@@ -839,6 +845,8 @@ echo
 echo "Modules compiled:"
 echo "    r2.c"
 echo "    shell.c"
+echo "    holidays/XmasShell.c"
+echo "    holidays/SpookyShell.c"
 echo "    r2_diary.c"
 echo "    Log.c"
 echo "    Reality.c"
