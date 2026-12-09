@@ -34,7 +34,7 @@ static inline R2CILearnEligibility r2_ci_meta_learning_eligibility(const R2CIMet
         return R2_CI_LEARN_DISPUTED;
     if(m->incomplete || m->origin.state!=R2_CI_ORIGIN_CURRENT ||
         m->subject!=R2_CI_RESOLVED || m->object!=R2_CI_RESOLVED ||
-        m->evidence.stale || m->evidence.unavailable)
+        m->evidence.stale || m->evidence.unavailable || m->evidence.history_before)
         return R2_CI_LEARN_UNRESOLVED;
     if(m->state!=R2_CI_META_SUPPORT_ONLY || m->evidence.supporting<2 ||
         !m->evidence.later_supporting)
@@ -75,7 +75,7 @@ static inline int r2_ci_meta_review_tx(sqlite3 *db,int64_t candidate,R2CIMetaRev
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if(ok) {v.subject=r2_ci_meta_endpoint_tx(db,&a);v.object=r2_ci_meta_endpoint_tx(db,&b);}
     if(!ok || r2_ci_candidate_origin_tx(db,candidate,&a,&b,&v.origin)) return -1;
-    v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable ||
+    v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable || v.evidence.history_before ||
         v.origin.state==R2_CI_ORIGIN_CHANGED || v.origin.state==R2_CI_ORIGIN_UNAVAILABLE;
     if(v.evidence.mixed || (v.evidence.supporting && v.evidence.contradicting)) v.state=R2_CI_META_DISPUTED;
     else if(!v.incomplete && v.evidence.supporting) v.state=R2_CI_META_SUPPORT_ONLY;
