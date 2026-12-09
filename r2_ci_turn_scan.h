@@ -31,20 +31,21 @@ static inline int r2_ci_turn_scan_init(sqlite3 *db)
 
 static inline int r2_ci_turn_scan_mode(sqlite3 *db,int64_t id,const R2EvidenceGeneration *queue);
 
-/* A new scan is deliberate: later rescans can examine corrected source rows. */
-static inline int r2_ci_turn_scan_begin_mode(sqlite3 *db,const R2EvidenceGeneration *generation,
-    int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
+/* Transaction-owned range admission: used by the existing explicit scan
+ * and the incremental feed. Caller must roll back on error. */
+static inline int r2_ci_turn_scan_begin_range_tx(sqlite3 *db,const R2EvidenceGeneration *generation,
+    int64_t after,int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
 {
     if (!out) return -1;
     *out=0;
-    if (!db || !r2_evidence_generation_valid(generation) || through<0 ||
+    if (!db || !r2_evidence_generation_valid(generation) || after<0 || through<after ||
         (queue && !r2_evidence_generation_valid(queue)) ||
-        !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_scan(generation,through_id,done) VALUES(?1,?2,?2=0);",-1,&st,NULL);
+    int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_scan(generation,through_id,after_id,done) VALUES(?1,?2,?3,?2=?3);",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,generation->bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,after);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t id=sqlite3_last_insert_rowid(db);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1 && id>0;
@@ -56,9 +57,24 @@ static inline int r2_ci_turn_scan_begin_mode(sqlite3 *db,const R2EvidenceGenerat
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
     if(ok && queue) ok=r2_ci_turn_scan_mode(db,id,queue)==0;
-    if (r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
     *out=id;
     return 0;
+}
+
+/* A new explicit scan is deliberate: later rescans can examine corrected
+ * source rows. Preserve the original zero-based scan admission. */
+static inline int r2_ci_turn_scan_begin_mode(sqlite3 *db,const R2EvidenceGeneration *generation,
+    int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
+{
+    if(!out) return -1;
+    *out=0;
+    if(!db || !r2_evidence_generation_valid(generation) || through<0 ||
+        (queue && !r2_evidence_generation_valid(queue)) || !sqlite3_get_autocommit(db) ||
+        !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t id=0;int ok=r2_ci_turn_scan_begin_range_tx(db,generation,0,through,queue,&id)==0;
+    if(r2_ci_finish(db,ok)) return -1;
+    *out=id;return 0;
 }
 
 /* Existing direct-index scan admission remains source-compatible. */
