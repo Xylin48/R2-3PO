@@ -101,7 +101,9 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     /* No count from an incomplete fresh source check is carried as a
        current review. Preserve candidate identity and fingerprint only. */
     if(v.verified!=v.sources) {
-        v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1};
+        R2CIOriginReview origin=v.review.review.origin;
+        if(origin.state==R2_CI_ORIGIN_CURRENT) origin.state=R2_CI_ORIGIN_UNAVAILABLE;
+        v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1,.origin=origin};
     }
     *out=v;return 1;
 }
