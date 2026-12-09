@@ -1,0 +1,38 @@
+9 December 2026 | Phase E: owner-backed associative view
+Parent: cd6dd22f83d3b31beee168169fab8695e01640b5
+
+Followed Volume II evidence independence and Volume IV shared registry/cache,
+concept formation and attention. Reuse existing directed edge identities,
+with additive revision and usage metadata in the shadow integration database.
+This physical placement is provisional. No new fact, preference, causal
+claim, independent corroboration or confidence score is inferred.
+Original Life Log records retain authority. Fresh atomic edge and endpoint
+resolution precedes refresh and recall. Changed observed edge fingerprints
+advance the association revision; explicit usage counters are separate.
+Corrected mappings use existing reconciliation. Concurrent committed refresh
+conflicts cause retry. Missing or unavailable sources cannot expose stale
+payload. No legacy source schema, startup path or model behavior changed.
+
+Actual execution: compiled and ran all 17 cognitive_*runtime.c fixtures in
+/tmp/r2-evidence-phase-a using GCC 14.2.0, SQLite 3.46.1, OpenSSL 3.5.7,
+-std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I.
+-lsqlite3 -lcrypto and ASAN_OPTIONS=detect_leaks=1. All exited 0, no sanitizer
+diagnostics. New fixture: Cognitive owner-backed association fixture passed.
+Tested distinct same-endpoint edges, unchanged refresh, explicit usage
+independent of revision, source write count, correction, failed write
+rollback, stale use receipt, file reopen, competing refresh on two
+connections, reversed direction, unavailable source, missing endpoint.
+
+Exact locally tested Git blobs:
+r2_ci_association.h a2a3b18d8b41296a4c8477d809e4cf592a07a7a5
+tests/cognitive_association_runtime.c 08d82fe5d8a933cc6e7b5239156e3ad2075b6958
+
+Limitations: explicit-edge foundation only, not learned concepts or
+multi-evidence promotion. Latest observed edge fingerprint only; endpoint
+payloads resolve freshly. Missing/unavailable sources do not update revision;
+unobserved delete/reappearance and same-generation restore remain open.
+Usage is a counter, not learned relevance or idempotent use events.
+No globally atomic owner/index snapshot. Retention/purge, full production
+build, historical installation and actual host verification remain open.
+Next: typed evidence lineage, provisional associations, support versus
+contradiction, promotion policy, registry coverage and durable continuations.
