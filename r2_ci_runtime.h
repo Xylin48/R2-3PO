@@ -75,6 +75,10 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
     if(r2_ci_runtime_store_kind(work,R2_CI_WORKSPACE_APPLICATION_ID,1,&we) ||
         r2_ci_runtime_store_kind(queue,R2_CI_QUEUE_APP_ID,1,&qe) ||
         r2_ci_runtime_store_kind(index,R2_CI_APPLICATION_ID,R2_CI_SCHEMA_VERSION,&ie)) return R2_CI_PREPARE_PREFLIGHT;
+    /* SQLite foreign-key enforcement is per connection. A reopened index
+     * must restore it before its existing token/schema readers can work. */
+    if(sqlite3_exec(index,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
+        (ie && !r2_ci_schema_ready(index))) return R2_CI_PREPARE_PREFLIGHT;
     if(we) {
         R2CIWorkspace old={0};
         if(r2_ci_workspace_load(work,&old) || memcmp(old.quota,policy.quota,sizeof(old.quota)) ||
