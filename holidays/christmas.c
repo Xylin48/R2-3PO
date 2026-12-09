@@ -8,7 +8,7 @@ void holiday_christmas_banner(const char *version)
         "       ★\n"
         "      / \\\n"
         "     / \033[31m●\033[39m \\\n"
-        "    / R2  \\\n"
+        "    /     \\\n"
         "   / \033[34m●\033[39m   \033[33m●\033[39m \\\n"
         "  /_________\\\n"
         "  XMAS SHELL\n"
