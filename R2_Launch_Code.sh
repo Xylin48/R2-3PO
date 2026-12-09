@@ -530,6 +530,8 @@ REQUIRED_FILES=(
     "$R2_SOURCE/r2_context_budget.h"
     "$R2_SOURCE/r2_evidence.h"
     "$R2_SOURCE/r2_evidence_sqlite.h"
+    "$R2_SOURCE/r2_evidence_identity.h"
+    "$R2_SOURCE/r2_evidence_identity_sqlite.h"
 
     "$R2_SOURCE/r2_diary.c"
     "$R2_SOURCE/r2_diary.h"

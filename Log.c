@@ -26,7 +26,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "Log.h"
-#include "r2_evidence_sqlite.h"
+#include "r2_evidence_identity_sqlite.h"
 #include "SensoryJournal.h"
 #include "Addiction.h"
 #include "r2.h"
@@ -4940,6 +4940,24 @@ int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch)
 }
 
 /* The same owner lock covers the full SQLite statement snapshot. */
+int r2_log_evidence_enroll(R2EvidenceGeneration *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_generation_ensure(log_initialized ? log_db : NULL,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
+int r2_log_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_scoped_sqlite(log_initialized ? log_db : NULL,R2_EVIDENCE_LIFE_LOG,
+                                            after,through,limit,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
 int r2_log_evidence_page(int64_t after_id, int64_t through_id,
                          size_t limit, R2EvidencePage *page)
 {
@@ -4957,6 +4975,16 @@ int r2_log_evidence_get(int64_t id, R2EvidencePage *page)
         return -1;
     }
     return r2_log_evidence_page(id - 1, id, 1, page);
+}
+
+int r2_log_link_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_scoped_sqlite(log_initialized ? log_db : NULL,R2_EVIDENCE_LIFE_LINK,
+                                            after,through,limit,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
 }
 
 int r2_log_link_evidence_page(int64_t after_id, int64_t through_id,

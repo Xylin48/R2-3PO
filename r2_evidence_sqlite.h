@@ -5,7 +5,7 @@
 #include <sqlite3.h>
 #include <string.h>
 
-/* Private implementation shared by the two existing owner connections.
+/* Private implementation shared by the existing owner connections.
  * Caller holds the owner's lock for prepare through finalize. */
 static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
                                          R2EvidenceField *field)
@@ -42,20 +42,20 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
     }
 }
 
-static inline int r2_evidence_read_sqlite(sqlite3 *connection,
+/* Internal: caller owns the statement or an explicitly opened read transaction. */
+static inline int r2_evidence_read_snapshot_sqlite(sqlite3 *connection,
     R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
     size_t limit, R2EvidencePage *page)
 {
     if (!page) return -1;
     *page = (R2EvidencePage){0};
     if (!connection || after_id < 0 || through_id < after_id ||
-        !limit || limit > R2_EVIDENCE_MAX_PAGE ||
-        !sqlite3_get_autocommit(connection)) return -1;
+        !limit || limit > R2_EVIDENCE_MAX_PAGE) return -1;
 
     const char *sql;
     size_t fields;
     if (owner == R2_EVIDENCE_MEMORY) {
-        sql = "SELECT id,memory,category,created_at,updated_at FROM memories "
+        sql = "SELECT id,memory,category,created_at,updated_at FROM main.memories "
               "WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
         fields = R2_EVIDENCE_MEMORY_FIELDS;
     } else if (owner == R2_EVIDENCE_LIFE_LOG) {
@@ -64,35 +64,35 @@ static inline int r2_evidence_read_sqlite(sqlite3 *connection,
         sql = "SELECT e.id,e.utc_time,e.local_time,e.monotonic_ms,e.session_id,"
               "e.category,e.event_type,e.summary,e.details,e.source,"
               "e.related_event_id,e.memory_saved,c.id,c.user_text,c.assistant_text,"
-              "p.user_text,p.assistant_text FROM r2_log_events e "
-              "LEFT JOIN r2_log_conversations c ON c.event_id=e.id "
-              "LEFT JOIN r2_log_pending_conversations p ON p.event_id=e.id "
+              "p.user_text,p.assistant_text FROM main.r2_log_events e "
+              "LEFT JOIN main.r2_log_conversations c ON c.event_id=e.id "
+              "LEFT JOIN main.r2_log_pending_conversations p ON p.event_id=e.id "
               "WHERE e.id>?1 AND e.id<=?2 ORDER BY e.id LIMIT ?3;";
         fields = R2_EVIDENCE_LOG_FIELDS;
     } else if (owner == R2_EVIDENCE_DIARY) {
         sql = "SELECT d.id,d.entry,d.created_at,l.log_event_id,l.relationship,"
               "l.linked_at,l.memory_indexed,p.speech_count,t.result,m.diary_entry_id "
-              "FROM diary_entries d LEFT JOIN r2_diary_entry_links l ON l.diary_entry_id=d.id "
-              "LEFT JOIN r2_diary_pending_reflections p ON p.diary_entry_id=d.id "
-              "LEFT JOIN r2_diary_pending_reflection_tool t ON t.diary_entry_id=d.id "
-              "LEFT JOIN r2_diary_pending_mirrors m ON m.diary_entry_id=d.id "
+              "FROM main.diary_entries d LEFT JOIN main.r2_diary_entry_links l ON l.diary_entry_id=d.id "
+              "LEFT JOIN main.r2_diary_pending_reflections p ON p.diary_entry_id=d.id "
+              "LEFT JOIN main.r2_diary_pending_reflection_tool t ON t.diary_entry_id=d.id "
+              "LEFT JOIN main.r2_diary_pending_mirrors m ON m.diary_entry_id=d.id "
               "WHERE d.id>?1 AND d.id<=?2 ORDER BY d.id LIMIT ?3;";
         fields = R2_EVIDENCE_DIARY_FIELDS;
     } else if (owner == R2_EVIDENCE_VISUAL) {
         sql = "SELECT id,created_utc,source,image_path,model,prompt,description,"
               "width,height,frame_number,frame_timestamp,life_log_event_id "
-              "FROM r2_visual_experiences WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
+              "FROM main.r2_visual_experiences WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
         fields = R2_EVIDENCE_VISUAL_FIELDS;
     } else if (owner == R2_EVIDENCE_SENSORY_INDEX) {
         sql = "SELECT j.event_id,j.journal_kind,j.indexed_utc,d.diary_entry_id,"
-              "d.linked_utc,r.diary_entry_id FROM r2_sensory_journal j "
-              "LEFT JOIN r2_sensory_journal_diary_links d ON d.event_id=j.event_id "
-              "LEFT JOIN r2_sensory_journal_reflection_links r ON r.event_id=j.event_id "
+              "d.linked_utc,r.diary_entry_id FROM main.r2_sensory_journal j "
+              "LEFT JOIN main.r2_sensory_journal_diary_links d ON d.event_id=j.event_id "
+              "LEFT JOIN main.r2_sensory_journal_reflection_links r ON r.event_id=j.event_id "
               "WHERE j.event_id>?1 AND j.event_id<=?2 ORDER BY j.event_id LIMIT ?3;";
         fields = R2_EVIDENCE_SENSORY_FIELDS;
     } else if (owner == R2_EVIDENCE_LIFE_LINK) {
         sql = "SELECT id,from_event_id,to_event_id,relationship,notes,created_utc "
-              "FROM r2_log_links WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
+              "FROM main.r2_log_links WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;";
         fields = R2_EVIDENCE_LINK_FIELDS;
     } else return -1;
     if (fields > R2_EVIDENCE_MAX_FIELDS) return -1;
@@ -138,6 +138,18 @@ fail:
     sqlite3_finalize(st);
     r2_evidence_release(page);
     return -1;
+}
+
+/* Preserve the existing committed-only adapter contract. */
+static inline int r2_evidence_read_sqlite(sqlite3 *connection,
+    R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
+    size_t limit, R2EvidencePage *page)
+{
+    if (!page) return -1;
+    *page = (R2EvidencePage){0};
+    if (!connection || !sqlite3_get_autocommit(connection)) return -1;
+    return r2_evidence_read_snapshot_sqlite(connection,owner,after_id,
+                                           through_id,limit,page);
 }
 
 #endif

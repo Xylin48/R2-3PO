@@ -219,3 +219,76 @@ Source enrollment, atomic generation/snapshot capture, revision
 reconciliation, resolved lineage and long-term episode persistence
 remain to be integrated. All full-system compatibility gates stay open.
 =======================================================================
+
+8 December 2026 | Phase A, generation-scoped owner snapshots
+Parent: 8580aea168c566e04c6b0fc8bf5510bb18ef76a9
+
+Added explicit opt-in enrollment to the five existing source owners,
+and scoped page reads across all six namespaces. Enrollment uses the
+owner's existing writer connection and lock; Diary retains its existing
+independent read-only connection for page reads. Life Log links use the
+same physical store identity as Life Log events. None of these new
+enrollment APIs are called from startup or existing operational paths.
+The established unscoped snapshot and existing production retrieval
+interfaces remain available without requiring any metadata table.
+
+A scoped read opens an explicit SQLite read transaction on the source
+connection, reads generation metadata, reads the requested evidence
+page, and commits the read transaction before returning. The identity
+and evidence are thus taken from a single main-database snapshot.
+An unenrolled source returns 1 with no page; a valid empty source
+returns 0 with its generation; an invalid/unavailable source returns
+-1 with neither generation nor records. Existing open transactions
+are rejected rather than borrowing or rolling back the caller's work.
+The internal reader now qualifies main source table names, preventing
+a temporary or attached table of the same name from being read under
+the wrong identity. The original unscoped read entry point still
+rejects an open transaction. No original domain writes were changed.
+The existing build and launcher header dependencies are extended
+without changing source lists or launcher executable mode.
+
+ACTUAL EXECUTION
+Compiled and executed three local fixtures using GCC 14.2.0, SQLite
+3.46.1, warnings-as-errors, ASan, UBSan and leak detection:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All three exited 0 with the following messages and no sanitizer diagnostics:
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+
+The new fixture uses two actual connections to a temporary SQLite
+file in WAL mode. A trace callback on the evidence SELECT commits
+a source-generation and memory-row change on the second connection,
+after the first connection read its generation. The first read
+returns the old matching generation and record; the next read returns
+the new matching pair. A temporary table with the same name cannot
+shadow main. Tests also cover unenrolled versus empty versus invalid
+source, rejected caller transaction without rollback, missing evidence
+schema, and restored autocommit on failure. This is a controlled test
+of a concurrent change, not a supported production generation-rotation
+operation.
+
+Locally tested files match uploaded blobs:
+  r2_evidence_sqlite.h          fe63a582dbcbdb81e8575256c8400ba69b72dbf9
+  r2_evidence_identity.h        a92ded18851f85e5a22aaed885052b7a21733940
+  r2_evidence_identity_sqlite.h 71a5ec75186f014607f88cd8fdc6cff5e28da619
+  tests/cognitive_evidence_scoped_runtime.c
+                                06bd04c6b61447f35796e37ac66058432933e693
+
+LIMITATIONS / NEXT
+Full module compilation/linking, production wrapper execution, real
+historical schema/installation compatibility, and host verification
+remain untested. Source wrappers are new entry points, not active
+integration ingestion. Enrollment is deliberately not enabled on
+the deployed robot. A source token identifies its database lineage;
+replacing it with a divergent restore of the same token still needs
+explicit reconciliation. A page is a consistent source snapshot, not
+a guarantee across multiple pages or physical stores. Persistent
+revision tracking, bounded byte budgets, endpoint resolution, and
+source coverage/reconciliation remain open. Next: build the durable
+reference/episode index with generation-aware reconciliation, starting
+with strong existing event/activity and relationship identities.
+=======================================================================

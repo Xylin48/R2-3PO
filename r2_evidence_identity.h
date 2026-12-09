@@ -196,4 +196,40 @@ static inline int r2_evidence_native_refs(const R2EvidenceRecord *r,
     return 0;
 }
 
+/* Generation and rows were captured from one committed source snapshot.
+ * Return codes: 0 success (including empty page), 1 unenrolled source,
+ * -1 unavailable or invalid. No implicit enrollment during reads. */
+typedef struct {
+    R2EvidenceGeneration generation;
+    R2EvidencePage page;
+} R2EvidenceScopedPage;
+
+static inline void r2_evidence_scoped_release(R2EvidenceScopedPage *p)
+{
+    if (!p) return;
+    r2_evidence_release(&p->page);
+    *p = (R2EvidenceScopedPage){0};
+}
+
+/* Explicit owner enrollment is additive and is never called from startup
+ * or from the existing foreground retrieval path in this implementation. */
+int r2_memory_evidence_enroll(R2EvidenceGeneration *out);
+int r2_log_evidence_enroll(R2EvidenceGeneration *out);
+int r2_diary_evidence_enroll(R2EvidenceGeneration *out);
+int r2_visual_evidence_enroll(R2EvidenceGeneration *out);
+int r2_sj_evidence_enroll(R2EvidenceGeneration *out);
+
+int r2_memory_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out);
+int r2_log_evidence_scoped_page(int64_t after, int64_t through,
+                               size_t limit, R2EvidenceScopedPage *out);
+int r2_diary_evidence_scoped_page(int64_t after, int64_t through,
+                                 size_t limit, R2EvidenceScopedPage *out);
+int r2_visual_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out);
+int r2_sj_evidence_scoped_page(int64_t after, int64_t through,
+                              size_t limit, R2EvidenceScopedPage *out);
+int r2_log_link_evidence_scoped_page(int64_t after, int64_t through,
+                                    size_t limit, R2EvidenceScopedPage *out);
+
 #endif

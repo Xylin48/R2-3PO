@@ -3,7 +3,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "SensoryJournal.h"
-#include "r2_evidence_sqlite.h"
+#include "r2_evidence_identity_sqlite.h"
 #include "Log.h"
 #include "r2_diary.h"
 
@@ -197,6 +197,24 @@ void r2_sj_shutdown(void)
     sj_db = NULL;
     sj_ready = 0;
     pthread_mutex_unlock(&sj_lock);
+}
+
+int r2_sj_evidence_enroll(R2EvidenceGeneration *out)
+{
+    pthread_mutex_lock(&sj_lock);
+    int rc = r2_evidence_generation_ensure(sj_ready ? sj_db : NULL,out);
+    pthread_mutex_unlock(&sj_lock);
+    return rc;
+}
+
+int r2_sj_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out)
+{
+    pthread_mutex_lock(&sj_lock);
+    int rc = r2_evidence_read_scoped_sqlite(sj_ready ? sj_db : NULL,R2_EVIDENCE_SENSORY_INDEX,
+                                            after,through,limit,out);
+    pthread_mutex_unlock(&sj_lock);
+    return rc;
 }
 
 int r2_sj_evidence_page(int64_t after_id, int64_t through_id,

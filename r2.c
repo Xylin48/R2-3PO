@@ -107,7 +107,7 @@
 #include "Ears.h"
 #include "AudioDiscovery.h"
 #include "Log.h"
-#include "r2_evidence_sqlite.h"
+#include "r2_evidence_identity_sqlite.h"
 #include "Reality.h"
 #include "AlternateSelf.h"
 #include "Imagination.h"
@@ -12774,8 +12774,26 @@ int r2_worker_count(void)
            (atomic_load(&post_turn_scheduler_started) ? 1 : 0);
 }
 
-/* Read-only integration adapter: the Memory owner retains its connection
- * and lock. No new schema, writer, or alternate response path. */
+/* Explicit opt-in enrollment and scoped reads use the Memory owner's
+ * existing connection and lock; no new writer or response path. */
+int r2_memory_evidence_enroll(R2EvidenceGeneration *out)
+{
+    pthread_mutex_lock(&db_lock);
+    int rc = r2_evidence_generation_ensure(db,out);
+    pthread_mutex_unlock(&db_lock);
+    return rc;
+}
+
+int r2_memory_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out)
+{
+    pthread_mutex_lock(&db_lock);
+    int rc = r2_evidence_read_scoped_sqlite(db,R2_EVIDENCE_MEMORY,
+                                            after,through,limit,out);
+    pthread_mutex_unlock(&db_lock);
+    return rc;
+}
+
 int r2_memory_evidence_page(int64_t after_id, int64_t through_id,
                             size_t limit, R2EvidencePage *page)
 {
