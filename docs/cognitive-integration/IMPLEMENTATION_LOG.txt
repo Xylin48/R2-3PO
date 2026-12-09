@@ -1113,3 +1113,78 @@ oversized record handling, and full production build/installation
 compatibility. Do not substitute this prototype for existing
 foreground context until integration tests establish compatibility.
 =======================================================================
+
+8 December 2026 | Phase D, first deterministic intermediate consolidation
+Parent: 8bd0af0e69e66c2d3076de05772155efb543e9bc
+
+Re-read Volume II intermediate layer, outbox/inbox handoff and retention
+contracts. Added r2_ci_consolidation.h with a dedicated optional intermediate
+queue and a durable receipt extension in the long-term index. The first
+operation binds one observed conversation turn revision. This is a concrete
+deterministic integration path, not a general thought, inference, reflection
+or action scheduler. No original source text is copied and no legacy source
+writer, startup path or model behavior is changed.
+
+The queue has its own version, application ID, persistent identity and
+destination identity. It refuses to initialize on an unrelated database
+and rejects a different destination. Operation identity includes the
+generation-scoped native key, observed revision, fingerprint and method
+version. Duplicate enqueue retains the job ID; corrected input creates a
+new operation, not necessarily a new episode. Pending, claimed, deferred,
+superseded and acknowledged states distinguish admission from completion.
+A claim attempt increments on each reclaim; an old claim cannot acknowledge
+or process a newer attempt. Recovery assumes the previous worker is
+confirmed stopped and the queue has one serialized worker. No time-based
+lease or autonomous retry loop is introduced.
+
+Refactored conversation ingestion to expose an internal transaction-owned
+helper while retaining the existing public transaction contract. New work
+refreshes the exact source revision, checks the observed revision again
+inside the destination write transaction, and inserts the episode and its
+operation receipt together. Receipt verification joins the actual anchor
+reference and membership. A receipt insertion failure rolls back the
+episode and reference insertion. Only after committed destination receipt
+verification may the queue acknowledge the operation. If acknowledgment
+fails, replay recognizes the destination receipt without repeating source
+processing or creating a duplicate episode. A changed or missing input
+before new binding supersedes the job; unavailable input defers it.
+An existing receipt documents historical completion, not current evidence
+freshness. No source payload is exposed by this API.
+
+ACTUAL EXECUTION
+Verified prior local workspace/revision/episode headers against branch
+blob hashes. Compiled and executed all fifteen isolated runtime fixtures:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -lcrypto -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+All fifteen exited 0; no sanitizer diagnostics. New test printed:
+  Cognitive intermediate consolidation fixture passed.
+Fixture uses independent temporary queue and destination SQLite files.
+Tested duplicate enqueue/no writes, distinct equal-text turns, no early
+acknowledgment, wrong destination refusal, failed receipt transaction
+rollback, failed acknowledgment after durable output, closing/reopening
+both files, exclusive reclaim with increasing attempt, stale claim
+rejection, receipt replay without source reads or destination writes,
+deferred unavailable source, superseded corrected revision, new operation
+for corrected content with the same original episode ID, and unchanged
+source write count during processing.
+
+Exact locally tested blob hashes:
+  r2_ci_episode_sqlite.h       b7d52d8f3bed18d52fdd11fae449f5fd1e26611c
+  r2_ci_consolidation.h        8fab35a331343b16c0172a42aa31e9c1a105dcec
+  tests/cognitive_consolidation_runtime.c
+                               56b76bfafc995f52d0f96efc85340f79802fbe56
+
+Limitations: only one deterministic operation kind implemented; source
+and destination are not globally atomic. Input can change after its
+read without an observed refresh. Cross-store restore, deletion/purge,
+queue and receipt retention, multiworker coordination, production
+scheduler, task/turn ownership and short-term retirement handoff
+remain open. No claim of full production compilation or native host
+compatibility. The refactor and all new paths remain isolated from live
+R2 startup. Next: bounded queue enumeration/recovery, explicit handoff
+from active evidence to confirmed durable outcome, typed multi-evidence
+operations and associative knowledge according to the handbook.
+=======================================================================

@@ -1,0 +1,78 @@
+#define _POSIX_C_SOURCE 200809L
+#include "r2_evidence_identity_sqlite.h"
+#include "r2_ci_consolidation.h"
+#include <assert.h>
+#include <stdio.h>
+#include <unistd.h>
+static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
+static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(r2_ci_scalar(db,s,&n)==0);return n;}
+static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+static R2CIRevision refresh(sqlite3 *index,sqlite3 *source,const R2EvidenceKey *k)
+{
+    R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(index,k,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
+    r2_evidence_scoped_release(&p);return r;
+}
+int main(void)
+{
+    sqlite3 *source=NULL,*index=NULL,*queue=NULL,*other=NULL;
+    char qpath[]="/tmp/r2-ci-queue-XXXXXX",ipath[]="/tmp/r2-ci-destination-XXXXXX";
+    int fd=mkstemp(qpath);assert(fd>=0 && close(fd)==0);fd=mkstemp(ipath);assert(fd>=0 && close(fd)==0);
+    assert(sqlite3_open(":memory:",&source)==SQLITE_OK);
+    sql(source,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),"
+        "(2,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1,'hello','reply'),(2,'hello','reply');");
+    R2EvidenceGeneration g={0};assert(r2_evidence_generation_ensure(source,&g)==0);
+    assert(sqlite3_open(ipath,&index)==SQLITE_OK && r2_ci_init(index)==0 && r2_ci_revision_init(index)==0 && r2_ci_consolidation_init(index)==0);
+    assert(sqlite3_open(qpath,&queue)==SQLITE_OK && r2_ci_queue_init(queue,index)==0 && r2_ci_queue_init(queue,index)==0);
+    assert(r2_ci_queue_init(source,index)==-1 && r2_ci_queue_init(index,index)==-1);
+    R2EvidenceKey k={g,R2_EVIDENCE_LIFE_LOG,1},k2={g,R2_EVIDENCE_LIFE_LOG,2};
+    R2CIRevision a=refresh(index,source,&k),b=refresh(index,source,&k2);
+    int writes=sqlite3_total_changes(source);int64_t id=0,id2=0,again=0,episode=0;
+    assert(r2_ci_job_enqueue(queue,&a,&id)==0 && id>0);
+    int changes=sqlite3_total_changes(queue);
+    assert(r2_ci_job_enqueue(queue,&a,&again)==0 && again==id && sqlite3_total_changes(queue)==changes);
+    assert(r2_ci_job_enqueue(queue,&b,&id2)==0 && id2!=id);
+    R2CIJob job={0},stale={0},current={0};assert(r2_ci_job_claim(queue,id,&job)==0 && job.attempt==1);
+    assert(r2_ci_job_claim(queue,id,&stale)==-1 && r2_ci_job_ack(queue,index,&job)==-1);
+    assert(sqlite3_open(":memory:",&other)==SQLITE_OK && r2_ci_init(other)==0 && r2_ci_revision_init(other)==0 && r2_ci_consolidation_init(other)==0);
+    assert(r2_ci_queue_init(queue,other)==-1 && r2_ci_job_process(queue,other,&job,reader,source)==-1 && sqlite3_close(other)==SQLITE_OK);
+    sql(index,"CREATE TRIGGER block_receipt BEFORE INSERT ON ci_turn_receipt BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_job_process(queue,index,&job,reader,source)==-1);
+    assert(scalar(index,"SELECT count(*) FROM ci_episode;")==0 && scalar(index,"SELECT count(*) FROM ci_ref;")==0);
+    assert(r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_CLAIMED);
+    sql(index,"DROP TRIGGER block_receipt;");
+    sql(queue,"CREATE TRIGGER block_ack BEFORE UPDATE ON ci_job WHEN new.state=5 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_job_process(queue,index,&job,reader,source)==-1);
+    assert(scalar(index,"SELECT count(*) FROM ci_episode;")==1 && scalar(index,"SELECT count(*) FROM ci_turn_receipt;")==1);
+    assert(r2_ci_receipt_read(index,&a,&episode)==1 && episode>0);
+    assert(r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_CLAIMED);
+    sql(queue,"DROP TRIGGER block_ack;");stale=job;
+    assert(sqlite3_close(queue)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK);
+    assert(sqlite3_open(qpath,&queue)==SQLITE_OK && sqlite3_open(ipath,&index)==SQLITE_OK && r2_ci_init(index)==0 && r2_ci_consolidation_init(index)==0 && r2_ci_queue_init(queue,index)==0);
+    /* Explicit recovery after old worker stopped. Receipt survives both file reopens. */
+    assert(r2_ci_job_read(queue,id,&job)==1 && r2_ci_job_defer(queue,&job)==0 && r2_ci_job_claim(queue,id,&job)==0 && job.attempt==2);
+    assert(r2_ci_job_ack(queue,index,&stale)==-1 && r2_ci_job_process(queue,index,&stale,reader,source)==-1);
+    changes=sqlite3_total_changes(index);
+    assert(r2_ci_job_process(queue,index,&job,reader,NULL)==0 && sqlite3_total_changes(index)==changes);
+    assert(r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_ACKED && current.episode==episode);
+    assert(r2_ci_job_claim(queue,id,&stale)==-1 && r2_ci_job_enqueue(queue,&a,&again)==0 && again==id);
+    assert(r2_ci_job_claim(queue,id2,&job)==0 && r2_ci_job_process(queue,index,&job,reader,NULL)==1);
+    assert(r2_ci_job_read(queue,id2,&current)==1 && current.state==R2_CI_JOB_DEFERRED);
+    assert(sqlite3_total_changes(source)==writes);
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=2;");
+    assert(r2_ci_job_claim(queue,id2,&job)==0 && r2_ci_job_process(queue,index,&job,reader,source)==2);
+    assert(r2_ci_job_read(queue,id2,&current)==1 && current.state==R2_CI_JOB_SUPERSEDED && !current.episode);
+    b=refresh(index,source,&k2);assert(b.revision==2 && r2_ci_job_enqueue(queue,&b,&again)==0 && again!=id2);
+    assert(r2_ci_job_claim(queue,again,&job)==0 && r2_ci_job_process(queue,index,&job,reader,source)==0);
+    assert(r2_ci_job_read(queue,again,&current)==1 && current.episode!=episode && scalar(index,"SELECT count(*) FROM ci_episode;")==2);
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='new reply' WHERE event_id=1;");
+    a=refresh(index,source,&k);assert(a.revision==2 && r2_ci_job_enqueue(queue,&a,&again)==0 && again!=id);
+    assert(r2_ci_job_claim(queue,again,&job)==0 && r2_ci_job_process(queue,index,&job,reader,source)==0);
+    assert(r2_ci_job_read(queue,again,&current)==1 && current.episode==episode && scalar(index,"SELECT count(*) FROM ci_episode;")==2 && scalar(index,"SELECT count(*) FROM ci_turn_receipt;")==3);
+    assert(sqlite3_close(queue)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK && sqlite3_close(source)==SQLITE_OK && unlink(qpath)==0 && unlink(ipath)==0);
+    puts("Cognitive intermediate consolidation fixture passed.");return 0;
+}

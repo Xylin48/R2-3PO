@@ -160,7 +160,9 @@ static inline int r2_ci_member(sqlite3 *db,int64_t episode,int64_t ref,R2CIMembe
  * caller supplies actual scoped snapshots, not model-proposed IDs. No
  * source writes. Repeated notification and archive publication retain IDs.
  * Member revision describes membership only, not source-content revision. */
-static inline int r2_ci_ingest_turn(sqlite3 *db,const R2EvidenceScopedPage *turn,
+/* Internal: caller owns the destination write transaction and rolls back
+ * on any failure. The public entry point retains its transaction contract. */
+static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *turn,
     const R2EvidenceScopedPage *sensory,int64_t *episode_out)
 {
     if (!episode_out) return -1;
@@ -177,9 +179,7 @@ static inline int r2_ci_ingest_turn(sqlite3 *db,const R2EvidenceScopedPage *turn
             !r2_ci_field_text(&sensory->page.records->fields[R2_EVIDENCE_SENSORY_KIND],"conversation")) return -1;
         index = (R2EvidenceKey){sensory->generation,R2_EVIDENCE_SENSORY_INDEX,r->id};
     }
-    if (!db || !sqlite3_get_autocommit(db) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL) != SQLITE_OK) return -1;
-    if (!r2_ci_schema_ready(db)) return r2_ci_finish(db,0);
+    if (!db || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
     int64_t ref = 0, episode = 0, member = 0;
     int ok = r2_ci_ref(db,&anchor,&ref) == 0;
     sqlite3_stmt *st = NULL;
@@ -208,9 +208,22 @@ static inline int r2_ci_ingest_turn(sqlite3 *db,const R2EvidenceScopedPage *turn
         ok = rc == SQLITE_DONE && sqlite3_changes(db) == 1;
         if (sqlite3_finalize(st) != SQLITE_OK) ok = 0;
     }
-    if (r2_ci_finish(db,ok) != 0) return -1;
+    if (!ok) return -1;
     *episode_out = episode;
     return 0;
+}
+
+static inline int r2_ci_ingest_turn(sqlite3 *db,const R2EvidenceScopedPage *turn,
+    const R2EvidenceScopedPage *sensory,int64_t *episode_out)
+{
+    if (!episode_out) return -1;
+    *episode_out=0;
+    if (!db || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t episode=0;
+    int ok=r2_ci_ingest_turn_tx(db,turn,sensory,&episode)==0;
+    if (r2_ci_finish(db,ok)) return -1;
+    *episode_out=episode;return 0;
 }
 
 /* Read only stored references, never cached factual prose. The caller must
