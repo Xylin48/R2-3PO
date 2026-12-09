@@ -131,7 +131,7 @@ if "Startup snapshot unavailable; current-turn retrieval remains active." not in
 
 # Dynamic retrieval distinguishes a genuinely empty result from a failed
 # database query. Failure must not be cached as an empty-memory success.
-retrieval_start = core.find("static char *get_relevant_memories(")
+retrieval_start = core.find("static char *get_relevant_memories_with_spans(")
 retrieval_end = core.find("\n\n/* ============================================================\n   SAFE WORKSPACE PATHS", retrieval_start)
 if retrieval_start < 0 or retrieval_end < 0:
     raise SystemExit("Could not locate current-turn persistent-memory retrieval.")

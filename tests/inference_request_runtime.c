@@ -2806,17 +2806,71 @@ static int deny_memory_reads(void *data, int action, const char *table,
     return action == SQLITE_READ && table && !strcmp(table, "memories") ? SQLITE_DENY : SQLITE_OK;
 }
 
+static void check_ranked_memory_spans_and_schedule(void)
+{
+    assert(!db && sqlite3_open(":memory:", &db) == SQLITE_OK);
+    assert(db_exec("CREATE TABLE memories(id INTEGER PRIMARY KEY,memory TEXT,category TEXT,"
+                   "updated_at TEXT,created_at TEXT);"
+                   "INSERT INTO memories VALUES"
+                   "(1,'lantern older','fact','2001',''),"
+                   "(2,'lantern newer'||char(10)||'[fake] embedded line','fact','2002','');") == 0);
+    R2MemorySpans spans = {0}, cached_spans = {0};
+    int partial = 0;
+    char *records = get_relevant_memories_with_spans("lantern", 2, SIZE_MAX, &partial, 1, &spans);
+    assert(records && !partial && spans.count == 2);
+    assert(r2_memory_spans_match(&spans, strlen(records)));
+    assert(spans.lengths[0] == strlen("[fact] lantern newer\n[fake] embedded line\n"));
+    uint64_t generation = 0;
+    context_cache_invalidate();
+    assert(!context_cache_get("lantern", 2, &generation, NULL, &cached_spans));
+    context_cache_store("lantern", 2, records, generation, 0, &spans);
+    char *cached = context_cache_get("lantern", 2, NULL, &partial, &cached_spans);
+    assert(cached && !strcmp(cached, records) && cached_spans.count == 2 &&
+           cached_spans.lengths[0] == spans.lengths[0] && cached_spans.lengths[1] == spans.lengths[1]);
+    R2HistorySelection selection = {
+        .text = cached, .length = strlen(cached),
+        .lengths = cached_spans.lengths, .count = cached_spans.count
+    };
+    Message rows[6];
+    size_t count = 0;
+    assert(r2_history_append_messages(&selection, 0, "RANKED PERSISTENT MEMORY RECORD:\n",
+                                     rows, &count, 6) == 0 && count == 2);
+    assert(strstr(rows[0].content, "[fake] embedded line") && !strstr(rows[0].content, "lantern older"));
+    assert(strstr(rows[1].content, "lantern older"));
+    rows[2] = (Message){.role = "system", .content = r2_wrap_retrieved_context("RELATED DIARY REFLECTIONS:\nDiary", 1, NULL)};
+    rows[3] = (Message){.role = "system", .content = r2_wrap_retrieved_context("ORIGINAL CONVERSATION ARCHIVE (fixture):\nArchive", 1, NULL)};
+    rows[4] = (Message){.role = "system", .content = r2_wrap_retrieved_context("RELATED VISUAL EXPERIENCES:\nVisual", 1, NULL)};
+    rows[5] = (Message){.role = "system", .content = r2_wrap_retrieved_context("RELATED LIFE LOG HISTORY:\nLife Log", 1, NULL)};
+    for (size_t i = 2; i < 6; ++i) assert(rows[i].content);
+    R2AssociatedSchedule schedule = {0};
+    const size_t order[] = {0, 2, 3, 4, 5, 1};
+    for (size_t i = 0; i < 6; ++i)
+        assert(r2_next_associated_message(rows, 6, &schedule) == order[i]);
+    assert(r2_next_associated_message(rows, 6, &schedule) == SIZE_MAX);
+    R2OmittedRetrieval omitted = {0};
+    size_t used = 0;
+    assert(r2_select_compact_retrieval(rows[0].content, 0, 0, &used, &omitted) == 0);
+    assert(omitted.bytes == strlen(rows[0].content) && !omitted.ranked_memory);
+    r2_free_associated_messages(rows, 6);
+    free(records);
+    free(cached);
+    context_cache_invalidate();
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans) && !cached_spans.count);
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
+}
+
 static void check_context_cache_write_overlap(void)
 {
     const char *key = "concurrent memory fixture";
     uint64_t before, after;
-    assert(!context_cache_get(key, 10, &before, NULL));
+    assert(!context_cache_get(key, 10, &before, NULL, NULL));
     context_cache_invalidate();
-    assert(!context_cache_get(key, 10, &after, NULL) && before != after);
-    context_cache_store(key, 10, "fresh after write", after, 0);
-    context_cache_store(key, 10, "stale pre-write result", before, R2_MEMORY_BOUNDED);
+    assert(!context_cache_get(key, 10, &after, NULL, NULL) && before != after);
+    context_cache_store(key, 10, "fresh after write", after, 0, NULL);
+    context_cache_store(key, 10, "stale pre-write result", before, R2_MEMORY_BOUNDED, NULL);
     int bounded = -1;
-    char *cached = context_cache_get(key, 10, NULL, &bounded);
+    char *cached = context_cache_get(key, 10, NULL, &bounded, NULL);
     assert(cached && !strcmp(cached, "fresh after write"));
     assert(bounded == 0);
     free(cached);
@@ -4270,8 +4324,8 @@ static void check_shutdown_drain_and_rollback(void)
     assert(init_db() == 0);
     core_initialized = 1;
     uint64_t cache_generation;
-    assert(context_cache_get("previous session", 3, &cache_generation, NULL) == NULL);
-    context_cache_store("previous session", 3, "stale context", cache_generation, 0);
+    assert(context_cache_get("previous session", 3, &cache_generation, NULL, NULL) == NULL);
+    context_cache_store("previous session", 3, "stale context", cache_generation, 0, NULL);
     r2_associative_query_cache_store("previous session", "stale plan");
     assert(sqlite3_exec(db, "BEGIN IMMEDIATE;"
                         "INSERT INTO memories(memory,category) VALUES"
@@ -4300,7 +4354,7 @@ static void check_shutdown_drain_and_rollback(void)
     assert(pthread_join(thread, NULL) == 0);
     assert(!messages.items && messages.count == 0);
     assert(!r2_log_is_initialized() && db == NULL);
-    assert(context_cache_get("previous session", 3, NULL, NULL) == NULL);
+    assert(context_cache_get("previous session", 3, NULL, NULL, NULL) == NULL);
     assert(r2_associative_query_cache_lookup("previous session") == NULL);
 
     char *reply = r2_talk("A turn arrived after shutdown.");
@@ -4750,6 +4804,7 @@ int main(void)
     check_compact_ranked_memory();
     check_associated_record_allocation();
     check_associated_source_schedule();
+    check_ranked_memory_spans_and_schedule();
     check_context_cache_write_overlap();
     check_first_answer_with_unavailable_source();
     check_broad_recall_receives_recent_experiences();

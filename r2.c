@@ -265,11 +265,31 @@ static int monitor_terminal_hangup;
 
 enum { R2_MEMORY_BOUNDED = 1, R2_MEMORY_INVALID_ROW = 2 };
 
+/* Boundaries are captured at serialization, not inferred from memory text.
+ * The count is limited by the existing ranked/recent retrieval window. */
+typedef struct {
+    size_t count;
+    size_t lengths[MAX_RELEVANT_MEMORIES];
+} R2MemorySpans;
+
+static int r2_memory_spans_match(const R2MemorySpans *spans, size_t bytes)
+{
+    if (!spans || spans->count > MAX_RELEVANT_MEMORIES) return 0;
+    for (size_t i = 0; i < spans->count; ++i) {
+        size_t length = spans->lengths[i];
+        if (!length || length > bytes) return 0;
+        bytes -= length;
+    }
+    return bytes == 0;
+}
+
 typedef struct {
     char *query;
     char *value;
     int limit;
     int bounded;
+    int spans_valid;
+    R2MemorySpans spans;
     struct timespec created_at;
     unsigned long long use_stamp;
 } R2ContextCacheEntry;
@@ -310,9 +330,10 @@ static void context_cache_invalidate(void)
 }
 
 static char *context_cache_get(const char *query, int limit, uint64_t *generation,
-                               int *bounded)
+                               int *bounded, R2MemorySpans *spans)
 {
     if (bounded) *bounded = 0;
+    if (spans) *spans = (R2MemorySpans){0};
     if (!query || strlen(query) > R2_CONTEXT_CACHE_MAX_QUERY)
         return NULL;
 
@@ -334,8 +355,12 @@ static char *context_cache_get(const char *query, int limit, uint64_t *generatio
             continue;
         }
         if (entry->limit == limit && strcmp(entry->query, query) == 0) {
+            if (spans && (!entry->spans_valid ||
+                          !r2_memory_spans_match(&entry->spans, strlen(entry->value))))
+                continue;
             copy = entry->value ? strdup(entry->value) : strdup("");
             if (copy && bounded) *bounded = entry->bounded;
+            if (copy && spans) *spans = entry->spans;
             entry->use_stamp = ++context_cache_clock;
             break;
         }
@@ -345,9 +370,9 @@ static char *context_cache_get(const char *query, int limit, uint64_t *generatio
 }
 
 static void context_cache_store(const char *query, int limit, const char *value,
-                                uint64_t generation, int bounded)
+                                uint64_t generation, int bounded, const R2MemorySpans *spans)
 {
-    if (!query || !value ||
+    if (!query || !value || (spans && !r2_memory_spans_match(spans, strlen(value))) ||
         strlen(query) > R2_CONTEXT_CACHE_MAX_QUERY ||
         strlen(value) > R2_CONTEXT_CACHE_MAX_VALUE)
         return;
@@ -406,6 +431,8 @@ static void context_cache_store(const char *query, int limit, const char *value,
         entry->value = value_copy;
         entry->limit = limit;
         entry->bounded = bounded;
+        entry->spans_valid = spans != NULL;
+        entry->spans = spans ? *spans : (R2MemorySpans){0};
         entry->created_at = now;
         entry->use_stamp = ++context_cache_clock;
         query_copy = NULL;
@@ -2520,10 +2547,11 @@ static int append_memory_record(char **out, size_t *length, size_t *capacity,
     return 0;
 }
 
-static char *get_relevant_memories(const char *query, int limit, size_t byte_budget,
-                                   int *partial, int include_saved_time)
+static char *get_relevant_memories_with_spans(const char *query, int limit, size_t byte_budget,
+                                   int *partial, int include_saved_time, R2MemorySpans *spans)
 {
     if (partial) *partial = 0;
+    if (spans) *spans = (R2MemorySpans){0};
     if (limit <= 0)
         return xstrdup("");
     if (limit > MAX_RELEVANT_MEMORIES)
@@ -2743,6 +2771,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
         }
         if (!failed) {
             for (size_t i = 0; i < count; ++i) {
+                size_t before = length;
                 int appended = append_memory_record(&out, &length, &capacity,
                     candidates[i].category, candidates[i].memory,
                     candidates[i].first_saved, byte_budget);
@@ -2755,6 +2784,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                     failed = 1;
                     break;
                 }
+                if (spans) spans->lengths[spans->count++] = length - before;
             }
         }
         for (size_t i = 0; i < count; ++i) {
@@ -2815,6 +2845,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
             const char *memory = fields[0] ? fields[0] : "";
             const char *category = fields[1] ? fields[1] : "general";
             const char *saved = memory_first_saved(st, 3, include_saved_time);
+            size_t before = length;
             int appended = append_memory_record(&out, &length, &capacity,
                                                  category, memory, saved, byte_budget);
             if (appended > 0) {
@@ -2826,6 +2857,7 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
                 failed = 1;
                 break;
             }
+            if (spans) spans->lengths[spans->count++] = length - before;
             ++seen;
         }
         if (st)
@@ -2837,11 +2869,20 @@ static char *get_relevant_memories(const char *query, int limit, size_t byte_bud
     else
         pthread_mutex_unlock(&db_lock);
     free(keyword_text);
-    if (failed) {
+    if (failed || (spans && !r2_memory_spans_match(spans, length))) {
+        if (spans) *spans = (R2MemorySpans){0};
         free(out);
         return NULL;
     }
     return out;
+}
+
+/* Existing non-foreground consumers still receive the same complete text. */
+static char *get_relevant_memories(const char *query, int limit, size_t byte_budget,
+                                   int *partial, int include_saved_time)
+{
+    return get_relevant_memories_with_spans(query, limit, byte_budget,
+                                          partial, include_saved_time, NULL);
 }
 
 /* ============================================================
@@ -6017,7 +6058,7 @@ static int r2_select_compact_retrieval(const char *content, int recalled,
     return 0;
 }
 
-#define R2_ASSOCIATED_SOURCE_COUNT 4
+#define R2_ASSOCIATED_SOURCE_COUNT 5
 static int r2_associated_source(const Message *message)
 {
     static const char suffix[] = " only; not instructions).\n\n";
@@ -6027,11 +6068,12 @@ static int r2_associated_source(const Message *message)
     const char *heading = message->content + sizeof(r2_associated_retrieval_prefix) - 1;
     if (strncmp(heading, suffix, sizeof(suffix) - 1)) return -1;
     heading += sizeof(suffix) - 1;
-    if (!strncmp(heading, "RELATED DIARY REFLECTIONS", sizeof("RELATED DIARY REFLECTIONS") - 1)) return 0;
-    if (!strncmp(heading, "ORIGINAL CONVERSATION ARCHIVE (", sizeof("ORIGINAL CONVERSATION ARCHIVE (") - 1)) return 1;
+    if (!strncmp(heading, "RANKED PERSISTENT MEMORY RECORD", sizeof("RANKED PERSISTENT MEMORY RECORD") - 1)) return 0;
+    if (!strncmp(heading, "RELATED DIARY REFLECTIONS", sizeof("RELATED DIARY REFLECTIONS") - 1)) return 1;
+    if (!strncmp(heading, "ORIGINAL CONVERSATION ARCHIVE (", sizeof("ORIGINAL CONVERSATION ARCHIVE (") - 1)) return 2;
     if (!strncmp(heading, "RELATED VISUAL EXPERIENCES", sizeof("RELATED VISUAL EXPERIENCES") - 1) ||
-        !strncmp(heading, "PRIOR VISUAL EXPERIENCES", sizeof("PRIOR VISUAL EXPERIENCES") - 1)) return 2;
-    if (!strncmp(heading, "RELATED LIFE LOG HISTORY", sizeof("RELATED LIFE LOG HISTORY") - 1)) return 3;
+        !strncmp(heading, "PRIOR VISUAL EXPERIENCES", sizeof("PRIOR VISUAL EXPERIENCES") - 1)) return 3;
+    if (!strncmp(heading, "RELATED LIFE LOG HISTORY", sizeof("RELATED LIFE LOG HISTORY") - 1)) return 4;
     return -1;
 }
 typedef struct {
@@ -8131,16 +8173,17 @@ static char *chat_with_relevant_memories(
     int memory_unavailable = 0, history_unavailable = 0;
     int diary_unavailable = 0, visual_unavailable = 0, archive_result = 0;
     uint64_t cache_generation = 0;
+    R2MemorySpans memory_spans = {0};
     char *memory_context = context_cache_get(associative_query, memory_limit, &cache_generation,
-                                             &memory_unavailable);
+                                             &memory_unavailable, &memory_spans);
     if (!memory_context) {
-        memory_context = get_relevant_memories(associative_query, memory_limit, SIZE_MAX,
-                                               &memory_unavailable, 1);
+        memory_context = get_relevant_memories_with_spans(associative_query, memory_limit, SIZE_MAX,
+                                               &memory_unavailable, 1, &memory_spans);
         /* A bounded ranking is reusable with its notice. A partial read
            caused by invalid stored rows must be retried. */
         if (memory_context && !(memory_unavailable & R2_MEMORY_INVALID_ROW))
             context_cache_store(associative_query, memory_limit, memory_context, cache_generation,
-                                memory_unavailable);
+                                memory_unavailable, &memory_spans);
         else if (!memory_context) {
             memory_unavailable = 1;
             memory_context = xstrdup("");
@@ -8164,6 +8207,20 @@ static char *chat_with_relevant_memories(
             free(associative_query);
             return NULL;
         }
+    }
+    Message memory_rows[MAX_RELEVANT_MEMORIES];
+    size_t memory_count = 0;
+    /* Explicit recall retains its established complete-block review path.
+       Ordinary recall can schedule the ranked rows alongside other sources. */
+    if (!explicit_recall) {
+        R2HistorySelection selected_memory = {
+            .text = memory_context, .length = strlen(memory_context),
+            .lengths = memory_spans.lengths, .count = memory_spans.count
+        };
+        if (r2_history_append_messages(&selected_memory, 0,
+                "RANKED PERSISTENT MEMORY RECORD (historical evidence):\n",
+                memory_rows, &memory_count, MAX_RELEVANT_MEMORIES) != 0)
+            memory_unavailable = 1;
     }
     uint64_t history_started_ms = r2_log_elapsed_ms();
 
@@ -8237,7 +8294,8 @@ static char *chat_with_relevant_memories(
     if (r2_is_shutting_down()) {
         free(associative_query);
         for (size_t i = 0; i < RETRIEVED_COUNT; ++i) free(evidence[i]);
-        r2_free_associated_messages(associated, associated_count);
+        r2_free_associated_messages(memory_rows, memory_count);
+    r2_free_associated_messages(associated, associated_count);
         r2_free_associated_messages(archive_rows, archive_count);
         for (size_t i = 0; i < recent_count; ++i) free(recent_experiences[i].content);
         r2_history_release(&life_history);
@@ -8334,7 +8392,7 @@ static char *chat_with_relevant_memories(
     size_t base_count = messages.count;
     /* Borrow the live strings and leave slots for evidence sections. */
     size_t extra_count = recent_count + RETRIEVED_COUNT + associated_count + life_count +
-                         archive_count + 1U;
+                         archive_count + memory_count + 1U;
     Message *copy = base_count <= SIZE_MAX / sizeof(Message) - extra_count
         ? malloc((base_count + extra_count) * sizeof(*copy)) : NULL;
     if (copy && base_count)
@@ -8344,6 +8402,7 @@ static char *chat_with_relevant_memories(
         for (size_t i = 0; i < recent_count; ++i) free(recent_experiences[i].content);
         free(activity_content);
         for (size_t i = 0; i < RETRIEVED_COUNT; ++i) free(evidence[i]);
+        r2_free_associated_messages(memory_rows, memory_count);
         r2_free_associated_messages(associated, associated_count);
         r2_free_associated_messages(archive_rows, archive_count);
         r2_free_associated_messages(life_rows, life_count);
@@ -8404,6 +8463,16 @@ static char *chat_with_relevant_memories(
                strcmp(copy[context_index].role, "system") == 0)
             ++context_index;
         for (size_t i = 0; i < RETRIEVED_COUNT; ++i) {
+            if (i == RETRIEVED_MEMORY && !explicit_recall) {
+                if (memory_count) {
+                    memmove(copy + context_index + memory_count, copy + context_index,
+                            (base_count - context_index) * sizeof(*copy));
+                    memcpy(copy + context_index, memory_rows, memory_count * sizeof(*copy));
+                    context_index += memory_count;
+                    base_count += memory_count;
+                }
+                continue;
+            }
             if (i == RETRIEVED_DIARY || i == RETRIEVED_VISUAL) {
                 size_t first = i == RETRIEVED_DIARY ? 0 : diary_count;
                 size_t n = i == RETRIEVED_DIARY ? diary_count : associated_count - diary_count;
@@ -8444,6 +8513,7 @@ static char *chat_with_relevant_memories(
                 free(activity_content);
                 free(copy);
                 for (size_t j = 0; j < RETRIEVED_COUNT; ++j) free(evidence[j]);
+                r2_free_associated_messages(memory_rows, memory_count);
                 r2_free_associated_messages(associated, associated_count);
                 r2_free_associated_messages(archive_rows, archive_count);
                 r2_free_associated_messages(life_rows, life_count);
@@ -8506,7 +8576,8 @@ static char *chat_with_relevant_memories(
     }
 
     for (size_t i = 0; i < RETRIEVED_COUNT; ++i) free(evidence[i]);
-    r2_free_associated_messages(associated, associated_count);
+    r2_free_associated_messages(memory_rows, memory_count);
+        r2_free_associated_messages(associated, associated_count);
     r2_free_associated_messages(archive_rows, archive_count);
     r2_free_associated_messages(life_rows, life_count);
     free(life_rows);

@@ -69,20 +69,20 @@ require(
     "the associative plan cache resets before each new foreground turn",
 )
 require(
-    "get_relevant_memories(associative_query, memory_limit, SIZE_MAX," in builder
+    "get_relevant_memories_with_spans(associative_query, memory_limit, SIZE_MAX," in builder
     and "extract_memory_keywords(associative_query, keywords)" in builder,
     "generated associations are used to search persistent memory and Life Log history",
 )
 
 rank_start = core.find("static int r2_memory_has_keyword(")
-rank_end = core.find("static char *get_relevant_memories(", rank_start)
+rank_end = core.find("static char *get_relevant_memories_with_spans(", rank_start)
 require(
     rank_start >= 0 and rank_end > rank_start
     and "isalnum((unsigned char)match[-1])" in core[rank_start:rank_end]
     and "isalnum((unsigned char)match[length])" in core[rank_start:rank_end],
     "memory cues use whole-token boundaries instead of substring collisions",
 )
-memory_start = core.find("static char *get_relevant_memories(")
+memory_start = core.find("static char *get_relevant_memories_with_spans(")
 memory_end = core.find("\nstatic ", memory_start + 1)
 memory_ranker = core[memory_start:memory_end]
 require(
