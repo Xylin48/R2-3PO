@@ -437,3 +437,78 @@ Measure actual latency, SQLite work and memory before enabling it.
 No wall-time bound follows from a page limit. Continuous periodic
 scan cost, event-triggered scheduling, restore/version checks and
 durable reconsideration decisions remain open.
+
+
+9 December 2026 | Phase F: explicit derived-store runtime preparation
+Parent: f81373886b89f47ef4b4accfac41e153aa58e6fa
+
+Re-read the actual owner-reader dispatch, Memory owner's scoped read
+and enrollment, persistent post_turn_scheduler, r2_init thread creation,
+foreground wait counters and r2_shutdown join order. The persistent
+scheduler is the appropriate eventual deterministic maintenance owner;
+the optional diary worker must not own accepted evidence publication.
+The scheduler joins before source owners close. Production evidence
+dispatch already uses the native owner-locked readers. No second source
+writer or independent model worker is necessary.
+
+Added r2_ci_runtime.h to prepare the minimum existing derived roles
+(index, intermediate queue, workspace/cache) and bind the recurrent
+coordinator only after all required initialization stages succeed.
+Caller supplies connections and explicit quotas. All three roles
+preflight application ID, schema version, writability and transaction
+state before creating schemas. Existing workspace quota and thread
+target identities, delivery journal and destination tokens, and queue
+destination identity are checked before changes. An unbound workspace
+with persisted activations is left intact for explicit reconciliation;
+no destination is guessed. Restore connection-local foreign-key
+enforcement on the index before validating a reopened connection.
+Use original additive initializers, not competing schemas. Failure
+reports the stage; separate SQLite files do not commit atomically,
+so completed stages are retained for explicit retry. No source
+enrollment, path choice, deletion, quota migration, or new runtime
+thread. This is an explicit preparation API, not a production startup
+hook. Caller must supply genuinely distinct database files and
+serialize access; same-file aliases and divergent same-token backups
+are not resolved by this API.
+
+Added tests/cognitive_runtime_prepare_runtime.c covering wrong-role
+legacy store, active caller transaction, fresh setup, quota conflict,
+preserved thread and binding, repeated initialization, file reopen,
+wrong index, unbound populated workspace and read-only connection.
+Authored and source-inspected, not compiled or executed in this turn.
+Added tests/run_cognitive_runtime.py: standalone strict compiler and
+runtime harness, hashes each input header/fixture, uses isolated temp
+working directories, optional ASan/UBSan, timeout and nonzero summary
+on failure. Intended invocation from the repository root:
+  python3 tests/run_cognitive_runtime.py --sanitize
+The production Makefile does not yet link libcrypto, which the actual
+revision digest implementation requires. Production activation will need
+a reviewed dependency update across all normal build/install paths.
+No production executable or startup behavior changed in this batch.
+
+Actual verification: git ls-remote still failed DNS resolution in the
+isolated container. Re-executed the prior recurrent boundary fixture
+with ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+UBSAN_OPTIONS=halt_on_error=1, exit zero. Its locally compiled recurrent
+header hashes to the unchanged branch blob
+7415dfec106690b37e376a5e9afeff023e326649. It uses stubbed providers,
+not native subsystem integration. The standalone runner's local file
+matched branch blob 41b93e050a0ea766548152f23204ee5df030ea21.
+Python syntax compilation succeeded. Tested runner mechanics with
+three tiny synthetic C programs (two return zero, one returns 3):
+2/3 reported passed, third still ran after failure, exit status 1.
+Removing the deliberately failing program yielded 2/2 and exit zero.
+Those are runner tests, not R2 cognitive fixtures. Full native fixture
+execution remains blocked by missing complete checkout.
+
+Exact committed new implementation:
+  r2_ci_runtime.h 3884acad8b1c93b0b5fad0138081c4d639509cf5
+  tests/cognitive_runtime_prepare_runtime.c b755ef7faab02564693b37d68e057536cb617b87
+  tests/run_cognitive_runtime.py 41b93e050a0ea766548152f23204ee5df030ea21
+
+Next: validate native fixtures and real store preparation, measure
+bounded maintenance with owner readers, then connect opt-in lifecycle
+and source discovery to the existing persistent scheduler. Preserve
+foreground priority, explicit shutdown ownership, native history,
+model split and all old APIs. Do not enable by default or claim
+production/legacy compatibility before the workbook acceptance gates.
