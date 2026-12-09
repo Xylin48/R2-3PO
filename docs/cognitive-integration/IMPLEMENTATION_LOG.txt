@@ -1035,3 +1035,81 @@ mapping reconciliation, large-record path, full production build,
 host compatibility/performance tests. No deployment or automatic
 source enrollment occurred.
 =======================================================================
+
+8 December 2026 | Phase C, revision-aware active evidence workspace
+Parent: ec87050d39a6362cc4635cd16d8bb8f630b4cc0d
+
+Re-read Volume II short-term layer and candidate checkpoint schema.
+New r2_ci_workspace.h implements the initial RAM evidence-reference
+working set and optional separate SQLite checkpoint store. It is not
+yet the full short-term memory layer. It neither owns raw current
+dialogue nor stores uncommitted thoughts, active action jobs or
+intentions. Existing foreground state remains authoritative.
+
+Each activation has an independent monotonically allocated ID,
+generation-scoped source key, observed content revision, fingerprint,
+priority class and active/suspended state. Five explicit caller-set
+class quotas reserve capacity for request/dialogue/state/task/background.
+There is a hard prototype limit of 64 reference activations. No
+automatic eviction or loss of source data is performed. Suspension
+retains addressability, reactivation explicitly revalidates the
+observed revision, and retirement removes only an activation. A source
+key has at most one activation in this initial scope; task-scoped
+multiple activations and ownership metadata remain open.
+
+Activation checks the latest recorded revision receipt. Payload
+resolution always refreshes the source and compares its revision
+before exposing content, even after a checkpoint restore. Corrected,
+missing, replaced, unavailable and competing refresh states do not
+expose stale payload. A corrected reference requires explicit
+rebinding; the existing activation ID survives. This implementation
+does a synchronous exact owner read and writes an observation receipt
+per resolution; performance and foreground batching need measurement.
+It does not automatically launch tasks, resume hardware operations or
+infer ongoing attention.
+
+Checkpoint SQLite store has its own application ID, version and
+persistent random store token, and refuses to appropriate an existing
+unrelated or long-term source database. A coherent bounded checkpoint
+persists metadata only; the source owners retain their content.
+A transaction validates the loaded store token and checkpoint
+generation, rejects stale writers, writes the working set, and
+compares the actual stored result against the intended state before
+committing. The last valid checkpoint survives a failed write.
+Existing configured class quotas are not silently changed. A copied
+or restored checkpoint may share its store token; coordinated
+cross-store restore reconciliation is still necessary. The physical
+layout is provisional, pending comparison in the handbook. No
+production file path, initialization, launcher dependency, scheduler
+or foreground model changes were made.
+
+ACTUAL EXECUTION
+Compiled and ran all fourteen isolated cognitive C/SQLite fixtures
+using GCC -std=c11 -Wall -Wextra -Werror -g
+-fsanitize=address,undefined -lsqlite3 -lcrypto and
+ASAN_OPTIONS=detect_leaks=1. All fourteen exited 0, no sanitizer
+diagnostics. New test:
+  Cognitive revision-aware workspace fixture passed.
+Exact tested blob hashes:
+  r2_ci_workspace.h            f9027b9791d923088fe3d96fe520acaa342987f7
+  tests/cognitive_workspace_runtime.c
+                               1dab9ce8e0adf3bfa684694b0e7d0cc75b4e78ab
+
+Fixture checks class reservation, duplicate admission, independent
+checkpoint identity, stale checkpoint rejection, injected failed
+insert rollback, injected silent alteration rollback, close/reopen,
+suspension/reactivation, fresh resolution, stale revision rejection,
+explicit rebinding, temporary source unavailability and recovery,
+retirement without source deletion, persistent increasing activation
+IDs, and refusal to initialize over original or integration stores.
+
+NEXT
+Extend active workspace with typed episode and task/turn ownership,
+separate attention from durable state, preserve actual current request
+and exact action receipts. Introduce durable intermediate consolidation
+jobs and idempotent receipts before any uncommitted thought can be
+retired. Continue source revision reconciliation, retention/purge,
+oversized record handling, and full production build/installation
+compatibility. Do not substitute this prototype for existing
+foreground context until integration tests establish compatibility.
+=======================================================================
