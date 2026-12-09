@@ -12,8 +12,11 @@ typedef enum {
     R2_CI_REASON_NO_CLASS=0,R2_CI_REASON_PENDING,R2_CI_REASON_APPLIED,
     R2_CI_REASON_OBSOLETE,R2_CI_REASON_CAPACITY
 } R2CIReasoningState;
+#define R2_CI_REASON_INPUT_MAX 3
 typedef struct {
     int wait;
+    size_t considered_count;
+    R2CIRevision considered[R2_CI_REASON_INPUT_MAX];
     char note[R2_CI_THREAD_NOTE+1];
     int polarity;
     R2CIRevision source;
@@ -41,13 +44,20 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
         "typeof(native_id)='integer' AND native_id>0 AND typeof(revision)='integer' AND revision>0 AND typeof(observation)='integer' AND observation>=revision AND "
         "typeof(digest)='blob' AND length(digest)=32 AND typeof(quote_offset)='integer' AND quote_offset>=0 AND typeof(quote_length)='integer' AND quote_length BETWEEN 1 AND 512)),"
         "UNIQUE(thread,version),FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version));"
-        "CREATE INDEX IF NOT EXISTS main.ci_concept_reasoning_pending ON ci_concept_reasoning(status,id);",NULL,NULL,NULL)==SQLITE_OK;
+        "CREATE INDEX IF NOT EXISTS main.ci_concept_reasoning_pending ON ci_concept_reasoning(status,id);"
+        "CREATE INDEX IF NOT EXISTS main.ci_concept_reasoning_thread_status ON ci_concept_reasoning(thread,status);"
+        "CREATE TABLE IF NOT EXISTS main.ci_concept_reasoning_source("
+        "receipt INTEGER NOT NULL REFERENCES ci_concept_reasoning(id),slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3),"
+        "generation BLOB NOT NULL CHECK(typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16)),"
+        "native_id INTEGER NOT NULL CHECK(native_id>0),observation INTEGER NOT NULL,revision INTEGER NOT NULL CHECK(revision>0 AND observation>=revision),"
+        "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
+        "PRIMARY KEY(receipt,slot),UNIQUE(receipt,generation,native_id));",NULL,NULL,NULL)==SQLITE_OK;
     sqlite3_stmt *st=NULL;
     if(ok) ok=sqlite3_prepare_v2(work,"SELECT id,thread,version,wait,note,polarity,generation,native_id,observation,revision,digest,quote_offset,quote_length,status FROM main.ci_concept_reasoning LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
     return r2_ci_finish(work,ok);
 }
-static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
+static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
     if(!d || (d->wait!=0 && d->wait!=1) || !d->note[0] || !memchr(d->note,0,sizeof(d->note)) ||
         d->polarity<-1 || d->polarity>1) return 0;
@@ -56,6 +66,20 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
         d->source.status==R2_CI_RESOLVED && d->source.known==R2_CI_REV_PRESENT &&
         d->source.revision>0 && d->source.observation>=d->source.revision &&
         d->length>0 && d->length<=512 && d->offset<=INT64_MAX-d->length;
+}
+static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
+{
+    if(!r2_ci_reasoning_intent_valid(d) || !d->considered_count || d->considered_count>R2_CI_REASON_INPUT_MAX) return 0;
+    int matched=!d->polarity;
+    for(size_t i=0;i<d->considered_count;i++) {
+        const R2CIRevision *v=&d->considered[i];
+        if(!r2_evidence_key_valid(&v->key) || v->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+            v->status!=R2_CI_RESOLVED || v->known!=R2_CI_REV_PRESENT ||
+            v->revision<=0 || v->observation<v->revision) return 0;
+        for(size_t j=0;j<i;j++) if(r2_evidence_key_equal(&v->key,&d->considered[j].key)) return 0;
+        if(d->polarity && r2_ci_revision_matches(v,&d->source) && v->observation==d->source.observation) matched=1;
+    }
+    return matched;
 }
 /* Exact user wording only. R2's generated reply may be historical context
  * but does not supply independent support for R2's own interpretation. */
@@ -99,7 +123,22 @@ static inline int r2_ci_reasoning_append(sqlite3 *work,const R2CIThread *t,
     }
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,13,d->polarity?R2_CI_REASON_PENDING:R2_CI_REASON_NO_CLASS);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1?0:-1;
+    int64_t id=sqlite3_last_insert_rowid(work);
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 && id>0;
+    st=NULL;
+    rc=ok?sqlite3_prepare_v2(work,"INSERT INTO main.ci_concept_reasoning_source(receipt,slot,generation,native_id,observation,revision,digest) VALUES(?1,?2,?3,?4,?5,?6,?7);",-1,&st,NULL):SQLITE_ERROR;
+    for(size_t i=0;rc==SQLITE_OK && i<d->considered_count;i++) {
+        const R2CIRevision *v=&d->considered[i];
+        rc=sqlite3_bind_int64(st,1,id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,2,(int)i+1);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,v->key.generation.bytes,16,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,v->key.id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,v->observation);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,v->revision);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,v->digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(work)==1?sqlite3_reset(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_OK?0:-1;
 }
 
 /* Save the actual reasoning result and its proposed classification intent
@@ -116,18 +155,21 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         !r2_ci_reasoning_decision_valid(d) || !read) return R2_CI_CONCEPT_ERROR;
     R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,selection);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
-    if(d->polarity) {
+    for(size_t i=0;i<d->considered_count;i++) {
+        const R2CIRevision *receipt=&d->considered[i];
         size_t pos=0;
         for(;pos<selection->refresh.sources.count;pos++)
-            if(r2_evidence_key_equal(&selection->refresh.sources.sources[pos].key,&d->source.key)) break;
+            if(r2_evidence_key_equal(&selection->refresh.sources.sources[pos].key,&receipt->key)) break;
         if(pos==selection->refresh.sources.count ||
             !selection->refresh.observations[pos].exact_observation ||
-            !r2_ci_revision_matches(&d->source,&selection->refresh.observations[pos].receipt)) return R2_CI_CONCEPT_ERROR;
+            !r2_ci_revision_matches(receipt,&selection->refresh.observations[pos].receipt) ||
+            receipt->observation!=selection->refresh.observations[pos].receipt.observation) return R2_CI_CONCEPT_ERROR;
         R2EvidenceScopedPage p={0};
         rc=r2_ci_concept_selection_payload(binding,work,queue,index,selection,pos,read,source,&p);
         if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
         const R2EvidenceField *f=r2_ci_reasoning_user(p.page.records);
-        int valid=f && d->offset<=f->length && d->length<=f->length-d->offset;
+        int classified=d->polarity && r2_evidence_key_equal(&receipt->key,&d->source.key);
+        int valid=f && (!classified || (d->offset<=f->length && d->length<=f->length-d->offset));
         r2_evidence_scoped_release(&p);
         if(!valid) return R2_CI_CONCEPT_ERROR;
     }
@@ -140,12 +182,14 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     if(t.version!=selection->version || t.state>=R2_CI_THREAD_COMPLETED || t.stage==INT64_MAX) return R2_CI_CONCEPT_RETRY;
     t.stage++;t.state=d->wait?R2_CI_THREAD_WAITING:R2_CI_THREAD_SUSPENDED;
     memcpy(t.note,d->note,strlen(d->note)+1);
-    /* Keep existing dependencies and add the specific classified record
-       if it fits. The concept review independently pins every source. */
-    if(d->polarity) {
-        size_t i=0;for(;i<t.count;i++) if(r2_evidence_key_equal(&t.deps[i].key,&d->source.key)) break;
-        if(i<t.count) t.deps[i]=d->source;
-        else if(t.count<R2_CI_THREAD_DEPS) t.deps[t.count++]=d->source;
+    /* Keep old dependencies; add all actually considered sources where
+       space permits. The immutable reasoning-source rows preserve every
+       input receipt even if the legacy thread dependency quota is full. */
+    for(size_t j=0;j<d->considered_count;j++) {
+        const R2CIRevision *v=&d->considered[j];
+        size_t i=0;for(;i<t.count;i++) if(r2_evidence_key_equal(&t.deps[i].key,&v->key)) break;
+        if(i<t.count) t.deps[i]=*v;
+        else if(t.count<R2_CI_THREAD_DEPS) t.deps[t.count++]=*v;
     }
     R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append,(void *)d);
     if(result==R2_CI_CONCEPT_OK) *out=t;
