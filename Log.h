@@ -432,6 +432,11 @@ typedef struct {
 int r2_log_search_records(const char *query, int limit, R2LogRecordBatch *batch);
 /* Implicit conversation retrieval skips internal initialization records. */
 int r2_log_search_conversation_records(const char *query, int limit, R2LogRecordBatch *batch);
+/* Foreground cue continuation: prior IDs are not emitted again or counted
+ * toward new direct/link quotas, but remain eligible relationship seeds.
+ * The caller retains ownership of selected_ids. */
+int r2_log_search_additional_records(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch);
 /* Recent captured observations and recorded activity outcomes independent of search terms. */
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch);
 void r2_log_release_records(R2LogRecordBatch *batch);

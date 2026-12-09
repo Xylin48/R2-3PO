@@ -31,6 +31,54 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
     return 0;
 }
 
+/* Real database coverage: overlapping cues skip prior IDs before applying
+ * the direct quota, but previously linked matches can still lead to new evidence. */
+static int additional_retrieval_ok(void)
+{
+    int64_t ids[5];
+    for (int i = 0; i < 5; ++i) {
+        ids[i] = r2_log_event(R2_LOG_MEMORY, "additional_base",
+            "ADDITIONAL-CUE-BASE", "distinct event with equal search text", "link-smoke");
+        if (ids[i] <= 0) return 0;
+    }
+    R2LogRecordBatch batch = {0};
+    int ok = r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
+        ids + 3, 2, &batch) == 0 && batch.count == 2 && batch.incomplete &&
+        batch.records[0].event_id == ids[2] && batch.records[1].event_id == ids[1];
+    r2_log_release_records(&batch);
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 3, 1,
+        ids + 3, 2, &batch) == 0 && batch.count == 3 && !batch.incomplete &&
+        batch.records[2].event_id == ids[0];
+    r2_log_release_records(&batch);
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
+        ids, 5, &batch) == 0 && !batch.count && !batch.incomplete;
+    r2_log_release_records(&batch);
+
+    int64_t anchor = r2_log_event(R2_LOG_MEMORY, "additional_anchor",
+        "ADDITIONAL-RELATION-ANCHOR", "one already retained seed", "link-smoke");
+    if (anchor <= 0) return 0;
+    int64_t retained[5] = {anchor};
+    int64_t target = 0;
+    for (int i = 0; i < 5; ++i) {
+        int64_t neighbor = r2_log_event(R2_LOG_MEMORY, "additional_neighbor",
+            "additional related evidence", NULL, "link-smoke");
+        if (neighbor <= 0 || r2_log_link(anchor, neighbor, "related_evidence", NULL) != 0)
+            return 0;
+        if (!i) target = neighbor;
+        else retained[i] = neighbor;
+    }
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-RELATION-ANCHOR", 1, 0,
+        retained, 5, &batch) == 0 && batch.count == 1 && !batch.incomplete &&
+        batch.records[0].event_id == target && strstr(batch.text, "related_evidence");
+    r2_log_release_records(&batch);
+    /* Legacy callers still receive the anchor and two most recent links. */
+    ok = ok && r2_log_search_records("ADDITIONAL-RELATION-ANCHOR", 1, &batch) == 0 &&
+        batch.count == 3 && batch.incomplete && batch.records[0].event_id == anchor &&
+        batch.records[1].event_id == retained[4] && batch.records[2].event_id == retained[3];
+    r2_log_release_records(&batch);
+    return ok;
+}
+
 int main(void)
 {
     if (r2_log_init() != 0) {
@@ -89,7 +137,9 @@ int main(void)
         fprintf(stderr, "Stored relationship verification failed.\n");
 
     /* Two selected neighbors cannot make a larger link set appear complete. */
-    int link_bound_ok = 1;
+    int link_bound_ok = additional_retrieval_ok();
+    if (!link_bound_ok)
+        fprintf(stderr, "Life Log overlapping cue or relationship allocation failed.\n");
     int64_t bounded_anchor = r2_log_event(R2_LOG_MEMORY, "bounded_anchor",
         "LIMITED-RELATION-ANCHOR", "one base event", "link-smoke");
     for (int i = 0; i < 5; ++i) {

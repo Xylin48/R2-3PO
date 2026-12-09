@@ -22,8 +22,11 @@ collector_start = helper.index("static void r2_collect_life_history(")
 collector_end = helper.index("static size_t r2_activity_cues(", collector_start)
 collector = helper[collector_start:collector_end]
 assert "r2_collect_life_history(keywords, keyword_count, history_search_limit," in builder
-assert "r2_log_search_records(keywords[i], 3, &found)" in collector
-assert "r2_log_search_conversation_records(keywords[i], 3, &found)" in collector
+assert "r2_log_search_additional_records(keywords[i], 3, include_operational," in collector
+assert "selection->ids, selection->count, &found" in collector
+assert "r2_log_search_additional_records" in header
+assert "if (!previously_selected) ++selected_events;" in log
+assert "event_id_seen(selected_ids, selected_count, linked_id)" in log
 assert "r2_history_append_unique_records(selection, &found)" in collector
 assert "found_limit" not in builder
 span_fields = "record_start, length, details_offset, details_length"

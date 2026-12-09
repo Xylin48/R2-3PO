@@ -129,8 +129,10 @@ require(
     and "searches < R2_ASSOCIATION_CUE_LIMIT" in association_search
     and "r2_collect_associated_rows(keywords, keyword_count, r2_diary_visit_search" in association_search
     and "r2_collect_associated_rows(keywords, keyword_count, r2_visual_visit_search" in association_search
-    and "search_fn(keywords[i], R2_ASSOCIATION_ROWS_PER_CUE + 1," in association_search
-    and "r2_visual_visit_recent(R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1," in association_search
+    and "int probe_limit = (int)selection->count + R2_ASSOCIATION_ROWS_PER_CUE + 1;" in association_search
+    and "search_fn(keywords[i], probe_limit," in association_search
+    and "int probe_limit = (int)first + R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1;" in association_search
+    and "r2_visual_visit_recent(probe_limit," in association_search
     and "bounded->selection->incomplete = 1" in core
     and "r2_history_append_messages(&selection" in association_search
     and "diary_unavailable = diary_rc != 0 || diary_incomplete;" in builder

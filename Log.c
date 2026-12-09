@@ -4569,7 +4569,7 @@ typedef enum {
 } LogQueryKind;
 
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
-                          LogQueryKind kind)
+                          LogQueryKind kind, const int64_t *selected_ids, size_t selected_count)
 {
     sqlite3_stmt *statement = NULL;
     sqlite3_stmt *link_statement = NULL;
@@ -4585,7 +4585,10 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     limit = normalize_limit(limit);
     /* Structured retrieval needs one extra row to distinguish an exact fit
        from a bounded result. The probe is never copied into the batch. */
-    int query_limit = limit + (batch != NULL);
+    /* A foreground cue may overlap every earlier cue. Scan past retained
+       IDs to the next new direct match or the one-row completeness probe.
+       The original SQL limit remains in force for legacy callers. */
+    int query_limit = selected_count ? -1 : limit + (batch != NULL);
     int selected_events = 0;
     int conversational = kind != LOG_QUERY_OPERATIONAL;
 
@@ -4663,7 +4666,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             "CASE WHEN l.from_event_id = ?1 THEN l.to_event_id ELSE l.from_event_id END "
             "WHERE (l.from_event_id = ?1 OR l.to_event_id = ?1) "
             "AND (?2=0 OR (" LOG_CONVERSATIONAL_EVENT("e.") ")) "
-            "ORDER BY l.id DESC LIMIT 5;";
+            "ORDER BY l.id DESC LIMIT ?3;";
         rc = sqlite3_prepare_v2(log_db, sql_links, -1, &link_statement, NULL);
         if (rc != SQLITE_OK) {
             sqlite3_finalize(statement);
@@ -4687,19 +4690,23 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     capacity = 4096;
 
     while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
-        if (batch && selected_events == limit) {
+        int64_t id = sqlite3_column_int64(statement, 0);
+        int previously_selected = event_id_seen(selected_ids, selected_count, id);
+        if (!previously_selected && batch && selected_events == limit) {
             batch->incomplete = 1;
-            rc = SQLITE_DONE; /* The extra row was a probe, not a returned record. */
+            rc = SQLITE_DONE; /* The extra new row was a probe, not a returned record. */
             break;
         }
-        ++selected_events;
-        int64_t id = sqlite3_column_int64(statement, 0);
-        int base_already_seen = query && event_id_seen(seen_ids, seen_count, id);
+        if (!previously_selected) ++selected_events;
+        /* A retained event can still be a relationship seed on this cue,
+           particularly if it was reached as a linked event on an earlier cue. */
+        int base_already_seen = previously_selected ||
+            (query && event_id_seen(seen_ids, seen_count, id));
         if (query && !base_already_seen &&
             seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
             seen_ids[seen_count++] = id;
         const char *fields[7];
-        if (log_read_text_fields(statement, 1, 7, fields) != 0) break;
+        if (!previously_selected && log_read_text_fields(statement, 1, 7, fields) != 0) break;
         int memory_saved = sqlite3_column_int(statement, 8);
 
         if (!base_already_seen) {
@@ -4752,6 +4759,8 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             int link_bind_rc = sqlite3_bind_int64(link_statement, 1, id);
             if (link_bind_rc == SQLITE_OK)
                 link_bind_rc = sqlite3_bind_int(link_statement, 2, conversational);
+            if (link_bind_rc == SQLITE_OK)
+                link_bind_rc = sqlite3_bind_int(link_statement, 3, selected_count ? -1 : 5);
             if (link_bind_rc != SQLITE_OK) {
                 free(output);
                 output = NULL;
@@ -4762,12 +4771,16 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             int links_for_event = 0;
             int examined_links = 0;
             while ((link_rc = sqlite3_step(link_statement)) == SQLITE_ROW) {
+                int64_t linked_id = sqlite3_column_int64(link_statement, 2);
+                /* Previously returned endpoints do not consume this cue's
+                   link scan or output quota, even across multiple edges. */
+                if (event_id_seen(selected_ids, selected_count, linked_id))
+                    continue;
                 if (++examined_links > 4) {
                     if (batch) batch->incomplete = 1;
                     link_rc = SQLITE_DONE; /* Probe beyond the link scan bound. */
                     break;
                 }
-                int64_t linked_id = sqlite3_column_int64(link_statement, 2);
                 if (linked_id == id || event_id_seen(seen_ids, seen_count, linked_id))
                     continue;
                 if (linked_total >= 8 || links_for_event >= 2) {
@@ -4860,7 +4873,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
 
 char *r2_log_recent(int limit)
 {
-    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL);
+    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0);
 }
 
 char *r2_log_search(const char *query, int limit)
@@ -4868,7 +4881,7 @@ char *r2_log_search(const char *query, int limit)
     if (!valid_text(query))
         return r2_log_recent(limit);
 
-    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL);
+    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0);
 }
 
 static int search_record_batch(const char *query, int limit, R2LogRecordBatch *batch,
@@ -4876,7 +4889,7 @@ static int search_record_batch(const char *query, int limit, R2LogRecordBatch *b
 {
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
-    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind);
+    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0);
     if (!batch->text) { r2_log_release_records(batch); return -1; }
     return 0;
 }
@@ -4889,6 +4902,22 @@ int r2_log_search_records(const char *query, int limit, R2LogRecordBatch *batch)
 int r2_log_search_conversation_records(const char *query, int limit, R2LogRecordBatch *batch)
 {
     return search_record_batch(query, limit, batch, LOG_QUERY_CONVERSATIONAL);
+}
+
+int r2_log_search_additional_records(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch)
+{
+    if (!batch) { errno = EINVAL; return -1; }
+    memset(batch, 0, sizeof(*batch));
+    if (!valid_text(query) || (selected_count && !selected_ids)) {
+        errno = EINVAL;
+        return -1;
+    }
+    batch->text = query_events(query, limit, batch,
+        include_operational ? LOG_QUERY_OPERATIONAL : LOG_QUERY_CONVERSATIONAL,
+        selected_ids, selected_count);
+    if (!batch->text) { r2_log_release_records(batch); return -1; }
+    return 0;
 }
 
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch)

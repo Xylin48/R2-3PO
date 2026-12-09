@@ -7994,9 +7994,8 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
         if (!r2_history_keyword_searchable(keywords[i])) continue;
         R2LogRecordBatch found = {0};
         ++searches;
-        int rc = include_operational
-            ? r2_log_search_records(keywords[i], 3, &found)
-            : r2_log_search_conversation_records(keywords[i], 3, &found);
+        int rc = r2_log_search_additional_records(keywords[i], 3, include_operational,
+            selection->ids, selection->count, &found);
         if (rc != 0 || r2_history_append_unique_records(selection, &found) != 0) {
             r2_log_release_records(&found);
             selection->incomplete = 1;
