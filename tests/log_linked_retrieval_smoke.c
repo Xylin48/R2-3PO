@@ -63,12 +63,17 @@ static int additional_retrieval_ok(void)
     int64_t target = 0;
     for (int i = 0; i < 5; ++i) {
         int64_t neighbor = r2_log_event(R2_LOG_MEMORY, "additional_neighbor",
-            "additional related evidence", NULL, "link-smoke");
+            i == 0 ? "ADDITIONAL-REVERSE-SEED" : "additional related evidence",
+            NULL, "link-smoke");
         if (neighbor <= 0 || r2_log_link(anchor, neighbor, "related_evidence", NULL) != 0)
             return 0;
         if (!i) target = neighbor;
         else retained[i] = neighbor;
     }
+    /* Two relationship types for the same retained endpoint must not
+       exhaust the edge scan before the older unselected neighbor. */
+    if (r2_log_link(anchor, retained[4], "additional_edge", "same endpoint") != 0)
+        return 0;
     char direction[128];
     snprintf(direction, sizeof(direction), "Relationship: event [%" PRId64 "] -> event [%" PRId64 "]",
         anchor, target);
@@ -80,11 +85,11 @@ static int additional_retrieval_ok(void)
 
     /* Reverse traversal must report the stored edge direction, not
        accidentally reverse the relationship when the target is the seed. */
-    ok = ok && r2_log_search_additional_records("additional related evidence", 1, 0,
-        &target, 1, &batch) == 0 && batch.count >= 2 && batch.incomplete &&
-        strstr(batch.text, "Relationship: event [");
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-REVERSE-SEED", 1, 0,
+        &target, 1, &batch) == 0 && batch.count == 1 && !batch.incomplete &&
+        batch.records[0].event_id == anchor && strstr(batch.text, direction);
     r2_log_release_records(&batch);
-    /* Search a single uniquely named seed in the existing direction test. */
+    /* Legacy text search must keep its previous rendering. */
     char *legacy = r2_log_search("ADDITIONAL-RELATION-ANCHOR", 1);
     ok = ok && legacy && !strstr(legacy, "Relationship: event [");
     free(legacy);
