@@ -50,6 +50,7 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"scope",json_object_new_string(sources->scope)) &&
         !r2_ci_reasoning_json_add(root,"prior_note",json_object_new_string(t->note)) &&
         !r2_ci_reasoning_json_add(root,"source_identities",json_object_new_int64((int64_t)v->total)) &&
+        !r2_ci_reasoning_json_add(root,"recent_comparison_sources",json_object_new_int64((int64_t)s->review.comparisons)) &&
         !r2_ci_reasoning_json_add(root,"included_user_utterances",json_object_new_int64((int64_t)v->count)) &&
         !r2_ci_reasoning_json_add(root,"registry_review_incomplete",json_object_new_boolean(m->incomplete)) &&
         !r2_ci_reasoning_json_add(root,"recorded_formation_basis",json_object_new_string(
@@ -64,6 +65,10 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         ok=row && !r2_ci_reasoning_json_add(row,"slot",json_object_new_int((int)i+1)) &&
             !r2_ci_reasoning_json_add(row,"native_event",json_object_new_int64(a->receipt.key.id)) &&
             !r2_ci_reasoning_json_add(row,"source_revision",json_object_new_int64(a->receipt.revision)) &&
+            !r2_ci_reasoning_json_add(row,"retrieval_comparison",json_object_new_boolean(
+                (sources->sources[a->position].roles & R2_CI_CONCEPT_COMPARISON)!=0)) &&
+            !r2_ci_reasoning_json_add(row,"proposal_endpoint",json_object_new_boolean(
+                (sources->sources[a->position].roles & (R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))!=0)) &&
             !r2_ci_reasoning_json_add(row,"user_text",json_object_new_string_len(a->text,(int)a->length));
         if(ok && !json_object_array_add(rows,row)) row=NULL;
         else ok=0;
@@ -101,8 +106,23 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     R2CIThread t={0};
     if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version) return -1;
     R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,.total=s->refresh.sources.count};
+    /* Reserve the first opportunity for a newly linked, unclassified
+       experience. Preserve endpoints and existing source order after
+       it. A bounded inference is not exhaustive comparison coverage. */
+    if(v.total>R2_CI_CONCEPT_SOURCE_MAX) return -1;
+    size_t order[R2_CI_CONCEPT_SOURCE_MAX],n=0,priority=SIZE_MAX;
+    for(size_t i=0;i<v.total;i++) {
+        unsigned roles=s->refresh.sources.sources[i].roles;
+        if((roles&R2_CI_CONCEPT_COMPARISON) &&
+            !(roles&(R2_CI_CONCEPT_EVIDENCE|R2_CI_CONCEPT_ROOT)) &&
+            s->refresh.observations[i].exact_observation &&
+            s->refresh.observations[i].status==R2_CI_RESOLVED) {priority=i;break;}
+    }
+    if(priority!=SIZE_MAX) order[n++]=priority;
+    for(size_t i=0;i<v.total;i++) if(i!=priority) order[n++]=i;
     size_t reads=0;
-    for(size_t i=0;i<v.total && v.count<R2_CI_REASON_INPUT_MAX && reads<R2_CI_REASON_READ_MAX;i++) {
+    for(size_t k=0;k<n && v.count<R2_CI_REASON_INPUT_MAX && reads<R2_CI_REASON_READ_MAX;k++) {
+        size_t i=order[k];
         const R2CIConceptObservation *o=&s->refresh.observations[i];
         if(s->refresh.sources.sources[i].key.owner!=R2_EVIDENCE_LIFE_LOG ||
             !o->exact_observation || o->status!=R2_CI_RESOLVED) continue;
