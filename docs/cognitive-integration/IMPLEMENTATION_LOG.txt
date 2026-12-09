@@ -436,3 +436,72 @@ Continue with activity/session identities, explicit relation storage,
 source reconciliation and bounded backfill before activating normal
 foreground or background ingestion. Preserve existing R2 behavior.
 =======================================================================
+
+8 December 2026 | Phase B, durable directed relation index
+Parent: c58a51a7dfccb7cc6a0eafee2a9a2682496df83a
+
+Confirmed previous episode commits and exact local fixture hashes
+after the interrupted conversation. New r2_ci_relation_sqlite.h
+adds an optional ci_relation extension to the existing dedicated
+version-1 integration database. Older episode readers keep the same
+tables, application ID and version. No original owner schema, runtime
+startup or inference path is changed. The relation ID is the stable
+ci_ref ID of the original Life Log edge; it is not an episode ID or
+an endpoint ID. Endpoint references use the same identity registry
+as episode anchors. Separate edge IDs with the same endpoints remain
+distinct, and connecting events does not merge their episodes.
+
+Ingestion requires the scoped original edge and both Life Log
+endpoint snapshots, with matching generation, native ID and direction.
+An empty predicate or invalid edge is rejected. Destination inserts,
+updates and receipt checks share one transaction. Replaying the same
+edge/endpoints makes no row changes. A verified changed endpoint can
+update its mapping without changing the edge identity. No original
+text, predicate or notes are duplicated into the index.
+
+Incident lookup traverses either endpoint using a bounded ascending
+edge-ID page with a one-row continuation probe. A self-link appears
+once. Stored direction is unchanged when retrieved from its target.
+Read-time resolution retrieves the current edge and both endpoint
+records and distinguishes missing, unavailable, changed generation
+and invalid edge mapping. No source payload is returned unless all
+three resolve. A corrected predicate comes from the current source.
+Separate source snapshots are not globally atomic; this does not
+establish durable source revision reconciliation or historical
+predicate revision tracking. The extension is not activated on
+the deployed robot and is not a completed associative-learning layer.
+
+ACTUAL EXECUTION
+Compiled and executed all five isolated fixtures in the existing
+/tmp/r2-evidence-phase-a directory:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime cognitive_episode_runtime cognitive_relation_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All five exited 0 with no sanitizer diagnostics in the run.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive directed relation fixture passed.
+Local git hash-object matches the uploaded blobs:
+  r2_ci_relation_sqlite.h       bbf1bebfbcb6258609b702eace5cd435113e6298
+  tests/cognitive_relation_runtime.c
+                                 5aaa54cd3aacf78785d637e6f8700fbcadbe1cf3
+
+The new fixture checks additive initialization over populated
+episode tables, unchanged distinct episode IDs, swapped endpoint
+rejection, transactional rollback of an injected insert failure,
+repeat delivery without new writes, two different links with the
+same endpoints, self-link deduplication, pagination, persistence
+after close/reopen, current predicate correction, stale endpoint
+detection and re-ingestion, missing endpoint suppression, generation
+change, and zero original source writes during ingestion.
+
+The source schema is representative and the integration file is
+temporary; full production compilation, native source owner execution,
+legacy installation and live host testing remain open. Next: activity
+session evidence and bounded, restartable source backfill with durable
+coverage and reconciliation; then short-term activation. Do not claim
+that an incomplete index is complete historical memory.
+=======================================================================
