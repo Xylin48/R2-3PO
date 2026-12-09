@@ -4,6 +4,7 @@
 #include "r2_ci_attention.h"
 #include "r2_ci_prospective_scan.h"
 #include "r2_ci_turn_queue_scan.h"
+#include "r2_ci_knowledge_attention.h"
 
 /* Optional extension of the existing cooperative coordinator. One call
  * attempts at most one maintenance unit or discovery page. The caller
@@ -14,7 +15,8 @@ typedef enum {
     R2_CI_RECURRENT_MAINTENANCE=1,
     R2_CI_RECURRENT_ATTENTION,
     R2_CI_RECURRENT_PROSPECTIVE,
-    R2_CI_RECURRENT_SOURCE
+    R2_CI_RECURRENT_SOURCE,
+    R2_CI_RECURRENT_KNOWLEDGE
 } R2CIRecurrentLane;
 typedef enum {
     R2_CI_RECURRENT_IDLE=0,
@@ -28,6 +30,8 @@ typedef struct {
     R2CIRecurrentLane next;
     R2CIRecurrentCursor attention,prospective;
     int64_t turn_scan; /* optional durable scan ID; no new source owner */
+    R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
+    R2CIRecurrentCursor hypotheses,associations;
 } R2CIRecurrent;
 typedef struct {
     R2CIRecurrentLane lane;
@@ -38,6 +42,7 @@ typedef struct {
         R2CIAttentionPage attention;
         R2CITriggerPage prospective;
         R2CITurnScan source;
+        R2CIKnowledgePage knowledge;
     } page;
 } R2CIRecurrentStep;
 
@@ -62,6 +67,19 @@ static inline int r2_ci_recurrent_attach_turn_scan(R2CIRecurrent *r,
         r2_ci_turn_scan_read(index,scan,&s)!=1 ||
         r2_ci_turn_scan_mode(index,scan,&actual.queue)) return -1;
     r->turn_scan=scan;return 0;
+}
+/* Opt in only after additive associative schemas have been prepared.
+ * Repeated activation retains the current scan position. */
+static inline int r2_ci_recurrent_enable_knowledge(R2CIRecurrent *r,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index)
+{
+    R2CICoordinator actual={0};sqlite3_stmt *st=NULL;
+    if(!r || r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(&r->maintenance,&actual)) return -1;
+    int rc=sqlite3_prepare_v2(index,"SELECT c.id,e.candidate,r.edge_ref,a.revision FROM main.ci_candidate c JOIN main.ci_candidate_evidence e ON e.candidate=c.id CROSS JOIN main.ci_relation r LEFT JOIN main.ci_association a ON a.edge_ref=r.edge_ref LIMIT 0;",-1,&st,NULL);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
+    if(!r->knowledge_next) r->knowledge_next=R2_CI_KNOWLEDGE_HYPOTHESIS;
+    return 0;
 }
 static inline int r2_ci_recurrent_cursor_valid(R2CIRecurrentCursor c)
 {return c.after>=0 && c.through>=c.after && (!c.through || c.after<c.through);}
@@ -98,7 +116,10 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(!out) return -1;
     *out=(R2CIRecurrentStep){0};
     if(!r || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX ||
-        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_SOURCE ||
+        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_KNOWLEDGE ||
+        (r->next==R2_CI_RECURRENT_KNOWLEDGE && !r->knowledge_next) ||
+        r->knowledge_next<0 || r->knowledge_next>R2_CI_KNOWLEDGE_ASSOCIATION ||
+        !r2_ci_recurrent_cursor_valid(r->hypotheses) || !r2_ci_recurrent_cursor_valid(r->associations) ||
         (r->next==R2_CI_RECURRENT_SOURCE && !r->turn_scan) ||
         !r2_ci_recurrent_cursor_valid(r->attention) || !r2_ci_recurrent_cursor_valid(r->prospective)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
@@ -107,8 +128,30 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CIRecurrentLane lane=r->next;
     out->lane=lane;
-    r->next=lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !r->turn_scan)?
-        R2_CI_RECURRENT_MAINTENANCE:(R2CIRecurrentLane)(lane+1);
+    if(lane==R2_CI_RECURRENT_KNOWLEDGE) r->next=R2_CI_RECURRENT_MAINTENANCE;
+    else if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !r->turn_scan))
+        r->next=r->knowledge_next?R2_CI_RECURRENT_KNOWLEDGE:R2_CI_RECURRENT_MAINTENANCE;
+    else r->next=(R2CIRecurrentLane)(lane+1);
+    if(lane==R2_CI_RECURRENT_KNOWLEDGE) {
+        R2CIKnowledgeKind kind=r->knowledge_next;
+        r->knowledge_next=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?R2_CI_KNOWLEDGE_ASSOCIATION:R2_CI_KNOWLEDGE_HYPOTHESIS;
+        R2CIRecurrentCursor *saved=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?&r->hypotheses:&r->associations;
+        R2CIRecurrentCursor scan=*saved;
+        if(!scan.through && (r2_ci_scalar(index,kind==R2_CI_KNOWLEDGE_HYPOTHESIS?
+            "SELECT coalesce(max(id),0) FROM main.ci_candidate;":
+            "SELECT coalesce(max(edge_ref),0) FROM main.ci_relation;",&scan.through) || scan.through<0)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        R2CIKnowledgePage p={0};
+        if(r2_ci_knowledge_page(work,index,kind,scan.after,scan.through,limit,&p) ||
+            p.kind!=kind || !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        r2_ci_recurrent_advance(&scan,p.next_after,p.has_more);*saved=scan;
+        out->page.knowledge=p;out->sweep_complete=!p.has_more;
+        out->status=p.count?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
+        return 0;
+    }
     if(lane==R2_CI_RECURRENT_SOURCE) {
         int rc=r2_ci_turn_queue_scan_step(queue,index,r->turn_scan,read,source);
         if(rc<0 || r2_ci_turn_scan_read(index,r->turn_scan,&out->page.source)!=1 ||
@@ -122,10 +165,11 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     }
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {
         R2CITick t={0};
-        if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,1,NULL,NULL,&t)) {
+        if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,1,yield,yield_ctx,&t)) {
             *out=(R2CIRecurrentStep){0};r->next=lane;return -1;
         }
         out->page.maintenance=t;
+        if(t.yielded && !t.attempted) {r->next=lane;out->status=R2_CI_RECURRENT_YIELDED;return 0;}
         out->status=t.blocked?R2_CI_RECURRENT_BLOCKED:t.idle?R2_CI_RECURRENT_IDLE:R2_CI_RECURRENT_PROGRESS;
         return 0;
     }
