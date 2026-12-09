@@ -1,0 +1,788 @@
+=======================================================================
+R2-3PO: COGNITIVE INTEGRATION WORKBOOK
+VOLUME III — DEVELOPMENT PROGRAM, EXPERIMENTS AND VERIFICATION
+=======================================================================
+8 December 2026 | Revision 1.0 | Proposed implementation workbook
+Baseline: 795956e309d836f51a7142432c5e5f36a08af443
+Read Volumes I and II before implementing this program.
+
+CONTENTS
+  01. Development priorities and baseline control
+  02. Inventory and responsibility audit
+  03. Phase A: evidence adapters and identity
+  04. Phase B: integrated long-term episode index
+  05. Phase C: short-term context and checkpointing
+  06. Phase D: intermediate integration and durable delivery
+  07. Phase E: associative knowledge
+  08. Phase F: recurrent coordination and inference integration
+  09. Phase G: migration and resource evaluation
+  10. Test strategy and source-level tracing
+  11. Experimental workbook and acceptance cases
+  12. Performance protocol and comparative measurements
+  13. Failure analysis and recovery matrix
+  14. Deployment gates and rollback
+  15. Decision record and continuing research
+
+01. DEVELOPMENT PRIORITIES AND BASELINE CONTROL
+------------------------------------------------
+The current development branch is:
+  audit/foreground-action-context-2026-12-04
+
+The baseline used while preparing this workbook is:
+  795956e309d836f51a7142432c5e5f36a08af443
+
+This SHA is a historical reference, not an instruction to reset a
+newer branch. Verify the actual current ref and compare subsequent
+changes before beginning work. Preserve existing commits. Review the
+latest manual audit log and resume unfinished work rather than
+repeating fixes.
+
+The workbook is intended to guide implementation once the present
+reliability work reaches the appropriate point. Consecutive-message
+continuity, diary persistence, source grounding, context allocation,
+GPU/model operation and the established deployment requirements remain
+important. New architecture must not obscure a pre-existing failure.
+
+In particular:
+  - Do not replace the original startup prompt to simulate improved memory.
+  - Preserve the text/visual model split and current inference ownership.
+  - Do not attach Living Colors or introduce new world features.
+  - Preserve original records, source boundaries and public interfaces.
+  - Do not conceal a failure with canned replies or synthetic history.
+  - Keep ordinary shutdown and user control intact.
+  - Do not claim a deployed result from a source-level inspection.
+
+The order in this volume is a proposed dependency order, not a fixed
+release calendar. Long-term identity and episode membership are designed
+before active references because the latter depend on durable identities.
+This does not mean the system's actual cognitive flow starts in long-term
+memory. The four logical layers described in Volume II remain the goal.
+
+Each phase should yield a coherent independently inspectable change,
+a written account of the original problem, concrete evidence for the
+fix, compatibility tests, and a clear statement of remaining unknowns.
+Avoid fragmented commits whose new interfaces cannot be exercised.
+
+02. INVENTORY AND RESPONSIBILITY AUDIT
+---------------------------------------
+Before creating a schema, inventory actual code and data contracts.
+
+Core paths to inspect:
+  r2.c: chat_with_relevant_memories(), associative search planning,
+        inference context allocation, exact dialogue history,
+        context-cache generation, model request ownership, worker
+        initialization and shutdown.
+  Log.c / Log.h: event creation, relationship direction, beliefs,
+        continuity, pending learning, trials, intention checkpoints,
+        reflection links, record-span serialization and search.
+  r2_diary.c / r2_diary.h: pending reflection, durable publication,
+        mirrors, model integration and lifecycle.
+  SensoryJournal.c: indexed sensory/thinking evidence and diary links.
+  Visual.c / Eyes.c / Ears.c: historical evidence and live source
+        availability, revisions, capture ownership.
+  Reality.c / Reality.h: authoritative modeled state, existing
+        experience records and domain transaction receipts.
+  Reward.c / Addiction.c: existing unique reinforcement/choice
+        operations and their source evidence.
+  AlternateSelf.c / Imagination.c: distinction between hypothetical
+        alternatives, actual evidence and attributed review.
+  Installation, launcher, database initialization and migration paths:
+        current file conventions, first boot, existing installs,
+        permissions, recovery and packaging.
+
+For each owner, document:
+  source record key and uniqueness;
+  whether immutable, mutable or versioned;
+  commit boundary and notification opportunity;
+  actual lookup/iteration API;
+  clock domain, origin type and relevant session identity;
+  existing relationship representation;
+  deletion/revision behavior;
+  ownership of locks, connections, transactions and callbacks;
+  failure and restart semantics;
+  relevant legacy schema versions and fixture coverage.
+
+Do not assume a source has a new record for every observation or that
+every row constitutes independent evidence. Some tables are mirrors,
+indexes, revisions or derived results. Some semantic owners share a
+physical SQLite file. Treat the actual producer and transaction
+boundary as authoritative.
+
+Inventory outputs:
+  (a) source identity and lineage matrix;
+  (b) dependency and lifecycle diagram;
+  (c) initial corpus profile (row counts, record sizes, growth, revisions);
+  (d) known failures and unsupported assumptions;
+  (e) evidence of the existing foreground behavior before changes.
+
+The inventory should answer whether there is already a suitable
+canonical episode/association representation. Extend it if possible.
+Avoid replacing an existing functioning subsystem simply to give
+the four proposed layers their own filenames.
+
+03. PHASE A — EVIDENCE ADAPTERS AND IDENTITY
+--------------------------------------------
+Goal: obtain exact, stable, provenance-aware references across the
+existing owners without introducing a new reasoning or writing path.
+
+Implement narrowly scoped internal interfaces with the current
+project conventions. Candidate operations:
+  enumerate_committed(owner, cursor, limit) -> batch + next cursor
+  resolve_exact(SourceRef) -> complete record + revision + status
+  describe_lineage(SourceRef) -> original evidence keys
+  current_revision(owner, native key) -> revision/availability
+  subscribe_committed_change(owner) -> notification or replayable scan
+
+These names are conceptual. Confirm exact types and ownership before
+exposing a header. A source reference must never be treated as an
+untrusted path or a new action instruction.
+
+Use the existing structured Life Log spans rather than parsing
+human-readable formatting. Similarly, preserve diary/visual record
+IDs and lengths. If an adapter lacks an exact lookup, add an explicit
+read-only owner interface with a clear allocation contract rather than
+guessing record boundaries.
+
+First implement a fixture with two source owners that have the same
+numeric ID, two distinct rows with identical text, one mirrored row,
+and one mutable owner revision. Verify:
+  different owners do not collide;
+  identical genuine occurrences stay distinct;
+  known mirrors share evidence lineage without losing record identity;
+  stale revisions do not resolve as current;
+  source failures do not produce fabricated evidence.
+
+Do not claim all source adapters are complete if only Life Log and
+Memory work. Missing owners must have an explicit integration status.
+A temporary source gap remains visible to existing retrieval.
+
+04. PHASE B — INTEGRATED LONG-TERM EPISODE INDEX
+------------------------------------------------
+Goal: maintain durable episode identities and cross-source membership
+without changing what original owners store.
+
+Begin with events already carrying strong structural boundaries.
+Candidate first scope: a recorded conversation and its exact reply,
+completed action receipts, and existing Life Log links. Extend to
+media sessions, sensory observations and diary references after
+confirming source identity and delivery. Existing historical
+episode/activity interfaces should be reused where possible.
+
+A minimal integration test must create one original event, attach
+a known related record from a second source, then retrieve the
+episode and independently resolve its original members. The same
+notification delivered twice must not add a second episode or
+duplicate membership.
+
+Implement revision-aware membership and explicit boundary reasons.
+An open activity can have later members without becoming a different
+episode. Two similar activities stay separate. A relationship
+between two episodes is not a reason to merge their identity.
+Validate both directions of an edge against its actual stored
+semantics.
+
+Use a derived index that can be shadow-populated without affecting
+existing retrieval. Compare the episode view with direct source
+reads. Only activate it in foreground inference after its coverage
+and retrieval behavior have been measured.
+
+Checkpoint backfill progress. Maintain the identity mapping across
+restarts. Concurrent live records should not fall between a historical
+scan and live notification subscription. One practical design is a
+captured source watermark followed by a catch-up/reconciliation pass;
+for mutable tables, additional revision tracking is necessary.
+Do not assume increasing row ID handles every update or deletion.
+
+05. PHASE C — SHORT-TERM CONTEXT AND CHECKPOINTING
+--------------------------------------------------
+Goal: preserve current cognitive context without reconstructing all
+relevant state at each turn or turning the integration layer into
+a second response generator.
+
+Initial implementation should maintain a bounded in-memory
+workspace with a coherent revision. The workspace refers to existing
+dialogue, exact current request, action state, fresh source records
+and durable episode IDs. Persist only meaningful checkpoints and
+activation transitions. Do not copy every token or every source
+payload into an ever-growing database.
+
+Integrate at the existing accepted-turn boundary. Confirm that
+a direct follow-up gets its immediately relevant earlier exchange
+and actual new request. If the workspace is unavailable, the
+existing primary retrieval path must remain functional; this is
+a data-source compatibility path, not a generic answer fallback.
+
+Validate active-state transitions:
+  Admit actual current context.
+  Add a relevant recalled historical reference.
+  Suspend an optional task on interruption.
+  Resume using its verified owner checkpoint.
+  Retire an inactive activation after a durable receipt when required.
+  Reopen an older reference without creating another historical event.
+
+A context update carries its turn/task identity and expected
+generation. An outdated worker result must not replace current
+focus or appear as the latest reply.
+
+Test memory pressure before choosing thresholds. Bound active
+references by role, relevance and actual token capacity. Preserve
+essential material rather than dropping the whole context when
+one optional record is large. Use the audited complete-record
+allocation logic. Separate working-set size from archive size.
+
+On restart, read the last durable checkpoint and reconcile source
+state. Never assume the checkpoint proves a hardware action still
+runs or a sensor is still available. Historical observations
+remain historical even if they are immediately relevant.
+
+06. PHASE D — INTERMEDIATE INTEGRATION AND DURABLE DELIVERY
+------------------------------------------------------------
+Goal: allow incomplete episodes, delayed relations and deferred
+analysis to survive interruptions without repeated or missing work.
+
+Begin with deterministic operations:
+  Bind records connected by verified source/session IDs.
+  Preserve known explicit relationships and direction.
+  Update an existing episode membership revision.
+  Index the new owner-backed reference.
+  Record unresolved associations without accepting them as fact.
+  Mark work durably committed, then acknowledge it.
+
+Use a stable operation identity. An appropriate operation key
+can combine operation kind, owner identity, evidence IDs/revisions,
+and target revision. Canonicalize only the aspects that are truly
+unordered; preserve order where order has semantic meaning.
+Detect changed inputs before accepting output.
+
+Persist receipt and result within the destination transaction.
+If physically separate databases are adopted, replayable transfer
+is essential. Do not rely on a transaction spanning WAL-mode files
+to provide crash-atomicity. Ensure that the same pending operation
+replayed after restart either commits once or observes its already
+committed receipt.
+
+The job lifecycle must distinguish pending, claimed, deferred,
+committed, acknowledged and failed/retryable. Do not mark a job
+finished solely because a worker started, produced prose, or
+attempted a commit. A failed write should remain a recoverable
+state and should not mutate original evidence.
+
+Introduce model-based candidate analysis only after deterministic
+integration works and after inspecting existing diary/review
+interfaces. The result must carry captured evidence and revision.
+No separate all-purpose inference daemon is required. The model
+may propose a relationship; source validation and ownership
+determine whether it is accepted.
+
+07. PHASE E — ASSOCIATIVE KNOWLEDGE
+------------------------------------
+Goal: allow existing experiences and verified knowledge to influence
+new tasks without repeatedly rediscovering their relationships.
+
+Start with a small relational index: durable concept IDs, aliases,
+typed directed edges, evidence references, and revisions/status.
+Use exact known terms and indexed lookup before considering
+embeddings or additional models. Graph traversal should be bounded
+by task relevance and relation type. Do not traverse indefinitely
+through repeated references.
+
+First demonstrate:
+  One episode involving an actual device.
+  Another episode involving the same device under different conditions.
+  A shared concept node that connects the episodes.
+  A distinct owner-backed proposition or trial-based lesson.
+  A later query using a known alias retrieves the relevant evidence.
+  A contradiction narrows or revises the supported proposition.
+  Repeated retrieval does not increase its evidence count.
+
+A learned association has at least two independent dimensions:
+retrieval utility and evidential status. Measure each separately.
+An index can record that a term is a useful cue without promoting
+every connected assertion to a fact.
+
+Do not create a second canonical belief ledger. Inspect
+r2_log_beliefs and its revision events. For repeated activity,
+inspect r2_log_learning_trials and the existing learned-lesson
+interface. An association should point to the responsible record.
+If a genuinely missing representation is identified, document its
+ownership and integration contract before adding it.
+
+Procedural learning should be tested separately from semantic
+recall. Use existing fixed action operations and recorded outcomes.
+The ability to describe a procedure does not certify competence.
+Do not permit model-generated arbitrary executable scripts to
+serve as learned procedures. In an initial safe fixture, compare
+the number of legitimate permitted operations and actual outcomes
+for an already supported local activity.
+
+08. PHASE F — RECURRENT COORDINATION AND INFERENCE INTEGRATION
+---------------------------------------------------------------
+Goal: make the four layers operate as one cognitive process, with
+the existing modules continuing to provide their specialized roles.
+
+Candidate architecture:
+  Committed source event -> adapter -> episode/active reference.
+  Unresolved integration -> pending job -> durable receipt.
+  Valid learned relationship -> associative index.
+  New task or question -> active workspace -> indexed recall.
+  Exact source retrieval -> existing inference context builder.
+  Actual answer or action result -> existing source owner.
+  Meaningful new evidence -> another integration cycle.
+
+Keep the arrows asynchronous where the existing runtime supports
+it and the operation is optional, but preserve ordered authoritative
+turn and action transitions. Background work must never block
+foreground inference indefinitely or monopolize the GPU.
+Use the existing scheduler, model worker ownership and cancellation
+semantics before adding threads. Keep lock hold times short and
+avoid performing model inference while a database write transaction
+or unrelated subsystem lock is held.
+
+Suggested sequence for adoption:
+  1. Shadow index and instrumentation.
+  2. Read-only integrated retrieval with direct-source comparison.
+  3. Active workspace participation in normal context assembly.
+  4. Reuse known cues when adequate; otherwise retain semantic planner.
+  5. Optional intermediate processing through existing scheduler.
+  6. Controlled owner-backed learning and index revision.
+  7. Repeated integrated test scenarios before broader use.
+
+A useful familiarity optimization is conditional, not mandatory:
+a known entity and sufficient relevant source coverage can avoid
+unnecessary search-plan inference. A new ambiguous request may
+still require semantic planning. Never discard the planner simply
+because a database query returned one plausible row.
+
+The coordinator does not choose a fixed personality or force
+reflection at every interval. It supplies relevant evidence and
+maintains actual work state. Existing decision logic uses that
+information. A valid choice can be to remain idle.
+
+09. PHASE G — MIGRATION AND RESOURCE EVALUATION
+------------------------------------------------
+Goal: preserve historical installations, establish stable integrated
+identities, and measure whether the architecture improves real behavior.
+
+Create migration fixtures representative of actual legacy versions:
+  legacy rows without integration metadata;
+  repeated historical text with distinct IDs;
+  malformed or unavailable source records;
+  existing relationship and reflection links;
+  open intentions, paused tasks and pending learning;
+  mutable beliefs and previously corrected state;
+  large archives and small configured model context windows.
+
+Do not use the live user's database as a scratch migration fixture.
+Work with authorized test copies or synthetic representative data.
+Preserve old schemas and public semantics; use additive migrations
+where required. New files should have independent version checks
+and ordinary initialization/shutdown behavior.
+
+Implement backfill as a bounded restartable operation. Record
+actual source coverage by namespace and revision/watermark.
+An unindexed historical period must not disappear from recall.
+The existing direct-source retrieval remains available where
+coverage is incomplete, not a second response path.
+
+Compare a single physical integration file with four physical
+files only after the logical contracts work. Do not change the
+existing source-store ownership. Use the same workload and
+record corpus. If four files are selected, verify recovery
+between every handoff and acknowledgment boundary.
+
+Before deployment, test installation over an existing database
+set and a first installation. Verify correct file paths, backup
+and restoration, free-space constraints, normal shutdown,
+and restart with pending operations. Do not make the new
+derived index a reason to overwrite the original history.
+
+10. TEST STRATEGY AND SOURCE-LEVEL TRACING
+-------------------------------------------
+The user requires direct understanding of the code rather than
+treating CI, PR or syntax success as proof of behavior.
+
+For each path, trace it from producer to durable record, activation,
+retrieval, inference and actual completion. Identify the owner of
+every allocation and the lock/transaction boundary. Follow both
+success and failure paths. Confirm that a successful status is
+supported by the operation that actually succeeded.
+
+Testing levels:
+  L0: manual source inspection and explicit path trace.
+  L1: deterministic unit tests of identities, ranking and state transitions.
+  L2: real SQLite fixture tests of queries, transactions and restart.
+  L3: integrated native tests through actual source owner interfaces.
+  L4: offline conversation/inference-request integration with model fixture.
+  L5: real model and authorized deployment-host tests.
+
+Passing L1 does not certify L2 or L3. Extracted code can help isolate
+a mechanism, but is not a complete production build. A successful
+fake-model request cannot prove real Llama inference correctness.
+A correct database migration does not prove conversational recall.
+Document exact test scope, commands, versions and results.
+
+Reuse existing relevant regression tests, including:
+  tests/associative_retrieval_smoke.py
+  tests/context_integration_smoke.py
+  tests/context_records_runtime.c
+  tests/inference_request_runtime.c
+  tests/life_log_retrieval_dedupe_smoke.py
+  tests/log_linked_retrieval_smoke.c
+  tests/r2_conversation_context_runtime.c
+  tests/r2_offline_conversation_integration.py
+  tests/recall_reflection_runtime.c
+  tests/life_log_legacy_schema_smoke.c
+Inspect their actual requirements and current build invocation before
+running. A named test is not proof that it covers the new architecture.
+
+For C and SQLite changes, test allocation failure, invalid inputs,
+boundary sizes, transaction failure, statement cleanup and concurrent
+ownership where practical. Use compiler warnings and sanitizers on
+compatible test targets. Report failures instead of merely editing
+an assertion to match current output.
+
+No production-host verification should be inferred from this
+workbook or from prior isolated fixtures. If direct checkout or
+the deployment machine is unavailable, state that and retain the
+unverified gate rather than treating the source as finished.
+
+11. EXPERIMENTAL WORKBOOK AND ACCEPTANCE CASES
+----------------------------------------------
+These are proposed reproducible experiments. Each requires actual
+setup, observations and a recorded verdict. All are currently
+UNEXECUTED for the proposed cognitive integration update.
+
+Case CI-01: Two consecutive messages
+  Arrange a verified previous exchange containing an uncommon
+  subject, then an elliptical follow-up. Compare current baseline
+  and integrated context. Pass when the actual latest message,
+  prior dialogue and relevant exact evidence reach inference once,
+  with the correct role/source attribution. No stale reply.
+
+Case CI-02: Long uninterrupted conversation
+  Use a deterministic multi-turn conversation with explicit
+  corrections, changes of subject and references to earlier turns.
+  Force the supported smaller context budget. Pass when essential
+  current content remains intact and historical evidence is selected
+  deliberately. No accidental second-message omission or collapse
+  into generic fallback.
+
+Case CI-03: Same text, distinct events
+  Create two real fixture events with identical text and different
+  IDs/times. Pass when they remain separate episodes or distinct
+  members as justified by the boundaries, and a temporal query
+  distinguishes them.
+
+Case CI-04: One event, multiple mirrors
+  Create an original event with known journal/diary/memory mirrors.
+  Pass when all record references resolve but count as one original
+  observation for learning. Repeat ingestion and recall; no increase
+  in independently observed frequency or reward.
+
+Case CI-05: Overlapping cues
+  Use several cues sharing the same Life Log/Diary/Visual records.
+  Pass when duplicate IDs do not consume new-record quotas and
+  genuinely new records are admitted under the existing bounds.
+  Confirm exact incomplete-search status.
+
+Case CI-06: Directed relationship
+  Link two events using a direction-sensitive predicate. Retrieve
+  the neighbor independently and traverse from both endpoints.
+  Pass when actual stored subject/object IDs and direction survive,
+  and no reverse causal claim is invented.
+
+Case CI-07: Delayed association
+  Record an incomplete observation, then a later related result.
+  Pass when the intermediate state can be reopened or completed
+  without creating another original observation, and the long-term
+  episode reflects both actual source records.
+
+Case CI-08: Ambiguous episode boundary
+  Create overlapping activities with similar entities but distinct
+  session IDs. Pass when the index preserves both identities and
+  represents an overlap or unresolved relation rather than silently
+  merging them.
+
+Case CI-09: Historical visual source
+  Retrieve an old visual observation while current Eyes input is
+  unavailable. Pass when the model context labels the record
+  historical and does not report a live camera observation.
+
+Case CI-10: Belief correction
+  Create a supported narrow proposition, then a verified conflicting
+  observation. Pass when the canonical owner revision and index
+  reflect the new evidence, the original event is retained, and
+  prior interpretation can be distinguished from current knowledge.
+
+Case CI-11: Hypothetical branch
+  Record an Imagination/AlternateSelf scenario and a later actual
+  observation. Pass when hypothetical content remains distinct
+  and cannot increment actual trial counts or world/reward state.
+
+Case CI-12: Pending intention
+  Pause an existing supported activity at a verified checkpoint,
+  restart or interrupt the system, then provide a relevant condition.
+  Pass when the intention is available for reconsideration with
+  correct current owner state. Completed or canceled intentions
+  cannot become pending merely through replay.
+
+Case CI-13: Commit/acknowledgment interruption
+  Simulate interruption before destination commit, after commit
+  before acknowledgment, and after acknowledgment. Pass when the
+  original source is preserved, each durable output is applied once,
+  and restart resumes only genuinely pending operations.
+
+Case CI-14: Changed input during analysis
+  Start a pending integration job and alter the relevant source
+  revision before output acceptance. Pass when stale results are
+  rejected or explicitly retained only as historical analysis, not
+  presented as current evidence.
+
+Case CI-15: Missing or deleted source
+  Remove a permitted synthetic source in a fixture and reconcile.
+  Pass when unavailable/deleted state is accurately reflected,
+  dependent cached or indexed text is invalidated, and no stale
+  content can be retrieved from the derived index.
+
+Case CI-16: Resource contention
+  Run optional consolidation while accepting consecutive messages.
+  Measure foreground queue delay, model ownership, actual job state
+  and response correctness. Pass when normal turn ownership and
+  meaningful interruption/defer semantics are preserved without
+  repeated work or unbounded foreground delay.
+
+Case CI-17: Backfill with live writes
+  Begin a controlled historical scan, insert and update source rows
+  during scanning, interrupt and restart. Pass when final coverage
+  is consistent with the authoritative fixture, including revisions,
+  and no genuine event is silently lost or duplicated.
+
+Case CI-18: Familiar question
+  Run a task that previously required semantic retrieval planning,
+  after creating sufficient supported integrated associations.
+  Pass when the indexed path retrieves the necessary source
+  evidence with fewer planner calls or database operations without
+  losing accuracy. If the measured result is worse, reject or
+  revise the optimization.
+
+Case CI-19: Novel ambiguous question
+  Provide a query outside the known association coverage.
+  Pass when the primary path still uses appropriate direct-source
+  retrieval/semantic planning, does not claim absent memory from
+  an incomplete index, and preserves the original message.
+
+Case CI-20: Procedural competence versus description
+  Use a supported benign local activity. Store a description but
+  no practice results, then add independent verified trials.
+  Pass when the architecture distinguishes descriptive knowledge
+  from evidence of successful performance, contextual conditions,
+  and eventual improvement.
+
+Case CI-21: Whole-system legacy compatibility
+  Run existing storage and retrieval tests before and after adding
+  the new logical layers. Pass when old data remains accessible,
+  domain owners retain authority, and established source ordering
+  and startup/model contracts remain intact.
+
+Case CI-22: Physical storage comparison
+  Compare one integration file and four physical files under an
+  identical event corpus, warm/cold workload, and restart suite.
+  Pass when the chosen topology has an evidence-backed rationale
+  and meets accuracy, compatibility and resource requirements.
+  File count alone is not a passing criterion.
+
+Case CI-23: Real deployment acceptance
+  After all lower-level gates, use the authorized final machine
+  verification to test actual consecutive messages, memory recall,
+  source attribution, reflection persistence, GPU/model roles,
+  ordinary shutdown and restart. Record the actual observed results.
+  This workbook does not grant access to the machine or establish
+  that a live test has taken place.
+
+For every case record:
+  case ID, source commit, fixture identity, configuration,
+  expected result, actual result, command or source trace,
+  elapsed measurements when relevant, pass/fail/blocked status,
+  limitation, direct cause of any observed failure, and follow-up.
+
+12. PERFORMANCE PROTOCOL AND COMPARATIVE MEASUREMENTS
+-------------------------------------------------------
+The central performance hypothesis is that persistent integration
+reduces request-time context reconstruction and unnecessary model
+planning. More databases are not intrinsically faster.
+
+Benchmark three variants with equivalent semantics:
+  Baseline: current actual retrieval path.
+  Logical: four logical layers in one integration file.
+  Physical: four separate files with durable transfer protocol.
+If an early prototype lacks comparable functionality, label the
+comparison invalid rather than publish a misleading speedup.
+
+Test workloads:
+  Short greetings and ordinary follow-up questions.
+  Explicit recall requiring exact archived records.
+  Known entities and novel ambiguous queries.
+  Repeated related cues across growing history.
+  Live state questions where historical evidence is secondary.
+  Concurrent background consolidation and foreground turns.
+  Cold initialization and restart with pending jobs.
+  Backfill and high-volume source input.
+
+Measure:
+  Total foreground latency (median and upper percentiles).
+  Time in query planning, retrieval, context assembly and inference.
+  Model request counts and prompt/output token estimates or measured counts.
+  Number of source database lookups and records read.
+  Index hit and verified-source resolution rate.
+  Required evidence recall accuracy and attribution correctness.
+  SQLite busy events, lock waits, transaction duration, WAL growth.
+  RSS/page-cache use, disk write bytes and checkpoint/rebuild cost.
+  Background queue age, failed or repeated operations, restart recovery.
+
+Keep fixed:
+  same code baseline except integration variants;
+  same model identifiers, quantization and context configuration;
+  same input corpus and source revisions;
+  same hardware and operating conditions;
+  same query order or randomized reproducible order;
+  equivalent warm/cold cache states.
+
+Run repeated trials and report variability. Separate improvements
+caused by avoiding unnecessary planner calls from faster SQLite
+lookups or shorter context. Never trade away required evidence
+merely to report lower latency. Quality and correctness are
+primary constraints, latency is a secondary optimization.
+
+Proposed acceptance direction, not preset numeric targets:
+  no regression in required-turn/evidence correctness;
+  no loss of original data or ownership invariants;
+  no growth without bound under repeated replay;
+  lower or justified comparable foreground overhead;
+  acceptable storage and recovery cost on the actual host.
+Set concrete numeric thresholds after measuring baseline variance.
+Do not invent measurements or promise an unsupported latency gain.
+
+13. FAILURE ANALYSIS AND RECOVERY MATRIX
+-----------------------------------------
+Failure                        Required result
+----------------------------   ---------------------------------------
+Source record write failed     No fabricated evidence; owner reports it.
+Source temporarily unavailable Mark coverage unavailable; retry appropriately.
+Source revision superseded     Invalidate current derived view.
+Source intentionally deleted   Purge dependent accessible representations.
+Duplicate notification         One durable integration outcome.
+Identical distinct events      Preserve distinct original identities.
+Pending job interrupted        Resume or defer based on actual receipt.
+Destination commit failed      Work remains pending; no false acknowledgment.
+Ack failed after commit        Find durable receipt; acknowledge once.
+Model result arrives late      Do not deliver as current turn.
+Model analysis unsupported     Remain candidate; do not assert fact.
+Live device state changed      Refresh owner state before current claims.
+Index incomplete               Direct-source read where relevant.
+Context over capacity          Preserve required input; allocate intact evidence.
+Database lock contention       Defer optional work; inspect lock cause.
+Disk capacity insufficient     Report actual write failure; retain originals.
+Schema mismatch                Do not overwrite original data; inspect migration.
+Unexpected shutdown            Reconcile committed and pending state.
+User cancels activity          Respect owner cancellation; no replayed obligation.
+
+When a case fails, trace its direct cause. An extra catch-all fallback
+that produces a plausible response is not a fix. Diagnose the actual
+owner, queue, data representation, reference or transaction error.
+Correct the responsible path and test both the original failure
+and adjacent cases that share the mechanism.
+
+14. DEPLOYMENT GATES AND ROLLBACK
+----------------------------------
+G0: Current code and historical database contracts inspected.
+G1: Source adapters and identity tests pass.
+G2: Episode index and reconciliation tests pass.
+G3: Workspace preserves exact turns and source attribution.
+G4: Intermediate receipts survive injected interruptions.
+G5: Association revision and independence tests pass.
+G6: Recurrent scheduling respects existing action/model ownership.
+G7: Existing tests and migration fixtures pass in actual builds.
+G8: Controlled performance comparison supports chosen topology.
+G9: Authorized final deployment-host tests pass.
+
+All gates are initially OPEN for this update. Existing audit results
+do not close these new gates. Record each gate's evidence and scope.
+
+Keep integration activation separable from original owner operations
+during development. If the new read path regresses, the existing
+primary retrieval implementation can remain selected while the
+index defect is diagnosed. This does not permit a generic
+reply-recovery mechanism or removal of actual runtime controls.
+
+Rollback must preserve original source databases and any uniquely
+owned integration metadata that cannot be regenerated. Do not
+roll back by deleting the user's memories, replaying real actions,
+or assuming a new schema can overwrite an old installation.
+Test forward migration and a documented compatible recovery path.
+If a schema change cannot be safely reversed, do not claim it can.
+
+A release note must distinguish:
+  code implemented;
+  tests executed and exact results;
+  source-only review;
+  unverified real-model/device behavior;
+  known migration and deployment limitations.
+Do not merge or replace the main branch merely because a prototype
+exists. Follow the user's explicit branch and release instructions
+and verify the actual branch head before promotion.
+
+15. DECISION RECORD AND CONTINUING RESEARCH
+--------------------------------------------
+Confirmed project direction from 8 December discussion:
+  Introduce short-term and long-term cognitive integration.
+  Develop the intermediate and associative layers described in
+  the research discussion as the candidate complete architecture.
+  Preserve existing subsystems and their original evidence.
+  Make information flow recurrently across existing and new layers.
+  Store this workbook in the active R2 branch for later implementation.
+  Do not connect Living Colors as part of this update.
+
+Proposed decisions requiring implementation evidence:
+  Exact physical database layout and names.
+  Stable reference encoding and per-owner generation scheme.
+  Integration schemas and public/private interface boundaries.
+  Source notification versus reconciliation strategies.
+  Context activation policy and resource budgets.
+  Learning/association taxonomy and confidence representation.
+  Whether existing skill and intention owners need extension.
+  Benchmarked choice of semantic planner reuse and index topology.
+
+Research follow-ups:
+  Compare distinct theories of working memory, not just one
+  prefrontal-basal ganglia computational account.
+  Examine conditions affecting memory reconsolidation and the
+  differences between reactivation, updating and ordinary retrieval.
+  Review the limits of cross-domain cognitive-map generalization.
+  Investigate primary zebrafish learning studies before making
+  fish-specific circuit claims or implementation analogies.
+  Compare event segmentation and source monitoring experiments
+  to the practical episode-binding and provenance tests.
+  Reassess whether a proposed function needs its own storage
+  boundary or is already well represented in an existing owner.
+
+Record future decisions with date, branch/commit, problem, evidence,
+chosen approach, rejected alternatives, compatibility impact,
+verification method and actual outcome. Add a new revision or
+companion letter rather than silently replacing the original
+research rationale when requirements evolve.
+
+CLOSING NOTE
+
+The purpose of these four layers is not to make R2 accumulate four
+versions of everything. It is to make an actual experience
+available to present attention, connect it with earlier evidence,
+preserve its place in history, and allow supported knowledge to
+affect later cognition. The system should be judged by continuity,
+accuracy, learning and observed performance rather than by
+the number of tables or the sophistication of its terminology.
+
+This volume describes how to establish those properties and how
+to discover when we have failed to establish them. No new runtime
+database, coordinator or model behavior was implemented in this
+documentation work. All proposed experiments await execution.
+=======================================================================
