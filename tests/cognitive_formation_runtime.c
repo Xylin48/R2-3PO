@@ -87,6 +87,36 @@ int main(void)
     assert(!parse(&in,"{\"proposal\":null}",&d) && !d.propose);
     assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result) && !result.candidate);
     assert(scalar(s.index,"SELECT count(*) FROM ci_candidate;")==1 && scalar(s.index,"SELECT count(*) FROM ci_formation_result;")==2);
+    /* The null new proposal still supplies comparison material for the
+       pre-existing concept, without classifying the utterance. */
+    assert(scalar(s.index,"SELECT count(*) FROM ci_candidate_cue;")==1);
+    assert(!scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;"));
+    R2CIConceptReview linked={0};R2CIConceptSources inventory={0};
+    assert(r2_ci_concept_sources(s.index,candidate,&inventory,&linked)==1 &&
+        linked.comparisons==1 && inventory.count==3 && !inventory.classifications &&
+        inventory.sources[2].key.id==3 && inventory.sources[2].roles==R2_CI_CONCEPT_COMPARISON);
+    assert(!r2_ci_concept_same(&after,&linked));
+    assert(r2_ci_recurrent_select_concept(&s.recurrent,s.work,s.queue,s.index,thread.id,thread.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    for(size_t i=0;i<inventory.count;i++) {
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(b,s.work,s.queue,s.index,&s.recurrent.selection,reader,src);
+        assert(rc==(i+1==inventory.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS));
+    }
+    R2CIReasoningInput reasoning={0};
+    assert(r2_ci_reasoning_input(b,s.work,s.queue,s.index,&s.recurrent.selection,
+        reader,src,NULL,NULL,&reasoning)==1 && reasoning.count==3 &&
+        reasoning.items[0].receipt.key.id==3 && !strcmp(reasoning.items[0].text,"I am reading a book"));
+    /* The supplied result is a fixture decision, not a real model run.
+       Irrelevant comparison material need not become a classification. */
+    struct json_object *decision=json_tokener_parse("{\"wait\":true,\"note\":\"The additional utterance does not establish a fruit preference.\",\"classification\":null}");
+    R2CIReasoningDecision considered={0};assert(decision && !r2_ci_reasoning_parse(&reasoning,decision,&considered));
+    json_object_put(decision);
+    R2CIThread saved={0};
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&s.recurrent.selection,&considered,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    assert(saved.id==thread.id && saved.version==thread.version+1 && saved.state==R2_CI_THREAD_WAITING);
+    assert(!scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;"));
+    assert(scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning_source;")==3);
+    r2_ci_reasoning_input_release(&reasoning);
+    r2_ci_recurrent_release_concept(&s.recurrent);
     r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native formation and original proposal provenance fixture passed.");return 0;
