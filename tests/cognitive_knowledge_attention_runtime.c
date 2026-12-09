@@ -15,6 +15,14 @@ static R2CIRevision refresh(sqlite3 *idx,sqlite3 *src,R2EvidenceKey key)
     assert(!r2_ci_revision_refresh(idx,&key,reader,src,&r,&p));
     r2_evidence_scoped_release(&p);return r;
 }
+static void drain(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *idx,sqlite3 *src)
+{
+    for(int i=0;i<100;i++) {
+        R2CITick tick={0};assert(!r2_ci_coordinator_tick(&r->maintenance,work,queue,idx,reader,src,8,NULL,NULL,&tick) && !tick.blocked);
+        if(tick.idle==3) return;
+    }
+    assert(0 && "maintenance did not drain");
+}
 static int64_t hypothesis(sqlite3 *idx,sqlite3 *src,R2EvidenceKey a,R2EvidenceKey b,const char *scope)
 {
     int64_t id=0;assert(!r2_ci_candidate_create(idx,&a,&b,"proposed_relation",scope,reader,src,&id) && id>0);return id;
@@ -68,24 +76,39 @@ int main(void)
     assert(p.items[0].id==edge && p.items[0].review.association.materialized && p.items[0].matched==3);
     assert(p.items[1].id==edge2 && !p.items[1].review.association.materialized && p.items[1].matched==2);
     assert(sqlite3_total_changes(src)==sw && sqlite3_total_changes(idx)==iw && sqlite3_total_changes(work)==ww);
+    R2CITurnBridge original={0};
+    assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&original)==R2_CI_TURN_OK);
+    drain(&r,work,queue,idx,src);
+    R2CIJob prior={0};assert(r2_ci_job_read(queue,original.job,&prior)==1 && prior.state==R2_CI_JOB_ACKED);
+    R2CIThread thread={0};assert(!r2_ci_thread_prepare(work,idx,&thread));
+    thread.state=R2_CI_THREAD_ACTIVE;thread.deps[0]=ar;thread.count=1;strcpy(thread.note,"unfinished hypothesis comparison");
+    assert(!r2_ci_thread_save(work,idx,&thread,reader,src));
     /* Old cache activation remains a discovery cue, not current evidence. */
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=1;");
     assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
-    int correction_seen=0;
+    int correction_seen=0;int64_t corrected_job=0;
     for(int i=0;i<24 && !correction_seen;i++) {
         R2CIRecurrentStep step={0};
         assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&step));
         assert(step.status!=R2_CI_RECURRENT_BLOCKED);
         if(step.lane==R2_CI_RECURRENT_REFRESH && step.page.refresh.activation==aid) {
             assert(step.page.refresh.observed==R2_CI_INVALID && step.page.refresh.latest.revision>ar.revision);
-            ar=step.page.refresh.latest;correction_seen=1;
+            ar=step.page.refresh.latest;corrected_job=step.page.refresh.job;
+            assert(corrected_job>0 && corrected_job!=original.job);correction_seen=1;
         }
     }
     assert(correction_seen);
     assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p));
     assert(p.cues[0].observed==R2_CI_INVALID && p.items[0].matched==3 && p.items[0].current==2);
     assert(p.items[0].review.hypothesis.incomplete && p.items[0].review.hypothesis.state==R2_CI_META_UNRESOLVED);
-    assert(!r2_ci_workspace_activate(&w,idx,&ar,R2_CI_FOCUS_REQUEST,&aid) && !r2_ci_workspace_checkpoint(work,&w));
+    drain(&r,work,queue,idx,src);
+    R2CIJob corrected={0};assert(r2_ci_job_read(queue,corrected_job,&corrected)==1 && corrected.state==R2_CI_JOB_ACKED && corrected.episode==prior.episode);
+    assert(r2_ci_thread_load(work,thread.id,&thread)==1 && thread.state==R2_CI_THREAD_WAITING && !strcmp(thread.note,"unfinished hypothesis comparison"));
+    R2CITurnBridge recalled={0};assert(r2_ci_turn_reactivate(&r.maintenance,work,queue,idx,corrected_job,R2_CI_FOCUS_REQUEST,reader,src,&recalled)==R2_CI_TURN_OK && recalled.activation==aid);
+    assert(!r2_ci_workspace_load(work,&w));
+    assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p));
+    assert(p.items[0].current==3 && p.items[0].review.hypothesis.incomplete && p.items[0].review.hypothesis.state==R2_CI_META_UNRESOLVED);
+    assert(p.items[0].review.hypothesis.evidence.stale==2); /* no automatic reclassification */
     assert(!sqlite3_close(work) && !sqlite3_open(path,&work));
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,quotas)==R2_CI_PREPARE_OK);
     assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
