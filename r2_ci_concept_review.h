@@ -106,8 +106,21 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
         prev=id;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && n==v.review.evidence.records;
+    /* Preserve exact legacy review fingerprints when no formation origin
+       exists. A recorded origin adds an explicitly tagged suffix. */
+    if(ok) ok=r2_ci_digest_u64(ctx,n);
+    if(ok && v.review.origin.state!=R2_CI_ORIGIN_NONE) {
+        const R2CIOriginReview *o=&v.review.origin;
+        const char tag[]="formation-origin-v1";
+        ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+            r2_ci_concept_hash_bytes(ctx,o->queue.bytes,16) &&
+            r2_ci_digest_u64(ctx,(uint64_t)o->offer) && r2_ci_digest_u64(ctx,o->state);
+        for(size_t i=0;ok && i<2;i++) ok=r2_ci_digest_u64(ctx,(uint64_t)o->endpoints[i].revision) &&
+            r2_ci_concept_hash_bytes(ctx,o->endpoints[i].digest,32) &&
+            r2_ci_digest_u64(ctx,o->offset[i]) && r2_ci_digest_u64(ctx,o->length[i]);
+    }
     unsigned int bytes=0;
-    if(ok) ok=r2_ci_digest_u64(ctx,n) && EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
+    if(ok) ok=EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
     EVP_MD_CTX_free(ctx);
     if(!ok) return -1;
     *out=v;return 1;
