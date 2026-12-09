@@ -115,6 +115,9 @@
 #include "Visual.h"
 #include "Reward.h"
 #include "Addiction.h"
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+#include "r2_ci_scheduler_runtime.h"
+#endif
 
 
 /* ============================================================
@@ -17101,12 +17104,70 @@ static void replay_persistent_evidence(void)
         fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
 }
 
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+/* The persistent scheduler is the sole owner of the derived connections.
+ * No default path, source enrollment, model request, or hardware action.
+ * Native enrollment is explicit and uses the original owner interfaces. */
+static int r2_cognitive_scheduler_yield(void *opaque)
+{
+    (void)opaque;
+    if (shutting_down || atomic_load(&foreground_conversation_waiting) > 0 ||
+        atomic_load(&foreground_ollama_waiting) > 0) return 1;
+    if (pthread_mutex_trylock(&post_turn_lock) != 0) return 1;
+    int busy = post_turn_active != 0;
+    pthread_mutex_unlock(&post_turn_lock);
+    return busy;
+}
+
+static int r2_cognitive_scheduler_bounds(void *opaque, R2EvidenceBounds *out)
+{
+    (void)opaque;
+    return r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, out);
+}
+
+static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
+{
+    const char *work = getenv("R2_COGNITIVE_WORKSPACE");
+    const char *queue = getenv("R2_COGNITIVE_QUEUE");
+    const char *index = getenv("R2_COGNITIVE_INDEX");
+    if (!work && !queue && !index) return;
+    /* Provisional reservation policy for the explicitly enabled build.
+       Do not migrate an existing workspace with different reservations. */
+    const size_t quota[R2_CI_WORKSPACE_CLASSES] = {16, 16, 8, 8, 8};
+    R2CIPrepare rc = r2_ci_scheduler_open(runtime, work, queue, index, quota);
+    if (rc != R2_CI_PREPARE_OK) {
+        fprintf(stderr, "[R2 Cognitive] Derived store preparation failed (stage %d). Original scheduler remains available.\n", (int)rc);
+        return;
+    }
+    const char *enroll = getenv("R2_COGNITIVE_ENROLL");
+    if (enroll && !strcmp(enroll, "1")) {
+        R2EvidenceGeneration token = {0};
+        int (*const owners[])(R2EvidenceGeneration *) = {
+            r2_memory_evidence_enroll, r2_log_evidence_enroll,
+            r2_diary_evidence_enroll, r2_visual_evidence_enroll,
+            r2_sj_evidence_enroll
+        };
+        for (size_t i = 0; i < sizeof(owners)/sizeof(owners[0]); ++i) {
+            if (shutting_down) break;
+            if (owners[i](&token) != 0)
+                fprintf(stderr, "[R2 Cognitive] Explicit native enrollment incomplete for owner slot %zu.\n", i);
+        }
+    }
+    fprintf(stderr, "[R2 Cognitive] Recurrent storage coordinator attached to persistent scheduler.\n");
+}
+#endif
+
 /* Queue dispatch and accepted-evidence publication belong to the persistent
  * scheduler, not the optional diary worker. Keep the existing cadence and
  * reserve model work only after the durable sweep is complete. */
 static void *post_turn_scheduler(void *opaque)
 {
     (void)opaque;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    R2CISchedulerRuntime cognitive = {0};
+    r2_cognitive_scheduler_open(&cognitive);
+    int last_cognitive_issue = 0;
+#endif
     const uint64_t interval_ms = (uint64_t)THINK_INTERVAL * 1000U;
     uint64_t last_scan = r2_log_elapsed_ms();
     while (!shutting_down) {
@@ -17120,7 +17181,29 @@ static void *post_turn_scheduler(void *opaque)
         }
         if (periodic || atomic_load(&post_turn_replay_requested))
             resume_post_turn_learning();
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+        if (cognitive.ready && !r2_cognitive_scheduler_yield(NULL)) {
+            time_t wall = time(NULL);
+            if (wall != (time_t)-1) {
+                R2CISchedulerReport report = {0};
+                R2CISchedulerStatus result = r2_ci_scheduler_step(&cognitive,
+                    r2_cognitive_scheduler_bounds, r2_ci_owner_reader, NULL,
+                    (int64_t)wall, 30, 2, r2_cognitive_scheduler_yield, NULL, &report);
+                /* Report state transitions rather than emit one warning per second. */
+                int issue = result == R2_CI_SCHED_ERROR ? 1 :
+                    result == R2_CI_SCHED_FEED_BLOCKED ? 2 :
+                    report.step.status == R2_CI_RECURRENT_BLOCKED ? 3 : 0;
+                if (issue && issue != last_cognitive_issue)
+                    fprintf(stderr, "[R2 Cognitive] Maintenance incomplete (issue %d, feed %d, bounds %d, lane %d). Durable work retained.\n",
+                        issue, (int)report.feed, report.bounds_status, (int)report.step.lane);
+                if (result != R2_CI_SCHED_YIELDED) last_cognitive_issue = issue;
+            }
+        }
+#endif
     }
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    r2_ci_scheduler_close(&cognitive);
+#endif
     return NULL;
 }
 
