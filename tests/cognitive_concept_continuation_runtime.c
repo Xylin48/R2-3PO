@@ -102,6 +102,56 @@ int main(void)
         }
     }
     assert(seen);
+    /* Selected work must refresh inactive historical evidence too, rather
+       than trusting the last observed registry revision. */
+    R2CIConceptSources inventory={0};R2CIConceptReview before={0};
+    assert(r2_ci_concept_sources(idx,candidate,&inventory,&before)==1 && inventory.count==3 && inventory.classifications==2);
+    assert(inventory.sources[0].roles==R2_CI_CONCEPT_SUBJECT &&
+        inventory.sources[1].roles==R2_CI_CONCEPT_OBJECT &&
+        inventory.sources[2].roles==(R2_CI_CONCEPT_EVIDENCE|R2_CI_CONCEPT_ROOT));
+    assert(inventory.classification[0].evidence==2 && inventory.classification[0].root==2);
+    int64_t original_revision=inventory.classification[0].root_revision;
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected inactive source' WHERE event_id=3;");
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version-1)==R2_CI_CONCEPT_REFRESH_RETRY);
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_ERROR);
+    int sw=sqlite3_total_changes(src),reads=0;
+    for(int i=0;i<48 && r.selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS;i++) {
+        R2CIRecurrentStep step={0};
+        assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&step));
+        assert(step.status!=R2_CI_RECURRENT_BLOCKED);
+        if(step.lane==R2_CI_RECURRENT_CONCEPT_SOURCE) {
+            reads++;assert(step.page.concept_source.attempted==(size_t)reads && step.page.concept_source.total==3);
+        }
+    }
+    assert(reads==3 && r.selection.result==R2_CI_CONCEPT_REFRESH_COMPLETE &&
+        r.selection.review.review.incomplete && r.selection.review.review.evidence.stale==2 &&
+        !r2_ci_concept_same(&before,&r.selection.review));
+    assert(r.selection.refresh.sources.classification[0].root_revision==original_revision &&
+        r.selection.refresh.observations[2].receipt.revision>original_revision);
+    R2EvidenceScopedPage payload={0};
+    assert(r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,2,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_COMPLETE);
+    assert(payload.page.count==1 && payload.page.records[0].id==3 &&
+        r2_ci_field_text(&payload.page.records[0].fields[R2_EVIDENCE_LOG_PENDING_REPLY],"corrected inactive source"));
+    r2_evidence_scoped_release(&payload);
+    assert(sqlite3_total_changes(src)==sw);
+    /* A further change between sweep and payload read is not silently
+       substituted into the selected review. */
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='another correction' WHERE event_id=3;");
+    assert(r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,2,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_RETRY && !payload.page.records);
+    r2_ci_recurrent_release_concept(&r);
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    t.stage++;assert(!r2_ci_thread_save(work,idx,&t,NULL,NULL));
+    assert(r2_ci_concept_selection_step(&r.maintenance,work,queue,idx,&r.selection,reader,src)==R2_CI_CONCEPT_REFRESH_RETRY);
+    r2_ci_recurrent_release_concept(&r);
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    for(size_t i=0;i<3;i++) {
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,idx,&r.selection,reader,NULL);
+        assert(rc==(i==2?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS));
+    }
+    assert(r.selection.review.review.incomplete &&
+        r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,0,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_UNAVAILABLE && !payload.page.records);
+    r2_ci_recurrent_release_concept(&r);
     t.state=R2_CI_THREAD_COMPLETED;assert(!r2_ci_thread_save(work,idx,&t,NULL,NULL));
     R2CIConceptPage page={0};assert(!r2_ci_concept_page(&r.maintenance,work,queue,idx,0,INT64_MAX,8,&page) && !page.count);
     assert(scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;")==2);
