@@ -1,7 +1,7 @@
 =======================================================================
 R2-3PO — READ FIRST: COGNITIVE INTEGRATION WORKBOOK
 =======================================================================
-8 December 2026 | Revision 1.0
+8 December 2026 | Revision 1.1
 
 This is the continuation of the neuroscience research workbooks in the
 Living Colors repository, adapted specifically to standalone R2.
@@ -24,6 +24,12 @@ READ IN ORDER
     Dependency-ordered implementation, source audit, migration strategy,
     23 proposed acceptance experiments, performance comparison,
     failure analysis, deployment gates and decision record.
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_IV.txt
+    Shared neurological registry, persistent cognitive cache, native
+    Nintendo-style compatibility, attention, prospective memory,
+    metacognition, concept formation and 30 proposed acceptance cases.
+    Extends the existing identity/workspace design; does not replace it.
 
 THE ORIGINAL IDEA
 
@@ -48,6 +54,15 @@ verified and benchmarked. This is not a requirement to duplicate all
 source records into four files. Do not confuse integration with
 summarization, activation with permanent storage, or recall with a new
 experience. Keep authoritative source IDs, exact records and revisions.
+
+8 DECEMBER DESIGN EXTENSION
+
+The creator approved the registry and persistent cognitive cache as
+additional logical responsibilities. Extend existing canonical identity
+and workspace mechanisms first. Physical file count remains a measured
+engineering decision. Preserve native subsystem behavior and legacy data;
+implement learning mechanisms, not predetermined learned conclusions.
+Volume IV is required reading before further architectural changes.
 
 CONTINUITY REQUIREMENTS
 
