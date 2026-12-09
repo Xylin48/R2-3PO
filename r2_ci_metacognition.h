@@ -14,6 +14,43 @@ typedef struct {
     int incomplete;
     R2CIOriginReview origin;
 } R2CIMetaReview;
+/* Provisional evidence policy v1 (eligibility, not adoption).
+ * Require a recorded current formation basis, a complete observed
+ * review, at least two distinct supporting canonical turns and at
+ * least one supporting turn outside the original endpoints. Known
+ * contradiction/mixed evidence requires reconsideration, not voting.
+ * Distinct recorded utterances do NOT establish source independence
+ * or truth; a later explicit reasoning decision must assess scope,
+ * relevance and possible dependence before recording working knowledge.
+ * Legacy candidates remain usable as proposals without invented origin. */
+typedef enum {
+    R2_CI_LEARN_UNRESOLVED=0,R2_CI_LEARN_DISPUTED,
+    R2_CI_LEARN_INSUFFICIENT,R2_CI_LEARN_ELIGIBLE
+} R2CILearnEligibility;
+static inline R2CILearnEligibility r2_ci_meta_learning_eligibility(const R2CIMetaReview *m)
+{
+    if(!m) return R2_CI_LEARN_UNRESOLVED;
+    if(m->state==R2_CI_META_DISPUTED || m->evidence.mixed || m->evidence.contradicting)
+        return R2_CI_LEARN_DISPUTED;
+    if(m->incomplete || m->origin.state!=R2_CI_ORIGIN_CURRENT ||
+        m->subject!=R2_CI_RESOLVED || m->object!=R2_CI_RESOLVED ||
+        m->evidence.stale || m->evidence.unavailable)
+        return R2_CI_LEARN_UNRESOLVED;
+    if(m->state!=R2_CI_META_SUPPORT_ONLY || m->evidence.supporting<2 ||
+        !m->evidence.later_supporting)
+        return R2_CI_LEARN_INSUFFICIENT;
+    return R2_CI_LEARN_ELIGIBLE;
+}
+static inline const char *r2_ci_meta_learning_label(R2CILearnEligibility status)
+{
+    switch(status) {
+    case R2_CI_LEARN_DISPUTED:return "disputed";
+    case R2_CI_LEARN_INSUFFICIENT:return "insufficient";
+    case R2_CI_LEARN_ELIGIBLE:return "eligible for explicit review, not adopted";
+    default:return "unresolved";
+    }
+}
+
 static inline R2CIResolution r2_ci_meta_endpoint_tx(sqlite3 *db,const R2EvidenceKey *k)
 {
     R2CIRevision r={0};int rc=r2_ci_revision_read_tx(db,k,&r);
