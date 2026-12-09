@@ -142,6 +142,15 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
             r2_ci_digest_u64(ctx,(uint64_t)v.review.evidence.history_before) &&
             r2_ci_digest_u64(ctx,(uint64_t)v.review.evidence.history_through);
     }
+    if(ok && v.review.whole_history.complete) {
+        const R2CIHistoryReduction *w=&v.review.whole_history;
+        const char tag[]="whole-observed-history-v1";
+        const int64_t fields[]={w->epoch,w->through,w->visited,w->current,w->stale,w->unavailable,
+            w->historical,w->supporting,w->contradicting,w->mixed,w->later_supporting};
+        ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1);
+        for(size_t i=0;ok && i<sizeof(fields)/sizeof(fields[0]);i++)
+            ok=r2_ci_digest_u64(ctx,(uint64_t)fields[i]);
+    }
     unsigned int bytes=0;
     if(ok) ok=EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
     EVP_MD_CTX_free(ctx);
