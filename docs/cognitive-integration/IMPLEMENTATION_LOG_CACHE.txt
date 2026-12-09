@@ -798,3 +798,103 @@ connect freshly resolved selected evidence and concept work to the
 normal reasoning context and existing scheduler; finish concept
 development and evidence policy before promotion. Native compilation,
 legacy rollback, resource measurements and Phase G remain open.
+
+
+9 December 2026 | Phase F: selected concept sources, reasoning handoff and return
+Continues Volume IV sections 09–11 and the previous durable concept
+checkpoint work. Previous fixture commit 94404b328d02ee7159955b59505ecf4283bb946d
+and its subsequent implementation-log entry retained. No new design
+or replacement of the previously agreed four roles, registry or cache.
+
+An observed concept fingerprint alone does not discover unobserved
+edits to inactive historical evidence. Added r2_ci_concept_sources.h:
+bounded, deduplicated inventory of proposal endpoints, classified
+native evidence and canonical lineage roots in the same registry
+snapshot as the existing concept review. Up to 66 distinct native
+keys and 32 historical classifications; retain proposal text, scope,
+original revision/digest and polarity of each classification. Matching
+source keys combine roles, not evidence counts. An explicit comparison
+detects changed proposal, classification or lineage structure.
+
+Added r2_ci_concept_refresh.h: disposable selected-concept sweep, one
+owner probe and at most one native record per unit. No destination
+transaction spans owner reads. Observe current native revisions through
+the existing registry. Preserve unavailable, unenrolled, generation
+changed and missing distinctions; completion means attempted coverage,
+not that all evidence was available. The final registry snapshot checks
+the inventory and each observation for competing observed changes.
+Exact payload resolution rechecks the completed review and revision
+before returning an owned source page. A changed source is not silently
+substituted. No raw payload persisted, extra experience manufactured,
+classification rewritten or relation promoted.
+
+Added r2_ci_concept_selection.h: explicit selection of a durable concept
+thread/version from the existing continuation discovery. Fence the
+selected review and payload handoff against workspace, queue, index,
+journal and current thread version. Return updated suspended/waiting
+reasoning checkpoint through the original atomic concept checkpoint
+transaction. A competing observed revision or newer thread is not
+overwritten. Selection is disposable and must be released or selected
+again by the existing owner; completed history remains durable.
+
+Extended the existing optional recurrent coordinator with a selected
+concept source unit after concept discovery. It runs only while an
+explicit selection is pending. Other maintenance, attention, prospective,
+source scan, knowledge and active-cache refresh lanes continue to
+rotate. No additional worker, inference owner, automatic selection
+policy or physical database. With no selection, prior lane order and
+behavior remain. A failed/completed selection stays visible until the
+caller releases it. The production context builder was inspected at
+chat_with_relevant_memories, r2_wrap_retrieved_context, and inference
+system priority. Existing startup identity and actual user turn are
+separate from retrieved evidence. The selected-source interface is a
+handoff boundary for that existing path, not yet a production hook.
+
+Extended tests/cognitive_concept_continuation_runtime.c with inactive
+historical source corrections, exact original classification lineage,
+bounded selected source rotation, correction between review and payload,
+old checkpoint rejection, outage, changed classification during sweep,
+and successful return to a new durable checkpoint. Authored and read
+back, not executed against the complete native dependency tree.
+
+Actual direct checks in this turn:
+  git ls-remote still failed DNS resolution.
+  Re-ran previous /tmp/r2-concept-audit/boundary and thread_boundary
+  with ASan/UBSan: both exited zero, no sanitizer diagnostics.
+  Reconstructed new exact headers in /tmp/r2-concept-source-audit:
+    r2_ci_concept_sources.h 45675558d3cddc78c25cc5d7be21abbf4f7f263e
+    r2_ci_concept_refresh.h 1758eb4ebb3161c4146a459e4e7a7a2bff464d84
+    r2_ci_concept_selection.h 6afd9760c27becbcad89c55779fb008cc4251cbd
+  Each local git hash-object matched its corresponding committed blob.
+  Compiled boundary.c and selection_boundary.c separately:
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
+      -fno-sanitize-recover=all -no-pie <fixture> -lsqlite3 -lcrypto
+  Executed both with ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+  and UBSAN_OPTIONS=halt_on_error=1. Both exited zero. Used real SQLite
+  queries, concept-review SHA-256, and concept checkpoint transactions
+  with simulated registry, native owner and thread/coordinator providers.
+  Checked distinct source role merging, mirror root identity, source
+  callback transaction boundary, incomplete sweep rejection, repeated
+  fingerprint stability, payload revision race, new classification
+  during sweep, outage, missing record, changed generation, selected
+  checkpoint mismatch, successful selected return and stale reuse.
+  No full native runtime or physical host result claimed.
+
+Read-back additional blobs:
+  r2_ci_recurrent.h 0a35a2af53e979b4fe390103a6c71e5439b14e8c
+  tests/cognitive_concept_continuation_runtime.c d1cfe352405e52fe110c3386749fcf275ec76168
+
+Still open: actual production scheduler and inference consumption,
+explicit evidence-backed concept promotion and original proposal endpoint
+receipt policy, native fixture execution and Phase G measurements.
+Selected review freshness is a series of native observations, not an
+atomic snapshot of every owner or a guarantee of present physical state.
+No promotion thresholds or learned facts were invented. Full old/new
+binary compatibility and deployment remain unverified.
+
+Creator decision: after the current cognitive integration update is
+finished (Phases F and G), the next project will expand the existing
+Alternate Self Lab with dedicated persistent database responsibilities
+and integration into the same recurrent architecture. Its exact layout
+and scope await the later workbook/research; no Alternate Self Lab code
+or database changes are part of this workload.
