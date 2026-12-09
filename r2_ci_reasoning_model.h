@@ -8,7 +8,6 @@
  * the lifetime of this inference, never into the persistent receipt.
  * A source slot identifies an exact selected native user utterance.
  * Omitted/oversize records are not silently truncated. */
-#define R2_CI_REASON_INPUT_MAX 3
 #define R2_CI_REASON_READ_MAX 6
 #define R2_CI_REASON_SOURCE_BYTES 1536
 #define R2_CI_REASON_JSON_BYTES 8192
@@ -142,7 +141,8 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
-    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait)};
+    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.considered_count=in->count};
+    for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
     if(!text || n<=0 || n>R2_CI_THREAD_NOTE || memchr(text,0,(size_t)n) || !r2_input_is_utf8(text)) return -1;
     memcpy(v.note,text,(size_t)n);
