@@ -8300,11 +8300,11 @@ static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
                     "Fresh source checks: %zu/%zu; recorded formation basis=%s; observed classification state=%s; incomplete=%s. "
-                    "Distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu. "
+                    "Distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu, historical=%zu. "
                     "These are recorded interpretations, not established truth or independent observations.\n",
                     v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, state,
                     m->incomplete ? "yes" : "no", m->evidence.supporting, m->evidence.contradicting,
-                    m->evidence.mixed, m->evidence.stale, m->evidence.unavailable);
+                    m->evidence.mixed, m->evidence.stale, m->evidence.unavailable, m->evidence.historical);
             if (n < 0) result = NULL;
         }
     }
