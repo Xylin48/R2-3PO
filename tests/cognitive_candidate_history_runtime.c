@@ -106,6 +106,46 @@ int main(void)
     assert(sqlite3_total_changes(src)==source_changes);
     assert(SCAN(102,0,src)==R2_CI_HISTORY_IDLE);
     assert(SCAN(1001,1,src)==R2_CI_HISTORY_PROGRESS && scan.pass==3 && !scan.visited);
+    R2CIHistoryReduction reduced={0}, prior={0};
+    assert(r2_ci_history_reduce_read(index,candidate,&reduced)==0);
+    assert(r2_ci_history_reduce_step(index,candidate,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
+    for(int i=0;i<110 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,candidate,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.visited==102 && reduced.current==2 &&
+        reduced.historical==100 && reduced.supporting==1 && reduced.contradicting==1 &&
+        reduced.later_supporting==1 && !reduced.stale && !reduced.unavailable && !reduced.mixed);
+    R2CIConceptReview global={0};
+    assert(r2_ci_concept_review(index,candidate,&global)==1 && global.review.whole_history.complete &&
+        global.review.whole_history.contradicting==1 && !global.review.evidence.contradicting &&
+        global.review.incomplete && !r2_ci_concept_same(&next,&global));
+    assert(r2_ci_meta_learning_eligibility(&global.review)==R2_CI_LEARN_DISPUTED);
+    prior=reduced;
+    assert(r2_ci_turn_refresh(index,&c,reader,src,&revision)==R2_CI_TURN_OK);
+    assert(r2_ci_history_reduce_read(index,candidate,&reduced)==1 && reduced.epoch==prior.epoch);
+    assert(!r2_ci_candidate_add(index,other,&b,1,reader,src));
+    assert(r2_ci_history_reduce_read(index,candidate,&reduced)==1 && reduced.epoch==prior.epoch);
+    assert(sqlite3_total_changes(src)==source_changes);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected first' WHERE event_id=1;");
+    assert(r2_ci_turn_refresh(index,&a,reader,src,&revision)==R2_CI_TURN_OK);
+    assert(r2_ci_history_reduce_read(index,candidate,&reduced)==0);
+    assert(r2_ci_concept_review(index,candidate,&global)==1 && !global.review.whole_history.complete);
+    assert(r2_ci_history_reduce_step(index,candidate,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
+    for(int i=0;i<110 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,candidate,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.visited==102 && reduced.stale==1 &&
+        reduced.historical==100 && reduced.supporting==1 && !reduced.contradicting);
+    assert(!r2_ci_candidate_add(index,candidate,&a,1,reader,src));
+    assert(r2_ci_history_reduce_step(index,candidate,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
+    for(int i=0;i<110 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,candidate,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.visited==103 && reduced.current==2 &&
+        reduced.historical==101 && reduced.supporting==2 && !reduced.stale && !reduced.contradicting);
     assert(!sqlite3_close(src) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index) && !unlink(workspace_path));
     puts("Native accumulating classification history fixture passed.");return 0;
 }
