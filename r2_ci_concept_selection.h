@@ -1,0 +1,99 @@
+#ifndef R2_CI_CONCEPT_SELECTION_H
+#define R2_CI_CONCEPT_SELECTION_H
+#include "r2_ci_concept_thread.h"
+#include "r2_ci_concept_refresh.h"
+
+/* One caller-selected continuation from the existing concept page.
+ * Disposable preparation state, not a second cognitive thread or a
+ * reservation to run inference. The durable thread version fences this
+ * selection; a changed checkpoint requires explicit reconsideration. */
+typedef struct {
+    R2EvidenceGeneration workspace;
+    int64_t thread,version;
+    R2CIConceptRefresh refresh;
+    R2CIConceptReview review;
+    R2CIConceptRefreshResult result;
+} R2CIConceptSelection;
+
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    int64_t thread,int64_t version,R2CIConceptSelection *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2CIConceptSelection){0};
+    if(!binding || thread<=0 || version<=0) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptContinuation v={0};
+    R2CIConceptResult rc=r2_ci_concept_continuation(binding,work,queue,index,thread,&v);
+    if(rc==R2_CI_CONCEPT_ABSENT || (rc==R2_CI_CONCEPT_OK && v.candidate_missing))
+        return R2_CI_CONCEPT_REFRESH_ABSENT;
+    if(rc!=R2_CI_CONCEPT_OK) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(v.thread.version!=version || v.thread.state>=R2_CI_THREAD_COMPLETED)
+        return R2_CI_CONCEPT_REFRESH_RETRY;
+    R2CIConceptRefreshResult result=r2_ci_concept_refresh_begin(index,v.saved.candidate,&out->refresh);
+    if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
+    out->workspace=v.thread.store;out->thread=thread;out->version=version;
+    out->result=result;return result;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    const R2CIConceptSelection *s)
+{
+    R2CICoordinator actual={0};R2CIThread t={0};
+    if(!binding || !s || s->thread<=0 || s->version<=0 ||
+        r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(binding,&actual) ||
+        memcmp(binding->workspace.bytes,s->workspace.bytes,16) ||
+        memcmp(binding->target.bytes,s->refresh.sources.target.bytes,16) ||
+        memcmp(binding->journal.bytes,s->refresh.sources.journal.bytes,16))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    int found=r2_ci_thread_load(work,s->thread,&t);
+    if(found<0) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(!found) return R2_CI_CONCEPT_REFRESH_ABSENT;
+    if(t.version!=s->version || t.state>=R2_CI_THREAD_COMPLETED)
+        return R2_CI_CONCEPT_REFRESH_RETRY;
+    if(memcmp(t.store.bytes,s->workspace.bytes,16) || memcmp(t.target.bytes,binding->target.bytes,16))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    return R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+
+/* One refresh unit. A failure or changed checkpoint is reported to the
+ * owner; no automatic replacement or resume. Completed data can be used
+ * only through selection_payload, which rechecks both versions. */
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_step(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    R2CIConceptSelection *s,R2CISourceReader read,void *source)
+{
+    if(!s || !read || s->result!=R2_CI_CONCEPT_REFRESH_PROGRESS)
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,s);
+    if(rc==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        rc=r2_ci_concept_refresh_step(index,&s->refresh,read,source);
+        if(rc==R2_CI_CONCEPT_REFRESH_COMPLETE) {
+            rc=r2_ci_concept_refresh_finish(index,&s->refresh,&s->review);
+            if(rc==R2_CI_CONCEPT_REFRESH_COMPLETE) {
+                R2CIConceptRefreshResult current=r2_ci_concept_selection_current(binding,work,queue,index,s);
+                if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) rc=current;
+            }
+        }
+    }
+    if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) s->review=(R2CIConceptReview){0};
+    s->result=rc;return rc;
+}
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_payload(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    const R2CIConceptSelection *s,size_t position,R2CISourceReader read,void *source,
+    R2EvidenceScopedPage *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2EvidenceScopedPage){0};
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,s);
+    if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) return rc;
+    rc=r2_ci_concept_refresh_payload(index,&s->refresh,&s->review,position,read,source,out);
+    if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) return rc;
+    rc=r2_ci_concept_selection_current(binding,work,queue,index,s);
+    if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return rc;}
+    return R2_CI_CONCEPT_REFRESH_COMPLETE;
+}
+#endif
