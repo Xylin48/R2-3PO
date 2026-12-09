@@ -158,4 +158,61 @@ static inline R2CIConceptResult r2_ci_concept_continuation(const R2CICoordinator
     v.review_changed=!found || !r2_ci_concept_checkpoint_matches(&v.saved,&v.current);
     *out=v;return R2_CI_CONCEPT_OK;
 }
+
+/* Bounded discovery of saved concept work. Include only nonterminal
+ * threads; do not mistake a changed review for authorization to resume.
+ * The page returns no old note or dependency payload. Each item is a
+ * sequential observed review, not a globally atomic multi-store snapshot. */
+typedef struct {
+    int64_t thread,version,candidate,reviewed_version;
+    R2CIThreadState state;
+    int checkpoint_changed,review_changed,candidate_missing;
+    R2CIMetaReview review;
+} R2CIConceptCue;
+typedef struct {
+    R2EvidenceGeneration workspace,target;
+    int64_t next_after;
+    size_t count;
+    int has_more;
+    R2CIConceptCue items[R2_CI_THREAD_PAGE_MAX];
+} R2CIConceptPage;
+static inline int r2_ci_concept_page(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
+    R2CIConceptPage *out)
+{
+    if(!out) return -1;
+    *out=(R2CIConceptPage){0};
+    R2CICoordinator actual={0};
+    if(!binding || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
+        r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(binding,&actual)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT t.id FROM main.ci_thread t "
+        "WHERE t.id>?1 AND t.id<=?2 AND t.state IN(1,2,3) "
+        "AND EXISTS(SELECT 1 FROM main.ci_concept_checkpoint c WHERE c.thread=t.id) "
+        "ORDER BY t.id LIMIT ?3;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,(int64_t)limit+1);
+    int64_t ids[R2_CI_THREAD_PAGE_MAX+1]={0};size_t n=0;int64_t prev=after;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t id=sqlite3_column_int64(st,0);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through || n>=limit+1) {rc=SQLITE_ERROR;break;}
+        ids[n++]=id;prev=id;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    R2CIConceptPage p={.workspace=binding->workspace,.target=binding->target,.next_after=after};
+    p.has_more=n>limit;p.count=p.has_more?limit:n;
+    for(size_t i=0;i<p.count;i++) {
+        R2CIConceptContinuation v={0};
+        if(r2_ci_concept_continuation(binding,work,queue,index,ids[i],&v)!=R2_CI_CONCEPT_OK ||
+            v.thread.state>=R2_CI_THREAD_COMPLETED) return -1;
+        p.items[i]=(R2CIConceptCue){.thread=v.thread.id,.version=v.thread.version,
+            .candidate=v.saved.candidate,.reviewed_version=v.saved.version,.state=v.thread.state,
+            .checkpoint_changed=v.checkpoint_changed,.review_changed=v.review_changed,
+            .candidate_missing=v.candidate_missing,.review=v.current.review};
+        p.next_after=ids[i];
+    }
+    *out=p;return 0;
+}
 #endif
