@@ -70,7 +70,7 @@ int main(void)
     sql(db,"DROP TRIGGER flip_classification;");
     assert(r2_ci_candidate_add(db,id,&one,-1,reader,source)==0);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.records==5 && v.stale==3 && v.supporting==1 && v.contradicting==1);
-    assert(r2_ci_meta_review(db,id,&meta)==1 && meta.incomplete && meta.state==R2_CI_META_DISPUTED);
+    assert(r2_ci_meta_review(db,id,&meta)==1 && !meta.incomplete && meta.state==R2_CI_META_DISPUTED && meta.evidence.historical==3);
     assert(r2_ci_turn_lineage(db,&two,reader,NULL,&l)==1);
     assert(r2_ci_candidate_review(db,id,&v)==1 && v.unavailable==1 && !v.supporting && v.contradicting==1);
     assert(r2_ci_candidate_review(db,other,&v)==1 && !v.records);
@@ -81,8 +81,10 @@ int main(void)
     sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='last' WHERE event_id=1;");
     assert(r2_ci_candidate_add(db,other,&one,1,reader,source)==0 && r2_ci_candidate_add(db,other,&one,1,reader,source)==0);
     assert(r2_ci_candidate_review(db,other,&v)==1 && v.records==32 && v.stale==31 && v.supporting==1);
-    assert(r2_ci_candidate_add(db,other,&one,-1,reader,source)==1);
-    assert(r2_ci_candidate_review(db,other,&v)==1 && v.records==32);
+    assert(!v.history_before);
+    assert(r2_ci_candidate_add(db,other,&one,-1,reader,source)==0);
+    assert(r2_ci_candidate_review(db,other,&v)==1 && v.records==32 && v.history_before>0 && v.mixed==1 && v.stale==30);
+    assert(r2_ci_meta_review(db,other,&meta)==1 && meta.incomplete && meta.evidence.history_before>0 && meta.state==R2_CI_META_DISPUTED);
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_close(source)==SQLITE_OK && unlink(path)==0);
     puts("Cognitive provisional candidate and lineage fixture passed.");return 0;
 }
