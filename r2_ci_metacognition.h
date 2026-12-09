@@ -1,6 +1,7 @@
 #ifndef R2_CI_METACOGNITION_H
 #define R2_CI_METACOGNITION_H
 #include "r2_ci_candidate_origin.h"
+#include "r2_ci_history_reduce.h"
 
 /* No promotion, truth score, inferred certainty or duplicate belief ledger.
  * Summarize the current status of caller-classified evidence and endpoints
@@ -13,6 +14,7 @@ typedef struct {
     R2CIMetaState state;
     int incomplete;
     R2CIOriginReview origin;
+    R2CIHistoryReduction whole_history; /* optional epoch-current observed counts */
 } R2CIMetaReview;
 /* Provisional evidence policy v1 (eligibility, not adoption).
  * Require a recorded current formation basis, a complete observed
@@ -30,7 +32,8 @@ typedef enum {
 static inline R2CILearnEligibility r2_ci_meta_learning_eligibility(const R2CIMetaReview *m)
 {
     if(!m) return R2_CI_LEARN_UNRESOLVED;
-    if(m->state==R2_CI_META_DISPUTED || m->evidence.mixed || m->evidence.contradicting)
+    if(m->state==R2_CI_META_DISPUTED || m->evidence.mixed || m->evidence.contradicting ||
+        (m->whole_history.complete && (m->whole_history.mixed || m->whole_history.contradicting)))
         return R2_CI_LEARN_DISPUTED;
     if(m->incomplete || m->origin.state!=R2_CI_ORIGIN_CURRENT ||
         m->subject!=R2_CI_RESOLVED || m->object!=R2_CI_RESOLVED ||
@@ -77,7 +80,17 @@ static inline int r2_ci_meta_review_tx(sqlite3 *db,int64_t candidate,R2CIMetaRev
     if(!ok || r2_ci_candidate_origin_tx(db,candidate,&a,&b,&v.origin)) return -1;
     v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable || v.evidence.history_before ||
         v.origin.state==R2_CI_ORIGIN_CHANGED || v.origin.state==R2_CI_ORIGIN_UNAVAILABLE;
-    if(v.evidence.mixed || (v.evidence.supporting && v.evidence.contradicting)) v.state=R2_CI_META_DISPUTED;
+    /* Never replace the active window's coverage with an observed
+       reduction or treat the latter as freshly resolved source text.
+       A whole-history observed dispute may nevertheless be visible
+       even when its contradicting root is outside the active window. */
+    if(v.evidence.history_before) {
+        int n=r2_ci_history_reduce_observed_tx(db,candidate,&v.whole_history);
+        if(n<0 || (n==1 && v.whole_history.through!=v.evidence.history_through)) return -1;
+    }
+    if(v.evidence.mixed || (v.evidence.supporting && v.evidence.contradicting) ||
+        (v.whole_history.complete && (v.whole_history.mixed ||
+         (v.whole_history.supporting && v.whole_history.contradicting)))) v.state=R2_CI_META_DISPUTED;
     else if(!v.incomplete && v.evidence.supporting) v.state=R2_CI_META_SUPPORT_ONLY;
     else if(!v.incomplete && v.evidence.contradicting) v.state=R2_CI_META_CONTRADICTION_ONLY;
     *out=v;return 1;
