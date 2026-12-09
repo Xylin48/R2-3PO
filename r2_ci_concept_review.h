@@ -1,0 +1,132 @@
+#ifndef R2_CI_CONCEPT_REVIEW_H
+#define R2_CI_CONCEPT_REVIEW_H
+#include "r2_ci_metacognition.h"
+#include "r2_ci_delivery.h"
+
+/* A snapshot receipt for ongoing concept work, not a learned assertion.
+ * Includes proposal identity, classification history, original endpoint
+ * identities and the latest OBSERVED native revisions/owner availability.
+ * Identical rereads do not change this digest merely by increasing an
+ * observation counter. A new classification or revision does. No source
+ * read, raw payload copy, promotion, or independent belief ledger. */
+typedef struct {
+    R2EvidenceGeneration target,journal;
+    int64_t candidate;
+    unsigned char digest[R2_CI_DIGEST_BYTES];
+    R2CIMetaReview review;
+} R2CIConceptReview;
+
+static inline int r2_ci_concept_hash_bytes(EVP_MD_CTX *ctx,const void *p,size_t n)
+{
+    return r2_ci_digest_u64(ctx,n) && (!n || (p && EVP_DigestUpdate(ctx,p,n)==1));
+}
+
+/* Hash explicitly typed SQL values in the selected canonical column order.
+ * Only integer/text/blob/null are allowed; no native struct representation. */
+static inline int r2_ci_concept_hash_columns(EVP_MD_CTX *ctx,sqlite3_stmt *st,int first,int count)
+{
+    for(int i=first;i<first+count;i++) {
+        int type=sqlite3_column_type(st,i);
+        if(!r2_ci_digest_u64(ctx,(uint64_t)type)) return 0;
+        if(type==SQLITE_INTEGER) {
+            if(!r2_ci_digest_u64(ctx,(uint64_t)sqlite3_column_int64(st,i))) return 0;
+        } else if(type==SQLITE_TEXT || type==SQLITE_BLOB) {
+            const void *p=type==SQLITE_TEXT?(const void *)sqlite3_column_text(st,i):sqlite3_column_blob(st,i);
+            int n=sqlite3_column_bytes(st,i);
+            if(n<0 || !r2_ci_concept_hash_bytes(ctx,p,(size_t)n)) return 0;
+        } else if(type!=SQLITE_NULL) return 0;
+    }
+    return 1;
+}
+static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2EvidenceKey *key)
+{
+    R2CIRevision r={0};R2CIRegistryOwner owner={0};
+    int found=r2_ci_revision_read_tx(db,key,&r),o=r2_ci_registry_read_tx(db,key->owner,&owner);
+    if(found<0 || o<0) return 0;
+    return r2_ci_concept_hash_bytes(ctx,key->generation.bytes,16) &&
+        r2_ci_digest_u64(ctx,key->owner) && r2_ci_digest_u64(ctx,(uint64_t)key->id) &&
+        r2_ci_digest_u64(ctx,(uint64_t)o) && r2_ci_digest_u64(ctx,owner.status) &&
+        r2_ci_concept_hash_bytes(ctx,owner.last_generation.bytes,16) &&
+        r2_ci_digest_u64(ctx,(uint64_t)found) && r2_ci_digest_u64(ctx,r.status) &&
+        r2_ci_digest_u64(ctx,r.known) && r2_ci_digest_u64(ctx,(uint64_t)r.revision) &&
+        r2_ci_concept_hash_bytes(ctx,r.digest,sizeof(r.digest));
+}
+
+/* 1 found, 0 absent, -1 invalid. All classification rows (at most 32)
+ * participate, including stale and contradictory ones. Their latest
+ * observed source and canonical root revisions are part of the receipt.
+ * This does not assert that the original endpoints were pinned when the
+ * candidate was first created. It pins the particular review being saved. */
+static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out)
+{
+    if(!out) return -1;
+    *out=(R2CIConceptReview){0};
+    if(!db || candidate<=0 || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    R2CIConceptReview v={.candidate=candidate};
+    int found=r2_ci_meta_review_tx(db,candidate,&v.review);
+    if(found!=1) return found;
+    if(r2_ci_consolidation_token(db,&v.target) || r2_ci_delivery_token(db,&v.journal)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+    if(!ctx) return -1;
+    const char domain[]="R2-CI-concept-review-v1";
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        r2_ci_concept_hash_bytes(ctx,domain,sizeof(domain)-1) &&
+        r2_ci_concept_hash_bytes(ctx,v.target.bytes,16) &&
+        r2_ci_concept_hash_bytes(ctx,v.journal.bytes,16) &&
+        r2_ci_digest_u64(ctx,(uint64_t)candidate);
+    sqlite3_stmt *st=NULL;
+    int rc=ok?sqlite3_prepare_v2(db,"SELECT c.predicate,c.scope,a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
+        "FROM main.ci_candidate c JOIN main.ci_ref a ON a.id=c.subject JOIN main.ci_ref b ON b.id=c.object WHERE c.id=?1;",-1,&st,NULL):SQLITE_ERROR;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    R2EvidenceKey a={0},b={0};
+    if(rc==SQLITE_ROW && !r2_ci_relation_key(st,2,&a) && !r2_ci_relation_key(st,5,&b) &&
+        sqlite3_column_type(st,0)==SQLITE_TEXT && sqlite3_column_type(st,1)==SQLITE_TEXT &&
+        sqlite3_column_bytes(st,0)>0 && sqlite3_column_bytes(st,0)<=1024 &&
+        sqlite3_column_bytes(st,1)>0 && sqlite3_column_bytes(st,1)<=2048 &&
+        r2_ci_concept_hash_columns(ctx,st,0,2) &&
+        r2_ci_concept_hash_source(db,ctx,&a) && r2_ci_concept_hash_source(db,ctx,&b))
+        rc=sqlite3_step(st);
+    else rc=SQLITE_ERROR;
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;st=NULL;
+    rc=ok?sqlite3_prepare_v2(db,"SELECT e.id,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,"
+        "a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
+        "FROM main.ci_candidate_evidence e JOIN main.ci_ref a ON a.id=e.evidence JOIN main.ci_ref b ON b.id=e.root "
+        "WHERE e.candidate=?1 ORDER BY e.id LIMIT 33;",-1,&st,NULL):SQLITE_ERROR;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    size_t n=0;int64_t prev=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t id=sqlite3_column_int64(st,0);
+        if(++n>R2_CI_CANDIDATE_LIMIT || sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev ||
+            r2_ci_relation_key(st,7,&a) || r2_ci_relation_key(st,10,&b) ||
+            !r2_ci_concept_hash_columns(ctx,st,0,7) ||
+            !r2_ci_concept_hash_source(db,ctx,&a) || !r2_ci_concept_hash_source(db,ctx,&b)) {
+            rc=SQLITE_ERROR;break;
+        }
+        prev=id;
+    }
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && n==v.review.evidence.records;
+    unsigned int bytes=0;
+    if(ok) ok=r2_ci_digest_u64(ctx,n) && EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
+    EVP_MD_CTX_free(ctx);
+    if(!ok) return -1;
+    *out=v;return 1;
+}
+static inline int r2_ci_concept_review(sqlite3 *db,int64_t candidate,R2CIConceptReview *out)
+{
+    if(!out) return -1;
+    *out=(R2CIConceptReview){0};
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIConceptReview v={0};int rc=r2_ci_concept_review_tx(db,candidate,&v);
+    if(r2_ci_finish(db,rc>=0)) return -1;
+    if(rc==1) *out=v;
+    return rc;
+}
+static inline int r2_ci_concept_same(const R2CIConceptReview *a,const R2CIConceptReview *b)
+{
+    return a && b && a->candidate>0 && a->candidate==b->candidate &&
+        !memcmp(a->target.bytes,b->target.bytes,16) && !memcmp(a->journal.bytes,b->journal.bytes,16) &&
+        !memcmp(a->digest,b->digest,R2_CI_DIGEST_BYTES);
+}
+#endif
