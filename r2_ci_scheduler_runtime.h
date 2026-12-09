@@ -2,6 +2,7 @@
 #define R2_CI_SCHEDULER_RUNTIME_H
 #include <sys/stat.h>
 #include "r2_ci_runtime.h"
+#include "r2_ci_reasoning_pending.h"
 
 /* Owner of three explicitly supplied derived connections. This object is
  * used only by the existing post-turn scheduler, never by a new worker.
@@ -13,6 +14,9 @@ typedef struct {
     R2CIRecurrent recurrent;
     int ready;
     unsigned ticks_until_feed;
+    int reasoning_enabled;
+    unsigned ticks_until_intent,intent_lane;
+    int64_t pending_after,candidate_after;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -23,6 +27,9 @@ typedef struct {
     int bounds_status;
     R2CIFeedResult feed;
     R2CIRecurrentStep step;
+    unsigned intent_lane; /* 1 pending classification, 2 candidate admission */
+    int64_t intent_id;
+    R2CIReasoningState intent_state;
 } R2CISchedulerReport;
 
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
@@ -68,6 +75,54 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     s->ready=1;return R2_CI_PREPARE_OK;
 }
 
+/* Explicit reasoning opt-in. Maintenance and request-local metadata
+ * remain usable without additional model calls. Admission is an observed
+ * candidate checkpoint, not a model assertion or automatic promotion. */
+static inline int r2_ci_scheduler_enable_reasoning(R2CISchedulerRuntime *s)
+{
+    if(!s || !s->ready) return -1;
+    s->reasoning_enabled=1;
+    return 0;
+}
+static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t *id)
+{
+    *id=0;sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(s->index,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->candidate_after);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;int64_t candidate=0;
+    if(found) {
+        candidate=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && candidate>s->candidate_after?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!found) {s->candidate_after=0;return 0;}
+    R2CIConceptReview v={0};
+    rc=r2_ci_concept_review(s->index,candidate,&v);
+    if(rc<0) return -1;
+    s->candidate_after=candidate;
+    if(!rc) return 0;
+    R2CIThread t={0};
+    R2CIConceptResult result=r2_ci_concept_thread_begin(&s->recurrent.maintenance,s->work,s->queue,s->index,&v,&t);
+    if(result==R2_CI_CONCEPT_RETRY) return 0;
+    if(result!=R2_CI_CONCEPT_OK) return -1;
+    *id=t.id;return 1;
+}
+static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
+    R2CISchedulerReport *out)
+{
+    if(!s->intent_lane) {
+        out->intent_lane=1;s->intent_lane=1;
+        R2CIReasoningReceipt r={0};int rc=r2_ci_reasoning_pending_step(&s->recurrent.maintenance,
+            s->work,s->queue,s->index,s->pending_after,read,source,&r);
+        if(rc==1) {s->pending_after=r.id;out->intent_id=r.id;out->intent_state=r.state;}
+        else if(!rc) s->pending_after=0;
+        return rc;
+    }
+    out->intent_lane=2;s->intent_lane=0;
+    return r2_ci_scheduler_candidate_next(s,&out->intent_id);
+}
+
 /* Feed admission has a separate bounded unit. Existing unfinished
  * ranges are reattached by the durable feed selection; admission never
  * resets them to zero. A missing/rewound source does not prevent other
@@ -93,11 +148,20 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             R2_CI_SCHED_UNIT:R2_CI_SCHED_FEED_BLOCKED;
         return out->status;
     }
+    if(s->reasoning_enabled && !s->ticks_until_intent) {
+        /* Rotate delivery and initial admission, even if a source is
+           temporarily unavailable. Do not replace recurrent maintenance. */
+        s->ticks_until_intent=4;
+        int rc=r2_ci_scheduler_intent(s,read,source,out);
+        if(rc>=0) out->status=rc?R2_CI_SCHED_UNIT:R2_CI_SCHED_IDLE;
+        return out->status;
+    }
     if(r2_ci_recurrent_step(&s->recurrent,s->work,s->queue,s->index,read,source,now,
         limit,yield,yield_ctx,&out->step)) return out->status;
     if(out->step.status==R2_CI_RECURRENT_YIELDED) out->status=R2_CI_SCHED_YIELDED;
     else {
         if(s->ticks_until_feed) s->ticks_until_feed--;
+        if(s->ticks_until_intent) s->ticks_until_intent--;
         out->status=out->step.status==R2_CI_RECURRENT_IDLE?R2_CI_SCHED_IDLE:R2_CI_SCHED_UNIT;
     }
     return out->status;
