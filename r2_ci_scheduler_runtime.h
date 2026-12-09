@@ -16,7 +16,7 @@ typedef struct {
     unsigned ticks_until_feed;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
-    int64_t pending_after,candidate_after;
+    int64_t pending_after,candidate_after,formation_after;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -121,6 +121,62 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
     }
     out->intent_lane=2;s->intent_lane=0;
     return r2_ci_scheduler_candidate_next(s,&out->intent_id);
+}
+
+/* One formation opportunity per call. Reconcile a committed result
+ * before resolving sources or invoking the model again. A temporary
+ * outage advances the disposable cursor, not the durable offer state.
+ * No inference runs inside this interface or a SQLite transaction. */
+typedef enum {
+    R2_CI_FORM_NEXT_ERROR=-1,R2_CI_FORM_NEXT_IDLE=0,
+    R2_CI_FORM_NEXT_PROGRESS,R2_CI_FORM_NEXT_INPUT
+} R2CIFormationNext;
+static inline R2CIFormationNext r2_ci_scheduler_formation_next(
+    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIFormationInput *out)
+{
+    if(!out) return R2_CI_FORM_NEXT_ERROR;
+    *out=(R2CIFormationInput){0};
+    if(!s || !s->ready || !s->reasoning_enabled || !read) return R2_CI_FORM_NEXT_ERROR;
+    R2CIFormationOffer offer={0};
+    int n=r2_ci_formation_offer_read_tx(s->queue,s->formation_after,1,&offer);
+    if(n<0) return R2_CI_FORM_NEXT_ERROR;
+    if(!n) {s->formation_after=0;return R2_CI_FORM_NEXT_IDLE;}
+    if(memcmp(offer.queue.bytes,s->recurrent.maintenance.queue.bytes,16) ||
+        memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16))
+        return R2_CI_FORM_NEXT_ERROR;
+    s->formation_after=offer.id;
+    R2CIFormationResult result={0};
+    n=r2_ci_formation_result_read_tx(s->index,&offer,&result);
+    if(n<0) return R2_CI_FORM_NEXT_ERROR;
+    if(n) return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,result.candidate)?
+        R2_CI_FORM_NEXT_ERROR:R2_CI_FORM_NEXT_PROGRESS;
+    R2CIFormationPreparation rc=r2_ci_formation_prepare(s->index,&offer,read,source,out);
+    if(rc==R2_CI_FORMATION_ERROR) return R2_CI_FORM_NEXT_ERROR;
+    if(rc==R2_CI_FORMATION_READY) return R2_CI_FORM_NEXT_INPUT;
+    if(rc==R2_CI_FORMATION_STALE || rc==R2_CI_FORMATION_TOO_LARGE) {
+        R2CIFormationState state=rc==R2_CI_FORMATION_STALE?R2_CI_FORM_OBSOLETE:R2_CI_FORM_DEFERRED;
+        if(r2_ci_formation_offer_finish(s->queue,&offer,state,0)) return R2_CI_FORM_NEXT_ERROR;
+    }
+    return R2_CI_FORM_NEXT_PROGRESS;
+}
+/* Return 0 acknowledged, 1 changed input, -1 error (including a
+ * committed index decision whose queue acknowledgment failed).
+ * Replay of the latter never calls the model a second time. */
+static inline int r2_ci_scheduler_formation_accept(R2CISchedulerRuntime *s,
+    const R2CIFormationInput *input,const R2CIFormationDecision *decision,
+    R2CISourceReader read,void *source,R2CIFormationResult *out)
+{
+    if(!out) return -1;
+    *out=(R2CIFormationResult){0};
+    if(!s || !s->ready || !s->reasoning_enabled || !r2_ci_formation_input_valid(input) || !read) return -1;
+    R2CIFormationOffer offer={0};
+    if(r2_ci_formation_offer_read_tx(s->queue,input->offer.id,0,&offer)!=1 ||
+        !r2_ci_formation_offer_same(&input->offer,&offer) || offer.state!=R2_CI_FORM_PENDING ||
+        memcmp(offer.queue.bytes,s->recurrent.maintenance.queue.bytes,16) ||
+        memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16)) return -1;
+    int rc=r2_ci_formation_commit(s->index,input,decision,read,source,out);
+    if(rc) return rc;
+    return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,out->candidate);
 }
 
 /* Feed admission has a separate bounded unit. Existing unfinished
