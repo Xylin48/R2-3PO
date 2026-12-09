@@ -253,3 +253,59 @@ Next: prospective-memory trigger representation and explicit reevaluation,
 then measured integration with existing owner and coordinator lifecycle.
 Production build, retention, rollback and historical host compatibility
 remain unverified.
+
+9 December 2026 | Volume IV: prospective cognitive-thread reminders
+Parent: d60314f0fa38e9dcf9a383b3577e2c5372c48aa9
+
+Inspected native Log.c intention schema and pause, close and
+context-query functions. The existing Life Log owner remains
+authoritative for activity intentions and their outcomes. New
+r2_ci_prospective.h adds cognitive reconsideration reminders in
+the existing workspace, not another authority for native actions.
+One immutable trigger per exact suspended/waiting checkpoint.
+Time triggers compare caller-supplied UTC epoch seconds. Context
+triggers match an active persisted workspace cue whose registry
+receipt remains observed-current. Revision triggers refer to a
+checkpoint dependency and detect a later observed resolved
+revision of that same generation-scoped key. These are distinct
+conditions; missing or unavailable evidence is not a successful
+revision trigger. Evaluation returns wait, reconsider, obsolete,
+unknown or closed without changing the thread or its dependencies.
+Due means eligible for reconsideration, not ready to execute.
+Explicit cancellation and reviewed bookkeeping persist independently
+of task completion and cannot be reopened by repeating admission.
+A different trigger on the same checkpoint is rejected. Thread
+checkpoint changes render old triggers obsolete. Trigger insertion
+and closure validate stored metadata before commit.
+
+Actual execution in /tmp/r2-evidence-phase-a: checked local thread,
+attention and registry header hashes; compiled and ran all 26
+cognitive_*runtime.c fixtures:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 26 exited zero and printed passed messages, no sanitizer
+diagnostics. New fixture: Cognitive prospective memory trigger fixture
+passed. Covers modified insertion rollback, repeat admission and
+conflicting trigger, exact due threshold, absent context, unchanged
+revision, active context, stale cue, later revision, unavailable
+owner, read-only evaluation, unchanged cognitive checkpoint,
+cancellation after reopen, no automatic rearm, obsolete checkpoint,
+explicit reviewed closure.
+Exact tested Git blobs:
+  r2_ci_prospective.h e89b09f97c18f4666f9f8090cc63d940206d5b11
+  tests/cognitive_prospective_runtime.c f11d9c8b55e6ea4f2a0e227bbe1535e1438f28c0
+
+Limitations: one reminder per thread checkpoint, single-condition
+triggers, explicit evaluation by ID, no indexed due/context candidate
+enumeration or coordinator lane yet. Clock trust, timezone/calendar
+conversion, native event-type subscriptions, reminders for future
+unknown event identities, durable review receipts tied to cognitive
+outcome, deletion/retention, cross-store restore and measured resource
+budgets remain open. A due time does not establish dependency freshness;
+all resumption still requires the existing thread validation path.
+Separate workspace/registry snapshots may change before a caller acts.
+No model, production startup, native intention state, source schema or
+action path changed. Production build, legacy installation and physical
+host compatibility remain unverified. Next: bounded prospective
+discovery and metacognitive uncertainty review, then integration with
+existing lifecycle under measured resource constraints.
