@@ -156,6 +156,30 @@ Do not claim all source adapters are complete if only Life Log and
 Memory work. Missing owners must have an explicit integration status.
 A temporary source gap remains visible to existing retrieval.
 
+
+FIGURE III-01 — Implementation dependencies
+Companion graphic: figures/III-01.svg
+Conceptual illustration; not runtime verification.
+
+  [ Inventory native owners ]
+          |
+          v
+  [ Evidence identity ]
+          |
+          v
+  [ Episode index ]
+          |
+          v
+  [ Workspace / consolidation ]
+          |
+          v
+  [ Associations / coordination ]
+          |
+          v
+  [ Migration and acceptance ]
+
+Dependency order is not the runtime cognitive flow.
+
 04. PHASE B — INTEGRATED LONG-TERM EPISODE INDEX
 ------------------------------------------------
 Goal: maintain durable episode identities and cross-source membership
@@ -730,6 +754,27 @@ A release note must distinguish:
 Do not merge or replace the main branch merely because a prototype
 exists. Follow the user's explicit branch and release instructions
 and verify the actual branch head before promotion.
+
+
+FIGURE III-02 — Deployment evidence gates
+Companion graphic: figures/III-02.svg
+Conceptual illustration; not runtime verification.
+
+  [ Legacy fixture and backup ]
+          |
+          v
+  [ Migration on isolated copy ]
+          |
+          v
+  [ Trace and regression checks ]
+          |
+          v
+  [ Host acceptance ]
+          |
+          v
+  [ Enable or retain prior version ]
+
+Passing compilation alone does not establish readiness.
 
 15. DECISION RECORD AND CONTINUING RESEARCH
 --------------------------------------------
