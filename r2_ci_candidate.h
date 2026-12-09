@@ -287,7 +287,8 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if (!ok) return -1;
     for(size_t i=0;i<v.records;i++) {
-        if(r2_ci_candidate_historical(&rows[i],rows,v.records)) v.historical++;
+        /* Keep the legacy observed-only API's original stale counts. */
+        if(registry && r2_ci_candidate_historical(&rows[i],rows,v.records)) v.historical++;
         else if(rows[i].status==2) v.stale++;
         else if(rows[i].status==3) v.unavailable++;
     }
