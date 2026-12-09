@@ -198,21 +198,58 @@ static inline int r2_ci_candidate_add(sqlite3 *db,int64_t candidate,const R2Evid
     return r2_ci_finish(db,1);
 }
 
-typedef struct {size_t records,stale,unavailable,supporting,contradicting,mixed;} R2CICandidateReview;
+typedef struct {
+    size_t records,stale,unavailable,supporting,contradicting,mixed;
+    size_t historical,later_supporting;
+} R2CICandidateReview;
 
-/* Compare persisted classification to latest OBSERVED receipts. This is
- * not a fresh source read or confidence estimate. Caller must refresh
- * relevant source keys before relying on results. No automatic promotion. */
+typedef struct {
+    R2EvidenceKey evidence;
+    int64_t root,ev_revision,root_revision;
+    unsigned status; /* 1 current, 2 stale, 3 unavailable */
+} R2CICandidateReviewedRow;
+
+/* Only an explicitly classified CURRENT revision can supersede old
+ * classifications of that canonical root. Changed evidence by itself
+ * does not erase a classification or resolve its uncertainty. If the
+ * root advanced, a current classification of its exact new revision
+ * makes an older root revision historical, even for an old mirror.
+ * If only a mirror changed, require a new classification of the same
+ * mirror and root. Both current polarities remain disputed. */
+static inline int r2_ci_candidate_historical(const R2CICandidateReviewedRow *old,
+    const R2CICandidateReviewedRow *rows,size_t count)
+{
+    if(old->status==1) return 0;
+    for(size_t i=0;i<count;i++) {
+        const R2CICandidateReviewedRow *now=&rows[i];
+        if(now->status!=1 || now->root!=old->root) continue;
+        if(now->root_revision>old->root_revision) return 1;
+        if(now->root_revision==old->root_revision &&
+            now->ev_revision>old->ev_revision &&
+            r2_evidence_key_equal(&now->evidence,&old->evidence)) return 1;
+    }
+    return 0;
+}
+
+/* Compare persisted classifications to latest OBSERVED receipts. No
+ * confidence estimate, fresh source assertion or automatic promotion.
+ * All original rows remain in the index and review fingerprint.
+ * Historical rows are not current corroboration, and an unresolved
+ * old revision remains stale/unavailable until explicitly reconsidered. */
 static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int registry,R2CICandidateReview *out)
 {
     if (!out) return -1;
     *out=(R2CICandidateReview){0};
     if (!db || candidate<=0 || sqlite3_get_autocommit(db)) return -1;
-    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT id FROM main.ci_candidate WHERE id=?1;",-1,&st,NULL);
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT subject,object FROM main.ci_candidate WHERE id=?1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;
-    if (found) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;int64_t subject=0,object=0;
+    if(found) {
+        subject=sqlite3_column_int64(st,0);object=sqlite3_column_int64(st,1);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER &&
+            subject>0 && object>0?sqlite3_step(st):SQLITE_ERROR;
+    }
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if (!ok || !found) return ok?0:-1;
     st=NULL;rc=sqlite3_prepare_v2(db,"SELECT e.root,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,"
@@ -221,8 +258,9 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
         "WHERE e.candidate=?1 ORDER BY e.id LIMIT 33;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
     R2CICandidateReview v={0};int64_t roots[R2_CI_CANDIDATE_LIMIT]={0};unsigned masks[R2_CI_CANDIDATE_LIMIT]={0};size_t n=0;
+    R2CICandidateReviewedRow rows[R2_CI_CANDIDATE_LIMIT]={0};
     if (rc==SQLITE_OK) while ((rc=sqlite3_step(st))==SQLITE_ROW) {
-        if (++v.records>R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
+        if (v.records>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
         R2CIRevision a={.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT},b=a;
         a.revision=sqlite3_column_int64(st,3);b.revision=sqlite3_column_int64(st,4);
         int polarity=sqlite3_column_int(st,1),basis=sqlite3_column_int(st,2);
@@ -234,18 +272,32 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
             a.key.id!=b.key.id || memcmp(a.key.generation.bytes,b.key.generation.bytes,16) ||
             !((basis==R2_CI_LINEAGE_DIRECT && a.key.owner==R2_EVIDENCE_LIFE_LOG) || (basis==R2_CI_LINEAGE_JOURNAL && a.key.owner==R2_EVIDENCE_SENSORY_INDEX))) {rc=SQLITE_ERROR;break;}
         memcpy(a.digest,ad,32);memcpy(b.digest,bd,32);
+        R2CICandidateReviewedRow *row=&rows[v.records++];
+        *row=(R2CICandidateReviewedRow){.evidence=a.key,.root=rootid,.ev_revision=a.revision,.root_revision=b.revision};
         R2CIRevision nowa={0},nowb={0};int x=r2_ci_revision_read_tx(db,&a.key,&nowa),y=r2_ci_revision_read_tx(db,&b.key,&nowb);
         if (x<0 || y<0) {rc=SQLITE_ERROR;break;}
-        if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {v.unavailable++;continue;}
-        if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {v.stale++;continue;}
-        if (registry && (r2_ci_registry_dependency_tx(db,&nowa)!=R2_CI_RESOLVED || r2_ci_registry_dependency_tx(db,&nowb)!=R2_CI_RESOLVED)) {v.unavailable++;continue;}
+        if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {row->status=3;continue;}
+        if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {row->status=2;continue;}
+        if (registry && (r2_ci_registry_dependency_tx(db,&nowa)!=R2_CI_RESOLVED || r2_ci_registry_dependency_tx(db,&nowb)!=R2_CI_RESOLVED)) {row->status=3;continue;}
+        row->status=1;
         size_t i=0;while(i<n && roots[i]!=rootid)i++;
         if(i==n) roots[n++]=rootid;
         masks[i]|=polarity==1?1u:2u;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if (!ok) return -1;
-    for(size_t i=0;i<n;i++) {if(masks[i]==1)v.supporting++;else if(masks[i]==2)v.contradicting++;else v.mixed++;}
+    for(size_t i=0;i<v.records;i++) {
+        if(r2_ci_candidate_historical(&rows[i],rows,v.records)) v.historical++;
+        else if(rows[i].status==2) v.stale++;
+        else if(rows[i].status==3) v.unavailable++;
+    }
+    for(size_t i=0;i<n;i++) {
+        if(masks[i]==1) {
+            v.supporting++;
+            if(roots[i]!=subject && roots[i]!=object) v.later_supporting++;
+        } else if(masks[i]==2) v.contradicting++;
+        else v.mixed++;
+    }
     *out=v;return 1;
 }
 
