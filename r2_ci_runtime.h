@@ -94,7 +94,8 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
             return R2_CI_PREPARE_PREFLIGHT;
     }
     if(r2_ci_init(index) || r2_ci_revision_init(index) || r2_ci_registry_init(index) ||
-        r2_ci_consolidation_init(index) || r2_ci_delivery_init(index)) return R2_CI_PREPARE_INDEX;
+        r2_ci_consolidation_init(index) || r2_ci_delivery_init(index) ||
+        r2_ci_turn_scan_init(index)) return R2_CI_PREPARE_INDEX;
     if(r2_ci_queue_init(queue,index)) return R2_CI_PREPARE_QUEUE;
     if(r2_ci_workspace_db_init(work,quota) || r2_ci_thread_init(work) ||
         r2_ci_thread_reconcile_init(work) || r2_ci_delivery_workspace_init(work,index) ||
