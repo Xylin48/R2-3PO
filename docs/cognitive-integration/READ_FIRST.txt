@@ -1,7 +1,7 @@
 =======================================================================
 R2-3PO — READ FIRST: COGNITIVE INTEGRATION WORKBOOK
 =======================================================================
-8 December 2026 | Revision 1.1
+8 December 2026 | Revision 1.2
 
 This is the continuation of the neuroscience research workbooks in the
 Living Colors repository, adapted specifically to standalone R2.
@@ -30,6 +30,22 @@ READ IN ORDER
     Nintendo-style compatibility, attention, prospective memory,
     metacognition, concept formation and 30 proposed acceptance cases.
     Extends the existing identity/workspace design; does not replace it.
+
+ILLUSTRATED WORKBOOK — 9 December 2026
+
+Each volume now contains numbered plain-text figures with companion SVG
+files in figures/. All figures describe conceptual mechanisms, not
+verified runtime behavior. Consult the surrounding text for constraints.
+
+  I-01   Working memory and control
+  I-02   Experience and later revision
+  II-01  Four interacting memory roles
+  II-02  Interrupted cognitive activity
+  III-01 Implementation dependencies
+  III-02 Deployment evidence gates
+  IV-01  Nintendo-style architectural continuity
+  IV-02  Persistent cognitive cache
+  IV-03  Recurrent cognitive integration
 
 THE ORIGINAL IDEA
 
