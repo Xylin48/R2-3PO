@@ -1,17 +1,18 @@
 #ifndef R2_CI_METACOGNITION_H
 #define R2_CI_METACOGNITION_H
-#include "r2_ci_candidate.h"
+#include "r2_ci_candidate_origin.h"
 
 /* No promotion, truth score, inferred certainty or duplicate belief ledger.
  * Summarize the current status of caller-classified evidence and endpoints
- * in a single registry snapshot. Endpoint availability is not an original
- * endpoint revision receipt; candidate schema does not yet retain one. */
+ * in a single registry snapshot. Endpoint availability and recorded
+ * formation provenance are separate from semantic support. */
 typedef enum {R2_CI_META_UNRESOLVED=0,R2_CI_META_SUPPORT_ONLY,R2_CI_META_CONTRADICTION_ONLY,R2_CI_META_DISPUTED} R2CIMetaState;
 typedef struct {
     R2CICandidateReview evidence;
     R2CIResolution subject,object;
     R2CIMetaState state;
     int incomplete;
+    R2CIOriginReview origin;
 } R2CIMetaReview;
 static inline R2CIResolution r2_ci_meta_endpoint_tx(sqlite3 *db,const R2EvidenceKey *k)
 {
@@ -36,8 +37,9 @@ static inline int r2_ci_meta_review_tx(sqlite3 *db,int64_t candidate,R2CIMetaRev
     if(rc==SQLITE_ROW && !r2_ci_relation_key(st,0,&a) && !r2_ci_relation_key(st,3,&b) && a.owner==R2_EVIDENCE_LIFE_LOG && b.owner==R2_EVIDENCE_LIFE_LOG) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if(ok) {v.subject=r2_ci_meta_endpoint_tx(db,&a);v.object=r2_ci_meta_endpoint_tx(db,&b);}
-    if(!ok) return -1;
-    v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable;
+    if(!ok || r2_ci_candidate_origin_tx(db,candidate,&a,&b,&v.origin)) return -1;
+    v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable ||
+        v.origin.state==R2_CI_ORIGIN_CHANGED || v.origin.state==R2_CI_ORIGIN_UNAVAILABLE;
     if(v.evidence.mixed || (v.evidence.supporting && v.evidence.contradicting)) v.state=R2_CI_META_DISPUTED;
     else if(!v.incomplete && v.evidence.supporting) v.state=R2_CI_META_SUPPORT_ONLY;
     else if(!v.incomplete && v.evidence.contradicting) v.state=R2_CI_META_CONTRADICTION_ONLY;
