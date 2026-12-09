@@ -292,3 +292,91 @@ source coverage/reconciliation remain open. Next: build the durable
 reference/episode index with generation-aware reconciliation, starting
 with strong existing event/activity and relationship identities.
 =======================================================================
+
+8 December 2026 | Phase B, first durable conversation episode index
+Parent: a8b095f357bcddc1a4d00177ebb99fddae1c5f9b
+
+Re-read Volume III sections 03-04 and traced the actual conversation
+writer in Log.c, log_conversation_turn_with_evidence(). The committed
+conversation_turn event and pending user/reply pair precede archive
+publication, which can finish separately. Thus a pending archive
+and the eventual archived pair must identify the same episode.
+Do not use summary/preview text as an archive substitute.
+
+New r2_ci_episode_sqlite.h implements an isolated, versioned SQLite
+shadow index. Initialization accepts an empty dedicated database or
+the recognized application ID/schema version, checks expected table
+shape and enables foreign keys. Unrelated nonempty databases and
+unknown versions are rejected rather than overwritten. No startup
+path, install path or existing source schema was modified.
+
+ci_ref stores generation, owner and native ID, with a unique key.
+ci_episode stores its stable ID, anchor ref, kind and membership
+revision. ci_member stores explicit roles and unique membership.
+Initial kind is conversation_turn with one Life Log anchor and an
+optional Sensory Journal index of the same event and generation.
+The latter is a reference to an existing experience, not a second
+observation. No raw dialogue, summaries or source payloads are
+copied into this index. The source owners remain authoritative.
+
+Turn admission requires a matching event category/type and a full
+committed archived or pending pair; if both exist they must agree
+byte-for-byte. Missing/conflicting pairs are not accepted. This
+prototype conservatively excludes malformed embedded-NUL dialogue
+rather than changing the original archive. Legacy sources without a
+pair remain available through their existing retrieval path.
+The new episode ID survives duplicate ingestion and archive
+publication. Replaying existing membership makes no index row
+changes and does not advance reference/episode ID sequences.
+Later sensory membership increments the episode membership revision.
+Separate equal-text turns are not merged. All writes for one
+ingestion share a single destination transaction; errors roll back
+and no episode receipt is returned on failure.
+
+r2_ci_read_turn exposes stored references and membership revision
+and checks the expected role/owner/ID/generation relationship.
+A reference is not a statement that the source still exists.
+Current owner resolution and revision/deletion reconciliation must
+precede using a stored reference as evidence. No permanent source
+content revision or autonomous ingestion cursor is implemented yet.
+The existing owner schemas and memory path are unchanged. This is
+the first executable long-term integration prototype, not activation
+of r2_long_term.db on the actual robot. Physical topology remains
+subject to the handbook's comparison. Existing source enrollment
+is still opt-in only.
+
+ACTUAL EXECUTION
+Direct git ls-remote failed DNS in this environment. Used the existing
+local Phase A fixture directory; git hash-object verified the
+generation/scoped headers against the branch. GCC 14.2.0 and
+SQLite 3.46.1. Compiled and ran all four fixture programs:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime cognitive_episode_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All exited 0, with no sanitizer diagnostics in the recorded run.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+
+Local git hash-object and uploaded blob SHA agree:
+  r2_ci_episode_sqlite.h         dbee2a09db9c4a520c523e500535c775843c90a8
+  tests/cognitive_episode_runtime.c
+                                 637d254c6a8ec8b64c1de45a2c739729b4481396
+The episode fixture uses actual scoped source reads and a separate
+temporary persistent SQLite file. It checks distinct equal-text
+turns, exact source ID separation, repeat ingestion with unchanged
+write count, delayed sensory membership, incorrect event/generation
+rejection, rollback of a failed member write, pending-to-archive
+continuity, missing/conflicting archive rejection, close/reopen
+persistence, independent resolution of both members, and refusal
+to initialize a legacy source or unrelated/unknown-version database.
+
+Full production compilation, actual owner wrapper operation, legacy
+installation migration, performance and live robot tests remain open.
+Next: source resolution/reconciliation contract (missing/replaced
+sources, stale membership), explicit activity/session evidence and
+directed relationship ingestion. No model or foreground behavior
+changed.
+=======================================================================

@@ -1,0 +1,106 @@
+#define _POSIX_C_SOURCE 200809L
+#include "r2_evidence_identity_sqlite.h"
+#include "r2_ci_episode_sqlite.h"
+#include <assert.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static void sql(sqlite3 *db,const char *s)
+{
+    assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);
+}
+static int64_t scalar(sqlite3 *db,const char *s)
+{
+    int64_t n=-1;
+    assert(r2_ci_scalar(db,s,&n)==0);
+    return n;
+}
+static void get(sqlite3 *db,R2EvidenceOwner owner,int64_t id,R2EvidenceScopedPage *p)
+{
+    assert(r2_evidence_read_scoped_sqlite(db,owner,id-1,id,1,p)==0 && p->page.count==1);
+}
+
+int main(void)
+{
+    sqlite3 *source=NULL,*index=NULL,*other=NULL;
+    char path[]="/tmp/r2-ci-episode-XXXXXX";
+    int fd=mkstemp(path);
+    assert(fd>=0 && close(fd)==0);
+    assert(sqlite3_open(":memory:",&source)==SQLITE_OK);
+    sql(source,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY,journal_kind TEXT,indexed_utc TEXT);"
+        "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
+        "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
+        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0),"
+        "(2,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0),"
+        "(3,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1,'hello','reply'),(2,'hello','reply');"
+        "INSERT INTO r2_sensory_journal VALUES(1,'conversation','a'),(2,'conversation','a');");
+    R2EvidenceGeneration gen={0};
+    assert(r2_evidence_generation_ensure(source,&gen)==0);
+    assert(r2_ci_init(source)==-1 && scalar(source,"PRAGMA application_id;")==0);
+    assert(scalar(source,"SELECT count(*) FROM r2_log_events;")==3);
+    assert(sqlite3_open(path,&index)==SQLITE_OK && r2_ci_init(index)==0);
+    R2EvidenceScopedPage t={0},s={0};
+    R2CITurnEpisode view={0};
+    int64_t id=0,again=0,second=0;
+    get(source,R2_EVIDENCE_LIFE_LOG,1,&t);
+    assert(r2_ci_ingest_turn(index,&t,NULL,&id)==0 && id>0);
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==1 && !view.has_sensory);
+    int changes=sqlite3_total_changes(source);
+    int idx_changes=sqlite3_total_changes(index);
+    assert(r2_ci_ingest_turn(index,&t,NULL,&again)==0 && again==id);
+    assert(sqlite3_total_changes(index)==idx_changes);
+    get(source,R2_EVIDENCE_SENSORY_INDEX,2,&s);
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again);
+    r2_evidence_scoped_release(&s);
+    get(source,R2_EVIDENCE_SENSORY_INDEX,1,&s);
+    s.generation.bytes[0]^=1;
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again);
+    s.generation=gen;
+    sql(index,"CREATE TRIGGER reject_member BEFORE INSERT ON ci_member WHEN NEW.role=2 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again);
+    assert(scalar(index,"SELECT count(*) FROM ci_ref;")==1);
+    sql(index,"DROP TRIGGER reject_member;");
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==0 && again==id);
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
+    assert(view.anchor.id==1 && view.sensory.id==1 && view.anchor.owner!=view.sensory.owner);
+    assert(sqlite3_total_changes(source)==changes);
+    r2_evidence_scoped_release(&t);
+    sql(source,"INSERT INTO r2_log_conversations VALUES(100,1,'hello','reply'); DELETE FROM r2_log_pending_conversations WHERE event_id=1;");
+    get(source,R2_EVIDENCE_LIFE_LOG,1,&t);
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==0 && again==id);
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2);
+    r2_evidence_scoped_release(&t);r2_evidence_scoped_release(&s);
+    get(source,R2_EVIDENCE_LIFE_LOG,2,&t);
+    assert(r2_ci_ingest_turn(index,&t,NULL,&second)==0 && second!=id);
+    r2_evidence_scoped_release(&t);
+    get(source,R2_EVIDENCE_LIFE_LOG,3,&t);
+    assert(r2_ci_ingest_turn(index,&t,NULL,&again)==-1 && !again);
+    r2_evidence_scoped_release(&t);
+    sql(source,"INSERT INTO r2_log_pending_conversations VALUES(1,'conflict','reply');");
+    get(source,R2_EVIDENCE_LIFE_LOG,1,&t);
+    assert(r2_ci_ingest_turn(index,&t,NULL,&again)==-1 && !again);
+    r2_evidence_scoped_release(&t);
+    sql(source,"DELETE FROM r2_log_pending_conversations WHERE event_id=1;");
+    assert(sqlite3_close(index)==SQLITE_OK && sqlite3_open(path,&index)==SQLITE_OK && r2_ci_init(index)==0);
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
+    get(source,view.anchor.owner,view.anchor.id,&t);
+    get(source,view.sensory.owner,view.sensory.id,&s);
+    assert(!memcmp(t.generation.bytes,view.anchor.generation.bytes,16));
+    assert(!memcmp(s.generation.bytes,view.sensory.generation.bytes,16));
+    assert(r2_ci_turn_valid(t.page.records));
+    r2_evidence_scoped_release(&t);r2_evidence_scoped_release(&s);
+    assert(r2_ci_read_turn(index,999,&view)==0);
+    assert(scalar(index,"SELECT count(*) FROM ci_episode;")==2);
+    assert(sqlite3_open(":memory:",&other)==SQLITE_OK);
+    sql(other,"CREATE TABLE sqliteX(a);");
+    assert(r2_ci_init(other)==-1);
+    sql(other,"DROP TABLE sqliteX; PRAGMA user_version=99;");
+    assert(r2_ci_init(other)==-1 && scalar(other,"PRAGMA user_version;")==99);
+    assert(sqlite3_close(other)==SQLITE_OK && sqlite3_close(source)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK && unlink(path)==0);
+    puts("Cognitive episode persistence fixture passed.");
+    return 0;
+}
