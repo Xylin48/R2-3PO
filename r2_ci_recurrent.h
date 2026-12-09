@@ -5,6 +5,7 @@
 #include "r2_ci_prospective_scan.h"
 #include "r2_ci_turn_queue_scan.h"
 #include "r2_ci_knowledge_attention.h"
+#include "r2_ci_workspace_refresh.h"
 
 /* Optional extension of the existing cooperative coordinator. One call
  * attempts at most one maintenance unit or discovery page. The caller
@@ -16,7 +17,8 @@ typedef enum {
     R2_CI_RECURRENT_ATTENTION,
     R2_CI_RECURRENT_PROSPECTIVE,
     R2_CI_RECURRENT_SOURCE,
-    R2_CI_RECURRENT_KNOWLEDGE
+    R2_CI_RECURRENT_KNOWLEDGE,
+    R2_CI_RECURRENT_REFRESH
 } R2CIRecurrentLane;
 typedef enum {
     R2_CI_RECURRENT_IDLE=0,
@@ -31,7 +33,7 @@ typedef struct {
     R2CIRecurrentCursor attention,prospective;
     int64_t turn_scan; /* optional durable scan ID; no new source owner */
     R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
-    R2CIRecurrentCursor hypotheses,associations;
+    R2CIRecurrentCursor hypotheses,associations,refresh;
 } R2CIRecurrent;
 typedef struct {
     R2CIRecurrentLane lane;
@@ -43,6 +45,7 @@ typedef struct {
         R2CITriggerPage prospective;
         R2CITurnScan source;
         R2CIKnowledgePage knowledge;
+        R2CICueRefresh refresh;
     } page;
 } R2CIRecurrentStep;
 
@@ -116,8 +119,9 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(!out) return -1;
     *out=(R2CIRecurrentStep){0};
     if(!r || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX ||
-        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_KNOWLEDGE ||
-        (r->next==R2_CI_RECURRENT_KNOWLEDGE && !r->knowledge_next) ||
+        r->turn_scan<0 || r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_REFRESH ||
+        ((r->next==R2_CI_RECURRENT_KNOWLEDGE || r->next==R2_CI_RECURRENT_REFRESH) && !r->knowledge_next) ||
+        !r2_ci_recurrent_cursor_valid(r->refresh) ||
         (unsigned)r->knowledge_next>R2_CI_KNOWLEDGE_ASSOCIATION ||
         !r2_ci_recurrent_cursor_valid(r->hypotheses) || !r2_ci_recurrent_cursor_valid(r->associations) ||
         (r->next==R2_CI_RECURRENT_SOURCE && !r->turn_scan) ||
@@ -128,10 +132,29 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CIRecurrentLane lane=r->next;
     out->lane=lane;
-    if(lane==R2_CI_RECURRENT_KNOWLEDGE) r->next=R2_CI_RECURRENT_MAINTENANCE;
+    if(lane==R2_CI_RECURRENT_REFRESH) r->next=R2_CI_RECURRENT_MAINTENANCE;
+    else if(lane==R2_CI_RECURRENT_KNOWLEDGE) r->next=R2_CI_RECURRENT_REFRESH;
     else if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !r->turn_scan))
         r->next=r->knowledge_next?R2_CI_RECURRENT_KNOWLEDGE:R2_CI_RECURRENT_MAINTENANCE;
     else r->next=(R2CIRecurrentLane)(lane+1);
+    if(lane==R2_CI_RECURRENT_REFRESH) {
+        R2CIRecurrentCursor scan=r->refresh;
+        if(!scan.through && (r2_ci_scalar(work,"SELECT next_id-1 FROM main.ci_workspace_meta WHERE id=1;",&scan.through) || scan.through<0)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        R2CICueRefresh v={0};
+        int rc=r2_ci_workspace_refresh_next(&r->maintenance,work,queue,index,scan.after,scan.through,read,source,&v);
+        if(rc<0 || rc>1 || (rc==1 && (v.activation<=scan.after || v.activation>scan.through)) ||
+            (rc==0 && v.activation) || memcmp(v.workspace.bytes,r->maintenance.workspace.bytes,16) ||
+            memcmp(v.target.bytes,r->maintenance.target.bytes,16)) {
+            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        }
+        int more=rc==1 && v.activation<scan.through;
+        r2_ci_recurrent_advance(&scan,v.activation,more);r->refresh=scan;
+        out->page.refresh=v;out->sweep_complete=!more;
+        out->status=rc==1?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
+        return 0;
+    }
     if(lane==R2_CI_RECURRENT_KNOWLEDGE) {
         R2CIKnowledgeKind kind=r->knowledge_next;
         r->knowledge_next=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?R2_CI_KNOWLEDGE_ASSOCIATION:R2_CI_KNOWLEDGE_HYPOTHESIS;
