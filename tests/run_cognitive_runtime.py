@@ -37,7 +37,7 @@ def main():
         env["UBSAN_OPTIONS"] = "halt_on_error=1"
     failed = []
     print(f"Discovered {len(fixtures)} native cognitive fixtures", flush=True)
-    for header in sorted(ROOT.glob("r2_ci_*.h")) + sorted(ROOT.glob("r2_evidence*.h")):
+    for header in sorted(ROOT.glob("r2_ci_*.h")) + sorted(ROOT.glob("r2_evidence*.h")) + [ROOT / "r2_input.h"]:
         print(f"INPUT {header.relative_to(ROOT)} {blob(header)}", flush=True)
     with tempfile.TemporaryDirectory(prefix="r2-cognitive-runtime-") as directory:
         root = Path(directory)
@@ -48,7 +48,7 @@ def main():
             binary = isolated / "fixture"
             print(f"TEST {fixture.relative_to(ROOT)} {blob(fixture)}", flush=True)
             try:
-                subprocess.run(compiler + flags + [str(fixture), "-o", str(binary), "-lsqlite3", "-lcrypto"],
+                subprocess.run(compiler + flags + [str(fixture), "-o", str(binary), "-lsqlite3", "-lcrypto", "-ljson-c"],
                                cwd=isolated, check=True, timeout=args.timeout, env=env)
                 subprocess.run([str(binary)], cwd=isolated, check=True, timeout=args.timeout, env=env)
             except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
