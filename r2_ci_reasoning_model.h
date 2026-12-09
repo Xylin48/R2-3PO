@@ -69,6 +69,37 @@ static inline int r2_ci_reasoning_history_json(struct json_object *row,
     }
     return items?r2_ci_reasoning_json_add(row,"older_classifications",items):0;
 }
+/* Report selected older anchors that did not fit or could not supply
+ * text. These are not source slots and cannot be classified by ID.
+ * In particular an unavailable old root cannot silently disappear
+ * from the evidence description just because no payload was read. */
+static inline int r2_ci_reasoning_omitted_history_json(struct json_object *root,
+    const R2CIReasoningInput *in,const R2CIConceptSelection *s)
+{
+    struct json_object *items=NULL;
+    const char *kind[]={"observed negative","stale classification","unavailable classification"};
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        const R2CIHistoryRow *old=&s->review.history_focus[i];
+        if(!old->id) continue;
+        int included=0;
+        for(size_t j=0;j<in->count;j++)
+            if(r2_evidence_key_equal(&old->lineage.root.key,&in->items[j].receipt.key)) {included=1;break;}
+        if(included) continue;
+        if(!items) items=json_object_new_array();
+        if(!items) return -1;
+        struct json_object *v=json_object_new_object();
+        int ok=v &&
+            !r2_ci_reasoning_json_add(v,"classification_id",json_object_new_int64(old->id)) &&
+            !r2_ci_reasoning_json_add(v,"native_event",json_object_new_int64(old->lineage.root.key.id)) &&
+            !r2_ci_reasoning_json_add(v,"observed_category",json_object_new_string(kind[i])) &&
+            !r2_ci_reasoning_json_add(v,"prior_polarity",json_object_new_int(old->polarity));
+        if(!ok || json_object_array_add(items,v)) {
+            if(v) json_object_put(v);
+            json_object_put(items);return -1;
+        }
+    }
+    return items?r2_ci_reasoning_json_add(root,"older_attention_without_supplied_text",items):0;
+}
 static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
 {
     struct json_object *root=json_object_new_object(),*rows=json_object_new_array();
@@ -127,6 +158,7 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         else ok=0;
         if(row) json_object_put(row);
     }
+    if(ok) ok=!r2_ci_reasoning_omitted_history_json(root,v,s);
     if(ok) {
         /* The helper consumes rows on both success and failure. */
         ok=!r2_ci_reasoning_json_add(root,"utterances",rows);rows=NULL;
