@@ -65,6 +65,21 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"supporting_roots_outside_endpoints",json_object_new_int64((int64_t)m->evidence.later_supporting)) &&
         !r2_ci_reasoning_json_add(root,"observed_contradicting_roots",json_object_new_int64((int64_t)m->evidence.contradicting)) &&
         !r2_ci_reasoning_json_add(root,"observed_mixed_roots",json_object_new_int64((int64_t)m->evidence.mixed));
+    if(ok && m->whole_history.complete) {
+        const R2CIHistoryReduction *w=&m->whole_history;
+        struct json_object *history=json_object_new_object();
+        ok=history &&
+            !r2_ci_reasoning_json_add(history,"scope",json_object_new_string("whole observed classification ledger; not fresh native source text")) &&
+            !r2_ci_reasoning_json_add(history,"rows",json_object_new_int64(w->visited)) &&
+            !r2_ci_reasoning_json_add(history,"historical",json_object_new_int64(w->historical)) &&
+            !r2_ci_reasoning_json_add(history,"stale",json_object_new_int64(w->stale)) &&
+            !r2_ci_reasoning_json_add(history,"unavailable",json_object_new_int64(w->unavailable)) &&
+            !r2_ci_reasoning_json_add(history,"supporting_roots",json_object_new_int64(w->supporting)) &&
+            !r2_ci_reasoning_json_add(history,"contradicting_roots",json_object_new_int64(w->contradicting)) &&
+            !r2_ci_reasoning_json_add(history,"mixed_roots",json_object_new_int64(w->mixed));
+        if(ok) {ok=!r2_ci_reasoning_json_add(root,"whole_history_observed_reduction",history);history=NULL;}
+        if(history) json_object_put(history);
+    }
     for(size_t i=0;ok && i<v->count;i++) {
         struct json_object *row=json_object_new_object();
         const R2CIReasoningSource *a=&v->items[i];
