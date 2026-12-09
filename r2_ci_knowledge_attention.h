@@ -3,6 +3,7 @@
 #include "r2_ci_attention.h"
 #include "r2_ci_metacognition.h"
 #include "r2_ci_association.h"
+#include "r2_ci_delivery.h"
 
 /* Existing workspace cues can bring an unresolved hypothesis or native
  * association into consideration. Only exact source identity matches;
@@ -75,8 +76,10 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
     if(!work || !index || work==index || kind<1 || kind>2 ||
         after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
         !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
-    R2CIWorkspace w={0};
-    if(r2_ci_workspace_load(work,&w)) return -1;
+    R2CIWorkspace w={0};R2CIDelivery delivery={0};
+    if(!r2_ci_workspace_db_ready(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int work_ok=!r2_ci_workspace_load_tx(work,&w) && !r2_ci_delivery_cursor_tx(work,&delivery);
+    if(r2_ci_finish(work,work_ok)) return -1;
     R2CIKnowledgePage p={.workspace=w.store,.workspace_generation=w.generation,.kind=kind,.next_after=after};
     R2CIKnowledgeItem candidates[R2_CI_THREAD_PAGE_MAX+1]={0};
     static const char *const hypotheses[]={
@@ -91,7 +94,9 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
     const char *const *queries=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?hypotheses:associations;
     size_t queries_n=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?4:3,n=0;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=r2_ci_consolidation_token(index,&p.target)==0;
+    R2EvidenceGeneration journal={0};
+    int ok=r2_ci_consolidation_token(index,&p.target)==0 && !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(delivery.target.bytes,p.target.bytes,16) && !memcmp(delivery.journal.bytes,journal.bytes,16);
     uint64_t current=0;
     for(size_t i=0;ok && i<w.count;i++) {
         const R2CIActivation *a=&w.items[i];
