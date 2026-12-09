@@ -1,0 +1,187 @@
+#ifndef R2_CI_REASONING_MODEL_H
+#define R2_CI_REASONING_MODEL_H
+#include <json-c/json.h>
+#include "r2_input.h"
+#include "r2_ci_reasoning_pending.h"
+
+/* Bounded disposable reasoning input. Source text is copied only for
+ * the lifetime of this inference, never into the persistent receipt.
+ * A source slot identifies an exact selected native user utterance.
+ * Omitted/oversize records are not silently truncated. */
+#define R2_CI_REASON_INPUT_MAX 3
+#define R2_CI_REASON_READ_MAX 6
+#define R2_CI_REASON_SOURCE_BYTES 1536
+#define R2_CI_REASON_JSON_BYTES 8192
+typedef struct {
+    size_t position,length;
+    R2CIRevision receipt;
+    char *text;
+} R2CIReasoningSource;
+typedef struct {
+    int64_t thread,version;
+    R2CIConceptReview review;
+    size_t count,total;
+    R2CIReasoningSource items[R2_CI_REASON_INPUT_MAX];
+    char *json;
+} R2CIReasoningInput;
+
+static inline void r2_ci_reasoning_input_release(R2CIReasoningInput *v)
+{
+    if(!v) return;
+    for(size_t i=0;i<v->count && i<R2_CI_REASON_INPUT_MAX;i++) free(v->items[i].text);
+    free(v->json);*v=(R2CIReasoningInput){0};
+}
+static inline int r2_ci_reasoning_json_add(struct json_object *obj,const char *key,struct json_object *value)
+{
+    if(!obj || !value || json_object_object_add(obj,key,value)) {
+        if(value) json_object_put(value);
+        return -1;
+    }
+    return 0;
+}
+static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
+{
+    struct json_object *root=json_object_new_object(),*rows=json_object_new_array();
+    const R2CIConceptSources *sources=&s->refresh.sources;
+    const R2CIMetaReview *m=&s->review.review;
+    int ok=root && rows && r2_input_is_utf8(sources->predicate) && r2_input_is_utf8(sources->scope) &&
+        r2_input_is_utf8(t->note) &&
+        !r2_ci_reasoning_json_add(root,"candidate",json_object_new_int64(sources->candidate)) &&
+        !r2_ci_reasoning_json_add(root,"predicate",json_object_new_string(sources->predicate)) &&
+        !r2_ci_reasoning_json_add(root,"scope",json_object_new_string(sources->scope)) &&
+        !r2_ci_reasoning_json_add(root,"prior_note",json_object_new_string(t->note)) &&
+        !r2_ci_reasoning_json_add(root,"source_identities",json_object_new_int64((int64_t)v->total)) &&
+        !r2_ci_reasoning_json_add(root,"included_user_utterances",json_object_new_int64((int64_t)v->count)) &&
+        !r2_ci_reasoning_json_add(root,"registry_review_incomplete",json_object_new_boolean(m->incomplete)) &&
+        !r2_ci_reasoning_json_add(root,"observed_supporting_roots",json_object_new_int64((int64_t)m->evidence.supporting)) &&
+        !r2_ci_reasoning_json_add(root,"observed_contradicting_roots",json_object_new_int64((int64_t)m->evidence.contradicting)) &&
+        !r2_ci_reasoning_json_add(root,"observed_mixed_roots",json_object_new_int64((int64_t)m->evidence.mixed));
+    for(size_t i=0;ok && i<v->count;i++) {
+        struct json_object *row=json_object_new_object();
+        const R2CIReasoningSource *a=&v->items[i];
+        ok=row && !r2_ci_reasoning_json_add(row,"slot",json_object_new_int((int)i+1)) &&
+            !r2_ci_reasoning_json_add(row,"native_event",json_object_new_int64(a->receipt.key.id)) &&
+            !r2_ci_reasoning_json_add(row,"source_revision",json_object_new_int64(a->receipt.revision)) &&
+            !r2_ci_reasoning_json_add(row,"user_text",json_object_new_string_len(a->text,(int)a->length));
+        if(ok && !json_object_array_add(rows,row)) row=NULL;
+        else ok=0;
+        if(row) json_object_put(row);
+    }
+    if(ok) {
+        /* The helper consumes rows on both success and failure. */
+        ok=!r2_ci_reasoning_json_add(root,"utterances",rows);rows=NULL;
+    }
+    if(ok) {
+        const char *text=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
+        size_t n=text?strlen(text):0;
+        if(!n || n>R2_CI_REASON_JSON_BYTES) ok=0;
+        else {
+            v->json=malloc(n+1);
+            if(v->json) memcpy(v->json,text,n+1);else ok=0;
+        }
+    }
+    if(rows) json_object_put(rows);
+    if(root) json_object_put(root);
+    return ok?0:-1;
+}
+
+/* 1 input prepared, 0 no complete admissible native user utterance,
+ * -1 changed selection, invalid input or allocation failure.
+ * Larger proposals remain in the durable continuation, not discarded. */
+static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *s,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIReasoningInput *out)
+{
+    if(!out) return -1;
+    *out=(R2CIReasoningInput){0};
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read ||
+        r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
+    R2CIThread t={0};
+    if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version) return -1;
+    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,.total=s->refresh.sources.count};
+    size_t reads=0;
+    for(size_t i=0;i<v.total && v.count<R2_CI_REASON_INPUT_MAX && reads<R2_CI_REASON_READ_MAX;i++) {
+        const R2CIConceptObservation *o=&s->refresh.observations[i];
+        if(s->refresh.sources.sources[i].key.owner!=R2_EVIDENCE_LIFE_LOG ||
+            !o->exact_observation || o->status!=R2_CI_RESOLVED) continue;
+        if(yield && yield(yield_ctx)) goto fail;
+        reads++;
+        R2EvidenceScopedPage p={0};
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,s,i,read,source,&p);
+        if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) {r2_evidence_scoped_release(&p);goto fail;}
+        const R2EvidenceField *f=r2_ci_reasoning_user(p.page.records);
+        if(f && f->length<=R2_CI_REASON_SOURCE_BYTES) {
+            char *copy=malloc(f->length+1);
+            if(!copy) {r2_evidence_scoped_release(&p);goto fail;}
+            memcpy(copy,f->bytes,f->length);copy[f->length]=0;
+            if(r2_input_is_utf8(copy)) v.items[v.count++]=(R2CIReasoningSource){i,f->length,o->receipt,copy};
+            else free(copy);
+        }
+        r2_evidence_scoped_release(&p);
+    }
+    if(!v.count) {r2_ci_reasoning_input_release(&v);return 0;}
+    if(r2_ci_reasoning_input_json(&v,s,&t)) goto fail;
+    *out=v;return 1;
+fail:
+    r2_ci_reasoning_input_release(&v);return -1;
+}
+
+/* The production caller uses the existing complete-JSON parser. Require
+ * the typed result, not permissive conversion of numeric/string fields.
+ * A classification must refer to a supplied source slot and an exact
+ * nonempty substring of its original user utterance. This validates
+ * attribution, not whether the model's semantic conclusion is correct. */
+static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json_object *obj,
+    R2CIReasoningDecision *out)
+{
+    if(!out) return -1;
+    *out=(R2CIReasoningDecision){0};
+    if(!in || !in->count || in->count>R2_CI_REASON_INPUT_MAX || !obj ||
+        !json_object_is_type(obj,json_type_object) || json_object_object_length(obj)!=3) return -1;
+    struct json_object *wait=NULL,*note=NULL,*classification=NULL;
+    if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
+        !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
+        !json_object_object_get_ex(obj,"classification",&classification)) return -1;
+    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait)};
+    const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
+    if(!text || n<=0 || n>R2_CI_THREAD_NOTE || memchr(text,0,(size_t)n) || !r2_input_is_utf8(text)) return -1;
+    memcpy(v.note,text,(size_t)n);
+    if(classification && !json_object_is_type(classification,json_type_null)) {
+        struct json_object *slot=NULL,*polarity=NULL,*quote=NULL;
+        if(!json_object_is_type(classification,json_type_object) || json_object_object_length(classification)!=3 ||
+            !json_object_object_get_ex(classification,"slot",&slot) || !json_object_is_type(slot,json_type_int) ||
+            !json_object_object_get_ex(classification,"polarity",&polarity) || !json_object_is_type(polarity,json_type_int) ||
+            !json_object_object_get_ex(classification,"quote",&quote) || !json_object_is_type(quote,json_type_string)) return -1;
+        int64_t pos=json_object_get_int64(slot),pol=json_object_get_int64(polarity);
+        if(pos<=0 || (uint64_t)pos>in->count || (pol!=1 && pol!=-1)) return -1;
+        const R2CIReasoningSource *a=&in->items[pos-1];
+        const char *q=json_object_get_string(quote);int bytes=json_object_get_string_len(quote);
+        R2EvidenceField field={.type=R2_EVIDENCE_TEXT,.bytes=(unsigned char *)a->text,.length=a->length};
+        if(bytes<=0 || !q || !r2_input_is_utf8(q) || !r2_ci_reasoning_span(&field,q,(size_t)bytes,&v.offset)) return -1;
+        v.polarity=(int)pol;v.length=(size_t)bytes;v.source=a->receipt;
+    }
+    if(!r2_ci_reasoning_decision_valid(&v)) return -1;
+    *out=v;return 0;
+}
+
+/* Recheck every utterance actually supplied to the model after inference.
+ * A changed source is not substituted into the old reasoning result.
+ * No model call or native owner lock spans a destination transaction. */
+static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *s,
+    const R2CIReasoningInput *in,R2CISourceReader read,void *source)
+{
+    if(!s || !in || !read || !in->count || in->count>R2_CI_REASON_INPUT_MAX ||
+        s->thread!=in->thread || s->version!=in->version || !r2_ci_concept_same(&s->review,&in->review)) return -1;
+    for(size_t i=0;i<in->count;i++) {
+        const R2CIReasoningSource *a=&in->items[i];
+        R2EvidenceScopedPage p={0};
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,s,a->position,read,source,&p);
+        const R2EvidenceField *f=rc==R2_CI_CONCEPT_REFRESH_COMPLETE?r2_ci_reasoning_user(p.page.records):NULL;
+        int same=f && f->length==a->length && !memcmp(f->bytes,a->text,a->length);
+        r2_evidence_scoped_release(&p);
+        if(!same) return rc==R2_CI_CONCEPT_REFRESH_ERROR?-1:0;
+    }
+    return 1;
+}
+#endif
