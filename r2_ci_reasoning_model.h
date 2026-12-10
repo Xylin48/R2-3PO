@@ -227,6 +227,32 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         /* The helper consumes rows on both success and failure. */
         ok=!r2_ci_reasoning_json_add(root,"utterances",rows);rows=NULL;
     }
+    /* A bounded excerpt of prior rationale, explicitly historical. Keep
+       it separate from native utterances; omit the whole optional excerpt
+       if it cannot fit without displacing required input. */
+    if(ok && v->cumulative.recent_count) {
+        struct json_object *recent=json_object_new_array();
+        if(!recent) ok=0;
+        for(size_t i=0;ok && i<v->cumulative.recent_count;i++) {
+            const R2CICumulativeRationale *a=&v->cumulative.recent[i];
+            struct json_object *row=json_object_new_object();
+            ok=row &&
+                !r2_ci_reasoning_json_add(row,"native_event",json_object_new_int64(a->key.id)) &&
+                !r2_ci_reasoning_json_add(row,"reasoning_receipt",json_object_new_int64(a->ref.receipt)) &&
+                !r2_ci_reasoning_json_add(row,"kind",json_object_new_string(r2_ci_assessment_label(a->assessment.kind))) &&
+                !r2_ci_reasoning_json_add(row,"prior_interpretation",json_object_new_string(a->assessment.note));
+            if(ok && !json_object_array_add(recent,row)) row=NULL;else ok=0;
+            if(row) json_object_put(row);
+        }
+        if(ok) {ok=!r2_ci_reasoning_json_add(root,"recent_cumulative_rationales",recent);recent=NULL;}
+        if(recent) json_object_put(recent);
+        if(ok) {
+            const char *with_notes=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
+            if(!with_notes) ok=0;
+            else if(strlen(with_notes)>R2_CI_REASON_JSON_BYTES)
+                json_object_object_del(root,"recent_cumulative_rationales");
+        }
+    }
     if(ok) {
         const char *text=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
         size_t n=text?strlen(text):0;
