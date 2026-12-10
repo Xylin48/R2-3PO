@@ -198,7 +198,7 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
         R2CIBasisReview basis=v.review.review.basis;
         if(basis.state==R2_CI_ORIGIN_CURRENT) basis.state=R2_CI_ORIGIN_UNAVAILABLE;
         v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1,.origin=origin,.basis=basis};
-        if(v.adoption.id) v.adoption.state=R2_CI_ADOPTION_RECONSIDER;
+        if(v.adoption.state==R2_CI_ADOPTION_CURRENT) v.adoption.state=R2_CI_ADOPTION_RECONSIDER;
     }
     /* A prior synthesis is not present-tense evidence after a failed
        fresh check or a disputed/obsolete adoption. */
