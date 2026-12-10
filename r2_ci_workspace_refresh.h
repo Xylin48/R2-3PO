@@ -45,35 +45,42 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
     v.activation=a->id;v.expected=a->receipt;
     if(fault) fault->id=a->id;
     R2CIRegistryOwner owner={0};
-    if(r2_ci_registry_probe(index,a->receipt.key.owner,read,source,&owner)) return -1;
-    if(owner.status!=R2_CI_RESOLVED) v.observed=owner.status;
-    else if(memcmp(owner.last_generation.bytes,a->receipt.key.generation.bytes,16))
-        v.observed=R2_CI_GENERATION_CHANGED;
-    else {
-        R2EvidenceScopedPage p={0};
-        int rc=r2_ci_revision_refresh(index,&a->receipt.key,read,source,&v.latest,&p);
-        int revised_turn=!rc && v.latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
-            v.latest.status==R2_CI_RESOLVED && p.page.count==1 &&
-            r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&a->receipt,&v.latest);
-        r2_evidence_scoped_release(&p);
-        if(rc || r2_ci_registry_dependencies(index,&a->receipt,1,&v.observed)) return -1;
-        if(revised_turn) {
-            R2CIResolution current=R2_CI_NOT_REQUESTED;
-            /* Binding replacement is a global lane failure, not a
-               bad activation. Do not skip its disposable visit on that
-               basis. Preserve the original registry observation. */
-            R2EvidenceGeneration q={0},target={0},journal={0};
-            if(!r2_ci_handoff_binding(queue,index,&q,&target) ||
-                memcmp(q.bytes,binding->queue.bytes,16) ||
-                memcmp(target.bytes,binding->target.bytes,16) ||
-                r2_ci_delivery_token(index,&journal) ||
-                memcmp(journal.bytes,binding->journal.bytes,16)) {
-                if(fault) *fault=(R2CIPageFault){0};
-                return -1;
-            }
-            if(r2_ci_registry_dependencies(index,&v.latest,1,&current) ||
-                current!=R2_CI_RESOLVED ||
-                r2_ci_job_enqueue_bound(queue,&binding->queue,&binding->target,&v.latest,&v.job)) return -1;
+    int rc=r2_ci_registry_probe(index,a->receipt.key.owner,read,source,&owner);
+    int revised_turn=0;
+    if(!rc) {
+        if(owner.status!=R2_CI_RESOLVED) v.observed=owner.status;
+        else if(memcmp(owner.last_generation.bytes,a->receipt.key.generation.bytes,16))
+            v.observed=R2_CI_GENERATION_CHANGED;
+        else {
+            R2EvidenceScopedPage p={0};
+            rc=r2_ci_revision_refresh(index,&a->receipt.key,read,source,&v.latest,&p);
+            revised_turn=!rc && v.latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
+                v.latest.status==R2_CI_RESOLVED && p.page.count==1 &&
+                r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&a->receipt,&v.latest);
+            r2_evidence_scoped_release(&p);
+            if(!rc) rc=r2_ci_registry_dependencies(index,&a->receipt,1,&v.observed);
+        }
+    }
+    /* A replacement binding is a global lane failure, even when no
+       revised conversation was produced or the native probe failed.
+       Do not skip a disposable cue visit or report progress against
+       another store. Retain any committed native registry observation. */
+    if(r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(binding,&actual)) {
+        if(fault) *fault=(R2CIPageFault){0};
+        return -1;
+    }
+    if(rc) return -1;
+    if(revised_turn) {
+        R2CIResolution current=R2_CI_NOT_REQUESTED;
+        if(r2_ci_registry_dependencies(index,&v.latest,1,&current) ||
+            current!=R2_CI_RESOLVED ||
+            r2_ci_job_enqueue_bound(queue,&binding->queue,&binding->target,&v.latest,&v.job)) {
+            /* The bound enqueue can discover a replacement after the
+               preflight. Distinguish this from a local admission fault. */
+            if(fault && (r2_ci_coordinator_binding(work,queue,index,&actual) ||
+                !r2_ci_coordinator_same(binding,&actual))) *fault=(R2CIPageFault){0};
+            return -1;
         }
     }
     if(fault) *fault=(R2CIPageFault){0};
