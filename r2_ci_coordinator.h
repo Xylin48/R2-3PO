@@ -12,6 +12,7 @@
 typedef struct {
     R2EvidenceGeneration workspace,queue,target,journal;
     unsigned next_lane;
+    int64_t pending_after,pending_through; /* disposable visit round */
 } R2CICoordinator;
 typedef struct {
     size_t attempted,delivery_steps,acknowledged,deferred,superseded;
@@ -42,6 +43,50 @@ static inline int r2_ci_coordinator_same(const R2CICoordinator *a,const R2CICoor
 {
     return !memcmp(a->workspace.bytes,b->workspace.bytes,16) && !memcmp(a->queue.bytes,b->queue.bytes,16) &&
         !memcmp(a->target.bytes,b->target.bytes,16) && !memcmp(a->journal.bytes,b->journal.bytes,16);
+}
+
+/* Select identity before validating or claiming its payload. A failed
+ * pending row remains pending, but cannot pin subsequent visits. Freeze
+ * the round's maximum ID; arrivals enter a later round. If the rest of
+ * a captured range disappeared, start at most one new round here rather
+ * than reporting idle while earlier pending work still exists.
+ * This is a visit cursor, not an acknowledgment or a recovery policy.
+ * The coordinator has already checked the serialized queue binding. */
+static inline int r2_ci_coordinator_pending_next(R2CICoordinator *c,sqlite3 *queue,int64_t *out)
+{
+    if(!c || !queue || !out || !sqlite3_get_autocommit(queue) ||
+        c->pending_after<0 || c->pending_through<c->pending_after ||
+        (c->pending_through && c->pending_after==c->pending_through)) return -1;
+    *out=0;
+    int64_t after=c->pending_after,through=c->pending_through;
+    for(int pass=0;pass<2;pass++) {
+        if(!through) {
+            if(r2_ci_scalar(queue,"SELECT coalesce(max(id),0) FROM main.ci_job WHERE state=1;",&through) ||
+                through<0) return -1;
+            if(!through) {c->pending_after=c->pending_through=0;return 0;}
+        }
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(queue,"SELECT id FROM main.ci_job WHERE state=?1 AND id>?2 AND id<=?3 ORDER BY id LIMIT 1;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,R2_CI_JOB_PENDING);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,after);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,through);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int64_t id=0;
+        if(rc==SQLITE_ROW) {
+            id=sqlite3_column_int64(st,0);
+            rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>after && id<=through?
+                sqlite3_step(st):SQLITE_ERROR;
+        }
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+        if(id) {
+            c->pending_after=id<through?id:0;
+            c->pending_through=id<through?through:0;
+            *out=id;return 1;
+        }
+        after=through=0;
+    }
+    /* A fresh nonempty high-water range with no matching ID is not idle. */
+    return -1;
 }
 
 /* A tick alternates lanes, including when budget=1. Idle or blocked lanes
@@ -76,10 +121,10 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
             else if(!rc) out->idle|=lane;
             else out->delivery_steps++;
         } else {
-            R2CIJobPage page={0};R2CIJob claimed={0};
-            if(r2_ci_job_page(queue,R2_CI_JOB_PENDING,0,INT64_MAX,1,&page)) {out->blocked|=lane;continue;}
-            if(!page.count) {out->idle|=lane;continue;}
-            int64_t id=page.jobs[0].id;
+            R2CIJob claimed={0};int64_t id=0;
+            int selected=r2_ci_coordinator_pending_next(c,queue,&id);
+            if(selected<0) {out->blocked|=lane;continue;}
+            if(!selected) {out->idle|=lane;continue;}
             if(r2_ci_job_claim(queue,id,&claimed)) {out->blocked|=lane;out->failed_job=id;continue;}
             int rc=r2_ci_job_process(queue,index,&claimed,read,source);
             if(rc==0) out->acknowledged++;
