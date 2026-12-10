@@ -50,12 +50,37 @@ static inline int r2_ci_knowledge_intent_init(sqlite3 *work)
 /* Called after the original reasoning and its source rows are inserted,
  * inside the existing workspace transaction. No independent save. */
 static inline int r2_ci_knowledge_intent_append_tx(sqlite3 *work,const R2CIThread *t,
-    const R2CIKnowledgeIntent *d,size_t count)
+    const R2CIKnowledgeIntent *d,const R2CIRevision *considered,size_t count)
 {
     if(!work || sqlite3_get_autocommit(work) || !t || t->id<=0 || t->version<=0 ||
         !r2_ci_knowledge_intent_valid(d,count)) return -1;
     if(d->kind==R2_CI_KNOWLEDGE_NONE) return 0;
+    if(!considered) return -1;
+    /* Confirm the actual persisted input slots, not only their count.
+       This also catches a source write rewritten by a database trigger. */
     sqlite3_stmt *st=NULL;
+    int checked=sqlite3_prepare_v2(work,
+        "SELECT s.slot,s.generation,s.native_id,s.observation,s.revision,s.digest "
+        "FROM main.ci_concept_reasoning_source s JOIN main.ci_concept_reasoning r ON r.id=s.receipt "
+        "WHERE r.thread=?1 AND r.version=?2 ORDER BY s.slot LIMIT 4;",-1,&st,NULL);
+    if(checked==SQLITE_OK) checked=sqlite3_bind_int64(st,1,t->id);
+    if(checked==SQLITE_OK) checked=sqlite3_bind_int64(st,2,t->version);
+    size_t n=0;
+    if(checked==SQLITE_OK) while((checked=sqlite3_step(st))==SQLITE_ROW) {
+        if(n>=count) {checked=SQLITE_ERROR;break;}
+        const R2CIRevision *r=&considered[n];
+        const void *g=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
+        const void *h=sqlite3_column_type(st,5)==SQLITE_BLOB && sqlite3_column_bytes(st,5)==32?sqlite3_column_blob(st,5):NULL;
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_int64(st,0)!=(int64_t)n+1 ||
+            !g || !h || r->key.owner!=R2_EVIDENCE_LIFE_LOG || memcmp(g,r->key.generation.bytes,16) ||
+            memcmp(h,r->digest,32) || sqlite3_column_type(st,2)!=SQLITE_INTEGER ||
+            sqlite3_column_int64(st,2)!=r->key.id || sqlite3_column_type(st,3)!=SQLITE_INTEGER ||
+            sqlite3_column_int64(st,3)!=r->observation || sqlite3_column_type(st,4)!=SQLITE_INTEGER ||
+            sqlite3_column_int64(st,4)!=r->revision) {checked=SQLITE_ERROR;break;}
+        n++;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || checked!=SQLITE_DONE || n!=count) return -1;
+    st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "INSERT INTO main.ci_concept_knowledge_intent(receipt,kind,state,subject_slot,subject_offset,subject_length,object_slot,object_offset,object_length) "
         "SELECT r.id,?3,1,?4,?5,?6,?7,?8,?9 FROM main.ci_concept_reasoning r "
