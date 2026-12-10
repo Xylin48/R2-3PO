@@ -1,0 +1,207 @@
+#ifndef R2_CI_EXTENDED_ASSESSMENT_H
+#define R2_CI_EXTENDED_ASSESSMENT_H
+#include "r2_ci_extended_state.h"
+#include "r2_input.h"
+
+#define R2_CI_EXTENDED_NOTE 192
+typedef struct {
+    int64_t ordinal,ref,receipt,version;
+    size_t slot;
+    R2CIRevision source;
+    int kind;
+    char note[R2_CI_EXTENDED_NOTE+1];
+    unsigned char prior[32],chain[32];
+} R2CIExtendedAssessment;
+typedef struct {
+    R2CIExtendedProgress progress;
+    R2CIInventoryItem next;
+} R2CIExtendedAttention;
+
+static inline int r2_ci_extended_assessment_hash(const R2CIExtendedSession *s,
+    const R2CIExtendedAssessment *a,unsigned char out[32])
+{
+    const R2CIRevision *r=a?&a->source:NULL;
+    if(!s || !a || !out || a->ordinal<=0 || a->ordinal>s->total || a->ref<=0 ||
+        a->receipt<=0 || a->version<s->start || a->slot<1 || a->slot>3 ||
+        !r2_evidence_key_valid(&r->key) || r->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+        r->status!=R2_CI_RESOLVED || r->known!=R2_CI_REV_PRESENT ||
+        r->revision<=0 || r->observation<r->revision || a->kind<1 || a->kind>4 ||
+        !a->note[0] || !memchr(a->note,0,sizeof(a->note)) || !r2_input_is_utf8(a->note)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
+    const char tag[]="R2-CI-extended-assessment-v1";unsigned int n=0;
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+        r2_ci_concept_hash_bytes(ctx,s->seed,32) && r2_ci_concept_hash_bytes(ctx,a->prior,32) &&
+        r2_ci_digest_u64(ctx,(uint64_t)a->ordinal) && r2_ci_digest_u64(ctx,(uint64_t)a->ref) &&
+        r2_ci_digest_u64(ctx,(uint64_t)a->receipt) && r2_ci_digest_u64(ctx,(uint64_t)a->version) &&
+        r2_ci_digest_u64(ctx,a->slot) && r2_ci_concept_hash_bytes(ctx,r->key.generation.bytes,16) &&
+        r2_ci_digest_u64(ctx,(uint64_t)r->key.id) && r2_ci_digest_u64(ctx,(uint64_t)r->observation) &&
+        r2_ci_digest_u64(ctx,(uint64_t)r->revision) && r2_ci_concept_hash_bytes(ctx,r->digest,32) &&
+        r2_ci_digest_u64(ctx,(uint64_t)a->kind) && r2_ci_concept_hash_bytes(ctx,a->note,strlen(a->note)) &&
+        EVP_DigestFinal_ex(ctx,out,&n)==1 && n==32;
+    EVP_MD_CTX_free(ctx);return ok?0:-1;
+}
+/* Read by exact ordinal, or ordinal=0 for the tail. Verify source and
+ * checkpoint attribution using the original reasoning receipt, not the
+ * assessment's duplicate fields alone. */
+static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExtendedSession *s,
+    int64_t ordinal,R2CIExtendedAssessment *out)
+{
+    *out=(R2CIExtendedAssessment){0};
+    if(!work || sqlite3_get_autocommit(work) || !s || ordinal<0 || ordinal>s->total) return -1;
+    sqlite3_stmt *st=NULL;
+    const char sql[]=
+        "SELECT a.ordinal,a.ref,a.receipt,a.slot,a.version,a.generation,a.native_id,a.observation,a.revision,"
+        "a.digest,a.kind,a.note,a.prior,a.chain,"
+        "r.thread=a.thread AND r.version=a.version AND r.polarity=0 AND r.status=0 "
+        "AND x.generation=a.generation AND x.native_id=a.native_id AND x.observation=a.observation "
+        "AND x.revision=a.revision AND x.digest=a.digest AND c.candidate=?4 AND c.target=?5 AND c.journal=?6 AND c.digest=?7 "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis b WHERE b.receipt=a.receipt) "
+        "FROM main.ci_extended_assessment a "
+        "LEFT JOIN main.ci_concept_reasoning r ON r.id=a.receipt "
+        "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=a.receipt AND x.slot=a.slot "
+        "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=a.thread AND c.version=a.version "
+        "WHERE a.thread=?1 AND a.start_version=?2 AND a.ordinal<=?3 ORDER BY a.ordinal DESC LIMIT 1;";
+    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,s->start);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,ordinal?ordinal:INT64_MAX);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,s->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,s->target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,s->journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIExtendedAssessment a={0};
+    if(found) {
+        a.ordinal=sqlite3_column_int64(st,0);a.ref=sqlite3_column_int64(st,1);a.receipt=sqlite3_column_int64(st,2);
+        int64_t slot=sqlite3_column_int64(st,3),kind=sqlite3_column_int64(st,10);
+        a.version=sqlite3_column_int64(st,4);a.source.key.owner=R2_EVIDENCE_LIFE_LOG;
+        a.source.key.id=sqlite3_column_int64(st,6);a.source.observation=sqlite3_column_int64(st,7);
+        a.source.revision=sqlite3_column_int64(st,8);a.source.status=R2_CI_RESOLVED;a.source.known=R2_CI_REV_PRESENT;
+        unsigned char actual[32];
+        const char *note=sqlite3_column_type(st,11)==SQLITE_TEXT?(const char *)sqlite3_column_text(st,11):NULL;
+        int length=sqlite3_column_bytes(st,11);
+        int ok=(!ordinal || a.ordinal==ordinal) && slot>=1 && slot<=3 && kind>=1 && kind<=4 &&
+            note && length>0 && length<=R2_CI_EXTENDED_NOTE && !memchr(note,0,(size_t)length) &&
+            !r2_ci_extended_blob(st,5,a.source.key.generation.bytes,16) && !r2_ci_extended_blob(st,9,a.source.digest,32) &&
+            !r2_ci_extended_blob(st,12,a.prior,32) && !r2_ci_extended_blob(st,13,a.chain,32) &&
+            sqlite3_column_type(st,14)==SQLITE_INTEGER && sqlite3_column_int(st,14)==1;
+        const int ints[]={0,1,2,3,4,6,7,8,10};
+        for(size_t i=0;ok && i<sizeof(ints)/sizeof(ints[0]);i++)
+            ok=sqlite3_column_type(st,ints[i])==SQLITE_INTEGER;
+        if(ok) {
+            a.slot=(size_t)slot;a.kind=(int)kind;memcpy(a.note,note,(size_t)length);
+            ok=!r2_ci_extended_assessment_hash(s,&a,actual) && !memcmp(actual,a.chain,32);
+        }
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(found) *out=a;
+    return found;
+}
+static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{
+    *out=(R2CIExtendedProgress){0};
+    R2CIExtendedProgress p={0};
+    int n=r2_ci_extended_session_plan_tx(work,thread,version,review,&p.session);
+    if(n!=1) return n;
+    memcpy(p.chain,p.session.seed,32);
+    if(p.session.start<=version) {
+        R2CIExtendedAssessment a={0},prior={0};
+        if(r2_ci_extended_assessment_read_tx(work,&p.session,0,&a)!=1 || a.version>version) return -1;
+        if(a.ordinal==1) {
+            if(a.version!=p.session.start || memcmp(a.prior,p.session.seed,32)) return -1;
+        } else if(r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal-1,&prior)!=1 ||
+            prior.ref>=a.ref || prior.version>=a.version || prior.receipt>=a.receipt || memcmp(prior.chain,a.prior,32)) return -1;
+        p.done=a.ordinal;p.after=a.ref;p.last_receipt=a.receipt;p.last_version=a.version;memcpy(p.chain,a.chain,32);
+    }
+    *out=p;return 1;
+}
+static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,const R2CIExtendedProgress *b)
+{
+    return a && b && a->session.thread==b->session.thread && a->session.start==b->session.start &&
+        !memcmp(a->session.seed,b->session.seed,32) && a->done==b->done && a->after==b->after &&
+        a->last_receipt==b->last_receipt && a->last_version==b->last_version && !memcmp(a->chain,b->chain,32);
+}
+static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,const R2CIExtendedAttention *b)
+{
+    return r2_ci_extended_progress_same(&a->progress,&b->progress) && a->next.ref==b->next.ref &&
+        a->next.roles==b->next.roles && (!a->next.ref || r2_evidence_key_equal(&a->next.key,&b->next.key));
+}
+static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedAttention *out)
+{
+    *out=(R2CIExtendedAttention){0};
+    if(!work || !index || !review || !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index)) return -1;
+    if(!review->inventory.complete) return 0;
+    if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIExtendedAttention a={0};int n=r2_ci_extended_progress_tx(work,thread,version,review,&a.progress);
+    if(r2_ci_finish(work,n>=0)) return -1;
+    if(n!=1) return n;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIInventoryState current={0};
+    n=r2_ci_inventory_observed_tx(index,review->candidate,&current);
+    if(n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)) n=0;
+    if(n==1) {
+        int found=r2_ci_extended_root_next_tx(index,&current,a.progress.after,&a.next);
+        if(found<0 || (found==1)!=(a.progress.done<a.progress.session.total)) n=-1;
+    }
+    if(r2_ci_finish(index,n>=0)) return -1;
+    if(n==1) *out=a;
+    return n;
+}
+/* Append the exact next root on the checkpoint that actually supplied
+ * its utterance. The caller checks catalog membership before entering
+ * the workspace transaction. No index/native access in this callback. */
+static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
+    size_t slot,int kind,const char *note)
+{
+    if(!kind) return note && !note[0]?0:-1;
+    if(!work || sqlite3_get_autocommit(work) || !t || !review || !expected || !source || !note ||
+        !expected->next.ref || !r2_evidence_key_equal(&source->key,&expected->next.key) ||
+        t->version<=1 || t->id!=expected->progress.session.thread ||
+        !r2_ci_extended_session_matches(&expected->progress.session,review)) return -1;
+    R2CIExtendedProgress p={0};
+    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
+        !r2_ci_extended_progress_same(&p,&expected->progress) || p.done>=p.session.total ||
+        expected->next.ref<=p.after) return -1;
+    if(p.session.start==t->version && r2_ci_extended_session_write_tx(work,&p.session)) return -1;
+    if(strlen(note)>R2_CI_EXTENDED_NOTE) return -1;
+    R2CIExtendedAssessment a={.ordinal=p.done+1,.ref=expected->next.ref,.version=t->version,
+        .slot=slot,.source=*source,.kind=kind};
+    memcpy(a.note,note,strlen(note)+1);memcpy(a.prior,p.chain,32);
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT id FROM main.ci_concept_reasoning WHERE thread=?1 AND version=?2 AND polarity=0 AND status=0;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,t->version);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+        (a.receipt=sqlite3_column_int64(st,0))>p.last_receipt) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || r2_ci_extended_assessment_hash(&p.session,&a,a.chain)) return -1;
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_extended_assessment(thread,start_version,ordinal,ref,receipt,slot,version,generation,native_id,"
+        "observation,revision,digest,kind,note,prior,chain) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);",-1,&st,NULL);
+    const int64_t ints[]={t->id,p.session.start,a.ordinal,a.ref,a.receipt,(int64_t)a.slot,a.version};
+    for(int i=0;rc==SQLITE_OK && i<7;i++) rc=sqlite3_bind_int64(st,i+1,ints[i]);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,8,source->key.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,9,source->key.id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,10,source->observation);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,11,source->revision);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,12,source->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,13,kind);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,14,a.note,-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,15,a.prior,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,16,a.chain,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
+    R2CIExtendedAssessment saved={0};
+    return r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal,&saved)==1 &&
+        !memcmp(a.chain,saved.chain,32)?0:-1;
+}
+#endif
