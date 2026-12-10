@@ -283,7 +283,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         (r2_ci_meta_learning_eligibility(&selection->review.review)!=R2_CI_LEARN_ELIGIBLE ||
          !r2_ci_knowledge_complete_input(sources,d->considered,d->considered_count))) return R2_CI_CONCEPT_RETRY;
     if(d->knowledge.kind==R2_CI_KNOWLEDGE_REAFFIRM &&
-        (r2_ci_meta_basis_state(&selection->review.review)==R2_CI_ORIGIN_CURRENT || sources->history_before))
+        (r2_ci_meta_basis_state(&selection->review.review)==R2_CI_ORIGIN_CURRENT || sources->history_before ||
+         sources->comparison_pending || sources->comparison_older))
         return R2_CI_CONCEPT_RETRY;
     R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,selection);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
