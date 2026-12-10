@@ -1,7 +1,7 @@
 #ifndef R2_CI_REASONING_RECEIPT_H
 #define R2_CI_REASONING_RECEIPT_H
 #include "r2_ci_knowledge_result.h"
-#include "r2_ci_cumulative_review.h"
+#include "r2_ci_cumulative_synthesis.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 
@@ -50,6 +50,8 @@ typedef struct {
     R2CIReasoningScope scope;
     R2CIKnowledgeIntent knowledge;
     R2CICumulativePlan cumulative;
+    R2CISynthesisPlan synthesis;
+    char synthesis_note[R2_CI_SYNTHESIS_NOTE+1];
     R2CIAssessment assessments[R2_CI_CUMULATIVE_SLOTS];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t considered_count;
@@ -98,7 +100,8 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     if(r2_ci_concept_rotation_gap_init(work)) return -1;
     if(r2_ci_concept_comparison_cursor_init(work)) return -1;
     if(r2_ci_knowledge_intent_init(work)) return -1;
-    return r2_ci_cumulative_init(work);
+    if(r2_ci_cumulative_init(work)) return -1;
+    return r2_ci_synthesis_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
@@ -121,10 +124,14 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
     if((d->comparison_gap!=R2_CI_ATTENTION_NO_GAP && d->comparison_gap!=R2_CI_ATTENTION_UNAVAILABLE &&
         d->comparison_gap!=R2_CI_ATTENTION_NO_TEXT) ||
         (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
+    if(d->synthesis_note[0] && (d->polarity || d->knowledge.kind || !d->cumulative.start ||
+        d->cumulative.done!=d->cumulative.total || !d->synthesis.count ||
+        d->synthesis.count>R2_CI_SYNTHESIS_PAGE || d->synthesis.start!=d->cumulative.start ||
+        !memchr(d->synthesis_note,0,sizeof(d->synthesis_note)) || !r2_input_is_utf8(d->synthesis_note))) return 0;
     for(size_t i=0;i<R2_CI_CUMULATIVE_SLOTS;i++) {
         const R2CIAssessment *a=&d->assessments[i];
         if(!a->kind) {if(a->note[0]) return 0;continue;}
-        if(d->polarity || d->knowledge.kind || !d->cumulative.start || i>=d->considered_count ||
+        if(d->polarity || d->knowledge.kind || d->synthesis_note[0] || !d->cumulative.start || i>=d->considered_count ||
             a->kind<R2_CI_ASSESS_SUPPORT || a->kind>R2_CI_ASSESS_UNCERTAIN ||
             !a->note[0] || !memchr(a->note,0,sizeof(a->note)) || !r2_input_is_utf8(a->note)) return 0;
     }
@@ -228,6 +235,8 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
     if(!a->selection || !a->cumulative || r2_ci_cumulative_append_tx(work,t,review,a->selection,a->cumulative,
         a->decision->considered,a->decision->considered_count,a->decision->assessments)) return -1;
+    if(r2_ci_synthesis_append_tx(work,t,review,a->selection,a->cumulative,
+        &a->decision->synthesis,a->decision->synthesis_note)) return -1;
     if(s->comparison_selected.id) {
         if(!s->comparison_requested || s->candidate!=review->candidate) return -1;
         const R2CIComparisonCue *cue=&s->comparison_selected;
@@ -375,6 +384,12 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     if((d->cumulative.start && !r2_ci_cumulative_same(&d->cumulative,&cumulative)) ||
         !r2_ci_cumulative_assessments_valid(selection,&cumulative,d->considered,d->considered_count,d->assessments))
         return R2_CI_CONCEPT_RETRY;
+    if(d->synthesis_note[0]) {
+        R2CISynthesisPlan synthesis={0};
+        int n=r2_ci_synthesis_plan(work,selection,&cumulative,&synthesis);
+        if(n<0) return R2_CI_CONCEPT_ERROR;
+        if(n!=1 || !r2_ci_synthesis_same(&d->synthesis,&synthesis)) return R2_CI_CONCEPT_RETRY;
+    }
     R2CIThread t={0};
     if(r2_ci_thread_load(work,selection->thread,&t)!=1) return R2_CI_CONCEPT_ERROR;
     if(t.version!=selection->version || t.state>=R2_CI_THREAD_COMPLETED || t.stage==INT64_MAX) return R2_CI_CONCEPT_RETRY;
