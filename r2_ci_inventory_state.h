@@ -55,7 +55,7 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "cue_after INTEGER NOT NULL CHECK(cue_after BETWEEN 0 AND cue_through),"
         "classified INTEGER NOT NULL CHECK(classified BETWEEN 0 AND classification_after),"
         "cues INTEGER NOT NULL CHECK(cues BETWEEN 0 AND cue_after),"
-        "sources INTEGER NOT NULL CHECK(sources>=2),roots INTEGER NOT NULL CHECK(roots BETWEEN 0 AND sources),"
+        "sources INTEGER NOT NULL CHECK(sources>=1),roots INTEGER NOT NULL CHECK(roots BETWEEN 0 AND sources),"
         "complete INTEGER NOT NULL CHECK(complete IN(0,1)),"
         "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
         "CHECK(cue_after=0 OR classification_after=classification_through),"
@@ -146,7 +146,7 @@ static inline int r2_ci_inventory_state_valid(const R2CIInventoryState *v)
         v->classification_after>=0 && v->classification_after<=v->boundary.classification_through &&
         v->cue_after>=0 && v->cue_after<=v->boundary.cue_through &&
         v->classified>=0 && v->classified<=v->classification_after &&
-        v->cues>=0 && v->cues<=v->cue_after && v->sources>=2 && v->roots>=0 && v->roots<=v->sources &&
+        v->cues>=0 && v->cues<=v->cue_after && v->sources>=1 && v->roots>=0 && v->roots<=v->sources &&
         (!v->cue_after || v->classification_after==v->boundary.classification_through) &&
         (v->complete==0 || v->complete==1) && (!v->complete ||
         (v->classification_after==v->boundary.classification_through && v->cue_after==v->boundary.cue_through));
