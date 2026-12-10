@@ -230,4 +230,67 @@ static inline int r2_ci_synthesis_same(const R2CISynthesisPlan *a,const R2CISynt
     }
     return 1;
 }
+
+/* The synthesis is a separate explicit operation. Store the integrated
+ * rationale and every input assessment identity in the same checkpoint
+ * transaction, with a pointer to the exact preceding synthesis. */
+static inline int r2_ci_synthesis_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIConceptSelection *sel,
+    const R2CICumulativePlan *coverage,const R2CISynthesisPlan *expected,const char *note)
+{
+    if(!note || !*note) return 0;
+    if(!work || sqlite3_get_autocommit(work) || !t || !review || !sel || !coverage ||
+        !expected || !expected->count || t->id!=sel->thread || t->version!=sel->version+1 ||
+        !r2_ci_concept_same(review,&sel->review) || strlen(note)>R2_CI_SYNTHESIS_NOTE ||
+        !r2_input_is_utf8(note)) return -1;
+    R2CISynthesisPlan plan={0};
+    if(r2_ci_synthesis_plan_tx(work,sel,coverage,&plan)!=1 ||
+        !r2_ci_synthesis_same(&plan,expected)) return -1;
+    unsigned char digest[32];
+    if(!r2_ci_synthesis_digest(note,strlen(note),digest)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_cumulative_synthesis(receipt,thread,version,start_version,from_count,through_count,prior_receipt,prior_digest,note,note_digest) "
+        "SELECT r.id,r.thread,r.version,p.start_version,?4,?5,?6,?7,?8,?9 "
+        "FROM main.ci_concept_reasoning r JOIN main.ci_cumulative_step p ON p.thread=r.thread AND p.version=r.version "
+        "JOIN main.ci_concept_checkpoint c ON c.thread=r.thread AND c.version=r.version "
+        "WHERE r.thread=?1 AND r.version=?2 AND p.start_version=?3 AND c.candidate=?10 AND c.digest=?11 AND r.polarity=0 "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=r.id) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=r.id);",-1,&st,NULL);
+    const int64_t ids[]={t->id,t->version,plan.start,(int64_t)plan.after,(int64_t)(plan.after+plan.count)};
+    for(int i=0;rc==SQLITE_OK && i<5;i++) rc=sqlite3_bind_int64(st,i+1,ids[i]);
+    if(rc==SQLITE_OK && plan.prior_receipt) rc=sqlite3_bind_int64(st,6,plan.prior_receipt);
+    if(rc==SQLITE_OK && plan.prior_receipt) rc=sqlite3_bind_blob(st,7,plan.prior_digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,8,note,-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,9,digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,10,review->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,11,review->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t receipt=sqlite3_last_insert_rowid(work);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1 || receipt<=plan.prior_receipt) return -1;
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_cumulative_synthesis_source(synthesis,slot,assessment_receipt,assessment_slot,rationale_digest) "
+        "SELECT ?1,?2,a.receipt,a.slot,?5 FROM main.ci_cumulative_assessment a "
+        "WHERE a.receipt=?3 AND a.slot=?4 AND a.thread=?6 AND a.start_version=?7;",-1,&st,NULL);
+    for(size_t i=0;rc==SQLITE_OK && i<plan.count;i++) {
+        const R2CIAssessmentRef *ref=&plan.page[i].ref;
+        rc=sqlite3_bind_int64(st,1,receipt);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,(int64_t)i+1);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,ref->receipt);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,(int64_t)ref->slot);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,ref->rationale_digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,t->id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,plan.start);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(work)==1?sqlite3_reset(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
+    R2CIConceptSelection next=*sel;next.version=t->version;
+    R2CISynthesisPlan saved={0};
+    if(r2_ci_synthesis_plan_tx(work,&next,coverage,&saved)!=1 || saved.start!=plan.start ||
+        saved.total!=plan.total || saved.after!=plan.after+plan.count ||
+        saved.prior_receipt!=receipt || saved.prior_version!=t->version ||
+        memcmp(saved.prior_digest,digest,32) || strcmp(saved.prior_note,note)) return -1;
+    return 0;
+}
 #endif
