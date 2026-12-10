@@ -117,6 +117,7 @@
 #include "Addiction.h"
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
 #include "r2_ci_scheduler_runtime.h"
+#include "r2_ci_extended_audit_cursor.h"
 #include "r2_ci_turn_context.h"
 #include "r2_ci_formation_model.h"
 #endif
@@ -17330,9 +17331,22 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
             runtime->index, s->thread, &v) != R2_CI_CONCEPT_OK ||
         v.candidate_missing || v.thread.version != s->version ||
         v.thread.state >= R2_CI_THREAD_COMPLETED ||
-        r2_cognitive_thread_pending(runtime->work, s->thread) != 0 ||
-        (v.thread.stage > 0 && v.thread.state != R2_CI_THREAD_SUSPENDED &&
-            !v.review_changed && !v.checkpoint_changed)) {
+        r2_cognitive_thread_pending(runtime->work, s->thread) != 0) {
+        r2_ci_recurrent_release_concept(r);return 0;
+    }
+    if (r2_cognitive_scheduler_yield(NULL)) return 0;
+    const R2CIExtendedProgress *extended = &s->extended.progress;
+    if (extended->session.start && !extended->gaps && extended->done == extended->session.total) {
+        int advanced = 0;
+        (void)r2_ci_extended_audit_durable_step(&r->maintenance, runtime->work, runtime->queue,
+            runtime->index, s->thread, s->version, &advanced);
+        if (advanced) {
+            r2_ci_recurrent_release_concept(r);
+            return 1;
+        }
+    }
+    if (v.thread.stage > 0 && v.thread.state != R2_CI_THREAD_SUSPENDED &&
+        !v.review_changed && !v.checkpoint_changed) {
         r2_ci_recurrent_release_concept(r);return 0;
     }
     const uint64_t interval = (uint64_t)THINK_INTERVAL * 1000U;

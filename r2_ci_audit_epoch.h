@@ -1,0 +1,117 @@
+#ifndef R2_CI_AUDIT_EPOCH_H
+#define R2_CI_AUDIT_EPOCH_H
+#include "r2_ci_episode_sqlite.h"
+
+/* Each guard lives in the same transaction as the data it protects.
+ * The durable scanner also pins the canonical catalog/revision epoch.
+ * Reading the audit receipt or writing its cursor changes neither guard. */
+#define R2_CI_AUDIT_BUMP(KEY) \
+    "INSERT INTO ci_extended_audit_epoch(scope,serial) VALUES(" KEY ",1) " \
+    "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;"
+#define R2_CI_AUDIT_RECORD(TABLE,KEY) \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_i AFTER INSERT ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_BUMP("new." KEY) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_u AFTER UPDATE ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_BUMP("old." KEY) R2_CI_AUDIT_BUMP("new." KEY) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_d AFTER DELETE ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_BUMP("old." KEY) " END;"
+#define R2_CI_AUDIT_RECEIPT(ROW) \
+    "INSERT INTO ci_extended_audit_epoch(scope,serial) SELECT thread,1 FROM (" \
+    "SELECT thread FROM ci_extended_assessment WHERE receipt=" ROW \
+    " UNION SELECT thread FROM ci_extended_synthesis WHERE receipt=" ROW ") WHERE 1 " \
+    "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;"
+#define R2_CI_AUDIT_RECEIPT_TABLE(TABLE) \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_i AFTER INSERT ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_RECEIPT("new.receipt") " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_u AFTER UPDATE ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_RECEIPT("old.receipt") R2_CI_AUDIT_RECEIPT("new.receipt") " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_d AFTER DELETE ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_RECEIPT("old.receipt") " END;"
+#define R2_CI_AUDIT_EPOCH_TABLE \
+    "CREATE TABLE IF NOT EXISTS main.ci_extended_audit_epoch(" \
+    "scope INTEGER PRIMARY KEY CHECK(scope>=0)," \
+    "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0));"
+
+static inline int r2_ci_audit_index_init(sqlite3 *index)
+{
+    if(!index || !sqlite3_get_autocommit(index) ||
+        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=sqlite3_exec(index,R2_CI_AUDIT_EPOCH_TABLE
+        R2_CI_AUDIT_RECORD("ci_inventory_source","candidate")
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ref_audit_i AFTER INSERT ON ci_ref "
+        "WHEN EXISTS(SELECT 1 FROM ci_inventory_source WHERE source=new.id) "
+        "BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ref_audit_u AFTER UPDATE OF id,generation,owner,native_id ON ci_ref "
+        "BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ref_audit_d AFTER DELETE ON ci_ref "
+        "BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_source_revision_audit_observation AFTER UPDATE OF observation ON ci_source_revision "
+        "WHEN new.observation<old.observation BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_owner_probe_audit_observation AFTER UPDATE OF observation ON ci_owner_probe "
+        "WHEN new.observation<old.observation BEGIN " R2_CI_AUDIT_BUMP("0") " END;",NULL,NULL,NULL)==SQLITE_OK;
+    return r2_ci_finish(index,ok);
+}
+
+static inline int r2_ci_audit_workspace_init(sqlite3 *work)
+{
+    if(!work || !sqlite3_get_autocommit(work) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=sqlite3_exec(work,R2_CI_AUDIT_EPOCH_TABLE
+        /* Only existing checkpoint/receipt changes can replace verified
+         * attribution. Ordinary subsequent checkpoints are append-only. */
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_checkpoint_audit_i AFTER INSERT ON ci_concept_checkpoint "
+        "WHEN EXISTS(SELECT 1 FROM ci_extended_session WHERE thread=new.thread AND start_version=new.version) "
+        "OR EXISTS(SELECT 1 FROM ci_concept_reasoning WHERE thread=new.thread AND version=new.version) "
+        "BEGIN " R2_CI_AUDIT_BUMP("new.thread") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_checkpoint_audit_u AFTER UPDATE ON ci_concept_checkpoint "
+        "BEGIN " R2_CI_AUDIT_BUMP("old.thread") R2_CI_AUDIT_BUMP("new.thread") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_checkpoint_audit_d AFTER DELETE ON ci_concept_checkpoint "
+        "BEGIN " R2_CI_AUDIT_BUMP("old.thread") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_reasoning_audit_i AFTER INSERT ON ci_concept_reasoning "
+        "BEGIN " R2_CI_AUDIT_RECEIPT("new.id") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_reasoning_audit_u AFTER UPDATE ON ci_concept_reasoning "
+        "BEGIN " R2_CI_AUDIT_RECEIPT("old.id") R2_CI_AUDIT_RECEIPT("new.id") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_reasoning_audit_d BEFORE DELETE ON ci_concept_reasoning "
+        "BEGIN " R2_CI_AUDIT_RECEIPT("old.id") " END;"
+        R2_CI_AUDIT_RECORD("ci_extended_session","thread")
+        R2_CI_AUDIT_RECORD("ci_extended_assessment","thread")
+        R2_CI_AUDIT_RECORD("ci_extended_synthesis","thread")
+        R2_CI_AUDIT_RECORD("ci_extended_gap","thread")
+        R2_CI_AUDIT_RECEIPT_TABLE("ci_concept_reasoning_source")
+        R2_CI_AUDIT_RECEIPT_TABLE("ci_concept_knowledge_intent")
+        R2_CI_AUDIT_RECEIPT_TABLE("ci_cumulative_assessment")
+        R2_CI_AUDIT_RECEIPT_TABLE("ci_cumulative_synthesis")
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_audit_cursor("
+        "thread INTEGER PRIMARY KEY REFERENCES ci_thread(id),"
+        "seed BLOB NOT NULL CHECK(length(seed)=32),"
+        "synthesis BLOB NOT NULL CHECK(length(synthesis)=32),"
+        "work_epoch INTEGER NOT NULL,index_epoch INTEGER NOT NULL,identity_epoch INTEGER NOT NULL,"
+        "work_schema INTEGER NOT NULL,index_schema INTEGER NOT NULL,"
+        "catalog_after INTEGER NOT NULL CHECK(catalog_after>0),"
+        "visited INTEGER NOT NULL CHECK(visited>0),"
+        "assessed INTEGER NOT NULL CHECK(assessed BETWEEN 0 AND visited),"
+        "through_count INTEGER NOT NULL CHECK(through_count BETWEEN 0 AND assessed),"
+        "progress BLOB NOT NULL CHECK(typeof(progress)='blob' AND length(progress)=32));",
+        NULL,NULL,NULL)==SQLITE_OK;
+    return r2_ci_finish(work,ok);
+}
+
+static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT serial FROM main.ci_extended_audit_epoch WHERE scope=?1;",-1,&st,NULL);
+    *out=0;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,scope);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        *out=sqlite3_column_int64(st,0);
+        rc=sqlite3_step(st);
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *out>=0?0:-1;
+}
+#undef R2_CI_AUDIT_BUMP
+#undef R2_CI_AUDIT_RECORD
+#undef R2_CI_AUDIT_RECEIPT
+#undef R2_CI_AUDIT_RECEIPT_TABLE
+#undef R2_CI_AUDIT_EPOCH_TABLE
+#endif

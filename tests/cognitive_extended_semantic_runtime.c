@@ -2,7 +2,7 @@
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_reasoning_model.h"
-#include "r2_ci_extended_audit.h"
+#include "r2_ci_extended_audit_cursor.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -256,6 +256,62 @@ int main(void)
     audit_begin(&s,&t,&audit);
     assert(!audit.cursor.visited && audit_run(&s,&audit)==R2_CI_EXT_AUDIT_COMPLETE &&
         audit.page.through-audit.page.from==1);
+
+    int advanced=-1;
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_PROGRESS && advanced);
+    assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==1);
+    r2_ci_scheduler_close(&s);
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(&s));
+    b=&s.recurrent.maintenance;
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_PROGRESS && advanced);
+    assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==2);
+    sql(s.work,"CREATE TEMP TRIGGER fail_audit_cursor BEFORE UPDATE ON ci_extended_audit_cursor "
+        "BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_ERROR && !advanced && scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==2);
+    sql(s.work,"DROP TRIGGER temp.fail_audit_cursor;");
+    sql(s.work,"UPDATE ci_extended_audit_cursor SET visited=visited+1;");
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_ERROR && !advanced);
+    sql(s.work,"UPDATE ci_extended_audit_cursor SET visited=visited-1;");
+    R2CIRevision same_source={0};R2EvidenceScopedPage same_payload={0};
+    assert(!r2_ci_revision_refresh(s.index,&a,reader,src,&same_source,&same_payload));
+    r2_evidence_scoped_release(&same_payload);
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_PROGRESS && advanced);
+    assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==3);
+    R2CIExtendedAuditResult durable=R2_CI_EXT_AUDIT_PROGRESS;
+    for(int unit=0;unit<ROOTS+PAGES+1 && durable==R2_CI_EXT_AUDIT_PROGRESS;unit++)
+        durable=r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced);
+    assert(durable==R2_CI_EXT_AUDIT_COMPLETE && advanced &&
+        scalar(s.work,"SELECT through_count FROM ci_extended_audit_cursor;")==ROOTS);
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_COMPLETE && !advanced);
+    prepare(&s,src,&t,&sel,&in);
+    assert(!parse(&in,"{\"wait\":false,\"note\":\"Ordinary checkpoint.\",\"classification\":null}",&d));
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    t=saved;r2_ci_reasoning_input_release(&in);
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_COMPLETE && !advanced);
+    sql(s.work,"UPDATE ci_concept_reasoning_source SET observation=observation+1 WHERE "
+        "(receipt,slot)=(SELECT receipt,slot FROM ci_extended_assessment WHERE ordinal=1);");
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_ERROR && !advanced);
+    sql(s.work,"UPDATE ci_concept_reasoning_source SET observation=observation-1 WHERE "
+        "(receipt,slot)=(SELECT receipt,slot FROM ci_extended_assessment WHERE ordinal=1);");
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_PROGRESS && advanced);
+    assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==1);
+    sql(s.index,flip_role);
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_ERROR && !advanced);
+    sql(s.index,flip_role);
+    assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+        R2_CI_EXT_AUDIT_PROGRESS && advanced);
+    assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==1);
 
     /* Model a durable A -> B -> A review transition without relying on
        a source generation change. The previous A session stays historical. */
