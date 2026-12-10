@@ -2114,3 +2114,60 @@ actual foreground timing and old/new executable rollback matrix
 remain required. P5 not complete. No changes to startup identity,
 native database ownership, model configuration, main branch or physical
 host; Living Colors and Alternate Self remain deferred.
+
+
+P5 continuation — pending consolidation round isolation (2026-12-10)
+=====================================================================
+Started at d9c40ffedee3d2f55318f06864f3a428622b14d9. Re-read the active
+handoff, READ_FIRST and latest implementation evidence. Trace:
+r2_ci_recurrent_step -> r2_ci_coordinator_tick -> r2_ci_job_page ->
+r2_ci_job_read_tx -> r2_ci_job_claim -> r2_ci_job_process.
+The old coordinator always selected the first pending job. A malformed
+payload or failed claim left that same ID pending and could prevent all
+later jobs from being claimed. A process failure after a successful claim
+already retained its durable claim; that recovery contract is unchanged.
+
+8574c03 changes r2_ci_coordinator.h: finite disposable pending-ID rounds
+using the existing (state,id) queue index. Select raw identity before
+payload validation, advance visit before claim, retain original error
+and failed job ID, and retry pending failures on later rounds. A vanished
+remainder wraps once before declaring idle, so an earlier pending record
+cannot be hidden by a completed visit range. Claimed/deferred jobs remain
+subject to existing explicit recovery; no state is forged, no row is
+discarded, no schema or original public job-page API changes. The
+ordered change journal remains contiguous, rather than skipping
+unreconciled dependencies. Decision: keep this round cursor in memory
+like other disposable discovery cursors; a restart safely begins again.
+
+7467052 extends tests/cognitive_coordinator_runtime.c with malformed
+pending observation, transaction-aborted claim, healthy later job,
+arrival above captured high-water, subsequent repair and exactly one
+acknowledged claim per repaired job. Authored but not executed as part
+of the complete native fixture.
+
+Executed isolated C check of the exact 2180-byte pending selector
+fragment, FNV1a32 aba0503c, read-back blob
+208188a3476eef0238d5a6aedecb887a8f00c757, against SQLite 3.46.1 with
+synthetic minimal queue and scalar adapter. PASS: selection does not
+write, failed IDs remain pending, finite arrival boundary, later
+selection, disappeared tail wraps without false idle, disposable
+restart, actual empty idle, rejection of open transaction and missing
+table, subsequent repair. Compiled with Debian cc 14.2.0:
+cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
+/tmp/r2-p5-pending-round/test.c -lsqlite3
+-o /tmp/r2-p5-pending-round/test
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
+/tmp/r2-p5-pending-round/test exited 0; no sanitizer diagnostics.
+This checks the selector boundary, not actual production job claim,
+native owner processing, or full coordinator fixture.
+
+Direct git ls-remote again failed github.com DNS resolution. Connector
+atomic tree/commit attempt did not advance branch; sequential
+contents writes succeeded and the source fragment was read back.
+Full builds and native suite remain unverified for the current head.
+Next P5: exercise the actual native coordinator fixture, audit
+ordered journal dependent failure and replay without falsely
+advancing coverage, and extend refresh/association/concept failure
+fixtures and old/new rollback/performance matrix. No main merge,
+deployment, startup/model change, Living Colors or Alternate Self.
