@@ -2017,3 +2017,100 @@ integrity/rollback matrix, and sustained scheduler/foreground
 measurements using current code. Investigate potential bounded
 manifest sidecar downgrade handling before Phase G. No real robot,
 model/startup changes, or Living Colors/Alternate Self integration.
+
+
+P5 continuation — recurrent discovery isolation and cumulative identity (2026-12-10)
+==================================================================================
+Started from 1e84f89dcc5b05d4f21123d7a952c3a993473bb8. Directly traced the
+recurrent coordinator, attention, prospective, knowledge, concept and
+active-cue refresh paths, and bounded knowledge intent/result/manifest
+storage. Volume V §§09–11, especially V39/V40, remain the governing
+verification scope.
+
+Discovery: a malformed selected thread, armed reminder, hypothesis,
+association or concept could invalidate a complete discovery page and
+pin its cursor. The active-cue refresh path had the same issue after
+selection. Added r2_ci_page_fault.h and observed variants of existing
+page readers. Original page APIs remain wrappers with unchanged
+success/failure semantics. Failure metadata identifies the actual
+record and earlier withheld item count, not a valid partial page.
+Recurrent lanes retain their captured round, narrow to one item when
+a failed page has a healthy preceding prefix, advance only a known
+first failed identity, preserve durable records, and revisit it next
+round. Unknown/global failure does not advance the visit. Independent
+masks distinguish hypotheses and associations and suppress successful
+sweep completion when a record failed. Production diagnostics identify
+intent lane, discovery kind, actual failed ID, and withheld prefix.
+Exact native feed/journal scans deliberately retain their contiguous
+coverage contract; no arbitrary cursor advance across missing native
+evidence was introduced.
+
+Cumulative identity: bounded adoption already checks complete direct
+source coverage; no demonstrated invalid direct adoption from a missing
+manifest. But an absent cumulative manifest previously lost its
+distinction from an original direct operation. Added the independent
+ci_cumulative_manifest_identity table, keyed by workspace generation
+and receipt with the original operation digest, to both existing
+manifest stores. An AFTER INSERT trigger captures old named-column
+writers in the same transaction; operation identity cannot be updated
+or deleted through ordinary row writes. First initialization of an
+old manifest store migrates existing identities in one transaction;
+reopening an upgraded store does not repeat that scan. Missing payload
+or header table, missing marker on an upgraded header, or mismatched
+identity fails rather than converting the decision to direct knowledge.
+The old read-only format remains readable without the identity table.
+Limits: missing records already lost before migration cannot be
+reconstructed; simultaneous loss of both ledgers is not detectable by
+this identity check. One-time migration cost remains to be measured.
+No claim of old binary understanding new evidence or adversarial
+database tamper resistance.
+
+Native fixtures authored/extended (not executed against full tree):
+tests/cognitive_recurrent_runtime.c (malformed middle thread, healthy
+prefix, later armed reminder, repaired round, no durable writes);
+tests/cognitive_knowledge_attention_runtime.c (middle hypothesis);
+tests/cognitive_expanded_adoption_runtime.c (identity rollback,
+pre-marker upgrade, missing payload, destination historical replay).
+Refresh/association/concept-specific full-tree failure injection and
+the broader migration matrix remain open.
+
+Executed isolated native C verification, using actual SQLite and
+byte-matched contiguous production functions, with minimal synthetic
+upstream type/owner or hash-validation adapters:
+- /tmp/r2-p5-discovery/test.c: recurrent cursor helpers 2825 bytes,
+  FNV1a32 e1d946da, blob 0008191309b7096b58876933e8cb1a4c77932f11;
+  attention observed page 4230 bytes, 1120b20b, blob
+  9e0003a427a6cc0a8560e0a681ad0b4eeb316296; prospective observed page
+  3583 bytes, 9263548a, blob e77b2e0a30b0f188f2af09fc9c227fde67aa7b7f.
+  PASS: middle/first row failure, healthy prefix delivery, later
+  records, incomplete sweep, repair, new-arrival bound, workspace/index
+  faults, missing trigger table, transaction closure and no discovery
+  writes. Upstream native thread/registry readers represented by
+  SQLite adapters, not full production owner integration.
+- /tmp/r2-p5-manifest/test.c: manifest store init/identity/read fragment
+  15572 bytes, FNV1a32 3b8be4a4, blob
+  5cbbfd42d82d5ad3524c845c2d97c09760b38a16; knowledge manifest wrapper
+  817 bytes, bcf90666, blob 03682550106bcb0da763703cab94529f07d07f42.
+  PASS: old-format read, migration, repeat init, reopen, workspace
+  isolation, direct absence, missing manifest/header table, changed
+  operation digest, immutable marker, conflicting old-style insert,
+  transaction rollback, legacy writer capture and FK integrity.
+  Existing manifest content hash validation was simulated; this is
+  a storage/identity test, not a cryptographic or native adoption pass.
+Both compiled with cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -lsqlite3
+(manifest additionally -D_POSIX_C_SOURCE=200809L). Ran with
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+UBSAN_OPTIONS=halt_on_error=1; exit 0 and no sanitizer diagnostics.
+SQLite 3.46.1. Exact source fragments verified against connector
+lengths and FNV checks before compile. Tests are temporary local
+harnesses, not additional checked-in production fixtures.
+
+Direct checkout attempted again; github.com DNS resolution failed.
+Repository access and commit verification via GitHub connector work.
+Both current production configurations, all 44 existing native
+fixtures, the updated full-tree tests, historical dependency pressure,
+actual foreground timing and old/new executable rollback matrix
+remain required. P5 not complete. No changes to startup identity,
+native database ownership, model configuration, main branch or physical
+host; Living Colors and Alternate Self remain deferred.
