@@ -6,7 +6,7 @@
 
 #define R2_EVIDENCE_GENERATION_BYTES 16
 
-typedef struct {
+typedef struct R2EvidenceGeneration {
     unsigned char bytes[R2_EVIDENCE_GENERATION_BYTES];
 } R2EvidenceGeneration;
 
