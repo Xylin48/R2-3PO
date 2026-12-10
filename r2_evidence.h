@@ -95,7 +95,7 @@ _Static_assert((int)R2_EVIDENCE_ACTIVITY_FIELDS <= (int)R2_EVIDENCE_MAX_FIELDS,
                "activity snapshot exceeds record capacity");
 #define R2_EVIDENCE_MAX_PAGE 64
 
-typedef struct {
+typedef struct R2EvidenceRecord {
     R2EvidenceOwner owner;
     int64_t id;
     size_t field_count;
