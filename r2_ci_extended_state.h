@@ -124,6 +124,9 @@ static inline int r2_ci_extended_session_plan_tx(sqlite3 *work,int64_t thread,in
     if(!work || sqlite3_get_autocommit(work) || thread<=0 || version<=0 || version==INT64_MAX || !review) return -1;
     if(!review->inventory.complete || !review->inventory.boundary.extended ||
         review->comparison_pending || review->inventory.roots<=0) return 0;
+    int64_t present=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_session';",&present)) return -1;
+    if(!present) return 0; /* older workspace, no extended reasoning contract */
     R2CIExtendedSession s={0};int n=r2_ci_extended_session_read_tx(work,thread,&s);
     if(n<0 || (n && s.start>version)) return -1;
     if(n && r2_ci_extended_session_matches(&s,review)) {*out=s;return 1;}
