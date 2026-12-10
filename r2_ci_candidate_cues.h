@@ -113,4 +113,48 @@ static inline int r2_ci_candidate_cues_tx(sqlite3 *db,int64_t candidate,
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     *count=n;return 0;
 }
+
+/* Read one durable cue in ascending identity order, validating its
+ * original pair. IDs are discovery order, not semantic rank or native
+ * chronology. A bounded seek can revisit cues outside the recent window. */
+static inline int r2_ci_candidate_cue_next_tx(sqlite3 *db,int64_t candidate,
+    int64_t after,int64_t through,R2CIComparisonCue *out)
+{
+    if(!out) return -1;
+    *out=(R2CIComparisonCue){0};
+    if(!db || sqlite3_get_autocommit(db) || candidate<=0 || after<0 || through<after) return -1;
+    int present=r2_ci_candidate_cues_present(db);
+    if(present<=0) return present;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "SELECT q.id,s.generation,s.owner,s.native_id,"
+        "((q.anchor=c.subject AND q.source<>c.object) OR (q.anchor=c.object AND q.source<>c.subject)) "
+        "AND s.owner=2 AND a.owner=2 AND s.generation=f.generation AND a.generation=f.generation "
+        "AND s.native_id=f.turn_id AND a.native_id=f.prior_id "
+        "FROM main.ci_candidate_cue q LEFT JOIN main.ci_candidate c ON c.id=q.candidate "
+        "LEFT JOIN main.ci_ref s ON s.id=q.source LEFT JOIN main.ci_ref a ON a.id=q.anchor "
+        "LEFT JOIN main.ci_formation_result f ON f.queue=q.queue AND f.offer=q.offer "
+        "WHERE q.candidate=?1 AND q.id>?2 AND q.id<=?3 ORDER BY q.id LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,through);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIComparisonCue v={0};
+    if(found) {
+        v.id=sqlite3_column_int64(st,0);
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && v.id>after && v.id<=through &&
+            !r2_ci_relation_key(st,1,&v.key) && v.key.owner==R2_EVIDENCE_LIFE_LOG &&
+            sqlite3_column_type(st,4)==SQLITE_INTEGER && sqlite3_column_int(st,4)==1;
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(found) *out=v;
+    return found;
+}
+static inline int r2_ci_candidate_cue_seek_tx(sqlite3 *db,int64_t candidate,int64_t after,R2CIComparisonCue *out)
+{
+    int n=r2_ci_candidate_cue_next_tx(db,candidate,after,INT64_MAX,out);
+    if(n || !after) return n;
+    return r2_ci_candidate_cue_next_tx(db,candidate,0,after,out);
+}
 #endif
