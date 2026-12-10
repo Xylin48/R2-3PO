@@ -132,6 +132,17 @@ int main(void)
     cue=2;
     assert(r2_ci_turn_concept_context(s.index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.id==learned.id && !strcmp(context.predicate,"fruit preference"));
+    /* The current owner has a valid adopted relation for this numeric
+       ID. A cue selected in a different generation must not alias it. */
+    R2EvidenceGeneration other=g,unknown={0};
+    other.bytes[0]^=0xff;
+    if(!r2_evidence_generation_valid(&other)) other.bytes[1]=1;
+    assert(r2_ci_turn_concept_context_scoped(s.index,&b->target,&b->journal,&other,&cue,1,reader,src,&context)==0 &&
+        !context.adoption.id && !context.cue.id);
+    assert(r2_ci_turn_concept_context_scoped(s.index,&b->target,&b->journal,&unknown,&cue,1,reader,src,&context)==-1 &&
+        !context.adoption.id);
+    assert(r2_ci_turn_concept_context_scoped(s.index,&b->target,&b->journal,&g,&cue,1,reader,src,&context)==1 &&
+        context.adoption.id==learned.id && context.verified==context.sources);
     select_input(&s,src,&thread,&sel,&in);
     assert(!in.adopt_allowed && in.adoption.state==R2_CI_ADOPTION_CURRENT);
     assert(parse(&in,"{\"wait\":true,\"note\":\"duplicate\",\"classification\":null,\"knowledge\":{\"kind\":\"adopt\"}}",&d)<0);
