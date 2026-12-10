@@ -19,6 +19,7 @@ typedef struct {
     unsigned idle,blocked;
     int yielded;
     int64_t failed_job;
+    R2CIDeliveryFault delivery_fault;
 } R2CITick;
 typedef int (*R2CIYield)(void *context);
 
@@ -116,7 +117,7 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
         c->next_lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
         out->attempted++;
         if(lane==R2_CI_LANE_DELIVERY) {
-            int rc=r2_ci_delivery_step(work,index);
+            int rc=r2_ci_delivery_step_observed(work,index,&out->delivery_fault);
             if(rc<0) out->blocked|=lane;
             else if(!rc) out->idle|=lane;
             else out->delivery_steps++;
