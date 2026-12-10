@@ -18,13 +18,16 @@ typedef enum {
 /* Disposable identity of the attention scope that produced the model
  * input. This is not a replacement for the canonical concept digest. */
 typedef struct {
-    int64_t epoch,through;
+    int64_t epoch,through,comparison_after,comparison_cue;
     int64_t roots[R2_CI_HISTORY_FOCUS_MAX],classifications[R2_CI_HISTORY_FOCUS_MAX];
     int64_t after[R2_CI_HISTORY_FOCUS_MAX];
 } R2CIReasoningScope;
 static inline R2CIReasoningScope r2_ci_reasoning_scope(const R2CIConceptSources *s)
 {
     R2CIReasoningScope v={0};
+    if(s && s->comparison_selected.id) {
+        v.comparison_after=s->comparison_after;v.comparison_cue=s->comparison_selected.id;
+    }
     if(s && s->rotation_epoch) {
         v.epoch=s->rotation_epoch;v.through=s->rotation_through;
         memcpy(v.roots,s->rotation_roots,sizeof(v.roots));
@@ -36,6 +39,7 @@ static inline R2CIReasoningScope r2_ci_reasoning_scope(const R2CIConceptSources 
 static inline int r2_ci_reasoning_scope_same(const R2CIReasoningScope *a,const R2CIReasoningScope *b)
 {
     return a && b && a->epoch==b->epoch && a->through==b->through &&
+        a->comparison_after==b->comparison_after && a->comparison_cue==b->comparison_cue &&
         !memcmp(a->roots,b->roots,sizeof(a->roots)) &&
         !memcmp(a->classifications,b->classifications,sizeof(a->classifications)) &&
         !memcmp(a->after,b->after,sizeof(a->after));
@@ -44,7 +48,7 @@ typedef struct {
     int wait;
     R2CIReasoningScope scope;
     R2CIKnowledgeIntent knowledge;
-    R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX];
+    R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t considered_count;
     R2CIRevision considered[R2_CI_REASON_INPUT_MAX];
     char note[R2_CI_THREAD_NOTE+1];
@@ -88,6 +92,7 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     if(r2_ci_finish(work,ok)) return -1;
     if(r2_ci_concept_rotation_cursor_init(work)) return -1;
     if(r2_ci_concept_rotation_gap_init(work)) return -1;
+    if(r2_ci_concept_comparison_cursor_init(work)) return -1;
     return r2_ci_knowledge_intent_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
@@ -108,6 +113,9 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
         if((d->gaps[i]!=R2_CI_ATTENTION_NO_GAP && d->gaps[i]!=R2_CI_ATTENTION_UNAVAILABLE &&
             d->gaps[i]!=R2_CI_ATTENTION_NO_TEXT) ||
             (d->gaps[i] && (!d->scope.epoch || !d->scope.roots[i] || !d->scope.classifications[i]))) return 0;
+    if((d->comparison_gap!=R2_CI_ATTENTION_NO_GAP && d->comparison_gap!=R2_CI_ATTENTION_UNAVAILABLE &&
+        d->comparison_gap!=R2_CI_ATTENTION_NO_TEXT) ||
+        (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
     int matched=!d->polarity;
     for(size_t i=0;i<d->considered_count;i++) {
         const R2CIRevision *v=&d->considered[i];
@@ -204,6 +212,17 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     if(!a || !a->decision || !a->sources || r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
     if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
+    if(s->comparison_selected.id) {
+        if(!s->comparison_requested || s->candidate!=review->candidate) return -1;
+        const R2CIComparisonCue *cue=&s->comparison_selected;
+        size_t slot=0;
+        for(size_t j=0;j<a->decision->considered_count;j++)
+            if(r2_evidence_key_equal(&cue->key,&a->decision->considered[j].key)) {slot=j+1;break;}
+        if(slot || a->decision->comparison_gap) {
+            if(r2_ci_concept_comparison_cursor_append_tx(work,t->id,t->version,s->candidate,cue->id,
+                &cue->key,slot,slot?&a->decision->considered[slot-1]:NULL,a->decision->comparison_gap)) return -1;
+        }
+    } else if(a->decision->comparison_gap) return -1;
     if(!s->rotation_epoch) return 0;
     if(!s->rotation_requested || !review->review.whole_history.complete ||
         review->candidate!=s->candidate ||
@@ -231,6 +250,33 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
 /* Verify a recorded retrieval gap against the same completed source
  * sweep. For a resolved source, prove that the exact native text is still
  * inadmissible; a quota omission alone cannot consume traversal. */
+static inline R2CIConceptResult r2_ci_reasoning_gap_current(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *selection,
+    const R2CIReasoningDecision *d,const R2EvidenceKey *key,R2CIAttentionGap gap,
+    R2CISourceReader read,void *source)
+{
+    const R2CIConceptSources *s=&selection->refresh.sources;
+    for(size_t j=0;j<d->considered_count;j++)
+        if(r2_evidence_key_equal(key,&d->considered[j].key)) return R2_CI_CONCEPT_ERROR;
+    size_t pos=0;
+    for(;pos<s->count;pos++) if(r2_evidence_key_equal(key,&s->sources[pos].key)) break;
+    if(pos==s->count) return R2_CI_CONCEPT_ERROR;
+    const R2CIConceptObservation *o=&selection->refresh.observations[pos];
+    int resolved=o->exact_observation && o->status==R2_CI_RESOLVED;
+    if(gap==R2_CI_ATTENTION_UNAVAILABLE) {
+        if(resolved) return R2_CI_CONCEPT_RETRY;
+    } else if(gap==R2_CI_ATTENTION_NO_TEXT) {
+        if(!resolved) return R2_CI_CONCEPT_RETRY;
+        R2EvidenceScopedPage p={0};
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,selection,pos,read,source,&p);
+        int admitted=rc==R2_CI_CONCEPT_REFRESH_COMPLETE &&
+            r2_ci_reasoning_admissible_user(r2_ci_reasoning_user(p.page.records));
+        r2_evidence_scoped_release(&p);
+        if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || admitted)
+            return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+    } else return R2_CI_CONCEPT_ERROR;
+    return R2_CI_CONCEPT_OK;
+}
 static inline R2CIConceptResult r2_ci_reasoning_gaps_current(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *selection,
     const R2CIReasoningDecision *d,R2CISourceReader read,void *source)
@@ -240,26 +286,14 @@ static inline R2CIConceptResult r2_ci_reasoning_gaps_current(const R2CICoordinat
         R2CIAttentionGap gap=d->gaps[i];
         if(!gap) continue;
         if(!s->rotation_epoch || !s->rotation_roots[i] || !s->focus_rows[i].id) return R2_CI_CONCEPT_ERROR;
-        const R2EvidenceKey *key=&s->focus_rows[i].lineage.root.key;
-        for(size_t j=0;j<d->considered_count;j++)
-            if(r2_evidence_key_equal(key,&d->considered[j].key)) return R2_CI_CONCEPT_ERROR;
-        size_t pos=0;
-        for(;pos<s->count;pos++) if(r2_evidence_key_equal(key,&s->sources[pos].key)) break;
-        if(pos==s->count) return R2_CI_CONCEPT_ERROR;
-        const R2CIConceptObservation *o=&selection->refresh.observations[pos];
-        int resolved=o->exact_observation && o->status==R2_CI_RESOLVED;
-        if(gap==R2_CI_ATTENTION_UNAVAILABLE) {
-            if(resolved) return R2_CI_CONCEPT_RETRY;
-        } else if(gap==R2_CI_ATTENTION_NO_TEXT) {
-            if(!resolved) return R2_CI_CONCEPT_RETRY;
-            R2EvidenceScopedPage p={0};
-            R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,selection,pos,read,source,&p);
-            int admitted=rc==R2_CI_CONCEPT_REFRESH_COMPLETE &&
-                r2_ci_reasoning_admissible_user(r2_ci_reasoning_user(p.page.records));
-            r2_evidence_scoped_release(&p);
-            if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || admitted)
-                return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
-        } else return R2_CI_CONCEPT_ERROR;
+        R2CIConceptResult rc=r2_ci_reasoning_gap_current(binding,work,queue,index,selection,d,
+            &s->focus_rows[i].lineage.root.key,gap,read,source);
+        if(rc!=R2_CI_CONCEPT_OK) return rc;
+    }
+    if(d->comparison_gap) {
+        if(!s->comparison_requested || !s->comparison_selected.id) return R2_CI_CONCEPT_ERROR;
+        return r2_ci_reasoning_gap_current(binding,work,queue,index,selection,d,
+            &s->comparison_selected.key,d->comparison_gap,read,source);
     }
     return R2_CI_CONCEPT_OK;
 }
