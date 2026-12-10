@@ -4570,7 +4570,8 @@ typedef enum {
 } LogQueryKind;
 
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
-                          LogQueryKind kind, const int64_t *selected_ids, size_t selected_count)
+                          LogQueryKind kind, const int64_t *selected_ids, size_t selected_count,
+                          R2EvidenceGeneration *generation)
 {
     sqlite3_stmt *statement = NULL;
     sqlite3_stmt *link_statement = NULL;
@@ -4592,6 +4593,8 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     int query_limit = selected_count ? -1 : limit + (batch != NULL);
     int selected_events = 0;
     int conversational = kind != LOG_QUERY_OPERATIONAL;
+    int generation_read = 0;
+    if (generation) *generation = (R2EvidenceGeneration){0};
 
     pthread_mutex_lock(&log_lock);
 
@@ -4692,6 +4695,13 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     capacity = 4096;
 
     while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
+        /* The stepped parent SELECT retains its native SQLite snapshot.
+           Pin identity here, not in an independent read before/after
+           topic selection. Linked rows use this same connection. */
+        if (generation && !generation_read) {
+            generation_read = 1;
+            (void)r2_evidence_generation_read(log_db, generation);
+        }
         int64_t id = sqlite3_column_int64(statement, 0);
         int previously_selected = event_id_seen(selected_ids, selected_count, id);
         if (!previously_selected && batch && selected_events == limit) {
@@ -4887,7 +4897,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
 
 char *r2_log_recent(int limit)
 {
-    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0);
+    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, NULL);
 }
 
 char *r2_log_search(const char *query, int limit)
@@ -4895,7 +4905,7 @@ char *r2_log_search(const char *query, int limit)
     if (!valid_text(query))
         return r2_log_recent(limit);
 
-    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0);
+    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, NULL);
 }
 
 static int search_record_batch(const char *query, int limit, R2LogRecordBatch *batch,
@@ -4903,7 +4913,7 @@ static int search_record_batch(const char *query, int limit, R2LogRecordBatch *b
 {
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
-    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0);
+    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0, NULL);
     if (!batch->text) { r2_log_release_records(batch); return -1; }
     return 0;
 }
@@ -4918,9 +4928,11 @@ int r2_log_search_conversation_records(const char *query, int limit, R2LogRecord
     return search_record_batch(query, limit, batch, LOG_QUERY_CONVERSATIONAL);
 }
 
-int r2_log_search_additional_records(const char *query, int limit, int include_operational,
-    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch)
+int r2_log_search_additional_records_scoped(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    R2EvidenceGeneration *generation)
 {
+    if (generation) *generation = (R2EvidenceGeneration){0};
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
     if (!valid_text(query) || (selected_count && !selected_ids)) {
@@ -4929,9 +4941,20 @@ int r2_log_search_additional_records(const char *query, int limit, int include_o
     }
     batch->text = query_events(query, limit, batch,
         include_operational ? LOG_QUERY_OPERATIONAL : LOG_QUERY_CONVERSATIONAL,
-        selected_ids, selected_count);
-    if (!batch->text) { r2_log_release_records(batch); return -1; }
+        selected_ids, selected_count, generation);
+    if (!batch->text) {
+        if (generation) *generation = (R2EvidenceGeneration){0};
+        r2_log_release_records(batch);
+        return -1;
+    }
     return 0;
+}
+
+int r2_log_search_additional_records(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch)
+{
+    return r2_log_search_additional_records_scoped(query, limit, include_operational,
+        selected_ids, selected_count, batch, NULL);
 }
 
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch)
