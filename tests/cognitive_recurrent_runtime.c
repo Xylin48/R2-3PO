@@ -72,6 +72,44 @@ int main(void)
     STEP(100,8);assert(s.lane==R2_CI_RECURRENT_MAINTENANCE);
     STEP(100,8);assert(s.lane==R2_CI_RECURRENT_ATTENTION && s.page.attention.count==3 && s.sweep_complete);
     STEP(100,8);assert(s.lane==R2_CI_RECURRENT_PROSPECTIVE && s.page.prospective.count==2 && s.page.prospective.items[0].trigger.id==tb.id && s.page.prospective.items[1].trigger.id==tc.id && s.page.prospective.items[1].result==R2_CI_PROSPECT_RECONSIDER);
+    /* A bad middle thread withholds the page, not its healthy prefix
+       forever. First narrow, then isolate the exact failed visit. */
+    sql(work,"UPDATE ci_thread SET note=zeroblob(1) WHERE id=(SELECT min(id) FROM ci_thread "
+        "WHERE id>(SELECT min(id) FROM ci_thread));");
+    R2CIAttentionPage page={0};R2CIPageFault fault={0};
+    assert(r2_ci_attention_page_observed(work,idx,0,c.id,8,&page,&fault)==-1 &&
+        !page.count && fault.id==b.id && fault.before==1);
+    assert(r2_ci_attention_page(work,idx,0,c.id,8,&page)==-1 && !page.count);
+    ww=sqlite3_total_changes(work);iw=sqlite3_total_changes(idx);
+    r.next=R2_CI_RECURRENT_ATTENTION;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_BLOCKED && s.fault.id==b.id && s.fault.before==1 &&
+        !r.attention.after && r.attention.through==c.id &&
+        (r.narrow_discovery&R2_CI_DISCOVERY_ATTENTION));
+    r.next=R2_CI_RECURRENT_ATTENTION;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_PROGRESS && s.page.attention.count==1 &&
+        s.page.attention.items[0].thread==a.id && r.attention.after==a.id);
+    r.next=R2_CI_RECURRENT_ATTENTION;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_BLOCKED && s.fault.id==b.id && !s.fault.before &&
+        r.attention.after==b.id && !s.sweep_complete);
+    r.next=R2_CI_RECURRENT_ATTENTION;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_PROGRESS && s.page.attention.count==1 &&
+        s.page.attention.items[0].thread==c.id && !s.sweep_complete && !r.attention.through);
+    /* The same malformed thread is the first remaining armed trigger's
+       dependency. Its failure cannot suppress the later armed reminder. */
+    r.next=R2_CI_RECURRENT_PROSPECTIVE;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_BLOCKED && s.fault.id==tb.id && !s.fault.before &&
+        r.prospective.after==tb.id);
+    r.next=R2_CI_RECURRENT_PROSPECTIVE;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_PROGRESS && s.page.prospective.count==1 &&
+        s.page.prospective.items[0].trigger.id==tc.id && !s.sweep_complete);
+    assert(sqlite3_total_changes(work)==ww && sqlite3_total_changes(idx)==iw &&
+        sqlite3_get_autocommit(work) && sqlite3_get_autocommit(idx));
+    sql(work,"UPDATE ci_thread SET note='unfinished comparison' WHERE typeof(note)='blob';");
+    assert(r2_ci_thread_load(work,b.id,&saved)==1 && r2_ci_thread_equal(&saved,&b));
+    r.next=R2_CI_RECURRENT_ATTENTION;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_PROGRESS && s.page.attention.count==3 && s.sweep_complete);
+    r.next=R2_CI_RECURRENT_PROSPECTIVE;STEP(100,8);
+    assert(s.status==R2_CI_RECURRENT_PROGRESS && s.page.prospective.count==2 && s.sweep_complete);
     assert(!sqlite3_close(wrong) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
     puts("Cognitive recurrent coordinator fixture passed.");return 0;
 }
