@@ -44,16 +44,17 @@ static inline int r2_ci_reasoning_pending_comparison(sqlite3 *work,R2CIReasoning
 /* Pending receipts are immutable except for their acknowledgment status.
  * This is a cache-to-index delivery boundary, not a second learning
  * process. Every replay uses the originally selected evidence revision. */
-static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIReasoningReceipt *out)
+static inline int r2_ci_reasoning_pending_read_range(sqlite3 *work,int64_t after,int64_t through,R2CIReasoningReceipt *out)
 {
     if(!out) return -1;
     *out=(R2CIReasoningReceipt){0};
-    if(after<0 || !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work)) return -1;
+    if(after<0 || through<after || !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT r.id,r.thread,r.version,r.wait,r.note,r.polarity,r.generation,r.native_id,r.observation,r.revision,r.digest,r.quote_offset,r.quote_length,c.candidate,c.target,c.journal,c.digest,EXISTS(SELECT 1 FROM main.ci_concept_reasoning_source s WHERE s.receipt=r.id AND s.generation=r.generation AND s.native_id=r.native_id AND s.observation=r.observation AND s.revision=r.revision AND s.digest=r.digest) "
         "FROM main.ci_concept_reasoning r LEFT JOIN main.ci_concept_checkpoint c USING(thread,version) "
-        "WHERE r.status=1 AND r.id>?1 ORDER BY r.id LIMIT 1;",-1,&st,NULL);
+        "WHERE r.status=1 AND r.id>?1 AND r.id<=?2 ORDER BY r.id LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;R2CIReasoningReceipt v={.state=R2_CI_REASON_PENDING};
     if(found) {
@@ -81,7 +82,7 @@ static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIR
         if(offset<0 || length<=0 || (uint64_t)offset>SIZE_MAX || (uint64_t)length>SIZE_MAX) ok=0;
         else {d->offset=(size_t)offset;d->length=(size_t)length;}
         v.review.candidate=sqlite3_column_int64(st,13);
-        if(v.id<=after || v.thread<=0 || v.version<=0 || v.review.candidate<=0 || !d->polarity ||
+        if(v.id<=after || v.id>through || v.thread<=0 || v.version<=0 || v.review.candidate<=0 || !d->polarity ||
             !r2_evidence_generation_valid(&v.review.target) || !r2_evidence_generation_valid(&v.review.journal) ||
             !r2_ci_reasoning_intent_valid(d) || sqlite3_column_type(st,17)!=SQLITE_INTEGER || sqlite3_column_int(st,17)!=1) ok=0;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
@@ -108,6 +109,11 @@ static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIR
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_reasoning_decision_valid(&v.decision) ||
         r2_ci_reasoning_pending_comparison(work,&v)) return -1;
     *out=v;return 1;
+}
+
+static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIReasoningReceipt *out)
+{
+    return r2_ci_reasoning_pending_read_range(work,after,INT64_MAX,out);
 }
 
 /* Find the exact append operation even after its source or other
@@ -150,8 +156,8 @@ static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *
  * cursor after examination so one temporarily unavailable source does
  * not starve others. On restart, read from zero; durable state decides.
  * Only exact source/classification matches can be acknowledged. */
-static inline int r2_ci_reasoning_pending_step(const R2CICoordinator *binding,
-    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,
+static inline int r2_ci_reasoning_pending_step_range(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,
     R2CISourceReader read,void *source,R2CIReasoningReceipt *out)
 {
     if(!out) return -1;
@@ -159,7 +165,7 @@ static inline int r2_ci_reasoning_pending_step(const R2CICoordinator *binding,
     R2CICoordinator actual={0};
     if(!binding || !read || r2_ci_coordinator_binding(work,queue,index,&actual) ||
         !r2_ci_coordinator_same(binding,&actual)) return -1;
-    R2CIReasoningReceipt r={0};int found=r2_ci_reasoning_pending_read(work,after,&r);
+    R2CIReasoningReceipt r={0};int found=r2_ci_reasoning_pending_read_range(work,after,through,&r);
     if(found!=1) return found;
     if(memcmp(r.review.target.bytes,binding->target.bytes,16) ||
         memcmp(r.review.journal.bytes,binding->journal.bytes,16)) return -1;
@@ -215,5 +221,12 @@ static inline int r2_ci_reasoning_pending_step(const R2CICoordinator *binding,
     }
     if(result!=R2_CI_REASON_PENDING && r2_ci_reasoning_ack(work,&r,result)) return -1;
     r.state=result;*out=r;return 1;
+}
+
+static inline int r2_ci_reasoning_pending_step(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,
+    R2CISourceReader read,void *source,R2CIReasoningReceipt *out)
+{
+    return r2_ci_reasoning_pending_step_range(binding,work,queue,index,after,INT64_MAX,read,source,out);
 }
 #endif
