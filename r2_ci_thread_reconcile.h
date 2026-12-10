@@ -2,6 +2,7 @@
 #define R2_CI_THREAD_RECONCILE_H
 
 #include "r2_ci_thread.h"
+#include "r2_ci_page_fault.h"
 
 /* Optional owner-wide lookup index. Exact lookup uses the existing source
  * index. This is derived metadata in the workspace, not a second registry. */
@@ -17,9 +18,10 @@ static inline int r2_ci_thread_reconcile_init(sqlite3 *db)
  * an owner when key is NULL (e.g. a changed database generation). A thread
  * appears once even when it depends on several keys from that owner.
  * Each page is a separate snapshot; no completeness claim across changes. */
-static inline int r2_ci_thread_dependents(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
-    int64_t after,int64_t through,size_t limit,R2CIThreadPage *out)
+static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+    int64_t after,int64_t through,size_t limit,R2CIThreadPage *out,R2CIPageFault *fault)
 {
+    if (fault) *fault=(R2CIPageFault){0};
     if (!out) return -1;
     *out=(R2CIThreadPage){0};
     if (!r2_ci_registry_caps(owner) || (key && (!r2_evidence_key_valid(key) || key->owner!=owner)) ||
@@ -36,21 +38,30 @@ static inline int r2_ci_thread_dependents(sqlite3 *db,R2EvidenceOwner owner,cons
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,(int64_t)limit+1);
     if (rc==SQLITE_OK && key) rc=sqlite3_bind_blob(st,5,key->generation.bytes,16,SQLITE_TRANSIENT);
     if (rc==SQLITE_OK && key) rc=sqlite3_bind_int64(st,6,key->id);
-    R2CIThreadPage p={.next_after=after};
+    R2CIThreadPage p={.next_after=after};R2CIPageFault local={0};
     if (rc==SQLITE_OK) while ((rc=sqlite3_step(st))==SQLITE_ROW) {
         int64_t id=sqlite3_column_int64(st,0);
         if (sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=p.next_after || id>through) {rc=SQLITE_ERROR;break;}
         if (p.count==limit) {p.has_more=1;rc=SQLITE_DONE;break;}
         R2CIThread *t=&p.items[p.count];
-        if (r2_ci_thread_load_tx(db,id,t)!=1 || t->state>=R2_CI_THREAD_COMPLETED) {rc=SQLITE_ERROR;break;}
+        if (r2_ci_thread_load_tx(db,id,t)!=1 || t->state>=R2_CI_THREAD_COMPLETED) {local=(R2CIPageFault){.id=id,.before=p.count};rc=SQLITE_ERROR;break;}
         int match=0;
         for (size_t i=0;i<t->count;i++) if (t->deps[i].key.owner==owner && (!key || r2_evidence_key_equal(&t->deps[i].key,key))) match=1;
-        if (!match) {rc=SQLITE_ERROR;break;}
+        if (!match) {local=(R2CIPageFault){.id=id,.before=p.count};rc=SQLITE_ERROR;break;}
         p.count++;p.next_after=id;
     }
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if (r2_ci_finish(db,ok)) return -1;
+    if (r2_ci_finish(db,ok)) {
+        if (fault && sqlite3_get_autocommit(db)) *fault=local;
+        return -1;
+    }
     *out=p;return 0;
+}
+
+static inline int r2_ci_thread_dependents(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+    int64_t after,int64_t through,size_t limit,R2CIThreadPage *out)
+{
+    return r2_ci_thread_dependents_observed(db,owner,key,after,through,limit,out,NULL);
 }
 
 typedef struct {
