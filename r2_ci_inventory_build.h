@@ -62,6 +62,7 @@ static inline int r2_ci_inventory_hash_finish(EVP_MD_CTX *ctx,R2CIInventoryState
 static inline int r2_ci_inventory_seed_tx(sqlite3 *db,const R2CIInventoryBoundary *b,R2CIInventoryState *out)
 {
     R2CIInventoryState v={.boundary=*b};
+    int64_t endpoint_count=0;
     R2EvidenceGeneration target={0},journal={0};
     if(r2_ci_consolidation_token(db,&target) || r2_ci_delivery_token(db,&journal)) return -1;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
@@ -87,14 +88,16 @@ static inline int r2_ci_inventory_seed_tx(sqlite3 *db,const R2CIInventoryBoundar
         ok=sqlite3_column_type(st,0)==SQLITE_TEXT && sqlite3_column_bytes(st,0)>0 &&
             sqlite3_column_type(st,1)==SQLITE_TEXT && sqlite3_column_bytes(st,1)>0 &&
             sqlite3_column_type(st,8)==SQLITE_INTEGER && sqlite3_column_type(st,9)==SQLITE_INTEGER &&
-            ar!=zr && !r2_ci_relation_key(st,2,&a) && !r2_ci_relation_key(st,5,&z) &&
+            !r2_ci_relation_key(st,2,&a) && !r2_ci_relation_key(st,5,&z) &&
+            a.owner==R2_EVIDENCE_LIFE_LOG && z.owner==R2_EVIDENCE_LIFE_LOG &&
             r2_ci_concept_hash_columns(ctx,st,0,10) &&
             r2_ci_concept_hash_source(db,ctx,&a) && r2_ci_concept_hash_source(db,ctx,&z) &&
             !r2_ci_inventory_source_tx(db,&v,ar,&a,R2_CI_CONCEPT_SUBJECT) &&
             !r2_ci_inventory_source_tx(db,&v,zr,&z,R2_CI_CONCEPT_OBJECT);
+        endpoint_count=ar==zr?1:2;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     } else rc=SQLITE_ERROR;
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && v.sources==2 &&
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && v.sources==endpoint_count && v.roots==endpoint_count &&
         r2_ci_inventory_hash_finish(ctx,&v);
     EVP_MD_CTX_free(ctx);
     if(!ok) return -1;
