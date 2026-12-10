@@ -4591,3 +4591,7 @@ Traced extended audit export through the selected reasoning turn, the stored evi
 ## Audit 550
 
 Traced extended decision replay through independent destination verification, native dependency refresh, publication, workspace acknowledgment and the foreground concept context builder. Extended results now retain the verified historical evidence and original decision receipt on the index. The native model-fixture path exercised an acknowledgment failure after index commit, then reopened the stores and acknowledged the same result. It also retrieved an adopted synthesis from a Life Log cue and found that a later contrary classification made it disputed. This covers the scoped publication and revision path with fixture inference. See the cognitive implementation log for verification limits.
+
+## Audit 551
+
+Traced the extended delivery native reader through the registry observation, destination observation ledger, publication proof and historical result readback. The published result now pins the distinct delivery-time observations. A restarted native sweep rereads its prefix and retains the original assessment and staged manifest observations. The focused fixture recomputed the delivery chain from the persisted rows and checked rollback, restart, scratch mutation, publication replay and rejection of writes to published observations. The scheduler fixture also exercised all six intent lanes while a native turn backlog remained.

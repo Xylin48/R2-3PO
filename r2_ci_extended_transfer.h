@@ -82,8 +82,8 @@ static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordin
 
 typedef struct {
     int64_t receipt,position;
-    int64_t candidate_epoch,identity_epoch;
-    unsigned char operation[32];
+    int64_t candidate_epoch,identity_epoch,delivery_epoch,sources;
+    unsigned char operation[32],chain[32];
 } R2CIExtendedFreshness;
 
 static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
@@ -106,24 +106,36 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
     R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state)
 {
     int64_t candidate=dest->header.assessment.session.candidate;
-    int64_t epoch=0,identity=0;
-    if(r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity)) return -1;
+    int64_t epoch=0,identity=0,delivery=0;
+    if(r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
+        r2_ci_extended_observation_epoch(index,dest->header.digest,&delivery)) return -1;
     if(fresh->receipt!=p->receipt || memcmp(fresh->operation,p->operation,32) ||
-        fresh->candidate_epoch!=epoch || fresh->identity_epoch!=identity) {
-        *fresh=(R2CIExtendedFreshness){.receipt=p->receipt,.candidate_epoch=epoch,.identity_epoch=identity};
+        fresh->candidate_epoch!=epoch || fresh->identity_epoch!=identity || fresh->delivery_epoch!=delivery) {
+        *fresh=(R2CIExtendedFreshness){.receipt=p->receipt,.candidate_epoch=epoch,.identity_epoch=identity,
+            .delivery_epoch=delivery};
         memcpy(fresh->operation,p->operation,32);
+        memcpy(fresh->chain,p->operation,32);
     }
     if(fresh->position>=dest->position) return 0;
     R2CIExtendedFrame frame={0};
     if(r2_ci_stage_read(index,dest->header.digest,fresh->position+1,&frame)!=1) return -1;
     if(frame.kind==R2_CI_MANIFEST_SOURCE) {
-        int n=r2_ci_knowledge_manifest_source_current(index,&frame.data.source.observed,read,source);
+        R2CIRevision now={0};
+        int n=r2_ci_knowledge_manifest_source_observe(index,&frame.data.source.observed,read,source,&now);
         if(n<0 || n==2) return n<0?-1:0;
         if(!n) {
             *state=R2_CI_KINTENT_OBSOLETE;
             *fresh=(R2CIExtendedFreshness){0};
             return r2_ci_extended_pending_finish(work,p,*state);
         }
+        unsigned char chain[32];
+        if(now.observation<frame.data.source.observed.observation ||
+            r2_ci_extended_delivery_hash("R2-CI-delivery-source-v1",fresh->chain,frame.digest,
+                fresh->position+1,now.observation,now.digest,chain) ||
+            r2_ci_extended_observation_append(index,dest->header.digest,fresh->position+1,&now,delivery)) return -1;
+        memcpy(fresh->chain,chain,32);
+        fresh->delivery_epoch++;
+        fresh->sources++;
     }
     fresh->position++;
     return 1;
@@ -175,7 +187,8 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
     memcpy(r.manifest,p->offer.manifest,32);memcpy(r.seal,p->offer.seal,32);
     memcpy(r.operation,p->operation,32);memcpy(r.note,p->note,sizeof(r.note));
     memcpy(r.sources,p->sources,sizeof(r.sources));
-    if(r2_ci_extended_result_insert_tx(index,&actual,&r) ||
+    if(fresh->sources!=actual.header.sources || r2_ci_extended_result_insert_tx(index,&actual,&r) ||
+        r2_ci_extended_delivery_proof_tx(index,r.manifest,r.operation,fresh->chain,fresh->delivery_epoch,fresh->sources) ||
         r2_ci_extended_result_replay_tx(index,p,&actual)!=1) return -1;
     return 1;
 }

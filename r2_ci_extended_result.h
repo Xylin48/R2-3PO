@@ -1,6 +1,6 @@
 #ifndef R2_CI_EXTENDED_RESULT_H
 #define R2_CI_EXTENDED_RESULT_H
-#include "r2_ci_extended_stage.h"
+#include "r2_ci_extended_observation.h"
 
 typedef struct {
     int64_t receipt,thread,version;
@@ -83,7 +83,8 @@ static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGene
         r.receipt<=stage->header.synthesis_receipt || r.version<=stage->header.synthesis_version ||
         memcmp(stage->seal,r.seal,32) ||
         r2_ci_extended_operation_hash(&generation,r.receipt,r.version,r.seal,r.note,r.sources,r.count,hash) ||
-        memcmp(hash,r.operation,32)) return -1;
+        memcmp(hash,r.operation,32) ||
+        r2_ci_extended_delivery_check_tx(db,r.manifest,r.operation,stage->header.sources)) return -1;
     *result=id;*out=r;
     return 1;
 }

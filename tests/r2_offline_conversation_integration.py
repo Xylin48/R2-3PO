@@ -308,6 +308,8 @@ class LocalOllama(BaseHTTPRequestHandler):
                 and LONG_READ_REVIEW in user_messages[current_index]):
             reply = (REPLY if has_tool_result else
                      "I will read it.\n[READ] large-fixture.txt")
+        if system.startswith("Consider whether these two historical utterances"):
+            reply = '{"proposal":null}'
         done_reason = "stop"
         message = {"role": "assistant", "content": reply}
         if current_index >= 0 and user_messages[current_index] == GREETING and foreground:
@@ -391,6 +393,10 @@ def serve() -> tuple[ThreadingHTTPServer, threading.Thread]:
     return server, thread
 
 
+def cognitive_fixture_enabled() -> bool:
+    return os.environ.get("R2_TEST_COGNITIVE") == "1"
+
+
 def compile_core(base: Path) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
@@ -410,11 +416,13 @@ def compile_core(base: Path) -> Path:
         ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
         if os.environ.get("R2_TEST_SANITIZERS") == "1" else []
     )
+    cognitive_flags = ["-DR2_ENABLE_COGNITIVE_INTEGRATION"] if cognitive_fixture_enabled() else []
+    cognitive_libs = ["-lcrypto"] if cognitive_flags else []
     subprocess.run(
-        ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1",
+        ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *cognitive_flags,
          *sanitizer_flags, "-I", str(REPO), *macros,
          *(str(REPO / source) for source in SOURCES),
-         "-o", str(binary), *LIBS],
+         "-o", str(binary), *LIBS, *cognitive_libs],
         cwd=REPO, check=True, timeout=120,
     )
     return binary
@@ -430,6 +438,14 @@ def runtime_environment(workspace: Path, url: str, context: int) -> dict[str, st
     env["R2_FX_DIR"] = str(workspace / "unused-FX")
     env["R2_TV_SOCKET"] = str(workspace / "R2" / "tv-offline-test.sock")
     env["DISPLAY"] = ""
+    # Scope the optional derived stores and native enrollment to the
+    # isolated fixture. Ignore any host-level cognitive path overrides.
+    for key in ("WORKSPACE", "QUEUE", "INDEX", "ENROLL", "REASONING"):
+        env.pop("R2_COGNITIVE_" + key, None)
+    if cognitive_fixture_enabled():
+        for key in ("WORKSPACE", "QUEUE", "INDEX"):
+            env["R2_COGNITIVE_" + key] = str(workspace / f"cognitive-{key.lower()}.db")
+        env.update(R2_COGNITIVE_ENROLL="1", R2_COGNITIVE_REASONING="1")
     if env.get("R2_TEST_VIRTUAL_CLOCK") == "1":
         configured_library = env.get("R2_TEST_FAKETIME_LIBRARY")
         library = (Path(configured_library) if configured_library
@@ -2217,7 +2233,10 @@ def main() -> int:
                     f"{marker} CTX_{context}" for marker in (FIRST, FOLLOWUP, SECOND)
                 )
                 conversation(binary, workspace, url, (first, followup), context)
-                conversation(binary, workspace, url, (second,), context)
+                restarted = conversation(binary, workspace, url, (second,), context)
+                if cognitive_fixture_enabled():
+                    assert "Recurrent storage coordinator attached to persistent scheduler." in restarted
+                    assert "Reasoning activation failed" not in restarted
                 turns.extend((context, marker) for marker in (first, followup, second))
             sentinel = workspace / "hidden-sentinel.txt"
             sentinel.write_bytes(b"private planned action must remain inert")
@@ -2285,6 +2304,14 @@ def main() -> int:
             ):
                 raise AssertionError(f"Exact action outcome was missing from the follow-up at {context}")
 
+        if cognitive_fixture_enabled():
+            for owner in ("workspace", "queue", "index"):
+                with closing(sqlite3.connect(f"file:{workspace / f'cognitive-{owner}.db'}?mode=ro", uri=True)) as db:
+                    assert db.execute("PRAGMA application_id;").fetchone()[0] != 0
+                    assert not db.execute("PRAGMA foreign_key_check;").fetchall()
+            with closing(sqlite3.connect(f"file:{workspace / 'cognitive-index.db'}?mode=ro", uri=True)) as index:
+                assert index.execute("SELECT count(*) FROM ci_turn_feed;").fetchone()[0] > 0
+            print("PASS: opted-in scheduler persisted a native turn feed across restarts.")
         memory_db = workspace / "R2" / "r2_memory.db"
         expected = [marker for _, marker in turns]
         placeholders = ",".join("?" for _ in expected)

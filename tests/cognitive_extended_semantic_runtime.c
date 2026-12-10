@@ -84,6 +84,35 @@ static void audit_begin(R2CISchedulerRuntime *s,const R2CIThread *t,R2CIExtended
         t->id,t->version,audit)==R2_CI_EXT_AUDIT_PROGRESS);
 }
 
+/* Independently recompute the published chain using the destination
+ * frame identities and every persisted delivery-time observation. */
+static void verify_delivery(sqlite3 *index,const R2CIExtendedPending *pending,int64_t sources)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_prepare_v2(index,"SELECT position,observation,revision,digest "
+        "FROM ci_extended_delivery_source_v1 WHERE manifest=?1 ORDER BY position;",-1,&st,NULL)==SQLITE_OK);
+    assert(sqlite3_bind_blob(st,1,pending->offer.manifest,32,SQLITE_STATIC)==SQLITE_OK);
+    unsigned char chain[32];memcpy(chain,pending->operation,32);
+    int rc=0;int64_t count=0;
+    while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t pos=sqlite3_column_int64(st,0),observed=sqlite3_column_int64(st,1);
+        R2CIExtendedFrame frame={0};unsigned char digest[32],next[32];
+        assert(r2_ci_stage_read(index,pending->offer.manifest,pos,&frame)==1 &&
+            frame.kind==R2_CI_MANIFEST_SOURCE &&
+            observed>frame.data.source.observed.observation &&
+            sqlite3_column_int64(st,2)==frame.data.source.observed.revision &&
+            !r2_ci_extended_blob(st,3,digest,32) && !memcmp(digest,frame.data.source.observed.digest,32) &&
+            !r2_ci_extended_delivery_hash("R2-CI-delivery-source-v1",chain,frame.digest,pos,observed,digest,next));
+        memcpy(chain,next,32);count++;
+    }
+    assert(rc==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK && count==sources);
+    assert(sqlite3_prepare_v2(index,"SELECT chain FROM ci_extended_delivery_proof_v1 WHERE manifest=?1;",-1,&st,NULL)==SQLITE_OK);
+    assert(sqlite3_bind_blob(st,1,pending->offer.manifest,32,SQLITE_STATIC)==SQLITE_OK);
+    unsigned char saved[32];
+    assert(sqlite3_step(st)==SQLITE_ROW && !r2_ci_extended_blob(st,0,saved,32) && !memcmp(saved,chain,32) &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK);
+}
+
 /* Eligible extended history uses a model-fixture formation with quoted
  * endpoints and actual classified native roots, including a full reduction. */
 static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)
@@ -216,6 +245,30 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         return;
     }
 
+    sql(s->index,"CREATE TEMP TRIGGER fail_observation BEFORE INSERT ON main.ci_extended_delivery_source_v1 "
+        "BEGIN SELECT RAISE(ABORT,'injected observation failure'); END;");
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==-1 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_source_v1;"));
+    sql(s->index,"DROP TRIGGER temp.fail_observation;");
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+        fresh.position==1 && scalar(s->index,"SELECT serial FROM ci_extended_delivery_epoch_v1;")==1);
+    int64_t first_observation=scalar(s->index,"SELECT observation FROM ci_extended_delivery_source_v1;");
+    char *queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
+    char *index_path=strdup(sqlite3_db_filename(s->index,"main"));
+    assert(queue_path && index_path);
+    size_t quotas[5]={2,2,2,2,2};
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(s));
+    b=&s->recurrent.maintenance;fresh=(R2CIExtendedFreshness){0};
+    assert(scalar(s->index,"SELECT observation FROM ci_extended_delivery_source_v1;")==first_observation);
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+        fresh.position==1 && scalar(s->index,"SELECT observation FROM ci_extended_delivery_source_v1;")>first_observation);
+    /* A mutation makes the disposable prefix ineligible for reuse. */
+    sql(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1;");
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+        fresh.position==1 && fresh.sources==1);
+
     /* Source ack fails after a successful destination commit. The next
      * delivery must recognize that result before touching native owners. */
     sql(s->work,"CREATE TEMP TRIGGER fail_ack BEFORE UPDATE ON main.ci_extended_decision_v1 "
@@ -225,10 +278,10 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         last=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,src,&state);
     assert(last==-1 && scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
-    char *queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
-    char *index_path=strdup(sqlite3_db_filename(s->index,"main"));
-    assert(queue_path && index_path);
-    size_t quotas[5]={2,2,2,2,2};
+    verify_delivery(s->index,&pending,destination.header.sources);
+    assert(sqlite3_exec(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(sqlite3_exec(s->index,"DELETE FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(!scalar(s->index,"SELECT count(*) FROM pragma_foreign_key_check;"));
     r2_ci_scheduler_close(s);
     assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
         !r2_ci_scheduler_enable_reasoning(s));

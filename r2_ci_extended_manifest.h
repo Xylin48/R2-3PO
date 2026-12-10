@@ -1,6 +1,8 @@
 #ifndef R2_CI_EXTENDED_MANIFEST_H
 #define R2_CI_EXTENDED_MANIFEST_H
 #include "r2_ci_extended_audit_cursor.h"
+#include "r2_ci_concept_sources.h"
+#include "r2_ci_cumulative_review.h"
 
 /* Transport of audited evidence before an adoption decision. Each frame
  * is one catalog dependency or one synthesis page. Interleaving a page

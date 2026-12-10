@@ -1847,3 +1847,50 @@ expanded and direct adoption fixtures passed. An intermediate extended-fixture r
 stopped at a reasoning input assertion in the older gap case. The failure did not recur
 in the sanitized run or two later strict runs. No cause was established.
 Both production configurations built with the Makefile's warnings-as-errors settings.
+
+2026-12-10 Work mode — durable delivery observations and enabled runtime verification
+------------------------------------------------------------------------------------
+Baseline local d2d6f50 and GitHub 3052a24 on audit/foreground-action-context-2026-12-04.
+Volume V §§07–10 distinguish original assessment, observed manifest and delivery-time
+observations. The bounded knowledge reader now optionally returns its exact fresh receipt.
+The extended lane stores that receipt in the index under the manifest frame identity with
+a manifest-local delivery mutation counter. Ordered receipts form a chain from the operation
+digest and exact frame digest. The final proof is committed with the published result and
+binds source count, delivery mutation counter and the chain. Earlier results from before
+this additive ledger remain readable. SQLite triggers protect published delivery rows and
+their proof. A fresh sweep rewrites the same bounded record keys rather than accumulating
+abandoned attempts. The live sweep cursor is disposable and a restart requires new reads
+from the beginning. Neither read-time authorizations nor cross-owner snapshots are implied.
+
+The focused extended fixture passed at strict C11 warning levels. It checks a failed
+observation write, persisted rows across restart, new observation counts after a restart,
+scratch mutation fencing, independent chain recomputation from stored frames and delivery
+observations, rejection of mutations to committed rows, foreign-key integrity, and the
+original publish/ack/revision scenarios. The other 43 strict cognitive native fixtures
+passed. Both production builds passed. A standalone include and query-plan check confirmed
+that the new header can compile without scheduler include order and that epoch, proof and
+ordered manifest rows use their primary keys. The updated scheduler fixture visited the six
+intent lanes four times in 117 scheduler calls with a 512-turn corpus. Eight episodes were
+present at that checkpoint, so the native backlog remained active. This measures rotation
+opportunities and concurrent feed progress, with no wall-clock or sustained fairness claim.
+
+Added R2_TEST_COGNITIVE=1 to the offline conversation suite. This compiles the production
+core with cognitive integration, enables reasoning and native enrollment in temporary
+databases, and checks the coordinator attachment, durable turn feed and foreign keys.
+The mock model can decline an optional formation. This mode exercises foreground
+interaction with the opted-in scheduler and does not simulate a live model's conclusions.
+The full command env R2_TEST_COGNITIVE=1 python3 -u -B tests/r2_offline_conversation_integration.py
+exited 0 against the isolated mock endpoint. It kept 12 exact user turns and replies across
+process restarts at 2048, 4096, 8192 and 16384 context sizes and verified coordinator
+attachment and a persistent turn feed. The focused extended fixture also passed AddressSanitizer
+and UndefinedBehaviorSanitizer with halt-on-error and leak detection disabled.
+
+Exploratory foreground timing used the same cognitive-capable compiled core in four local
+scripted-model batches, with integration disabled, enabled, enabled and disabled in that
+order. Each batch restored the same 12-turn native seed and ran 13 matching typed prompts
+at context 8192. The first prompt per batch was excluded. Measurement began at input write
+after startup and ended with the visible reply, sampled by 2 ms log polling. Across 24
+samples per mode, disabled p50/p95 were 15.4/22.1 ms and enabled p50/p95 were 21.2/28.1 ms.
+The ranges were 12.3–23.6 ms and 15.8–29.4 ms respectively. These are exploratory
+off-device timings on a tiny seed and mock endpoint. Larger history, sustained concurrent
+work and the real model still need separate measurement.

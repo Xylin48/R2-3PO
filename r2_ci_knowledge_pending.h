@@ -150,8 +150,8 @@ typedef struct {
 
 /* Refresh a real native dependency, including the sensory-index mirror.
  * A resolved mirror is not read as a second user utterance. */
-static inline int r2_ci_knowledge_manifest_source_current(sqlite3 *index,const R2CIRevision *expected,
-    R2CISourceReader read,void *source)
+static inline int r2_ci_knowledge_manifest_source_observe(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source,R2CIRevision *receipt)
 {
     R2CIRegistryOwner owner={0};
     int n=r2_ci_registry_probe(index,expected->key.owner,read,source,&owner);
@@ -177,8 +177,15 @@ static inline int r2_ci_knowledge_manifest_source_current(sqlite3 *index,const R
         R2CIResolution observed=R2_CI_NOT_REQUESTED;
         if(r2_ci_registry_dependencies(index,&now,1,&observed)) return -1;
         if(observed!=R2_CI_RESOLVED) return 2;
+        if(receipt) *receipt=now;
     }
     return result;
+}
+
+static inline int r2_ci_knowledge_manifest_source_current(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source)
+{
+    return r2_ci_knowledge_manifest_source_observe(index,expected,read,source,NULL);
 }
 
 /* 1 examined a pending operation, 0 none, -1 error. A temporary owner

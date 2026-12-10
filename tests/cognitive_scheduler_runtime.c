@@ -2,6 +2,7 @@
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_scheduler_runtime.h"
 #include <assert.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
@@ -54,6 +55,25 @@ int main(void)
     }
     assert(scalar(s.index,"SELECT count(*) FROM ci_episode;")==2);
     assert(sqlite3_total_changes(src)==source_changes);
+    /* Keep the real turn feed backlogged while the maintenance lanes
+     * rotate. This measures scheduling opportunities, independent of
+     * wall-clock jitter or model speed. */
+    sql(src,"WITH RECURSIVE ids(id) AS (VALUES(3) UNION ALL SELECT id+1 FROM ids WHERE id<512) "
+        "INSERT INTO r2_log_events SELECT id,'b','b',id,1,'conversation','conversation_turn','turn',NULL,"
+        "'r2_talk',NULL,0 FROM ids;"
+        "INSERT INTO r2_log_pending_conversations SELECT id,'later turn','reply' FROM r2_log_events WHERE id>=3;");
+    source_changes=sqlite3_total_changes(src);
+    assert(!r2_ci_scheduler_enable_reasoning(&s));
+    unsigned visits=0;int attempts=0;
+    for(;attempts<256 && visits<24;attempts++) {
+        assert(STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+        if(report.intent_lane) assert(report.intent_lane==visits++%6+1);
+    }
+    assert(visits==24 && sqlite3_total_changes(src)==source_changes);
+    int64_t episodes=scalar(s.index,"SELECT count(*) FROM ci_episode;");
+    assert(episodes>2 && episodes<512);
+    printf("Native feed backlog: %u intent visits in %d scheduler calls, %" PRId64 " episodes.\n",
+        visits,attempts,episodes);
     r2_ci_scheduler_close(&s);r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native cognitive scheduler lifecycle fixture passed.");return 0;
