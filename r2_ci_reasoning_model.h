@@ -20,7 +20,9 @@ typedef struct {
     R2CIConceptReview review;
     R2CIReasoningScope scope;
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX];
-    size_t count,total;
+    size_t count,total,endpoint_slots[2];
+    int reaffirm_allowed,adopt_allowed;
+    R2CIAdoption adoption;
     R2CIReasoningSource items[R2_CI_REASON_INPUT_MAX];
     char *json;
 } R2CIReasoningInput;
@@ -122,6 +124,16 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"recorded_formation_basis",json_object_new_string(
             m->origin.state==R2_CI_ORIGIN_CURRENT?"observed current":m->origin.state==R2_CI_ORIGIN_CHANGED?"changed":
             m->origin.state==R2_CI_ORIGIN_UNAVAILABLE?"unavailable":"not recorded")) &&
+        !r2_ci_reasoning_json_add(root,"reaffirmation_available",json_object_new_boolean(v->reaffirm_allowed)) &&
+        !r2_ci_reasoning_json_add(root,"adoption_available",json_object_new_boolean(v->adopt_allowed)) &&
+        !r2_ci_reasoning_json_add(root,"effective_proposal_basis",json_object_new_string(
+            r2_ci_meta_basis_state(m)==R2_CI_ORIGIN_CURRENT?"observed current":
+            r2_ci_meta_basis_state(m)==R2_CI_ORIGIN_CHANGED?"changed":
+            r2_ci_meta_basis_state(m)==R2_CI_ORIGIN_UNAVAILABLE?"unavailable":"not recorded")) &&
+        !r2_ci_reasoning_json_add(root,"adoption_state",json_object_new_string(
+            v->adoption.state==R2_CI_ADOPTION_CURRENT?"current working relation":
+            v->adoption.state==R2_CI_ADOPTION_DISPUTED?"disputed":
+            v->adoption.state==R2_CI_ADOPTION_RECONSIDER?"reconsider":"not adopted")) &&
         !r2_ci_reasoning_json_add(root,"learning_eligibility",json_object_new_string(
             r2_ci_meta_learning_label(r2_ci_meta_learning_eligibility(m)))) &&
         !r2_ci_reasoning_json_add(root,"classification_window_rows",json_object_new_int64((int64_t)m->evidence.records)) &&
@@ -156,6 +168,9 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
                 (sources->sources[a->position].roles & R2_CI_CONCEPT_COMPARISON)!=0)) &&
             !r2_ci_reasoning_json_add(row,"proposal_endpoint",json_object_new_boolean(
                 (sources->sources[a->position].roles & (R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))!=0)) &&
+            !r2_ci_reasoning_json_add(row,"proposal_role",json_object_new_string(
+                v->endpoint_slots[0]==i+1 && v->endpoint_slots[1]==i+1?"both":
+                v->endpoint_slots[0]==i+1?"subject":v->endpoint_slots[1]==i+1?"object":"none")) &&
             !r2_ci_reasoning_json_add(row,"user_text",json_object_new_string_len(a->text,(int)a->length));
         if(ok) ok=!r2_ci_reasoning_history_json(row,sources,&a->receipt);
         if(ok && !json_object_array_add(rows,row)) row=NULL;
@@ -262,10 +277,66 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         r2_evidence_scoped_release(&p);
     }
     if(!v.count) {r2_ci_reasoning_input_release(&v);return 0;}
+    R2CIRevision considered[R2_CI_REASON_INPUT_MAX]={0};
+    for(size_t i=0;i<v.count;i++) {
+        considered[i]=v.items[i].receipt;
+        unsigned roles=s->refresh.sources.sources[v.items[i].position].roles;
+        if(roles&R2_CI_CONCEPT_SUBJECT) v.endpoint_slots[0]=i+1;
+        if(roles&R2_CI_CONCEPT_OBJECT) v.endpoint_slots[1]=i+1;
+    }
+    v.reaffirm_allowed=!s->refresh.sources.history_before && v.endpoint_slots[0] && v.endpoint_slots[1] &&
+        v.endpoint_slots[0]!=v.endpoint_slots[1] && r2_ci_meta_basis_state(&s->review.review)!=R2_CI_ORIGIN_CURRENT;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto fail;
+    R2CIConceptReview current={0};
+    int ok=r2_ci_concept_review_tx(index,s->review.candidate,&current)==1 &&
+        r2_ci_concept_same(&current,&s->review) && r2_ci_adoption_tx(index,&current,&v.adoption)>=0;
+    if(r2_ci_finish(index,ok)) goto fail;
+    v.adopt_allowed=v.adoption.state!=R2_CI_ADOPTION_CURRENT &&
+        r2_ci_meta_learning_eligibility(&s->review.review)==R2_CI_LEARN_ELIGIBLE &&
+        r2_ci_knowledge_complete_input(&s->refresh.sources,considered,v.count);
     if(r2_ci_reasoning_input_json(&v,s,&t)) goto fail;
     *out=v;return 1;
 fail:
     r2_ci_reasoning_input_release(&v);return -1;
+}
+
+/* New optional knowledge decision. The legacy three-member response
+ * remains valid; a classification and a knowledge decision cannot be
+ * returned together. Endpoint quotes must refer to the directed roles. */
+static inline int r2_ci_reasoning_parse_knowledge(const R2CIReasoningInput *in,
+    struct json_object *obj,R2CIKnowledgeIntent *out)
+{
+    *out=(R2CIKnowledgeIntent){0};
+    if(!obj || json_object_is_type(obj,json_type_null)) return 0;
+    struct json_object *kind=NULL;
+    if(!json_object_is_type(obj,json_type_object) ||
+        !json_object_object_get_ex(obj,"kind",&kind) || !json_object_is_type(kind,json_type_string)) return -1;
+    const char *name=json_object_get_string(kind);
+    int n=json_object_get_string_len(kind);
+    if(!name) return -1;
+    if(n==5 && !memcmp(name,"adopt",5)) {
+        if(!in->adopt_allowed || json_object_object_length(obj)!=1) return -1;
+        out->kind=R2_CI_KNOWLEDGE_ADOPT;return 0;
+    }
+    if(n!=8 || memcmp(name,"reaffirm",8) || !in->reaffirm_allowed || json_object_object_length(obj)!=3) return -1;
+    R2CIKnowledgeIntent v={.kind=R2_CI_KNOWLEDGE_REAFFIRM};
+    const char *roles[]={"subject","object"};
+    for(size_t i=0;i<2;i++) {
+        struct json_object *endpoint=NULL,*slot=NULL,*quote=NULL;
+        if(!json_object_object_get_ex(obj,roles[i],&endpoint) || !json_object_is_type(endpoint,json_type_object) ||
+            json_object_object_length(endpoint)!=2 ||
+            !json_object_object_get_ex(endpoint,"slot",&slot) || !json_object_is_type(slot,json_type_int) ||
+            !json_object_object_get_ex(endpoint,"quote",&quote) || !json_object_is_type(quote,json_type_string)) return -1;
+        int64_t pos=json_object_get_int64(slot);
+        if(pos<=0 || (uint64_t)pos>in->count || (size_t)pos!=in->endpoint_slots[i]) return -1;
+        const R2CIReasoningSource *a=&in->items[pos-1];
+        const char *q=json_object_get_string(quote);int bytes=json_object_get_string_len(quote);
+        R2EvidenceField field={.type=R2_EVIDENCE_TEXT,.bytes=(unsigned char *)a->text,.length=a->length};
+        if(bytes<=0 || !q || !r2_input_is_utf8(q) || !r2_ci_reasoning_span(&field,q,(size_t)bytes,&v.offset[i])) return -1;
+        v.slot[i]=(size_t)pos;v.length[i]=(size_t)bytes;
+    }
+    if(!r2_ci_knowledge_intent_valid(&v,in->count)) return -1;
+    *out=v;return 0;
 }
 
 /* The production caller uses the existing complete-JSON parser. Require
@@ -279,8 +350,10 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!out) return -1;
     *out=(R2CIReasoningDecision){0};
     if(!in || !in->count || in->count>R2_CI_REASON_INPUT_MAX || !obj ||
-        !json_object_is_type(obj,json_type_object) || json_object_object_length(obj)!=3) return -1;
-    struct json_object *wait=NULL,*note=NULL,*classification=NULL;
+        !json_object_is_type(obj,json_type_object) ||
+        (json_object_object_length(obj)!=3 && json_object_object_length(obj)!=4)) return -1;
+    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL;
+    if(json_object_object_length(obj)==4 && !json_object_object_get_ex(obj,"knowledge",&knowledge)) return -1;
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
@@ -304,7 +377,7 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         if(bytes<=0 || !q || !r2_input_is_utf8(q) || !r2_ci_reasoning_span(&field,q,(size_t)bytes,&v.offset)) return -1;
         v.polarity=(int)pol;v.length=(size_t)bytes;v.source=a->receipt;
     }
-    if(!r2_ci_reasoning_decision_valid(&v)) return -1;
+    if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge) || !r2_ci_reasoning_decision_valid(&v)) return -1;
     *out=v;return 0;
 }
 
