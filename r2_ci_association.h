@@ -124,10 +124,26 @@ static inline R2CIAssocResult r2_ci_assoc_recall(sqlite3 *db,int64_t id,R2CIRela
     unsigned char digest[R2_CI_DIGEST_BYTES];
     R2CIAssocResult rc=r2_ci_assoc_source(db,id,read,ctx,view,digest);
     if (rc!=R2_CI_ASSOC_READY) return rc;
-    R2CIAssociation current={0};found=r2_ci_assoc_read(db,id,&current);
-    if (found!=1 || !r2_ci_assoc_same(&a,&current) || memcmp(a.digest,digest,sizeof(digest))) {
-        r2_ci_resolved_relation_release(view);
-        return found<0?R2_CI_ASSOC_ERROR:R2_CI_ASSOC_STALE;
+    /* The source callback ran outside the index snapshot. A competing
+       ingestion can remap the same edge reference without refreshing
+       its association receipt. Pin both in one final read snapshot. */
+    if (!sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) {
+        r2_ci_resolved_relation_release(view);return R2_CI_ASSOC_ERROR;
+    }
+    R2CIAssociation current={0};R2CIRelation mapping={0};
+    found=r2_ci_assoc_read_tx(db,id,&current);
+    int mapped=r2_ci_relation_read_tx(db,id,&mapping);
+    int exact=found==1 && mapped==1 && r2_ci_assoc_same(&a,&current) &&
+        !memcmp(a.digest,digest,sizeof(digest)) &&
+        r2_evidence_key_equal(&mapping.edge,&view->relation.edge) &&
+        r2_evidence_key_equal(&mapping.from,&view->relation.from) &&
+        r2_evidence_key_equal(&mapping.to,&view->relation.to);
+    if (r2_ci_finish(db,found>=0 && mapped>=0)) {
+        r2_ci_resolved_relation_release(view);return R2_CI_ASSOC_ERROR;
+    }
+    if (!exact) {
+        r2_ci_resolved_relation_release(view);return R2_CI_ASSOC_STALE;
     }
     *out=current;return R2_CI_ASSOC_READY;
 }
