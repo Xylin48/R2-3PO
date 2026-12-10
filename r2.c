@@ -17354,7 +17354,11 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         "{\"kind\":\"reaffirm\",\"subject\":{\"slot\":1,\"quote\":\"exact words\"},\"object\":{\"slot\":2,\"quote\":\"exact words\"}} "
         "using the actual directed endpoint slots, only if they still support the unchanged proposition. "
         "When adoption_available, {\"kind\":\"adopt\"} means explicitly accept a revisable working relation after assessing "
-        "all supplied evidence, scope, relevance and dependence. Neither decision is required.";
+        "all supplied evidence, scope, relevance and dependence. Neither decision is required. "
+        "When cumulative_review is present, you may instead add a JSON member named review containing [{\"slot\":1,\"kind\":\"support\",\"note\":\"brief reason\"}] "
+        "using actual supplied slots marked unassessed. Kind is support, contradict, irrelevant, or uncertain; note must explain the relation to the scoped proposition in at most 192 UTF-8 bytes. "
+        "Set classification null and omit knowledge when returning review. These are revisable interpretations, not classifications or votes; omit review when you do not choose to assess a source. "
+        "Prior assessment counts are not new evidence and do not authorize adoption.";
     R2CIReasoningInput input = {0};
     int prepared = r2_ci_reasoning_input(&r->maintenance, runtime->work, runtime->queue,
         runtime->index, s, r2_ci_owner_reader, NULL, r2_cognitive_scheduler_yield, NULL, &input);
