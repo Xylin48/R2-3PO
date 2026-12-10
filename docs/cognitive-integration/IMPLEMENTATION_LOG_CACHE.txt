@@ -2343,3 +2343,25 @@ subsequent model-fixture inference and new native commitment. Continue
 refresh, association and concept failure/pressure tests; Phase F not
 certified complete. No merge, deployment, startup prompt/model change,
 Living Colors or Alternate Self integration.
+
+
+P5 Phase F continuation — learned relation feedback and native cue lineage
+2026-12-10
+Starting checkpoint: 6a7b0579e69795493e2c3727549c6d38cf0ad287
+
+Actual source trace: native Life Log query -> R2HistorySelection -> cognitive cue/metadata -> foreground context selection -> inference unit budgeting and serializer -> accepted user/reply commitment -> later formation. The original user/reply commitment remains separate from constructed inference context.
+
+Changes:
+- 7e471af: separated learned relation metadata from reviewable source records and search coverage. Added complete optional learned-relation admission after required context and the latest complete exchange, before older optional history; it does not reduce the generation budget alone. Prompt audit reports actual admission. Raw archive/review behavior remains unchanged.
+- 28c01eb, c23b76f: native allocator, serializer, review and archive regression cases for exact fit, one-byte-too-large omission, preservation of current dialogue, and exclusion of derived interpretation from raw source archives.
+- d748113, 0d98808, 8fc46c6: additive scoped Life Log search, capturing the existing generation on the active parent SQLite SELECT snapshot. Original batch layout and unscoped APIs retained. No schema changes.
+- ddb38d7, daedad2: carried original native search generation into foreground concept retrieval and formation cue selection; conflicting known generations stop mixed selection, unavailable identity preserves raw retrieval without binding a derived cue. Existing unscoped context API retained.
+- ce2503a, 5a8e574: native fixtures for same numeric ID across distinct generations, matching/unknown generation, byte-identical legacy query results and spans, and absent/invalid scoped search.
+
+Executed verification (local isolated C harnesses, Debian cc 14.2.0, ASan + UBSan, exit 0):
+1. /tmp/r2-learned-budget-check: exact r2.c allocation/heading/review fragments checked against connector source (FNV1a32 heading ae811f23, intent cf8b64c0, required e9e9c8dd, allocation d5c03896, review 2320aa77). Full byte-budget sweep, whole optional admission, current/prior exchange preservation, no-history delimiter, legacy behavior. Unrelated capability functions adapted; not the complete production serializer.
+2. /tmp/r2-scoped-feedback-check: complete r2_ci_turn_context.h Git blob bf3fa6cc51338bd960468f1802d4b97d43acb0cf, exact collector and synthetic SQLite/native adapters. Wrong original generation rejected despite current adopted relation at colliding numeric ID; unknown token rejected; matching token retains four native reader calls. Existing boundary cases still pass.
+3. /tmp/r2-scoped-search-check: exact generation reader (FNV d968403d) and history collector (b8c654d3). File-backed SQLite WAL test with concurrent writer replacing row and generation: active original SELECT and nested generation read see original lineage; after finalization subsequent read sees new lineage. Exact collector tested same/mixed/unknown generations, no records, disabled cognitive path, source failure. Both cognitive-enabled and legacy builds pass. The full Log.c renderer was not executed in this harness.
+
+Limits/decisions: learned metadata remains optional under tight budgets, not guaranteed to reach every request; this ordering is a new allocation decision, not an explicit user constraint. Generation pinning distinguishes independent lineages but does not alone pin a revision within the same generation or distinguish a copied database retaining its token. Existing native receipt checks remain necessary. Direct Git checkout still blocked by DNS (git ls-remote exit 128). Full native suite, production build, mocked Ollama wire integration and actual later model reasoning remain unverified. Do not report those as passing. No deployment, main merge, new database, or Alternate Self/Living Colors integration.
+Next: validate full conversation request and feedback commitment in native/offline harness when checkout becomes available; continue tracing same-generation cue revision identity and cross-subsystem refresh/association feedback without replacing native evidence.
