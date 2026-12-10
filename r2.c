@@ -8301,17 +8301,20 @@ static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
             if (v.verified != v.sources)
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Review incomplete; prior classifications are not current evidence.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption);
+                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Comparison reconciliation pending=%s; older comparison cues outside window=%s. Review incomplete; prior classifications are not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption,
+                    v.review.comparison_pending ? "yes" : "no", v.review.comparison_older ? "yes" : "no");
             else
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
                     "Fresh source checks: %zu/%zu; recorded formation basis=%s; effective basis=%s; adoption=%s; observed classification state=%s; incomplete=%s. "
+                    "Comparison reconciliation pending=%s; older comparison cues outside window=%s. "
                     "Classification window: %zu rows; older history outside review=%s. "
                     "Within this window, distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu, historical=%zu. "
                     "These are recorded interpretations, not established truth or independent observations.\n",
                     v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption, state,
-                    m->incomplete ? "yes" : "no", m->evidence.records, m->evidence.history_before ? "yes" : "no",
+                    m->incomplete ? "yes" : "no", v.review.comparison_pending ? "yes" : "no",
+                    v.review.comparison_older ? "yes" : "no", m->evidence.records, m->evidence.history_before ? "yes" : "no",
                     m->evidence.supporting, m->evidence.contradicting,
                     m->evidence.mixed, m->evidence.stale, m->evidence.unavailable, m->evidence.historical);
             if (n < 0) result = NULL;
