@@ -2,6 +2,7 @@
 #define R2_CI_CONCEPT_SELECTION_H
 #include "r2_ci_concept_comparison_cursor.h"
 #include "r2_ci_concept_refresh.h"
+#include "r2_ci_extended_assessment.h"
 
 /* One caller-selected continuation from the existing concept page.
  * Disposable preparation state, not a second cognitive thread or a
@@ -12,6 +13,7 @@ typedef struct {
     int64_t thread,version;
     R2CIConceptRefresh refresh;
     R2CIConceptReview review;
+    R2CIExtendedAttention extended;
     R2CIConceptRefreshResult result;
 } R2CIConceptSelection;
 
@@ -36,6 +38,11 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
         return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptRefreshResult result=r2_ci_concept_refresh_begin_attention(index,v.saved.candidate,after,comparison_after,&out->refresh);
     if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
+    int extended=r2_ci_extended_attention(work,index,thread,version,&v.current,&out->extended);
+    if(extended<0 || (extended==1 && out->extended.next.ref &&
+        r2_ci_concept_refresh_extend(&out->refresh,&v.current.inventory,out->extended.progress.after,&out->extended.next))) {
+        *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
+    }
     out->workspace=v.thread.store;out->thread=thread;out->version=version;
     out->result=result;return result;
 }
