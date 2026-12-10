@@ -2,6 +2,7 @@
 #define R2_CI_CONCEPT_REFRESH_H
 #include "r2_ci_concept_sources.h"
 #include "r2_ci_extended_state.h"
+#include "r2_ci_consolidation.h"
 
 /* Disposable cursor for explicit selected-concept reasoning. The existing
  * durable thread stores the last considered review, not the in-flight
@@ -71,10 +72,29 @@ static inline int r2_ci_concept_refresh_binding(sqlite3 *index,const R2CIConcept
         !r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
         !memcmp(target.bytes,r->sources.target.bytes,16) && !memcmp(journal.bytes,r->sources.journal.bytes,16);
 }
-static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step(sqlite3 *index,
-    R2CIConceptRefresh *r,R2CISourceReader read,void *source)
+/* Optional scheduler feedback. A historical concept source can be a
+ * corrected conversation outside both the append feed and active cache.
+ * Reuse the original exact revision and existing queue operation; never
+ * create a second native experience or repeat a committed episode.
+ * Keep the queue binding explicit and never hold its transaction across
+ * a native callback. Standalone refresh remains registry-only. */
+static inline int r2_ci_concept_refresh_queue_bound(sqlite3 *queue,sqlite3 *index,
+    const R2CIConceptRefresh *r,const R2EvidenceGeneration *expected_queue)
 {
-    if(!read || !r2_ci_concept_refresh_binding(index,r)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2EvidenceGeneration token={0},target={0};
+    return queue && queue!=index && expected_queue && r2_evidence_generation_valid(expected_queue) &&
+        sqlite3_get_autocommit(queue) && !r2_ci_queue_token(queue,&token,&target) &&
+        !memcmp(token.bytes,expected_queue->bytes,16) &&
+        !memcmp(target.bytes,r->sources.target.bytes,16);
+}
+
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_mode(sqlite3 *index,
+    R2CIConceptRefresh *r,sqlite3 *queue,const R2EvidenceGeneration *expected_queue,
+    R2CISourceReader read,void *source)
+{
+    if(!read || !r2_ci_concept_refresh_binding(index,r) ||
+        ((queue || expected_queue) && !r2_ci_concept_refresh_queue_bound(queue,index,r,expected_queue)))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
     if(r->next==r->sources.count) return R2_CI_CONCEPT_REFRESH_COMPLETE;
     const R2EvidenceKey *key=&r->sources.sources[r->next].key;
     if(!r2_evidence_key_valid(key)) return R2_CI_CONCEPT_REFRESH_ERROR;
@@ -86,13 +106,39 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step(sqlite3 *index
     else {
         R2EvidenceScopedPage p={0};
         rc=r2_ci_revision_refresh(index,key,read,source,&v.receipt,&p);
+        int complete_turn=queue && !rc && key->owner==R2_EVIDENCE_LIFE_LOG &&
+            v.receipt.status==R2_CI_RESOLVED && p.page.count==1 &&
+            r2_ci_turn_valid(p.page.records);
         r2_evidence_scoped_release(&p);
         if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
+        if(complete_turn) {
+            /* Do not depend on whether this particular observation
+               incremented the registry revision. Admission may have
+               failed after an earlier successful registry commit. */
+            if(!r2_ci_concept_refresh_binding(index,r) ||
+                !r2_ci_concept_refresh_queue_bound(queue,index,r,expected_queue))
+                return R2_CI_CONCEPT_REFRESH_ERROR;
+            R2CIResolution current=R2_CI_NOT_REQUESTED;
+            if(r2_ci_registry_dependencies(index,&v.receipt,1,&current))
+                return R2_CI_CONCEPT_REFRESH_ERROR;
+            if(current!=R2_CI_RESOLVED) return R2_CI_CONCEPT_REFRESH_RETRY;
+            int64_t episode=0,job=0;
+            int found=r2_ci_receipt_read(index,&v.receipt,&episode);
+            if(found<0 || (found==1 && episode<=0) ||
+                (!found && (r2_ci_job_enqueue(queue,&v.receipt,&job) || job<=0)))
+                return R2_CI_CONCEPT_REFRESH_ERROR;
+        }
         v.exact_observation=1;v.status=v.receipt.status;
     }
     r->observations[r->next++]=v;
     return r->next==r->sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS;
 }
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step(sqlite3 *index,
+    R2CIConceptRefresh *r,R2CISourceReader read,void *source)
+{
+    return r2_ci_concept_refresh_step_mode(index,r,NULL,NULL,read,source);
+}
+
 static inline int r2_ci_concept_observation_same(const R2CIRevision *a,const R2CIRevision *b)
 {
     return r2_evidence_key_equal(&a->key,&b->key) && a->observation<=b->observation &&
