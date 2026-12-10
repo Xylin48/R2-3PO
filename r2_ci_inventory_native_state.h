@@ -45,7 +45,7 @@ static inline int r2_ci_inventory_native_init(sqlite3 *db)
         "journal BLOB NOT NULL CHECK(typeof(journal)='blob' AND length(journal)=16 AND journal<>zeroblob(16)),"
         "pass INTEGER NOT NULL CHECK(pass>0),membership INTEGER NOT NULL CHECK(membership>0),"
         "catalog_epoch INTEGER NOT NULL CHECK(catalog_epoch>0),classification_through INTEGER NOT NULL CHECK(classification_through>=0),"
-        "cue_through INTEGER NOT NULL CHECK(cue_through>=0),total INTEGER NOT NULL CHECK(total>=2),"
+        "cue_through INTEGER NOT NULL CHECK(cue_through>=0),total INTEGER NOT NULL CHECK(total>=1),"
         "cursor INTEGER NOT NULL CHECK(cursor>=0),visited INTEGER NOT NULL CHECK(visited BETWEEN 0 AND total),"
         "resolved INTEGER NOT NULL CHECK(resolved BETWEEN 0 AND visited),admissible INTEGER NOT NULL CHECK(admissible BETWEEN 0 AND resolved),"
         "checked_epoch INTEGER NOT NULL CHECK(checked_epoch>=0),check_cursor INTEGER NOT NULL CHECK(check_cursor>=0),"
@@ -120,7 +120,7 @@ static inline int r2_ci_inventory_native_valid(const R2CIInventoryNativeState *v
 {
     return v && v->candidate>0 && v->pass>0 && v->membership>0 && v->catalog_epoch>0 &&
         r2_evidence_generation_valid(&v->target) && r2_evidence_generation_valid(&v->journal) &&
-        v->classification_through>=0 && v->cue_through>=0 && v->total>=2 &&
+        v->classification_through>=0 && v->cue_through>=0 && v->total>=1 &&
         v->after>=0 && v->visited>=0 && v->visited<=v->total && (v->after==0)==(v->visited==0) &&
         v->resolved>=0 && v->resolved<=v->visited && v->admissible>=0 && v->admissible<=v->resolved &&
         v->check_after>=0 && v->checked>=0 && v->checked<=v->total && (v->check_after==0)==(v->checked==0) &&
