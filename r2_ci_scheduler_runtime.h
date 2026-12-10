@@ -244,6 +244,7 @@ static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit k
 static inline int r2_ci_scheduler_classification_next(R2CISchedulerRuntime *s,R2CISourceReader read,
     void *source,R2CISchedulerReport *out)
 {
+    out->intent_id=0;
     int64_t selected=0;
     int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_CLASSIFICATION,NULL,
         &s->pending_after,&s->pending_through,&selected);
@@ -262,10 +263,14 @@ static inline int r2_ci_scheduler_classification_next(R2CISchedulerRuntime *s,R2
 static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISourceReader read,
     void *source,R2CISchedulerReport *out)
 {
+    out->intent_id=0;out->knowledge_state=R2_CI_KINTENT_PENDING;
     int64_t selected=0,receipt=0;
     int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_KNOWLEDGE,NULL,
         &s->knowledge_after,&s->knowledge_through,&selected);
-    if(n!=1) return n;
+    if(n!=1) {
+        if(!n) s->knowledge_sweep=(R2CIKnowledgeSweep){0};
+        return n;
+    }
     out->intent_id=selected;
     R2CIKnowledgeSweep before=s->knowledge_sweep;
     n=r2_ci_knowledge_pending_step_sweep_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
@@ -285,6 +290,7 @@ static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISou
 static inline int r2_ci_scheduler_extended_next(R2CISchedulerRuntime *s,R2CISourceReader read,
     void *source,R2CISchedulerReport *out)
 {
+    out->intent_id=0;out->knowledge_state=R2_CI_KINTENT_PENDING;
     int64_t selected=0,receipt=0;
     int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_EXTENDED,&s->recurrent.maintenance.workspace,
         &s->extended_after,&s->extended_through,&selected);
