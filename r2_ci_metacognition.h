@@ -1,6 +1,6 @@
 #ifndef R2_CI_METACOGNITION_H
 #define R2_CI_METACOGNITION_H
-#include "r2_ci_candidate_origin.h"
+#include "r2_ci_basis_state.h"
 #include "r2_ci_history_reduce.h"
 
 /* No promotion, truth score, inferred certainty or duplicate belief ledger.
@@ -13,7 +13,8 @@ typedef struct {
     R2CIResolution subject,object;
     R2CIMetaState state;
     int incomplete;
-    R2CIOriginReview origin;
+    R2CIOriginReview origin; /* immutable original formation */
+    R2CIBasisReview basis; /* latest explicit reaffirmation, if any */
     R2CIHistoryReduction whole_history; /* optional epoch-current observed counts */
 } R2CIMetaReview;
 /* Provisional evidence policy v1 (eligibility, not adoption).
@@ -29,13 +30,17 @@ typedef enum {
     R2_CI_LEARN_UNRESOLVED=0,R2_CI_LEARN_DISPUTED,
     R2_CI_LEARN_INSUFFICIENT,R2_CI_LEARN_ELIGIBLE
 } R2CILearnEligibility;
+static inline R2CIOriginState r2_ci_meta_basis_state(const R2CIMetaReview *m)
+{
+    return !m?R2_CI_ORIGIN_NONE:m->basis.id?m->basis.state:m->origin.state;
+}
 static inline R2CILearnEligibility r2_ci_meta_learning_eligibility(const R2CIMetaReview *m)
 {
     if(!m) return R2_CI_LEARN_UNRESOLVED;
     if(m->state==R2_CI_META_DISPUTED || m->evidence.mixed || m->evidence.contradicting ||
         (m->whole_history.complete && (m->whole_history.mixed || m->whole_history.contradicting)))
         return R2_CI_LEARN_DISPUTED;
-    if(m->incomplete || m->origin.state!=R2_CI_ORIGIN_CURRENT ||
+    if(m->incomplete || r2_ci_meta_basis_state(m)!=R2_CI_ORIGIN_CURRENT ||
         m->subject!=R2_CI_RESOLVED || m->object!=R2_CI_RESOLVED ||
         m->evidence.stale || m->evidence.unavailable || m->evidence.history_before)
         return R2_CI_LEARN_UNRESOLVED;
@@ -77,9 +82,11 @@ static inline int r2_ci_meta_review_tx(sqlite3 *db,int64_t candidate,R2CIMetaRev
     if(rc==SQLITE_ROW && !r2_ci_relation_key(st,0,&a) && !r2_ci_relation_key(st,3,&b) && a.owner==R2_EVIDENCE_LIFE_LOG && b.owner==R2_EVIDENCE_LIFE_LOG) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if(ok) {v.subject=r2_ci_meta_endpoint_tx(db,&a);v.object=r2_ci_meta_endpoint_tx(db,&b);}
-    if(!ok || r2_ci_candidate_origin_tx(db,candidate,&a,&b,&v.origin)) return -1;
+    if(!ok || r2_ci_candidate_origin_tx(db,candidate,&a,&b,&v.origin) ||
+        r2_ci_basis_read_tx(db,candidate,&a,&b,&v.basis)<0) return -1;
+    R2CIOriginState effective=r2_ci_meta_basis_state(&v);
     v.incomplete=v.subject!=R2_CI_RESOLVED || v.object!=R2_CI_RESOLVED || v.evidence.stale || v.evidence.unavailable || v.evidence.history_before ||
-        v.origin.state==R2_CI_ORIGIN_CHANGED || v.origin.state==R2_CI_ORIGIN_UNAVAILABLE;
+        effective==R2_CI_ORIGIN_CHANGED || effective==R2_CI_ORIGIN_UNAVAILABLE;
     /* Never replace the active window's coverage with an observed
        reduction or treat the latter as freshly resolved source text.
        A whole-history observed dispute may nevertheless be visible
