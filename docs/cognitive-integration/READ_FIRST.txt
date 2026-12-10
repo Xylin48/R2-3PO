@@ -1,7 +1,7 @@
 =======================================================================
 R2-3PO — READ FIRST: COGNITIVE INTEGRATION WORKBOOK
 =======================================================================
-8 December 2026 | Revision 1.2
+10 December 2026 | Revision 1.3
 
 This is the continuation of the neuroscience research workbooks in the
 Living Colors repository, adapted specifically to standalone R2.
@@ -30,6 +30,25 @@ READ IN ORDER
     Nintendo-style compatibility, attention, prospective memory,
     metacognition, concept formation and 30 proposed acceptance cases.
     Extends the existing identity/workspace design; does not replace it.
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_V.txt
+    Extended historical inventory, unresolved-gap traversal, durable
+    semantic assessment, full-chain verification, paged knowledge
+    manifest, explicit adoption, delivery and 40 proposed acceptance
+    cases. Engineering continuation of Volumes I-IV, not a replacement.
+
+WORK MODE TRANSFER — 10 December 2026
+
+  WORK_MODE_HANDOFF_2026-12-10.md
+    Required operational continuation and return protocol. Read this
+    alongside all five workbook volumes and implementation logs.
+    Executable checkpoint: 3ce6497111e02af4854cb621ab97e469522b90a7.
+    Current task: Phase F (III section 08), IV sections 10-11,
+    extended semantic gaps, whole-chain verification, manifest,
+    adoption/delivery, and actual downstream consumption.
+    Verify current branch HEAD; do not reset to the checkpoint.
+    Work mode must leave WORK_MODE_RETURN_HANDOFF.md and updated
+    implementation evidence before returning to the original session.
 
 ILLUSTRATED WORKBOOK — 9 December 2026
 
@@ -100,9 +119,12 @@ Do not reset to this historical reference. Consult the manual audit
 log before modifying executable code. This workbook is a proposal
 and implementation guide, not proof of an implemented feature.
 The source files inspected establish the existence of the relevant
-interfaces, not full runtime correctness. No new runtime database
-has been created by the workbook. No acceptance test for the proposed
-update has yet been executed.
+interfaces, not full runtime correctness. The original workbook alone
+did not create a runtime database or execute acceptance tests.
+Implementation has since progressed substantially. Consult the dated
+implementation logs for actual code, isolated test results and
+unexecuted integration/release gates; do not infer completion from
+the books. The Work mode handoff describes the current boundary.
 
 The previous Living Colors letters remain companion research, not
 a substitute for this R2-specific design. Volume I records their
