@@ -203,7 +203,7 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     const R2CIReasoningAppendContext *a=context;
     if(!a || !a->decision || !a->sources || r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
-    if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered_count)) return -1;
+    if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
     if(!s->rotation_epoch) return 0;
     if(!s->rotation_requested || !review->review.whole_history.complete ||
         review->candidate!=s->candidate ||
