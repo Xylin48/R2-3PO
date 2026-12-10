@@ -1,7 +1,7 @@
 #ifndef R2_CI_REASONING_RECEIPT_H
 #define R2_CI_REASONING_RECEIPT_H
 #include "r2_ci_knowledge_result.h"
-#include "r2_ci_cumulative_synthesis.h"
+#include "r2_ci_cumulative_manifest_store.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 
@@ -49,6 +49,8 @@ typedef struct {
     int wait;
     R2CIReasoningScope scope;
     R2CIKnowledgeIntent knowledge;
+    int cumulative_adopt;
+    unsigned char manifest_digest[32];
     R2CICumulativePlan cumulative;
     R2CISynthesisPlan synthesis;
     char synthesis_note[R2_CI_SYNTHESIS_NOTE+1];
@@ -101,7 +103,8 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     if(r2_ci_concept_comparison_cursor_init(work)) return -1;
     if(r2_ci_knowledge_intent_init(work)) return -1;
     if(r2_ci_cumulative_init(work)) return -1;
-    return r2_ci_synthesis_init(work);
+    if(r2_ci_synthesis_init(work)) return -1;
+    return r2_ci_manifest_store_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
@@ -124,6 +127,10 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
     if((d->comparison_gap!=R2_CI_ATTENTION_NO_GAP && d->comparison_gap!=R2_CI_ATTENTION_UNAVAILABLE &&
         d->comparison_gap!=R2_CI_ATTENTION_NO_TEXT) ||
         (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
+    if((d->cumulative_adopt!=0 && d->cumulative_adopt!=1) ||
+        (d->cumulative_adopt && (d->knowledge.kind!=R2_CI_KNOWLEDGE_ADOPT ||
+         !d->cumulative.start || d->cumulative.done!=d->cumulative.total || !d->synthesis.start ||
+         d->synthesis.count || d->synthesis.after!=d->synthesis.total))) return 0;
     if(d->synthesis_note[0] && (d->polarity || d->knowledge.kind || !d->cumulative.start ||
         d->cumulative.done!=d->cumulative.total || !d->synthesis.count ||
         d->synthesis.count>R2_CI_SYNTHESIS_PAGE || d->synthesis.start!=d->cumulative.start ||
@@ -226,6 +233,34 @@ typedef struct {
     const R2CIConceptSelection *selection;
     const R2CICumulativePlan *cumulative;
 } R2CIReasoningAppendContext;
+/* The expanded decision is still the original knowledge intent. Attach
+ * its complete manifest in the same workspace checkpoint transaction;
+ * no pending operation is visible with only the final three slots. */
+static inline int r2_ci_reasoning_manifest_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIReasoningAppendContext *a)
+{
+    if(!a || !a->decision || !a->selection) return -1;
+    if(!a->decision->cumulative_adopt) return 0;
+    R2CIManifestOperation o={0};
+    if(r2_ci_manifest_export_tx(work,a->selection,&o.manifest)!=1 ||
+        memcmp(o.manifest.digest,a->decision->manifest_digest,32) ||
+        !r2_ci_manifest_eligible(&o.manifest,review)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT r.id FROM main.ci_concept_reasoning r JOIN main.ci_concept_knowledge_intent k ON k.receipt=r.id "
+        "WHERE r.thread=?1 AND r.version=?2 AND r.polarity=0 AND k.kind=2 AND k.state=1 AND r.note=?3;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,t->version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,3,a->decision->note,-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+        (o.receipt=sqlite3_column_int64(st,0))>0) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    memcpy(o.decision_note,a->decision->note,strlen(a->decision->note)+1);
+    if(r2_ci_manifest_operation_hash(&o,o.digest)) return -1;
+    int64_t id=0;
+    return r2_ci_manifest_store_put_tx(work,&o,&id) || id<=0?-1:0;
+}
 static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *t,
     const R2CIConceptReview *review,void *context)
 {
@@ -237,6 +272,7 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         a->decision->considered,a->decision->considered_count,a->decision->assessments)) return -1;
     if(r2_ci_synthesis_append_tx(work,t,review,a->selection,a->cumulative,
         &a->decision->synthesis,a->decision->synthesis_note)) return -1;
+    if(r2_ci_reasoning_manifest_append_tx(work,t,review,a)) return -1;
     if(s->comparison_selected.id) {
         if(!s->comparison_requested || s->candidate!=review->candidate) return -1;
         const R2CIComparisonCue *cue=&s->comparison_selected;
@@ -340,7 +376,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     if(!r2_ci_reasoning_scope_same(&scope,&d->scope)) return R2_CI_CONCEPT_RETRY;
     if(d->knowledge.kind==R2_CI_KNOWLEDGE_ADOPT &&
         (r2_ci_meta_learning_eligibility(&selection->review.review)!=R2_CI_LEARN_ELIGIBLE ||
-         !r2_ci_knowledge_complete_input(sources,d->considered,d->considered_count))) return R2_CI_CONCEPT_RETRY;
+         (!d->cumulative_adopt && !r2_ci_knowledge_complete_input(sources,d->considered,d->considered_count))))
+        return R2_CI_CONCEPT_RETRY;
     if(d->knowledge.kind==R2_CI_KNOWLEDGE_REAFFIRM &&
         (r2_ci_meta_basis_state(&selection->review.review)==R2_CI_ORIGIN_CURRENT || sources->history_before ||
          sources->comparison_pending || sources->comparison_older))
@@ -384,11 +421,18 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     if((d->cumulative.start && !r2_ci_cumulative_same(&d->cumulative,&cumulative)) ||
         !r2_ci_cumulative_assessments_valid(selection,&cumulative,d->considered,d->considered_count,d->assessments))
         return R2_CI_CONCEPT_RETRY;
-    if(d->synthesis_note[0]) {
+    if(d->synthesis_note[0] || d->cumulative_adopt) {
         R2CISynthesisPlan synthesis={0};
         int n=r2_ci_synthesis_plan(work,selection,&cumulative,&synthesis);
         if(n<0) return R2_CI_CONCEPT_ERROR;
         if(n!=1 || !r2_ci_synthesis_same(&d->synthesis,&synthesis)) return R2_CI_CONCEPT_RETRY;
+    }
+    if(d->cumulative_adopt) {
+        R2CICumulativeManifest manifest={0};
+        int n=r2_ci_manifest_export(work,selection,&manifest);
+        if(n<0) return R2_CI_CONCEPT_ERROR;
+        if(n!=1 || memcmp(manifest.digest,d->manifest_digest,32) || !r2_ci_manifest_eligible(&manifest,&current))
+            return R2_CI_CONCEPT_RETRY;
     }
     R2CIThread t={0};
     if(r2_ci_thread_load(work,selection->thread,&t)!=1) return R2_CI_CONCEPT_ERROR;
