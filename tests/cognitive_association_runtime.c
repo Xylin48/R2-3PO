@@ -21,6 +21,16 @@ static int race_reader(void *ctx,int64_t id,R2EvidenceRelationBundle *out)
     R2CIAssociation newer={0};assert(r2_ci_assoc_refresh(r->other,r->edge,reader,r->source,&newer)==R2_CI_ASSOC_READY);
     return rc;
 }
+/* Remap the edge after the original native snapshot, but deliberately
+ * leave the association receipt unchanged. This is a legal intermediate
+ * state between relation ingestion and association refresh. */
+static int remap_reader(void *ctx,int64_t id,R2EvidenceRelationBundle *out)
+{
+    Race *r=ctx;int rc=reader(r->source,id,out);assert(!rc && !r->fired);r->fired=1;
+    sql(r->source,"UPDATE r2_log_links SET from_event_id=2,to_event_id=1 WHERE id=1;");
+    assert(ingest(r->other,r->source,id)==r->edge);
+    return rc;
+}
 int main(void)
 {
     sqlite3 *source=NULL,*db=NULL,*other=NULL;
@@ -61,9 +71,18 @@ int main(void)
     assert(sqlite3_open(path,&other)==SQLITE_OK && r2_ci_init(other)==0);
     Race race={source,other,id,0};assert(r2_ci_assoc_refresh(db,id,race_reader,&race,&c)==R2_CI_ASSOC_RETRY && race.fired);
     assert(r2_ci_assoc_read(db,id,&c)==1 && c.revision==3 && !c.uses);
-    sql(source,"UPDATE r2_log_links SET from_event_id=2,to_event_id=1 WHERE id=1;");
+    Race remap={source,other,id,0};
+    assert(r2_ci_assoc_recall(db,id,remap_reader,&remap,&b,&view)==R2_CI_ASSOC_STALE &&
+        remap.fired && !b.edge && !view.edge.page.records && !view.from.page.records &&
+        !view.to.page.records && sqlite3_get_autocommit(db));
+    assert(r2_ci_assoc_read(db,id,&c)==1 && c.revision==3 && !c.uses);
+    assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_READY && b.revision==4);
+    /* A native remap without index ingestion is also stale. Restore the
+       native direction afterwards without changing the index revision. */
+    sql(source,"UPDATE r2_log_links SET from_event_id=1,to_event_id=2 WHERE id=1;");
     assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_STALE);
-    assert(ingest(db,source,1)==id && r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_READY && b.revision==4);
+    sql(source,"UPDATE r2_log_links SET from_event_id=2,to_event_id=1 WHERE id=1;");
+    assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_READY && b.revision==4);
     assert(r2_ci_assoc_recall(db,id,reader,source,&c,&view)==R2_CI_ASSOC_READY && view.relation.from.id==2 && view.relation.to.id==1);
     r2_ci_resolved_relation_release(&view);
     assert(r2_ci_assoc_recall(db,id,reader,NULL,&c,&view)==R2_CI_ASSOC_UNAVAILABLE && !view.edge.page.records);
