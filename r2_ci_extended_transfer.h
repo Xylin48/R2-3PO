@@ -35,17 +35,19 @@ static inline int r2_ci_extended_pending_sources_tx(sqlite3 *work,int64_t receip
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *count>0?0:-1;
 }
 
-static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,
+static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
     R2CIExtendedPending *p,R2CIExtendedStage *s)
 {
+    if(after<0 || through<after) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT d.receipt,d.manifest,d.seal,d.operation,d.note,r.thread,r.version,"
         "r.note=d.note AND r.polarity=0 AND r.status=0,c.candidate,c.target,c.journal,c.digest "
         "FROM main.ci_extended_decision_v1 d LEFT JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=r.thread AND c.version=r.version "
-        "WHERE d.workspace=?1 AND d.state=1 AND d.receipt>?2 ORDER BY d.receipt LIMIT 1;",-1,&st,NULL);
+        "WHERE d.workspace=?1 AND d.state=1 AND d.receipt>?2 AND d.receipt<=?3 ORDER BY d.receipt LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,binding->workspace.bytes,16,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,through);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) {
@@ -54,7 +56,8 @@ static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordin
         const unsigned char *note=sqlite3_column_text(st,4);
         int n=sqlite3_column_bytes(st,4);
         unsigned char target[16],journal[16],review[32];
-        int ok=note && n>0 && (size_t)n<sizeof(p->note) && !memchr(note,0,(size_t)n) &&
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && p->receipt>after && p->receipt<=through &&
+            note && n>0 && (size_t)n<sizeof(p->note) && !memchr(note,0,(size_t)n) &&
             sqlite3_column_int(st,7)==1 && !r2_ci_extended_blob(st,1,p->offer.manifest,32) &&
             !r2_ci_extended_blob(st,2,p->offer.seal,32) && !r2_ci_extended_blob(st,3,p->operation,32) &&
             !r2_ci_extended_blob(st,9,target,16) && !r2_ci_extended_blob(st,10,journal,16) &&
@@ -78,6 +81,12 @@ static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordin
         r2_ci_extended_operation_hash(&binding->workspace,p->receipt,p->version,s->seal,p->note,p->sources,p->count,digest) ||
         memcmp(digest,p->operation,32)) return -1;
     return 1;
+}
+
+static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,
+    R2CIExtendedPending *p,R2CIExtendedStage *s)
+{
+    return r2_ci_extended_pending_read_range_tx(work,binding,after,INT64_MAX,p,s);
 }
 
 typedef struct {
@@ -196,15 +205,15 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
 /* Copy at most one frame, or verify one destination row. Separate store
  * transactions and the expected final source seal permit restart at every
  * boundary. A staged receipt remains pending until native publication. */
-static inline int r2_ci_extended_transfer_step(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
-    sqlite3 *index,int64_t *after,int64_t *receipt,R2CIExtendedFreshness *fresh,
+static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
+    sqlite3 *index,int64_t *after,int64_t through,int64_t *receipt,R2CIExtendedFreshness *fresh,
     R2CISourceReader read,void *native,R2CIKnowledgeIntentState *state)
 {
     R2CICoordinator actual={0};
     if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
         sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedPending p={0};R2CIExtendedStage source={0},dest={0};
-    int found=r2_ci_extended_pending_read_tx(work,binding,*after,&p,&source);
+    int found=r2_ci_extended_pending_read_range_tx(work,binding,*after,through,&p,&source);
     if(r2_ci_finish(work,found>=0)) return -1;
     if(!found) {*after=0;return 0;}
     *after=p.receipt;
@@ -247,5 +256,12 @@ static inline int r2_ci_extended_transfer_step(const R2CICoordinator *binding,sq
     } else return -1;
     if(n==1) *receipt=p.receipt;
     return n;
+}
+
+static inline int r2_ci_extended_transfer_step(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
+    sqlite3 *index,int64_t *after,int64_t *receipt,R2CIExtendedFreshness *fresh,
+    R2CISourceReader read,void *native,R2CIKnowledgeIntentState *state)
+{
+    return r2_ci_extended_transfer_step_range(binding,work,queue,index,after,INT64_MAX,receipt,fresh,read,native,state);
 }
 #endif
