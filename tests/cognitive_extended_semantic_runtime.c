@@ -336,6 +336,13 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         context.adoption.state==R2_CI_ADOPTION_CURRENT && context.historical_roots==roots &&
         context.sources==3 && context.verified==3 && strstr(context.synthesis,"revisable scoped pattern"));
     assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
+    sqlite3 *foreground=NULL;
+    assert(sqlite3_open_v2(sqlite3_db_filename(s->index,"main"),&foreground,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
+    sql(foreground,"PRAGMA foreign_keys=ON;");
+    assert(r2_ci_turn_concept_context(foreground,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
+        context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_CURRENT &&
+        context.cue.id==historical && context.verified==context.sources);
+    assert(sqlite3_total_changes(foreground)==0 && !sqlite3_close(foreground));
     /* An unobserved native correction invalidates the historical cue
        at the foreground boundary, even before the background sees it. */
     char *edit=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text='corrected historical report' WHERE event_id=%lld;",
@@ -377,7 +384,12 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         &saved_result,&saved_stage,&verified,&result)==1 && result==adopted &&
         !memcmp(saved_result.operation,pending.operation,32) && !strcmp(saved_result.note,pending.note));
     sql(standalone,"COMMIT;");
-    assert(!sqlite3_close(standalone));
+    /* Reopening the destination alone must preserve historical
+       retrieval and its later dispute without any workspace receipt. */
+    assert(r2_ci_turn_concept_context(standalone,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
+        context.cue.id==historical && context.adoption.id==adopted &&
+        context.adoption.state==R2_CI_ADOPTION_DISPUTED && !context.synthesis[0] && !context.historical_roots);
+    assert(!sqlite3_total_changes(standalone) && !sqlite3_close(standalone));
 
 }
 
