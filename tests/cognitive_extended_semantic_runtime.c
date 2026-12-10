@@ -182,6 +182,23 @@ int main(void)
     r2_ci_reasoning_input_release(&in);
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==26 &&
         !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;"));
+    /* Model a durable A -> B -> A review transition without relying on
+       a source generation change. The previous A session stays historical. */
+    sql(s.work,"BEGIN IMMEDIATE;");
+    R2CIExtendedSession planned={0};
+    assert(r2_ci_extended_session_plan_tx(s.work,t.id,t.version,&review,&planned)==1 &&
+        planned.start==start);
+    R2CIThread checkpoint=t;
+    R2CIConceptReview different=review;
+    different.digest[0]^=1;
+    checkpoint.version++;
+    assert(!r2_ci_concept_checkpoint_insert_tx(s.work,&checkpoint,&different));
+    checkpoint.version++;
+    assert(!r2_ci_concept_checkpoint_insert_tx(s.work,&checkpoint,&review));
+    assert(r2_ci_extended_session_plan_tx(s.work,t.id,checkpoint.version,&review,&planned)==1 &&
+        planned.start==checkpoint.version+1 &&
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+    sql(s.work,"ROLLBACK;");
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected preference' WHERE event_id=38;");
     R2EvidenceKey changed={g,R2_EVIDENCE_LIFE_LOG,38};R2CIRevision receipt={0};R2EvidenceScopedPage payload={0};
     assert(!r2_ci_revision_refresh(s.index,&changed,reader,src,&receipt,&payload));r2_evidence_scoped_release(&payload);
@@ -189,6 +206,26 @@ int main(void)
     prepare(&s,src,&t,&sel,&in);
     assert(in.extended.progress.session.start>start && !in.extended.progress.done && in.extended_slot==1 &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+    r2_ci_reasoning_input_release(&in);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text=printf('%.*c',4096,'x') WHERE event_id=1;");
+    R2EvidenceKey oversized={g,R2_EVIDENCE_LIFE_LOG,1};
+    assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload));
+    r2_evidence_scoped_release(&payload);
+    v=catalog(s.index,candidate);
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.extended.next.key.id==1 && !in.extended_slot && in.count>0 &&
+        strstr(in.json,"native user utterance exceeds source budget") &&
+        parse(&in,assessment,&d)<0 &&
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+    r2_ci_reasoning_input_release(&in);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='' WHERE event_id=1;");
+    assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload));
+    r2_evidence_scoped_release(&payload);
+    v=catalog(s.index,candidate);
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.extended.next.key.id==1 && !in.extended_slot && in.count>0 &&
+        strstr(in.json,"no native user utterance") &&
+        parse(&in,assessment,&d)<0);
     r2_ci_reasoning_input_release(&in);
     r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
     unlink(work);unlink(queue);unlink(index);rmdir(dir);

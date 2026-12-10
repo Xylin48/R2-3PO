@@ -114,6 +114,29 @@ static inline int r2_ci_extended_session_read_tx(sqlite3 *work,int64_t thread,R2
     if(found) *out=s;
     return found;
 }
+/* Check the persisted review lineage, including an intervening review
+ * that changed and then returned to the session digest. The checkpoint
+ * primary key restricts the scan to this thread and version interval. */
+static inline int r2_ci_extended_intervening_review_tx(sqlite3 *work,
+    const R2CIExtendedSession *s,int64_t version)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_concept_checkpoint WHERE thread=?1 AND version>?2 AND version<=?3 "
+        "AND (candidate<>?4 OR target<>?5 OR journal<>?6 OR digest<>?7) LIMIT 1;",
+        -1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,s->start);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,s->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,s->target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,s->journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int changed=rc==SQLITE_ROW;
+    if(sqlite3_finalize(st)!=SQLITE_OK || (!changed && rc!=SQLITE_DONE)) return -1;
+    return changed;
+}
 /* No previous session is resurrected after its observed basis changes.
  * Ordinary non-assessment checkpoints can intervene on the same basis.
  * A new session is only written on the first explicit assessment. */
@@ -129,7 +152,11 @@ static inline int r2_ci_extended_session_plan_tx(sqlite3 *work,int64_t thread,in
     if(!present) return 0; /* older workspace, no extended reasoning contract */
     R2CIExtendedSession s={0};int n=r2_ci_extended_session_read_tx(work,thread,&s);
     if(n<0 || (n && s.start>version)) return -1;
-    if(n && r2_ci_extended_session_matches(&s,review)) {*out=s;return 1;}
+    if(n && r2_ci_extended_session_matches(&s,review)) {
+        int changed=r2_ci_extended_intervening_review_tx(work,&s,version);
+        if(changed<0) return -1;
+        if(!changed) {*out=s;return 1;}
+    }
     s=(R2CIExtendedSession){.thread=thread,.start=version+1,.candidate=review->candidate,
         .epoch=review->inventory.boundary.epoch,.total=review->inventory.roots,
         .target=review->target,.journal=review->journal};

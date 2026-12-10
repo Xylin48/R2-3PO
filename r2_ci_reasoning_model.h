@@ -25,6 +25,7 @@ typedef struct {
     R2CIExtendedAttention extended;
     R2CIExtendedSynthesisPlan extended_synthesis;
     size_t extended_slot;
+    const char *extended_gap_reason;
     int extended_synthesis_available;
     unsigned char manifest_digest[32];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
@@ -140,6 +141,8 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
         ok=!r2_ci_reasoning_json_add(stage,"assessment_slot",json_object_new_int((int)v->extended_slot)) &&
             !r2_ci_reasoning_json_add(stage,"target_available",json_object_new_boolean(v->extended_slot!=0)) &&
             !r2_ci_reasoning_json_add(stage,"next_native_event",json_object_new_int64(v->extended.next.key.id));
+        if(ok && v->extended_gap_reason)
+            ok=!r2_ci_reasoning_json_add(stage,"observed_gap",json_object_new_string(v->extended_gap_reason));
     } else if(ok) {
         const R2CIExtendedSynthesisPlan *s=&v->extended_synthesis;
         struct json_object *page=json_object_new_array();
@@ -425,8 +428,18 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         r2_ci_extended_synthesis_plan(work,&v.extended.progress,s->version,&v.extended_synthesis)!=1) return -1;
     for(size_t i=0;i<v.total;i++) {
         const R2CIConceptObservation *o=&s->refresh.observations[i];
-        if(!o->exact_observation || o->status!=R2_CI_RESOLVED)
+        if(!o->exact_observation || o->status!=R2_CI_RESOLVED) {
             r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&s->refresh.sources.sources[i].key,R2_CI_ATTENTION_UNAVAILABLE);
+            if(s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_EXTENDED_ROOT) {
+                switch(o->status) {
+                case R2_CI_MISSING: v.extended_gap_reason="native record missing";break;
+                case R2_CI_GENERATION_CHANGED: v.extended_gap_reason="native source generation changed";break;
+                case R2_CI_UNENROLLED: v.extended_gap_reason="native source unenrolled";break;
+                case R2_CI_INVALID: v.extended_gap_reason="invalid native record";break;
+                default: v.extended_gap_reason="native source unavailable";break;
+                }
+            }
+        }
     }
     size_t order[R2_CI_CONCEPT_SOURCE_MAX],n=0,priority=SIZE_MAX,older=SIZE_MAX;
     /* Preserve the three-slot receipt contract. Give one historical
@@ -495,7 +508,13 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
             if(!copy) {r2_evidence_scoped_release(&p);goto fail;}
             memcpy(copy,f->bytes,f->length);copy[f->length]=0;
             v.items[v.count++]=(R2CIReasoningSource){i,f->length,o->receipt,copy};
-        } else r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&o->receipt.key,R2_CI_ATTENTION_NO_TEXT);
+        } else {
+            r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&o->receipt.key,R2_CI_ATTENTION_NO_TEXT);
+            if(s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_EXTENDED_ROOT)
+                v.extended_gap_reason=!f?"no native user utterance":
+                    f->length>R2_CI_REASON_SOURCE_BYTES?"native user utterance exceeds source budget":
+                    "invalid native user utterance";
+        }
         r2_evidence_scoped_release(&p);
     }
     if(!v.count) {r2_ci_reasoning_input_release(&v);return 0;}
