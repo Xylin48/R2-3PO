@@ -184,7 +184,7 @@ static inline int r2_ci_extended_synthesis_same(const R2CIExtendedSynthesisPlan 
         a->last.receipt!=b->last.receipt || a->last.version!=b->last.version ||
         a->last.through!=b->last.through || memcmp(a->last.chain,b->last.chain,32) ||
         memcmp(a->last.assessment_after,b->last.assessment_after,32) ||
-        strcmp(a->last.note,b->last.note)) return 0;
+        memcmp(a->last.note,b->last.note,sizeof(a->last.note))) return 0;
     for(size_t i=0;i<a->count;i++) if(memcmp(a->page[i].chain,b->page[i].chain,32) ||
         a->page[i].receipt!=b->page[i].receipt || a->page[i].slot!=b->page[i].slot) return 0;
     return 1;
