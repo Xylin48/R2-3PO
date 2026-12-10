@@ -352,7 +352,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         sqlite3_total_changes(s->index)==index_writes);
     /* Restore this test input before continuing the independent
        contradictory-new-experience case below. */
-    edit=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text='preference %lld' WHERE event_id=%lld;",
+    edit=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text='reported preference %lld' WHERE event_id=%lld;",
         (long long)historical,(long long)historical);
     assert(edit);sql(src,edit);sqlite3_free(edit);
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
