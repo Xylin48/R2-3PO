@@ -1,6 +1,6 @@
 #ifndef R2_CI_REASONING_RECEIPT_H
 #define R2_CI_REASONING_RECEIPT_H
-#include "r2_ci_concept_selection.h"
+#include "r2_ci_knowledge_result.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 
@@ -43,6 +43,7 @@ static inline int r2_ci_reasoning_scope_same(const R2CIReasoningScope *a,const R
 typedef struct {
     int wait;
     R2CIReasoningScope scope;
+    R2CIKnowledgeIntent knowledge;
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX];
     size_t considered_count;
     R2CIRevision considered[R2_CI_REASON_INPUT_MAX];
@@ -86,7 +87,8 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
     if(r2_ci_finish(work,ok)) return -1;
     if(r2_ci_concept_rotation_cursor_init(work)) return -1;
-    return r2_ci_concept_rotation_gap_init(work);
+    if(r2_ci_concept_rotation_gap_init(work)) return -1;
+    return r2_ci_knowledge_intent_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
@@ -100,7 +102,8 @@ static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 }
 static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
 {
-    if(!r2_ci_reasoning_intent_valid(d) || !d->considered_count || d->considered_count>R2_CI_REASON_INPUT_MAX) return 0;
+    if(!r2_ci_reasoning_intent_valid(d) || !d->considered_count || d->considered_count>R2_CI_REASON_INPUT_MAX ||
+        !r2_ci_knowledge_intent_valid(&d->knowledge,d->considered_count) || (d->polarity && d->knowledge.kind)) return 0;
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++)
         if((d->gaps[i]!=R2_CI_ATTENTION_NO_GAP && d->gaps[i]!=R2_CI_ATTENTION_UNAVAILABLE &&
             d->gaps[i]!=R2_CI_ATTENTION_NO_TEXT) ||
@@ -200,6 +203,7 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     const R2CIReasoningAppendContext *a=context;
     if(!a || !a->decision || !a->sources || r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
+    if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered_count)) return -1;
     if(!s->rotation_epoch) return 0;
     if(!s->rotation_requested || !review->review.whole_history.complete ||
         review->candidate!=s->candidate ||
@@ -272,8 +276,15 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     *out=(R2CIThread){0};
     if(!selection || selection->result!=R2_CI_CONCEPT_REFRESH_COMPLETE ||
         !r2_ci_reasoning_decision_valid(d) || !read) return R2_CI_CONCEPT_ERROR;
-    R2CIReasoningScope scope=r2_ci_reasoning_scope(&selection->refresh.sources);
+    const R2CIConceptSources *sources=&selection->refresh.sources;
+    R2CIReasoningScope scope=r2_ci_reasoning_scope(sources);
     if(!r2_ci_reasoning_scope_same(&scope,&d->scope)) return R2_CI_CONCEPT_RETRY;
+    if(d->knowledge.kind==R2_CI_KNOWLEDGE_ADOPT &&
+        (r2_ci_meta_learning_eligibility(&selection->review.review)!=R2_CI_LEARN_ELIGIBLE ||
+         !r2_ci_knowledge_complete_input(sources,d->considered,d->considered_count))) return R2_CI_CONCEPT_RETRY;
+    if(d->knowledge.kind==R2_CI_KNOWLEDGE_REAFFIRM &&
+        (r2_ci_meta_basis_state(&selection->review.review)==R2_CI_ORIGIN_CURRENT || sources->history_before))
+        return R2_CI_CONCEPT_RETRY;
     R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,selection);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
     for(size_t i=0;i<d->considered_count;i++) {
@@ -292,6 +303,13 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         int classified=d->polarity && r2_evidence_key_equal(&receipt->key,&d->source.key);
         int valid=r2_ci_reasoning_admissible_user(f) &&
             (!classified || (d->offset<=f->length && d->length<=f->length-d->offset));
+        if(valid && d->knowledge.kind==R2_CI_KNOWLEDGE_REAFFIRM)
+            for(size_t j=0;j<2;j++) if(d->knowledge.slot[j]==i+1) {
+                unsigned role=j?R2_CI_CONCEPT_OBJECT:R2_CI_CONCEPT_SUBJECT;
+                valid=(sources->sources[pos].roles&role) &&
+                    d->knowledge.offset[j]<=f->length &&
+                    d->knowledge.length[j]<=f->length-d->knowledge.offset[j];
+            }
         r2_evidence_scoped_release(&p);
         if(!valid) return R2_CI_CONCEPT_ERROR;
     }
