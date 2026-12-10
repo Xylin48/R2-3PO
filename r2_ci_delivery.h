@@ -110,32 +110,53 @@ static inline int r2_ci_delivery_checkpoint(sqlite3 *db,const R2CIDelivery *old,
     if(ok) ok=!r2_ci_delivery_cursor_tx(db,&actual) && r2_ci_delivery_equal(next,&actual);
     return r2_ci_finish(db,ok);
 }
+typedef enum {
+    R2_CI_DELIVERY_FAULT_NONE=0,R2_CI_DELIVERY_FAULT_BINDING,
+    R2_CI_DELIVERY_FAULT_ACKNOWLEDGED,R2_CI_DELIVERY_FAULT_EVENT,
+    R2_CI_DELIVERY_FAULT_DEPENDENT,R2_CI_DELIVERY_FAULT_RECONCILE,
+    R2_CI_DELIVERY_FAULT_CHECKPOINT
+} R2CIDeliveryFaultStage;
+typedef struct {R2CIDeliveryFaultStage stage;int64_t event,thread;} R2CIDeliveryFault;
+
 /* One bounded unit: begin next event, reconcile one dependent, or finish
  * an event. 0 idle, 1 progress, -1 blocked. Serialized worker required.
  * New dependencies admitted behind the cursor require fresh activation
- * validation; this is not a globally atomic or full coverage scan. */
-static inline int r2_ci_delivery_step(sqlite3 *db,sqlite3 *index)
+ * validation; this is not a globally atomic or full coverage scan.
+ * Fault metadata is diagnostic only; it never permits cursor advancement. */
+static inline int r2_ci_delivery_step_observed(sqlite3 *db,sqlite3 *index,R2CIDeliveryFault *fault)
 {
+    R2CIDeliveryFault local={0};
+    if(!fault) fault=&local;
+    *fault=(R2CIDeliveryFault){.stage=R2_CI_DELIVERY_FAULT_BINDING};
     R2CIDelivery old={0};R2EvidenceGeneration target={0},journal={0};
     if(!r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) || !index || !sqlite3_get_autocommit(index) ||
         r2_ci_delivery_cursor_tx(db,&old) || r2_ci_consolidation_token(index,&target) || r2_ci_delivery_token(index,&journal) ||
         memcmp(old.target.bytes,target.bytes,16) || memcmp(old.journal.bytes,journal.bytes,16)) return -1;
-    R2CIChange event={0};int rc=r2_ci_delivery_read(index,old.done,old.active,&event);
-    if(rc<0 || (!rc && old.active)) return -1;
-    if(!rc) {
-        /* Detect a missing acknowledged event (e.g. incompatible restore).
-         * This prototype deliberately does not prune journal rows. */
-        if(old.done) {R2CIChange previous={0};if(r2_ci_delivery_read(index,0,old.done,&previous)!=1) return -1;}
-        return 0;
+    /* Check the acknowledged boundary even while new work is available.
+       The journal is not pruned; a missing boundary indicates an
+       incompatible restore. This is not a full historical integrity audit. */
+    if(old.done) {
+        R2CIChange previous={0};
+        *fault=(R2CIDeliveryFault){.stage=R2_CI_DELIVERY_FAULT_ACKNOWLEDGED,.event=old.done};
+        if(r2_ci_delivery_read(index,0,old.done,&previous)!=1) return -1;
     }
+    *fault=(R2CIDeliveryFault){.stage=R2_CI_DELIVERY_FAULT_EVENT,.event=old.active};
+    R2CIChange event={0};int rc=r2_ci_delivery_read(index,old.done,0,&event);
+    if(rc<0 || (old.active && (rc!=1 || event.id!=old.active))) return -1;
+    if(!rc) {*fault=(R2CIDeliveryFault){0};return 0;}
+    fault->event=event.id;
     R2CIDelivery next=old;
     if(!old.active) {
         next.active=event.id;
         if(r2_ci_scalar(db,"SELECT COALESCE(MAX(id),0) FROM main.ci_thread;",&next.through) || next.through<0) return -1;
     } else {
-        R2CIThreadPage p={0};
-        if(r2_ci_thread_dependents(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p)) return -1;
+        R2CIThreadPage p={0};R2CIPageFault failed={0};
+        fault->stage=R2_CI_DELIVERY_FAULT_DEPENDENT;
+        if(r2_ci_thread_dependents_observed(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p,&failed)) {
+            fault->thread=failed.id;return -1;
+        }
         if(p.count) {
+            fault->thread=p.items[0].id;fault->stage=R2_CI_DELIVERY_FAULT_RECONCILE;
             R2CIThread out={0};R2CIThreadReview review={0};
             R2CIThreadReconcile result=r2_ci_thread_reconcile(db,index,&p.items[0],&out,&review);
             if(result!=R2_CI_RECONCILE_WAITING && result!=R2_CI_RECONCILE_UNCHANGED) return -1;
@@ -143,6 +164,13 @@ static inline int r2_ci_delivery_step(sqlite3 *db,sqlite3 *index)
         }
         if(!p.has_more) {next.done=old.active;next.active=next.through=next.after=0;}
     }
-    return r2_ci_delivery_checkpoint(db,&old,&next)?-1:1;
+    fault->stage=R2_CI_DELIVERY_FAULT_CHECKPOINT;
+    if(r2_ci_delivery_checkpoint(db,&old,&next)) return -1;
+    *fault=(R2CIDeliveryFault){0};return 1;
+}
+
+static inline int r2_ci_delivery_step(sqlite3 *db,sqlite3 *index)
+{
+    return r2_ci_delivery_step_observed(db,index,NULL);
 }
 #endif
