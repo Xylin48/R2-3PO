@@ -1,6 +1,7 @@
 #ifndef R2_CI_WORKSPACE_REFRESH_H
 #define R2_CI_WORKSPACE_REFRESH_H
 #include "r2_ci_coordinator.h"
+#include "r2_ci_page_fault.h"
 
 /* Mutable evidence may change without a new Life Log ID. Re-observe one
  * selected active source per unit, through its actual owner. The existing
@@ -21,10 +22,11 @@ typedef struct {
  * payload escapes this interface and no workspace transaction is held
  * while calling a native owner. A result does not establish present truth
  * or authorize resumption. The caller serializes derived connections. */
-static inline int r2_ci_workspace_refresh_next(const R2CICoordinator *binding,
+static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,
-    R2CISourceReader read,void *source,R2CICueRefresh *out)
+    R2CISourceReader read,void *source,R2CICueRefresh *out,R2CIPageFault *fault)
 {
+    if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CICueRefresh){0};
     R2CICoordinator actual={0};
@@ -41,6 +43,7 @@ static inline int r2_ci_workspace_refresh_next(const R2CICoordinator *binding,
     }
     if(!a) {*out=v;return 0;}
     v.activation=a->id;v.expected=a->receipt;
+    if(fault) fault->id=a->id;
     R2CIRegistryOwner owner={0};
     if(r2_ci_registry_probe(index,a->receipt.key.owner,read,source,&owner)) return -1;
     if(owner.status!=R2_CI_RESOLVED) v.observed=owner.status;
@@ -60,6 +63,13 @@ static inline int r2_ci_workspace_refresh_next(const R2CICoordinator *binding,
                 current!=R2_CI_RESOLVED || r2_ci_job_enqueue(queue,&v.latest,&v.job)) return -1;
         }
     }
+    if(fault) *fault=(R2CIPageFault){0};
     *out=v;return 1;
+}
+static inline int r2_ci_workspace_refresh_next(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,
+    R2CISourceReader read,void *source,R2CICueRefresh *out)
+{
+    return r2_ci_workspace_refresh_next_observed(binding,work,queue,index,after,through,read,source,out,NULL);
 }
 #endif
