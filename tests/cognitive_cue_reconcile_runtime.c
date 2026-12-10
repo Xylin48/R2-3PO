@@ -88,6 +88,12 @@ int main(void)
         !scalar(db,"SELECT count(*) FROM ci_cue_reconcile_candidate WHERE candidate=3;") &&
         !scalar(db,"SELECT count(*) FROM ci_candidate_cue WHERE candidate=3;"));
     sql(db,"DROP TRIGGER fail_cue;");
+    sql(db,"CREATE TRIGGER rewind_cursor AFTER INSERT ON ci_cue_reconcile_candidate WHEN NEW.candidate=3 "
+        "BEGIN UPDATE ci_cue_reconcile_candidate SET after_event=0 WHERE candidate=3; END;");
+    assert(r2_ci_cue_reconcile_step(db,&step)==-1);
+    assert(scalar(db,"SELECT candidate_after FROM ci_cue_reconcile_state;")==2 &&
+        !scalar(db,"SELECT count(*) FROM ci_candidate_cue WHERE candidate=3;"));
+    sql(db,"DROP TRIGGER rewind_cursor;");
     assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==3);
     assert(candidate(db,g,8)==8); /* candidate formed after all those comparisons */
     for(int i=0;i<64;i++) assert(r2_ci_cue_reconcile_step(db,&step)>=0 && step.visited<=R2_CI_CUE_RECONCILE_BATCH);
@@ -101,6 +107,26 @@ int main(void)
     assert(!sqlite3_close(db) && !sqlite3_open(path,&db) && !r2_ci_init(db) && !r2_ci_formation_index_init(db));
     for(int i=0;i<20;i++) assert(r2_ci_cue_reconcile_step(db,&step)>=0 && !step.visited);
     assert(scalar(db,"SELECT count(*) FROM ci_candidate_cue;")==96 && scalar(db,"SELECT count(*) FROM ci_cue_event;")==15);
+    /* Traversal is over every durable cue, not just the recent window. */
+    sql(db,"BEGIN;");
+    R2CIComparisonCue first={0},next={0};
+    assert(r2_ci_candidate_cue_seek_tx(db,8,0,&first)==1);
+    next=first;int64_t prior=first.id;
+    for(int i=1;i<12;i++) {
+        assert(r2_ci_candidate_cue_seek_tx(db,8,prior,&next)==1 && next.id>prior);
+        prior=next.id;
+    }
+    assert(r2_ci_candidate_cue_seek_tx(db,8,prior,&next)==1 && next.id==first.id);
+    sql(db,"COMMIT;");
+    formation(db,q,15,other,2,17,0);coverage(db,1,0,1);
+    formation(db,q,16,g,1,18,0);coverage(db,1,1,1);
+    for(int i=0;i<24;i++) assert(r2_ci_cue_reconcile_step(db,&step)>=0);
+    for(int i=1;i<=8;i++) coverage(db,i,0,1);
+    assert(scalar(db,"SELECT count(*) FROM ci_candidate_cue;")==104);
+    sql(db,"BEGIN;UPDATE ci_cue_reconcile_candidate SET after_event=9223372036854775807 WHERE candidate=1;");
+    int pending=0,older=0;
+    assert(r2_ci_cue_coverage_tx(db,1,&pending,&older)==-1);
+    sql(db,"ROLLBACK;");
     /* Corrupted latest provenance is not silently hidden by an INNER JOIN. */
     sql(db,"BEGIN;UPDATE ci_candidate_cue SET offer=11 WHERE id=(SELECT max(id) FROM ci_candidate_cue WHERE candidate=8);");
     R2CIComparisonCue cues[R2_CI_CUE_WINDOW]={0};size_t n=0;
