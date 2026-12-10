@@ -2474,3 +2474,89 @@ remain open. Next: resume cross-subsystem refresh, association and
 concept failure isolation, verify whole feedback chain with the native
 suite when checkout available. No main merge, physical deployment,
 Living Colors or Alternate Self integration.
+
+
+P5 Phase F continuation — associative recall fence and historical feedback
+2026-12-10
+Starting checkpoint: 4bd1bb01ff89657cac4f4ef156dfeac57f132d09
+
+Actual code trace: native relation bundle -> directed index mapping -> association
+receipt -> recalled payload; selected concept source -> exact owner/revision
+registry -> existing episodic queue -> consolidated episode/receipt. The
+workbook Volume IV §§10–11 requires this feedback without inventing native
+observations.
+
+Changes:
+- cf251f7, 8ee0770: r2_ci_association.h recall now rechecks both the
+  association receipt and its directed edge/from/to mapping within one final
+  read snapshot after native resolution. A remap committed without a
+  corresponding association refresh can no longer return the old mapping as
+  ready. Missing/malformed mapping or changed receipt releases all payloads.
+  The native fixture adds actual ingestion-driven concurrent remapping,
+  refresh and recovery assertions. Uses-only telemetry does not invalidate
+  the same revision.
+- d31fe5e, e07b7c0, e5f2d85: selected concept refresh gains an explicit
+  queue-feedback mode, enabled by the existing recurrent CONCEPT_SOURCE
+  lane. A valid exact native conversation observation, including historical
+  records outside the active workspace and append feed, checks the existing
+  destination receipt and admits the existing revision-bound consolidation
+  job when absent. It does not enqueue non-conversation or unavailable
+  observations. Recheck queue/target/journal bindings and exact registry
+  dependency before admission; no native reads under derived transactions.
+  If admission fails after registry commit, selected observation cursor
+  remains unchanged and later selected visits can retry that same revision.
+  Direct standalone refresh and explicit selection APIs retain their
+  registry-only behavior. No new schema, database, model call or copied text.
+- a71c4d2: extend native concept continuation fixture with previously
+  acknowledged historical root, injected queue-admission trigger failure,
+  later recurrent publication, exact revision deduplication, and both
+  historical receipts resolving to one episode. The complete repository
+  fixture has been authored but not executed in this environment.
+
+Executed verification (local Debian cc 14.2.0; SQLite 3.46.1; OpenSSL 3.5.7):
+1. /tmp/r2-association-fence-check/test: actual native bundle reader,
+   canonical SHA-256 digest, exact association/relationship read and recall
+   functions. Recall fragment FNV1a32 bab7ea0c, 1708 bytes, committed header
+   blob 8f0c420485d86bb6b7955de7f53e4941c28127d8. File-backed WAL index,
+   independent connections; synthetic minimal index schema gate and test
+   row/remap setup, not full relation ingestion. PASS remap during recall,
+   unchanged old receipt, subsequent refreshed receipt, use-count change,
+   revision change, deleted/corrupt mapping, missing receipt/endpoint,
+   released payloads, no unintended writes, closed transactions.
+2. /tmp/r2-concept-feedback-check/test: actual native evidence snapshot
+   adapter and SHA-256; real repository episode/registry/revision and
+   consolidation functions with their real SQL schemas, job enqueue,
+   claim, bind, receipt, ack and revision validation. Exact source
+   fragments: feedback.h 3774 bytes FNV 9f23e6eb; episode.h 11731
+   bytes 1cb0ef9f; revision.h 7958 bytes f5f89d62; registry.h 8163
+   bytes 8c8a935b (reconstructed complete header blob
+   4b59ea912c525c6d47cf340d317f737e9dd6cb0c); consolidation.h 19937
+   bytes 7d16991c; scoped.h 1053 bytes 377a0d23. Synthetic selected
+   concept inventory and journal token adapter, not full selected
+   concept scheduler. PASS actual old acknowledged episode, native
+   correction, admission trigger abort after committed registry update,
+   unchanged visit cursor, successful retry of same revision, idempotent
+   pending operation, new acknowledged receipt with original episode ID,
+   committed-receipt no-op even under queue insert abort, legacy direct
+   refresh no queue write, malformed/nonturn/missing/non-LifeLog source
+   isolation, owner unavailable or generation mismatch, wrong queue
+   token/open transaction rejection before native read, no native writes,
+   no transactions held across source callbacks.
+Both test binaries compiled and executed with:
+cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
+test.c -lsqlite3 -lcrypto -o test
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test
+exit 0 and no sanitizer diagnostics in both tests.
+
+Limits/decisions: the live selected-source lane now admits valid complete
+historical conversations lacking exact consolidation receipts even if
+previously observed unchanged. This is a new integration policy; backlog
+and latency need full scheduler pressure testing. Separate source/index/
+queue snapshots are not globally atomic. Explicit deferred/claimed job
+recovery remains the existing policy, not silently changed. Direct git
+checkout still fails github.com DNS resolution (exit 128). Full native
+fixture suite, actual production model invocation, old/new rollback
+and real-host measurements remain open. No merge or physical deployment.
+Continue P5 with refresh and knowledge-page failure isolation, actual
+scheduler pressure, and integration verification.
