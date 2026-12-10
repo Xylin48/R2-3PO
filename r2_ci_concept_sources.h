@@ -27,6 +27,10 @@ typedef struct {
     size_t count,classifications;
     int64_t history_before,history_through;
     int64_t focus_ids[R2_CI_HISTORY_FOCUS_MAX];
+    int64_t rotation_after[R2_CI_HISTORY_FOCUS_MAX],rotation_roots[R2_CI_HISTORY_FOCUS_MAX];
+    int64_t rotation_epoch,rotation_through;
+    int rotation_requested;
+    R2CIHistoryRow focus_rows[R2_CI_HISTORY_FOCUS_MAX];
     R2CIConceptSource sources[R2_CI_CONCEPT_SOURCE_MAX];
     R2CIConceptClassification classification[R2_CI_CANDIDATE_LIMIT];
 } R2CIConceptSources;
@@ -49,8 +53,8 @@ static inline int r2_ci_concept_text(sqlite3_stmt *st,int col,char *out,size_t c
 }
 /* Read canonical inputs in the same index snapshot as their review.
  * 1 found, 0 absent, -1 invalid. No implicit semantic classifications. */
-static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
-    R2CIConceptReview *review)
+static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,R2CIConceptSources *out,R2CIConceptReview *review)
 {
     if(!out || !review) return -1;
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
@@ -100,8 +104,27 @@ static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CICon
     if(r2_ci_candidate_cues_tx(db,candidate,cues,&nc) || nc!=v.comparisons) return -1;
     for(size_t i=0;i<nc;i++)
         if(r2_ci_concept_source_add(&s,&cues[i].key,R2_CI_CONCEPT_COMPARISON,&pos)) return -1;
+    /* The global review digest remains canonical and independent of
+       the thread's bounded attention choice. Pin the scoped rows separately. */
+    if(after) {
+        s.rotation_requested=1;
+        for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+            if(after[i]<0) return -1;
+            s.rotation_after[i]=after[i];
+        }
+        const R2CIHistoryReduction *w=&v.review.whole_history;
+        if(w->complete) {
+            int ready=r2_ci_history_rotation_match_tx(db,candidate,w->epoch,w->through,w->root,w->row,w->visited,w->complete);
+            if(ready<0) return -1;
+            if(ready) {s.rotation_epoch=w->epoch;s.rotation_through=w->through;}
+        }
+    }
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
-        const R2CIHistoryRow *row=&v.history_focus[i];
+        if(s.rotation_epoch) {
+            int n=r2_ci_history_reduce_rotation_tx(db,candidate,i,s.rotation_after[i],&s.rotation_roots[i],&s.focus_rows[i]);
+            if(n<0 || (!n && v.history_focus[i].id)) return -1;
+        } else s.focus_rows[i]=v.history_focus[i];
+        const R2CIHistoryRow *row=&s.focus_rows[i];
         if(!row->id) continue;
         s.focus_ids[i]=row->id;
         if(r2_ci_concept_source_add(&s,&row->lineage.evidence.key,R2_CI_CONCEPT_OLDER_EVIDENCE,&pos) ||
@@ -109,18 +132,28 @@ static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CICon
     }
     *out=s;*review=v;return 1;
 }
-static inline int r2_ci_concept_sources(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
+static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
     R2CIConceptReview *review)
+{
+    return r2_ci_concept_sources_scoped_tx(db,candidate,NULL,out,review);
+}
+static inline int r2_ci_concept_sources_scoped(sqlite3 *db,int64_t candidate,const int64_t *after,
+    R2CIConceptSources *out,R2CIConceptReview *review)
 {
     if(!out || !review) return -1;
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
     if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIConceptSources s={0};R2CIConceptReview v={0};
-    int rc=r2_ci_concept_sources_tx(db,candidate,&s,&v);
+    int rc=r2_ci_concept_sources_scoped_tx(db,candidate,after,&s,&v);
     if(r2_ci_finish(db,rc>=0)) return -1;
     if(rc==1) {*out=s;*review=v;}
     return rc;
+}
+static inline int r2_ci_concept_sources(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
+    R2CIConceptReview *review)
+{
+    return r2_ci_concept_sources_scoped(db,candidate,NULL,out,review);
 }
 /* Compare immutable classification identity and content, not changing
  * observation counters. A new classification invalidates this inventory. */
@@ -131,8 +164,18 @@ static inline int r2_ci_concept_sources_same(const R2CIConceptSources *a,const R
         a->classifications!=b->classifications || a->classifications>R2_CI_CANDIDATE_LIMIT ||
         a->history_before!=b->history_before || a->history_through!=b->history_through ||
         memcmp(a->focus_ids,b->focus_ids,sizeof(a->focus_ids)) ||
+        a->rotation_requested!=b->rotation_requested || a->rotation_epoch!=b->rotation_epoch ||
+        a->rotation_through!=b->rotation_through ||
+        memcmp(a->rotation_after,b->rotation_after,sizeof(a->rotation_after)) ||
+        memcmp(a->rotation_roots,b->rotation_roots,sizeof(a->rotation_roots)) ||
         memcmp(a->target.bytes,b->target.bytes,16) || memcmp(a->journal.bytes,b->journal.bytes,16) ||
         strcmp(a->predicate,b->predicate) || strcmp(a->scope,b->scope)) return 0;
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        const R2CIHistoryRow *x=&a->focus_rows[i],*y=&b->focus_rows[i];
+        if(x->id!=y->id || x->polarity!=y->polarity || x->lineage.basis!=y->lineage.basis ||
+            (x->id && (!r2_ci_revision_matches(&x->lineage.evidence,&y->lineage.evidence) ||
+                !r2_ci_revision_matches(&x->lineage.root,&y->lineage.root)))) return 0;
+    }
     for(size_t i=0;i<a->count;i++) if(a->sources[i].roles!=b->sources[i].roles ||
         !r2_evidence_key_equal(&a->sources[i].key,&b->sources[i].key)) return 0;
     for(size_t i=0;i<a->classifications;i++) {
