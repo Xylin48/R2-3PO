@@ -33,6 +33,23 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
     return 0;
 }
 
+typedef struct {
+    R2EvidenceGeneration generation;
+    int64_t ids[2];
+    size_t calls;
+} ObservedCues;
+
+static void capture_cue(void *opaque,size_t ordinal,const R2EvidenceGeneration *generation,
+    const R2EvidenceRecord *record)
+{
+    ObservedCues *v=opaque;
+    if(ordinal>=2 || ordinal!=v->calls || record->owner!=R2_EVIDENCE_LIFE_LOG ||
+       !r2_evidence_record_valid(record)) return;
+    v->generation=*generation;
+    v->ids[ordinal]=record->id;
+    ++v->calls;
+}
+
 /* Real database coverage: overlapping cues skip prior IDs before applying
  * the direct quota, but previously linked matches can still lead to new evidence. */
 static int additional_retrieval_ok(void)
@@ -84,6 +101,17 @@ static int additional_retrieval_ok(void)
     }
     r2_log_release_records(&legacy_batch);
     r2_log_release_records(&scoped_batch);
+    ObservedCues cues={0};
+    ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-CUE-BASE",3,0,
+        ids+3,2,&scoped_batch,&observed,2,capture_cue,&cues)==0 &&
+        scoped_batch.count==3 && cues.calls==2 && cues.ids[0]==scoped_batch.records[0].event_id &&
+        cues.ids[1]==scoped_batch.records[1].event_id &&
+        !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
+    r2_log_release_records(&scoped_batch);
+    cues=(ObservedCues){0};
+    ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-CUE-BASE",3,0,
+        ids+3,2,&scoped_batch,NULL,2,capture_cue,&cues)==0 && scoped_batch.count==3 && !cues.calls;
+    r2_log_release_records(&scoped_batch);
     ok = ok && r2_log_search_additional_records_scoped("NO-SUCH-SCOPED-CUE-FIXTURE", 2, 0,
         NULL, 0, &scoped_batch, &observed) == 0 && !scoped_batch.count &&
         !r2_evidence_generation_valid(&observed);
@@ -118,6 +146,13 @@ static int additional_retrieval_ok(void)
         retained, 5, &batch) == 0 && batch.count == 1 && !batch.incomplete &&
         batch.records[0].event_id == target && strstr(batch.text, "related_evidence") &&
         strstr(batch.text, direction);
+    r2_log_release_records(&batch);
+
+    cues=(ObservedCues){0};
+    ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-RELATION-ANCHOR",1,0,
+        retained,5,&batch,&observed,2,capture_cue,&cues)==0 &&
+        batch.count==1 && cues.calls==1 && cues.ids[0]==target &&
+        !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
     r2_log_release_records(&batch);
 
     /* Reverse traversal must report the stored edge direction, not
