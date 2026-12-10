@@ -2975,3 +2975,54 @@ recovered it on its second total attempt, using one destination
 episode and one receipt. The older executable reopened the same
 files and read the acknowledged job, matching receipt and original
 native text without requiring a migration.
+
+
+P5 Phase F — retain a corrected turn discovered during deferred retry
+2026-12-10 | Audit 555 | Starting checkpoint f538f4dd726c27793b585a85e433073668838b49
+
+The preceding checkpoint passed all 44 native fixtures normally and
+under ASan/UBSan with leak inspection disabled. It passed the wrapped
+production inference-request fixture. The mixed file-backed scheduler
+test also passed with 2,000 original turns, 64 active cues, eight
+correction rounds, 2,512 acknowledged jobs and 47,264 scheduler calls.
+Unchanged replay made zero queue writes. The instrumented run took
+120.57 seconds with max RSS 446,480 KiB. Both deferred selection queries
+used the existing covering ci_job_ready index in EXPLAIN QUERY PLAN.
+
+A version-pair fixture reproduced a second defect. The older scheduler
+left a deferred original after its historical feed had passed the
+source. After a native correction, f538f4d observed revision 2 and
+superseded job 1 on revision 1, but the queue contained no successor
+and the index had zero turn receipts. The append feed had already
+completed its range, and this original had no active cue or selected
+concept to rediscover it.
+
+The production consolidation pass now carries a freshly resolved,
+complete newer turn through the same queue transaction that supersedes
+the old claim. It reuses exact operation identity, generation and
+destination checks, idempotent admission and readback. A failed
+successor insertion rolls back supersession, so the owned attempt can
+be revisited. A same-source successor already admitted by another
+path keeps its existing job identity and state. A missing source,
+different native generation or incomplete dialogue never becomes a
+replacement. Bare queue and bind APIs retain their preceding explicit
+behavior. No cross-store write transaction encloses the native callback.
+
+The focused consolidation, coordinator and production scheduler
+fixtures passed. The injected successor-insert failure preserved the
+original claim and rolled back the old state transition. Retry admitted
+the corrected job once. The 528-turn scheduler fixture advanced past
+the native ID, temporarily lost its exact input, then observed the
+correction during recovery. It recorded the old job as superseded and
+committed a single revision-2 receipt. The pressure run traversed
+9,665 scheduler calls after the initial sample. In the split
+old/new/old executable fixture, the older scheduler reproduced the
+deferred stall, the current scheduler superseded revision 1 and
+committed the sole corrected receipt on revision 2, and the older
+reader reopened both job states and the same native original. All
+runs used disposable databases.
+
+Workbook coverage includes CI-13/14/17/21, IV A07/A09/A10/A11 and
+V33/V40. Unknown inherited claims without a destination receipt still
+require exclusive recovery. Real Llama/Qwen inference and deployment
+host gates remain open.

@@ -120,9 +120,21 @@ int main(void)
     assert(r2_ci_job_read(queue,id2,&current)==1 && current.state==R2_CI_JOB_DEFERRED);
     assert(sqlite3_total_changes(source)==writes);
     sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=2;");
-    assert(r2_ci_job_claim(queue,id2,&job)==0 && r2_ci_job_process(queue,index,&job,reader,source)==2);
+    assert(r2_ci_job_claim(queue,id2,&job)==0);
+    sql(queue,"CREATE TRIGGER block_successor BEFORE INSERT ON ci_job "
+        "WHEN new.native_id=2 AND new.revision=2 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_job_process_revised(queue,index,&job,reader,source,1)==-1);
+    assert(r2_ci_job_read(queue,id2,&current)==1 && r2_ci_job_same_claim(&job,&current) &&
+        scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=2;")==1);
+    sql(queue,"DROP TRIGGER block_successor;");
+    assert(r2_ci_job_process_revised(queue,index,&job,reader,source,1)==2);
     assert(r2_ci_job_read(queue,id2,&current)==1 && current.state==R2_CI_JOB_SUPERSEDED && !current.episode);
-    b=refresh(index,source,&k2);assert(b.revision==2 && r2_ci_job_enqueue(queue,&b,&again)==0 && again!=id2);
+    again=scalar(queue,"SELECT id FROM ci_job WHERE native_id=2 AND revision=2 AND state=1;");
+    changes=sqlite3_total_changes(queue);
+    int64_t replay=0;
+    b=refresh(index,source,&k2);
+    assert(again>0 && again!=id2 && b.revision==2 && r2_ci_job_enqueue(queue,&b,&replay)==0 &&
+        again==replay && sqlite3_total_changes(queue)==changes);
     assert(r2_ci_job_claim(queue,again,&job)==0 && r2_ci_job_process(queue,index,&job,reader,source)==0);
     assert(r2_ci_job_read(queue,again,&current)==1 && current.episode!=episode && scalar(index,"SELECT count(*) FROM ci_episode;")==2);
     sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='new reply' WHERE event_id=1;");

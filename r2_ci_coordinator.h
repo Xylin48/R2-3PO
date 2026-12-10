@@ -199,7 +199,7 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
             if(r2_ci_job_claim_bound(queue,id,&c->queue,&c->target,expected,&claimed)) {
                 out->blocked|=lane;out->failed_job=id;continue;
             }
-            int rc=r2_ci_job_process(queue,index,&claimed,read,source);
+            int rc=r2_ci_job_process_revised(queue,index,&claimed,read,source,c->retry_deferred);
             if(rc==0) out->acknowledged++;
             else if(rc==1) out->deferred++;
             else if(rc==2) out->superseded++;

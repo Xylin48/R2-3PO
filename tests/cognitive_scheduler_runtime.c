@@ -11,7 +11,7 @@ static int read_source(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t thr
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 static int bounds(void *ctx,R2EvidenceBounds *out)
 {return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
-typedef struct {sqlite3 *db;int fail_history,unavailable,fail_exact,exact_outages;} SchedulerSource;
+typedef struct {sqlite3 *db;int fail_history,unavailable,fail_exact,exact_outages,edited_outage;} SchedulerSource;
 static int scheduler_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
     size_t limit,R2EvidenceScopedPage *out)
 {
@@ -25,6 +25,12 @@ static int scheduler_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t 
         through==34 && after==33) {
         *out=(R2EvidenceScopedPage){0};
         source->exact_outages++;
+        return -1;
+    }
+    if(source->fail_exact && !source->edited_outage && owner==R2_EVIDENCE_LIFE_LOG &&
+        through==56 && after==55) {
+        *out=(R2EvidenceScopedPage){0};
+        source->edited_outage=1;
         return -1;
     }
     return read_source(source->db,owner,after,through,limit,out);
@@ -155,7 +161,7 @@ int main(void)
     sql(s.index,"CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON main.ci_turn_receipt "
         "WHEN new.native_id=45 BEGIN SELECT RAISE(ABORT,'injected receipt failure'); END;");
     int64_t interrupted_job=0,committed_episode=0;
-    int rolled_back=0,saw_deferred=0;
+    int rolled_back=0,saw_deferred=0,edit_after_outage=0;
     unsigned consolidation_visits=0,last_outage_visit=0;
     sqlite3 *competing_queue=NULL;
     assert(!sqlite3_open(queue,&competing_queue));
@@ -247,7 +253,14 @@ int main(void)
         }
         if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE &&
             s.recurrent.maintenance.next_lane==R2_CI_LANE_DELIVERY) consolidation_visits++;
-        if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.deferred) {
+        if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.deferred &&
+            source.edited_outage && !edit_after_outage) {
+            assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state=3 AND attempt=1;")==1);
+            assert(r2_ci_turn_scan_read(s.index,s.recurrent.turn_scan,&cursor)==1 && cursor.after>56);
+            sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected during exact outage' WHERE event_id=56;");
+            changes=sqlite3_total_changes(src);
+            edit_after_outage=1;
+        } else if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.deferred) {
             R2CIJob deferred={0};
             int64_t id=scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=34;");
             assert(source.exact_outages==++saw_deferred &&
@@ -263,7 +276,7 @@ int main(void)
         }
     }
     assert(last_scan && restarted_initial && restarted_append && competed && unavailable_steps>0 &&
-        saw_deferred==3 && rolled_back && scalar(s.queue,
+        saw_deferred==3 && rolled_back && edit_after_outage && scalar(s.queue,
         "SELECT count(*) FROM ci_job WHERE state=5 AND ((native_id=34 AND attempt=4) OR (native_id=45 AND attempt=2));")==2 &&
         !sqlite3_close(competing_queue) &&
         sqlite3_total_changes(src)==changes);
@@ -272,6 +285,10 @@ int main(void)
         replayed.state==R2_CI_JOB_ACKED && replayed.attempt==1 && replayed.episode==committed_episode);
     assert(r2_ci_revision_read(s.index,&cue,&corrected)==1 && corrected.revision==original.revision+1 &&
         r2_ci_receipt_read(s.index,&corrected,&corrected_episode)==1 && corrected_episode==original_episode);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND "
+        "((revision=1 AND state=4 AND attempt=2) OR (revision=2 AND state=5 AND attempt=1));")==2 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id=56 AND revision=2;")==1 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id=56;")==1);
     assert(!scalar(s.queue,"SELECT count(*) FROM pragma_foreign_key_check;") &&
         !scalar(s.work,"SELECT count(*) FROM pragma_foreign_key_check;"));
     assert(scalar(s.index,"SELECT count(*) FROM ci_episode;")==total &&
