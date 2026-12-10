@@ -3,6 +3,7 @@
 #include "r2_ci_metacognition.h"
 #include "r2_ci_cue_reconcile.h"
 #include "r2_ci_delivery.h"
+#include "r2_ci_inventory_state.h"
 
 /* A snapshot receipt for ongoing concept work, not a learned assertion.
  * Includes proposal identity, classification history, original endpoint
@@ -18,6 +19,7 @@ typedef struct {
     size_t comparisons;
     int comparison_pending,comparison_older;
     R2CIHistoryRow history_focus[R2_CI_HISTORY_FOCUS_MAX];
+    R2CIInventoryState inventory; /* optional complete observed dependency catalog */
 } R2CIConceptReview;
 
 static inline int r2_ci_concept_hash_bytes(EVP_MD_CTX *ctx,const void *p,size_t n)
@@ -206,6 +208,27 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
                         r2_ci_concept_hash_source(db,ctx,&b->key);
                 }
             }
+        }
+    }
+    /* This tagged suffix appears only for completed extended inventories.
+       Old indexes and small review fingerprints remain unchanged.
+       Invalidated passes vanish from the receipt; a new completed epoch
+       cannot be mistaken for the old full dependency set. */
+    if(ok && (v.review.evidence.history_before || v.comparison_older)) {
+        int n=r2_ci_inventory_observed_tx(db,candidate,&v.inventory);
+        ok=n>=0;
+        if(ok && n==1) {
+            const char tag[]="full-observed-inventory-v1";
+            const R2CIInventoryState *i=&v.inventory;
+            ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->boundary.epoch) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->boundary.classification_through) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->boundary.cue_through) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->classified) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->cues) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->sources) &&
+                r2_ci_digest_u64(ctx,(uint64_t)i->roots) &&
+                r2_ci_concept_hash_bytes(ctx,i->digest,32);
         }
     }
     unsigned int bytes=0;
