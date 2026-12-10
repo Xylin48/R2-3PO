@@ -524,7 +524,7 @@ typedef struct {
     int64_t *archives;
     size_t count;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-    R2EvidenceKey formation_cue;
+    R2CITurnCueReceipt formation_cue;
 #endif
 } R2TurnContextReviews;
 static _Thread_local R2TurnContextReviews *r2_turn_context_reviews;
@@ -7302,6 +7302,7 @@ typedef struct {
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     /* The selected native rows, not a later read of their numeric IDs. */
     R2EvidenceGeneration cognitive_generation;
+    R2CITurnCueReceipt cognitive_cues[R2_CI_CONTEXT_CUES];
 #endif
 } R2HistorySelection;
 
@@ -8050,6 +8051,18 @@ static int r2_history_keyword_searchable(const char *word)
     return 1;
 }
 
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+/* Pure snapshot callback: no index access, owner reentry or durable writes. */
+static void r2_history_observe_cue(void *context, size_t ordinal,
+    const R2EvidenceGeneration *generation, const R2EvidenceRecord *record)
+{
+    R2CITurnCueReceipt *cues = context;
+    if (ordinal >= R2_CI_CONTEXT_CUES) return;
+    R2CITurnCueReceipt v = {.key={*generation,R2_EVIDENCE_LIFE_LOG,record->id}};
+    if (!r2_ci_digest_record(&v.key,record,v.digest)) cues[ordinal]=v;
+}
+#endif
+
 static void r2_collect_life_history(const char *const *keywords, size_t count,
                                     int search_limit, int include_operational,
                                     R2HistorySelection *selection)
@@ -8062,9 +8075,14 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
         ++searches;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         R2EvidenceGeneration generation = {0};
-        int rc = r2_log_search_additional_records_scoped(keywords[i], 3, include_operational,
+        R2CITurnCueReceipt observed[R2_CI_CONTEXT_CUES]={0};
+        size_t first=selection->count;
+        size_t observe_limit=first<R2_CI_CONTEXT_CUES?R2_CI_CONTEXT_CUES-first:0;
+        int cognitive=atomic_load(&cognitive_context_ready);
+        int rc = r2_log_search_additional_records_observed(keywords[i], 3, include_operational,
             selection->ids, selection->count, &found,
-            atomic_load(&cognitive_context_ready) ? &generation : NULL);
+            cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
+            cognitive ? r2_history_observe_cue : NULL, observed);
         if (rc == 0 && found.count) {
             if (!selection->count)
                 selection->cognitive_generation = generation;
@@ -8076,6 +8094,7 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
                 int changed = r2_evidence_generation_valid(&selection->cognitive_generation) &&
                               r2_evidence_generation_valid(&generation);
                 selection->cognitive_generation = (R2EvidenceGeneration){0};
+                memset(selection->cognitive_cues,0,sizeof(selection->cognitive_cues));
                 if (changed) {
                     r2_log_release_records(&found);
                     selection->incomplete = 1;
@@ -8092,6 +8111,15 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
             selection->incomplete = 1;
             break;
         }
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+        if (r2_evidence_generation_valid(&selection->cognitive_generation))
+            for (size_t j=0;j<observe_limit && j<found.count && first+j<selection->count;j++) {
+                R2CITurnCueReceipt *v=&observed[j];
+                if (r2_evidence_key_valid(&v->key) && v->key.id==selection->ids[first+j] &&
+                    !memcmp(v->key.generation.bytes,selection->cognitive_generation.bytes,16))
+                    selection->cognitive_cues[first+j]=*v;
+            }
+#endif
         if (found.incomplete) selection->incomplete = 1;
         r2_log_release_records(&found);
     }
@@ -8288,25 +8316,32 @@ static char *r2_wrap_retrieved_context(const char *records, int associated,
  * topic lookup. This is a retrieval opportunity, not a learned relation.
  * Keep the generation with the selected ID; never resolve an old numeric
  * ID against a newly opened source generation. */
+static int r2_cognitive_cue_current(const R2CITurnCueReceipt *cue)
+{
+    if (!cue || !r2_evidence_key_valid(&cue->key) || cue->key.owner!=R2_EVIDENCE_LIFE_LOG)
+        return 0;
+    R2EvidenceScopedPage p={0};
+    R2CIResolution rc=r2_ci_resolve_key(r2_ci_owner_reader,NULL,&cue->key,&p);
+    unsigned char digest[R2_CI_DIGEST_BYTES]={0};
+    int ok=rc==R2_CI_RESOLVED && r2_ci_reasoning_user(p.page.records) &&
+        !r2_ci_digest_record(&cue->key,p.page.records,digest) &&
+        !memcmp(cue->digest,digest,sizeof(digest));
+    r2_evidence_scoped_release(&p);
+    return ok;
+}
+
 static void r2_cognitive_formation_cue(const R2EvidenceGeneration *generation,
-    const int64_t *ids, size_t count)
+    const int64_t *ids, size_t count, const R2CITurnCueReceipt *cues)
 {
     R2TurnContextReviews *scope = r2_turn_context_reviews;
-    if (!scope || !ids || !generation || !r2_evidence_generation_valid(generation) ||
+    if (!scope || !ids || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_formation_ready) ||
-        r2_evidence_key_valid(&scope->formation_cue)) return;
+        r2_evidence_key_valid(&scope->formation_cue.key)) return;
     if (count > R2_CI_CONTEXT_CUES) count = R2_CI_CONTEXT_CUES;
     for (size_t i = 0; i < count; ++i) {
-        R2EvidenceScopedPage p = {0};
-        if (ids[i] <= 0) continue;
-        int rc = r2_ci_owner_reader(NULL, R2_EVIDENCE_LIFE_LOG, ids[i]-1, ids[i], 1, &p);
-        R2EvidenceKey key = {p.generation, R2_EVIDENCE_LIFE_LOG, ids[i]};
-        int ok = !rc && r2_evidence_key_valid(&key) &&
-            !memcmp(key.generation.bytes, generation->bytes, sizeof(generation->bytes)) &&
-            p.page.count == 1 && p.page.records && !p.page.has_more && p.page.next_after_id == ids[i] &&
-            p.page.records->id == ids[i] && r2_ci_reasoning_user(p.page.records);
-        r2_evidence_scoped_release(&p);
-        if (ok) {scope->formation_cue = key;return;}
+        if (cues[i].key.id!=ids[i] ||
+            memcmp(cues[i].key.generation.bytes,generation->bytes,sizeof(generation->bytes))) continue;
+        if (r2_cognitive_cue_current(&cues[i])) {scope->formation_cue=cues[i];return;}
     }
 }
 
@@ -8318,11 +8353,14 @@ static void r2_cognitive_formation_publish(int64_t turn)
 {
     const R2TurnContextReviews *scope = r2_turn_context_reviews;
     if (!scope || !atomic_load(&cognitive_formation_ready) ||
-        !r2_evidence_key_valid(&scope->formation_cue) || turn <= scope->formation_cue.id) return;
+        !r2_evidence_key_valid(&scope->formation_cue.key) || turn <= scope->formation_cue.key.id) return;
+    /* An intervening correction is a new observation, not this turn's
+       originally retrieved cue. The native conversation stays committed. */
+    if (!r2_cognitive_cue_current(&scope->formation_cue)) return;
     R2EvidenceBounds bounds = {0};
     if (r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, &bounds) ||
         bounds.owner != R2_EVIDENCE_LIFE_LOG || bounds.through < turn ||
-        memcmp(bounds.generation.bytes, scope->formation_cue.generation.bytes, 16)) return;
+        memcmp(bounds.generation.bytes, scope->formation_cue.key.generation.bytes, 16)) return;
     const char *path = getenv("R2_COGNITIVE_QUEUE");
     if (!path || path[0] != '/') return;
     sqlite3 *queue = NULL;
@@ -8330,16 +8368,16 @@ static void r2_cognitive_formation_publish(int64_t turn)
     int rc = sqlite3_open_v2(path, &queue, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, NULL);
     if (rc == SQLITE_OK)
         rc = r2_ci_formation_offer_add(queue, &cognitive_context_queue,
-            &cognitive_context_target, &bounds.generation, scope->formation_cue.id, turn, &offer);
+            &cognitive_context_target, &bounds.generation, scope->formation_cue.key.id, turn, &offer);
     if (queue) sqlite3_close(queue);
     if (rc)
         fprintf(stderr, "[R2 Cognitive] Formation opportunity not admitted for committed turn %" PRId64 ". Original experience retained.\n", turn);
 }
 
 static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
-    const int64_t *ids, size_t count)
+    const int64_t *ids, size_t count, const R2CITurnCueReceipt *cues)
 {
-    if (!count || !generation || !r2_evidence_generation_valid(generation) ||
+    if (!count || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_context_ready)) return NULL;
     const char *path = getenv("R2_COGNITIVE_INDEX");
     if (!path || path[0] != '/') return NULL;
@@ -8350,8 +8388,8 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
     }
     R2CITurnConceptContext v = {0};
     int rc = sqlite3_exec(index, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL) == SQLITE_OK ?
-        r2_ci_turn_concept_context_scoped(index, &cognitive_context_target,
-            &cognitive_context_journal, generation, ids, count, r2_ci_owner_reader, NULL, &v) : -1;
+        r2_ci_turn_concept_context_observed(index, &cognitive_context_target,
+            &cognitive_context_journal, generation, ids, count, cues, r2_ci_owner_reader, NULL, &v) : -1;
     sqlite3_close(index);
     if (rc != 1 || !r2_input_is_utf8(v.predicate) || !r2_input_is_utf8(v.scope)) return NULL;
     struct json_object *predicate = json_object_new_string(v.predicate);
@@ -8650,9 +8688,10 @@ static char *chat_with_relevant_memories(
             r2_bind_life_overlaps(&life_history, life_rows, recent_ids, recent_count,
                                   recent_topic_sections, &overlap);
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-            r2_cognitive_formation_cue(&life_history.cognitive_generation, life_history.ids, life_count);
+            r2_cognitive_formation_cue(&life_history.cognitive_generation, life_history.ids, life_count,
+                                       life_history.cognitive_cues);
             char *concept = r2_cognitive_turn_metadata(&life_history.cognitive_generation,
-                                                       life_history.ids, life_count);
+                                                       life_history.ids, life_count,life_history.cognitive_cues);
             if (concept) {
                 if (r2_append_association_section(&evidence[RETRIEVED_CONCEPT],
                         r2_learned_relation_heading,
