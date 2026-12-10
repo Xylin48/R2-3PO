@@ -1,6 +1,7 @@
 #ifndef R2_CI_CONCEPT_REFRESH_H
 #define R2_CI_CONCEPT_REFRESH_H
 #include "r2_ci_concept_sources.h"
+#include "r2_ci_extended_state.h"
 
 /* Disposable cursor for explicit selected-concept reasoning. The existing
  * durable thread stores the last considered review, not the in-flight
@@ -21,6 +22,9 @@ typedef struct {
 typedef struct {
     R2CIConceptSources sources;
     size_t next;
+    R2CIInventoryState extended_catalog;
+    R2CIInventoryItem extended_root;
+    int64_t extended_after;
     R2CIConceptObservation observations[R2_CI_CONCEPT_SOURCE_MAX];
 } R2CIConceptRefresh;
 
@@ -44,6 +48,19 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_begin(sqlite3 *inde
     int64_t candidate,R2CIConceptRefresh *out)
 {
     return r2_ci_concept_refresh_begin_scoped(index,candidate,NULL,out);
+}
+/* Only the selected next historical root adds a scoped dependency.
+ * The canonical review and existing attention rotations stay unchanged. */
+static inline int r2_ci_concept_refresh_extend(R2CIConceptRefresh *r,const R2CIInventoryState *catalog,
+    int64_t after,const R2CIInventoryItem *root)
+{
+    if(!r || !catalog || !root || r->next || r->extended_root.ref || !catalog->complete ||
+        catalog->boundary.candidate!=r->sources.candidate || after<0 || root->ref<=after ||
+        root->key.owner!=R2_EVIDENCE_LIFE_LOG || !root->roles || (root->roles&~31u)) return -1;
+    size_t pos=0;
+    if(r2_ci_concept_source_add(&r->sources,&root->key,root->roles|R2_CI_CONCEPT_EXTENDED_ROOT,&pos)) return -1;
+    r->extended_catalog=*catalog;r->extended_root=*root;r->extended_after=after;
+    return 0;
 }
 static inline int r2_ci_concept_refresh_binding(sqlite3 *index,const R2CIConceptRefresh *r)
 {
@@ -101,7 +118,18 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish(sqlite3 *ind
     R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_COMPLETE;
     if(found<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
     else if(!found) result=R2_CI_CONCEPT_REFRESH_ABSENT;
-    else if(!r2_ci_concept_sources_same(&r->sources,&s)) result=R2_CI_CONCEPT_REFRESH_RETRY;
+    else if(r->extended_root.ref) {
+        R2CIInventoryItem root={0};size_t pos=0;
+        int n=r2_ci_inventory_state_same(&r->extended_catalog,&v.inventory)?
+            r2_ci_extended_root_next_tx(index,&v.inventory,r->extended_after,&root):0;
+        if(n<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
+        else if(!n || root.ref!=r->extended_root.ref || root.roles!=r->extended_root.roles ||
+            !r2_evidence_key_equal(&root.key,&r->extended_root.key)) result=R2_CI_CONCEPT_REFRESH_RETRY;
+        else if(r2_ci_concept_source_add(&s,&root.key,root.roles|R2_CI_CONCEPT_EXTENDED_ROOT,&pos))
+            result=R2_CI_CONCEPT_REFRESH_ERROR;
+    }
+    if(result==R2_CI_CONCEPT_REFRESH_COMPLETE && !r2_ci_concept_sources_same(&r->sources,&s))
+        result=R2_CI_CONCEPT_REFRESH_RETRY;
     for(size_t i=0;result==R2_CI_CONCEPT_REFRESH_COMPLETE && i<r->next;i++) {
         const R2EvidenceKey *key=&r->sources.sources[i].key;
         const R2CIConceptObservation *old=&r->observations[i];
