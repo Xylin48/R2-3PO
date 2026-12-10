@@ -8,6 +8,19 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *p)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,p);}
+typedef struct {sqlite3 *source,*changed;const char *sql;int fired;} BindingRace;
+static int binding_race(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *p)
+{
+    BindingRace *r=ctx;int rc=reader(r->source,owner,after,through,limit,p);
+    if(!rc && after!=through && !r->fired) {sql(r->changed,r->sql);r->fired=1;}
+    return rc;
+}
+static void restore_token(sqlite3 *db,const char *query,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;assert(sqlite3_prepare_v2(db,query,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 && sqlite3_finalize(st)==SQLITE_OK);
+}
 static void drain(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *idx,sqlite3 *source)
 {
     for(int i=0;i<100;i++) {
@@ -34,6 +47,20 @@ int main(void)
     int sw=sqlite3_total_changes(src);
     assert(r2_ci_turn_publish(queue,idx,&incomplete,reader,src,&again)==R2_CI_TURN_INCOMPLETE && !again.job);
     assert(r2_ci_turn_publish(queue,idx,&missing,reader,src,&again)==R2_CI_TURN_STALE && !again.job);
+    R2EvidenceGeneration qt=r.maintenance.queue,it=r.maintenance.target;
+    BindingRace race={src,queue,"UPDATE ci_queue_meta SET token=randomblob(16) WHERE id=1;",0};
+    assert(r2_ci_turn_publish(queue,idx,&a,binding_race,&race,&again)==R2_CI_TURN_ERROR &&
+        race.fired && !again.job && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+    restore_token(queue,"UPDATE ci_queue_meta SET token=?1 WHERE id=1;",&qt);
+    race=(BindingRace){src,queue,"UPDATE ci_queue_meta SET target=randomblob(16) WHERE id=1;",0};
+    assert(r2_ci_turn_publish(queue,idx,&a,binding_race,&race,&again)==R2_CI_TURN_ERROR &&
+        race.fired && !again.job && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+    restore_token(queue,"UPDATE ci_queue_meta SET target=?1 WHERE id=1;",&it);
+    race=(BindingRace){src,idx,"UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1;",0};
+    assert(r2_ci_turn_publish(queue,idx,&a,binding_race,&race,&again)==R2_CI_TURN_ERROR &&
+        race.fired && !again.job && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+    restore_token(idx,"UPDATE ci_consolidation_meta SET token=?1 WHERE id=1;",&it);
+    assert(sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(idx));
     assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&first)==R2_CI_TURN_OK);
     assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&again)==R2_CI_TURN_OK && first.job==again.job);
     assert(r2_ci_turn_publish(queue,idx,&b,reader,src,&second)==R2_CI_TURN_OK && second.job!=first.job);
