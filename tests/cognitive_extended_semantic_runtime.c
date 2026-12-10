@@ -2,7 +2,7 @@
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_reasoning_model.h"
-#include "r2_ci_extended_manifest.h"
+#include "r2_ci_formation_model.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -79,7 +79,138 @@ static void audit_begin(R2CISchedulerRuntime *s,const R2CIThread *t,R2CIExtended
         t->id,t->version,audit)==R2_CI_EXT_AUDIT_PROGRESS);
 }
 
-int main(void)
+/* Eligible extended history uses a model-fixture formation with quoted
+ * endpoints and actual classified native roots, including a full reduction. */
+static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots)
+{
+    R2CICoordinator *b=&s->recurrent.maintenance;
+    int64_t offer=0;
+    assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&g,1,2,&offer));
+    R2CIFormationInput f={0};R2CIFormationDecision proposal={0};R2CIFormationResult formed={0};
+    assert(r2_ci_scheduler_formation_next(s,reader,src,&f)==R2_CI_FORM_NEXT_INPUT);
+    struct json_object *p=json_tokener_parse("{\"proposal\":{\"predicate\":\"reported preference\",\"scope\":\"fixture\","
+        "\"prior_quote\":\"preference 1\",\"current_quote\":\"preference 2\"}}");
+    assert(p && !r2_ci_formation_parse(&f,p,&proposal));json_object_put(p);
+    assert(!r2_ci_scheduler_formation_accept(s,&f,&proposal,reader,src,&formed) && formed.candidate>0);
+    for(int i=3;i<=roots;i++) {
+        R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,i};
+        assert(!r2_ci_candidate_add(s->index,formed.candidate,&key,1,reader,src));
+    }
+    R2CIHistoryReduction reduced={0};
+    for(int i=0;i<roots+5 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(s->index,formed.candidate,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.supporting>=2 && reduced.later_supporting);
+    assert(catalog(s->index,formed.candidate).roots==roots);
+    R2CIConceptReview review={0};R2CIThread t={0},saved={0};
+    assert(r2_ci_concept_review(s->index,formed.candidate,&review)==1);
+    assert(r2_ci_concept_thread_begin(b,s->work,s->queue,s->index,&review,&t)==R2_CI_CONCEPT_OK);
+    R2CIReasoningDecision d={0};R2CIReasoningInput in={0};R2CIConceptSelection sel={0};
+    for(int i=0;i<roots+(roots+1)/2;i++) {
+        prepare(s,src,&t,&sel,&in);
+        assert(!in.extended_adopt_allowed);
+        const char *choice=i<roots?
+            "{\"wait\":false,\"note\":\"Read this root.\",\"classification\":null,\"extended_review\":"
+            "{\"slot\":1,\"kind\":\"support\",\"note\":\"The original reported preference supports this scope.\"}}":
+            "{\"wait\":false,\"note\":\"Integrate this page.\",\"classification\":null,\"extended_synthesis\":"
+            "{\"note\":\"A revisable scoped pattern across the supplied preferences.\"}}";
+        assert(!parse(&in,choice,&d));
+        assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;r2_ci_reasoning_input_release(&in);
+    }
+    int advanced=0;
+    R2CIExtendedAuditResult audit=R2_CI_EXT_AUDIT_PROGRESS;
+    for(int i=0;i<roots*2 && audit==R2_CI_EXT_AUDIT_PROGRESS;i++)
+        audit=r2_ci_extended_audit_durable_step(b,s->work,s->queue,s->index,t.id,t.version,&advanced);
+    assert(audit==R2_CI_EXT_AUDIT_COMPLETE);
+    int units=0,rc;
+    while((rc=r2_ci_extended_stage_step(b,s->work,s->queue,s->index,t.id,t.version))==1)
+        assert(++units<=roots*4);
+    assert(rc==0);
+    prepare(s,src,&t,&sel,&in);
+    assert(in.extended_adopt_allowed && !in.adopt_allowed && !in.cumulative_adopt_allowed);
+    char seal[65],response[300];
+    r2_ci_extended_seal_text(in.extended_offer.seal,seal);
+    assert(strstr(in.json,seal) && strstr(in.json,in.extended_synthesis.last.note));
+    assert(snprintf(response,sizeof(response),"{\"wait\":true,\"note\":\"Accept the scoped pattern as revisable.\","
+        "\"classification\":null,\"knowledge\":{\"kind\":\"adopt_extended\",\"seal\":\"%s\"}}",seal)>0);
+    assert(!parse(&in,response,&d) && d.extended_adopt);
+    R2CIReasoningDecision wrong=d;wrong.extended_offer.seal[0]^=1;
+    assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&wrong,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
+    R2CIReasoningInput crowded=in;
+    struct json_object *root=json_object_new_object(),*omitted=NULL;
+    char padding[R2_CI_REASON_JSON_BYTES-90];memset(padding,'x',sizeof(padding)-1);padding[sizeof(padding)-1]=0;
+    assert(root && !r2_ci_reasoning_json_add(root,"prior_context",json_object_new_string(padding)));
+    assert(!r2_ci_reasoning_extended_json(root,&crowded) && !crowded.extended_adopt_allowed &&
+        !json_object_object_get_ex(root,"extended_semantic_review",&omitted) && parse(&crowded,response,&wrong)<0);
+    json_object_put(root);
+    assert(!scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;"));
+    assert(r2_ci_reasoning_input_current(b,s->work,s->queue,s->index,&sel,&in,reader,src)==1);
+    sql(s->work,"CREATE TEMP TRIGGER fail_decision BEFORE INSERT ON main.ci_extended_decision_v1 "
+        "BEGIN SELECT RAISE(ABORT,'injected decision failure'); END;");
+    int64_t before=scalar(s->work,"SELECT count(*) FROM ci_concept_reasoning;");
+    assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+        scalar(s->work,"SELECT count(*) FROM ci_concept_reasoning;")==before &&
+        !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;"));
+    sql(s->work,"DROP TRIGGER temp.fail_decision;");
+    assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    assert(scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 d JOIN ci_concept_reasoning r "
+        "ON r.id=d.receipt AND r.note=d.note JOIN ci_extended_manifest_v1 m ON m.id=d.manifest AND m.seal=d.seal "
+        "WHERE d.state=1 AND length(d.operation)=32;")==1);
+    assert(!scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;") &&
+        !scalar(s->work,"SELECT count(*) FROM ci_concept_knowledge_intent;"));
+    t=saved;r2_ci_reasoning_input_release(&in);
+    prepare(s,src,&t,&sel,&in);
+    assert(!in.extended_adopt_allowed && parse(&in,response,&d)<0);
+    r2_ci_reasoning_input_release(&in);
+    unsigned char manifest[32];
+    /* Parse resets the output on rejection. Recover the published offer
+     * from the durable operation, then drive the normal knowledge lane. */
+    R2CIExtendedPending pending={0};R2CIExtendedStage staged={0};
+    sql(s->work,"BEGIN;");
+    assert(r2_ci_extended_pending_read_tx(s->work,b,0,&pending,&staged)==1);
+    sql(s->work,"COMMIT;");
+    memcpy(manifest,pending.offer.manifest,32);
+    for(int i=0;i<staged.position*4+8;i++) {
+        R2CISchedulerReport report={0};
+        s->intent_lane=3;
+        int n=r2_ci_scheduler_intent(s,reader,src,0,NULL,NULL,&report);
+        assert(n>=0);
+        if(i==7) {
+            char *work_path=strdup(sqlite3_db_filename(s->work,"main"));
+            char *queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
+            char *index_path=strdup(sqlite3_db_filename(s->index,"main"));
+            size_t quotas[5]={2,2,2,2,2};
+            assert(work_path && queue_path && index_path);
+            assert(scalar(s->index,"SELECT position FROM ci_extended_manifest_v1;")>0 &&
+                !scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1;"));
+            r2_ci_scheduler_close(s);
+            assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
+                !r2_ci_scheduler_enable_reasoning(s));
+            free(work_path);free(queue_path);free(index_path);
+        }
+        if(scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")) break;
+    }
+    R2CIExtendedStage destination={0};
+    assert(r2_ci_stage_load(s->index,manifest,&destination)==1 && destination.sealed &&
+        !memcmp(destination.seal,pending.offer.seal,32) &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")==1 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;") &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    R2CIExtendedFreshness fresh={0};
+    R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+        fresh.position==1 && state==R2_CI_KINTENT_PENDING);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='a corrected report' WHERE event_id=2;");
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+        state==R2_CI_KINTENT_OBSOLETE && scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==3 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;"));
+
+
+}
+
+static int run(int eligible)
 {
     enum {ROOTS=53,PAGES=(ROOTS+1)/2};
     sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-semantic-XXXXXX";assert(mkdtemp(dir));
@@ -107,6 +238,12 @@ int main(void)
     R2CIRegistryOwner owner={0};
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
+    if(eligible) {
+        explicit_choice(&s,src,g,ROOTS);
+        r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
+        unlink(work);unlink(queue);unlink(index);rmdir(dir);
+        return 0;
+    }
     R2EvidenceKey a={g,R2_EVIDENCE_LIFE_LOG,1},z={g,R2_EVIDENCE_LIFE_LOG,2};
     int64_t candidate=0;
     assert(!r2_ci_candidate_create(s.index,&a,&z,"reported preference","fixture",reader,src,&candidate));
@@ -330,6 +467,73 @@ int main(void)
     assert(!r2_ci_extended_manifest_seal(&export.header,&export.cursor,seal) &&
         !r2_ci_extended_manifest_seal(&export.header,&imported,imported_seal) &&
         !memcmp(seal,imported_seal,sizeof(seal)));
+    /* Exercise the selected-thread entry point, including a reopened workspace
+     * in the middle of a synthesis page. Persist no process-local exporter. */
+    assert(r2_ci_extended_stage_step(b,s.work,s.queue,s.index,t.id,t.version)==1);
+    for(int pos=1;pos<=frames;pos++) {
+        if(pos==5) {
+            r2_ci_scheduler_close(&s);
+            assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+                !r2_ci_scheduler_enable_reasoning(&s));
+        }
+        assert(r2_ci_extended_stage_step(b,s.work,s.queue,s.index,t.id,t.version)==1);
+        assert(scalar(s.work,"SELECT position FROM ci_extended_manifest_v1;")==pos);
+    }
+    for(int pos=1;pos<=frames;pos++) {
+        if(pos==frames/2) {
+            r2_ci_scheduler_close(&s);
+            assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+                !r2_ci_scheduler_enable_reasoning(&s));
+        }
+        assert(r2_ci_extended_stage_step(b,s.work,s.queue,s.index,t.id,t.version)==1);
+        assert(scalar(s.work,"SELECT position FROM ci_extended_verify_v1;")==pos);
+    }
+    assert(scalar(s.work,"SELECT verified FROM ci_extended_verify_v1;")==1);
+    assert(!r2_ci_extended_stage_step(b,s.work,s.queue,s.index,t.id,t.version));
+    R2CIExtendedStage staged={0};
+    assert(r2_ci_stage_load(s.work,export.header.digest,&staged)==1 && staged.sealed &&
+        !memcmp(staged.seal,seal,32));
+    char dest_path[256];
+    assert(snprintf(dest_path,sizeof(dest_path),"%s/independent",dir)>0);
+    sqlite3 *dest=NULL;
+    assert(!sqlite3_open(dest_path,&dest));
+    sql(dest,"PRAGMA foreign_keys=ON;");
+    assert(!r2_ci_extended_stage_init(dest) && !r2_ci_stage_begin(dest,&staged.header));
+    R2CIExtendedStageReader verifier={0};
+    assert(!r2_ci_stage_verify_begin(dest,staged.header.digest,&verifier));
+    for(int pos=1;pos<=frames;pos++) {
+        assert(r2_ci_stage_read(s.work,staged.header.digest,pos,&frame)==1);
+        if(pos==2) {
+            assert(r2_ci_stage_append(dest,staged.header.digest,pos+1,&frame)<0);
+            sql(dest,"CREATE TRIGGER fail_cursor BEFORE UPDATE ON ci_extended_manifest_v1 "
+                "BEGIN SELECT RAISE(ABORT,'injected cursor failure'); END;");
+            assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)<0 &&
+                scalar(dest,"SELECT count(*) FROM ci_extended_frame_v1;")==1);
+            sql(dest,"DROP TRIGGER fail_cursor;");
+        }
+        assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)==1);
+        assert(!r2_ci_stage_append(dest,staged.header.digest,pos,&frame));
+        frame.digest[0]^=1;
+        assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)<0);
+    }
+    r2_ci_scheduler_close(&s);
+    assert(!sqlite3_close(dest) && !sqlite3_open(dest_path,&dest));
+    assert(r2_ci_stage_verify_begin(dest,export.header.digest,&verifier)==1);
+    for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_next(dest,&verifier)==1);
+    assert(!r2_ci_stage_verify_next(dest,&verifier) && !memcmp(verifier.stage.seal,seal,32));
+    for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1);
+    assert(!r2_ci_stage_verify_durable(dest,export.header.digest));
+    sql(dest,"UPDATE ci_extended_frame_v1 SET payload=substr(payload,1,length(payload)-1) WHERE position=2;");
+    assert(!scalar(dest,"SELECT count(*) FROM ci_extended_verify_v1;"));
+    assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1 &&
+        r2_ci_stage_verify_durable(dest,export.header.digest)<0);
+    assert(r2_ci_stage_verify_next(dest,&verifier)<0);
+    assert(r2_ci_stage_verify_begin(dest,export.header.digest,&verifier)==1 &&
+        r2_ci_stage_verify_next(dest,&verifier)==1 && r2_ci_stage_verify_next(dest,&verifier)<0);
+    assert(!sqlite3_close(dest) && !unlink(dest_path));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(&s));
+    assert(!scalar(s.work,"SELECT count(*) FROM ci_concept_knowledge_intent;"));
     R2CIConceptReview current={0};
     assert(r2_ci_concept_review(s.index,candidate,&current)==1 &&
         !r2_ci_extended_manifest_eligible(&export.header,&imported,&current));
@@ -456,4 +660,11 @@ int main(void)
     r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
     unlink(work);unlink(queue);unlink(index);rmdir(dir);
     puts("Native extended semantic review fixture passed.");return 0;
+}
+
+int main(void)
+{
+    assert(!run(1) && !run(0));
+    puts("Verified extended staging and explicit model-fixture choice.");
+    return 0;
 }

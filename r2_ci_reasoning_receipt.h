@@ -2,7 +2,7 @@
 #define R2_CI_REASONING_RECEIPT_H
 #include "r2_ci_knowledge_result.h"
 #include "r2_ci_cumulative_manifest_store.h"
-#include "r2_ci_extended_synthesis.h"
+#include "r2_ci_extended_decision.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 
@@ -50,7 +50,8 @@ typedef struct {
     int wait;
     R2CIReasoningScope scope;
     R2CIKnowledgeIntent knowledge;
-    int cumulative_adopt;
+    int cumulative_adopt,extended_adopt;
+    R2CIExtendedOffer extended_offer;
     unsigned char manifest_digest[32];
     R2CICumulativePlan cumulative;
     R2CISynthesisPlan synthesis;
@@ -134,6 +135,11 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
     if((d->comparison_gap!=R2_CI_ATTENTION_NO_GAP && d->comparison_gap!=R2_CI_ATTENTION_UNAVAILABLE &&
         d->comparison_gap!=R2_CI_ATTENTION_NO_TEXT) ||
         (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
+    if(d->extended_adopt && (d->extended_adopt!=1 || d->polarity || d->knowledge.kind || d->cumulative.start ||
+        d->extended_slot || d->extended_assessment.kind || d->extended_synthesis_note[0] ||
+        !d->extended.progress.session.start || d->extended.progress.gaps || d->extended.next.ref ||
+        d->extended.progress.done!=d->extended.progress.session.total || d->extended_synthesis.count ||
+        d->extended_synthesis.last.through!=d->extended.progress.done)) return 0;
     if((d->cumulative_adopt!=0 && d->cumulative_adopt!=1) ||
         (d->cumulative_adopt && (d->knowledge.kind!=R2_CI_KNOWLEDGE_ADOPT ||
          !d->cumulative.start || d->cumulative.done!=d->cumulative.total || !d->synthesis.start ||
@@ -298,6 +304,8 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         &a->decision->synthesis,a->decision->synthesis_note)) return -1;
     if(r2_ci_reasoning_manifest_append_tx(work,t,review,a)) return -1;
     const R2CIReasoningDecision *d=a->decision;
+    if(d->extended_adopt && r2_ci_extended_decision_append_tx(work,t,review,&d->extended_offer,
+        d->note,d->considered,d->considered_count)) return -1;
     if(d->extended_slot && r2_ci_extended_assessment_append_tx(work,t,review,&d->extended,
         &d->considered[d->extended_slot-1],d->extended_slot,d->extended_assessment.kind,d->extended_assessment.note)) return -1;
     if(d->extended_synthesis_note[0] && r2_ci_extended_synthesis_append_tx(work,t,review,&d->extended.progress,
@@ -462,6 +470,13 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(n<0) return R2_CI_CONCEPT_ERROR;
         if(n!=1 || memcmp(manifest.digest,d->manifest_digest,32) || !r2_ci_manifest_eligible(&manifest,&current))
             return R2_CI_CONCEPT_RETRY;
+    }
+    if(d->extended_adopt) {
+        R2CIExtendedOffer fresh={0};
+        int n=r2_ci_extended_offer(binding,work,queue,index,selection->thread,selection->version,&current,&fresh);
+        if(n<0) return R2_CI_CONCEPT_ERROR;
+        if(n!=1 || memcmp(fresh.seal,d->extended_offer.seal,32) ||
+            memcmp(fresh.manifest,d->extended_offer.manifest,32)) return R2_CI_CONCEPT_RETRY;
     }
     if(d->extended_slot || d->extended_synthesis_note[0]) {
         R2CIExtendedAttention extended={0};

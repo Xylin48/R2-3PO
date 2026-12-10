@@ -26,7 +26,8 @@ typedef struct {
     R2CIExtendedAttention extended;
     R2CIExtendedSynthesisPlan extended_synthesis;
     size_t extended_slot;
-    int extended_synthesis_available;
+    int extended_synthesis_available,extended_adopt_allowed;
+    R2CIExtendedOffer extended_offer;
     unsigned char manifest_digest[32];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t count,total,endpoint_slots[2];
@@ -164,13 +165,17 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
         if(ok) {ok=!r2_ci_reasoning_json_add(stage,"next_rationales",page);page=NULL;}
         if(page) json_object_put(page);
     }
+    if(ok && v->extended_adopt_allowed) {
+        char seal[65];r2_ci_extended_seal_text(v->extended_offer.seal,seal);
+        ok=!r2_ci_reasoning_json_add(stage,"adoption_seal",json_object_new_string(seal));
+    }
     if(ok) {ok=!r2_ci_reasoning_json_add(root,"extended_semantic_review",stage);stage=NULL;}
     if(stage) json_object_put(stage);
     if(!ok) return -1;
     const char *text=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
     if(!text) return -1;
     if(strlen(text)>R2_CI_REASON_JSON_BYTES) {
-        json_object_object_del(root,"extended_semantic_review");v->extended_slot=0;
+        json_object_object_del(root,"extended_semantic_review");v->extended_slot=0;v->extended_adopt_allowed=0;
     } else v->extended_synthesis_available=v->extended_synthesis.count!=0;
     return 0;
 }
@@ -547,6 +552,12 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
             v.cumulative_adopt_allowed=1;memcpy(v.manifest_digest,manifest.digest,32);
         }
     }
+    if(v.adoption.state!=R2_CI_ADOPTION_CURRENT && v.extended.progress.session.start &&
+        v.extended_synthesis.last.through==v.extended.progress.session.total) {
+        int n=r2_ci_extended_offer(binding,work,queue,index,s->thread,s->version,&current,&v.extended_offer);
+        if(n<0) goto fail;
+        v.extended_adopt_allowed=n;
+    }
     if(r2_ci_reasoning_input_json(&v,s,&t)) goto fail;
     *out=v;return 1;
 fail:
@@ -726,6 +737,14 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         if(!in->cumulative_adopt_allowed || json_object_object_length(knowledge)!=1) return -1;
         v.knowledge.kind=R2_CI_KNOWLEDGE_ADOPT;v.cumulative_adopt=1;
         memcpy(v.manifest_digest,in->manifest_digest,32);
+    } else if(kind && json_object_is_type(kind,json_type_string) && json_object_get_string_len(kind)==14 &&
+        !memcmp(json_object_get_string(kind),"adopt_extended",14)) {
+        struct json_object *value=NULL;char expected[65];
+        r2_ci_extended_seal_text(in->extended_offer.seal,expected);
+        if(!in->extended_adopt_allowed || json_object_object_length(knowledge)!=2 ||
+            !json_object_object_get_ex(knowledge,"seal",&value) || !json_object_is_type(value,json_type_string) ||
+            json_object_get_string_len(value)!=64 || memcmp(expected,json_object_get_string(value),64)) return -1;
+        v.extended_adopt=1;v.extended_offer=in->extended_offer;
     } else if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge)) return -1;
     if(r2_ci_reasoning_parse_assessments(in,review,v.assessments) ||
         r2_ci_reasoning_parse_synthesis(in,synthesis,v.synthesis_note) ||
@@ -764,6 +783,13 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
             if(n<0) return -1;
             if(n!=1 || !r2_ci_extended_synthesis_same(&plan,&in->extended_synthesis)) return 0;
         }
+    }
+    if(in->extended_adopt_allowed) {
+        R2CIExtendedOffer current={0};
+        int n=r2_ci_extended_offer(binding,work,queue,index,s->thread,s->version,&s->review,&current);
+        if(n<0) return -1;
+        if(n!=1 || memcmp(current.manifest,in->extended_offer.manifest,32) ||
+            memcmp(current.seal,in->extended_offer.seal,32)) return 0;
     }
     if(in->cumulative_adopt_allowed) {
         R2CICumulativeManifest manifest={0};

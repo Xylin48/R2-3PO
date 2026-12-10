@@ -1738,3 +1738,48 @@ Creator requested a detailed repository handoff so Work mode can continue the cu
 - P3 remains in progress. Next is a normalized persistent staging format with idempotent per-frame identities, followed by the exact offered-seal model decision and an immutable originating operation receipt. P4 must still re-resolve required sources at delivery, verify and publish the staged destination independently, and prove later retrieval and revision. This slice does not create adoption, destination staging or delivery side effects.
 - Cognitive compilation passed with make COGNITIVE=1 TARGET=/tmp/r2-extended-manifest-cognitive. The focused native fixture used cc -std=c11 -Wall -Wextra -Werror -O0 -I. tests/cognitive_extended_semantic_runtime.c -o /tmp/r2-extended-manifest-final -lsqlite3 -lcrypto -ljson-c -lpthread and exited 0. A second build with -g -fsanitize=address,undefined -fno-omit-frame-pointer passed with halt-on-error. Leak detection remained disabled under the process tracer.
 - All 44 strict cognitive C runtime fixtures compiled and exited 0 in the final native sweep.
+
+2026-12-10 Work mode — durable extended staging, explicit decision and delivery prefix
+-------------------------------------------------------------------------------------
+Baseline local 974c1d1 and published f05885d on audit/foreground-action-context-2026-12-04.
+Work follows Volume V §§07–08 and exercises V27–V32 at the staging and decision boundaries.
+r2_ci_extended_wire.h encodes one versioned record at a time with portable integer encoding
+and byte lengths. The additive staging schema keys frames by manifest and ordered position,
+with unique native identities, directed reference IDs and synthesis ends. Original assessment
+observations remain distinct from the manifest observations. Each append commits its position,
+frame and checksum together. Exact replay succeeds without rewriting data. The independent
+verifier resumes from its own cursor and verifies every persisted row from the seed. SQLite
+triggers invalidate the second pass when a staged header or frame changes. Physical source
+text stays with the native owner. Staging creates no learned result.
+
+The idle reasoning caller builds and verifies one unit per opportunity after P2. A completed
+manifest reaches the model only if independently verified and eligible under the current
+effective basis and scoped review. The model sees the terminal synthesis and must echo the
+offered seal explicitly. Optional metadata removed by the input budget cannot authorize the
+choice. Save rechecks the same offer and commits the original reasoning receipt, note and
+source slots alongside a workspace-generation-bound operation digest. An additive extended
+decision table keeps these pending operations out of old direct and bounded adoption readers.
+
+The existing knowledge lane now shares turns with extended delivery. It reconstructs the
+operation digest from the original source slots, copies at most one frame to the index and
+independently replays the persisted destination. It then checks one native dependency per
+opportunity. Changed generation or revision makes the pending decision obsolete. Temporary
+read failures leave the operation pending. The native scan cursor is disposable and restart
+begins a new freshness scan. The destination stays staged throughout this slice.
+
+Remaining P4 work starts at publication. Commit a freshness-bound index result with decision
+and native delivery provenance, recognize an exact committed replay before checking freshness,
+then acknowledge the workspace. Exercise workspace replacement with a retained result and
+prove later associative consumption and revision. Scheduler timing, the full workbook and
+historical log read-through, live model behavior and physical-host acceptance remain open.
+
+Offline verification used GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5 and json-c 0.18.
+All 44 cognitive native runtime fixtures compiled with -std=c11 -Wall -Wextra -Werror -O0
+and passed. The focused final fixture used cc with those flags, -I. and
+-lsqlite3 -lcrypto -ljson-c -lpthread. It exercised a quoted formation and explicit adoption
+over 53 roots and 27 synthesis pages, an independently replayed 54-dependency manifest
+including a mirror, reopened store files during staging and verification, exact duplicate
+replay, conflicting replay, shortened on-disk frame, cursor-write rollback, decision-write
+rollback, wrong or omitted offer seal, scheduler copy and verification after restart, and a
+corrected native utterance that obsoleted the decision. Model responses in this fixture are
+supplied test JSON. The final learned-result and downstream recall checks remain pending.

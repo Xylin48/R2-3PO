@@ -104,12 +104,14 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
         r2_ci_consolidation_init(index) || r2_ci_delivery_init(index) ||
         r2_ci_turn_scan_init(index) || r2_ci_turn_feed_init(index) ||
         r2_ci_relation_init(index) || r2_ci_assoc_init(index) || r2_ci_candidate_init(index) || r2_ci_formation_index_init(index) ||
-        r2_ci_history_reduce_init(index) || r2_ci_inventory_init(index) || r2_ci_inventory_native_init(index) || r2_ci_audit_index_init(index) || r2_ci_basis_init(index) || r2_ci_knowledge_result_init(index)) return R2_CI_PREPARE_INDEX;
+        r2_ci_history_reduce_init(index) || r2_ci_inventory_init(index) || r2_ci_inventory_native_init(index) || r2_ci_audit_index_init(index) || r2_ci_basis_init(index) || r2_ci_knowledge_result_init(index) ||
+        r2_ci_extended_stage_init(index)) return R2_CI_PREPARE_INDEX;
     if(r2_ci_queue_init(queue,index) || r2_ci_formation_queue_init(queue)) return R2_CI_PREPARE_QUEUE;
     if(r2_ci_workspace_db_init(work,quota) || r2_ci_thread_init(work) ||
         r2_ci_thread_reconcile_init(work) || r2_ci_delivery_workspace_init(work,index) ||
         r2_ci_trigger_init(work) || r2_ci_trigger_scan_init(work) ||
-        r2_ci_concept_thread_init(work) || r2_ci_reasoning_init(work) || r2_ci_audit_workspace_init(work) || r2_ci_history_scan_init(work)) return R2_CI_PREPARE_WORKSPACE;
+        r2_ci_concept_thread_init(work) || r2_ci_reasoning_init(work) || r2_ci_audit_workspace_init(work) ||
+        r2_ci_extended_stage_init(work) || r2_ci_extended_decision_init(work) || r2_ci_history_scan_init(work)) return R2_CI_PREPARE_WORKSPACE;
     if(r2_ci_recurrent_init(out,work,queue,index)) return R2_CI_PREPARE_BINDING;
     return R2_CI_PREPARE_OK;
 }

@@ -117,7 +117,6 @@
 #include "Addiction.h"
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
 #include "r2_ci_scheduler_runtime.h"
-#include "r2_ci_extended_audit_cursor.h"
 #include "r2_ci_turn_context.h"
 #include "r2_ci_formation_model.h"
 #endif
@@ -17338,8 +17337,11 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
     const R2CIExtendedProgress *extended = &s->extended.progress;
     if (extended->session.start && !extended->gaps && extended->done == extended->session.total) {
         int advanced = 0;
-        (void)r2_ci_extended_audit_durable_step(&r->maintenance, runtime->work, runtime->queue,
+        R2CIExtendedAuditResult audit = r2_ci_extended_audit_durable_step(&r->maintenance, runtime->work, runtime->queue,
             runtime->index, s->thread, s->version, &advanced);
+        if (!advanced && audit == R2_CI_EXT_AUDIT_COMPLETE)
+            advanced = r2_ci_extended_stage_step(&r->maintenance, runtime->work, runtime->queue,
+                runtime->index, s->thread, s->version) == 1;
         if (advanced) {
             r2_ci_recurrent_release_concept(r);
             return 1;
@@ -17381,6 +17383,8 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         "When extended_semantic_review has target_available true, you may instead add extended_review:{\"slot\":1,\"kind\":\"support\",\"note\":\"brief reason\"}, using its exact assessment_slot and the same four kinds and 192-byte limit. "
         "When it has next_rationales, you may instead add extended_synthesis:{\"note\":\"integrated interpretation\"} with the same 512-byte limit, integrating every supplied rationale with previous_synthesis. "
         "Use classification null for either optional extended choice; neither authorizes adoption. Do not assess an unavailable or unsupplied root. "
+        "When extended_semantic_review includes adoption_seal, you may choose knowledge:{\"kind\":\"adopt_extended\",\"seal\":\"exact adoption_seal\"} with classification null. "
+        "Consider the complete synthesis, current utterances and scope. Give your reason in note. Omit this choice if uncertain. "
         "If you choose to continue reviewing or synthesizing, wait false leaves the thought suspended; waiting requests further evidence.";
     R2CIReasoningInput input = {0};
     int prepared = r2_ci_reasoning_input(&r->maintenance, runtime->work, runtime->queue,

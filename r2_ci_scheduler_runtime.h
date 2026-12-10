@@ -4,6 +4,7 @@
 #include "r2_ci_runtime.h"
 #include "r2_ci_reasoning_pending.h"
 #include "r2_ci_knowledge_pending.h"
+#include "r2_ci_extended_transfer.h"
 #include "r2_ci_inventory_native.h"
 
 /* Owner of three explicitly supplied derived connections. This object is
@@ -20,6 +21,9 @@ typedef struct {
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,candidate_after,formation_after,history_after,knowledge_after;
     R2CIKnowledgeSweep knowledge_sweep;
+    int64_t extended_after;
+    int extended_turn;
+    R2CIExtendedFreshness extended_freshness;
     int64_t inventory_after;
 } R2CISchedulerRuntime;
 typedef enum {
@@ -211,10 +215,23 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
     if(s->intent_lane==3) {
         out->intent_lane=4;s->intent_lane=4;
         if(yield && yield(yield_ctx)) return 0;
+        /* Share the existing lane. Give an in-flight direct/cumulative
+         * sweep a regular opportunity even under an extended backlog. */
+        out->knowledge_state=R2_CI_KINTENT_PENDING;
+        int extended_first=s->extended_turn;
+        s->extended_turn=!s->extended_turn;
+        if(extended_first) {
+            int n=r2_ci_extended_transfer_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
+                &s->extended_after,&out->intent_id,&s->extended_freshness,read,source,&out->knowledge_state);
+            if(n) return n;
+        }
         int rc=r2_ci_knowledge_pending_step_sweep(&s->recurrent.maintenance,s->work,s->queue,s->index,
             s->knowledge_after,read,source,&s->knowledge_sweep,&out->intent_id,&out->knowledge_state);
         if(rc==1 && !s->knowledge_sweep.receipt) s->knowledge_after=out->intent_id;
         else if(!rc) s->knowledge_after=0;
+        if(!rc && !extended_first)
+            rc=r2_ci_extended_transfer_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
+                &s->extended_after,&out->intent_id,&s->extended_freshness,read,source,&out->knowledge_state);
         return rc;
     }
     if(s->intent_lane==4) {
