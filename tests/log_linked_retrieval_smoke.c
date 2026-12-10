@@ -1,4 +1,5 @@
 #include "Log.h"
+#include "r2_evidence_identity.h"
 #include "SensoryJournal.h"
 #include "Addiction.h"
 #include "r2.h"
@@ -55,6 +56,42 @@ static int additional_retrieval_ok(void)
         ids, 5, &batch) == 0 && !batch.count && !batch.incomplete &&
         strstr(batch.text, "No additional Life Log records selected");
     r2_log_release_records(&batch);
+
+    /* The additive API leaves legacy rows and rendering byte-for-byte
+       unchanged. Enrollment changes only the optional generation. */
+    R2LogRecordBatch legacy_batch = {0}, scoped_batch = {0};
+    R2EvidenceGeneration generation = {0}, observed = {0};
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
+        ids + 3, 2, &legacy_batch) == 0 &&
+        r2_log_search_additional_records_scoped("ADDITIONAL-CUE-BASE", 2, 0,
+            ids + 3, 2, &scoped_batch, &observed) == 0 &&
+        legacy_batch.count == scoped_batch.count &&
+        legacy_batch.incomplete == scoped_batch.incomplete &&
+        !strcmp(legacy_batch.text, scoped_batch.text);
+    r2_log_release_records(&scoped_batch);
+    ok = ok && r2_log_evidence_enroll(&generation) == 0 &&
+        r2_log_search_additional_records_scoped("ADDITIONAL-CUE-BASE", 2, 0,
+            ids + 3, 2, &scoped_batch, &observed) == 0 &&
+        r2_evidence_generation_valid(&observed) &&
+        !memcmp(observed.bytes, generation.bytes, sizeof(generation.bytes)) &&
+        scoped_batch.count == legacy_batch.count &&
+        scoped_batch.incomplete == legacy_batch.incomplete &&
+        !strcmp(scoped_batch.text, legacy_batch.text);
+    for (size_t i = 0; ok && i < scoped_batch.count; ++i) {
+        const R2LogRecordSpan *x = &scoped_batch.records[i], *y = &legacy_batch.records[i];
+        ok = x->event_id == y->event_id && x->offset == y->offset && x->length == y->length &&
+            x->details_offset == y->details_offset && x->details_length == y->details_length;
+    }
+    r2_log_release_records(&legacy_batch);
+    r2_log_release_records(&scoped_batch);
+    ok = ok && r2_log_search_additional_records_scoped("NO-SUCH-SCOPED-CUE-FIXTURE", 2, 0,
+        NULL, 0, &scoped_batch, &observed) == 0 && !scoped_batch.count &&
+        !r2_evidence_generation_valid(&observed);
+    r2_log_release_records(&scoped_batch);
+    observed = generation;
+    ok = ok && r2_log_search_additional_records_scoped(NULL, 2, 0, NULL, 0,
+        &scoped_batch, &observed) == -1 && !r2_evidence_generation_valid(&observed);
+    r2_log_release_records(&scoped_batch);
 
     int64_t anchor = r2_log_event(R2_LOG_MEMORY, "additional_anchor",
         "ADDITIONAL-RELATION-ANCHOR", "one already retained seed", "link-smoke");
