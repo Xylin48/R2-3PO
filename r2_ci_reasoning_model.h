@@ -119,6 +119,8 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"prior_note",json_object_new_string(t->note)) &&
         !r2_ci_reasoning_json_add(root,"source_identities",json_object_new_int64((int64_t)v->total)) &&
         !r2_ci_reasoning_json_add(root,"recent_comparison_sources",json_object_new_int64((int64_t)s->review.comparisons)) &&
+        !r2_ci_reasoning_json_add(root,"comparison_reconciliation_pending",json_object_new_boolean(s->review.comparison_pending)) &&
+        !r2_ci_reasoning_json_add(root,"older_comparison_cues_outside_window",json_object_new_boolean(s->review.comparison_older)) &&
         !r2_ci_reasoning_json_add(root,"included_user_utterances",json_object_new_int64((int64_t)v->count)) &&
         !r2_ci_reasoning_json_add(root,"registry_review_incomplete",json_object_new_boolean(m->incomplete)) &&
         !r2_ci_reasoning_json_add(root,"recorded_formation_basis",json_object_new_string(
@@ -284,7 +286,8 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         if(roles&R2_CI_CONCEPT_SUBJECT) v.endpoint_slots[0]=i+1;
         if(roles&R2_CI_CONCEPT_OBJECT) v.endpoint_slots[1]=i+1;
     }
-    v.reaffirm_allowed=!s->refresh.sources.history_before && v.endpoint_slots[0] && v.endpoint_slots[1] &&
+    v.reaffirm_allowed=!s->refresh.sources.history_before && !s->refresh.sources.comparison_pending &&
+        !s->refresh.sources.comparison_older && v.endpoint_slots[0] && v.endpoint_slots[1] &&
         v.endpoint_slots[0]!=v.endpoint_slots[1] && r2_ci_meta_basis_state(&s->review.review)!=R2_CI_ORIGIN_CURRENT;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto fail;
     R2CIConceptReview current={0};
