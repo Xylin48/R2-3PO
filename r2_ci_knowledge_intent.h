@@ -112,7 +112,8 @@ static inline int r2_ci_knowledge_intent_append_tx(sqlite3 *work,const R2CIThrea
 static inline int r2_ci_knowledge_complete_input(const R2CIConceptSources *s,
     const R2CIRevision *considered,size_t count)
 {
-    if(!s || !considered || !count || count>3 || s->count!=count || s->history_before) return 0;
+    if(!s || !considered || !count || count>3 || s->count!=count || s->history_before ||
+        s->comparison_pending || s->comparison_older) return 0;
     for(size_t i=0;i<s->count;i++) {
         if(s->sources[i].key.owner!=R2_EVIDENCE_LIFE_LOG) return 0;
         int found=0;
