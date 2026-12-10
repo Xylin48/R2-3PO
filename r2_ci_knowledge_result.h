@@ -223,7 +223,8 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
             count=(size_t)n;
             R2CILearnEligibility e=r2_ci_meta_learning_eligibility(&review->review);
             v.state=e==R2_CI_LEARN_DISPUTED?R2_CI_ADOPTION_DISPUTED:
-                e==R2_CI_LEARN_ELIGIBLE && !memcmp(d,review->digest,32)?R2_CI_ADOPTION_CURRENT:R2_CI_ADOPTION_RECONSIDER;
+                e==R2_CI_LEARN_ELIGIBLE && !review->comparison_pending && !review->comparison_older &&
+                !memcmp(d,review->digest,32)?R2_CI_ADOPTION_CURRENT:R2_CI_ADOPTION_RECONSIDER;
             rc=sqlite3_step(st);
         }
     }
@@ -292,7 +293,8 @@ static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowled
         if(j==s.count) return 1;
     }
     if(o->decision.kind==R2_CI_KNOWLEDGE_REAFFIRM) {
-        if(s.history_before || r2_ci_meta_basis_state(&current.review)==R2_CI_ORIGIN_CURRENT) return 1;
+        if(s.history_before || s.comparison_pending || s.comparison_older ||
+            r2_ci_meta_basis_state(&current.review)==R2_CI_ORIGIN_CURRENT) return 1;
         for(size_t i=0;i<2;i++) {
             unsigned role=i?R2_CI_CONCEPT_OBJECT:R2_CI_CONCEPT_SUBJECT;
             const R2EvidenceKey *key=&o->sources[o->decision.slot[i]-1].key;
