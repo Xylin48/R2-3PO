@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
-#include "r2_ci_runtime.h"
+#include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_reasoning_model.h"
 #include <assert.h>
 #include <stdio.h>
@@ -26,6 +26,72 @@ static void select_thread(R2CICoordinator *b,sqlite3 *w,sqlite3 *q,sqlite3 *idx,
     assert(s->result==R2_CI_CONCEPT_REFRESH_COMPLETE);
     assert(r2_ci_reasoning_input(b,w,q,idx,s,reader,src,NULL,NULL,in)==1 && in->count==2);
 }
+/* Create a genuine pending classification through the native proposal,
+ * concept selection and reasoning receipt path. No direct status insert. */
+static int64_t pending_fixture(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *idx,
+    sqlite3 *src,const R2EvidenceKey *a,const R2EvidenceKey *b,const char *predicate)
+{
+    int64_t candidate=0;
+    assert(!r2_ci_candidate_create(idx,a,b,predicate,"round isolation",reader,src,&candidate));
+    R2CIConceptReview v={0};R2CIThread t={0},saved={0};
+    assert(r2_ci_concept_review(idx,candidate,&v)==1);
+    assert(r2_ci_concept_thread_begin(&r->maintenance,work,queue,idx,&v,&t)==R2_CI_CONCEPT_OK);
+    R2CIConceptSelection s={0};R2CIReasoningInput in={0};R2CIReasoningDecision d={0};
+    select_thread(&r->maintenance,work,queue,idx,src,&t,&s,&in);
+    size_t slot=0;
+    for(size_t i=0;i<in.count;i++) if(strstr(in.json,"different apples")) {
+        /* Selection normally offers the directed subject first. Use
+           the actual parsed slot instead of assuming an ordering. */
+        char response[256];
+        assert(snprintf(response,sizeof(response),"{\"wait\":true,\"note\":\"round fixture\",\"classification\":{\"slot\":%zu,\"polarity\":1,\"quote\":\"different apples\"}}",i+1)>0);
+        if(!parse(&in,response,&d)) {slot=i+1;break;}
+    }
+    assert(slot && d.source.key.id==a->id);
+    assert(r2_ci_reasoning_save(&r->maintenance,work,queue,idx,&s,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    r2_ci_reasoning_input_release(&in);
+    int64_t id=scalar(work,"SELECT max(id) FROM ci_concept_reasoning;");
+    R2CIReasoningReceipt receipt={0};
+    assert(r2_ci_reasoning_pending_read_range(work,id-1,id,&receipt)==1 && receipt.id==id);
+    assert(r2_ci_reasoning_pending_read_range(work,id-1,id-1,&receipt)==0);
+    return id;
+}
+
+static void pending_rounds(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *idx,
+    sqlite3 *src,const R2EvidenceKey *a,const R2EvidenceKey *b)
+{
+    int64_t first=pending_fixture(r,work,queue,idx,src,a,b,"round first");
+    int64_t second=pending_fixture(r,work,queue,idx,src,a,b,"round second");
+    assert(second>first);
+    R2CISchedulerRuntime s={.work=work,.queue=queue,.index=idx,.recurrent=*r};
+    R2CISchedulerReport out={0};
+    /* Malformed payload is still a real pending identity. It fails
+       validation without starving the next intact operation. */
+    sql(work,"UPDATE ci_concept_reasoning SET note=zeroblob(1) WHERE id=(SELECT min(id) FROM ci_concept_reasoning WHERE status=1);");
+    assert(r2_ci_scheduler_classification_next(&s,reader,src,&out)==-1 &&
+        out.intent_id==first && s.pending_after==first && s.pending_through==second);
+    int64_t third=pending_fixture(r,work,queue,idx,src,a,b,"round third");
+    assert(third>second);
+    assert(r2_ci_scheduler_classification_next(&s,reader,src,&out)==1 &&
+        out.intent_id==second && out.intent_state==R2_CI_REASON_APPLIED);
+    assert(r2_ci_scheduler_classification_next(&s,reader,src,&out)==0 && !s.pending_after && !s.pending_through);
+    assert(scalar(work,"SELECT count(*) FROM ci_concept_reasoning WHERE status=1;")==2);
+    sql(work,"UPDATE ci_concept_reasoning SET note='round fixture' WHERE id=(SELECT min(id) FROM ci_concept_reasoning WHERE status=1);"
+        "CREATE TRIGGER block_round_ack BEFORE UPDATE OF status ON ci_concept_reasoning WHEN OLD.id="
+        "(SELECT min(id) FROM ci_concept_reasoning WHERE status=1) BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_scheduler_classification_next(&s,reader,src,&out)==-1 && out.intent_id==first);
+    /* The destination commit exists; later work proceeds while the
+       original acknowledgement remains pending. */
+    assert(r2_ci_scheduler_classification_next(&s,reader,src,&out)==1 &&
+        out.intent_id==third && out.intent_state==R2_CI_REASON_APPLIED);
+    assert(r2_ci_scheduler_classification_next(&s,reader,src,&out)==0);
+    sql(work,"DROP TRIGGER block_round_ack;");
+    int64_t before=scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;");
+    assert(r2_ci_scheduler_classification_next(&s,reader,NULL,&out)==1 &&
+        out.intent_id==first && out.intent_state==R2_CI_REASON_APPLIED);
+    assert(scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==before &&
+        !scalar(work,"SELECT count(*) FROM ci_concept_reasoning WHERE status=1;"));
+}
+
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
@@ -98,6 +164,7 @@ int main(void)
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='new evidence' WHERE event_id=2;");
     assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,idx,&s,&in,reader,src)==0);
     r2_ci_reasoning_input_release(&in);
+    pending_rounds(&r,work,queue,idx,src,&a,&b);
     assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
     puts("Native selected concept reasoning return fixture passed.");return 0;
 }
