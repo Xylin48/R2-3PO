@@ -1,0 +1,188 @@
+#ifndef R2_CI_EXTENDED_STATE_H
+#define R2_CI_EXTENDED_STATE_H
+#include "r2_ci_concept_thread.h"
+#include "r2_ci_inventory_page.h"
+
+/* Extended semantic review is an optional continuation in the existing
+ * workspace. One immutable assessment per distinct native root, ordered
+ * by the catalog reference ID. No arbitrary-length array or copied user
+ * utterance. A completed scan is not a completed semantic review. */
+typedef struct {
+    int64_t thread,start,candidate,epoch,total;
+    R2EvidenceGeneration target,journal;
+    unsigned char review[32],inventory[32],seed[32];
+} R2CIExtendedSession;
+typedef struct {
+    R2CIExtendedSession session;
+    int64_t done,after,last_receipt,last_version;
+    unsigned char chain[32];
+} R2CIExtendedProgress;
+
+static inline int r2_ci_extended_init(sqlite3 *work)
+{
+    if(!r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=sqlite3_exec(work,
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_session("
+        "thread INTEGER NOT NULL,start_version INTEGER NOT NULL CHECK(start_version>0),"
+        "candidate INTEGER NOT NULL CHECK(candidate>0),epoch INTEGER NOT NULL CHECK(epoch>0),"
+        "total INTEGER NOT NULL CHECK(total>0),"
+        "target BLOB NOT NULL CHECK(typeof(target)='blob' AND length(target)=16 AND target<>zeroblob(16)),"
+        "journal BLOB NOT NULL CHECK(typeof(journal)='blob' AND length(journal)=16 AND journal<>zeroblob(16)),"
+        "review BLOB NOT NULL CHECK(typeof(review)='blob' AND length(review)=32),"
+        "inventory BLOB NOT NULL CHECK(typeof(inventory)='blob' AND length(inventory)=32),"
+        "seed BLOB NOT NULL CHECK(typeof(seed)='blob' AND length(seed)=32),"
+        "PRIMARY KEY(thread,start_version),"
+        "FOREIGN KEY(thread,start_version) REFERENCES ci_concept_checkpoint(thread,version));"
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_assessment("
+        "thread INTEGER NOT NULL,start_version INTEGER NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal>0),"
+        "ref INTEGER NOT NULL CHECK(ref>0),receipt INTEGER NOT NULL,slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3),"
+        "version INTEGER NOT NULL CHECK(version>=start_version),"
+        "generation BLOB NOT NULL CHECK(typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16)),"
+        "native_id INTEGER NOT NULL CHECK(native_id>0),observation INTEGER NOT NULL,revision INTEGER NOT NULL CHECK(revision>0 AND observation>=revision),"
+        "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
+        "kind INTEGER NOT NULL CHECK(kind BETWEEN 1 AND 4),note TEXT NOT NULL CHECK(length(CAST(note AS BLOB)) BETWEEN 1 AND 192),"
+        "prior BLOB NOT NULL CHECK(typeof(prior)='blob' AND length(prior)=32),"
+        "chain BLOB NOT NULL CHECK(typeof(chain)='blob' AND length(chain)=32),"
+        "PRIMARY KEY(thread,start_version,ordinal),UNIQUE(thread,start_version,ref),"
+        "UNIQUE(thread,start_version,generation,native_id),UNIQUE(receipt),"
+        "FOREIGN KEY(thread,start_version) REFERENCES ci_extended_session(thread,start_version),"
+        "FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version),"
+        "FOREIGN KEY(receipt,slot) REFERENCES ci_concept_reasoning_source(receipt,slot));",
+        NULL,NULL,NULL)==SQLITE_OK;
+    return r2_ci_finish(work,ok);
+}
+static inline int r2_ci_extended_blob(sqlite3_stmt *st,int col,void *out,int bytes)
+{
+    if(sqlite3_column_type(st,col)!=SQLITE_BLOB || sqlite3_column_bytes(st,col)!=bytes) return -1;
+    const void *p=sqlite3_column_blob(st,col);
+    if(!p) return -1;
+    memcpy(out,p,(size_t)bytes);return 0;
+}
+static inline int r2_ci_extended_session_hash(const R2CIExtendedSession *s,unsigned char out[32])
+{
+    if(!s || !out || s->thread<=0 || s->start<=0 || s->candidate<=0 || s->epoch<=0 || s->total<=0 ||
+        !r2_evidence_generation_valid(&s->target) || !r2_evidence_generation_valid(&s->journal)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
+    const char tag[]="R2-CI-extended-semantic-session-v1";unsigned int n=0;
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+        r2_ci_digest_u64(ctx,(uint64_t)s->thread) && r2_ci_digest_u64(ctx,(uint64_t)s->start) &&
+        r2_ci_digest_u64(ctx,(uint64_t)s->candidate) && r2_ci_digest_u64(ctx,(uint64_t)s->epoch) &&
+        r2_ci_digest_u64(ctx,(uint64_t)s->total) &&
+        r2_ci_concept_hash_bytes(ctx,s->target.bytes,16) && r2_ci_concept_hash_bytes(ctx,s->journal.bytes,16) &&
+        r2_ci_concept_hash_bytes(ctx,s->review,32) && r2_ci_concept_hash_bytes(ctx,s->inventory,32) &&
+        EVP_DigestFinal_ex(ctx,out,&n)==1 && n==32;
+    EVP_MD_CTX_free(ctx);return ok?0:-1;
+}
+static inline int r2_ci_extended_session_matches(const R2CIExtendedSession *s,const R2CIConceptReview *r)
+{
+    return s && r && r->inventory.complete && s->candidate==r->candidate &&
+        s->epoch==r->inventory.boundary.epoch && s->total==r->inventory.roots &&
+        !memcmp(s->target.bytes,r->target.bytes,16) && !memcmp(s->journal.bytes,r->journal.bytes,16) &&
+        !memcmp(s->review,r->digest,32) && !memcmp(s->inventory,r->inventory.digest,32);
+}
+static inline int r2_ci_extended_session_read_tx(sqlite3 *work,int64_t thread,R2CIExtendedSession *out)
+{
+    *out=(R2CIExtendedSession){0};
+    if(!work || sqlite3_get_autocommit(work) || thread<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT s.start_version,s.candidate,s.epoch,s.total,s.target,s.journal,s.review,s.inventory,s.seed,"
+        "c.candidate,c.target,c.journal,c.digest FROM main.ci_extended_session s "
+        "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=s.thread AND c.version=s.start_version "
+        "WHERE s.thread=?1 ORDER BY s.start_version DESC LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIExtendedSession s={.thread=thread};
+    if(found) {
+        s.start=sqlite3_column_int64(st,0);s.candidate=sqlite3_column_int64(st,1);
+        s.epoch=sqlite3_column_int64(st,2);s.total=sqlite3_column_int64(st,3);
+        unsigned char actual[32],target[16],journal[16],review[32];
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER &&
+            sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+            !r2_ci_extended_blob(st,4,s.target.bytes,16) && !r2_ci_extended_blob(st,5,s.journal.bytes,16) &&
+            !r2_ci_extended_blob(st,6,s.review,32) && !r2_ci_extended_blob(st,7,s.inventory,32) &&
+            !r2_ci_extended_blob(st,8,s.seed,32) && !r2_ci_extended_session_hash(&s,actual) &&
+            !memcmp(actual,s.seed,32) && sqlite3_column_type(st,9)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,9)==s.candidate && !r2_ci_extended_blob(st,10,target,16) &&
+            !r2_ci_extended_blob(st,11,journal,16) && !r2_ci_extended_blob(st,12,review,32) &&
+            !memcmp(target,s.target.bytes,16) && !memcmp(journal,s.journal.bytes,16) && !memcmp(review,s.review,32);
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(found) *out=s;
+    return found;
+}
+/* No previous session is resurrected after its observed basis changes.
+ * Ordinary non-assessment checkpoints can intervene on the same basis.
+ * A new session is only written on the first explicit assessment. */
+static inline int r2_ci_extended_session_plan_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedSession *out)
+{
+    *out=(R2CIExtendedSession){0};
+    if(!work || sqlite3_get_autocommit(work) || thread<=0 || version<=0 || version==INT64_MAX || !review) return -1;
+    if(!review->inventory.complete || !review->inventory.boundary.extended ||
+        review->comparison_pending || review->inventory.roots<=0) return 0;
+    R2CIExtendedSession s={0};int n=r2_ci_extended_session_read_tx(work,thread,&s);
+    if(n<0 || (n && s.start>version)) return -1;
+    if(n && r2_ci_extended_session_matches(&s,review)) {*out=s;return 1;}
+    s=(R2CIExtendedSession){.thread=thread,.start=version+1,.candidate=review->candidate,
+        .epoch=review->inventory.boundary.epoch,.total=review->inventory.roots,
+        .target=review->target,.journal=review->journal};
+    memcpy(s.review,review->digest,32);memcpy(s.inventory,review->inventory.digest,32);
+    if(r2_ci_extended_session_hash(&s,s.seed)) return -1;
+    *out=s;return 1;
+}
+static inline int r2_ci_extended_session_write_tx(sqlite3 *work,const R2CIExtendedSession *s)
+{
+    unsigned char actual[32];
+    if(!work || sqlite3_get_autocommit(work) || r2_ci_extended_session_hash(s,actual) || memcmp(s->seed,actual,32)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_extended_session(thread,start_version,candidate,epoch,total,target,journal,review,inventory,seed) "
+        "SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10 FROM main.ci_concept_checkpoint "
+        "WHERE thread=?1 AND version=?2 AND candidate=?3 AND target=?6 AND journal=?7 AND digest=?8;",-1,&st,NULL);
+    const int64_t ints[]={s->thread,s->start,s->candidate,s->epoch,s->total};
+    for(int i=0;rc==SQLITE_OK && i<5;i++) rc=sqlite3_bind_int64(st,i+1,ints[i]);
+    const void *blobs[]={s->target.bytes,s->journal.bytes,s->review,s->inventory,s->seed};
+    for(int i=0;rc==SQLITE_OK && i<5;i++) rc=sqlite3_bind_blob(st,i+6,blobs[i],i<2?16:32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
+    R2CIExtendedSession saved={0};
+    return r2_ci_extended_session_read_tx(work,s->thread,&saved)==1 &&
+        saved.start==s->start && !memcmp(saved.seed,s->seed,32)?0:-1;
+}
+/* Select the next distinct Life Log root in the current catalog.
+ * Mirrors remain dependencies but are not independently assessed.
+ * 1 item, 0 exhausted/invalidated, -1 malformed. No native read. */
+static inline int r2_ci_extended_root_next_tx(sqlite3 *index,const R2CIInventoryState *expected,
+    int64_t after,R2CIInventoryItem *out)
+{
+    *out=(R2CIInventoryItem){0};
+    if(!index || sqlite3_get_autocommit(index) || !expected || !expected->complete || after<0) return -1;
+    R2CIInventoryState current={0};int n=r2_ci_inventory_observed_tx(index,expected->boundary.candidate,&current);
+    if(n!=1) return n;
+    if(!r2_ci_inventory_state_same(expected,&current)) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,
+        "SELECT s.source,s.roles,r.generation,r.owner,r.native_id FROM main.ci_inventory_source s "
+        "JOIN main.ci_ref r ON r.id=s.source WHERE s.candidate=?1 AND s.epoch=?2 AND s.source>?3 AND r.owner=2 "
+        "ORDER BY s.source LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,current.boundary.candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,current.boundary.epoch);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,after);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIInventoryItem v={0};
+    if(found) {
+        v.ref=sqlite3_column_int64(st,0);int64_t roles=sqlite3_column_int64(st,1);
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && v.ref>after &&
+            sqlite3_column_type(st,1)==SQLITE_INTEGER && roles>0 && roles<=31 &&
+            !r2_ci_relation_key(st,2,&v.key) && v.key.owner==R2_EVIDENCE_LIFE_LOG;
+        v.roles=(unsigned)roles;rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(found) *out=v;
+    return found;
+}
+#endif
