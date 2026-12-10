@@ -28,7 +28,7 @@ typedef struct {
     int bounds_status;
     R2CIFeedResult feed;
     R2CIRecurrentStep step;
-    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history, 4 knowledge */
+    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history, 4 knowledge, 5 comparison reconciliation */
     int64_t intent_id;
     R2CIReasoningState intent_state;
     R2CIKnowledgeIntentState knowledge_state;
@@ -36,6 +36,7 @@ typedef struct {
     R2CIHistoryScan history;
     R2CIHistoryReduceResult reduction_result;
     R2CIHistoryReduction reduction;
+    R2CICueReconcile comparisons;
 } R2CISchedulerReport;
 
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
@@ -175,11 +176,18 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         out->intent_lane=3;s->intent_lane=3;
         return r2_ci_scheduler_history_next(s,read,source,now,yield,yield_ctx,out);
     }
-    out->intent_lane=4;s->intent_lane=0;
-    int rc=r2_ci_knowledge_pending_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
-        s->knowledge_after,read,source,&out->intent_id,&out->knowledge_state);
-    if(rc==1) s->knowledge_after=out->intent_id;
-    else if(!rc) s->knowledge_after=0;
+    if(s->intent_lane==3) {
+        out->intent_lane=4;s->intent_lane=4;
+        int rc=r2_ci_knowledge_pending_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
+            s->knowledge_after,read,source,&out->intent_id,&out->knowledge_state);
+        if(rc==1) s->knowledge_after=out->intent_id;
+        else if(!rc) s->knowledge_after=0;
+        return rc;
+    }
+    out->intent_lane=5;s->intent_lane=0;
+    if(yield && yield(yield_ctx)) return 0;
+    int rc=r2_ci_cue_reconcile_step(s->index,&out->comparisons);
+    if(rc==1) out->intent_id=out->comparisons.candidate;
     return rc;
 }
 
