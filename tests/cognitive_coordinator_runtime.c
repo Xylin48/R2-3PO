@@ -3,6 +3,7 @@
 #include "r2_ci_coordinator.h"
 #include <assert.h>
 #include <stdio.h>
+#include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 typedef struct {sqlite3 *db;int reads;} Source;
@@ -15,8 +16,70 @@ static int64_t submit(sqlite3 *index,sqlite3 *queue,Source *source,R2EvidenceGen
     assert(!r2_ci_revision_refresh(index,&k,reader,source,&r,&p) && r.status==R2_CI_RESOLVED);
     r2_evidence_scoped_release(&p);assert(!r2_ci_job_enqueue(queue,&r,&id));return id;
 }
+/* Use another committed WAL connection at the actual statement boundary,
+ * not a mocked binding reader. Both related values must be from one
+ * snapshot; an independent later binding must see the replacement. */
+typedef struct {sqlite3 *writer;const char *match,*statement;int fired;} BindingRace;
+static int binding_trace(unsigned event,void *context,void *stmt,void *unused)
+{
+    (void)unused;BindingRace *r=context;
+    const char *query=event==SQLITE_TRACE_STMT?sqlite3_sql(stmt):NULL;
+    if(query && !r->fired && strstr(query,r->match)) {
+        r->fired=1;sql(r->writer,r->statement);
+    }
+    return 0;
+}
+static void restore_token(sqlite3 *db,const char *query,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;assert(sqlite3_prepare_v2(db,query,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 && sqlite3_finalize(st)==SQLITE_OK);
+}
+static void binding_snapshots(void)
+{
+    sqlite3 *work=NULL,*index=NULL,*queue=NULL,*ww=NULL,*iw=NULL;
+    char wp[]="/tmp/r2-ci-binding-work-XXXXXX",ip[]="/tmp/r2-ci-binding-index-XXXXXX";
+    int fd=mkstemp(wp);assert(fd>=0 && !close(fd));fd=mkstemp(ip);assert(fd>=0 && !close(fd));
+    assert(!sqlite3_open(wp,&work) && !sqlite3_open(ip,&index) && !sqlite3_open(":memory:",&queue) &&
+        !sqlite3_open(wp,&ww) && !sqlite3_open(ip,&iw));
+    sql(work,"PRAGMA journal_mode=WAL;");sql(index,"PRAGMA journal_mode=WAL;");
+    size_t quota[5]={1,1,1,1,1};
+    assert(!r2_ci_init(index) && !r2_ci_revision_init(index) && !r2_ci_registry_init(index) &&
+        !r2_ci_consolidation_init(index) && !r2_ci_delivery_init(index) && !r2_ci_queue_init(queue,index));
+    assert(!r2_ci_workspace_db_init(work,quota) && !r2_ci_delivery_workspace_init(work,index));
+    R2CICoordinator original={0},actual={0};R2CIWorkspace snapshot={0};
+    assert(!r2_ci_coordinator_binding_snapshot(work,queue,index,&original,&snapshot) &&
+        !memcmp(snapshot.store.bytes,original.workspace.bytes,16));
+    BindingRace race={ww,"SELECT target,journal,done,active,through_id,after_id FROM main.ci_delivery",
+        "BEGIN IMMEDIATE;UPDATE ci_workspace_meta SET store=randomblob(16);UPDATE ci_delivery SET journal=randomblob(16);COMMIT;",0};
+    assert(!sqlite3_trace_v2(work,SQLITE_TRACE_STMT,binding_trace,&race));
+    assert(!r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&snapshot) && race.fired &&
+        r2_ci_coordinator_same(&original,&actual) && !memcmp(snapshot.store.bytes,original.workspace.bytes,16));
+    assert(!sqlite3_trace_v2(work,0,NULL,NULL));
+    assert(r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&snapshot)==-1 &&
+        !r2_evidence_generation_valid(&actual.workspace) && !r2_evidence_generation_valid(&snapshot.store));
+    restore_token(work,"UPDATE ci_workspace_meta SET store=?1;",&original.workspace);
+    restore_token(work,"UPDATE ci_delivery SET journal=?1;",&original.journal);
+    race=(BindingRace){iw,"SELECT token FROM main.ci_change_meta",
+        "BEGIN IMMEDIATE;UPDATE ci_consolidation_meta SET token=randomblob(16);UPDATE ci_change_meta SET token=randomblob(16);COMMIT;",0};
+    assert(!sqlite3_trace_v2(index,SQLITE_TRACE_STMT,binding_trace,&race));
+    assert(!r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&snapshot) && race.fired &&
+        r2_ci_coordinator_same(&original,&actual));
+    assert(!sqlite3_trace_v2(index,0,NULL,NULL));
+    assert(r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&snapshot)==-1 &&
+        !r2_evidence_generation_valid(&actual.workspace) && !r2_evidence_generation_valid(&snapshot.store));
+    restore_token(index,"UPDATE ci_consolidation_meta SET token=?1;",&original.target);
+    restore_token(index,"UPDATE ci_change_meta SET token=?1;",&original.journal);
+    sql(work,"BEGIN;");assert(r2_ci_coordinator_binding(work,queue,index,&actual)==-1 && !sqlite3_get_autocommit(work));sql(work,"ROLLBACK;");
+    sql(index,"BEGIN;");assert(r2_ci_coordinator_binding(work,queue,index,&actual)==-1 && !sqlite3_get_autocommit(index));sql(index,"ROLLBACK;");
+    assert(!r2_ci_coordinator_binding(work,queue,index,&actual) && r2_ci_coordinator_same(&original,&actual) &&
+        sqlite3_get_autocommit(work) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(index));
+    assert(!sqlite3_close(ww) && !sqlite3_close(iw) && !sqlite3_close(work) && !sqlite3_close(index) && !sqlite3_close(queue) &&
+        !unlink(wp) && !unlink(ip));
+}
 int main(void)
 {
+    binding_snapshots();
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL,*wrong=NULL;
     assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(":memory:",&idx) && !sqlite3_open(":memory:",&queue) && !sqlite3_open(":memory:",&work));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
