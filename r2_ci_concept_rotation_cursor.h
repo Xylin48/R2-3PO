@@ -41,9 +41,9 @@ static inline int r2_ci_concept_rotation_cursor_read(sqlite3 *work,int64_t threa
     for(size_t i=0;ok && exists && i<R2_CI_HISTORY_FOCUS_MAX;i++) {
         sqlite3_stmt *st=NULL;
         int rc=sqlite3_prepare_v2(work,
-            "SELECT a.root,a.version FROM main.ci_concept_rotation_receipt a "
-            "JOIN main.ci_concept_reasoning r ON r.id=a.receipt AND r.thread=a.thread AND r.version=a.version "
-            "JOIN main.ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
+            "SELECT a.root,a.version,r.id,s.receipt FROM main.ci_concept_rotation_receipt a "
+            "LEFT JOIN main.ci_concept_reasoning r ON r.id=a.receipt AND r.thread=a.thread AND r.version=a.version "
+            "LEFT JOIN main.ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
             "WHERE a.thread=?1 AND a.kind=?2 ORDER BY a.version DESC LIMIT 1;",-1,&st,NULL);
         if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
         if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,(int64_t)i);
@@ -52,6 +52,8 @@ static inline int r2_ci_concept_rotation_cursor_read(sqlite3 *work,int64_t threa
             roots[i]=sqlite3_column_int64(st,0);
             int64_t saved=sqlite3_column_int64(st,1);
             rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER &&
+                sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+                sqlite3_column_int64(st,2)>0 && sqlite3_column_int64(st,2)==sqlite3_column_int64(st,3) &&
                 roots[i]>0 && saved>0 && saved<=version?sqlite3_step(st):SQLITE_ERROR;
         }
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
