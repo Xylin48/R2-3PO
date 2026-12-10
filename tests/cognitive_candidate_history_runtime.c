@@ -241,6 +241,48 @@ int main(void)
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,second_root,&wrap_root,&wrap_row)==1 &&
         wrap_root==first_root && wrap_row.id==first_row.id);
     sql(index,"COMMIT;");
+    /* The complete production selection/refresh/input/receipt path must
+       consume only successfully supplied historical roots. */
+    R2CIConceptReview rotation_review={0};
+    R2CIThread rotation_thread={0},rotation_return={0};
+    assert(r2_ci_concept_review(index,rotating,&rotation_review)==1);
+    assert(r2_ci_concept_thread_begin(&r.maintenance,work,queue,index,&rotation_review,&rotation_thread)==R2_CI_CONCEPT_OK);
+    int64_t cursor[R2_CI_HISTORY_FOCUS_MAX]={0};
+    assert(!r2_ci_concept_rotation_cursor_read(work,rotation_thread.id,rotation_thread.version,cursor) && !cursor[0]);
+    for(int turn=0;turn<3;turn++) {
+        int64_t expected_root=turn==1?second_root:first_root;
+        const R2CIHistoryRow *expected_row=turn==1?&second_row:&first_row;
+        assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,index,rotation_thread.id,rotation_thread.version,&selection)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+        assert(selection.refresh.sources.rotation_roots[0]==expected_root &&
+            selection.refresh.sources.focus_ids[0]==expected_row->id);
+        while(selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+            R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,index,&selection,reader,src);
+            assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
+        }
+        assert(r2_ci_concept_same(&rotation_review,&selection.review));
+        assert(r2_ci_reasoning_input(&r.maintenance,work,queue,index,&selection,reader,src,NULL,NULL,&input)==1);
+        assert(r2_evidence_key_equal(&input.items[0].receipt.key,&expected_row->lineage.root.key));
+        assert(strstr(input.json,"\"older_classifications\""));
+        struct json_object *answer=json_tokener_parse("{\"wait\":false,\"note\":\"Reconsidered a supplied older source.\",\"classification\":null}");
+        assert(answer && !r2_ci_reasoning_parse(&input,answer,&d));
+        json_object_put(answer);
+        if(turn==0) {
+            sql(work,"CREATE TRIGGER fail_rotation_receipt BEFORE INSERT ON ci_concept_rotation_receipt BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+            assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&rotation_return)==R2_CI_CONCEPT_ERROR);
+            assert(!r2_ci_concept_rotation_cursor_read(work,rotation_thread.id,rotation_thread.version,cursor) && !cursor[0]);
+            R2CIThread unchanged={0};
+            assert(r2_ci_thread_load(work,rotation_thread.id,&unchanged)==1 && unchanged.version==rotation_thread.version);
+            sql(work,"DROP TRIGGER fail_rotation_receipt;");
+        }
+        assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&rotation_return)==R2_CI_CONCEPT_OK);
+        assert(rotation_return.version==rotation_thread.version+1 && rotation_return.id==rotation_thread.id);
+        rotation_thread=rotation_return;
+        assert(!r2_ci_concept_rotation_cursor_read(work,rotation_thread.id,rotation_thread.version,cursor) && cursor[0]==expected_root);
+        r2_ci_reasoning_input_release(&input);
+        assert(!sqlite3_close(work) && !sqlite3_open(workspace_path,&work));
+        assert(r2_ci_runtime_prepare(&r,work,queue,index,quotas)==R2_CI_PREPARE_OK);
+        assert(!r2_ci_concept_rotation_cursor_read(work,rotation_thread.id,rotation_thread.version,cursor) && cursor[0]==expected_root);
+    }
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='second correction' WHERE event_id=4;");
     assert(r2_ci_turn_refresh(index,&older,reader,src,&revision)==R2_CI_TURN_OK);
     assert(r2_ci_history_reduce_rotation_ready(index,rotating)==0);
