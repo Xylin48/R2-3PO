@@ -1894,3 +1894,56 @@ samples per mode, disabled p50/p95 were 15.4/22.1 ms and enabled p50/p95 were 21
 The ranges were 12.3–23.6 ms and 15.8–29.4 ms respectively. These are exploratory
 off-device timings on a tiny seed and mock endpoint. Larger history, sustained concurrent
 work and the real model still need separate measurement.
+
+2026-12-10 Work mode — sustained feed and candidate scheduling
+-------------------------------------------------------------
+Baseline local 1484416 and GitHub 1779f4a on audit/foreground-action-context-2026-12-04.
+Volume III CI-16/17 and Volume V V40 provide the scope for this slice. Source tracing from
+the production post-turn scheduler through the recurrent and intent lanes identified
+two round-robin gaps. Admission and inventory retried the same candidate after a
+candidate-specific error. Admission, history and inventory chased new candidate IDs
+without a fixed end to the round. The three lanes now share a bounded keyset lookup and
+each captures its own high-water mark. The visit advances before candidate-specific
+work. The original failure is reported, durable candidate work retains its own state,
+and the next round retries the affected candidate. The new cursor is disposable and
+adds no migration or change to cue reconciliation's separate durable state.
+
+The strict scheduler fixture checks an invalid first review, the successful later
+admissions, a catalog-insert rollback restricted to the first candidate, successful
+second-candidate catalog progress and first-candidate revisit after repair. It also
+adds a new candidate mid-round and verifies that admission is deferred until the
+next round. The backlog test progressed through 528 exact native event IDs with 16
+events inserted during the scan. It reopened both the first and append range while
+in progress, checked their original cutoffs and checkpoint positions, and injected
+foreground yield between opportunities. It acknowledged 528 jobs in 9505 scheduler
+calls after the earlier 117-call lane sample. There were 528 distinct episode anchor
+IDs, no native writes from the scheduler, and a clean foreign-key check. Calls are
+synthetic scheduling opportunities rather than elapsed time.
+
+Both production modes compiled. All 44 cognitive C fixtures passed at strict C11
+warning levels after rerunning the final scheduler fixture and the remainder of the
+suite. AddressSanitizer and UndefinedBehaviorSanitizer passed the final scheduler
+fixture with halt-on-error and leak detection disabled. An intermediate test expected
+the append scan to be active at a fixed iteration. The database showed the scan was
+already complete and consolidation was still backlogged. The test now restarts when
+the actual append watermark advances, then checks the selected range and position.
+
+The reproducible exploratory command python3 -u -B tests/r2_cognitive_foreground_timing.py
+exited 0 on this source tree. It used the same production binary in integration off/on/on/off
+order, the same 12-turn seed plus 4096 synthetic committed historical turns, context 8192,
+and the isolated scripted model. After 15 seconds of startup warmup it sent the same 13
+prompts per process at a 0.4-second pause after each reply and excluded the first prompt.
+Timing covered write-to-visible-reply with 2 ms output polling. Across 24 samples per mode,
+disabled p50/p95 were 43.4/58.2 ms and enabled p50/p95 were 48.0/61.5 ms. The ranges were
+35.4–59.3 ms and 38.0–70.1 ms. In both enabled batches the exact native feed checkpoint
+advanced from 1 to 2 with a captured high-water ID of 4156. A preceding run of the same
+method with a temporary driver gave p95 84.9 ms off and 88.2 ms on. A rapid preliminary
+attempt left the cursor at zero and is not evidence of backfill concurrency. These local
+mock measurements establish no physical-host latency gate or performance benefit.
+
+The Work Mode handoff, READ_FIRST and all five workbook volumes have now been read,
+including the Phase III experiment and rollback requirements. The Phase A–D, registry
+and Phase E logs were read in full. Relevant Phase F and recent extension entries have
+been consulted. The complete historical cache-log review and further per-lane pressure
+tests remain open. The comparison reconciliation lane still has its separate durable
+visit policy and needs a dedicated failure/isolation audit.

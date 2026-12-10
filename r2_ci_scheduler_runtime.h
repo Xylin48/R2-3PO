@@ -19,12 +19,12 @@ typedef struct {
     unsigned ticks_until_feed;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
-    int64_t pending_after,candidate_after,formation_after,history_after,knowledge_after;
+    int64_t pending_after,formation_after,knowledge_after;
+    R2CIRecurrentCursor candidates,history_candidates,inventory_candidates;
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t extended_after;
     int extended_turn;
     R2CIExtendedFreshness extended_freshness;
-    int64_t inventory_after;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -101,23 +101,44 @@ static inline int r2_ci_scheduler_enable_reasoning(R2CISchedulerRuntime *s)
     s->reasoning_enabled=1;
     return 0;
 }
-static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t *id)
+/* Capture the candidate high-water mark at the start of each round.
+ * Native progress for each candidate is durable elsewhere. Advancing
+ * this visit cursor before processing isolates a failed candidate and
+ * revisits it in the next round. */
+static inline int r2_ci_scheduler_candidate_visit(sqlite3 *index,R2CIRecurrentCursor *cursor,int64_t *id)
 {
-    *id=0;sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(s->index,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->candidate_after);
+    *id=0;
+    R2CIRecurrentCursor next=*cursor;
+    if(!r2_ci_recurrent_cursor_valid(next) ||
+        (!next.through && r2_ci_scalar(index,"SELECT coalesce(max(id),0) FROM main.ci_candidate;",&next.through)))
+        return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,"SELECT id FROM main.ci_candidate "
+        "WHERE id>?1 AND id<=?2 ORDER BY id LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next.after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next.through);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;int64_t candidate=0;
+    int found=rc==SQLITE_ROW;
     if(found) {
-        candidate=sqlite3_column_int64(st,0);
-        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && candidate>s->candidate_after?sqlite3_step(st):SQLITE_ERROR;
+        *id=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && *id>next.after && *id<=next.through?
+            sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    if(!found) {s->candidate_after=0;return 0;}
+    r2_ci_recurrent_advance(&next,*id,found && *id<next.through);
+    *cursor=next;
+    return found;
+}
+
+static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t *id)
+{
+    *id=0;
+    int64_t candidate=0;
+    int rc=r2_ci_scheduler_candidate_visit(s->index,&s->candidates,&candidate);
+    if(rc!=1) return rc;
     R2CIConceptReview v={0};
     rc=r2_ci_concept_review(s->index,candidate,&v);
     if(rc<0) return -1;
-    s->candidate_after=candidate;
     if(!rc) return 0;
     R2CIThread t={0};
     R2CIConceptResult result=r2_ci_concept_thread_begin(&s->recurrent.maintenance,s->work,s->queue,s->index,&v,&t);
@@ -133,18 +154,10 @@ static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t
 static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(s->index,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->history_after);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;int64_t id=0;
-    if(found) {
-        id=sqlite3_column_int64(st,0);
-        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>s->history_after?sqlite3_step(st):SQLITE_ERROR;
-    }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    if(!found) {s->history_after=0;return 0;}
-    s->history_after=id;out->intent_id=id;
+    int64_t id=0;
+    int visit=r2_ci_scheduler_candidate_visit(s->index,&s->history_candidates,&id);
+    if(visit!=1) return visit;
+    out->intent_id=id;
     R2CIHistoryScan last={0};
     int n=r2_ci_history_completed_read(s->work,&s->recurrent.maintenance,id,&last);
     if(n<0) return -1;
@@ -173,23 +186,14 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
 static inline int r2_ci_scheduler_inventory_next(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CISchedulerReport *out)
 {
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(s->index,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->inventory_after);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;int64_t id=0;
-    if(found) {
-        id=sqlite3_column_int64(st,0);
-        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>s->inventory_after?sqlite3_step(st):SQLITE_ERROR;
-    }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    if(!found) {s->inventory_after=0;return 0;}
+    int64_t id=0;
+    int visit=r2_ci_scheduler_candidate_visit(s->index,&s->inventory_candidates,&id);
+    if(visit!=1) return visit;
     out->inventory_sweep=r2_ci_inventory_native_step(s->index,id,now,read,source,&out->native_inventory);
     int n=out->inventory_sweep==R2_CI_INV_SWEEP_ERROR?-1:
         out->inventory_sweep==R2_CI_INV_SWEEP_PROGRESS?1:0;
     if(out->inventory_sweep==R2_CI_INV_SWEEP_NEED_CATALOG)
         n=r2_ci_inventory_step(s->index,id,&out->inventory);
-    if(n>=0) s->inventory_after=id;
     if(n==1) out->intent_id=id;
     return n;
 }

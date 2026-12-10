@@ -4595,3 +4595,7 @@ Traced extended decision replay through independent destination verification, na
 ## Audit 551
 
 Traced the extended delivery native reader through the registry observation, destination observation ledger, publication proof and historical result readback. The published result now pins the distinct delivery-time observations. A restarted native sweep rereads its prefix and retains the original assessment and staged manifest observations. The focused fixture recomputed the delivery chain from the persisted rows and checked rollback, restart, scratch mutation, publication replay and rejection of writes to published observations. The scheduler fixture also exercised all six intent lanes while a native turn backlog remained.
+
+## Audit 552
+
+Traced the candidate admission, history and inventory visit cursors through the scheduler. Candidate-level lookup or catalog failures used to pin the affected lane at the same candidate. An unbounded ascending pass could also delay revisiting older candidates during continuous appends. Each affected lane now captures its own finite candidate high-water mark and advances the visit cursor before candidate-specific work. The failing work remains eligible on the next round. The scheduler fixture covers faults in the first candidate, subsequent progress, repaired-candidate revisit, and native feed continuity across restarts while new turns arrive.
