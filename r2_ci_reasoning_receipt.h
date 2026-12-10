@@ -55,7 +55,8 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     sqlite3_stmt *st=NULL;
     if(ok) ok=sqlite3_prepare_v2(work,"SELECT id,thread,version,wait,note,polarity,generation,native_id,observation,revision,digest,quote_offset,quote_length,status FROM main.ci_concept_reasoning LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
-    return r2_ci_finish(work,ok);
+    if(r2_ci_finish(work,ok)) return -1;
+    return r2_ci_concept_rotation_cursor_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
@@ -141,6 +142,40 @@ static inline int r2_ci_reasoning_append(sqlite3 *work,const R2CIThread *t,
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_OK?0:-1;
 }
 
+/* The original reasoning receipt and scoped historical attention receipt
+ * share one workspace transaction. Only exact source slots already stored
+ * by reasoning_append can advance a category. Reading or refreshing an
+ * anchor, or describing its missing text, never consumes this cursor. */
+typedef struct {
+    const R2CIReasoningDecision *decision;
+    const R2CIConceptSources *sources;
+} R2CIReasoningAppendContext;
+static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,void *context)
+{
+    const R2CIReasoningAppendContext *a=context;
+    if(!a || !a->decision || !a->sources || r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
+    const R2CIConceptSources *s=a->sources;
+    if(!s->rotation_epoch) return 0;
+    if(!s->rotation_requested || !review->review.whole_history.complete ||
+        review->candidate!=s->candidate ||
+        review->review.whole_history.epoch!=s->rotation_epoch ||
+        review->review.whole_history.through!=s->rotation_through) return -1;
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        const R2CIHistoryRow *row=&s->focus_rows[i];
+        if(!row->id && !s->rotation_roots[i]) continue;
+        if(row->id<=0 || row->id!=s->focus_ids[i] || s->rotation_roots[i]<=0) return -1;
+        for(size_t j=0;j<a->decision->considered_count;j++) {
+            const R2CIRevision *fresh=&a->decision->considered[j];
+            if(!r2_evidence_key_equal(&row->lineage.root.key,&fresh->key)) continue;
+            if(r2_ci_concept_rotation_cursor_append_tx(work,t->id,t->version,i,
+                s->rotation_roots[i],row->id,s->rotation_epoch,s->rotation_through,j+1,fresh)) return -1;
+            break;
+        }
+    }
+    return 0;
+}
+
 /* Save the actual reasoning result and its proposed classification intent
  * in the original thread transaction. The caller has checked any quote
  * against its exact selected native payload. Do not claim an index write
@@ -191,7 +226,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(i<t.count) t.deps[i]=*v;
         else if(t.count<R2_CI_THREAD_DEPS) t.deps[t.count++]=*v;
     }
-    R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append,(void *)d);
+    R2CIReasoningAppendContext append={.decision=d,.sources=&selection->refresh.sources};
+    R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append_scoped,&append);
     if(result==R2_CI_CONCEPT_OK) *out=t;
     return result;
 }
