@@ -86,13 +86,15 @@ static inline int r2_ci_turn_context_receipt_tx(sqlite3 *index,const R2EvidenceK
  * old counts as current. Only proposal metadata may be returned, with
  * verified< sources explicitly indicating an incomplete fresh review.
  * This is not a global atomic observation or proof of truth. */
-static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGeneration *target,
-    const R2EvidenceGeneration *journal,const int64_t *ids,size_t count,
+static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,
     R2CISourceReader read,void *source,R2CITurnConceptContext *out)
 {
     if(!out) return -1;
     *out=(R2CITurnConceptContext){0};
     if(!index || !target || !journal || !ids || !count || !read ||
+        (generation && !r2_evidence_generation_valid(generation)) ||
         !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
     if(count>R2_CI_CONTEXT_CUES) count=R2_CI_CONTEXT_CUES;
     R2EvidenceKey keys[R2_CI_CONTEXT_CUES]={0};
@@ -100,6 +102,9 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     for(size_t i=0;i<count;i++) {
         R2EvidenceKey key={0};
         if(r2_ci_turn_context_key(read,source,ids[i],&key)!=1) continue;
+        /* A numeric cue belongs to the original native search snapshot.
+           A replacement owner with a colliding ID is not that cue. */
+        if(generation && memcmp(key.generation.bytes,generation->bytes,16)) continue;
         int duplicate=0;
         for(size_t j=0;j<nk;j++) if(r2_evidence_key_equal(&keys[j],&key)) duplicate=1;
         if(!duplicate) keys[nk++]=key;
@@ -223,5 +228,15 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
         v.historical_roots=0;memset(v.synthesis,0,sizeof(v.synthesis));
     }
     *out=v;return 1;
+}
+
+/* Existing callers that directly select IDs against a live source keep
+ * their original interface. Foreground topic retrieval uses the scoped
+ * form because its selection happened in an earlier native snapshot. */
+static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const int64_t *ids,size_t count,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    return r2_ci_turn_concept_context_scoped(index,target,journal,NULL,ids,count,read,source,out);
 }
 #endif
