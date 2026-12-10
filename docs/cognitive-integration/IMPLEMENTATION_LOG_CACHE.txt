@@ -2629,3 +2629,98 @@ in this environment. Separate source/queue/index commits are not a
 globally atomic snapshot. Extra binding checks need pressure and
 latency verification. Direct checkout still blocked by DNS. No schema
 change, main merge, deployment or new source/model actions.
+
+
+P5 continuation — refresh isolation, coherent bindings, association writes, and pressure
+2026-12-10, following checkpoint f65695e
+
+Trace: active cache receipt -> native owner probe/exact revision -> bound
+queue admission -> durable receipt; selected historical concept source ->
+same registry/queue feedback; association digest -> committed direction.
+The post-read binding fence must apply even when the native observation
+is unavailable or unchanged, rather than treating replacement of a whole
+store as a failed individual source.
+
+Changes:
+- 039bd2c: native knowledge fixture exercises malformed middle association
+  discovery, healthy prefix/suffix, incomplete sweep and later repair,
+  plus local active-refresh admission failure and later exact retry.
+- 4066c50, 27b6564: active refresh validates the original coordinator
+  binding after all native probe/refresh outcomes. Global replacement
+  does not consume a cue visit; local admission fault identifies its
+  selected activation. Native registry observations already committed
+  remain observations, not rolled back across independent stores.
+- a68bae7: concept refresh validates original target/journal and optional
+  queue binding after every native outcome; no selection advancement
+  on binding replacement even for unavailable or nonconversation sources.
+- 3709364, 67627a3: coherent per-store binding snapshot (workspace
+  metadata and cursor together; index target/journal together); no
+  transaction held across stores. Return the validated workspace to the
+  active refresh selector, eliminating its separate initial load.
+  Existing coordinator binding API remains available.
+- f1dac96: native coordinator fixture uses independent WAL writers at
+  actual statement boundaries; coherent old snapshot, next detects
+  replacement, recovery, caller-owned transaction not consumed.
+- 03567d7, d5694be: association refresh validates directed relation
+  mapping again after writing the receipt and before commit. Insert/
+  update trigger remap rolls back both changes, retaining previous
+  revision and use telemetry. Native fixture added.
+
+Executed local verification (Debian cc 14.2.0, SQLite 3.46.1,
+OpenSSL 3.5.7; ASan+UBSan, exit 0, no sanitizer diagnostics):
+- workspace_test.c: exact workspace declaration/operation fragment
+  4464 bytes FNV1a32 e3ed4dda; persistence fragment 9102 bytes
+  3c3059af; journal init/token fragment 3009 bytes 83f2d48c;
+  cursor reader 1254 bytes 5a592737. Coordinator binding fragment
+  2340 bytes 47e3d913; complete refresh header Git blob
+  b9aa647c2e5e04a924d855b9111c9b69ebcd6a9e (4629 bytes).
+  PASS unchanged cue, queue/workspace/journal replacement during
+  callbacks, actual unavailable owner observation, local insert fault,
+  healthy later cue, suspended cue skip, exact retry, original durable
+  episode and unchanged cache, journal notifications, no native writes.
+  Real workspace/registry/queue code, locally seeded equivalent delivery
+  row (not full recurrent delivery execution).
+- binding_snapshot_test.c: exact updated coordinator fragment, real
+  file-backed WAL independent writers at workspace cursor and index
+  journal SELECT boundaries. PASS coherent prior snapshots, replacement
+  detected by subsequent binding, restore and caller-owned transaction
+  preservation.
+- /tmp/r2-association-fence-check/refresh_test.c: exact association
+  refresh fragment 3259 bytes 27561ea4, real native bundle adapter,
+  digest and association/relationship read code, minimal synthetic
+  index schema gate. PASS insert/update remap trigger rollback,
+  original mapping/receipt/use count retained, successful later
+  revision and unchanged idempotent refresh.
+- /tmp/r2-concept-feedback-check/test.c: updated exact concept refresh
+  fragment 4031 bytes b54d51a3; prior correction/retry/receipt/legacy
+  tests still pass. Additional queue replacement during available
+  nonconversation and unavailable source callbacks prevents selection
+  advancement; restoring binding allows completion. Selected inventory
+  and journal-token adapter synthetic in this test.
+- pressure_test.c: file-backed WAL source/index/queue/workspace,
+  synchronous=NORMAL, same verified production fragments and complete
+  scanner headers. Local seeded equivalent delivery row; no complete
+  recurrent scheduler, model or real R2 hardware.
+  PASS 2000 original conversations, 64 active cues, 8 rounds of
+  corrections (512 changed revisions), 2512 acknowledged jobs, exactly
+  2000 episodes, 64 unchanged replays without extra job rows,
+  original workspace unchanged, no unexpected native writes,
+  transaction closure. Initial harness launch omitted scan schema
+  initialization; corrected fixture setup and reran successfully.
+  Sanitized local elapsed times: scan 3843.69 ms; consolidation
+  2962.30 ms; correction+refresh+consolidation 1466.21 ms;
+  unchanged replay 84.92 ms. 1000 bindings with 64 cues, previous
+  vs coherent: 238.45/230.04, 219.45/214.13, 216.74/193.15 ms.
+  This is local synthetic workload timing, not deployment latency.
+  Replays reused existing acknowledged job identities; this does not
+  prove zero SQLite write activity on every replay.
+
+No new database or schema. Added per-store binding transactions and
+final checks intentionally prioritize exact source/receipt identity.
+Cross-store commits remain separate; no claim of global atomicity.
+Full repository runtime fixtures are authored but not compiled here
+because direct checkout still fails DNS. This pressure harness exercises
+actual core operations but is not a full scheduler or inference test.
+P5 remains open: whole-tree build, complete native/runtime suite, old/new
+executable rollback, actual model invocation and real-host measurements.
+No main merge, physical deployment, Alternate Self or Living Colors work.
