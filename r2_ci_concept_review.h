@@ -124,6 +124,22 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
             r2_ci_concept_hash_bytes(ctx,o->endpoints[i].digest,32) &&
             r2_ci_digest_u64(ctx,o->offset[i]) && r2_ci_digest_u64(ctx,o->length[i]);
     }
+    /* The original formation stays in the fingerprint even after an
+       explicit reaffirmation. The newest basis has a separate identity. */
+    if(ok && v.review.basis.id) {
+        const R2CIBasisReview *b=&v.review.basis;
+        const char tag[]="proposal-basis-reaffirmation-v1";
+        ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+            r2_ci_digest_u64(ctx,(uint64_t)b->id) &&
+            r2_ci_concept_hash_bytes(ctx,b->workspace.bytes,16) &&
+            r2_ci_digest_u64(ctx,(uint64_t)b->thread) &&
+            r2_ci_digest_u64(ctx,(uint64_t)b->version) &&
+            r2_ci_concept_hash_bytes(ctx,b->reviewed,32) &&
+            r2_ci_digest_u64(ctx,b->state);
+        for(size_t i=0;ok && i<2;i++) ok=r2_ci_digest_u64(ctx,(uint64_t)b->endpoints[i].revision) &&
+            r2_ci_concept_hash_bytes(ctx,b->endpoints[i].digest,32) &&
+            r2_ci_digest_u64(ctx,b->offset[i]) && r2_ci_digest_u64(ctx,b->length[i]);
+    }
     R2CIComparisonCue cues[R2_CI_CUE_WINDOW]={0};
     if(ok) ok=!r2_ci_candidate_cues_tx(db,candidate,cues,&v.comparisons);
     if(ok && v.comparisons) {
