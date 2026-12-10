@@ -2,6 +2,45 @@
 #define R2_CI_REASONING_PENDING_H
 #include "r2_ci_reasoning_receipt.h"
 
+/* Recover the exact selected comparison receipt for delayed delivery,
+ * including an older cue not present in the canonical recent window.
+ * Legacy checkpoints have no such scoped receipt. */
+static inline int r2_ci_reasoning_pending_comparison(sqlite3 *work,R2CIReasoningReceipt *r)
+{
+    int64_t exists=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_concept_comparison_receipt';",&exists)) return -1;
+    if(!exists) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT a.cue,a.generation,a.native_id,a.candidate,a.receipt,a.slot,a.reason "
+        "FROM main.ci_concept_comparison_receipt a WHERE a.thread=?1 AND a.version=?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,r->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,r->version);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        R2CIComparisonCue v={.id=sqlite3_column_int64(st,0)};
+        const void *g=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
+        v.key.owner=R2_EVIDENCE_LIFE_LOG;v.key.id=sqlite3_column_int64(st,2);
+        int reason=sqlite3_column_int(st,6);int64_t slot=sqlite3_column_int64(st,5);
+        int ok=g && sqlite3_column_type(st,0)==SQLITE_INTEGER && v.id>0 &&
+            sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,3)==r->review.candidate && sqlite3_column_type(st,4)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,4)==r->id && sqlite3_column_type(st,6)==SQLITE_INTEGER &&
+            reason>=0 && reason<=2;
+        if(ok) {
+            memcpy(v.key.generation.bytes,g,16);ok=r2_evidence_key_valid(&v.key);
+        }
+        size_t matched=0;
+        for(size_t i=0;ok && i<r->decision.considered_count;i++)
+            if(r2_evidence_key_equal(&v.key,&r->decision.considered[i].key)) matched=i+1;
+        if(ok) ok=reason==0?(sqlite3_column_type(st,5)==SQLITE_INTEGER && slot>0 && (uint64_t)slot==matched):
+            (sqlite3_column_type(st,5)==SQLITE_NULL && !matched);
+        if(ok) r->comparison=v;
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
 /* Pending receipts are immutable except for their acknowledgment status.
  * This is a cache-to-index delivery boundary, not a second learning
  * process. Every replay uses the originally selected evidence revision. */
@@ -66,7 +105,8 @@ static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIR
         p->status=R2_CI_RESOLVED;p->known=R2_CI_REV_PRESENT;
         memcpy(p->key.generation.bytes,g,16);memcpy(p->digest,digest,32);
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_reasoning_decision_valid(&v.decision)) return -1;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_reasoning_decision_valid(&v.decision) ||
+        r2_ci_reasoning_pending_comparison(work,&v)) return -1;
     *out=v;return 1;
 }
 
@@ -149,9 +189,16 @@ static inline int r2_ci_reasoning_pending_step(const R2CICoordinator *binding,
             if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
             R2CIConceptReview current={0};found=r2_ci_concept_review_tx(index,r.review.candidate,&current);
             exists=r2_ci_reasoning_classified_tx(index,&r);
-            int ok=found>=0 && exists>=0;
+            int ok=found>=0 && exists>=0,comparison_current=1;
+            if(ok && !exists && r.comparison.id) {
+                R2CIComparisonCue cue={0};
+                int n=r2_ci_candidate_cue_next_tx(index,r.review.candidate,r.comparison.id-1,r.comparison.id,&cue);
+                ok=n>=0;
+                comparison_current=n==1 && cue.id==r.comparison.id &&
+                    r2_evidence_key_equal(&cue.key,&r.comparison.key);
+            }
             if(ok && exists) result=R2_CI_REASON_APPLIED;
-            else if(ok && (!found || !r2_ci_concept_same(&r.review,&current))) result=R2_CI_REASON_OBSOLETE;
+            else if(ok && (!found || !comparison_current || !r2_ci_concept_same(&r.review,&current))) result=R2_CI_REASON_OBSOLETE;
             else if(ok) {
                 R2CILineage v={.evidence=now,.root=now,.basis=R2_CI_LINEAGE_DIRECT};
                 int rc=r2_ci_candidate_add_lineage_tx(index,r.review.candidate,&v,r.decision.polarity);
