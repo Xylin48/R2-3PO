@@ -1,7 +1,7 @@
 #ifndef R2_CI_CONCEPT_REVIEW_H
 #define R2_CI_CONCEPT_REVIEW_H
 #include "r2_ci_metacognition.h"
-#include "r2_ci_candidate_cues.h"
+#include "r2_ci_cue_reconcile.h"
 #include "r2_ci_delivery.h"
 
 /* A snapshot receipt for ongoing concept work, not a learned assertion.
@@ -16,6 +16,7 @@ typedef struct {
     unsigned char digest[R2_CI_DIGEST_BYTES];
     R2CIMetaReview review;
     size_t comparisons;
+    int comparison_pending,comparison_older;
     R2CIHistoryRow history_focus[R2_CI_HISTORY_FOCUS_MAX];
 } R2CIConceptReview;
 
@@ -141,12 +142,22 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
             r2_ci_digest_u64(ctx,b->offset[i]) && r2_ci_digest_u64(ctx,b->length[i]);
     }
     R2CIComparisonCue cues[R2_CI_CUE_WINDOW]={0};
-    if(ok) ok=!r2_ci_candidate_cues_tx(db,candidate,cues,&v.comparisons);
+    if(ok) ok=!r2_ci_candidate_cues_tx(db,candidate,cues,&v.comparisons) &&
+        !r2_ci_cue_coverage_tx(db,candidate,&v.comparison_pending,&v.comparison_older);
     if(ok && v.comparisons) {
         const char tag[]="comparison-window-v1";
         ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) && r2_ci_digest_u64(ctx,v.comparisons);
         for(size_t i=0;ok && i<v.comparisons;i++)
             ok=r2_ci_digest_u64(ctx,(uint64_t)cues[i].id) && r2_ci_concept_hash_source(db,ctx,&cues[i].key);
+    }
+    /* Coverage changes may wake a waiting thought even if the latest
+       eight cue identities did not change. No suffix for the complete
+       small inventory preserves its original digest encoding. */
+    if(ok && (v.comparison_pending || v.comparison_older)) {
+        const char tag[]="comparison-coverage-v1";
+        ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+            r2_ci_digest_u64(ctx,(uint64_t)v.comparison_pending) &&
+            r2_ci_digest_u64(ctx,(uint64_t)v.comparison_older);
     }
     if(ok && v.review.evidence.historical) {
         const char tag[]="classification-history-v1";
