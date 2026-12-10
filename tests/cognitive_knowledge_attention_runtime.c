@@ -43,6 +43,101 @@ static int64_t hypothesis(sqlite3 *idx,sqlite3 *src,R2EvidenceKey a,R2EvidenceKe
 {
     int64_t id=0;assert(!r2_ci_candidate_create(idx,&a,&b,"proposed_relation",scope,reader,src,&id) && id>0);return id;
 }
+/* Repeatable native-store pressure regression. No timing threshold:
+ * actual robot performance depends on hardware and source-owner load. */
+static void pressure_open(const char *dir,const char *name,sqlite3 **db)
+{
+    char path[256];int n=snprintf(path,sizeof(path),"%s/%s",dir,name);
+    assert(n>0 && n<(int)sizeof(path) && !sqlite3_open(path,db));
+    sql(*db,"PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;");
+}
+static void pressure_remove(const char *dir,const char *name)
+{
+    char path[256];int n=snprintf(path,sizeof(path),"%s/%s",dir,name);
+    assert(n>0 && n<(int)sizeof(path) && !unlink(path));
+}
+static void pressure_ack(sqlite3 *queue,sqlite3 *idx,sqlite3 *src,int64_t id)
+{
+    R2CIJob job={0};
+    assert(!r2_ci_job_claim(queue,id,&job) &&
+        !r2_ci_job_process(queue,idx,&job,reader,src));
+    assert(r2_ci_job_read(queue,id,&job)==1 && job.state==R2_CI_JOB_ACKED);
+}
+static void native_pressure(void)
+{
+    enum {N=2000,ACTIVE=64,ROUNDS=8};
+    sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
+    char dir[]="/tmp/r2-ci-native-pressure-XXXXXX";assert(mkdtemp(dir));
+    pressure_open(dir,"native.db",&src);pressure_open(dir,"index.db",&idx);
+    pressure_open(dir,"queue.db",&queue);pressure_open(dir,"work.db",&work);
+    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2000) "
+        "INSERT INTO r2_log_events SELECT i,'a','a',i,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0 FROM n;"
+        "INSERT INTO r2_log_pending_conversations SELECT id,printf('user observation %d',id),printf('assistant interpretation %d',id) FROM r2_log_events;");
+    R2EvidenceGeneration g={0};assert(!r2_evidence_generation_ensure(src,&g));
+    size_t quota[5]={16,16,16,8,8};R2CIRecurrent r={0};
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,quota)==R2_CI_PREPARE_OK);
+    assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
+    R2EvidenceBounds bounds={0};
+    assert(!r2_evidence_read_bounds_sqlite(src,R2_EVIDENCE_LIFE_LOG,&bounds) && bounds.through==N);
+    int64_t scan=0;assert(!r2_ci_turn_queue_scan_begin(queue,idx,&bounds,&scan));
+    int sw=sqlite3_total_changes(src);
+    for(int i=0;i<N;i++)
+        assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==(i==N-1));
+    assert(scalar(queue,"SELECT count(*) FROM ci_job;")==N && sqlite3_total_changes(src)==sw);
+    for(int64_t id=1;id<=N;id++) pressure_ack(queue,idx,src,id);
+    assert(scalar(idx,"SELECT count(*) FROM ci_episode;")==N &&
+        scalar(queue,"SELECT count(*) FROM ci_job WHERE state=5;")==N);
+    R2CIWorkspace w={0};assert(!r2_ci_workspace_load(work,&w));
+    int64_t episodes[ACTIVE]={0};
+    for(int i=0;i<ACTIVE;i++) {
+        R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,i+1};R2CIRevision receipt={0};
+        assert(r2_ci_revision_read(idx,&key,&receipt)==1 &&
+            r2_ci_receipt_read(idx,&receipt,&episodes[i])==1 && episodes[i]>0);
+        R2CIFocusClass priority=i<48?(R2CIFocusClass)(i/16+1):
+            i<56?R2_CI_FOCUS_TASK:R2_CI_FOCUS_BACKGROUND;
+        int64_t activation=0;
+        assert(!r2_ci_workspace_activate(&w,idx,&receipt,priority,&activation) && activation==i+1);
+    }
+    assert(!r2_ci_workspace_checkpoint(work,&w) && w.count==ACTIVE);
+    for(int round=0;round<ROUNDS;round++) {
+        sql(src,"UPDATE r2_log_pending_conversations SET assistant_text=assistant_text||' corrected' WHERE event_id<=64;");
+        sw=sqlite3_total_changes(src);
+        for(int i=0;i<ACTIVE;i++) {
+            r.next=R2_CI_RECURRENT_REFRESH;R2CIRecurrentStep step={0};
+            assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&step) &&
+                step.lane==R2_CI_RECURRENT_REFRESH && step.status==R2_CI_RECURRENT_PROGRESS &&
+                step.sweep_complete==(i==ACTIVE-1));
+            R2CICueRefresh *out=&step.page.refresh;
+            assert(out->activation==i+1 && out->job>0 && out->latest.revision==round+2 &&
+                out->observed==R2_CI_INVALID && !step.fault.id);
+            pressure_ack(queue,idx,src,out->job);
+            R2CIJob job={0};
+            assert(r2_ci_job_read(queue,out->job,&job)==1 && job.episode==episodes[i]);
+        }
+        assert(sqlite3_total_changes(src)==sw && !r.refresh.after && !r.refresh.through &&
+            sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(work));
+    }
+    assert(scalar(idx,"SELECT count(*) FROM ci_episode;")==N &&
+        scalar(queue,"SELECT count(*) FROM ci_job WHERE state=5;")==N+ACTIVE*ROUNDS &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==N+ACTIVE*ROUNDS);
+    int qw=sqlite3_total_changes(queue);
+    for(int i=0;i<ACTIVE;i++) {
+        R2CICueRefresh out={0};R2CIJob job={0};
+        assert(r2_ci_workspace_refresh_next(&r.maintenance,work,queue,idx,i,ACTIVE,reader,src,&out)==1 &&
+            out.activation==i+1 && out.job>0 && r2_ci_job_read(queue,out.job,&job)==1 &&
+            job.state==R2_CI_JOB_ACKED && job.episode==episodes[i]);
+    }
+    R2CIWorkspace saved={0};
+    assert(sqlite3_total_changes(queue)==qw && sqlite3_total_changes(src)==sw &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==N+ACTIVE*ROUNDS &&
+        !r2_ci_workspace_load(work,&saved) && r2_ci_workspace_equal(&w,&saved));
+    assert(!sqlite3_close(src) && !sqlite3_close(idx) && !sqlite3_close(queue) && !sqlite3_close(work));
+    pressure_remove(dir,"native.db");pressure_remove(dir,"index.db");
+    pressure_remove(dir,"queue.db");pressure_remove(dir,"work.db");assert(!rmdir(dir));
+}
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
@@ -265,5 +360,6 @@ int main(void)
     assert(!r2_ci_workspace_load(work,&w) && !r2_ci_workspace_deactivate(&w,aid,0) && !r2_ci_workspace_deactivate(&w,bid,0) && !r2_ci_workspace_checkpoint(work,&w));
     assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,8,&p) && !p.count && !p.cue_count);
     assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
+    native_pressure();
     puts("Cognitive cache-driven knowledge attention fixture passed.");return 0;
 }
