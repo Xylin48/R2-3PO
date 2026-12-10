@@ -51,6 +51,12 @@ int main(void)
     assert(r2_ci_assoc_refresh(db,id,reader,source,&a)==R2_CI_ASSOC_READY && a.revision==1 && !a.uses);
     int changes=sqlite3_total_changes(db);
     assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_READY && r2_ci_assoc_same(&a,&b) && sqlite3_total_changes(db)==changes);
+    sql(db,"CREATE TRIGGER remap_assoc_insert AFTER INSERT ON ci_association BEGIN UPDATE ci_relation SET from_ref=to_ref,to_ref=from_ref WHERE edge_ref=NEW.edge_ref; END;");
+    assert(r2_ci_assoc_refresh(db,id2,reader,source,&c)==R2_CI_ASSOC_ERROR && !c.edge &&
+        r2_ci_assoc_read(db,id2,&c)==0 && sqlite3_get_autocommit(db));
+    R2CIRelation original_second={0};assert(r2_ci_read_relation(db,id2,&original_second)==1 &&
+        original_second.from.id==1 && original_second.to.id==2);
+    sql(db,"DROP TRIGGER remap_assoc_insert;");
     assert(r2_ci_assoc_refresh(db,id2,reader,source,&c)==R2_CI_ASSOC_READY && c.edge!=a.edge);
     for (int i=0;i<3;i++) {
         assert(r2_ci_assoc_recall(db,id,reader,source,&b,&view)==R2_CI_ASSOC_READY && b.uses==i && view.relation.from.id==1 && view.relation.to.id==2);
@@ -65,6 +71,15 @@ int main(void)
     assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_ERROR && !b.edge);
     assert(r2_ci_assoc_read(db,id,&b)==1 && b.revision==1 && b.uses==3);
     sql(db,"DROP TRIGGER block_assoc;");
+    /* A valid receipt can still be inconsistent if a write trigger
+       changes its directed mapping in the same transaction. Roll back
+       both effects, preserving the prior revision and telemetry. */
+    sql(db,"CREATE TRIGGER remap_assoc AFTER UPDATE ON ci_association BEGIN UPDATE ci_relation SET from_ref=to_ref,to_ref=from_ref WHERE edge_ref=NEW.edge_ref; END;");
+    assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_ERROR && !b.edge && sqlite3_get_autocommit(db));
+    R2CIRelation mapping={0};
+    assert(r2_ci_assoc_read(db,id,&b)==1 && b.revision==1 && b.uses==3 &&
+        r2_ci_read_relation(db,id,&mapping)==1 && mapping.from.id==1 && mapping.to.id==2);
+    sql(db,"DROP TRIGGER remap_assoc;");
     assert(r2_ci_assoc_refresh(db,id,reader,source,&b)==R2_CI_ASSOC_READY && b.revision==2 && !b.uses && r2_ci_assoc_note_use(db,&a)==-1);
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_open(path,&db)==SQLITE_OK && r2_ci_init(db)==0 && r2_ci_assoc_init(db)==0);
     assert(r2_ci_assoc_read(db,id,&c)==1 && r2_ci_assoc_same(&b,&c));
