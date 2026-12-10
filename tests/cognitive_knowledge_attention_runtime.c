@@ -106,6 +106,51 @@ int main(void)
     r.next=R2_CI_RECURRENT_KNOWLEDGE;r.knowledge_next=R2_CI_KNOWLEDGE_HYPOTHESIS;
     assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,8,NULL,NULL,&isolated) &&
         isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.knowledge.count==3 && isolated.sweep_complete);
+    /* Association discovery has its own finite round. A bad materialized
+       receipt must not suppress either intact neighbor, nor reset the
+       unrelated hypothesis cursor. Repair must allow a clean later sweep. */
+    sql(src,"INSERT INTO r2_log_links VALUES(3,1,3,'related','third','a');");
+    int64_t edge3=0;
+    assert(!relation_reader(src,3,&bundle) && !r2_ci_ingest_relation_bundle(idx,&bundle,&edge3));
+    r2_evidence_relation_bundle_release(&bundle);
+    R2CIAssociation second_assoc={0},third_assoc={0};
+    assert(edge<edge2 && edge2<edge3 &&
+        r2_ci_assoc_refresh(idx,edge2,relation_reader,src,&second_assoc)==R2_CI_ASSOC_READY &&
+        r2_ci_assoc_refresh(idx,edge3,relation_reader,src,&third_assoc)==R2_CI_ASSOC_READY);
+    sqlite3_stmt *bad=NULL;
+    sql(idx,"PRAGMA ignore_check_constraints=ON;");
+    assert(sqlite3_prepare_v2(idx,"UPDATE ci_association SET digest=zeroblob(1) WHERE edge_ref=?1;",-1,&bad,NULL)==SQLITE_OK &&
+        sqlite3_bind_int64(bad,1,edge2)==SQLITE_OK && sqlite3_step(bad)==SQLITE_DONE &&
+        sqlite3_changes(idx)==1 && sqlite3_finalize(bad)==SQLITE_OK);
+    sql(idx,"PRAGMA ignore_check_constraints=OFF;");
+    assert(r2_ci_knowledge_page_observed(work,idx,R2_CI_KNOWLEDGE_ASSOCIATION,0,edge3,8,&p,&fault)==-1 &&
+        !p.count && fault.id==edge2 && fault.before==1);
+    iw=sqlite3_total_changes(idx);ww=sqlite3_total_changes(work);
+    R2CIRecurrentCursor hypothesis_cursor=r.hypotheses;
+    for(int step=0;step<4;step++) {
+        r.next=R2_CI_RECURRENT_KNOWLEDGE;r.knowledge_next=R2_CI_KNOWLEDGE_ASSOCIATION;
+        assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,8,NULL,NULL,&isolated));
+        assert(isolated.knowledge_kind==R2_CI_KNOWLEDGE_ASSOCIATION &&
+            r.hypotheses.after==hypothesis_cursor.after && r.hypotheses.through==hypothesis_cursor.through);
+        if(step==0) assert(isolated.status==R2_CI_RECURRENT_BLOCKED &&
+            isolated.fault.id==edge2 && isolated.fault.before==1 && !r.associations.after);
+        if(step==1) assert(isolated.status==R2_CI_RECURRENT_PROGRESS &&
+            isolated.page.knowledge.count==1 && isolated.page.knowledge.items[0].id==edge);
+        if(step==2) assert(isolated.status==R2_CI_RECURRENT_BLOCKED &&
+            isolated.fault.id==edge2 && !isolated.fault.before && r.associations.after==edge2);
+        if(step==3) assert(isolated.status==R2_CI_RECURRENT_PROGRESS &&
+            isolated.page.knowledge.count==1 && isolated.page.knowledge.items[0].id==edge3 &&
+            !isolated.sweep_complete && !r.associations.through);
+    }
+    assert(sqlite3_total_changes(idx)==iw && sqlite3_total_changes(work)==ww &&
+        sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(work));
+    assert(sqlite3_prepare_v2(idx,"UPDATE ci_association SET digest=?1 WHERE edge_ref=?2;",-1,&bad,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(bad,1,second_assoc.digest,32,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_bind_int64(bad,2,edge2)==SQLITE_OK && sqlite3_step(bad)==SQLITE_DONE &&
+        sqlite3_changes(idx)==1 && sqlite3_finalize(bad)==SQLITE_OK);
+    r.next=R2_CI_RECURRENT_KNOWLEDGE;r.knowledge_next=R2_CI_KNOWLEDGE_ASSOCIATION;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,8,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.knowledge.count==3 && isolated.sweep_complete);
     R2CITurnBridge original={0};
     assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&original)==R2_CI_TURN_OK);
     drain(&r,work,queue,idx,src);
@@ -116,6 +161,26 @@ int main(void)
     /* Old cache activation remains a discovery cue, not current evidence. */
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=1;");
     assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
+    /* A local admission failure after a native correction must not
+       suppress a later active cue. The finite sweep is incomplete and
+       a later round must admit the same corrected revision. */
+    sql(queue,"CREATE TRIGGER block_refresh BEFORE INSERT ON ci_job WHEN NEW.native_id=1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_BLOCKED && isolated.fault.id==aid &&
+        r.refresh.after==aid && !isolated.sweep_complete);
+    R2CIRevision failed_refresh={0};
+    assert(r2_ci_revision_read(idx,&a,&failed_refresh)==1 && failed_refresh.revision>ar.revision);
+    assert(sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(work));
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.refresh.activation==bid &&
+        !isolated.sweep_complete);
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_IDLE && !isolated.sweep_complete && !r.refresh.through);
+    sql(queue,"DROP TRIGGER block_refresh;");
+    r.next=R2_CI_RECURRENT_REFRESH;
     int correction_seen=0;int64_t corrected_job=0;
     for(int i=0;i<24 && !correction_seen;i++) {
         R2CIRecurrentStep step={0};
@@ -123,6 +188,7 @@ int main(void)
         assert(step.status!=R2_CI_RECURRENT_BLOCKED);
         if(step.lane==R2_CI_RECURRENT_REFRESH && step.page.refresh.activation==aid) {
             assert(step.page.refresh.observed==R2_CI_INVALID && step.page.refresh.latest.revision>ar.revision);
+            assert(r2_ci_revision_matches(&failed_refresh,&step.page.refresh.latest));
             ar=step.page.refresh.latest;corrected_job=step.page.refresh.job;
             assert(corrected_job>0 && corrected_job!=original.job);correction_seen=1;
         }
