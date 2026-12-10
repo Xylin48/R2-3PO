@@ -27,7 +27,8 @@ static inline int r2_ci_extended_decision_init(sqlite3 *work)
         "workspace BLOB NOT NULL CHECK(length(workspace)=16),receipt INTEGER NOT NULL UNIQUE "
         "REFERENCES ci_concept_reasoning(id),manifest BLOB NOT NULL UNIQUE REFERENCES ci_extended_manifest_v1(id),"
         "seal BLOB NOT NULL CHECK(length(seal)=32),note TEXT NOT NULL,operation BLOB NOT NULL CHECK(length(operation)=32),"
-        "state INTEGER NOT NULL DEFAULT 1 CHECK(state BETWEEN 1 AND 3),PRIMARY KEY(workspace,receipt)) WITHOUT ROWID;",
+        "state INTEGER NOT NULL DEFAULT 1 CHECK(state BETWEEN 1 AND 3),PRIMARY KEY(workspace,receipt)) WITHOUT ROWID;"
+        "CREATE INDEX IF NOT EXISTS main.ci_extended_decision_pending ON ci_extended_decision_v1(workspace,state,receipt);",
         NULL,NULL,NULL)==SQLITE_OK?0:-1;
 }
 
