@@ -46,17 +46,32 @@ static inline R2CITurnResult r2_ci_turn_refresh(sqlite3 *index,
  * record or owner scan, not model-generated identifiers. Repeating the
  * same observed revision reuses the queue operation. The owner may change
  * between snapshots; the existing worker revalidates before binding. */
+static inline R2CITurnResult r2_ci_turn_publish_bound(sqlite3 *queue,sqlite3 *index,
+    const R2EvidenceGeneration *expected_queue,const R2EvidenceGeneration *expected_target,
+    const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CITurnBridge *out)
+{
+    if(!out) return R2_CI_TURN_ERROR;
+    *out=(R2CITurnBridge){0};
+    R2EvidenceGeneration q={0},target={0};
+    if(!r2_evidence_generation_valid(expected_queue) || !r2_evidence_generation_valid(expected_target) ||
+        !r2_ci_handoff_binding(queue,index,&q,&target) ||
+        memcmp(q.bytes,expected_queue->bytes,16) || memcmp(target.bytes,expected_target->bytes,16))
+        return R2_CI_TURN_ERROR;
+    R2CITurnBridge b={0};
+    R2CITurnResult rc=r2_ci_turn_refresh(index,key,read,source,&b.receipt);
+    if(rc!=R2_CI_TURN_OK) return rc;
+    if(!r2_ci_handoff_index_matches(index,&target) ||
+        r2_ci_job_enqueue_bound(queue,&q,&target,&b.receipt,&b.job)) return R2_CI_TURN_ERROR;
+    *out=b;return R2_CI_TURN_OK;
+}
 static inline R2CITurnResult r2_ci_turn_publish(sqlite3 *queue,sqlite3 *index,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CITurnBridge *out)
 {
     if(!out) return R2_CI_TURN_ERROR;
     *out=(R2CITurnBridge){0};
-    if(!r2_ci_handoff_target(queue,index)) return R2_CI_TURN_ERROR;
-    R2CITurnBridge b={0};
-    R2CITurnResult rc=r2_ci_turn_refresh(index,key,read,source,&b.receipt);
-    if(rc!=R2_CI_TURN_OK) return rc;
-    if(r2_ci_job_enqueue(queue,&b.receipt,&b.job)) return R2_CI_TURN_ERROR;
-    *out=b;return R2_CI_TURN_OK;
+    R2EvidenceGeneration q={0},target={0};
+    if(!r2_ci_handoff_binding(queue,index,&q,&target)) return R2_CI_TURN_ERROR;
+    return r2_ci_turn_publish_bound(queue,index,&q,&target,key,read,source,out);
 }
 
 /* Explicit historical recall after durable acknowledgment. An old job
