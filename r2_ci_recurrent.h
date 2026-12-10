@@ -38,12 +38,15 @@ typedef struct {
     R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
     R2CIRecurrentCursor hypotheses,associations,refresh,concepts;
     int concept_enabled;
+    unsigned narrow_discovery,incomplete_discovery;
     R2CIConceptSelection selection;
 } R2CIRecurrent;
 typedef struct {
     R2CIRecurrentLane lane;
     R2CIRecurrentStatus status;
     int sweep_complete;
+    R2CIPageFault fault; /* failed record, not a successful page */
+    R2CIKnowledgeKind knowledge_kind; /* discriminates discovery IDs */
     union {
         R2CITick maintenance;
         R2CIAttentionPage attention;
@@ -142,12 +145,67 @@ static inline void r2_ci_recurrent_advance(R2CIRecurrentCursor *c,
     else *c=(R2CIRecurrentCursor){0};
 }
 
+enum {
+    R2_CI_DISCOVERY_ATTENTION=1u,
+    R2_CI_DISCOVERY_PROSPECTIVE=2u,
+    R2_CI_DISCOVERY_HYPOTHESIS=4u,
+    R2_CI_DISCOVERY_ASSOCIATION=8u,
+    R2_CI_DISCOVERY_REFRESH=16u,
+    R2_CI_DISCOVERY_CONCEPT=32u
+};
+
+/* A failed page does not expose its prefix. When a later item failed,
+ * revisit the same range one item at a time, preserving earlier healthy
+ * results. When its first selected item failed, advance only that visit.
+ * The failed item's durable state is unchanged and the next round retries
+ * it. Unknown/global failures retain the cursor. A sweep containing a
+ * failed visit is never reported as successfully complete. */
+static inline void r2_ci_recurrent_discovery_fault(R2CIRecurrent *r,R2CIRecurrentCursor *saved,
+    R2CIRecurrentCursor scan,unsigned mask,size_t limit,R2CIPageFault fault,R2CIRecurrentStep *out)
+{
+    out->status=R2_CI_RECURRENT_BLOCKED;
+    if(!r2_ci_recurrent_cursor_valid(scan)) return;
+    *saved=scan;
+    if(fault.id<=scan.after || fault.id>scan.through || fault.before>=limit) return;
+    out->fault=fault;
+    if(fault.before) {
+        r->narrow_discovery|=mask;
+        return;
+    }
+    if(fault.id<scan.through) {
+        saved->after=fault.id;
+        r->incomplete_discovery|=mask;
+        r->narrow_discovery&=~mask;
+    } else {
+        *saved=(R2CIRecurrentCursor){0};
+        r->incomplete_discovery&=~mask;
+        r->narrow_discovery&=~mask;
+    }
+}
+
+static inline size_t r2_ci_recurrent_discovery_limit(const R2CIRecurrent *r,unsigned mask,size_t limit)
+{
+    return (r->narrow_discovery&mask)?1:limit;
+}
+
+static inline void r2_ci_recurrent_discovery_advance(R2CIRecurrent *r,R2CIRecurrentCursor *saved,
+    R2CIRecurrentCursor scan,unsigned mask,int64_t next,int more,R2CIRecurrentStep *out)
+{
+    r2_ci_recurrent_advance(&scan,next,more);*saved=scan;
+    out->sweep_complete=!more && !(r->incomplete_discovery&mask);
+    if(!more) {
+        r->incomplete_discovery&=~mask;
+        r->narrow_discovery&=~mask;
+    }
+}
+
 /* Fair across lanes and across finite high-water sweeps. Newly inserted
  * IDs above the captured maximum enter a later sweep, rather than
  * extending this one indefinitely. Pages may observe different workspace
  * generations; this is discovery, not a consistent global ranking.
  * Repeated results are intentional until the owner changes their state.
- * On a failed page retain the cursor and rotate to the next lane.
+ * On a failed page rotate to the next lane; only a known first failed
+ * record advances its visit position, not any durable evidence state.
  * A successful page is metadata only: recheck versions and resolve native
  * dependencies before reconsidering a thread. A unit is not a time limit.
  * Return -1 for invalid inputs/binding; otherwise inspect status. */
@@ -205,13 +263,15 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
         if(!scan.through && (r2_ci_scalar(work,"SELECT coalesce(max(thread),0) FROM main.ci_concept_checkpoint;",&scan.through) || scan.through<0)) {
             out->status=R2_CI_RECURRENT_BLOCKED;return 0;
         }
-        R2CIConceptPage p={0};
-        if(r2_ci_concept_page(&r->maintenance,work,queue,index,scan.after,scan.through,limit,&p) ||
-            !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
-            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        unsigned mask=R2_CI_DISCOVERY_CONCEPT;
+        size_t cap=r2_ci_recurrent_discovery_limit(r,mask,limit);
+        R2CIConceptPage p={0};R2CIPageFault fault={0};
+        int rc=r2_ci_concept_page_observed(&r->maintenance,work,queue,index,scan.after,scan.through,cap,&p,&fault);
+        if(rc || !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,cap,p.has_more)) {
+            r2_ci_recurrent_discovery_fault(r,&r->concepts,scan,mask,cap,rc?fault:(R2CIPageFault){0},out);return 0;
         }
-        r2_ci_recurrent_advance(&scan,p.next_after,p.has_more);r->concepts=scan;
-        out->page.concepts=p;out->sweep_complete=!p.has_more;
+        r2_ci_recurrent_discovery_advance(r,&r->concepts,scan,mask,p.next_after,p.has_more,out);
+        out->page.concepts=p;
         out->status=p.count?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
         return 0;
     }
@@ -220,21 +280,24 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
         if(!scan.through && (r2_ci_scalar(work,"SELECT next_id-1 FROM main.ci_workspace_meta WHERE id=1;",&scan.through) || scan.through<0)) {
             out->status=R2_CI_RECURRENT_BLOCKED;return 0;
         }
-        R2CICueRefresh v={0};
-        int rc=r2_ci_workspace_refresh_next(&r->maintenance,work,queue,index,scan.after,scan.through,read,source,&v);
+        R2CICueRefresh v={0};R2CIPageFault fault={0};
+        int rc=r2_ci_workspace_refresh_next_observed(&r->maintenance,work,queue,index,scan.after,scan.through,read,source,&v,&fault);
         if(rc<0 || rc>1 || (rc==1 && (v.activation<=scan.after || v.activation>scan.through)) ||
             (rc==0 && v.activation) || memcmp(v.workspace.bytes,r->maintenance.workspace.bytes,16) ||
             memcmp(v.target.bytes,r->maintenance.target.bytes,16)) {
-            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+            if(rc>=0 || !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(queue) || !sqlite3_get_autocommit(index))
+                fault=(R2CIPageFault){0};
+            r2_ci_recurrent_discovery_fault(r,&r->refresh,scan,R2_CI_DISCOVERY_REFRESH,1,fault,out);return 0;
         }
         int more=rc==1 && v.activation<scan.through;
-        r2_ci_recurrent_advance(&scan,v.activation,more);r->refresh=scan;
-        out->page.refresh=v;out->sweep_complete=!more;
+        r2_ci_recurrent_discovery_advance(r,&r->refresh,scan,R2_CI_DISCOVERY_REFRESH,v.activation,more,out);
+        out->page.refresh=v;
         out->status=rc==1?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
         return 0;
     }
     if(lane==R2_CI_RECURRENT_KNOWLEDGE) {
         R2CIKnowledgeKind kind=r->knowledge_next;
+        out->knowledge_kind=kind;
         r->knowledge_next=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?R2_CI_KNOWLEDGE_ASSOCIATION:R2_CI_KNOWLEDGE_HYPOTHESIS;
         R2CIRecurrentCursor *saved=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?&r->hypotheses:&r->associations;
         R2CIRecurrentCursor scan=*saved;
@@ -243,13 +306,15 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
             "SELECT coalesce(max(edge_ref),0) FROM main.ci_relation;",&scan.through) || scan.through<0)) {
             out->status=R2_CI_RECURRENT_BLOCKED;return 0;
         }
-        R2CIKnowledgePage p={0};
-        if(r2_ci_knowledge_page(work,index,kind,scan.after,scan.through,limit,&p) ||
-            p.kind!=kind || !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
-            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        unsigned mask=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?R2_CI_DISCOVERY_HYPOTHESIS:R2_CI_DISCOVERY_ASSOCIATION;
+        size_t cap=r2_ci_recurrent_discovery_limit(r,mask,limit);
+        R2CIKnowledgePage p={0};R2CIPageFault fault={0};
+        int rc=r2_ci_knowledge_page_observed(work,index,kind,scan.after,scan.through,cap,&p,&fault);
+        if(rc || p.kind!=kind || !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,cap,p.has_more)) {
+            r2_ci_recurrent_discovery_fault(r,saved,scan,mask,cap,rc?fault:(R2CIPageFault){0},out);return 0;
         }
-        r2_ci_recurrent_advance(&scan,p.next_after,p.has_more);*saved=scan;
-        out->page.knowledge=p;out->sweep_complete=!p.has_more;
+        r2_ci_recurrent_discovery_advance(r,saved,scan,mask,p.next_after,p.has_more,out);
+        out->page.knowledge=p;
         out->status=p.count?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
         return 0;
     }
@@ -281,24 +346,26 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
         "SELECT coalesce(max(id),0) FROM main.ci_trigger;",&scan.through) || scan.through<0)) {
         out->status=R2_CI_RECURRENT_BLOCKED;return 0;
     }
+    unsigned mask=lane==R2_CI_RECURRENT_ATTENTION?R2_CI_DISCOVERY_ATTENTION:R2_CI_DISCOVERY_PROSPECTIVE;
+    size_t cap=r2_ci_recurrent_discovery_limit(r,mask,limit);
+    R2CIPageFault fault={0};
     size_t count=0;int more=0;int64_t next=0;
     if(lane==R2_CI_RECURRENT_ATTENTION) {
         R2CIAttentionPage p={0};
-        if(r2_ci_attention_page(work,index,scan.after,scan.through,limit,&p) ||
-            !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
-            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        int rc=r2_ci_attention_page_observed(work,index,scan.after,scan.through,cap,&p,&fault);
+        if(rc || !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,cap,p.has_more)) {
+            r2_ci_recurrent_discovery_fault(r,saved,scan,mask,cap,rc?fault:(R2CIPageFault){0},out);return 0;
         }
         out->page.attention=p;count=p.count;more=p.has_more;next=p.next_after;
     } else {
         R2CITriggerPage p={0};
-        if(r2_ci_trigger_page(work,index,0,NULL,now,scan.after,scan.through,limit,&p) ||
-            !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,limit,p.has_more)) {
-            out->status=R2_CI_RECURRENT_BLOCKED;return 0;
+        int rc=r2_ci_trigger_page_observed(work,index,0,NULL,now,scan.after,scan.through,cap,&p,&fault);
+        if(rc || !r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,scan,p.next_after,p.count,cap,p.has_more)) {
+            r2_ci_recurrent_discovery_fault(r,saved,scan,mask,cap,rc?fault:(R2CIPageFault){0},out);return 0;
         }
         out->page.prospective=p;count=p.count;more=p.has_more;next=p.next_after;
     }
-    r2_ci_recurrent_advance(&scan,next,more);*saved=scan;
-    out->sweep_complete=!more;
+    r2_ci_recurrent_discovery_advance(r,saved,scan,mask,next,more,out);
     out->status=count?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
     return 0;
 }
