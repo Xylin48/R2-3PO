@@ -2,6 +2,7 @@
 #define R2_CI_CONCEPT_THREAD_H
 #include "r2_ci_concept_review.h"
 #include "r2_ci_coordinator.h"
+#include "r2_ci_page_fault.h"
 
 /* Persist the precise review associated with an existing durable thread
  * checkpoint. The candidate and its classifications remain in the
@@ -247,10 +248,11 @@ typedef struct {
     int has_more;
     R2CIConceptCue items[R2_CI_THREAD_PAGE_MAX];
 } R2CIConceptPage;
-static inline int r2_ci_concept_page(const R2CICoordinator *binding,
+static inline int r2_ci_concept_page_observed(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
-    R2CIConceptPage *out)
+    R2CIConceptPage *out,R2CIPageFault *fault)
 {
+    if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CIConceptPage){0};
     R2CICoordinator actual={0};
@@ -277,7 +279,11 @@ static inline int r2_ci_concept_page(const R2CICoordinator *binding,
     for(size_t i=0;i<p.count;i++) {
         R2CIConceptContinuation v={0};
         if(r2_ci_concept_continuation(binding,work,queue,index,ids[i],&v)!=R2_CI_CONCEPT_OK ||
-            v.thread.state>=R2_CI_THREAD_COMPLETED) return -1;
+            v.thread.state>=R2_CI_THREAD_COMPLETED) {
+            if(fault && sqlite3_get_autocommit(work) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(index))
+                *fault=(R2CIPageFault){.id=ids[i],.before=i};
+            return -1;
+        }
         p.items[i]=(R2CIConceptCue){.thread=v.thread.id,.version=v.thread.version,
             .candidate=v.saved.candidate,.reviewed_version=v.saved.version,.stage=v.thread.stage,.state=v.thread.state,
             .checkpoint_changed=v.checkpoint_changed,.review_changed=v.review_changed,
@@ -285,5 +291,11 @@ static inline int r2_ci_concept_page(const R2CICoordinator *binding,
         p.next_after=ids[i];
     }
     *out=p;return 0;
+}
+static inline int r2_ci_concept_page(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
+    R2CIConceptPage *out)
+{
+    return r2_ci_concept_page_observed(binding,work,queue,index,after,through,limit,out,NULL);
 }
 #endif
