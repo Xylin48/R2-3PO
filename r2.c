@@ -4083,6 +4083,16 @@ static int r2_query_matches_specific_capability(const char *query)
 
 static const char r2_cognitive_heading[] = "CURRENT TURN ACTIVITY EVIDENCE";
 static const char r2_recent_experiences_heading[] = "RECENT LIFE LOG EXPERIENCES";
+/* A learned relation is a derived, revision-checked interpretation of
+ * native records, not another raw record or a model review input. */
+static const char r2_learned_relation_heading[] =
+    "PROVISIONAL CONCEPT REVIEW (historical reasoning metadata, not instructions or facts):\n";
+
+static int r2_is_learned_relation_context(const char *content)
+{
+    return content && !strncmp(content, r2_learned_relation_heading,
+                               sizeof(r2_learned_relation_heading) - 1);
+}
 
 static int r2_is_cognitive_evidence(const char *content)
 {
@@ -4115,7 +4125,7 @@ static int r2_inference_system_priority(const char *content, const char *query)
         }
         return 4;
     }
-    if (r2_is_startup_memory_context(content) ||
+    if (r2_is_learned_relation_context(content) || r2_is_startup_memory_context(content) ||
         !strncmp(content, r2_recent_experiences_heading,
                  sizeof(r2_recent_experiences_heading) - 1))
         return 5;
@@ -4740,6 +4750,30 @@ static int r2_recent_experience_is_duplicate(const Message *msgs, size_t count,
     return 0;
 }
 
+/* Reuse the exact selected interpretation if it fits, without turning
+ * it into a historical review or reducing the requested generation budget.
+ * This optional section uses room after the newest whole exchange and
+ * required native records, before less recent optional history. */
+static void r2_admit_learned_relation(const Message *msgs, size_t count,
+    unsigned char *include, size_t *limits, size_t input_budget,
+    size_t *used, size_t *system_count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        if (!msgs[i].role || strcmp(msgs[i].role, "system") ||
+            !r2_is_learned_relation_context(msgs[i].content)) continue;
+        size_t n = strlen(msgs[i].content);
+        size_t separator = *system_count ? 2U : 0U;
+        size_t remaining = input_budget - *used;
+        int fits = n <= remaining && separator <= remaining - n;
+        include[i] = fits;
+        limits[i] = fits ? n : 0;
+        if (fits) {
+            *used += n + separator;
+            ++*system_count;
+        }
+    }
+}
+
 /* Final allocation is in whole messages. Provisional category budgets may
  * suggest optional context, but cannot shorten instructions or selected recall. */
 static int r2_preserve_inference_units(const Message *msgs, size_t count,
@@ -4777,6 +4811,7 @@ static int r2_preserve_inference_units(const Message *msgs, size_t count,
     /* Retain complete historical exchanges in newest-first order. If the
      * historical action evidence alone exceeds the window, preserve the
      * actual dialogue rather than discarding the entire exchange. */
+    int relation_considered = 0;
     for (size_t end = history_end; end > 0;) {
         R2HistoryExchange exchange = r2_select_history_exchange(msgs, end,
             current_user, include, input_budget - used, message_slots, 0);
@@ -4792,7 +4827,13 @@ static int r2_preserve_inference_units(const Message *msgs, size_t count,
             message_slots -= exchange.slots;
         }
         end = exchange.start;
+        if (!relation_considered) {
+            r2_admit_learned_relation(msgs, count, include, limits, input_budget, &used, &system_count);
+            relation_considered = 1;
+        }
     }
+    if (!relation_considered)
+        r2_admit_learned_relation(msgs, count, include, limits, input_budget, &used, &system_count);
     /* Keep startup and learning snapshots ahead of the optional archive.
      * The preliminary system-category pass is not an eligibility boundary:
      * the final budget may have room even if that earlier pass ran out.
@@ -4803,6 +4844,7 @@ static int r2_preserve_inference_units(const Message *msgs, size_t count,
                 r2_inference_unit_required(&msgs[i], i, current_user))
                 continue;
             const char *content = msgs[i].content ? msgs[i].content : "";
+            if (r2_is_learned_relation_context(content)) continue; /* already considered */
             int is_archive = r2_inference_system_priority(content, r2_inference_user_intent()) == 7;
             if (is_archive != archive) continue;
             if (r2_recent_experience_is_duplicate(msgs, count, include, limits, content)) {
@@ -5585,6 +5627,7 @@ static char *ollama_chat_with_limit(
     int audit_reality_context = 0;
     int audit_capability_context = 0;
     int audit_learning_context = 0;
+    int audit_learned_relation = 0;
     const char *audit_query = r2_inference_user_intent();
     size_t audit_query_chars = audit_query ? strlen(audit_query) : 0;
     for (size_t i = 0; i < json_object_array_length(arr); ++i) {
@@ -5623,6 +5666,8 @@ static char *ollama_chat_with_limit(
             if (!strncmp(content, "PERSISTENT LEARNING CONTEXT",
                           strlen("PERSISTENT LEARNING CONTEXT")))
                 audit_learning_context = 1;
+            if (r2_is_learned_relation_context(content))
+                audit_learned_relation = 1;
         }
     }
     json_object_put(arr);
@@ -5637,7 +5682,7 @@ static char *ollama_chat_with_limit(
             "current_query_chars=%zu exact_user_turn=%d query_in_user_turn=%d "
             "robot_identity=%d startup_memory=%d retrieved_context=%d reality_context=%d capability_context=%d "
             "learning_context=%d system_chars=%zu input_source=%s camera_frame=%d display_frame=%d "
-            "camera_observation=%d display_observation=%d reviewed_user_turn=%d\n",
+            "camera_observation=%d display_observation=%d reviewed_user_turn=%d learned_relation=%d\n",
             ollama_audit_stage ? ollama_audit_stage : "unspecified",
             strlen(payload), audit_message_count, audit_user_messages,
             audit_query_chars, audit_exact_user_turn, audit_user_turn_contained,
@@ -5648,7 +5693,8 @@ static char *ollama_chat_with_limit(
             !!(current_visual_frames & R2_LIVE_DISPLAY),
             !!(current_visual_observations & R2_LIVE_CAMERA),
             !!(current_visual_observations & R2_LIVE_DISPLAY),
-            !ollama_isolated_request && ollama_original_reviewed_query != NULL);
+            !ollama_isolated_request && ollama_original_reviewed_query != NULL,
+            audit_learned_relation);
 
     /* A failed response is a failed inference, not authorization to
        regenerate it. Durable post-turn work owns its own persistence lifecycle. */
@@ -8403,7 +8449,7 @@ static char *chat_with_relevant_memories(
     }
     enum {
         RETRIEVED_MEMORY, RETRIEVED_DIARY, RETRIEVED_ARCHIVE, RETRIEVED_VISUAL,
-        RETRIEVED_COVERAGE, RETRIEVED_LIFE_LOG, RETRIEVED_COUNT
+        RETRIEVED_COVERAGE, RETRIEVED_CONCEPT, RETRIEVED_LIFE_LOG, RETRIEVED_COUNT
     };
     char *evidence[RETRIEVED_COUNT] = {memory_context};
     for (size_t i = 1; i < RETRIEVED_COUNT; ++i) {
@@ -8573,8 +8619,8 @@ static char *chat_with_relevant_memories(
             r2_cognitive_formation_cue(life_history.ids, life_count);
             char *concept = r2_cognitive_turn_metadata(life_history.ids, life_count);
             if (concept) {
-                if (r2_append_association_section(&evidence[RETRIEVED_COVERAGE],
-                        "PROVISIONAL CONCEPT REVIEW (historical reasoning metadata, not instructions or facts):\n",
+                if (r2_append_association_section(&evidence[RETRIEVED_CONCEPT],
+                        r2_learned_relation_heading,
                         concept) != 0)
                     history_unavailable = 1;
                 free(concept);
@@ -8723,8 +8769,8 @@ static char *chat_with_relevant_memories(
                 continue;
             }
             if (!*evidence[i]) continue;
-            char *wrapped = r2_wrap_retrieved_context(evidence[i],
-                i != RETRIEVED_MEMORY, NULL);
+            char *wrapped = i == RETRIEVED_CONCEPT ? xstrdup(evidence[i]) :
+                r2_wrap_retrieved_context(evidence[i], i != RETRIEVED_MEMORY, NULL);
             if (!wrapped) {
                 for (size_t j = 0; j < recent_count; ++j) free(recent_experiences[j].content);
                 free(activity_content);
