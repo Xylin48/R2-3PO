@@ -8065,8 +8065,11 @@ static void r2_history_observe_cue(void *context, size_t ordinal,
 
 static void r2_collect_life_history(const char *const *keywords, size_t count,
                                     int search_limit, int include_operational,
-                                    R2HistorySelection *selection)
+                                    int observe_cues, R2HistorySelection *selection)
 {
+#ifndef R2_ENABLE_COGNITIVE_INTEGRATION
+    (void)observe_cues;
+#endif
     int searches = 0;
     size_t i = 0;
     for (; i < count && searches < search_limit; ++i) {
@@ -8078,7 +8081,7 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
         R2CITurnCueReceipt observed[R2_CI_CONTEXT_CUES]={0};
         size_t first=selection->count;
         size_t observe_limit=first<R2_CI_CONTEXT_CUES?R2_CI_CONTEXT_CUES-first:0;
-        int cognitive=atomic_load(&cognitive_context_ready);
+        int cognitive=observe_cues && atomic_load(&cognitive_context_ready);
         int rc = r2_log_search_additional_records_observed(keywords[i], 3, include_operational,
             selection->ids, selection->count, &found,
             cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
@@ -8337,7 +8340,7 @@ static void r2_cognitive_formation_cue(const R2EvidenceGeneration *generation,
     if (!scope || !ids || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_formation_ready) ||
         r2_evidence_key_valid(&scope->formation_cue.key)) return;
-    if (count > R2_CI_CONTEXT_CUES) count = R2_CI_CONTEXT_CUES;
+    if (count > R2_CI_CONTEXT_DIRECT_CUES) count = R2_CI_CONTEXT_DIRECT_CUES;
     for (size_t i = 0; i < count; ++i) {
         if (cues[i].key.id!=ids[i] ||
             memcmp(cues[i].key.generation.bytes,generation->bytes,sizeof(generation->bytes))) continue;
@@ -8564,7 +8567,7 @@ static char *chat_with_relevant_memories(
         life_history.recent_conversation_id =
             r2_log_latest_conversation(&life_history.recent_user, &life_history.recent_reply);
         r2_collect_life_history(keywords, keyword_count, history_search_limit,
-                                explicit_recall, &life_history);
+                                explicit_recall, 1, &life_history);
         if (r2_format_recent_experiences(recent_experiences, &recent_count, recent_ids) != 0)
             life_history.incomplete = 1;
         history_unavailable = life_history.incomplete;
@@ -12387,7 +12390,7 @@ static char *r2_reflective_recall(const char *cue)
                                                &diary_incomplete, &diary_unsearched);
     R2HistorySelection log = {0};
     if (r2_log_is_initialized())
-        r2_collect_life_history(keywords, count, R2_TURN_HISTORY_SEARCHES, 0, &log);
+        r2_collect_life_history(keywords, count, R2_TURN_HISTORY_SEARCHES, 0, 0, &log);
     else
         log.incomplete = 1;
     free(keywords_text);

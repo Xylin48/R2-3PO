@@ -119,6 +119,14 @@ int main(void)
     sql(queue,"DROP TRIGGER block_ack;");
     assert(r2_ci_coordinator_retry(queue,idx,d,reader,&s)==0 && s.reads==reads);
     assert(r2_ci_job_ack(queue,idx,&stale)==-1 && r2_ci_job_read(queue,d,&job)==1 && job.state==R2_CI_JOB_ACKED && job.attempt==3);
+    /* A claim with no committed receipt could still belong to an active
+       worker. A replay pass must leave the attempt and native source alone. */
+    R2CIJob inflight={0};
+    assert(!r2_ci_job_claim(queue,e,&inflight));
+    c.next_lane=R2_CI_LANE_CONSOLIDATION;c.replay_first=1;reads=s.reads;
+    assert(!r2_ci_coordinator_tick(&c,work,queue,idx,reader,&s,1,NULL,NULL,&t) &&
+        !t.acknowledged && !t.blocked && s.reads==reads &&
+        r2_ci_job_read(queue,e,&job)==1 && r2_ci_job_same_claim(&job,&inflight));
     assert(r2_ci_coordinator_retry(queue,idx,e,reader,&s)==0);
     assert(scalar(idx,"SELECT count(*) FROM ci_episode;")==3);
     for(int i=0;i<100;i++){assert(!r2_ci_coordinator_tick(&c,work,queue,idx,reader,&s,8,NULL,NULL,&t) && !t.blocked);if(t.idle==3 && !t.delivery_steps)break;assert(i<99);}

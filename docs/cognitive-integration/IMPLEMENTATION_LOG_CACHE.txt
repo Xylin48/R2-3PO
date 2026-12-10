@@ -2739,3 +2739,92 @@ sanitized timings (ms): scan 2962.27, consolidation 2512.52,
 correction/refresh/consolidation 1329.33, replay 76.52; prior/coherent
 1000-binding pairs 229.44/216.68, 187.97/196.21, 205.60/184.04.
 No stable speedup claim from these variable synthetic measurements.
+
+
+P5 Phase F — full-tree verification, committed-claim recovery and foreground cue coverage
+2026-12-10 | Audit 553 | Starting checkpoint 3150f5ad912ec1bb405abbb07cfe8e1f756d308f
+
+Verified the GitHub branch ref, reassembled all 355 tracked blobs from the
+older local Git object store and the connector, and independently matched
+the checkpoint tree dbd99d211b634fad85d27df19a39fed2ab801109 and the original
+commit ID. The older dirty checkout and live R2 stores were not changed.
+This is a full tracked-source build, distinct from the previous extracted
+core checks. GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5 and json-c 0.18.
+
+Baseline: both strict production configurations build. The first direct
+native suite ran 42/44. The pressure fixture lacked its r2_ci_scalar
+adapter. The extended semantic fixture omitted the read-only connection's
+foreign-key setting after opening the destination by itself; production
+r2_cognitive_turn_metadata enables it and r2_ci_schema_ready requires it.
+Both repaired fixtures passed directly, including the standalone disputed
+prior adoption and all 512 corrected revisions preserving the original
+2,000 episodes. An early suite rerun under concurrent load timed out on
+the extended fixture at the harness's 120-second default; reruns use the
+runner's existing --timeout 600. LeakSanitizer fails in this sandbox.
+ASan/UBSan runs use LSAN_OPTIONS=detect_leaks=0 here.
+
+Recurrent consolidation: follow r2_ci_scheduler_step -> recurrent
+maintenance -> coordinator -> queue claim -> index episode/receipt ->
+acknowledgment. A failed queue write after destination commit left a claim
+that production's pending-only discovery never revisited. The coordinator
+now alternates finite pending and claimed visit rounds. A claimed visit
+can acknowledge an exact committed receipt with no native callback and
+no attempt increment. It holds target identity and receipt in one index
+read snapshot before performing the original exact claim transition. The
+queue transaction verifies its queue and target again after the update.
+A claimed job without a receipt remains untouched because an older worker
+might still own it. The existing explicit exclusive retry continues to
+cover unfinished and deferred work. No cross-file atomicity is assumed.
+
+Executed pressure: the existing scheduler fixture completed all six
+intent lanes and 528 original turns with a continuing backlog, 16 late
+arrivals, blocked historical source reads that did not advance the
+checkpoint, one competing queue transaction, two restarts, and an
+active corrected turn that reused its initial episode. The index commit
+preceding the injected queue acknowledgment failure was verified before
+restart. The recovered claim retained its first attempt and committed
+episode. All three derived stores passed foreign_key_check. The direct
+native suite with these changes completed 44/44. An isolated run of the
+same scheduler fixture with its corpus extended to 2,000 original turns
+also passed: 36,385 scheduler calls after the initial sample, 33.56 s
+elapsed and 12,564 KiB max RSS. This is synthetic, with a scoped native
+SQLite reader and actual scheduler operations, and does not measure wall
+time on the deployment host. CI-13/14/16/17, IV A05/A09/A10/A11, V40.
+
+Foreground: a production executable experiment traced the selected Life
+Log records through the preserved native observation callback, adopted
+result, context allocator and final Llama request body. On the third
+ordinary turn, the exact original historical cue still reached the raw
+retrieval context but newer unrelated matches exhausted the two
+cognitive discovery slots. The observed path now searches up to twelve
+already selected exact cue receipts. The existing four-candidate bound,
+two extended cue freshness checks, six-source ceiling and exact native
+revision comparison remain. Plain ID-based callers and formation keep
+the prior two-cue bound; standalone reflection recall need not collect
+turn-only fingerprints. Evidence never becomes a new experience by
+being used. The additional bounded discovery work needs latency
+measurement on the actual history. CI-05/06/10/16, IV A16/A21, V36/V37.
+
+Executed model-fixture and rollback checks: both production builds
+passed the existing inference_request_runtime with wrapped libcurl.
+Actual compiled old/new executable tests used old checkpoint 3ce6497
+and one disposable workspace: old opted in, current opted in, old opted
+in, old legacy, current opted in. Exact native ID sequence
+13/32/61/88/125, dialogue bytes and the previous exchange in each actual
+Llama request were preserved. Native and derived database integrity and
+foreign keys passed across all five launches. The paired older and
+current Life Log migration and linked retrieval fixtures also passed.
+A second experiment used an actual extended adoption exported from the
+native semantic fixture and compiled current/old/current executables
+on the same disposable stores. Current requests carried historical
+cue 3, adopted receipt 1, 53 roots and its attributed synthesis, also
+after the older executable appended a newer matching turn. The older
+binary preserved the extended result and source rows while retaining its
+normal native evidence path. All three appended their exact original
+turn once. Both experiments substitute transport responses only.
+Loopback socket creation/bind is denied here, so the stock HTTP server
+fixture and actual Ollama models remain unverified. CI-01/10/21,
+IV A15/A21/A25/A27, V35/V36/V38/V39.
+
+No schema change, new database, startup identity/model change, main
+merge, physical deployment, Alternate Self or Living Colors work.

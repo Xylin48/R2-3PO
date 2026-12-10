@@ -5,6 +5,12 @@
 #include <stdio.h>
 #include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
+static int64_t scalar(sqlite3 *db,const char *query)
+{
+    int64_t value=-1;
+    assert(!r2_ci_scalar(db,query,&value));
+    return value;
+}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 static int relation_reader(void *ctx,int64_t id,R2EvidenceRelationBundle *out)

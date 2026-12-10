@@ -215,7 +215,10 @@ static inline int r2_ci_job_transition(sqlite3 *db,const R2CIJob *job,R2CIJobSta
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,job->attempt);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
-    R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,job->id,&j)==1 && j.state==state && j.episode==episode && j.attempt==job->attempt && r2_ci_revision_matches(&j.input,&job->input);
+    R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,job->id,&j)==1 && j.state==state &&
+        j.episode==episode && j.attempt==job->attempt &&
+        !memcmp(j.queue.bytes,job->queue.bytes,16) && !memcmp(j.target.bytes,job->target.bytes,16) &&
+        r2_ci_revision_matches(&j.input,&job->input);
     return r2_ci_finish(db,ok);
 }
 
@@ -317,15 +320,25 @@ static inline R2CIBindResult r2_ci_bind_turn(sqlite3 *db,const R2CIRevision *inp
     *out=episode;return R2_CI_BIND_COMMITTED;
 }
 
-/* Acknowledgment always reads actual committed destination receipt.
- * If queue update fails, the claim remains recoverable and no duplicate
- * episode is needed. Only a serialized owner calls this worker API. */
+/* 1 acknowledged, 0 no committed receipt, -1 read or transition failure.
+ * Check the destination identity and receipt in one committed snapshot.
+ * Replay never resolves native input or claims an operation. A competing
+ * acknowledgement is fenced by the queue's exact claim transition. */
+static inline int r2_ci_job_replay_ack(sqlite3 *queue,sqlite3 *index,const R2CIJob *job)
+{
+    if(!job || job->state!=R2_CI_JOB_CLAIMED || !r2_ci_job_input_valid(&job->input) ||
+        !r2_ci_schema_ready(index) || !sqlite3_get_autocommit(index) ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t episode=0;R2EvidenceGeneration target={0};
+    int found=!r2_ci_consolidation_token(index,&target) && !memcmp(job->target.bytes,target.bytes,16)?
+        r2_ci_receipt_tx(index,&job->input,&episode):-1;
+    if(r2_ci_finish(index,found>=0)) return -1;
+    if(!found) return 0;
+    return r2_ci_job_transition(queue,job,R2_CI_JOB_ACKED,episode)?-1:1;
+}
 static inline int r2_ci_job_ack(sqlite3 *queue,sqlite3 *index,const R2CIJob *job)
 {
-    int64_t episode=0;R2EvidenceGeneration target={0};
-    if (!job || r2_ci_consolidation_token(index,&target) || memcmp(job->target.bytes,target.bytes,16) ||
-        r2_ci_receipt_read(index,&job->input,&episode)!=1) return -1;
-    return r2_ci_job_transition(queue,job,R2_CI_JOB_ACKED,episode);
+    return r2_ci_job_replay_ack(queue,index,job)==1?0:-1;
 }
 
 /* 0 acknowledged; 1 deferred; 2 superseded; -1 failure (claim retained).

@@ -8,7 +8,10 @@
  * source mutation. The read-only index connection is not a new owner.
  * A small independent source budget bounds the synchronous recheck;
  * larger concepts remain available to the background selected path. */
-#define R2_CI_CONTEXT_CUES 2
+/* Discovery may look past recent dialogue in the existing topic results.
+ * Keep direct callers and native freshness checks on their prior bound. */
+#define R2_CI_CONTEXT_CUES 12
+#define R2_CI_CONTEXT_DIRECT_CUES 2
 #define R2_CI_CONTEXT_SOURCES 6
 #define R2_CI_CONTEXT_CANDIDATES 4
 /* A transient fingerprint of a native record actually selected by the
@@ -103,7 +106,8 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     if(!index || !target || !journal || !ids || !count || !read ||
         ((generation || observed) && !r2_evidence_generation_valid(generation)) ||
         !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
-    if(count>R2_CI_CONTEXT_CUES) count=R2_CI_CONTEXT_CUES;
+    size_t cue_limit=observed?R2_CI_CONTEXT_CUES:R2_CI_CONTEXT_DIRECT_CUES;
+    if(count>cue_limit) count=cue_limit;
     R2EvidenceKey keys[R2_CI_CONTEXT_CUES]={0};
     const R2CITurnCueReceipt *selected_receipts[R2_CI_CONTEXT_CUES]={0};
     size_t nk=0;
@@ -167,15 +171,18 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
             size_t position=0;
             ok=!r2_ci_turn_context_receipt_tx(index,&s.sources[i].key,receipts,&checks,&position);
         }
+        size_t extended_cues=0;
         for(size_t i=0;ok && i<nk;i++) {
             if(!(items[k].matched&(UINT64_C(1)<<i))) continue;
             if(adoption.extended) {
+                if(extended_cues==R2_CI_CONTEXT_DIRECT_CUES) break;
                 if(adoption.state==R2_CI_ADOPTION_CURRENT) {
                     int member=r2_ci_turn_context_member_tx(index,&review,&keys[i]);
                     if(member<0) {ok=0;break;}
                     if(!member) continue;
                 }
                 ok=!r2_ci_turn_context_receipt_tx(index,&keys[i],receipts,&checks,&cue_positions[i]);
+                extended_cues++;
             } else {
                 for(size_t j=0;j<checks;j++)
                     if(r2_evidence_key_equal(&receipts[j].key,&keys[i])) {cue_positions[i]=j;break;}

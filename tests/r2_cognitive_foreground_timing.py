@@ -22,6 +22,10 @@ CONTEXT = 8192
 HISTORY = 4096
 SAMPLES_PER_PROCESS = 12
 SCHEDULER_WARMUP_SECONDS = 15
+# The scheduler runs once per second and visits multiple lanes before
+# returning to the historical source. Leave room for a full rotation
+# while sampling foreground replies in both modes.
+TURN_SPACING_SECONDS = 2
 
 
 def wait_for(process: subprocess.Popen, output: Path, needle: str, count: int) -> None:
@@ -74,13 +78,15 @@ def measure(binary: Path, workspace: Path, url: str, log_path: Path, enabled: in
                 if enabled:
                     assert before > 0, log_path.read_text(errors="replace")[-5000:]
                 for turn in range(SAMPLES_PER_PROCESS + 1):
+                    if turn:
+                        time.sleep(TURN_SPACING_SECONDS)
                     start = time.monotonic()
                     process.stdin.write(f"talk Timing foreground record {turn}.\n")
                     process.stdin.flush()
                     wait_for(process, log_path, "R2-3PO: " + fixture.REPLY, turn + 1)
                     if turn:
                         elapsed.append((time.monotonic() - start) * 1000)
-                    time.sleep(0.4)
+                after_and_through = feed_position(workspace) if enabled else None
                 process.stdin.write("exit\n")
                 process.stdin.flush()
                 assert process.wait(timeout=30) == 0
@@ -91,8 +97,8 @@ def measure(binary: Path, workspace: Path, url: str, log_path: Path, enabled: in
     output = log_path.read_text(errors="replace")
     assert ("Recurrent storage coordinator attached" in output) == bool(enabled)
     assert "[R2-3PO shut down.]" in output
-    if enabled:
-        after, through = feed_position(workspace)
+    if after_and_through is not None:
+        after, through = after_and_through
         assert 0 < before < after < through and through >= seed_end, (before, after, through)
         print(f"{log_path.stem} cognitive={enabled} feed cursor {before} to {after} of {through}.", flush=True)
     return elapsed

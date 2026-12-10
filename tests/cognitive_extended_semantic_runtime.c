@@ -336,6 +336,26 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         context.adoption.state==R2_CI_ADOPTION_CURRENT && context.historical_roots==roots &&
         context.sources==3 && context.verified==3 && strstr(context.synthesis,"revisable scoped pattern"));
     assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
+    /* New topic matches ahead of the historical root must not crowd out
+       an already selected, source-bound cue. Its receipt still specifies
+       exact bytes and supplies only the usual fresh-check plan. */
+    sql(src,"INSERT INTO r2_log_events VALUES(1001,'b','b',1001,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),"
+        "(1002,'b','b',1002,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1001,'reminded of the topic','reply'),(1002,'another reminder','reply');");
+    native_writes=sqlite3_total_changes(src);
+    int64_t selected[3]={1002,1001,historical};
+    R2CITurnCueReceipt observed[3]={0};
+    for(size_t i=0;i<3;i++) {
+        observed[i].key=(R2EvidenceKey){g,R2_EVIDENCE_LIFE_LOG,selected[i]};
+        R2EvidenceScopedPage native={0};
+        assert(!reader(src,R2_EVIDENCE_LIFE_LOG,selected[i]-1,selected[i],1,&native) && native.page.count==1 &&
+            !r2_ci_digest_record(&observed[i].key,native.page.records,observed[i].digest));
+        r2_evidence_scoped_release(&native);
+    }
+    assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,selected,3,
+        observed,reader,src,&context)==1 && context.cue.id==historical && context.adoption.id==adopted &&
+        context.adoption.state==R2_CI_ADOPTION_CURRENT && context.sources==3 && context.verified==3);
+    assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
     sqlite3 *foreground=NULL;
     assert(sqlite3_open_v2(sqlite3_db_filename(s->index,"main"),&foreground,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
     sql(foreground,"PRAGMA foreign_keys=ON;");
@@ -377,6 +397,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(!sqlite3_close(s->work));s->work=NULL;assert(!unlink(work_path));
     sqlite3 *standalone=NULL;
     assert(sqlite3_open_v2(sqlite3_db_filename(s->index,"main"),&standalone,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
+    sql(standalone,"PRAGMA foreign_keys=ON;");
     R2CIExtendedResultReceipt saved_result={0};R2CIExtendedStage saved_stage={0};
     R2CIExtendedManifestCursor verified={0};int64_t result=0;
     sql(standalone,"BEGIN;");

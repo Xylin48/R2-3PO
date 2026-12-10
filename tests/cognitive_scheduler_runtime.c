@@ -11,6 +11,20 @@ static int read_source(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t thr
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 static int bounds(void *ctx,R2EvidenceBounds *out)
 {return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
+typedef struct {sqlite3 *db;int fail_history,unavailable;} SchedulerSource;
+static int scheduler_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    SchedulerSource *source=ctx;
+    if(source->fail_history && owner==R2_EVIDENCE_LIFE_LOG && through-after>1) {
+        *out=(R2EvidenceScopedPage){0};
+        source->unavailable++;
+        return -1;
+    }
+    return read_source(source->db,owner,after,through,limit,out);
+}
+static int scheduler_bounds(void *ctx,R2EvidenceBounds *out)
+{return bounds(((SchedulerSource *)ctx)->db,out);}
 static int yield_now(void *ctx){return *(int *)ctx;}
 static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration generation)
 {
@@ -75,7 +89,8 @@ int main(void)
         "INSERT INTO r2_log_pending_conversations VALUES(1,'one','reply'),(2,'two','reply');");
     R2EvidenceGeneration generation={0};assert(!r2_evidence_generation_ensure(src,&generation));
     R2CISchedulerReport report={0};int stop=1;
-#define STEP() r2_ci_scheduler_step(&s,bounds,read_source,src,100,3,2,yield_now,&stop,&report)
+    SchedulerSource source={.db=src};
+#define STEP() r2_ci_scheduler_step(&s,scheduler_bounds,scheduler_read,&source,100,3,2,yield_now,&stop,&report)
     assert(STEP()==R2_CI_SCHED_YIELDED && !s.ticks_until_feed && !s.recurrent.turn_scan);
     stop=0;assert(STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH && s.recurrent.turn_scan>0);
     int64_t scan=s.recurrent.turn_scan;
@@ -115,11 +130,31 @@ int main(void)
     assert(episodes>2 && episodes<512);
     printf("Native feed backlog: %u intent visits in %d scheduler calls, %" PRId64 " episodes.\n",
         visits,attempts,episodes);
+    /* Keep an active cue while native turns are arriving. A correction
+     * must reach the same episode through refresh and consolidation. */
+    R2EvidenceKey cue={generation,R2_EVIDENCE_LIFE_LOG,1};
+    R2CIRevision original={0};R2CIWorkspace workspace={0};
+    int64_t original_episode=0,activation=0;
+    assert(r2_ci_revision_read(s.index,&cue,&original)==1 &&
+        r2_ci_receipt_read(s.index,&original,&original_episode)==1);
+    assert(!r2_ci_workspace_load(s.work,&workspace) &&
+        !r2_ci_workspace_activate(&workspace,s.index,&original,R2_CI_FOCUS_DIALOGUE,&activation) &&
+        !r2_ci_workspace_checkpoint(s.work,&workspace));
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected under load' WHERE event_id=1;");
+    /* Fail at the actual queue commit boundary, after the scheduler
+     * has written a destination receipt. A new scheduler must recover
+     * the original claim while the feed and healthy jobs remain active. */
+    sql(s.queue,"CREATE TEMP TRIGGER fail_ack BEFORE UPDATE ON main.ci_job "
+        "WHEN old.native_id=100 AND new.state=5 BEGIN SELECT RAISE(ABORT,'injected ack failure'); END;");
+    int64_t interrupted_job=0,committed_episode=0;
+    sqlite3 *competing_queue=NULL;
+    assert(!sqlite3_open(queue,&competing_queue));
+    int competed=0,unavailable_steps=0;
     /* Continue through the original high-water and a second range
      * while new native turns arrive. Restart twice under backlog.
      * Foreground yields may not consume work. */
     const int total=528;
-    int changes=0,last_scan=0,restarted_append=0;
+    int changes=0,last_scan=0,restarted_initial=0,restarted_append=0;
     for(int i=0;i<25000;i++) {
         if(i<16*137 && i%137==0) {
             char append[512];
@@ -133,7 +168,15 @@ int main(void)
         int append_scan=!restarted_append && i>=16*137 && i%8==0 &&
             scalar(s.index,"SELECT count(*) FROM ci_turn_scan WHERE id=(SELECT scan_id FROM ci_turn_feed) "
                 "AND through_id=528 AND after_id>512 AND done=0;");
-        if(i==997 || append_scan) {
+        int initial_restart=!restarted_initial && interrupted_job>0 && !append_scan;
+        if(initial_restart || append_scan) {
+            if(initial_restart) {
+                R2CIJob interrupted={0};
+                assert(interrupted_job>0 && r2_ci_job_read(s.queue,interrupted_job,&interrupted)==1 &&
+                    interrupted.state==R2_CI_JOB_CLAIMED && interrupted.attempt==1 &&
+                    r2_ci_receipt_read(s.index,&interrupted.input,&committed_episode)==1);
+                restarted_initial=1;
+            }
             int64_t before=scalar(s.index,"SELECT scan_id FROM ci_turn_feed;");
             R2CITurnScan prior={0},reopened={0};
             assert(r2_ci_turn_scan_read(s.index,before,&prior)==1 && !prior.done);
@@ -153,14 +196,52 @@ int main(void)
                 s.ticks_until_intent==intent && s.recurrent.turn_scan==active);
             stop=0;
         }
+        int compete=!competed && i>400 && s.recurrent.next==R2_CI_RECURRENT_MAINTENANCE &&
+            s.recurrent.maintenance.next_lane==R2_CI_LANE_CONSOLIDATION &&
+            !s.recurrent.maintenance.replay_first && s.ticks_until_intent;
+        if(compete) sql(competing_queue,"BEGIN IMMEDIATE;");
+        source.fail_history=i>=220 && i<320;
+        R2CITurnScan before_outage={0};
+        int reads_before=source.unavailable;
+        if(source.fail_history && s.recurrent.turn_scan)
+            assert(r2_ci_turn_scan_read(s.index,s.recurrent.turn_scan,&before_outage)==1);
         assert(STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+        if(source.unavailable!=reads_before) {
+            R2CITurnScan unchanged={0};
+            assert(report.step.lane==R2_CI_RECURRENT_SOURCE && report.step.status==R2_CI_RECURRENT_BLOCKED &&
+                s.recurrent.turn_scan>0 && r2_ci_turn_scan_read(s.index,s.recurrent.turn_scan,&unchanged)==1 &&
+                unchanged.after==before_outage.after && unchanged.through==before_outage.through);
+            unavailable_steps++;
+        }
+        if(compete) {
+            sql(competing_queue,"ROLLBACK;");
+            assert(report.step.lane==R2_CI_RECURRENT_MAINTENANCE &&
+                report.step.status==R2_CI_RECURRENT_BLOCKED && report.step.page.maintenance.failed_job>0);
+            competed=1;
+        }
+        if(!restarted_initial && report.step.lane==R2_CI_RECURRENT_MAINTENANCE &&
+            report.step.page.maintenance.failed_job) {
+            int64_t failed=report.step.page.maintenance.failed_job;
+            R2CIJob state={0};
+            assert(r2_ci_job_read(s.queue,failed,&state)==1);
+            if(state.input.key.id==100) interrupted_job=failed;
+        }
         if(i%32==0 && !s.recurrent.turn_scan &&
-            scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==total) {
+            scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==total+1) {
             last_scan=i+1;
             break;
         }
     }
-    assert(last_scan && restarted_append && sqlite3_total_changes(src)==changes);
+    assert(last_scan && restarted_initial && restarted_append && competed && unavailable_steps>0 &&
+        !sqlite3_close(competing_queue) &&
+        sqlite3_total_changes(src)==changes);
+    R2CIJob replayed={0};R2CIRevision corrected={0};int64_t corrected_episode=0;
+    assert(r2_ci_job_read(s.queue,interrupted_job,&replayed)==1 &&
+        replayed.state==R2_CI_JOB_ACKED && replayed.attempt==1 && replayed.episode==committed_episode);
+    assert(r2_ci_revision_read(s.index,&cue,&corrected)==1 && corrected.revision==original.revision+1 &&
+        r2_ci_receipt_read(s.index,&corrected,&corrected_episode)==1 && corrected_episode==original_episode);
+    assert(!scalar(s.queue,"SELECT count(*) FROM pragma_foreign_key_check;") &&
+        !scalar(s.work,"SELECT count(*) FROM pragma_foreign_key_check;"));
     assert(scalar(s.index,"SELECT count(*) FROM ci_episode;")==total &&
         scalar(s.index,"SELECT after_id FROM ci_turn_scan WHERE id=(SELECT scan_id FROM ci_turn_feed);")==total &&
         !scalar(s.index,"SELECT count(*) FROM pragma_foreign_key_check;"));
