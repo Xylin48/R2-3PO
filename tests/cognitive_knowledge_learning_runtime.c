@@ -192,6 +192,33 @@ int main(void)
         context.review.candidate==later && context.cue.id==4 && context.verified==1 && context.sources==2 &&
         context.review.review.incomplete);
     assert(sqlite3_total_changes(s.index)==index_writes);
+    /* Pin the actual selected bytes, then let both the native record and
+       observed registry advance in the same generation. Matching the
+       latest revision is not enough to authenticate the earlier cue. */
+    R2EvidenceScopedPage captured={0};
+    R2CITurnCueReceipt original={.key=fourth};
+    assert(reader(src,R2_EVIDENCE_LIFE_LOG,3,4,1,&captured)==0 && captured.page.count==1 &&
+        !r2_ci_digest_record(&fourth,captured.page.records,original.digest));
+    r2_evidence_scoped_release(&captured);
+    cue=4;
+    assert(r2_ci_turn_concept_context_observed(s.index,&b->target,&b->journal,&g,&cue,1,&original,reader,src,&context)==1 &&
+        context.review.candidate==later && context.cue.id==4);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected fourth report' WHERE event_id=4;");
+    assert(r2_ci_turn_refresh(s.index,&fourth,reader,src,&rev)==R2_CI_TURN_OK &&
+        memcmp(original.digest,rev.digest,sizeof(original.digest)));
+    assert(r2_ci_turn_concept_context_scoped(s.index,&b->target,&b->journal,&g,&cue,1,reader,src,&context)==1 &&
+        context.cue.id==4);
+    index_writes=sqlite3_total_changes(s.index);
+    source_writes=sqlite3_total_changes(src);
+    assert(r2_ci_turn_concept_context_observed(s.index,&b->target,&b->journal,&g,&cue,1,&original,reader,src,&context)==0 &&
+        !context.cue.id && !context.adoption.id);
+    R2CITurnCueReceipt newer={.key=fourth};
+    assert(reader(src,R2_EVIDENCE_LIFE_LOG,3,4,1,&captured)==0 && captured.page.count==1 &&
+        !r2_ci_digest_record(&fourth,captured.page.records,newer.digest));
+    r2_evidence_scoped_release(&captured);
+    assert(r2_ci_turn_concept_context_observed(s.index,&b->target,&b->journal,&g,&cue,1,&newer,reader,src,&context)==1 &&
+        context.cue.id==4 && context.review.candidate==later);
+    assert(sqlite3_total_changes(s.index)==index_writes && sqlite3_total_changes(src)==source_writes);
     r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native explicit knowledge adoption and reaffirmation fixture passed.");return 0;
