@@ -135,8 +135,10 @@ static inline int r2_ci_revision_read(sqlite3 *db,const R2EvidenceKey *key,R2CIR
  * unavailability, malformed data or another generation do not erase it.
  * Return the exact payload associated with a committed resolved receipt.
  * This detects competing refreshes, not unobserved source changes or restores. */
-static inline int r2_ci_revision_refresh(sqlite3 *db,const R2EvidenceKey *key,
-    R2CISourceReader read,void *context,R2CIRevision *out,R2EvidenceScopedPage *payload)
+typedef int (*R2CIRevisionBinding)(sqlite3 *db,const R2EvidenceGeneration *expected);
+static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CIRevisionBinding bound,
+    const R2EvidenceGeneration *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
 {
     if (!out || !payload) return -1;
     *out=(R2CIRevision){0};*payload=(R2EvidenceScopedPage){0};
@@ -160,7 +162,7 @@ static inline int r2_ci_revision_refresh(sqlite3 *db,const R2EvidenceKey *key,
     if (changed) {if (next.revision==INT64_MAX) goto fail;next.revision++;}
     if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) goto fail;
     R2CIRevision current={0};int now=r2_ci_revision_read_tx(db,key,&current);
-    if (now<0) {r2_ci_finish(db,0);goto fail;}
+    if (now<0 || (bound && !bound(db,expected))) {r2_ci_finish(db,0);goto fail;}
     if (now!=found || current.observation!=old.observation) {
         r2_ci_finish(db,0);r2_evidence_scoped_release(payload);return 1;
     }
@@ -179,10 +181,17 @@ static inline int r2_ci_revision_refresh(sqlite3 *db,const R2EvidenceKey *key,
     R2CIRevision receipt={0};
     if (ok) ok=r2_ci_revision_read_tx(db,key,&receipt)==1 && receipt.observation==next.observation &&
         receipt.revision==next.revision && receipt.status==next.status && receipt.known==next.known && !memcmp(receipt.digest,next.digest,sizeof(next.digest));
+    if (ok && bound) ok=bound(db,expected);
     if (r2_ci_finish(db,ok)) goto fail;
     *out=receipt;return 0;
 fail:
     r2_evidence_scoped_release(payload);return -1;
+}
+
+static inline int r2_ci_revision_refresh(sqlite3 *db,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CIRevision *out,R2EvidenceScopedPage *payload)
+{
+    return r2_ci_revision_refresh_bound(db,key,read,context,NULL,NULL,out,payload);
 }
 
 /* Match an observed content revision, not current physical world state.

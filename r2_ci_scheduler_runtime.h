@@ -89,6 +89,8 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     if(rc!=R2_CI_PREPARE_OK || r2_ci_recurrent_enable_concepts(&s->recurrent,s->work,s->queue,s->index)) {
         r2_ci_scheduler_close(s);return rc==R2_CI_PREPARE_OK?R2_CI_PREPARE_BINDING:rc;
     }
+    s->recurrent.maintenance.retry_deferred=1;
+    s->recurrent.maintenance.deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
     s->ready=1;return R2_CI_PREPARE_OK;
 }
 

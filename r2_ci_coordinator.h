@@ -9,12 +9,15 @@
 #define R2_CI_TICK_MAX 32
 #define R2_CI_LANE_DELIVERY 1u
 #define R2_CI_LANE_CONSOLIDATION 2u
+#define R2_CI_DEFERRED_INTERVAL 8u
 typedef struct {
     R2EvidenceGeneration workspace,queue,target,journal;
     unsigned next_lane;
     int64_t pending_after,pending_through; /* disposable visit round */
     int64_t claimed_after,claimed_through;
-    int replay_first;
+    int64_t deferred_after,deferred_through;
+    unsigned deferred_wait;
+    int replay_first,retry_deferred;
 } R2CICoordinator;
 typedef struct {
     size_t attempted,delivery_steps,acknowledged,deferred,superseded;
@@ -84,9 +87,13 @@ static inline int r2_ci_coordinator_job_next(sqlite3 *queue,R2CIJobState state,
     int64_t after=*cursor_after,through=*cursor_through;
     for(int pass=0;pass<2;pass++) {
         if(!through) {
-            const char *maximum=state==R2_CI_JOB_PENDING?
-                "SELECT coalesce(max(id),0) FROM main.ci_job WHERE state=1;":
-                "SELECT coalesce(max(id),0) FROM main.ci_job WHERE state=2;";
+            const char *maximum=NULL;
+            switch(state) {
+            case R2_CI_JOB_PENDING: maximum="SELECT coalesce(max(id),0) FROM main.ci_job WHERE state=1;";break;
+            case R2_CI_JOB_CLAIMED: maximum="SELECT coalesce(max(id),0) FROM main.ci_job WHERE state=2;";break;
+            case R2_CI_JOB_DEFERRED: maximum="SELECT coalesce(max(id),0) FROM main.ci_job WHERE state=3;";break;
+            default: return -1;
+            }
             if(r2_ci_scalar(queue,maximum,&through) || through<0) return -1;
             if(!through) {*cursor_after=*cursor_through=0;return 0;}
         }
@@ -121,9 +128,10 @@ static inline int r2_ci_coordinator_pending_next(R2CICoordinator *c,sqlite3 *que
 
 /* A tick alternates lanes, including when budget=1. Idle or blocked lanes
  * are not polled repeatedly in the same tick. A later tick may revisit them.
- * Only PENDING jobs are claimed. A bounded pass can acknowledge an
- * interrupted claim whose destination committed. Deferred work and claims
- * without receipts still need an explicit owner decision.
+ * A bounded pass can acknowledge an interrupted claim whose destination
+ * committed. The production scheduler opts into paced deferred retry.
+ * A previously owned claim without a receipt still requires an exclusive
+ * recovery decision.
  * Return 0 for a reported tick, -1 for invalid arguments/binding. Lane
  * failures are reported in blocked, not concealed by other lane progress.
  * The yield callback is checked before binding reads and between units;
@@ -154,10 +162,20 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
         } else {
             R2CIJob claimed={0};int64_t id=0;
             int replay=c->replay_first,selected=0;
-            c->replay_first=!replay;
-            /* Give each population a turn under backlog. An empty
-               population leaves the same opportunity to the other. */
-            for(int visit=0;visit<2;visit++) {
+            R2CIJobState expected=R2_CI_JOB_PENDING;
+            if(c->retry_deferred) {
+                if(c->deferred_wait) c->deferred_wait--;
+                else {
+                    c->deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
+                    selected=r2_ci_coordinator_job_next(queue,R2_CI_JOB_DEFERRED,
+                        &c->deferred_after,&c->deferred_through,&id);
+                    if(selected>0) {expected=R2_CI_JOB_DEFERRED;replay=0;}
+                }
+            }
+            /* Give pending and committed-claim replay each a turn under
+               backlog. A due deferred visit uses at most one opportunity. */
+            if(!selected) c->replay_first=!replay;
+            for(int visit=0;!selected && visit<2;visit++) {
                 selected=replay?r2_ci_coordinator_job_next(queue,R2_CI_JOB_CLAIMED,
                     &c->claimed_after,&c->claimed_through,&id):
                     r2_ci_coordinator_pending_next(c,queue,&id);
@@ -178,12 +196,23 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
                 else out->idle|=lane;
                 continue;
             }
-            if(r2_ci_job_claim(queue,id,&claimed)) {out->blocked|=lane;out->failed_job=id;continue;}
+            if(r2_ci_job_claim_bound(queue,id,&c->queue,&c->target,expected,&claimed)) {
+                out->blocked|=lane;out->failed_job=id;continue;
+            }
             int rc=r2_ci_job_process(queue,index,&claimed,read,source);
             if(rc==0) out->acknowledged++;
             else if(rc==1) out->deferred++;
             else if(rc==2) out->superseded++;
-            else {out->blocked|=lane;out->failed_job=id;}
+            else {
+                out->blocked|=lane;out->failed_job=id;
+                /* This call owns the finished attempt. Release it for a
+                   later visit only after verifying no destination receipt
+                   committed. A failed ack keeps its original attempt. */
+                int64_t episode=0;
+                if(c->retry_deferred &&
+                    r2_ci_receipt_read_bound(index,&claimed.target,&claimed.input,&episode)==0)
+                    (void)r2_ci_job_defer(queue,&claimed);
+            }
         }
     }
     return 0;
@@ -201,7 +230,8 @@ static inline int r2_ci_coordinator_retry(sqlite3 *queue,sqlite3 *index,int64_t 
     if(j.state==R2_CI_JOB_CLAIMED) {
         if(r2_ci_job_defer(queue,&j)) return -1;
     } else if(j.state!=R2_CI_JOB_DEFERRED) return -1;
-    if(r2_ci_job_claim(queue,id,&j)) return -1;
-    return r2_ci_job_process(queue,index,&j,read,source);
+    R2CIJob claimed={0};
+    if(r2_ci_job_claim_bound(queue,id,&j.queue,&j.target,R2_CI_JOB_DEFERRED,&claimed)) return -1;
+    return r2_ci_job_process(queue,index,&claimed,read,source);
 }
 #endif

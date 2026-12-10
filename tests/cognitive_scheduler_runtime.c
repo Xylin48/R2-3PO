@@ -11,7 +11,7 @@ static int read_source(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t thr
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 static int bounds(void *ctx,R2EvidenceBounds *out)
 {return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
-typedef struct {sqlite3 *db;int fail_history,unavailable;} SchedulerSource;
+typedef struct {sqlite3 *db;int fail_history,unavailable,fail_exact,exact_outages;} SchedulerSource;
 static int scheduler_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
     size_t limit,R2EvidenceScopedPage *out)
 {
@@ -19,6 +19,12 @@ static int scheduler_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t 
     if(source->fail_history && owner==R2_EVIDENCE_LIFE_LOG && through-after>1) {
         *out=(R2EvidenceScopedPage){0};
         source->unavailable++;
+        return -1;
+    }
+    if(source->fail_exact && source->exact_outages<3 && owner==R2_EVIDENCE_LIFE_LOG &&
+        through==34 && after==33) {
+        *out=(R2EvidenceScopedPage){0};
+        source->exact_outages++;
         return -1;
     }
     return read_source(source->db,owner,after,through,limit,out);
@@ -146,7 +152,11 @@ int main(void)
      * the original claim while the feed and healthy jobs remain active. */
     sql(s.queue,"CREATE TEMP TRIGGER fail_ack BEFORE UPDATE ON main.ci_job "
         "WHEN old.native_id=100 AND new.state=5 BEGIN SELECT RAISE(ABORT,'injected ack failure'); END;");
+    sql(s.index,"CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON main.ci_turn_receipt "
+        "WHEN new.native_id=45 BEGIN SELECT RAISE(ABORT,'injected receipt failure'); END;");
     int64_t interrupted_job=0,committed_episode=0;
+    int rolled_back=0,saw_deferred=0;
+    unsigned consolidation_visits=0,last_outage_visit=0;
     sqlite3 *competing_queue=NULL;
     assert(!sqlite3_open(queue,&competing_queue));
     int competed=0,unavailable_steps=0;
@@ -201,6 +211,8 @@ int main(void)
             !s.recurrent.maintenance.replay_first && s.ticks_until_intent;
         if(compete) sql(competing_queue,"BEGIN IMMEDIATE;");
         source.fail_history=i>=220 && i<320;
+        source.fail_exact=s.recurrent.next==R2_CI_RECURRENT_MAINTENANCE &&
+            s.recurrent.maintenance.next_lane==R2_CI_LANE_CONSOLIDATION && s.ticks_until_intent;
         R2CITurnScan before_outage={0};
         int reads_before=source.unavailable;
         if(source.fail_history && s.recurrent.turn_scan)
@@ -225,6 +237,24 @@ int main(void)
             R2CIJob state={0};
             assert(r2_ci_job_read(s.queue,failed,&state)==1);
             if(state.input.key.id==100) interrupted_job=failed;
+            if(state.input.key.id==45) {
+                int64_t absent=0;
+                assert(!rolled_back && state.state==R2_CI_JOB_DEFERRED && state.attempt==1 &&
+                    r2_ci_receipt_read(s.index,&state.input,&absent)==0 && !absent);
+                rolled_back=1;
+                sql(s.index,"DROP TRIGGER temp.fail_receipt;");
+            }
+        }
+        if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE &&
+            s.recurrent.maintenance.next_lane==R2_CI_LANE_DELIVERY) consolidation_visits++;
+        if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.deferred) {
+            R2CIJob deferred={0};
+            int64_t id=scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=34;");
+            assert(source.exact_outages==++saw_deferred &&
+                r2_ci_job_read(s.queue,id,&deferred)==1 && deferred.state==R2_CI_JOB_DEFERRED &&
+                deferred.attempt==saw_deferred);
+            if(saw_deferred>=3) assert(consolidation_visits-last_outage_visit>=R2_CI_DEFERRED_INTERVAL);
+            last_outage_visit=consolidation_visits;
         }
         if(i%32==0 && !s.recurrent.turn_scan &&
             scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==total+1) {
@@ -233,6 +263,8 @@ int main(void)
         }
     }
     assert(last_scan && restarted_initial && restarted_append && competed && unavailable_steps>0 &&
+        saw_deferred==3 && rolled_back && scalar(s.queue,
+        "SELECT count(*) FROM ci_job WHERE state=5 AND ((native_id=34 AND attempt=4) OR (native_id=45 AND attempt=2));")==2 &&
         !sqlite3_close(competing_queue) &&
         sqlite3_total_changes(src)==changes);
     R2CIJob replayed={0};R2CIRevision corrected={0};int64_t corrected_episode=0;

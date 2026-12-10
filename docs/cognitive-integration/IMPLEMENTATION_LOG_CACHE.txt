@@ -2899,3 +2899,79 @@ long-duration operation and broader retained-history/version-pair
 coverage. Keep the enabled/default settings and deployment boundary
 unchanged. Separate unsettled pre-commit claims and deferred jobs
 still use the existing explicit exclusive retry contract.
+
+
+P5 Phase F — recover deferred consolidation and fence destination writes
+2026-12-10 | Audit 554 | Starting checkpoint 5f36bbc7b6d7af1765485d1862a41408b3185847
+
+Traced the production scheduler through queue selection, the exact
+native callback, revision recording, episode and receipt commit, and
+queue acknowledgment. A source outage could leave a valid deferred
+operation unreachable by the pending and committed-claim passes. An
+error after claiming could also strand a job even when its own worker
+returned and the destination transaction rolled back.
+
+The production scheduler now visits one deferred ID every eight
+consolidation opportunities, with its own finite high-water round.
+Pending turns and receipt replay retain the other opportunities and use
+an empty deferred slot. Foreground yield does not consume a visit.
+Before releasing its own failed attempt, the scheduler checks that the
+bound destination has no committed receipt. It reports the original
+failure while preserving the job for a later exact-source retry. An
+acknowledgment failure after commit retains its original claim for
+receipt-only replay. A receipt-free claim inherited from another
+process still requires proof that the original worker stopped.
+
+The claim transaction checks the selected state, queue identity and
+destination token before the write and verifies both identities after
+the write. Existing standalone claim callers keep their API. The
+consolidation destination now verifies its token in the same read
+snapshot as the receipt, in the native revision transaction after the
+callback and before commit, and before and after the episode/receipt
+write. This rejects a destination change during the unlocked native
+read or a change induced by an index trigger. No queue/index write
+transaction spans a native callback. These are separate SQLite stores
+and the implementation makes no cross-file atomicity claim.
+
+Verification with GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5 and json-c
+0.18: both strict production configurations built. Focused native
+consolidation and coordinator fixtures passed. They exercised a
+mismatched selected state or target, a remapping trigger during claim,
+a target replacement during native evidence collection, and rollback
+of remapping triggers in the revision and episode/receipt writes.
+The revised production scheduler fixture passed 528 original turns
+in 9,601 calls after the initial sample. It exercised three transient
+failures on an exact input, paced retry, a pre-commit receipt failure,
+a post-commit acknowledgment failure, restart, a competing queue
+writer, a historical-read outage, and a concurrent correction that
+preserved the original episode. The recovered outage and pre-commit
+failure used their original job IDs. A separate corpus-expanded
+2,000-turn sanitizer run of the scheduler with a single exact-input
+outage passed in 36,449 calls after the sample, with no ASan or UBSan
+diagnostics. The instrumented elapsed time was 83.71 seconds and max
+RSS was 428,408 KiB. LeakSanitizer was disabled because of the sandbox.
+
+A disposable, file-backed WAL test invoked an actual process exit from
+a trigger after inserting the destination receipt but before commit,
+then again from a queue acknowledgment trigger after destination
+commit. A waited-for child established exclusive ownership for the
+first retry and SQLite rolled back the uncommitted episode and receipt.
+The second exit preserved the committed receipt and ordinary scheduler
+maintenance acknowledged the original attempt without source access.
+The foreground version-pair fixture again preserved exact dialogue and
+initial native IDs across old/new/old/legacy-old/new launches
+(13, 32, 63, 88, 125). It used wrapped responses on the real request
+path. Both TCP and Unix socket binding are still denied in this
+execution environment, so these checks do not exercise installed models.
+
+Workbook coverage: CI-13, CI-14, CI-17, CI-21, IV A09–A11 and V33/V40.
+No schema migration, new store, startup prompt or model split change.
+
+The complete repository native runner passed 44/44 with
+python3 -B tests/run_cognitive_runtime.py --timeout 600. An additional
+split executable fixture created a version-1 deferred operation using
+the 3ce6497 headers and files. The current production scheduler
+recovered it on its second total attempt, using one destination
+episode and one receipt. The older executable reopened the same
+files and read the acknowledged job, matching receipt and original
+native text without requiring a migration.

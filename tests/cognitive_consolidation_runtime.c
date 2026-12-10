@@ -8,6 +8,15 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(r2_ci_scalar(db,s,&n)==0);return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {sqlite3 *source,*index;} TargetSwap;
+static int swap_target_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    TargetSwap *views=ctx;
+    assert(sqlite3_get_autocommit(views->index));
+    sql(views->index,"UPDATE ci_consolidation_meta SET token=randomblob(16);");
+    return reader(views->source,owner,after,through,limit,out);
+}
 static R2CIRevision refresh(sqlite3 *index,sqlite3 *source,const R2EvidenceKey *k)
 {
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(index,k,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
@@ -53,10 +62,40 @@ int main(void)
     int changes=sqlite3_total_changes(queue);
     assert(r2_ci_job_enqueue(queue,&a,&again)==0 && again==id && sqlite3_total_changes(queue)==changes);
     assert(r2_ci_job_enqueue(queue,&b,&id2)==0 && id2!=id);
-    R2CIJob job={0},stale={0},current={0};assert(r2_ci_job_claim(queue,id,&job)==0 && job.attempt==1);
+    R2CIJob job={0},stale={0},current={0};
+    assert(r2_ci_job_claim_bound(queue,id,&qt,&wrong,R2_CI_JOB_PENDING,&job)==-1 && !job.id);
+    assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_DEFERRED,&job)==-1 && !job.id);
+    sql(queue,"CREATE TRIGGER replace_claim_target AFTER UPDATE OF state ON ci_job "
+        "WHEN new.state=2 BEGIN UPDATE ci_queue_meta SET target=randomblob(16); END;");
+    assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_PENDING,&job)==-1 && !job.id);
+    assert(r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_PENDING && !current.attempt &&
+        !memcmp(current.target.bytes,it.bytes,16));
+    sql(queue,"DROP TRIGGER replace_claim_target;");
+    assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_PENDING,&job)==0 && job.attempt==1);
     assert(r2_ci_job_claim(queue,id,&stale)==-1 && r2_ci_job_ack(queue,index,&job)==-1);
     assert(sqlite3_open(":memory:",&other)==SQLITE_OK && r2_ci_init(other)==0 && r2_ci_revision_init(other)==0 && r2_ci_consolidation_init(other)==0);
     assert(r2_ci_queue_init(queue,other)==-1 && r2_ci_job_process(queue,other,&job,reader,source)==-1 && sqlite3_close(other)==SQLITE_OK);
+    TargetSwap swap={source,index};R2CIRevision after={0};
+    assert(r2_ci_job_process(queue,index,&job,swap_target_reader,&swap)==-1);
+    assert(r2_ci_revision_read(index,&k,&after)==1 && after.observation==a.observation &&
+        !scalar(index,"SELECT count(*) FROM ci_episode;") &&
+        !scalar(index,"SELECT count(*) FROM ci_turn_receipt;"));
+    sqlite3_stmt *restore=NULL;
+    assert(sqlite3_prepare_v2(index,"UPDATE ci_consolidation_meta SET token=?1;",-1,&restore,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(restore,1,it.bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(restore)==SQLITE_DONE && !sqlite3_finalize(restore));
+    sql(index,"CREATE TRIGGER replace_revision_target AFTER UPDATE ON ci_source_revision "
+        "BEGIN UPDATE ci_consolidation_meta SET token=randomblob(16); END;");
+    assert(r2_ci_job_process(queue,index,&job,reader,source)==-1);
+    assert(r2_ci_revision_read(index,&k,&after)==1 && after.observation==a.observation &&
+        !r2_ci_consolidation_token(index,&actual_t) && !memcmp(actual_t.bytes,it.bytes,16));
+    sql(index,"DROP TRIGGER replace_revision_target;");
+    sql(index,"CREATE TRIGGER replace_receipt_target AFTER INSERT ON ci_turn_receipt "
+        "BEGIN UPDATE ci_consolidation_meta SET token=randomblob(16); END;");
+    assert(r2_ci_job_process(queue,index,&job,reader,source)==-1);
+    assert(!scalar(index,"SELECT count(*) FROM ci_episode;") && !scalar(index,"SELECT count(*) FROM ci_turn_receipt;") &&
+        !r2_ci_consolidation_token(index,&actual_t) && !memcmp(actual_t.bytes,it.bytes,16));
+    sql(index,"DROP TRIGGER replace_receipt_target;");
     sql(index,"CREATE TRIGGER block_receipt BEFORE INSERT ON ci_turn_receipt BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_job_process(queue,index,&job,reader,source)==-1);
     assert(scalar(index,"SELECT count(*) FROM ci_episode;")==0 && scalar(index,"SELECT count(*) FROM ci_ref;")==0);
