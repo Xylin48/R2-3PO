@@ -91,12 +91,20 @@ int main(void)
     thread=saved;r2_ci_reasoning_input_release(&in);
     R2CIKnowledgeOperation pending={0};assert(r2_ci_knowledge_pending_read(s.work,&b->workspace,0,&pending)==1);
     int64_t receipt=0;R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    R2CIKnowledgeOperation bounded={0};
+    assert(r2_ci_knowledge_pending_read_range(s.work,&b->workspace,0,pending.receipt-1,&bounded)==0);
+    assert(r2_ci_knowledge_pending_read_range(s.work,&b->workspace,pending.receipt-1,pending.receipt,&bounded)==1 &&
+        bounded.receipt==pending.receipt);
+    R2CISchedulerReport report={0};
     sql(s.index,"CREATE TRIGGER fail_result_source BEFORE INSERT ON ci_knowledge_result_source BEGIN SELECT RAISE(ABORT,'fixture'); END;");
-    assert(r2_ci_knowledge_pending_step(b,s.work,s.queue,s.index,0,reader,src,&receipt,&state)==-1);
+    assert(r2_ci_scheduler_knowledge_next(&s,reader,src,&report)==-1 &&
+        report.intent_id==pending.receipt && s.knowledge_after==pending.receipt);
     assert(!scalar(s.index,"SELECT count(*) FROM ci_basis_reaffirmation;") && !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;"));
+    assert(r2_ci_scheduler_knowledge_next(&s,reader,src,&report)==0 && !s.knowledge_after && !s.knowledge_through);
     sql(s.index,"DROP TRIGGER fail_result_source;");
     sql(s.work,"CREATE TRIGGER fail_knowledge_ack BEFORE UPDATE ON ci_concept_knowledge_intent BEGIN SELECT RAISE(ABORT,'fixture'); END;");
-    assert(r2_ci_knowledge_pending_step(b,s.work,s.queue,s.index,0,reader,src,&receipt,&state)==-1);
+    assert(r2_ci_scheduler_knowledge_next(&s,reader,src,&report)==-1 &&
+        report.intent_id==pending.receipt && s.knowledge_after==pending.receipt);
     assert(scalar(s.index,"SELECT count(*) FROM ci_basis_reaffirmation;")==1 && scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;")==1);
     r2_ci_scheduler_close(&s);
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
