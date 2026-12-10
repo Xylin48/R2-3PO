@@ -24,16 +24,21 @@ typedef struct {
     R2CIConceptObservation observations[R2_CI_CONCEPT_SOURCE_MAX];
 } R2CIConceptRefresh;
 
-static inline R2CIConceptRefreshResult r2_ci_concept_refresh_begin_scoped(sqlite3 *index,
-    int64_t candidate,const int64_t *after,R2CIConceptRefresh *out)
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_begin_attention(sqlite3 *index,
+    int64_t candidate,const int64_t *after,int64_t comparison_after,R2CIConceptRefresh *out)
 {
     if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
     *out=(R2CIConceptRefresh){0};
     R2CIConceptReview v={0};R2CIConceptSources s={0};
-    int rc=r2_ci_concept_sources_scoped(index,candidate,after,&s,&v);
+    int rc=r2_ci_concept_sources_attention(index,candidate,after,comparison_after,&s,&v);
     if(rc<0) return R2_CI_CONCEPT_REFRESH_ERROR;
     if(!rc) return R2_CI_CONCEPT_REFRESH_ABSENT;
     out->sources=s;return R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_begin_scoped(sqlite3 *index,
+    int64_t candidate,const int64_t *after,R2CIConceptRefresh *out)
+{
+    return r2_ci_concept_refresh_begin_attention(index,candidate,after,-1,out);
 }
 static inline R2CIConceptRefreshResult r2_ci_concept_refresh_begin(sqlite3 *index,
     int64_t candidate,R2CIConceptRefresh *out)
@@ -90,8 +95,9 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish(sqlite3 *ind
     if(!r2_ci_concept_refresh_binding(index,r) || r->next!=r->sources.count ||
         sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptSources s={0};R2CIConceptReview v={0};
-    int found=r2_ci_concept_sources_scoped_tx(index,r->sources.candidate,
-        r->sources.rotation_requested?r->sources.rotation_after:NULL,&s,&v);
+    int found=r2_ci_concept_sources_attention_tx(index,r->sources.candidate,
+        r->sources.rotation_requested?r->sources.rotation_after:NULL,
+        r->sources.comparison_requested?r->sources.comparison_after:-1,&s,&v);
     R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_COMPLETE;
     if(found<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
     else if(!found) result=R2_CI_CONCEPT_REFRESH_ABSENT;
