@@ -2724,3 +2724,18 @@ actual core operations but is not a full scheduler or inference test.
 P5 remains open: whole-tree build, complete native/runtime suite, old/new
 executable rollback, actual model invocation and real-host measurements.
 No main merge, physical deployment, Alternate Self or Living Colors work.
+
+Pressure regression preservation — 0672727
+Added native_pressure() to the existing cognitive_knowledge_attention_runtime
+fixture (no separate test registration required). It prepares real runtime
+stores with native initializers and uses recurrent refresh lanes, retaining
+original episode identities explicitly. This repository fixture has not yet
+been compiled in a full checkout. Re-ran the local isolated production-core
+pressure harness with a stronger assertion: all 64 unchanged replays leave
+sqlite3_total_changes(queue) unchanged, in addition to job count and original
+episode identity checks. PASS, 2000 episodes / 2512 acknowledged jobs, no
+sanitizer diagnostics, native and workspace unchanged. Second-run local
+sanitized timings (ms): scan 2962.27, consolidation 2512.52,
+correction/refresh/consolidation 1329.33, replay 76.52; prior/coherent
+1000-binding pairs 229.44/216.68, 187.97/196.21, 205.60/184.04.
+No stable speedup claim from these variable synthetic measurements.
