@@ -1,6 +1,7 @@
 #ifndef R2_CI_ATTENTION_H
 #define R2_CI_ATTENTION_H
 #include "r2_ci_thread_reconcile.h"
+#include "r2_ci_page_fault.h"
 
 /* Read-only attention candidates from exact active checkpoint references.
  * Shared source identity is a relevance cue, not corroboration or proof
@@ -49,9 +50,10 @@ static inline int r2_ci_attention_before(const R2CIAttentionCandidate *a,const R
  * visible in masks/status for review. Caller must freshly resolve inputs
  * and check thread/workspace versions before any continuation decision.
  * Output is metadata only, not potentially obsolete continuation notes. */
-static inline int r2_ci_attention_page(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
-    size_t limit,R2CIAttentionPage *out)
+static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
+    size_t limit,R2CIAttentionPage *out,R2CIPageFault *fault)
 {
+    if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CIAttentionPage){0};
     if(!db || !index || db==index || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
@@ -81,18 +83,23 @@ static inline int r2_ci_attention_page(sqlite3 *db,sqlite3 *index,int64_t after,
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_OK;
     p.has_more=n>limit;p.count=p.has_more?limit:n;
+    R2CIPageFault local={0};
     for(size_t i=0;ok && i<p.count;i++) {
         ok=r2_ci_thread_load_tx(db,ids[i],&threads[i])==1 && threads[i].state<R2_CI_THREAD_COMPLETED;
         if(ok) p.next_after=ids[i];
+        else local=(R2CIPageFault){.id=ids[i],.before=i};
     }
-    if(r2_ci_finish(db,ok)) return -1;
+    if(r2_ci_finish(db,ok)) {
+        if(fault && sqlite3_get_autocommit(db)) *fault=local;
+        return -1;
+    }
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     ok=r2_ci_consolidation_token(index,&p.target)==0;
     for(size_t i=0;ok && i<p.cue_count;i++) p.cues[i].observed=r2_ci_registry_dependency_tx(index,&cues[i].receipt);
     for(size_t i=0;ok && i<p.count;i++) {
         const R2CIThread *t=&threads[i];R2CIAttentionCandidate *c=&p.items[i];
         ok=!memcmp(t->target.bytes,p.target.bytes,16) && !memcmp(t->store.bytes,p.workspace.bytes,16);
-        if(!ok) break;
+        if(!ok) {local=(R2CIPageFault){.id=ids[i],.before=i};break;}
         c->thread=t->id;c->version=t->version;c->state=t->state;
         for(size_t j=0;j<t->count;j++) {
             if(r2_ci_registry_dependency_tx(index,&t->deps[j])!=R2_CI_RESOLVED) c->unresolved++;
@@ -104,14 +111,22 @@ static inline int r2_ci_attention_page(sqlite3 *db,sqlite3 *index,int64_t after,
                 }
             }
         }
-        if(!c->matched) ok=0;
+        if(!c->matched) {ok=0;local=(R2CIPageFault){.id=ids[i],.before=i};}
     }
-    if(r2_ci_finish(index,ok)) return -1;
+    if(r2_ci_finish(index,ok)) {
+        if(fault && sqlite3_get_autocommit(index)) *fault=local;
+        return -1;
+    }
     for(size_t i=1;i<p.count;i++) {
         R2CIAttentionCandidate c=p.items[i];size_t j=i;
         while(j && r2_ci_attention_before(&c,&p.items[j-1])) {p.items[j]=p.items[j-1];j--;}
         p.items[j]=c;
     }
     *out=p;return 0;
+}
+static inline int r2_ci_attention_page(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
+    size_t limit,R2CIAttentionPage *out)
+{
+    return r2_ci_attention_page_observed(db,index,after,through,limit,out,NULL);
 }
 #endif
