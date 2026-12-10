@@ -13,8 +13,34 @@ typedef enum {
     R2_CI_REASON_OBSOLETE,R2_CI_REASON_CAPACITY
 } R2CIReasoningState;
 #define R2_CI_REASON_INPUT_MAX 3
+/* Disposable identity of the attention scope that produced the model
+ * input. This is not a replacement for the canonical concept digest. */
+typedef struct {
+    int64_t epoch,through;
+    int64_t roots[R2_CI_HISTORY_FOCUS_MAX],classifications[R2_CI_HISTORY_FOCUS_MAX];
+    int64_t after[R2_CI_HISTORY_FOCUS_MAX];
+} R2CIReasoningScope;
+static inline R2CIReasoningScope r2_ci_reasoning_scope(const R2CIConceptSources *s)
+{
+    R2CIReasoningScope v={0};
+    if(s && s->rotation_epoch) {
+        v.epoch=s->rotation_epoch;v.through=s->rotation_through;
+        memcpy(v.roots,s->rotation_roots,sizeof(v.roots));
+        memcpy(v.classifications,s->focus_ids,sizeof(v.classifications));
+        memcpy(v.after,s->rotation_after,sizeof(v.after));
+    }
+    return v;
+}
+static inline int r2_ci_reasoning_scope_same(const R2CIReasoningScope *a,const R2CIReasoningScope *b)
+{
+    return a && b && a->epoch==b->epoch && a->through==b->through &&
+        !memcmp(a->roots,b->roots,sizeof(a->roots)) &&
+        !memcmp(a->classifications,b->classifications,sizeof(a->classifications)) &&
+        !memcmp(a->after,b->after,sizeof(a->after));
+}
 typedef struct {
     int wait;
+    R2CIReasoningScope scope;
     size_t considered_count;
     R2CIRevision considered[R2_CI_REASON_INPUT_MAX];
     char note[R2_CI_THREAD_NOTE+1];
@@ -188,6 +214,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     *out=(R2CIThread){0};
     if(!selection || selection->result!=R2_CI_CONCEPT_REFRESH_COMPLETE ||
         !r2_ci_reasoning_decision_valid(d) || !read) return R2_CI_CONCEPT_ERROR;
+    R2CIReasoningScope scope=r2_ci_reasoning_scope(&selection->refresh.sources);
+    if(!r2_ci_reasoning_scope_same(&scope,&d->scope)) return R2_CI_CONCEPT_RETRY;
     R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,selection);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
     for(size_t i=0;i<d->considered_count;i++) {
