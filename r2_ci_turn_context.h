@@ -11,6 +11,13 @@
 #define R2_CI_CONTEXT_CUES 2
 #define R2_CI_CONTEXT_SOURCES 6
 #define R2_CI_CONTEXT_CANDIDATES 4
+/* A transient fingerprint of a native record actually selected by the
+ * owner, before constructing inference context. This is not a registry
+ * revision or an additional persistent observation. */
+typedef struct {
+    R2EvidenceKey key;
+    unsigned char digest[R2_CI_DIGEST_BYTES];
+} R2CITurnCueReceipt;
 typedef struct {
     R2CIConceptReview review;
     R2CIAdoption adoption;
@@ -86,28 +93,37 @@ static inline int r2_ci_turn_context_receipt_tx(sqlite3 *index,const R2EvidenceK
  * old counts as current. Only proposal metadata may be returned, with
  * verified< sources explicitly indicating an incomplete fresh review.
  * This is not a global atomic observation or proof of truth. */
-static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2EvidenceGeneration *target,
+static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2EvidenceGeneration *target,
     const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
-    const int64_t *ids,size_t count,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,
     R2CISourceReader read,void *source,R2CITurnConceptContext *out)
 {
     if(!out) return -1;
     *out=(R2CITurnConceptContext){0};
     if(!index || !target || !journal || !ids || !count || !read ||
-        (generation && !r2_evidence_generation_valid(generation)) ||
+        ((generation || observed) && !r2_evidence_generation_valid(generation)) ||
         !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
     if(count>R2_CI_CONTEXT_CUES) count=R2_CI_CONTEXT_CUES;
     R2EvidenceKey keys[R2_CI_CONTEXT_CUES]={0};
+    const R2CITurnCueReceipt *selected_receipts[R2_CI_CONTEXT_CUES]={0};
     size_t nk=0;
     for(size_t i=0;i<count;i++) {
         R2EvidenceKey key={0};
-        if(r2_ci_turn_context_key(read,source,ids[i],&key)!=1) continue;
+        if(observed) {
+            key=observed[i].key;
+            if(!r2_evidence_key_valid(&key) || key.owner!=R2_EVIDENCE_LIFE_LOG ||
+                key.id!=ids[i]) continue;
+        } else if(r2_ci_turn_context_key(read,source,ids[i],&key)!=1) continue;
         /* A numeric cue belongs to the original native search snapshot.
            A replacement owner with a colliding ID is not that cue. */
         if(generation && memcmp(key.generation.bytes,generation->bytes,16)) continue;
         int duplicate=0;
         for(size_t j=0;j<nk;j++) if(r2_evidence_key_equal(&keys[j],&key)) duplicate=1;
-        if(!duplicate) keys[nk++]=key;
+        if(!duplicate) {
+            keys[nk]=key;
+            if(observed) selected_receipts[nk]=&observed[i];
+            ++nk;
+        }
     }
     if(!nk) return 0;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
@@ -164,7 +180,17 @@ static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2Evide
                 for(size_t j=0;j<checks;j++)
                     if(r2_evidence_key_equal(&receipts[j].key,&keys[i])) {cue_positions[i]=j;break;}
             }
-            if(ok && cue_positions[i]!=SIZE_MAX && receipts[cue_positions[i]].status==R2_CI_RESOLVED) selected=1;
+            if(ok && cue_positions[i]!=SIZE_MAX) {
+                R2CIRevision *receipt=&receipts[cue_positions[i]];
+                /* Same generation and ID do not identify the bytes
+                   selected by the earlier topic query. A refreshed
+                   receipt cannot replace the original observation.
+                   Retain the failed dependency in the check count. */
+                if(selected_receipts[i] && receipt->status==R2_CI_RESOLVED &&
+                    memcmp(receipt->digest,selected_receipts[i]->digest,R2_CI_DIGEST_BYTES))
+                    receipt->status=R2_CI_INVALID;
+                if(receipt->status==R2_CI_RESOLVED) selected=1;
+            }
         }
     }
     if(r2_ci_finish(index,ok)) return -1;
@@ -230,9 +256,16 @@ static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2Evide
     *out=v;return 1;
 }
 
-/* Existing callers that directly select IDs against a live source keep
- * their original interface. Foreground topic retrieval uses the scoped
- * form because its selection happened in an earlier native snapshot. */
+/* Existing ID-only and generation-scoped callers preserve their original
+ * contracts. Native topic selection uses the observed variant above. */
+static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    return r2_ci_turn_concept_context_observed(index,target,journal,generation,ids,count,NULL,read,source,out);
+}
+
 static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGeneration *target,
     const R2EvidenceGeneration *journal,const int64_t *ids,size_t count,
     R2CISourceReader read,void *source,R2CITurnConceptContext *out)
