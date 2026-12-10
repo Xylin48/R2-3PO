@@ -323,6 +323,64 @@ int main(void)
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_STALE,0,&wrap_root,&wrap_row)==1 &&
         wrap_row.lineage.root.key.id==4);
     sql(index,"COMMIT;");
+    /* An oversized but current utterance is not fabricated, truncated,
+       or recorded as a considered source. Traversal can nevertheless
+       reach the next distinct root after a successful reasoning result. */
+    char oversized[R2_CI_REASON_SOURCE_BYTES+65];
+    memset(oversized,'x',sizeof(oversized)-1);oversized[sizeof(oversized)-1]=0;
+    char *change=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text=%Q WHERE event_id=1;",oversized);
+    assert(change);sql(src,change);sqlite3_free(change);
+    assert(r2_ci_turn_refresh(index,&a,reader,src,&revision)==R2_CI_TURN_OK);
+    int64_t gap_candidate=0;
+    assert(!r2_ci_candidate_create(index,&a,&b,"gap rotation","fixture",reader,src,&gap_candidate));
+    assert(!r2_ci_candidate_add(index,gap_candidate,&a,-1,reader,src));
+    assert(!r2_ci_candidate_add(index,gap_candidate,&older,-1,reader,src));
+    for(int n=1;n<=34;n++) {
+        char statement[160];
+        assert(snprintf(statement,sizeof(statement),"UPDATE r2_log_pending_conversations SET user_text='gap rotation %d' WHERE event_id=3;",n)>0);
+        sql(src,statement);
+        assert(r2_ci_turn_refresh(index,&c,reader,src,&revision)==R2_CI_TURN_OK);
+        assert(!r2_ci_candidate_add(index,gap_candidate,&c,1,reader,src));
+    }
+    for(int i=0;i<50;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,gap_candidate,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+        if(reduced.complete) break;
+    }
+    assert(reduced.complete && reduced.contradicting==2);
+    R2CIConceptReview gap_review={0};R2CIThread gap_thread={0},gap_return={0};
+    assert(r2_ci_concept_review(index,gap_candidate,&gap_review)==1);
+    assert(r2_ci_concept_thread_begin(&r.maintenance,work,queue,index,&gap_review,&gap_thread)==R2_CI_CONCEPT_OK);
+    for(int turn=0;turn<2;turn++) {
+        assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,index,gap_thread.id,gap_thread.version,&selection)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+        int64_t expected=turn?second_root:first_root;
+        assert(selection.refresh.sources.rotation_roots[0]==expected &&
+            selection.refresh.sources.focus_rows[0].lineage.root.key.id==(turn?4:1));
+        while(selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+            R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,index,&selection,reader,src);
+            assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
+        }
+        assert(r2_ci_reasoning_input(&r.maintenance,work,queue,index,&selection,reader,src,NULL,NULL,&input)==1);
+        if(!turn) {
+            assert(input.gaps[0]==R2_CI_ATTENTION_NO_TEXT && strstr(input.json,"no admissible utterance") && !strstr(input.json,oversized));
+            for(size_t i=0;i<input.count;i++) assert(input.items[i].receipt.key.id!=1);
+        } else assert(!input.gaps[0] && input.items[0].receipt.key.id==4);
+        struct json_object *answer=json_tokener_parse("{\"wait\":false,\"note\":\"Bounded historical review.\",\"classification\":null}");
+        assert(answer && !r2_ci_reasoning_parse(&input,answer,&d));json_object_put(answer);
+        if(!turn) {
+            sql(work,"CREATE TRIGGER fail_gap BEFORE INSERT ON ci_concept_rotation_gap BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+            assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&gap_return)==R2_CI_CONCEPT_ERROR);
+            assert(!r2_ci_concept_rotation_traversal_read(work,gap_thread.id,gap_thread.version,cursor) && !cursor[0]);
+            sql(work,"DROP TRIGGER fail_gap;");
+        }
+        assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&gap_return)==R2_CI_CONCEPT_OK);
+        gap_thread=gap_return;
+        assert(!r2_ci_concept_rotation_cursor_read(work,gap_thread.id,gap_thread.version,cursor) && cursor[0]==(turn?second_root:0));
+        assert(!r2_ci_concept_rotation_traversal_read(work,gap_thread.id,gap_thread.version,cursor) && cursor[0]==expected);
+        r2_ci_reasoning_input_release(&input);
+        assert(!sqlite3_close(work) && !sqlite3_open(workspace_path,&work));
+        assert(r2_ci_runtime_prepare(&r,work,queue,index,quotas)==R2_CI_PREPARE_OK);
+    }
     assert(!sqlite3_close(src) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index) && !unlink(workspace_path));
     puts("Native accumulating classification history fixture passed.");return 0;
 }
