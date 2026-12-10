@@ -10,6 +10,7 @@
  * larger concepts remain available to the background selected path. */
 #define R2_CI_CONTEXT_CUES 2
 #define R2_CI_CONTEXT_SOURCES 6
+#define R2_CI_CONTEXT_CANDIDATES 4
 typedef struct {
     R2CIConceptReview review;
     R2CIAdoption adoption;
@@ -33,6 +34,48 @@ static inline int r2_ci_turn_context_key(R2CISourceReader read,void *source,int6
     r2_evidence_scoped_release(&p);
     if(ok) *out=key;
     return ok?1:0;
+}
+
+/* The complete catalog is the current extended result's historical
+ * source membership, not the small reasoning review window. Query one
+ * exact key through its indexed reference; never enumerate the history
+ * on the foreground path. A membership row is not a fresh native read. */
+static inline int r2_ci_turn_context_member_tx(sqlite3 *index,const R2CIConceptReview *review,
+    const R2EvidenceKey *key)
+{
+    if(!review->inventory.complete || !r2_evidence_key_valid(key)) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,
+        "SELECT s.roles FROM main.ci_inventory_source s WHERE s.candidate=?4 AND s.epoch=?5 "
+        "AND s.source=(SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,review->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,review->inventory.boundary.epoch);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) {
+        int64_t roles=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && roles>0 && roles<=31?sqlite3_step(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
+/* Add an exact observed dependency once. Keep even unavailable keys
+ * in the denominator, but never resolve them as if they had a receipt. */
+static inline int r2_ci_turn_context_receipt_tx(sqlite3 *index,const R2EvidenceKey *key,
+    R2CIRevision receipts[R2_CI_CONTEXT_SOURCES],size_t *checks,size_t *position)
+{
+    for(size_t i=0;i<*checks;i++) if(r2_evidence_key_equal(&receipts[i].key,key)) {
+        *position=i;return 0;
+    }
+    if(*checks>=R2_CI_CONTEXT_SOURCES) return -1;
+    R2CIRevision *receipt=&receipts[*checks];
+    int rc=r2_ci_revision_read_tx(index,key,receipt);
+    if(rc<0) return -1;
+    if(!rc || r2_ci_registry_dependency_tx(index,receipt)!=R2_CI_RESOLVED) {
+        receipt->key=*key;receipt->status=R2_CI_INVALID;
+    }
+    *position=(*checks)++;return 0;
 }
 
 /* 1 selected, 0 no bounded usable review, -1 index error. Snapshot
@@ -66,44 +109,63 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     R2EvidenceGeneration t={0},j={0};
     int ok=!r2_ci_consolidation_token(index,&t) && !r2_ci_delivery_token(index,&j) &&
         !memcmp(t.bytes,target->bytes,16) && !memcmp(j.bytes,journal->bytes,16);
-    R2CIKnowledgeItem items[1]={0};size_t n=0;
+    R2CIKnowledgeItem items[R2_CI_CONTEXT_CANDIDATES]={0};size_t n=0;
     for(size_t i=0;ok && i<nk;i++)
-        ok=!r2_ci_knowledge_collect_key(index,R2_CI_KNOWLEDGE_HYPOTHESIS,&keys[i],0,INT64_MAX,1,UINT64_C(1)<<i,items,&n);
+        ok=!r2_ci_knowledge_collect_key(index,R2_CI_KNOWLEDGE_HYPOTHESIS,&keys[i],0,INT64_MAX,
+            R2_CI_CONTEXT_CANDIDATES,UINT64_C(1)<<i,items,&n);
     R2CIConceptSources s={0};R2CIConceptReview review={0};R2CIAdoption adoption={0};
     R2CIRevision receipts[R2_CI_CONTEXT_SOURCES]={0};
-    size_t cue_position=SIZE_MAX,checks=0;
-    R2CITurnConceptContext v={0};
-    if(ok && n) ok=r2_ci_concept_sources_tx(index,items[0].id,&s,&review)==1 &&
-        r2_ci_adoption_tx(index,&review,&adoption)>=0;
-    if(ok && n && adoption.extended) {
-        R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};
-        R2CIExtendedResultReceipt receipt={0};int64_t result=0;
-        ok=r2_ci_extended_result_read_tx(index,NULL,0,review.candidate,&receipt,&stage,&cursor,&result)==1 &&
-            result==adoption.id;
-        if(ok) {
+    size_t cue_positions[R2_CI_CONTEXT_CUES]={0},checks=0;
+    R2CITurnConceptContext v={0};int selected=0;
+    /* Consider a small bounded prefix of exact-key matches. An oversized
+       or unavailable first review cannot suppress a later usable one.
+       Candidate IDs are traversal order, not semantic confidence. Only
+       the selected plan incurs native dependency reads. */
+    for(size_t k=0;ok && k<n && !selected;k++) {
+        checks=0;v=(R2CITurnConceptContext){0};
+        memset(receipts,0,sizeof(receipts));
+        for(size_t i=0;i<nk;i++) cue_positions[i]=SIZE_MAX;
+        ok=r2_ci_concept_sources_tx(index,items[k].id,&s,&review)==1 &&
+            r2_ci_adoption_tx(index,&review,&adoption)>=0;
+        if(!ok) break;
+        if(!adoption.extended && s.count>R2_CI_CONTEXT_SOURCES) continue;
+        if(adoption.extended && adoption.state==R2_CI_ADOPTION_CURRENT) {
+            R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};
+            R2CIExtendedResultReceipt receipt={0};int64_t result=0;
+            ok=r2_ci_extended_result_read_tx(index,NULL,0,review.candidate,&receipt,&stage,&cursor,&result)==1 &&
+                result==adoption.id;
+            if(!ok) break;
             v.historical_roots=stage.header.assessment.done;
             memcpy(v.synthesis,cursor.page.note,sizeof(v.synthesis));
         }
-    }
-    if(ok && n && (adoption.extended || s.count<=R2_CI_CONTEXT_SOURCES)) {
+        /* Preserve the legacy bounded review. Extended adoption instead
+           checks endpoints plus the actual selected cue(s), including an
+           old root outside all bounded classification/focus windows. */
         for(size_t i=0;ok && i<s.count;i++) {
-            int cue=0;
-            for(size_t k=0;k<nk;k++) if(r2_evidence_key_equal(&keys[k],&s.sources[i].key)) cue=1;
-            if(adoption.extended && !cue && !(s.sources[i].roles&(R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))) continue;
-            if(checks==R2_CI_CONTEXT_SOURCES) {ok=0;break;}
-            R2CIRevision *receipt=&receipts[checks];
-            int rc=r2_ci_revision_read_tx(index,&s.sources[i].key,receipt);
-            if(rc<0) {ok=0;break;}
-            if(!rc || r2_ci_registry_dependency_tx(index,receipt)!=R2_CI_RESOLVED)
-                receipt->status=R2_CI_INVALID;
-            if(cue && receipt->status==R2_CI_RESOLVED && cue_position==SIZE_MAX) cue_position=checks;
-            checks++;
+            if(adoption.extended && !(s.sources[i].roles&(R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))) continue;
+            size_t position=0;
+            ok=!r2_ci_turn_context_receipt_tx(index,&s.sources[i].key,receipts,&checks,&position);
+        }
+        for(size_t i=0;ok && i<nk;i++) {
+            if(!(items[k].matched&(UINT64_C(1)<<i))) continue;
+            if(adoption.extended) {
+                if(adoption.state==R2_CI_ADOPTION_CURRENT) {
+                    int member=r2_ci_turn_context_member_tx(index,&review,&keys[i]);
+                    if(member<0) {ok=0;break;}
+                    if(!member) continue;
+                }
+                ok=!r2_ci_turn_context_receipt_tx(index,&keys[i],receipts,&checks,&cue_positions[i]);
+            } else {
+                for(size_t j=0;j<checks;j++)
+                    if(r2_evidence_key_equal(&receipts[j].key,&keys[i])) {cue_positions[i]=j;break;}
+            }
+            if(ok && cue_positions[i]!=SIZE_MAX && receipts[cue_positions[i]].status==R2_CI_RESOLVED) selected=1;
         }
     }
     if(r2_ci_finish(index,ok)) return -1;
-    if(!n || cue_position==SIZE_MAX) return 0;
-    v.review=review;v.adoption=adoption;v.cue=receipts[cue_position].key;v.sources=checks;
-    int cue_verified=0;
+    if(!selected) return 0;
+    v.review=review;v.adoption=adoption;v.sources=checks;
+    unsigned char verified[R2_CI_CONTEXT_SOURCES]={0};
     for(size_t i=0;i<checks;i++) {
         if(receipts[i].status!=R2_CI_RESOLVED) continue;
         R2EvidenceScopedPage p={0};unsigned char digest[32]={0};
@@ -111,9 +173,15 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
         int same=rc==R2_CI_RESOLVED && !r2_ci_digest_record(&receipts[i].key,p.page.records,digest) &&
             !memcmp(receipts[i].digest,digest,32);
         r2_evidence_scoped_release(&p);
-        if(same) {v.verified++;if(i==cue_position) cue_verified=1;}
+        if(same) {v.verified++;verified[i]=1;}
     }
-    if(!cue_verified) return 0;
+    /* Prefer the first actually verified selected cue, not the ordering
+       of endpoints or the first merely registry-current receipt. */
+    size_t cue_position=SIZE_MAX;
+    for(size_t i=0;i<nk;i++)
+        if(cue_positions[i]!=SIZE_MAX && verified[cue_positions[i]]) {cue_position=cue_positions[i];break;}
+    if(cue_position==SIZE_MAX) return 0;
+    v.cue=receipts[cue_position].key;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIConceptReview after={0};R2CIAdoption adopted={0};
     int found=r2_ci_concept_review_tx(index,review.candidate,&after);
@@ -131,6 +199,11 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
         if(basis.state==R2_CI_ORIGIN_CURRENT) basis.state=R2_CI_ORIGIN_UNAVAILABLE;
         v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1,.origin=origin,.basis=basis};
         if(v.adoption.id) v.adoption.state=R2_CI_ADOPTION_RECONSIDER;
+    }
+    /* A prior synthesis is not present-tense evidence after a failed
+       fresh check or a disputed/obsolete adoption. */
+    if(v.adoption.state!=R2_CI_ADOPTION_CURRENT) {
+        v.historical_roots=0;memset(v.synthesis,0,sizeof(v.synthesis));
     }
     *out=v;return 1;
 }
