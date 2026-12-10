@@ -190,6 +190,16 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
             !r2_ci_reasoning_json_add(catalog,"comparison_rows",json_object_new_int64(i->cues)) &&
             !r2_ci_reasoning_json_add(catalog,"distinct_dependencies",json_object_new_int64(i->sources)) &&
             !r2_ci_reasoning_json_add(catalog,"distinct_life_log_roots",json_object_new_int64(i->roots));
+        if(ok && i->complete) {
+            const R2CIInventoryNativeState *n=&s->review.native_inventory;
+            ok=!r2_ci_reasoning_json_add(catalog,"native_sweep_validated",json_object_new_boolean(n->phase==R2_CI_INV_NATIVE_COMPLETE));
+            if(ok && n->phase==R2_CI_INV_NATIVE_COMPLETE) ok=
+                !r2_ci_reasoning_json_add(catalog,"native_dependencies_attempted",json_object_new_int64(n->visited)) &&
+                !r2_ci_reasoning_json_add(catalog,"native_dependencies_current",json_object_new_int64(n->current)) &&
+                !r2_ci_reasoning_json_add(catalog,"admissible_life_log_roots",json_object_new_int64(n->current_text)) &&
+                !r2_ci_reasoning_json_add(catalog,"native_sweep_scope",json_object_new_string(
+                    "sequential reads validated against one observed registry epoch; not semantic review or simultaneous native snapshot"));
+        }
         if(ok) {ok=!r2_ci_reasoning_json_add(root,"extended_inventory",catalog);catalog=NULL;}
         if(catalog) json_object_put(catalog);
     }
