@@ -187,6 +187,74 @@ int main(void)
     }
     assert(reduced.complete && reduced.visited==103 && reduced.current==2 &&
         reduced.historical==101 && reduced.supporting==2 && reduced.later_supporting==2 && !reduced.stale && !reduced.contradicting);
+    /* Distinct omitted roots must rotate, even when one root has many
+       original classification receipts. A failed inventory commit cannot
+       advance the reducer, and an old executable's missing marker replays. */
+    int64_t rotating=0;
+    assert(!r2_ci_candidate_create(index,&a,&b,"rotation","fixture",reader,src,&rotating));
+    assert(!r2_ci_candidate_add(index,rotating,&a,-1,reader,src));
+    assert(!r2_ci_candidate_add(index,rotating,&older,-1,reader,src));
+    for(int n=1;n<=34;n++) {
+        char statement[160];
+        assert(snprintf(statement,sizeof(statement),"UPDATE r2_log_pending_conversations SET user_text='rotation %d' WHERE event_id=3;",n)>0);
+        sql(src,statement);
+        assert(r2_ci_turn_refresh(index,&c,reader,src,&revision)==R2_CI_TURN_OK);
+        assert(!r2_ci_candidate_add(index,rotating,&c,1,reader,src));
+    }
+    int64_t first_root=0,second_root=0,wrap_root=0;
+    R2CIHistoryRow first_row={0},second_row={0},wrap_row={0};
+    assert(r2_ci_history_reduce_step(index,rotating,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
+    sql(index,"BEGIN;");
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&first_root,&first_row)==0);
+    sql(index,"COMMIT;");
+    sql(index,"CREATE TRIGGER fail_rotation_mark BEFORE UPDATE ON ci_history_rotation_pass BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_history_reduce_step(index,rotating,&reduced)==R2_CI_REDUCE_ERROR);
+    assert(scalar(index,"SELECT sum(visited) FROM ci_history_rotation_pass WHERE complete=0;")==0);
+    sql(index,"DROP TRIGGER fail_rotation_mark;");
+    for(int i=0;i<50 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,rotating,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.visited==36 && reduced.contradicting==2);
+    sql(index,"BEGIN;");
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&first_root,&first_row)==1);
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,first_root,&second_root,&second_row)==1);
+    assert(second_root>first_root && first_row.id!=second_row.id);
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,second_root,&wrap_root,&wrap_row)==1);
+    assert(wrap_root==first_root && wrap_row.id==first_row.id);
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_STALE,0,&wrap_root,&wrap_row)==0);
+    sql(index,"COMMIT;");
+    sql(index,"DELETE FROM ci_history_rotation_pass;");
+    sql(index,"BEGIN;");
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&wrap_root,&wrap_row)==0);
+    sql(index,"COMMIT;");
+    assert(r2_ci_history_reduce_step(index,rotating,&reduced)==R2_CI_REDUCE_PROGRESS && !reduced.visited);
+    for(int i=0;i<50 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,rotating,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.visited==36);
+    sql(index,"BEGIN;");
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,second_root,&wrap_root,&wrap_row)==1 &&
+        wrap_root==first_root && wrap_row.id==first_row.id);
+    sql(index,"COMMIT;");
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='second correction' WHERE event_id=4;");
+    assert(r2_ci_turn_refresh(index,&older,reader,src,&revision)==R2_CI_TURN_OK);
+    sql(index,"BEGIN;");
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&wrap_root,&wrap_row)==0);
+    sql(index,"COMMIT;");
+    for(int i=0;i<50;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(index,rotating,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+        if(reduced.complete) break;
+    }
+    assert(reduced.complete && reduced.stale==1 && reduced.contradicting==1);
+    sql(index,"BEGIN;");
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&wrap_root,&wrap_row)==1 &&
+        wrap_row.lineage.root.key.id==1);
+    assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_STALE,0,&wrap_root,&wrap_row)==1 &&
+        wrap_row.lineage.root.key.id==4);
+    sql(index,"COMMIT;");
     assert(!sqlite3_close(src) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index) && !unlink(workspace_path));
     puts("Native accumulating classification history fixture passed.");return 0;
 }
