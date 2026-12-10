@@ -1,0 +1,303 @@
+#ifndef R2_CI_KNOWLEDGE_RESULT_H
+#define R2_CI_KNOWLEDGE_RESULT_H
+#include "r2_ci_knowledge_intent.h"
+
+/* Derived learned relations are revisions of existing directed candidates.
+ * They never become synthetic native Life Log edges or independent votes.
+ * The adoption decision and its exact sources survive workspace replacement. */
+typedef struct {
+    R2EvidenceGeneration workspace;
+    int64_t receipt,thread,version;
+    R2CIConceptReview review;
+    R2CIKnowledgeIntent decision;
+    size_t count;
+    R2CIRevision sources[3];
+} R2CIKnowledgeOperation;
+typedef struct {int64_t id,basis;} R2CIKnowledgeResult;
+typedef enum {
+    R2_CI_ADOPTION_NONE=0,R2_CI_ADOPTION_CURRENT,R2_CI_ADOPTION_RECONSIDER,R2_CI_ADOPTION_DISPUTED
+} R2CIAdoptionState;
+typedef struct {int64_t id;R2CIAdoptionState state;} R2CIAdoption;
+
+static inline int r2_ci_knowledge_operation_valid(const R2CIKnowledgeOperation *o)
+{
+    if(!o || !r2_evidence_generation_valid(&o->workspace) || o->receipt<=0 || o->thread<=0 ||
+        o->version<=0 || o->review.candidate<=0 || !r2_evidence_generation_valid(&o->review.target) ||
+        !r2_evidence_generation_valid(&o->review.journal) || !o->count || o->count>3 ||
+        !r2_ci_knowledge_intent_valid(&o->decision,o->count) || o->decision.kind==R2_CI_KNOWLEDGE_NONE) return 0;
+    for(size_t i=0;i<o->count;i++) {
+        const R2CIRevision *r=&o->sources[i];
+        if(!r2_evidence_key_valid(&r->key) || r->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+            r->status!=R2_CI_RESOLVED || r->known!=R2_CI_REV_PRESENT ||
+            r->revision<=0 || r->observation<r->revision) return 0;
+        for(size_t j=0;j<i;j++) if(r2_evidence_key_equal(&r->key,&o->sources[j].key)) return 0;
+    }
+    return 1;
+}
+static inline int r2_ci_knowledge_result_init(sqlite3 *db)
+{
+    if(!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=sqlite3_exec(db,
+        "CREATE TABLE IF NOT EXISTS main.ci_knowledge_result("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT,candidate INTEGER NOT NULL REFERENCES ci_candidate(id),"
+        "workspace BLOB NOT NULL CHECK(typeof(workspace)='blob' AND length(workspace)=16 AND workspace<>zeroblob(16)),"
+        "thread INTEGER NOT NULL CHECK(thread>0),version INTEGER NOT NULL CHECK(version>0),receipt INTEGER NOT NULL CHECK(receipt>0),"
+        "kind INTEGER NOT NULL CHECK(kind IN(1,2)),reviewed BLOB NOT NULL CHECK(typeof(reviewed)='blob' AND length(reviewed)=32),"
+        "basis INTEGER REFERENCES ci_basis_reaffirmation(id),source_count INTEGER NOT NULL CHECK(source_count BETWEEN 1 AND 3),"
+        "UNIQUE(workspace,thread,version),UNIQUE(workspace,receipt),"
+        "CHECK((kind=1 AND basis IS NOT NULL AND basis>0) OR (kind=2 AND basis IS NULL)));"
+        "CREATE INDEX IF NOT EXISTS main.ci_knowledge_result_candidate ON ci_knowledge_result(candidate,kind,id DESC);"
+        "CREATE TABLE IF NOT EXISTS main.ci_knowledge_result_source("
+        "result INTEGER NOT NULL REFERENCES ci_knowledge_result(id),slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3),"
+        "source INTEGER NOT NULL REFERENCES ci_ref(id),observation INTEGER NOT NULL,"
+        "revision INTEGER NOT NULL CHECK(revision>0 AND observation>=revision),"
+        "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
+        "PRIMARY KEY(result,slot),UNIQUE(result,source));",
+        NULL,NULL,NULL)==SQLITE_OK;
+    return r2_ci_finish(db,ok);
+}
+
+static inline int r2_ci_knowledge_bind_operation(sqlite3_stmt *st,const R2CIKnowledgeOperation *o)
+{
+    int rc=sqlite3_bind_blob(st,1,o->workspace.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,o->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,o->version);
+    return rc;
+}
+
+/* Reaffirmation is attached to the exact directed endpoint pair. It is
+ * not a new formation offer and does not modify the original origin. */
+static inline int r2_ci_basis_bind(sqlite3_stmt *st,const R2CIKnowledgeOperation *o,
+    const int64_t refs[2])
+{
+    int rc=r2_ci_knowledge_bind_operation(st,o);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,o->review.candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,o->review.digest,32,SQLITE_TRANSIENT);
+    for(size_t i=0;rc==SQLITE_OK && i<2;i++) {
+        const R2CIRevision *r=&o->sources[o->decision.slot[i]-1];
+        int col=8+(int)i*5;
+        rc=sqlite3_bind_int64(st,6+(int)i,refs[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,col,r->observation);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,col+1,r->revision);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,col+2,r->digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,col+3,(int64_t)o->decision.offset[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,col+4,(int64_t)o->decision.length[i]);
+    }
+    return rc;
+}
+static inline int r2_ci_basis_refs_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,int64_t refs[2])
+{
+    for(size_t i=0;i<2;i++) {
+        const R2EvidenceKey *key=&o->sources[o->decision.slot[i]-1].key;
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(db,"SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+            (refs[i]=sqlite3_column_int64(st,0))>0) rc=sqlite3_step(st);
+        else rc=SQLITE_ERROR;
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    }
+    return refs[0]!=refs[1]?0:-1;
+}
+static inline int r2_ci_basis_exact_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,int64_t id)
+{
+    int64_t refs[2]={0};
+    if(id<=0 || r2_ci_basis_refs_tx(db,o,refs)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "SELECT 1 FROM main.ci_basis_reaffirmation r JOIN main.ci_candidate c ON c.id=r.candidate "
+        "WHERE r.workspace=?1 AND r.thread=?2 AND r.version=?3 AND r.candidate=?4 AND r.reviewed=?5 "
+        "AND r.subject=?6 AND r.object=?7 AND r.subject=c.subject AND r.object=c.object "
+        "AND r.subject_observation=?8 AND r.subject_revision=?9 AND r.subject_digest=?10 "
+        "AND r.subject_offset=?11 AND r.subject_length=?12 AND r.object_observation=?13 "
+        "AND r.object_revision=?14 AND r.object_digest=?15 AND r.object_offset=?16 AND r.object_length=?17 AND r.id=?18;",
+        -1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_basis_bind(st,o,refs);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,18,id);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+static inline int r2_ci_basis_insert_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,int64_t *id)
+{
+    *id=0;
+    int64_t refs[2]={0};
+    if(r2_ci_basis_refs_tx(db,o,refs)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "INSERT INTO main.ci_basis_reaffirmation(workspace,thread,version,candidate,reviewed,subject,object,"
+        "subject_observation,subject_revision,subject_digest,subject_offset,subject_length,"
+        "object_observation,object_revision,object_digest,object_offset,object_length) "
+        "SELECT ?1,?2,?3,c.id,?5,c.subject,c.object,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17 "
+        "FROM main.ci_candidate c WHERE c.id=?4 AND c.subject=?6 AND c.object=?7;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_basis_bind(st,o,refs);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t result=sqlite3_last_insert_rowid(db);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1 ||
+        r2_ci_basis_exact_tx(db,o,result)) return -1;
+    *id=result;return 0;
+}
+
+/* Exact replay, including all source receipts and the actual basis row.
+ * A later correction or adoption does not change this historical result. */
+static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIKnowledgeResult *out)
+{
+    if(!out) return -1;
+    *out=(R2CIKnowledgeResult){0};
+    if(!db || !r2_ci_knowledge_operation_valid(o)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "SELECT id,basis,candidate,kind,reviewed,receipt,source_count FROM main.ci_knowledge_result "
+        "WHERE workspace=?1 AND thread=?2 AND version=?3;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_knowledge_bind_operation(st,o);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIKnowledgeResult v={0};
+    if(found) {
+        v.id=sqlite3_column_int64(st,0);v.basis=sqlite3_column_int64(st,1);
+        const void *d=sqlite3_column_type(st,4)==SQLITE_BLOB && sqlite3_column_bytes(st,4)==32?sqlite3_column_blob(st,4):NULL;
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && v.id>0 &&
+            (o->decision.kind==R2_CI_KNOWLEDGE_REAFFIRM?
+             sqlite3_column_type(st,1)==SQLITE_INTEGER && v.basis>0:sqlite3_column_type(st,1)==SQLITE_NULL) &&
+            sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_int64(st,2)==o->review.candidate &&
+            sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int(st,3)==(int)o->decision.kind &&
+            d && !memcmp(d,o->review.digest,32) && sqlite3_column_type(st,5)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,5)==o->receipt && sqlite3_column_type(st,6)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,6)==(int64_t)o->count;
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!found) return 0;
+    st=NULL;
+    rc=sqlite3_prepare_v2(db,
+        "SELECT s.slot,r.generation,r.owner,r.native_id,s.observation,s.revision,s.digest "
+        "FROM main.ci_knowledge_result_source s LEFT JOIN main.ci_ref r ON r.id=s.source "
+        "WHERE s.result=?1 ORDER BY s.slot LIMIT 4;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.id);
+    size_t n=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        if(n>=o->count) {rc=SQLITE_ERROR;break;}
+        const R2CIRevision *x=&o->sources[n];R2EvidenceKey key={0};
+        const void *d=sqlite3_column_type(st,6)==SQLITE_BLOB && sqlite3_column_bytes(st,6)==32?sqlite3_column_blob(st,6):NULL;
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_int64(st,0)!=(int64_t)n+1 ||
+            r2_ci_relation_key(st,1,&key) || !r2_evidence_key_equal(&key,&x->key) ||
+            sqlite3_column_type(st,4)!=SQLITE_INTEGER || sqlite3_column_int64(st,4)!=x->observation ||
+            sqlite3_column_type(st,5)!=SQLITE_INTEGER || sqlite3_column_int64(st,5)!=x->revision ||
+            !d || memcmp(d,x->digest,32)) {rc=SQLITE_ERROR;break;}
+        n++;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || n!=o->count ||
+        (v.basis && r2_ci_basis_exact_tx(db,o,v.basis))) return -1;
+    *out=v;return 1;
+}
+
+/* Query the most recent adopted revision only. The proposition is still
+ * owned by ci_candidate and the original sources. An observed change
+ * requires reconsideration, not erasure or automatic re-adoption. */
+static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+{
+    if(!out) return -1;
+    *out=(R2CIAdoption){0};
+    if(!db || sqlite3_get_autocommit(db) || !review || review->candidate<=0) return -1;
+    int64_t exists=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_knowledge_result';",&exists)) return -1;
+    if(!exists) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "SELECT id,reviewed FROM main.ci_knowledge_result WHERE candidate=?1 AND kind=2 ORDER BY id DESC LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,review->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;R2CIAdoption v={0};
+    if(found) {
+        v.id=sqlite3_column_int64(st,0);
+        const void *d=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==32?sqlite3_column_blob(st,1):NULL;
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || v.id<=0 || !d) rc=SQLITE_ERROR;
+        else {
+            R2CILearnEligibility e=r2_ci_meta_learning_eligibility(&review->review);
+            v.state=e==R2_CI_LEARN_DISPUTED?R2_CI_ADOPTION_DISPUTED:
+                e==R2_CI_LEARN_ELIGIBLE && !memcmp(d,review->digest,32)?R2_CI_ADOPTION_CURRENT:R2_CI_ADOPTION_RECONSIDER;
+            rc=sqlite3_step(st);
+        }
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *out=v;return found;
+}
+
+/* Caller owns an index write transaction and has freshly resolved every
+ * original supplied native utterance. Return 0 committed/replayed, 1
+ * obsolete/ineligible, -1 failure. Caller rolls back nonzero results. */
+static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIKnowledgeResult *out)
+{
+    if(!out) return -1;
+    *out=(R2CIKnowledgeResult){0};
+    if(!db || sqlite3_get_autocommit(db) || !r2_ci_knowledge_operation_valid(o)) return -1;
+    R2CIKnowledgeResult v={0};int found=r2_ci_knowledge_result_read_tx(db,o,&v);
+    if(found<0) return -1;
+    if(found) {*out=v;return 0;}
+    R2CIConceptSources s={0};R2CIConceptReview current={0};
+    found=r2_ci_concept_sources_tx(db,o->review.candidate,&s,&current);
+    if(found<0) return -1;
+    if(!found || !r2_ci_concept_same(&o->review,&current)) return 1;
+    for(size_t i=0;i<o->count;i++) {
+        int n=r2_ci_candidate_receipt_current_tx(db,&o->sources[i]);
+        if(n<0) return -1;
+        if(!n || r2_ci_registry_dependency_tx(db,&o->sources[i])!=R2_CI_RESOLVED) return 1;
+        size_t j=0;
+        for(;j<s.count;j++) if(r2_evidence_key_equal(&s.sources[j].key,&o->sources[i].key)) break;
+        if(j==s.count) return 1;
+    }
+    if(o->decision.kind==R2_CI_KNOWLEDGE_REAFFIRM) {
+        if(r2_ci_meta_basis_state(&current.review)==R2_CI_ORIGIN_CURRENT) return 1;
+        for(size_t i=0;i<2;i++) {
+            unsigned role=i?R2_CI_CONCEPT_OBJECT:R2_CI_CONCEPT_SUBJECT;
+            const R2EvidenceKey *key=&o->sources[o->decision.slot[i]-1].key;
+            size_t j=0;
+            for(;j<s.count;j++) if((s.sources[j].roles&role) && r2_evidence_key_equal(&s.sources[j].key,key)) break;
+            if(j==s.count) return 1;
+        }
+        if(r2_ci_basis_insert_tx(db,o,&v.basis)) return -1;
+    } else {
+        if(r2_ci_meta_learning_eligibility(&current.review)!=R2_CI_LEARN_ELIGIBLE ||
+            !r2_ci_knowledge_complete_input(&s,o->sources,o->count)) return 1;
+        R2CIAdoption existing={0};
+        if(r2_ci_adoption_tx(db,&current,&existing)<0) return -1;
+        if(existing.state==R2_CI_ADOPTION_CURRENT) return 1;
+    }
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "INSERT INTO main.ci_knowledge_result(workspace,thread,version,receipt,candidate,kind,reviewed,basis,source_count) "
+        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_knowledge_bind_operation(st,o);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,o->receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,o->review.candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,6,o->decision.kind);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,o->review.digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK && v.basis) rc=sqlite3_bind_int64(st,8,v.basis);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,9,(int64_t)o->count);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    v.id=sqlite3_last_insert_rowid(db);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1 || v.id<=0) return -1;
+    st=NULL;
+    rc=sqlite3_prepare_v2(db,
+        "INSERT INTO main.ci_knowledge_result_source(result,slot,source,observation,revision,digest) "
+        "VALUES(?1,?2,?3,?4,?5,?6);",-1,&st,NULL);
+    for(size_t i=0;rc==SQLITE_OK && i<o->count;i++) {
+        const R2CIRevision *r=&o->sources[i];int64_t ref=0;
+        if(r2_ci_ref(db,&r->key,&ref)) {rc=SQLITE_ERROR;break;}
+        rc=sqlite3_bind_int64(st,1,v.id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,(int64_t)i+1);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,ref);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,r->observation);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,r->revision);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,r->digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1?sqlite3_reset(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
+    R2CIKnowledgeResult saved={0};
+    if(r2_ci_knowledge_result_read_tx(db,o,&saved)!=1 || saved.id!=v.id || saved.basis!=v.basis) return -1;
+    *out=v;return 0;
+}
+#endif
