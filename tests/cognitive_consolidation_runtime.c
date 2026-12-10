@@ -32,7 +32,24 @@ int main(void)
     R2EvidenceKey k={g,R2_EVIDENCE_LIFE_LOG,1},k2={g,R2_EVIDENCE_LIFE_LOG,2};
     R2CIRevision a=refresh(index,source,&k),b=refresh(index,source,&k2);
     int writes=sqlite3_total_changes(source);int64_t id=0,id2=0,again=0,episode=0;
-    assert(r2_ci_job_enqueue(queue,&a,&id)==0 && id>0);
+    R2EvidenceGeneration qt={0},it={0};
+    assert(!r2_ci_queue_token(queue,&qt,&it));
+    R2EvidenceGeneration wrong=qt;wrong.bytes[0]^=0xff;
+    assert(r2_ci_job_enqueue_bound(queue,&wrong,&it,&a,&id)==-1 && !id);
+    wrong=it;wrong.bytes[0]^=0xff;
+    assert(r2_ci_job_enqueue_bound(queue,&qt,&wrong,&a,&id)==-1 && !id);
+    assert(r2_ci_job_enqueue_bound(queue,&qt,NULL,&a,&id)==-1 && !id);
+    assert(!scalar(queue,"SELECT count(*) FROM ci_job;") && sqlite3_get_autocommit(queue));
+    /* Revalidate the same binding after insertion, even for a trigger
+       that replaces queue metadata inside the transaction itself. */
+    sql(queue,"CREATE TRIGGER replace_binding AFTER INSERT ON ci_job BEGIN UPDATE ci_queue_meta SET token=randomblob(16); END;");
+    assert(r2_ci_job_enqueue_bound(queue,&qt,&it,&a,&id)==-1 && !id);
+    R2EvidenceGeneration actual_q={0},actual_t={0};
+    assert(!scalar(queue,"SELECT count(*) FROM ci_job;") && sqlite3_get_autocommit(queue) &&
+        !r2_ci_queue_token(queue,&actual_q,&actual_t) &&
+        !memcmp(qt.bytes,actual_q.bytes,16) && !memcmp(it.bytes,actual_t.bytes,16));
+    sql(queue,"DROP TRIGGER replace_binding;");
+    assert(r2_ci_job_enqueue_bound(queue,&qt,&it,&a,&id)==0 && id>0);
     int changes=sqlite3_total_changes(queue);
     assert(r2_ci_job_enqueue(queue,&a,&again)==0 && again==id && sqlite3_total_changes(queue)==changes);
     assert(r2_ci_job_enqueue(queue,&b,&id2)==0 && id2!=id);
