@@ -437,6 +437,14 @@ int r2_log_search_conversation_records(const char *query, int limit, R2LogRecord
  * The caller retains ownership of selected_ids. */
 int r2_log_search_additional_records(const char *query, int limit, int include_operational,
     const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch);
+/* Additive scoped retrieval. A valid generation is read in the same
+ * native SQLite snapshot as the returned rows. Zero means the identity
+ * is unavailable; legacy text retrieval still works without enrollment.
+ * The existing batch layout and unscoped APIs are unchanged. */
+struct R2EvidenceGeneration;
+int r2_log_search_additional_records_scoped(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    struct R2EvidenceGeneration *generation);
 /* Recent captured observations and recorded activity outcomes independent of search terms. */
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch);
 void r2_log_release_records(R2LogRecordBatch *batch);
