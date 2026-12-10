@@ -347,83 +347,6 @@ static void check_final_budget_prefers_recent_dialogue(void)
         assert(limits[i] == strlen(turns[i].content));
 }
 
-/* A selected relation is optional exact reasoning metadata, not a
- * source document which another model review may rewrite. It uses
- * room after the immediately preceding exchange, before older context. */
-static void check_learned_relation_feedback_budget(void)
-{
-    char *relation = NULL;
-    assert(asprintf(&relation, "%sRelated scoped relation 12 (Life Log cue 7): "
-        "Fresh cue and endpoint checks: 3/3. Prior integrated interpretation=\\\"a revisable relation\\\".\n",
-        r2_learned_relation_heading) > 0);
-    const char *query = "Does that still apply?";
-    const char *contract = "Complete fixture contract.";
-    const char *native = "CURRENT TURN RETRIEVED CONTEXT\nOriginal reported experience.";
-    const char *recent_user = "What did I say about it?";
-    const char *recent_answer = "You told me about the preference.";
-    Message turns[] = {
-        {.role="system", .content=relation},
-        {.role="system", .content=(char *)native},
-        {.role="system", .content=R2_STARTUP_MEMORY_HEADING "Unrelated broad memory."},
-        {.role="user", .content="An unrelated earlier exchange."},
-        {.role="assistant", .content="An unrelated older reply."},
-        {.role="user", .content=(char *)recent_user},
-        {.role="assistant", .content=(char *)recent_answer},
-        {.role="user", .content=(char *)query},
-    };
-    const size_t n = sizeof(turns)/sizeof(turns[0]);
-    assert(r2_is_learned_relation_context(relation));
-    assert(!r2_inference_unit_required(&turns[0],0,7) && !r2_context_can_be_reviewed(&turns[0]));
-    assert(r2_inference_unit_required(&turns[1],1,7) && r2_context_can_be_reviewed(&turns[1]));
-    assert(!r2_is_learned_relation_context("A human quotes PROVISIONAL CONCEPT REVIEW"));
-    size_t required=0;
-    assert(!r2_required_inference_bytes(turns,n,7,strlen(contract),&required));
-    assert(required==strlen(contract)+2U+strlen(native)+strlen(query));
-    size_t exact=required+strlen(recent_user)+strlen(recent_answer)+2U+strlen(relation);
-    unsigned char include[8];size_t limits[8];
-    memset(include,1,sizeof(include));include[0]=0; /* not reached by provisional pass */
-    memset(limits,0,sizeof(limits));
-    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact,NULL));
-    assert(include[0] && limits[0]==strlen(relation) && include[1] &&
-        !include[2] && !include[3] && !include[4] && include[5] && include[6] && include[7]);
-    memset(include,1,sizeof(include));memset(limits,0,sizeof(limits));
-    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact-1,NULL));
-    assert(!include[0] && !limits[0] && include[1] && include[5] && include[6] && include[7]);
-
-    /* Exercise the actual serializer with a mocked successful Ollama
-       response. The complete relation fits exactly, then misses by a
-       single byte. Neither request may lose the original evidence or
-       preceding visible exchange, nor reduce its requested generation. */
-    assert(!setenv("R2_OLLAMA_NUM_CTX","2048",1));
-    const size_t capacity=r2_text_input_bytes(2048,512);
-    assert(capacity>exact);
-    size_t padded_length=strlen(native)+capacity-exact;
-    char *padded=text(padded_length,'n',native);
-    turns[1].content=padded;
-    const char *old_query=ollama_authoritative_user_query,*old_stage=ollama_audit_stage;
-    ollama_authoritative_user_query=query;ollama_audit_stage="conversation-answer";
-    set_response("The relation remains revisable.","stop",1);
-    int before=perform_count;
-    char *reply=r2_foreground_chat(turns,n,contract,query,512,60);
-    assert(reply && perform_count==before+1 && captured_contains(relation) &&
-        captured_contains(padded) && captured_contains(recent_user) && captured_contains(recent_answer) &&
-        captured_contains(query) && !captured_contains(turns[3].content));
-    free(reply);
-    struct json_object *options=NULL,*predict=NULL;
-    assert(json_object_object_get_ex(captured,"options",&options) &&
-        json_object_object_get_ex(options,"num_predict",&predict) && json_object_get_int(predict)==512);
-    free(padded);padded=text(padded_length+1,'n',native);turns[1].content=padded;
-    set_response("I have the underlying record.","stop",1);before=perform_count;
-    reply=r2_foreground_chat(turns,n,contract,query,512,60);
-    assert(reply && perform_count==before+1 && !captured_contains(r2_learned_relation_heading) &&
-        captured_contains(padded) && captured_contains(recent_user) && captured_contains(recent_answer) &&
-        captured_contains(query));
-    assert(json_object_object_get_ex(captured,"options",&options) &&
-        json_object_object_get_ex(options,"num_predict",&predict) && json_object_get_int(predict)==512);
-    free(reply);free(padded);free(relation);
-    ollama_authoritative_user_query=old_query;ollama_audit_stage=old_stage;
-}
-
 static void check_optional_snapshots_yield_to_dialogue(void)
 {
     Message turns[] = {
@@ -564,6 +487,83 @@ static int captured_contains(const char *needle)
         if (strstr(json_object_get_string(content), needle)) return 1;
     }
     return 0;
+}
+
+/* A selected relation is optional exact reasoning metadata, not a
+ * source document which another model review may rewrite. It uses
+ * room after the immediately preceding exchange, before older context. */
+static void check_learned_relation_feedback_budget(void)
+{
+    char *relation = NULL;
+    assert(asprintf(&relation, "%sRelated scoped relation 12 (Life Log cue 7): "
+        "Fresh cue and endpoint checks: 3/3. Prior integrated interpretation=\\\"a revisable relation\\\".\n",
+        r2_learned_relation_heading) > 0);
+    const char *query = "Does that still apply?";
+    const char *contract = "Complete fixture contract.";
+    const char *native = "CURRENT TURN RETRIEVED CONTEXT\nOriginal reported experience.";
+    const char *recent_user = "What did I say about it?";
+    const char *recent_answer = "You told me about the preference.";
+    Message turns[] = {
+        {.role="system", .content=relation},
+        {.role="system", .content=(char *)native},
+        {.role="system", .content=R2_STARTUP_MEMORY_HEADING "Unrelated broad memory."},
+        {.role="user", .content="An unrelated earlier exchange."},
+        {.role="assistant", .content="An unrelated older reply."},
+        {.role="user", .content=(char *)recent_user},
+        {.role="assistant", .content=(char *)recent_answer},
+        {.role="user", .content=(char *)query},
+    };
+    const size_t n = sizeof(turns)/sizeof(turns[0]);
+    assert(r2_is_learned_relation_context(relation));
+    assert(!r2_inference_unit_required(&turns[0],0,7) && !r2_context_can_be_reviewed(&turns[0]));
+    assert(r2_inference_unit_required(&turns[1],1,7) && r2_context_can_be_reviewed(&turns[1]));
+    assert(!r2_is_learned_relation_context("A human quotes PROVISIONAL CONCEPT REVIEW"));
+    size_t required=0;
+    assert(!r2_required_inference_bytes(turns,n,7,strlen(contract),&required));
+    assert(required==strlen(contract)+2U+strlen(native)+strlen(query));
+    size_t exact=required+strlen(recent_user)+strlen(recent_answer)+2U+strlen(relation);
+    unsigned char include[8];size_t limits[8];
+    memset(include,1,sizeof(include));include[0]=0; /* not reached by provisional pass */
+    memset(limits,0,sizeof(limits));
+    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact,NULL));
+    assert(include[0] && limits[0]==strlen(relation) && include[1] &&
+        !include[2] && !include[3] && !include[4] && include[5] && include[6] && include[7]);
+    memset(include,1,sizeof(include));memset(limits,0,sizeof(limits));
+    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact-1,NULL));
+    assert(!include[0] && !limits[0] && include[1] && include[5] && include[6] && include[7]);
+
+    /* Exercise the actual serializer with a mocked successful Ollama
+       response. The complete relation fits exactly, then misses by a
+       single byte. Neither request may lose the original evidence or
+       preceding visible exchange, nor reduce its requested generation. */
+    assert(!setenv("R2_OLLAMA_NUM_CTX","2048",1));
+    const size_t capacity=r2_text_input_bytes(2048,512);
+    assert(capacity>exact);
+    size_t padded_length=strlen(native)+capacity-exact;
+    char *padded=text(padded_length,'n',native);
+    turns[1].content=padded;
+    const char *old_query=ollama_authoritative_user_query,*old_stage=ollama_audit_stage;
+    ollama_authoritative_user_query=query;ollama_audit_stage="conversation-answer";
+    set_response("The relation remains revisable.","stop",1);
+    int before=perform_count;
+    char *reply=r2_foreground_chat(turns,n,contract,query,512,60);
+    assert(reply && perform_count==before+1 && captured_contains(relation) &&
+        captured_contains(padded) && captured_contains(recent_user) && captured_contains(recent_answer) &&
+        captured_contains(query) && !captured_contains(turns[3].content));
+    free(reply);
+    struct json_object *options=NULL,*predict=NULL;
+    assert(json_object_object_get_ex(captured,"options",&options) &&
+        json_object_object_get_ex(options,"num_predict",&predict) && json_object_get_int(predict)==512);
+    free(padded);padded=text(padded_length+1,'n',native);turns[1].content=padded;
+    set_response("I have the underlying record.","stop",1);before=perform_count;
+    reply=r2_foreground_chat(turns,n,contract,query,512,60);
+    assert(reply && perform_count==before+1 && !captured_contains(r2_learned_relation_heading) &&
+        captured_contains(padded) && captured_contains(recent_user) && captured_contains(recent_answer) &&
+        captured_contains(query));
+    assert(json_object_object_get_ex(captured,"options",&options) &&
+        json_object_object_get_ex(options,"num_predict",&predict) && json_object_get_int(predict)==512);
+    free(reply);free(padded);free(relation);
+    ollama_authoritative_user_query=old_query;ollama_audit_stage=old_stage;
 }
 
 /* Verify the production serializer, not only the final allocator in isolation.
@@ -995,10 +995,14 @@ static void check_foreground_context_review(void)
     const char *policy = "Conversation policy: preserve evidence and uncertainty.";
     const char *reality = "PERSISTENT REALITY CONTEXT\nCurrent state is exact.";
     const char *handoff = "[R2_INTERNAL_TOOL_RESULT]\nAn action already completed.";
+    char *relation = NULL;
+    assert(asprintf(&relation,"%sPrior adoption requires reconsideration. RELATED-INTERPRETATION-ONLY.\n",
+        r2_learned_relation_heading)>0);
     Message turn[] = {
         {.role="system", .content=(char *)policy},
         {.role="system", .content=history},
         {.role="system", .content=(char *)reality},
+        {.role="system", .content=relation},
         {.role="user", .content=(char *)query},
         {.role="assistant", .content="[R2_INTERNAL_TOOL_REQUEST]\nCompleted"},
         {.role="user", .content=(char *)handoff, .internal_tool_result=1},
@@ -1010,9 +1014,10 @@ static void check_foreground_context_review(void)
     ollama_foreground_turn_mode = 1;
     set_response("Review notes or answer from the synthetic model.", "stop", 1);
     capture_reviews = 1;
-    char *answer = r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60);
+    char *answer = r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60);
     capture_reviews = 0;
     assert(answer && staged_calls > 1 && reviewed_size > 60000 && strstr(reviewed_bytes, history));
+    assert(!strstr(reviewed_bytes, relation) && !strstr(reviewed_bytes, "RELATED-INTERPRETATION-ONLY"));
     assert(captured_contains(query) && captured_contains(policy) &&
            captured_contains(reality) && captured_contains(handoff) &&
            captured_contains("model interpretations"));
@@ -1030,14 +1035,15 @@ static void check_foreground_context_review(void)
     char *stored = r2_log_read_context_review(2);
     char link[96];
     snprintf(link, sizeof(link), "Conversation event ID: %lld", (long long)conversation);
-    assert(stored && strstr(stored, history) && strstr(stored, link));
+    assert(stored && strstr(stored, history) && strstr(stored, link) &&
+           !strstr(stored, "RELATED-INTERPRETATION-ONLY"));
     free(stored);
     stored = r2_log_search("context_reviewed", 10);
     assert(stored && !strstr(stored, history) && strstr(stored, "context_archive_id="));
     free(stored);
     set_response("Intermediate review failure", "stop", 1);
     fail_transport_at = perform_count + 2;
-    assert(!r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60));
+    assert(!r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60));
     assert(perform_count == fail_transport_at);
     fail_transport_at = 0;
     assert(!r2_log_read_context_review(3));
@@ -1048,7 +1054,7 @@ static void check_foreground_context_review(void)
         "CREATE TRIGGER reject_context_archive BEFORE INSERT ON r2_log_context_reviews "
         "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL) == SQLITE_OK);
     set_response("Reviewed all input but cannot archive it.", "stop", 1);
-    assert(!r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60));
+    assert(!r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60));
     assert(!r2_log_read_context_review(3) && !captured_contains("context archive #"));
     assert(sqlite3_exec(fixture, "DROP TRIGGER reject_context_archive;", NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_exec(fixture,
@@ -1062,17 +1068,19 @@ static void check_foreground_context_review(void)
     char *large_policy = text(60000, 'p', "Immutable policy");
     turn[0].content = large_policy;
     int before = perform_count;
-    assert(!r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60) &&
+    assert(!r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60) &&
            perform_count == before);
     free(large_policy);
     turn[0].content = (char *)policy;
     turn[1].content = "CURRENT TURN RETRIEVED CONTEXT\nA small complete record.";
     set_response("A direct small-context answer.", "stop", 1);
     before = perform_count;
-    answer = r2_foreground_chat(turn, 6, "Complete contract", query, 512, 60);
-    assert(answer && perform_count == before + 1 && captured_contains(turn[1].content));
+    answer = r2_foreground_chat(turn, 7, "Complete contract", query, 512, 60);
+    assert(answer && perform_count == before + 1 && captured_contains(turn[1].content) &&
+           captured_contains(relation));
     free(answer);
     free(history);
+    free(relation);
     free(context_scope.archives);
     r2_turn_context_reviews = NULL;
     ollama_foreground_turn_mode = 0;
