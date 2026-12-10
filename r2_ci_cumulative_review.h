@@ -1,6 +1,7 @@
 #ifndef R2_CI_CUMULATIVE_REVIEW_H
 #define R2_CI_CUMULATIVE_REVIEW_H
 #include "r2_ci_concept_selection.h"
+#include "r2_input.h"
 
 /* Explicit assessments, not inferred from retrieval, attention rotation,
  * or classification counts. A session is contiguous in the original
@@ -69,7 +70,7 @@ static inline int r2_ci_cumulative_inventory(const R2CIConceptSelection *sel,R2C
     if(!sel || sel->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return -1;
     const R2CIConceptSources *s=&sel->refresh.sources;
     if(!s->count || s->count>R2_CI_CONCEPT_SOURCE_MAX || sel->refresh.next!=s->count ||
-        s->candidate!=sel->review.candidate) return -1;
+        s->candidate!=sel->review.candidate || s->classifications>R2_CI_CANDIDATE_LIMIT) return -1;
     if(s->history_before || s->comparison_pending || s->comparison_older) return 0;
     for(size_t i=0;i<s->count;i++) {
         const R2CIConceptObservation *o=&sel->refresh.observations[i];
@@ -128,7 +129,7 @@ static inline int r2_ci_cumulative_plan_tx(sqlite3 *work,const R2CIConceptSelect
     if(!work || sqlite3_get_autocommit(work) || !sel || sel->thread<=0 ||
         sel->version<=0 || sel->version==INT64_MAX) return -1;
     int n=r2_ci_cumulative_inventory(sel,out);
-    if(n!=1) return n;
+    if(n!=1) {*out=(R2CICumulativePlan){0};return n;}
     out->start=sel->version+1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
@@ -181,7 +182,7 @@ static inline int r2_ci_cumulative_plan_tx(sqlite3 *work,const R2CIConceptSelect
         int length=sqlite3_column_bytes(st,3),kind=sqlite3_column_int(st,2);
         int64_t id=sqlite3_column_int64(st,1),version=sqlite3_column_int64(st,5);
         int ok=g && sg && digest && review && note && length>0 && length<=R2_CI_CUMULATIVE_NOTE &&
-            !memchr(note,0,(size_t)length) && kind>=1 && kind<=4 && id>0 &&
+            !memchr(note,0,(size_t)length) && r2_input_is_utf8((const char *)note) && kind>=1 && kind<=4 && id>0 &&
             !memcmp(g,sg,16) && id==sqlite3_column_int64(st,7) &&
             sqlite3_column_int64(st,4)==sel->thread && version>=out->start && version<=sel->version &&
             sqlite3_column_int64(st,11)==sel->review.candidate && !memcmp(review,sel->review.digest,32) &&
@@ -223,12 +224,115 @@ static inline int r2_ci_cumulative_assessments_valid(const R2CIConceptSelection 
         const R2CIAssessment *a=&assessments[i];
         if(!a->kind) {if(a->note[0]) return 0;continue;}
         if(!plan->start || i>=count || a->kind<R2_CI_ASSESS_SUPPORT || a->kind>R2_CI_ASSESS_UNCERTAIN ||
-            !a->note[0] || !memchr(a->note,0,sizeof(a->note))) return 0;
+            !a->note[0] || !memchr(a->note,0,sizeof(a->note)) || !r2_input_is_utf8(a->note)) return 0;
         size_t pos=0;
         for(;pos<sel->refresh.sources.count;pos++)
             if(r2_evidence_key_equal(&sources[i].key,&sel->refresh.sources.sources[pos].key)) break;
-        if(pos==sel->refresh.sources.count || plan->assessed[pos]) return 0;
+        if(pos==sel->refresh.sources.count || plan->assessed[pos] || sources[i].key.owner!=R2_EVIDENCE_LIFE_LOG) return 0;
     }
     return 1;
+}
+
+/* A session is opened only by a real explicit assessment. Once opened,
+ * subsequent successful checkpoints on the same basis keep continuity,
+ * even when R2 chooses not to assess additional slots. */
+static inline int r2_ci_cumulative_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIConceptSelection *sel,const R2CICumulativePlan *expected,
+    const R2CIRevision *sources,size_t count,const R2CIAssessment assessments[R2_CI_CUMULATIVE_SLOTS])
+{
+    if(!work || sqlite3_get_autocommit(work) || !t || !review || !sel || !expected ||
+        t->id!=sel->thread || t->version!=sel->version+1 ||
+        !r2_ci_concept_same(review,&sel->review) ||
+        !r2_ci_cumulative_assessments_valid(sel,expected,sources,count,assessments)) return -1;
+    R2CICumulativePlan plan={0};
+    int n=r2_ci_cumulative_plan_tx(work,sel,&plan);
+    if(n<0 || !r2_ci_cumulative_same(&plan,expected)) return -1;
+    size_t additions=0;
+    for(size_t i=0;i<count;i++) if(assessments[i].kind) additions++;
+    if(!plan.start || (plan.start==t->version && !additions)) return 0;
+    if(plan.done+additions>plan.total) return -1;
+    sqlite3_stmt *st=NULL;int rc=SQLITE_OK;
+    if(plan.start==t->version) {
+        rc=sqlite3_prepare_v2(work,
+            "INSERT INTO main.ci_cumulative_session(thread,start_version,candidate,review,inventory,total) "
+            "SELECT thread,version,candidate,digest,?5,?6 FROM main.ci_concept_checkpoint "
+            "WHERE thread=?1 AND version=?2 AND candidate=?3 AND digest=?4;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,t->version);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,review->candidate);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,review->digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,plan.inventory,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,(int64_t)plan.total);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
+    }
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_cumulative_step(thread,version,start_version) "
+        "SELECT c.thread,c.version,s.start_version FROM main.ci_concept_checkpoint c "
+        "JOIN main.ci_cumulative_session s ON s.thread=c.thread AND s.start_version=?3 "
+        "WHERE c.thread=?1 AND c.version=?2 AND c.candidate=s.candidate AND c.digest=s.review "
+        "AND s.inventory=?4 AND s.total=?5;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,t->version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,plan.start);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,plan.inventory,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,(int64_t)plan.total);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
+    for(size_t i=0;i<count;i++) {
+        const R2CIAssessment *a=&assessments[i];const R2CIRevision *v=&sources[i];
+        if(!a->kind) continue;
+        /* Insert by the exact persisted source receipt, then check the
+           actual stored attribution and note. No second model or vote. */
+        for(int pass=0;pass<2;pass++) {
+            st=NULL;
+            const char *insert=
+                "INSERT INTO main.ci_cumulative_assessment(receipt,slot,thread,version,start_version,generation,native_id,kind,note) "
+                "SELECT r.id,s.slot,r.thread,r.version,p.start_version,s.generation,s.native_id,?9,?10 "
+                "FROM main.ci_concept_reasoning r JOIN main.ci_concept_reasoning_source s ON s.receipt=r.id "
+                "JOIN main.ci_cumulative_step p ON p.thread=r.thread AND p.version=r.version "
+                "WHERE r.thread=?1 AND r.version=?2 AND p.start_version=?3 AND s.slot=?4 "
+                "AND s.generation=?5 AND s.native_id=?6 AND s.revision=?7 AND s.digest=?8 AND s.observation=?11 "
+                "AND r.polarity=0 AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=r.id);";
+            const char *verify=
+                "SELECT 1 FROM main.ci_cumulative_assessment a JOIN main.ci_concept_reasoning r ON r.id=a.receipt "
+                "JOIN main.ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
+                "WHERE a.thread=?1 AND a.version=?2 AND a.start_version=?3 AND a.slot=?4 AND a.generation=?5 "
+                "AND a.native_id=?6 AND s.revision=?7 AND s.digest=?8 AND a.kind=?9 AND a.note=?10 "
+                "AND s.observation=?11 AND s.generation=a.generation AND s.native_id=a.native_id "
+                "AND r.thread=a.thread AND r.version=a.version AND r.polarity=0;";
+            rc=sqlite3_prepare_v2(work,pass?verify:insert,-1,&st,NULL);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,t->version);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,plan.start);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,(int64_t)i+1);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,v->key.generation.bytes,16,SQLITE_TRANSIENT);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,v->key.id);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,v->revision);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,8,v->digest,32,SQLITE_TRANSIENT);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,9,a->kind);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,10,a->note,-1,SQLITE_TRANSIENT);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,11,v->observation);
+            if(rc==SQLITE_OK) rc=sqlite3_step(st);
+            if(pass) rc=rc==SQLITE_ROW?sqlite3_step(st):SQLITE_ERROR;
+            if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || (!pass && sqlite3_changes(work)!=1)) return -1;
+        }
+    }
+    /* Reconstruct from the actual saved checkpoint. This also verifies
+       the step and session identity and catches unexpected extra rows. */
+    R2CIConceptSelection next=*sel;next.version=t->version;
+    R2CICumulativePlan saved={0};
+    if(r2_ci_cumulative_plan_tx(work,&next,&saved)!=1 || saved.start!=plan.start ||
+        saved.done!=plan.done+additions || saved.total!=plan.total ||
+        memcmp(saved.inventory,plan.inventory,32)) return -1;
+    for(size_t i=0;i<count;i++) if(assessments[i].kind) {
+        size_t pos=0;
+        for(;pos<sel->refresh.sources.count;pos++)
+            if(r2_evidence_key_equal(&sources[i].key,&sel->refresh.sources.sources[pos].key)) break;
+        if(pos==sel->refresh.sources.count || saved.assessed[pos]!=assessments[i].kind) return -1;
+        plan.assessed[pos]=assessments[i].kind;
+    }
+    return memcmp(saved.assessed,plan.assessed,sizeof(saved.assessed))?-1:0;
 }
 #endif
