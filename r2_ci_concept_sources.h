@@ -6,10 +6,10 @@
  * classified evidence/canonical roots in its active window, including inactive cache keys.
  * Keep classification lineage separate from source identity. No source
  * payload is copied into the associative index or continuation store. */
-#define R2_CI_CONCEPT_SOURCE_MAX (2+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW+2*R2_CI_HISTORY_FOCUS_MAX)
+#define R2_CI_CONCEPT_SOURCE_MAX (3+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW+2*R2_CI_HISTORY_FOCUS_MAX)
 enum {R2_CI_CONCEPT_SUBJECT=1u,R2_CI_CONCEPT_OBJECT=2u,
     R2_CI_CONCEPT_EVIDENCE=4u,R2_CI_CONCEPT_ROOT=8u,R2_CI_CONCEPT_COMPARISON=16u,
-    R2_CI_CONCEPT_OLDER_EVIDENCE=32u,R2_CI_CONCEPT_OLDER_ROOT=64u};
+    R2_CI_CONCEPT_OLDER_EVIDENCE=32u,R2_CI_CONCEPT_OLDER_ROOT=64u,R2_CI_CONCEPT_ROTATING_COMPARISON=128u};
 typedef struct {
     R2EvidenceKey key;
     unsigned roles;
@@ -26,7 +26,9 @@ typedef struct {
     char predicate[1025],scope[2049];
     size_t count,classifications;
     int64_t history_before,history_through;
-    int comparison_pending,comparison_older;
+    int comparison_pending,comparison_older,comparison_requested;
+    int64_t comparison_after;
+    R2CIComparisonCue comparison_selected;
     int64_t focus_ids[R2_CI_HISTORY_FOCUS_MAX];
     int64_t rotation_after[R2_CI_HISTORY_FOCUS_MAX],rotation_roots[R2_CI_HISTORY_FOCUS_MAX];
     int64_t rotation_epoch,rotation_through;
@@ -54,8 +56,8 @@ static inline int r2_ci_concept_text(sqlite3_stmt *st,int col,char *out,size_t c
 }
 /* Read canonical inputs in the same index snapshot as their review.
  * 1 found, 0 absent, -1 invalid. No implicit semantic classifications. */
-static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,
-    const int64_t *after,R2CIConceptSources *out,R2CIConceptReview *review)
+static inline int r2_ci_concept_sources_attention_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review)
 {
     if(!out || !review) return -1;
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
@@ -106,6 +108,13 @@ static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,
     if(r2_ci_candidate_cues_tx(db,candidate,cues,&nc) || nc!=v.comparisons) return -1;
     for(size_t i=0;i<nc;i++)
         if(r2_ci_concept_source_add(&s,&cues[i].key,R2_CI_CONCEPT_COMPARISON,&pos)) return -1;
+    if(comparison_after>=0) {
+        s.comparison_requested=1;s.comparison_after=comparison_after;
+        int n=r2_ci_candidate_cue_seek_tx(db,candidate,comparison_after,&s.comparison_selected);
+        if(n<0 || (n==0 && nc)) return -1;
+        if(n && r2_ci_concept_source_add(&s,&s.comparison_selected.key,
+            R2_CI_CONCEPT_COMPARISON|R2_CI_CONCEPT_ROTATING_COMPARISON,&pos)) return -1;
+    }
     /* The global review digest remains canonical and independent of
        the thread's bounded attention choice. Pin the scoped rows separately. */
     if(after) {
@@ -134,23 +143,33 @@ static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,
     }
     *out=s;*review=v;return 1;
 }
+static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,const int64_t *after,
+    R2CIConceptSources *out,R2CIConceptReview *review)
+{
+    return r2_ci_concept_sources_attention_tx(db,candidate,after,-1,out,review);
+}
 static inline int r2_ci_concept_sources_tx(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
     R2CIConceptReview *review)
 {
     return r2_ci_concept_sources_scoped_tx(db,candidate,NULL,out,review);
 }
-static inline int r2_ci_concept_sources_scoped(sqlite3 *db,int64_t candidate,const int64_t *after,
-    R2CIConceptSources *out,R2CIConceptReview *review)
+static inline int r2_ci_concept_sources_attention(sqlite3 *db,int64_t candidate,const int64_t *after,
+    int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review)
 {
     if(!out || !review) return -1;
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
     if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIConceptSources s={0};R2CIConceptReview v={0};
-    int rc=r2_ci_concept_sources_scoped_tx(db,candidate,after,&s,&v);
+    int rc=r2_ci_concept_sources_attention_tx(db,candidate,after,comparison_after,&s,&v);
     if(r2_ci_finish(db,rc>=0)) return -1;
     if(rc==1) {*out=s;*review=v;}
     return rc;
+}
+static inline int r2_ci_concept_sources_scoped(sqlite3 *db,int64_t candidate,const int64_t *after,
+    R2CIConceptSources *out,R2CIConceptReview *review)
+{
+    return r2_ci_concept_sources_attention(db,candidate,after,-1,out,review);
 }
 static inline int r2_ci_concept_sources(sqlite3 *db,int64_t candidate,R2CIConceptSources *out,
     R2CIConceptReview *review)
@@ -166,6 +185,9 @@ static inline int r2_ci_concept_sources_same(const R2CIConceptSources *a,const R
         a->classifications!=b->classifications || a->classifications>R2_CI_CANDIDATE_LIMIT ||
         a->history_before!=b->history_before || a->history_through!=b->history_through ||
         a->comparison_pending!=b->comparison_pending || a->comparison_older!=b->comparison_older ||
+        a->comparison_requested!=b->comparison_requested || a->comparison_after!=b->comparison_after ||
+        a->comparison_selected.id!=b->comparison_selected.id ||
+        (a->comparison_selected.id && !r2_evidence_key_equal(&a->comparison_selected.key,&b->comparison_selected.key)) ||
         memcmp(a->focus_ids,b->focus_ids,sizeof(a->focus_ids)) ||
         a->rotation_requested!=b->rotation_requested || a->rotation_epoch!=b->rotation_epoch ||
         a->rotation_through!=b->rotation_through ||
