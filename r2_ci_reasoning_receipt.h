@@ -102,7 +102,8 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
 {
     if(!r2_ci_reasoning_intent_valid(d) || !d->considered_count || d->considered_count>R2_CI_REASON_INPUT_MAX) return 0;
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++)
-        if(d->gaps[i]<R2_CI_ATTENTION_NO_GAP || d->gaps[i]>R2_CI_ATTENTION_NO_TEXT ||
+        if((d->gaps[i]!=R2_CI_ATTENTION_NO_GAP && d->gaps[i]!=R2_CI_ATTENTION_UNAVAILABLE &&
+            d->gaps[i]!=R2_CI_ATTENTION_NO_TEXT) ||
             (d->gaps[i] && (!d->scope.epoch || !d->scope.roots[i] || !d->scope.classifications[i]))) return 0;
     int matched=!d->polarity;
     for(size_t i=0;i<d->considered_count;i++) {
