@@ -91,14 +91,14 @@ static inline int r2_ci_candidate_cues_tx(sqlite3 *db,int64_t candidate,
     if(present<=0) return present;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
-        "SELECT q.id,s.generation,s.owner,s.native_id FROM main.ci_candidate_cue q "
-        "JOIN main.ci_candidate c ON c.id=q.candidate "
-        "JOIN main.ci_ref s ON s.id=q.source JOIN main.ci_ref a ON a.id=q.anchor "
-        "JOIN main.ci_formation_result f ON f.queue=q.queue AND f.offer=q.offer "
-        "WHERE q.candidate=?1 AND (q.anchor=c.subject OR q.anchor=c.object) "
+        "SELECT q.id,s.generation,s.owner,s.native_id,"
+        "((q.anchor=c.subject AND q.source<>c.object) OR (q.anchor=c.object AND q.source<>c.subject)) "
         "AND s.owner=2 AND a.owner=2 AND s.generation=f.generation AND a.generation=f.generation "
         "AND s.native_id=f.turn_id AND a.native_id=f.prior_id "
-        "ORDER BY q.id DESC LIMIT ?2;",-1,&st,NULL);
+        "FROM main.ci_candidate_cue q LEFT JOIN main.ci_candidate c ON c.id=q.candidate "
+        "LEFT JOIN main.ci_ref s ON s.id=q.source LEFT JOIN main.ci_ref a ON a.id=q.anchor "
+        "LEFT JOIN main.ci_formation_result f ON f.queue=q.queue AND f.offer=q.offer "
+        "WHERE q.candidate=?1 ORDER BY q.id DESC LIMIT ?2;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,2,R2_CI_CUE_WINDOW);
     size_t n=0;
@@ -106,7 +106,8 @@ static inline int r2_ci_candidate_cues_tx(sqlite3 *db,int64_t candidate,
         R2CIComparisonCue v={.id=sqlite3_column_int64(st,0)};
         if(n>=R2_CI_CUE_WINDOW || sqlite3_column_type(st,0)!=SQLITE_INTEGER ||
             v.id<=0 || (n && v.id>=out[n-1].id) || r2_ci_relation_key(st,1,&v.key) ||
-            v.key.owner!=R2_EVIDENCE_LIFE_LOG) {rc=SQLITE_ERROR;break;}
+            v.key.owner!=R2_EVIDENCE_LIFE_LOG || sqlite3_column_type(st,4)!=SQLITE_INTEGER ||
+            sqlite3_column_int(st,4)!=1) {rc=SQLITE_ERROR;break;}
         out[n++]=v;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
