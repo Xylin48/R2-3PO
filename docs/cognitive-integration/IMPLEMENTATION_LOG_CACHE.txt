@@ -1947,3 +1947,73 @@ and Phase E logs were read in full. Relevant Phase F and recent extension entrie
 been consulted. The complete historical cache-log review and further per-lane pressure
 tests remain open. The comparison reconciliation lane still has its separate durable
 visit policy and needs a dedicated failure/isolation audit.
+
+
+P5 continuation — bounded scheduler rounds and failure isolation (2026-12-10)
+===========================================================================
+Resumed Work mode's existing branch after the sustained feed/foreground
+timing work. Volume V's P5 remains open. The previous recorded 44 native
+fixtures, production builds, feed and foreground measurements belong to
+the prior implementation; they are not fresh verification of these edits.
+
+Direct inspection found that the comparison reconciliation global cursor
+was committed in the same transaction as the chosen candidate's cue
+writes. A failing candidate therefore prevented any later candidate
+from being selected. New arrivals also extended the round indefinitely.
+The scheduler's pending classification, direct/extended adoption and
+formation paths had related failure/round issues.
+
+Changes:
+- r2_ci_cue_reconcile.h: additive candidate_through column, existing
+  singleton migration, finite durable candidate rounds. A visit commits
+  separately before the candidate's existing atomic evidence transaction.
+  The failed candidate remains incomplete, the original error is
+  reported, and later candidates are reachable. Its cue/event progress
+  is never falsely committed. Bootstrap unchanged; older named-column
+  writes remain possible; full downgrade testing is still outstanding.
+- r2_ci_reasoning_pending.h, r2_ci_knowledge_pending.h and
+  r2_ci_extended_transfer.h: bounded readers and delivery entry points
+  with old interfaces retained as wrappers using INT64_MAX.
+- r2_ci_scheduler_runtime.h: independent disposable finite receipt/offer
+  rounds, raw identity selection before payload validation, delivery
+  restricted to the chosen identity, progressing verification sweeps
+  continue but error/non-progress/reset releases the visit position.
+  Formation uses an exact offer read and preserves committed-result
+  recovery before any model invocation. No new worker or native writes.
+- r2_ci_extended_decision.h: additive workspace/state/receipt index.
+- Native comparison, reasoning, knowledge-learning, extended semantic
+  and formation fixtures updated for the new contracts, including
+  malformed records, rollback, interrupted acknowledgment, restart,
+  late arrivals, and exact replay. These five full-tree fixtures have
+  been authored/updated, not executed in this environment.
+
+Executed verification (isolated; not a full production build):
+1. /tmp/r2-p5/test.c compiled against the full committed reconciliation
+   header, Git blob aa48558adc08ef05cba053f3e8b651a7b52c1c2d,
+   real SQLite and synthetic upstream schema/key/reference adapters.
+   PASS: migration, partial write rollback, transaction-wide rollback,
+   durable round, restart, sustained appends, retry, named-column
+   compatibility and FK checks.
+2. /tmp/r2-p5/pending_test.c compiled with the exact 5598-byte contiguous
+   receipt scheduling fragment (FNV1a32 752ce049, from scheduler blob
+   f2268f0da23b1b0ec0ec8c0f832b3c6a8138cbb1), real SQLite, bounded
+   production reader SELECTs and simulated delivery callbacks.
+   PASS: finite rounds, failed/disappearing receipts, advancing/reset
+   sweeps, workspace scope, and formation high-water selection.
+   This verifies the selector/wrapper boundary, not the full native
+   formation reader or knowledge/extended delivery implementation.
+Both: cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
+-lsqlite3; ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and
+UBSAN_OPTIONS=halt_on_error=1; exit 0. No sanitizer diagnostics.
+Direct repository checkout remains unavailable because network DNS
+resolution failed. GitHub source reads and commits work. Do not report
+the current complete native suite or production binaries as passed.
+
+Next: run all native fixtures and both builds against these changes
+in a checkout-capable environment. Continue P5 with other recurrent
+maintenance failure paths, retained dependency/history pressure,
+integrity/rollback matrix, and sustained scheduler/foreground
+measurements using current code. Investigate potential bounded
+manifest sidecar downgrade handling before Phase G. No real robot,
+model/startup changes, or Living Colors/Alternate Self integration.
