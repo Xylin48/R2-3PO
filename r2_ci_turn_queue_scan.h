@@ -16,7 +16,7 @@ static inline int r2_ci_turn_queue_scan_begin(sqlite3 *queue,sqlite3 *index,
     if(!bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG ||
         bounds->through<0 || bounds->excluded_nonpositive<0 ||
         !r2_evidence_generation_valid(&bounds->generation) ||
-        !r2_ci_handoff_target(queue,index) || r2_ci_queue_token(queue,&token,&target))
+        !r2_ci_handoff_binding(queue,index,&token,&target))
         return -1;
     return r2_ci_turn_scan_begin_mode(index,&bounds->generation,bounds->through,&token,scan);
 }
@@ -24,6 +24,7 @@ typedef struct {
     sqlite3 *queue;
     R2CISourceReader read;
     void *source;
+    R2EvidenceGeneration token,target;
 } R2CITurnQueueVisit;
 static inline int r2_ci_turn_queue_visit(sqlite3 *index,const R2EvidenceScopedPage *turn,void *context)
 {
@@ -31,7 +32,13 @@ static inline int r2_ci_turn_queue_visit(sqlite3 *index,const R2EvidenceScopedPa
     if(!v || !turn || turn->page.count!=1 || !r2_ci_turn_valid(turn->page.records)) return -1;
     R2EvidenceKey key={turn->generation,R2_EVIDENCE_LIFE_LOG,turn->page.records[0].id};
     R2CITurnBridge receipt={0};
-    return r2_ci_turn_publish(v->queue,index,&key,v->read,v->source,&receipt)==R2_CI_TURN_OK && receipt.job>0?0:-1;
+    /* The queue-bound scanner must not silently recapture a new queue
+       after its first native page read. Old explicit visitors without
+       tokens retain the previous standalone publication contract. */
+    R2CITurnResult rc=(r2_evidence_generation_valid(&v->token) || r2_evidence_generation_valid(&v->target))?
+        r2_ci_turn_publish_bound(v->queue,index,&v->token,&v->target,&key,v->read,v->source,&receipt):
+        r2_ci_turn_publish(v->queue,index,&key,v->read,v->source,&receipt);
+    return rc==R2_CI_TURN_OK && receipt.job>0?0:-1;
 }
 
 /* Queue insertion commits before cursor advancement. A crash or failed
@@ -43,8 +50,8 @@ static inline int r2_ci_turn_queue_scan_step(sqlite3 *queue,sqlite3 *index,
     int64_t scan,R2CISourceReader read,void *source)
 {
     R2EvidenceGeneration token={0},target={0};
-    if(!read || !r2_ci_handoff_target(queue,index) || r2_ci_queue_token(queue,&token,&target)) return -1;
-    R2CITurnQueueVisit ctx={queue,read,source};
+    if(!read || !r2_ci_handoff_binding(queue,index,&token,&target)) return -1;
+    R2CITurnQueueVisit ctx={.queue=queue,.read=read,.source=source,.token=token,.target=target};
     return r2_ci_turn_scan_step_mode(index,scan,&token,read,source,r2_ci_turn_queue_visit,&ctx);
 }
 #endif
