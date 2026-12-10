@@ -107,8 +107,16 @@ static inline R2CIAssocResult r2_ci_assoc_refresh(sqlite3 *db,int64_t id,R2CIRel
         if (rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
-    R2CIAssociation receipt={0};
-    if (ok) ok=r2_ci_assoc_read_tx(db,id,&receipt)==1 && r2_ci_assoc_same(&receipt,&expected) && receipt.uses==expected.uses;
+    R2CIAssociation receipt={0};R2CIRelation saved={0};
+    /* The final receipt and directed mapping are one commit. A write
+       trigger or other in-transaction side effect must not publish a
+       valid edge digest against a newly remapped endpoint. */
+    if (ok) ok=r2_ci_assoc_read_tx(db,id,&receipt)==1 &&
+        r2_ci_assoc_same(&receipt,&expected) && receipt.uses==expected.uses &&
+        r2_ci_relation_read_tx(db,id,&saved)==1 &&
+        r2_evidence_key_equal(&saved.edge,&relation.edge) &&
+        r2_evidence_key_equal(&saved.from,&relation.from) &&
+        r2_evidence_key_equal(&saved.to,&relation.to);
     if (r2_ci_finish(db,ok)) return R2_CI_ASSOC_ERROR;
     *out=receipt;return R2_CI_ASSOC_READY;
 }
