@@ -49,6 +49,10 @@ int main(void)
         race.fired && !scalar(queue,"SELECT count(*) FROM ci_job;"));
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && !cursor.after && !cursor.done);
     restore_token(queue,"UPDATE ci_queue_meta SET token=?1 WHERE id=1;",&r.maintenance.queue);
+    sql(queue,"CREATE TRIGGER block_enqueue BEFORE INSERT ON ci_job BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+    assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==0);
+    sql(queue,"DROP TRIGGER block_enqueue;");
     /* A changed mode row must not move the durable cursor even if the
        correct old queue already has the idempotent operation. */
     race=(ScanRace){src,idx,"UPDATE ci_turn_scan_queue SET queue=randomblob(16);",0};
@@ -56,19 +60,19 @@ int main(void)
         race.fired && scalar(queue,"SELECT count(*) FROM ci_job;")==1);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && !cursor.after && !cursor.done);
     restore_token(idx,"UPDATE ci_turn_scan_queue SET queue=?1;",&r.maintenance.queue);
-    /* This deliberately removes the test-only pending operation so the
-       original independent admission-abort case still starts empty. */
-    sql(queue,"DELETE FROM ci_job;");
-    sql(queue,"CREATE TRIGGER block_enqueue BEFORE INSERT ON ci_job BEGIN SELECT RAISE(ABORT,'fixture'); END;");
-    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 && !scalar(queue,"SELECT count(*) FROM ci_job;"));
-    assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==0);
-    sql(queue,"DROP TRIGGER block_enqueue;");
+    int64_t admitted=scalar(queue,"SELECT id FROM ci_job;");
+    sql(idx,"CREATE TRIGGER remap_cursor AFTER UPDATE ON ci_turn_scan BEGIN UPDATE ci_turn_scan_queue SET queue=randomblob(16) WHERE scan_id=NEW.id; END;");
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 &&
+        r2_ci_turn_scan_read(idx,scan,&cursor)==1 && !cursor.after && !cursor.done &&
+        !r2_ci_turn_scan_mode(idx,scan,&r.maintenance.queue) && scalar(queue,"SELECT id FROM ci_job;")==admitted);
+    sql(idx,"DROP TRIGGER remap_cursor;");
     sql(idx,"CREATE TRIGGER block_cursor BEFORE UPDATE ON ci_turn_scan BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 && scalar(queue,"SELECT count(*) FROM ci_job;")==1);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==0 && !cursor.done);
     sql(idx,"DROP TRIGGER block_cursor;");
     assert(!sqlite3_close(idx) && !sqlite3_open(path,&idx) && !r2_ci_init(idx));
-    assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src) && scalar(queue,"SELECT count(*) FROM ci_job;")==1);
+    assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src) && scalar(queue,"SELECT count(*) FROM ci_job;")==1 &&
+        scalar(queue,"SELECT id FROM ci_job;")==admitted);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==1);
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,NULL)==-1);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==1);
