@@ -80,6 +80,8 @@ int main(void)
     assert(r2_ci_concept_continuation(b,s.work,s.queue,s.index,thread.id,&continuation)==R2_CI_CONCEPT_OK && continuation.review_changed);
     int64_t second=0;
     assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,2,3,&second));
+    /* The new offer is beyond the captured round. */
+    assert(r2_ci_scheduler_formation_next(&s,reader,NULL,&in)==R2_CI_FORM_NEXT_IDLE);
     assert(r2_ci_scheduler_formation_next(&s,reader,NULL,&in)==R2_CI_FORM_NEXT_PROGRESS);
     assert(r2_ci_formation_offer_read_tx(s.queue,second,0,&o)==1 && o.state==R2_CI_FORM_PENDING);
     assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_IDLE);
@@ -148,6 +150,32 @@ int main(void)
     assert(r2_ci_meta_learning_eligibility(&policy)==R2_CI_LEARN_ELIGIBLE);
     policy.incomplete=1;
     assert(r2_ci_meta_learning_eligibility(&policy)==R2_CI_LEARN_UNRESOLVED);
+    /* A malformed offer must not prevent a later valid offer, and an
+       append during a round must wait for the next captured high-water. */
+    int64_t bad=0,good=0,later=0;
+    sql(src,"INSERT INTO r2_log_events VALUES(4,'a','a',4,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(4,'I read a second book','assistant speculation');");
+    assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,1,3,&bad));
+    assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,3,4,&good));
+    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_IDLE);
+    /* SQLite permits a REAL in this INTEGER affinity column; the native
+       reader rejects it. The offer identity still remains selectable. */
+    sql(s.queue,"UPDATE ci_formation_offer SET prior_id=1.5 WHERE id=(SELECT min(id) FROM ci_formation_offer WHERE state=1);");
+    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_ERROR &&
+        s.formation_after==bad && s.formation_through==good);
+    assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,2,4,&later));
+    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==good);
+    assert(!parse(&in,"{\"proposal\":null}",&d));
+    assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result));
+    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_IDLE);
+    sql(s.queue,"UPDATE ci_formation_offer SET prior_id=1 WHERE id=(SELECT min(id) FROM ci_formation_offer WHERE state=1);");
+    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==bad);
+    assert(!parse(&in,"{\"proposal\":null}",&d));
+    assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result));
+    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==later);
+    assert(!parse(&in,"{\"proposal\":null}",&d));
+    assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result));
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_formation_offer WHERE state=1;")==0);
     r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native formation and original proposal provenance fixture passed.");return 0;
