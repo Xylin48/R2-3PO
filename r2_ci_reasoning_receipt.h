@@ -59,6 +59,7 @@ typedef struct {
 typedef struct {
     int64_t id,thread,version;
     R2CIConceptReview review;
+    R2CIComparisonCue comparison;
     R2CIReasoningDecision decision;
     R2CIReasoningState state;
 } R2CIReasoningReceipt;
