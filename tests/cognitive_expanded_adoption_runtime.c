@@ -122,7 +122,8 @@ int main(void)
     sql(s.work,"CREATE TRIGGER fail_manifest BEFORE INSERT ON ci_cumulative_manifest_page WHEN NEW.ordinal=2 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR);
     assert(!scalar(s.work,"SELECT count(*) FROM ci_cumulative_manifest;") &&
-        !scalar(s.work,"SELECT count(*) FROM ci_concept_knowledge_intent;"));
+        !scalar(s.work,"SELECT count(*) FROM ci_concept_knowledge_intent;") &&
+        !scalar(s.work,"SELECT count(*) FROM ci_cumulative_manifest_identity;"));
     sql(s.work,"DROP TRIGGER fail_manifest;");
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     t=saved;r2_ci_reasoning_input_release(&in);
@@ -131,6 +132,27 @@ int main(void)
         operation.expanded.receipt==operation.receipt && operation.expanded.manifest.count==6 &&
         operation.expanded.manifest.roots==5 && operation.expanded.manifest.pages==3 &&
         !strcmp(operation.expanded.decision_note,"Accept this revisable scoped relation."));
+    assert(scalar(s.work,"SELECT count(*) FROM ci_cumulative_manifest_identity;")==1);
+    /* Simulate the pre-identity format without altering its native or
+       derived source data. Additive upgrade must recover the exact marker. */
+    sql(s.work,"DROP TRIGGER ci_cumulative_manifest_identity_capture;"
+        "DROP TABLE ci_cumulative_manifest_identity;");
+    R2CIKnowledgeOperation legacy={0};
+    assert(r2_ci_knowledge_pending_read(s.work,&b->workspace,0,&legacy)==1 &&
+        !memcmp(legacy.expanded.digest,operation.expanded.digest,32));
+    assert(!r2_ci_manifest_store_init(s.work) && !r2_ci_manifest_store_init(s.work));
+    assert(scalar(s.work,"SELECT count(*) FROM ci_cumulative_manifest_identity;")==1);
+    R2CIManifestOperation marker={0};unsigned char digest[32];int installed=0;
+    sql(s.work,"BEGIN;");
+    assert(r2_ci_manifest_identity_tx(s.work,&b->workspace,operation.receipt,&installed,digest)==1 &&
+        installed && !memcmp(digest,operation.expanded.digest,32));
+    assert(sqlite3_exec(s.work,"DELETE FROM ci_cumulative_manifest_identity;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    sql(s.work,"DELETE FROM ci_cumulative_manifest_page;DELETE FROM ci_cumulative_manifest_source;"
+        "DELETE FROM ci_cumulative_manifest;");
+    assert(r2_ci_knowledge_manifest_tx(s.work,&b->workspace,operation.receipt,&marker)==-1 && !marker.receipt);
+    sql(s.work,"ROLLBACK;");
+    assert(r2_ci_knowledge_pending_read(s.work,&b->workspace,0,&legacy)==1 &&
+        !memcmp(legacy.expanded.digest,operation.expanded.digest,32));
     R2CIKnowledgeSweep cursor={0};int64_t receipt=0;R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     sweep_prefix(&s,src,&cursor,2,&receipt,&state);
     /* In-flight native freshness is disposable; the intent is durable. */
@@ -141,7 +163,8 @@ int main(void)
     sql(s.index,"CREATE TRIGGER fail_destination BEFORE INSERT ON ci_cumulative_manifest_page WHEN NEW.ordinal=2 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_knowledge_pending_step_sweep(b,s.work,s.queue,s.index,0,reader,src,&cursor,&receipt,&state)==-1);
     assert(!cursor.receipt && !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;") &&
-        !scalar(s.index,"SELECT count(*) FROM ci_cumulative_manifest;"));
+        !scalar(s.index,"SELECT count(*) FROM ci_cumulative_manifest;") &&
+        !scalar(s.index,"SELECT count(*) FROM ci_cumulative_manifest_identity;"));
     sql(s.index,"DROP TRIGGER fail_destination;");
     sweep_prefix(&s,src,&cursor,5,&receipt,&state);
     sql(s.work,"CREATE TRIGGER fail_ack BEFORE UPDATE ON ci_concept_knowledge_intent BEGIN SELECT RAISE(ABORT,'fixture'); END;");
@@ -151,7 +174,21 @@ int main(void)
         scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;")==1 &&
         scalar(s.index,"SELECT count(*) FROM ci_cumulative_manifest_source;")==6 &&
         scalar(s.index,"SELECT count(*) FROM ci_cumulative_manifest_page;")==3 &&
-        scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;")==4);
+        scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;")==4 &&
+        scalar(s.index,"SELECT count(*) FROM ci_cumulative_manifest_identity;")==1);
+    /* The destination identity must not disappear with the payload. A
+       historical/current result cannot be reinterpreted as direct. */
+    sql(s.index,"BEGIN;");
+    assert(r2_ci_manifest_identity_tx(s.index,&b->workspace,operation.receipt,&installed,digest)==1 &&
+        !memcmp(digest,operation.expanded.digest,32));
+    sql(s.index,"DELETE FROM ci_cumulative_manifest_page;DELETE FROM ci_cumulative_manifest_source;"
+        "DELETE FROM ci_cumulative_manifest;");
+    R2CIKnowledgeResult lost={0};R2CIConceptReview pinned={0};R2CIAdoption unavailable={0};
+    assert(r2_ci_knowledge_result_read_tx(s.index,&operation,&lost)==-1 && !lost.id);
+    assert(r2_ci_concept_review_tx(s.index,candidate,&pinned)==1 &&
+        r2_ci_adoption_tx(s.index,&pinned,&unavailable)==-1);
+    sql(s.index,"ROLLBACK;");
+    assert(adopted(s.index,candidate).id==current.id);
     r2_ci_scheduler_close(&s);
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
     b=&s.recurrent.maintenance;sql(s.work,"DROP TRIGGER fail_ack;");
