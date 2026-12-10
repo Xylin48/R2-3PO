@@ -76,6 +76,36 @@ int main(void)
     assert(p.items[0].id==edge && p.items[0].review.association.materialized && p.items[0].matched==3);
     assert(p.items[1].id==edge2 && !p.items[1].review.association.materialized && p.items[1].matched==2);
     assert(sqlite3_total_changes(src)==sw && sqlite3_total_changes(idx)==iw && sqlite3_total_changes(work)==ww);
+    /* A damaged hypothesis must not hide the earlier healthy prefix or
+       the later hypothesis. Preserve exact discovery and ordinary page API. */
+    sql(idx,"UPDATE ci_candidate SET scope=zeroblob(1) WHERE scope='second scope';");
+    R2CIPageFault fault={0};
+    assert(r2_ci_knowledge_page_observed(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,third,8,&p,&fault)==-1 &&
+        !p.count && fault.id==second && fault.before==1);
+    assert(r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,third,8,&p)==-1 && !p.count);
+    assert(!r2_ci_recurrent_enable_knowledge(&r,work,queue,idx));
+    R2CIRecurrentStep isolated={0};
+    iw=sqlite3_total_changes(idx);ww=sqlite3_total_changes(work);
+    for(int step=0;step<4;step++) {
+        r.next=R2_CI_RECURRENT_KNOWLEDGE;r.knowledge_next=R2_CI_KNOWLEDGE_HYPOTHESIS;
+        assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,8,NULL,NULL,&isolated));
+        assert(isolated.knowledge_kind==R2_CI_KNOWLEDGE_HYPOTHESIS);
+        if(step==0) assert(isolated.status==R2_CI_RECURRENT_BLOCKED &&
+            isolated.fault.id==second && isolated.fault.before==1 && !r.hypotheses.after);
+        if(step==1) assert(isolated.status==R2_CI_RECURRENT_PROGRESS &&
+            isolated.page.knowledge.count==1 && isolated.page.knowledge.items[0].id==first);
+        if(step==2) assert(isolated.status==R2_CI_RECURRENT_BLOCKED &&
+            isolated.fault.id==second && !isolated.fault.before && r.hypotheses.after==second);
+        if(step==3) assert(isolated.status==R2_CI_RECURRENT_PROGRESS &&
+            isolated.page.knowledge.count==1 && isolated.page.knowledge.items[0].id==third &&
+            !isolated.sweep_complete && !r.hypotheses.through);
+    }
+    assert(sqlite3_total_changes(idx)==iw && sqlite3_total_changes(work)==ww &&
+        sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(work));
+    sql(idx,"UPDATE ci_candidate SET scope='second scope' WHERE typeof(scope)='blob';");
+    r.next=R2_CI_RECURRENT_KNOWLEDGE;r.knowledge_next=R2_CI_KNOWLEDGE_HYPOTHESIS;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,8,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.knowledge.count==3 && isolated.sweep_complete);
     R2CITurnBridge original={0};
     assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&original)==R2_CI_TURN_OK);
     drain(&r,work,queue,idx,src);
