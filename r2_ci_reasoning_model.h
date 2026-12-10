@@ -21,7 +21,8 @@ typedef struct {
     R2CIReasoningScope scope;
     R2CICumulativePlan cumulative;
     R2CISynthesisPlan synthesis;
-    int synthesis_available;
+    int synthesis_available,cumulative_adopt_allowed;
+    unsigned char manifest_digest[32];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t count,total,endpoint_slots[2];
     int reaffirm_allowed,adopt_allowed;
@@ -239,6 +240,7 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
             !r2_ci_reasoning_json_add(stage,"integrated_rationales",json_object_new_int64((int64_t)v->synthesis.after)) &&
             !r2_ci_reasoning_json_add(stage,"total_rationales",json_object_new_int64((int64_t)v->synthesis.total)) &&
             !r2_ci_reasoning_json_add(stage,"complete",json_object_new_boolean(!v->synthesis.count)) &&
+            !r2_ci_reasoning_json_add(stage,"adoption_available",json_object_new_boolean(v->cumulative_adopt_allowed)) &&
             !r2_ci_reasoning_json_add(stage,"previous_synthesis",json_object_new_string(v->synthesis.prior_note)) &&
             !r2_ci_reasoning_json_add(stage,"scope",json_object_new_string("prior attributed interpretations, not new native evidence or authorization to adopt"));
         for(size_t i=0;ok && i<v->synthesis.count;i++) {
@@ -260,7 +262,9 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         if(ok) {
             const char *with_page=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
             if(!with_page) ok=0;
-            else if(strlen(with_page)>R2_CI_REASON_JSON_BYTES) json_object_object_del(root,"cumulative_synthesis");
+            else if(strlen(with_page)>R2_CI_REASON_JSON_BYTES) {
+                json_object_object_del(root,"cumulative_synthesis");v->cumulative_adopt_allowed=0;
+            }
             else {synthesis_visible=1;v->synthesis_available=v->synthesis.count!=0;}
         }
     }
@@ -424,6 +428,15 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     v.adopt_allowed=v.adoption.state!=R2_CI_ADOPTION_CURRENT &&
         r2_ci_meta_learning_eligibility(&s->review.review)==R2_CI_LEARN_ELIGIBLE &&
         r2_ci_knowledge_complete_input(&s->refresh.sources,considered,v.count);
+    if(v.adoption.state!=R2_CI_ADOPTION_CURRENT && v.synthesis.start && !v.synthesis.count &&
+        v.synthesis.after==v.synthesis.total) {
+        R2CICumulativeManifest manifest={0};
+        int n=r2_ci_manifest_export(work,s,&manifest);
+        if(n<0) goto fail;
+        if(n==1 && r2_ci_manifest_eligible(&manifest,&current)) {
+            v.cumulative_adopt_allowed=1;memcpy(v.manifest_digest,manifest.digest,32);
+        }
+    }
     if(r2_ci_reasoning_input_json(&v,s,&t)) goto fail;
     *out=v;return 1;
 fail:
@@ -560,8 +573,16 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         if(bytes<=0 || !q || !r2_input_is_utf8(q) || !r2_ci_reasoning_span(&field,q,(size_t)bytes,&v.offset)) return -1;
         v.polarity=(int)pol;v.length=(size_t)bytes;v.source=a->receipt;
     }
-    if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge) ||
-        r2_ci_reasoning_parse_assessments(in,review,v.assessments) ||
+    struct json_object *kind=NULL;
+    int expanded=knowledge && json_object_is_type(knowledge,json_type_object) &&
+        json_object_object_get_ex(knowledge,"kind",&kind) && json_object_is_type(kind,json_type_string) &&
+        json_object_get_string_len(kind)==16 && !memcmp(json_object_get_string(kind),"adopt_cumulative",16);
+    if(expanded) {
+        if(!in->cumulative_adopt_allowed || json_object_object_length(knowledge)!=1) return -1;
+        v.knowledge.kind=R2_CI_KNOWLEDGE_ADOPT;v.cumulative_adopt=1;
+        memcpy(v.manifest_digest,in->manifest_digest,32);
+    } else if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge)) return -1;
+    if(r2_ci_reasoning_parse_assessments(in,review,v.assessments) ||
         r2_ci_reasoning_parse_synthesis(in,synthesis,v.synthesis_note) || !r2_ci_reasoning_decision_valid(&v)) return -1;
     *out=v;return 0;
 }
@@ -585,6 +606,12 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
         int n=r2_ci_synthesis_plan(work,s,&cumulative,&synthesis);
         if(n<0) return -1;
         if(n!=1 || !r2_ci_synthesis_same(&in->synthesis,&synthesis)) return 0;
+    }
+    if(in->cumulative_adopt_allowed) {
+        R2CICumulativeManifest manifest={0};
+        int n=r2_ci_manifest_export(work,s,&manifest);
+        if(n<0) return -1;
+        if(n!=1 || memcmp(manifest.digest,in->manifest_digest,32)) return 0;
     }
     for(size_t i=0;i<in->count;i++) {
         const R2CIReasoningSource *a=&in->items[i];
