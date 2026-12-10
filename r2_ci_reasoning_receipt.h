@@ -290,7 +290,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
         const R2EvidenceField *f=r2_ci_reasoning_user(p.page.records);
         int classified=d->polarity && r2_evidence_key_equal(&receipt->key,&d->source.key);
-        int valid=f && (!classified || (d->offset<=f->length && d->length<=f->length-d->offset));
+        int valid=r2_ci_reasoning_admissible_user(f) &&
+            (!classified || (d->offset<=f->length && d->length<=f->length-d->offset));
         r2_evidence_scoped_release(&p);
         if(!valid) return R2_CI_CONCEPT_ERROR;
     }
