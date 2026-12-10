@@ -204,8 +204,24 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     R2CIExtendedPending pending={0};R2CIExtendedStage staged={0};
     sql(s->work,"BEGIN;");
     assert(r2_ci_extended_pending_read_tx(s->work,b,0,&pending,&staged)==1);
+    R2CIExtendedPending exact={0};R2CIExtendedStage bounded={0};
+    assert(r2_ci_extended_pending_read_range_tx(s->work,b,0,pending.receipt-1,&exact,&bounded)==0);
+    assert(r2_ci_extended_pending_read_range_tx(s->work,b,pending.receipt-1,pending.receipt,&exact,&bounded)==1 &&
+        exact.receipt==pending.receipt && !memcmp(exact.operation,pending.operation,32));
     sql(s->work,"COMMIT;");
     memcpy(manifest,pending.offer.manifest,32);
+    /* Fault before the first destination stage. The scheduler reports
+       the selected identity but advances its visit round; no result or
+       source receipt is changed. */
+    R2CISchedulerReport failed={0};
+    sql(s->index,"CREATE TEMP TRIGGER fail_stage BEFORE INSERT ON main.ci_extended_manifest_v1 "
+        "BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_scheduler_extended_next(s,reader,src,&failed)==-1 &&
+        failed.intent_id==pending.receipt && s->extended_after==pending.receipt &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_manifest_v1;") &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    assert(r2_ci_scheduler_extended_next(s,reader,src,&failed)==0 && !s->extended_after && !s->extended_through);
+    sql(s->index,"DROP TRIGGER temp.fail_stage;");
     for(int i=0;i<staged.position*4+8;i++) {
         R2CISchedulerReport report={0};
         s->intent_lane=3;
