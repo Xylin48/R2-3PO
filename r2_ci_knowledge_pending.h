@@ -5,12 +5,12 @@
 /* One pending explicit knowledge decision from the existing continuation
  * owner. The index result is committed before workspace acknowledgment.
  * Replay never reruns inference or reinterprets a different revision. */
-static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGeneration *workspace,
-    int64_t after,R2CIKnowledgeOperation *out)
+static inline int r2_ci_knowledge_pending_read_range(sqlite3 *work,const R2EvidenceGeneration *workspace,
+    int64_t after,int64_t through,R2CIKnowledgeOperation *out)
 {
     if(!out) return -1;
     *out=(R2CIKnowledgeOperation){0};
-    if(after<0 || !r2_evidence_generation_valid(workspace) || !r2_ci_workspace_db_ready(work) ||
+    if(after<0 || through<after || !r2_evidence_generation_valid(workspace) || !r2_ci_workspace_db_ready(work) ||
         !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIKnowledgeOperation v={.workspace=*workspace};sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
@@ -18,8 +18,9 @@ static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGen
         "k.subject_slot,k.subject_offset,k.subject_length,k.object_slot,k.object_offset,k.object_length,r.polarity,r.status "
         "FROM main.ci_concept_knowledge_intent k LEFT JOIN main.ci_concept_reasoning r ON r.id=k.receipt "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=r.thread AND c.version=r.version "
-        "WHERE k.state=1 AND k.receipt>?1 ORDER BY k.receipt LIMIT 1;",-1,&st,NULL);
+        "WHERE k.state=1 AND k.receipt>?1 AND k.receipt<=?2 ORDER BY k.receipt LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) {
@@ -43,7 +44,7 @@ static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGen
             if(slot<0 || slot>3 || off<0 || off>1536 || len<0 || len>512) ok=0;
             else {v.decision.slot[i]=(size_t)slot;v.decision.offset[i]=(size_t)off;v.decision.length[i]=(size_t)len;}
         }
-        if(v.receipt<=after || v.thread<=0 || v.version<=0 || v.review.candidate<=0 ||
+        if(v.receipt<=after || v.receipt>through || v.thread<=0 || v.version<=0 || v.review.candidate<=0 ||
             sqlite3_column_int(st,14)!=0 || sqlite3_column_int(st,15)!=0) ok=0;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
@@ -86,6 +87,12 @@ static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGen
     if(r2_ci_finish(work,ok)) return -1;
     *out=v;return 1;
 }
+static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGeneration *workspace,
+    int64_t after,R2CIKnowledgeOperation *out)
+{
+    return r2_ci_knowledge_pending_read_range(work,workspace,after,INT64_MAX,out);
+}
+
 static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeOperation *o,
     R2CIKnowledgeIntentState state)
 {
@@ -192,8 +199,8 @@ static inline int r2_ci_knowledge_manifest_source_current(sqlite3 *index,const R
  * outage preserves pending state and advances only the caller's scan
  * cursor. A committed result can be acknowledged after restart without
  * checking whether its historical evidence remains current. */
-static inline int r2_ci_knowledge_pending_step_sweep(const R2CICoordinator *binding,
-    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,R2CISourceReader read,void *source,
+static inline int r2_ci_knowledge_pending_step_sweep_range(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,R2CISourceReader read,void *source,
     R2CIKnowledgeSweep *sweep,int64_t *receipt,R2CIKnowledgeIntentState *state)
 {
     if(!receipt || !state) return -1;
@@ -202,7 +209,7 @@ static inline int r2_ci_knowledge_pending_step_sweep(const R2CICoordinator *bind
     if(!binding || !read || r2_ci_coordinator_binding(work,queue,index,&actual) ||
         !r2_ci_coordinator_same(binding,&actual)) return -1;
     R2CIKnowledgeOperation o={0};
-    int found=r2_ci_knowledge_pending_read(work,&binding->workspace,after,&o);
+    int found=r2_ci_knowledge_pending_read_range(work,&binding->workspace,after,through,&o);
     if(found!=1) {
         if(sweep) *sweep=(R2CIKnowledgeSweep){0};
         return found;
@@ -264,6 +271,13 @@ static inline int r2_ci_knowledge_pending_step_sweep(const R2CICoordinator *bind
     if(next!=R2_CI_KINTENT_PENDING && r2_ci_knowledge_pending_ack(work,&o,next)) return -1;
     *receipt=o.receipt;*state=next;return 1;
 }
+static inline int r2_ci_knowledge_pending_step_sweep(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,R2CISourceReader read,void *source,
+    R2CIKnowledgeSweep *sweep,int64_t *receipt,R2CIKnowledgeIntentState *state)
+{
+    return r2_ci_knowledge_pending_step_sweep_range(binding,work,queue,index,after,INT64_MAX,read,source,sweep,receipt,state);
+}
+
 static inline int r2_ci_knowledge_pending_step(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,R2CISourceReader read,void *source,
     int64_t *receipt,R2CIKnowledgeIntentState *state)
