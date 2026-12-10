@@ -2171,3 +2171,68 @@ ordered journal dependent failure and replay without falsely
 advancing coverage, and extend refresh/association/concept failure
 fixtures and old/new rollback/performance matrix. No main merge,
 deployment, startup/model change, Living Colors or Alternate Self.
+
+
+P5 continuation — ordered change journal integrity and replay (2026-12-10)
+=========================================================================
+Started at f4de4b77f55374a7da78f3bb3b75366e8556f8b2. Direct source
+trace from coordinator delivery -> dependent discovery -> registry
+review -> thread checkpoint -> delivery CAS. The existing two-commit
+replay contract is sound for an unchanged WAITING checkpoint, but
+the previous code checked the acknowledged journal row only at idle.
+A missing acknowledged row could therefore be hidden by newer work.
+It also looked up an active event in isolation rather than establishing
+that it was still next in journal order.
+
+39504ad adds the observed dependent-page interface, preserving the
+old API and withholding failed pages. 4417f26 checks the acknowledged
+boundary every step and reads the next event by keyset, requiring any
+active identity to match. Failure retains the existing cursor; no
+skip or fake completion. Fault metadata distinguishes binding,
+acknowledged boundary, event, dependent read, reconciliation and
+checkpoint, with separate event and thread identities. 749cd64
+propagates the diagnostic through the coordinator; 800bace exposes
+it in the existing opt-in production maintenance log and transition
+deduplication. No new worker, database, schema, or cross-file lock.
+This validates retained boundary identity, not all historical rows
+or payload identity; arbitrary interior deletion or same-ID replacement
+is not detected by this bounded check. Gaps are not assumed impossible.
+The contiguous delivery lane intentionally remains blocked on a bad
+dependent until repair; independent consolidation can progress.
+
+3177287 and fb88fdd extend the actual native delivery/coordinator
+fixtures: checkpoint-write rollback and replay across reopen,
+malformed dependent, aborted thread update, repaired cursor progress,
+missing acknowledged event while newer work exists, missing active
+event, restoration and independent consolidation. These full-tree
+fixtures are authored but not executed in this environment.
+
+Executed isolated checks in /tmp/r2-journal-check against real SQLite
+3.46.1 and Debian cc 14.2.0-19:
+- step.h reproduced the exact 3437-byte tail of committed
+  r2_ci_delivery.h (FNV1a32 a976cd2e, blob
+  825ec1cf874c15010d113955fd500ef7d2f63b09); removed the outer
+  closing #endif only after byte/hash check. test.c used synthetic
+  SQLite-backed binding, journal, dependent, reconciliation and CAS
+  adapters. PASS: missing acknowledged/active boundaries under backlog,
+  cursor write failure with committed dependent, idempotent replay,
+  malformed dependent, aborted reconciliation, later repair, frozen
+  membership, final idle and transaction closure. This tests exact
+  delivery control flow, not the actual native adapter or full CAS.
+- Independently re-executed previous pending selector in pending.c,
+  using exact 2180-byte source fragment (FNV1a32 aba0503c). PASS:
+  finite round, no selection writes, new arrivals, vanished tail wrap,
+  restart, true idle, transaction and missing-table rejection. This
+  is fresh verification, not proof of prior session execution.
+
+Both compiled with cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
+[fixture].c -lsqlite3 -o [fixture]; ran with ASAN_OPTIONS=
+detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1.
+Both exited 0, no sanitizer diagnostics. Read back production logging
+changes and confirmed they remain in the cognitive compile guard.
+git ls-remote again failed DNS for github.com; connector writes work.
+Full production builds, native fixture compilation/execution,
+performance and old/new rollback matrix are still required. Continue
+P5 with refresh/association/concept-specific isolation, pressure and
+actual source-owner integration. No main merge or robot deployment.
