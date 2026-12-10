@@ -125,7 +125,7 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_mode(sqlite3 *
             int64_t episode=0,job=0;
             int found=r2_ci_receipt_read(index,&v.receipt,&episode);
             if(found<0 || (found==1 && episode<=0) ||
-                (!found && (r2_ci_job_enqueue(queue,&v.receipt,&job) || job<=0)))
+                (!found && (r2_ci_job_enqueue_bound(queue,expected_queue,&r->sources.target,&v.receipt,&job) || job<=0)))
                 return R2_CI_CONCEPT_REFRESH_ERROR;
         }
         v.exact_observation=1;v.status=v.receipt.status;
