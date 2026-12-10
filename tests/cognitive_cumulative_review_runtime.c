@@ -150,6 +150,15 @@ int main(void)
     assert(r2_ci_synthesis_plan(s.work,&sel,&in.cumulative,&invalid)==-1);
     sql(s.work,"UPDATE ci_cumulative_synthesis SET note='Integrate support and irrelevant material.' WHERE from_count=0;");
     assert(r2_ci_synthesis_plan(s.work,&sel,&in.cumulative,&invalid)==1 && r2_ci_synthesis_same(&invalid,&in.synthesis));
+    /* A changed category with identical rationale text also invalidates
+       the synthesis basis; prior pages cannot silently acquire new meaning. */
+    sql(s.work,"UPDATE ci_cumulative_assessment SET kind=2 WHERE start_version=(SELECT min(start_version) FROM ci_cumulative_session) AND native_id=1;");
+    R2CICumulativePlan changed={0};
+    assert(r2_ci_cumulative_plan(s.work,&sel,&changed)==1 && !r2_ci_cumulative_same(&changed,&in.cumulative));
+    assert(r2_ci_synthesis_plan(s.work,&sel,&changed,&invalid)==-1);
+    sql(s.work,"UPDATE ci_cumulative_assessment SET kind=1 WHERE start_version=(SELECT min(start_version) FROM ci_cumulative_session) AND native_id=1;");
+    assert(r2_ci_cumulative_plan(s.work,&sel,&changed)==1 && r2_ci_cumulative_same(&changed,&in.cumulative));
+    assert(r2_ci_synthesis_plan(s.work,&sel,&changed,&invalid)==1 && r2_ci_synthesis_same(&invalid,&in.synthesis));
     r2_ci_reasoning_input_release(&in);
     /* Correct a mirror dependency without inventing a second native root. */
     sql(src,"UPDATE r2_sensory_journal SET indexed_utc='corrected' WHERE event_id=3;");
