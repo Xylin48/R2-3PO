@@ -41,7 +41,7 @@ static inline int r2_ci_cue_reconcile_init(sqlite3 *db)
         "CREATE TRIGGER IF NOT EXISTS main.ci_cue_event_capture AFTER INSERT ON ci_formation_result BEGIN "
         "INSERT INTO ci_cue_event(queue,offer,generation,prior_id,turn_id) "
         "VALUES(NEW.queue,NEW.offer,NEW.generation,NEW.prior_id,NEW.turn_id) "
-        "ON CONFLICT(queue,offer) DO NOTHING; END;"
+        "; END;"
         "INSERT INTO main.ci_cue_reconcile_state(singleton,boot_queue,boot_offer,boot_done,candidate_after) "
         "SELECT 1,zeroblob(16),0,NOT EXISTS(SELECT 1 FROM main.ci_formation_result),0 "
         "ON CONFLICT(singleton) DO NOTHING;",NULL,NULL,NULL)==SQLITE_OK;
@@ -103,6 +103,18 @@ static inline int r2_ci_cue_bootstrap_tx(sqlite3 *db,R2EvidenceGeneration queue,
         if(rc==SQLITE_OK) rc=sqlite3_step(st)==SQLITE_DONE?sqlite3_reset(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
+    st=NULL;
+    rc=sqlite3_prepare_v2(db,
+        "SELECT 1 FROM main.ci_cue_event e JOIN main.ci_formation_result f ON f.queue=e.queue AND f.offer=e.offer "
+        "WHERE e.queue=?1 AND e.offer=?2 AND e.generation=f.generation AND e.prior_id=f.prior_id AND e.turn_id=f.turn_id;",
+        -1,&st,NULL);
+    for(size_t i=0;rc==SQLITE_OK && i<n;i++) {
+        rc=sqlite3_bind_blob(st,1,keys[i].bytes,16,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,offers[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        if(rc==SQLITE_ROW && sqlite3_step(st)==SQLITE_DONE) rc=sqlite3_reset(st);else rc=SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
     if(n) {queue=keys[n-1];offer=offers[n-1];}
     st=NULL;
     rc=sqlite3_prepare_v2(db,
@@ -112,6 +124,10 @@ static inline int r2_ci_cue_bootstrap_tx(sqlite3 *db,R2EvidenceGeneration queue,
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,n<R2_CI_CUE_RECONCILE_BATCH);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1) return -1;
+    R2EvidenceGeneration saved={0};int64_t saved_offer=0,global=0;int done=0;
+    if(r2_ci_cue_state_tx(db,&saved,&saved_offer,&done,&global) ||
+        memcmp(saved.bytes,queue.bytes,16) || saved_offer!=offer ||
+        done!=(n<R2_CI_CUE_RECONCILE_BATCH)) return -1;
     out->bootstrap=1;out->visited=n;return 0;
 }
 
@@ -248,8 +264,9 @@ static inline int r2_ci_cue_coverage_tx(sqlite3 *db,int64_t candidate,int *pendi
     if(!done) {*pending=1;return 0;}
     R2EvidenceKey endpoints[2]={0};
     if(r2_ci_cue_candidate_tx(db,candidate,endpoints,&after)!=1) return -1;
-    R2CICueEvent event={0};size_t n=0;
-    if(r2_ci_cue_events_tx(db,endpoints,after,INT64_MAX,1,&event,&n)) return -1;
+    R2CICueEvent event={0};size_t n=0;int64_t through=0;
+    if(r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&through) ||
+        through<after || r2_ci_cue_events_tx(db,endpoints,after,through,1,&event,&n)) return -1;
     *pending=n!=0;return 0;
 }
 
@@ -297,6 +314,9 @@ static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
             if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next);
             if(rc==SQLITE_OK) rc=sqlite3_step(st);
             ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+            R2EvidenceKey saved[2]={0};int64_t cursor=0;
+            if(ok) ok=r2_ci_cue_candidate_tx(db,v.candidate,saved,&cursor)==1 && cursor==next &&
+                r2_evidence_key_equal(&saved[0],&endpoints[0]) && r2_evidence_key_equal(&saved[1],&endpoints[1]);
         }
     }
     if(ok && global!=v.candidate) {
@@ -305,6 +325,11 @@ static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
         if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.candidate);
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    }
+    if(ok) {
+        R2EvidenceGeneration saved={0};int64_t saved_offer=0,cursor=0;int saved_done=0;
+        ok=!r2_ci_cue_state_tx(db,&saved,&saved_offer,&saved_done,&cursor) &&
+            !memcmp(saved.bytes,q.bytes,16) && saved_offer==offer && saved_done==done && cursor==v.candidate;
     }
     if(r2_ci_finish(db,ok)) return -1;
     *out=v;return v.candidate!=0;
