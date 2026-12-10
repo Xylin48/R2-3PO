@@ -19,6 +19,7 @@ typedef struct {
     int64_t thread,version;
     R2CIConceptReview review;
     R2CIReasoningScope scope;
+    R2CICumulativePlan cumulative;
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t count,total,endpoint_slots[2];
     int reaffirm_allowed,adopt_allowed;
@@ -106,6 +107,16 @@ static inline int r2_ci_reasoning_omitted_history_json(struct json_object *root,
     }
     return items?r2_ci_reasoning_json_add(root,"older_attention_without_supplied_text",items):0;
 }
+static inline const char *r2_ci_assessment_label(R2CIAssessmentKind kind)
+{
+    switch(kind) {
+    case R2_CI_ASSESS_SUPPORT:return "support";
+    case R2_CI_ASSESS_CONTRADICT:return "contradict";
+    case R2_CI_ASSESS_IRRELEVANT:return "irrelevant";
+    case R2_CI_ASSESS_UNCERTAIN:return "uncertain";
+    default:return "unassessed";
+    }
+}
 static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
 {
     struct json_object *root=json_object_new_object(),*rows=json_object_new_array();
@@ -145,6 +156,24 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         !r2_ci_reasoning_json_add(root,"supporting_roots_outside_endpoints",json_object_new_int64((int64_t)m->evidence.later_supporting)) &&
         !r2_ci_reasoning_json_add(root,"observed_contradicting_roots",json_object_new_int64((int64_t)m->evidence.contradicting)) &&
         !r2_ci_reasoning_json_add(root,"observed_mixed_roots",json_object_new_int64((int64_t)m->evidence.mixed));
+    if(ok && v->cumulative.start) {
+        struct json_object *coverage=json_object_new_object();
+        size_t counts[5]={0};
+        for(size_t i=0;i<sources->count;i++) if(v->cumulative.assessed[i])
+            counts[v->cumulative.assessed[i]]++;
+        ok=coverage &&
+            !r2_ci_reasoning_json_add(coverage,"session_start",json_object_new_int64(v->cumulative.start)) &&
+            !r2_ci_reasoning_json_add(coverage,"distinct_native_roots",json_object_new_int64((int64_t)v->cumulative.total)) &&
+            !r2_ci_reasoning_json_add(coverage,"explicitly_assessed",json_object_new_int64((int64_t)v->cumulative.done)) &&
+            !r2_ci_reasoning_json_add(coverage,"support",json_object_new_int64((int64_t)counts[R2_CI_ASSESS_SUPPORT])) &&
+            !r2_ci_reasoning_json_add(coverage,"contradict",json_object_new_int64((int64_t)counts[R2_CI_ASSESS_CONTRADICT])) &&
+            !r2_ci_reasoning_json_add(coverage,"irrelevant",json_object_new_int64((int64_t)counts[R2_CI_ASSESS_IRRELEVANT])) &&
+            !r2_ci_reasoning_json_add(coverage,"uncertain",json_object_new_int64((int64_t)counts[R2_CI_ASSESS_UNCERTAIN])) &&
+            !r2_ci_reasoning_json_add(coverage,"scope",json_object_new_string(
+                "prior explicit assessments of exact revisions, not additional votes or authorization to adopt"));
+        if(ok) {ok=!r2_ci_reasoning_json_add(root,"cumulative_review",coverage);coverage=NULL;}
+        if(coverage) json_object_put(coverage);
+    }
     if(ok && m->whole_history.complete) {
         const R2CIHistoryReduction *w=&m->whole_history;
         struct json_object *history=json_object_new_object();
@@ -176,6 +205,9 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
                 v->endpoint_slots[0]==i+1 && v->endpoint_slots[1]==i+1?"both":
                 v->endpoint_slots[0]==i+1?"subject":v->endpoint_slots[1]==i+1?"object":"none")) &&
             !r2_ci_reasoning_json_add(row,"user_text",json_object_new_string_len(a->text,(int)a->length));
+        if(ok && v->cumulative.start)
+            ok=!r2_ci_reasoning_json_add(row,"cumulative_assessment",json_object_new_string(
+                r2_ci_assessment_label(v->cumulative.assessed[a->position])));
         if(ok) ok=!r2_ci_reasoning_history_json(row,sources,&a->receipt);
         if(ok && !json_object_array_add(rows,row)) row=NULL;
         else ok=0;
@@ -239,7 +271,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     /* Reserve the first opportunity for a newly linked, unclassified
        experience. Preserve endpoints and existing source order after
        it. A bounded inference is not exhaustive comparison coverage. */
-    if(v.total>R2_CI_CONCEPT_SOURCE_MAX) return -1;
+    if(v.total>R2_CI_CONCEPT_SOURCE_MAX || r2_ci_cumulative_plan(work,s,&v.cumulative)<0) return -1;
     for(size_t i=0;i<v.total;i++) {
         const R2CIConceptObservation *o=&s->refresh.observations[i];
         if(!o->exact_observation || o->status!=R2_CI_RESOLVED)
@@ -277,6 +309,17 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     if(older!=SIZE_MAX) order[n++]=older;
     if(priority!=SIZE_MAX) order[n++]=priority;
     for(size_t i=0;i<v.total;i++) if(i!=priority && i!=older) order[n++]=i;
+    /* Keep existing priority order within each group. Only an actual
+       prior assessment, not a retrieval receipt, moves a root behind
+       unassessed roots. No new inference budget or forced review. */
+    if(v.cumulative.start && v.cumulative.done<v.cumulative.total) {
+        size_t reordered[R2_CI_CONCEPT_SOURCE_MAX],used=0;
+        for(int pass=0;pass<2;pass++) for(size_t k=0;k<n;k++) {
+            size_t pos=order[k];
+            if((v.cumulative.assessed[pos]!=R2_CI_ASSESS_NONE)==pass) reordered[used++]=pos;
+        }
+        memcpy(order,reordered,n*sizeof(order[0]));
+    }
     size_t reads=0;
     for(size_t k=0;k<n && v.count<R2_CI_REASON_INPUT_MAX && reads<R2_CI_REASON_READ_MAX;k++) {
         size_t i=order[k];
@@ -361,6 +404,41 @@ static inline int r2_ci_reasoning_parse_knowledge(const R2CIReasoningInput *in,
     *out=v;return 0;
 }
 
+/* Optional explicit source-by-source evaluation. Only the actual supplied
+ * slots may be assessed, once per unchanged session. The note is an
+ * interpretation, never an independent observation or classification. */
+static inline int r2_ci_reasoning_parse_assessments(const R2CIReasoningInput *in,
+    struct json_object *array,R2CIAssessment out[R2_CI_CUMULATIVE_SLOTS])
+{
+    if(!array || json_object_is_type(array,json_type_null)) return 0;
+    if(!in->cumulative.start || !json_object_is_type(array,json_type_array)) return -1;
+    size_t n=json_object_array_length(array);
+    if(!n || n>in->count) return -1;
+    for(size_t i=0;i<n;i++) {
+        struct json_object *row=json_object_array_get_idx(array,i),*slot=NULL,*kind=NULL,*note=NULL;
+        if(!row || !json_object_is_type(row,json_type_object) || json_object_object_length(row)!=3 ||
+            !json_object_object_get_ex(row,"slot",&slot) || !json_object_is_type(slot,json_type_int) ||
+            !json_object_object_get_ex(row,"kind",&kind) || !json_object_is_type(kind,json_type_string) ||
+            !json_object_object_get_ex(row,"note",&note) || !json_object_is_type(note,json_type_string)) return -1;
+        int64_t pos=json_object_get_int64(slot);
+        if(pos<=0 || (uint64_t)pos>in->count || out[pos-1].kind ||
+            in->items[pos-1].position>=R2_CI_CONCEPT_SOURCE_MAX ||
+            in->cumulative.assessed[in->items[pos-1].position]) return -1;
+        const char *label=json_object_get_string(kind),*reason=json_object_get_string(note);
+        int bytes=json_object_get_string_len(kind),length=json_object_get_string_len(note);
+        if(!label || !reason || length<=0 || length>R2_CI_CUMULATIVE_NOTE ||
+            memchr(reason,0,(size_t)length) || !r2_input_is_utf8(reason)) return -1;
+        R2CIAssessmentKind matched=R2_CI_ASSESS_NONE;
+        for(int k=R2_CI_ASSESS_SUPPORT;k<=R2_CI_ASSESS_UNCERTAIN;k++) {
+            const char *known=r2_ci_assessment_label((R2CIAssessmentKind)k);
+            if((size_t)bytes==strlen(known) && !memcmp(label,known,(size_t)bytes)) matched=(R2CIAssessmentKind)k;
+        }
+        if(!matched) return -1;
+        out[pos-1].kind=matched;memcpy(out[pos-1].note,reason,(size_t)length);
+    }
+    return 0;
+}
+
 /* The production caller uses the existing complete-JSON parser. Require
  * the typed result, not permissive conversion of numeric/string fields.
  * A classification must refer to a supplied source slot and an exact
@@ -374,12 +452,13 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!in || !in->count || in->count>R2_CI_REASON_INPUT_MAX || !obj ||
         !json_object_is_type(obj,json_type_object) ||
         (json_object_object_length(obj)!=3 && json_object_object_length(obj)!=4)) return -1;
-    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL;
-    if(json_object_object_length(obj)==4 && !json_object_object_get_ex(obj,"knowledge",&knowledge)) return -1;
+    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL,*review=NULL;
+    if(json_object_object_length(obj)==4 && !json_object_object_get_ex(obj,"knowledge",&knowledge) &&
+        !json_object_object_get_ex(obj,"review",&review)) return -1;
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
-    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.considered_count=in->count};
+    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.cumulative=in->cumulative,.considered_count=in->count};
     memcpy(v.gaps,in->gaps,sizeof(v.gaps));v.comparison_gap=in->comparison_gap;
     for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
@@ -399,7 +478,8 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         if(bytes<=0 || !q || !r2_input_is_utf8(q) || !r2_ci_reasoning_span(&field,q,(size_t)bytes,&v.offset)) return -1;
         v.polarity=(int)pol;v.length=(size_t)bytes;v.source=a->receipt;
     }
-    if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge) || !r2_ci_reasoning_decision_valid(&v)) return -1;
+    if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge) ||
+        r2_ci_reasoning_parse_assessments(in,review,v.assessments) || !r2_ci_reasoning_decision_valid(&v)) return -1;
     *out=v;return 0;
 }
 
@@ -414,6 +494,9 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
         s->thread!=in->thread || s->version!=in->version || !r2_ci_concept_same(&s->review,&in->review)) return -1;
     R2CIReasoningScope scope=r2_ci_reasoning_scope(&s->refresh.sources);
     if(!r2_ci_reasoning_scope_same(&scope,&in->scope)) return 0;
+    R2CICumulativePlan cumulative={0};
+    if(r2_ci_cumulative_plan(work,s,&cumulative)<0) return -1;
+    if(!r2_ci_cumulative_same(&in->cumulative,&cumulative)) return 0;
     for(size_t i=0;i<in->count;i++) {
         const R2CIReasoningSource *a=&in->items[i];
         if(a->position>=s->refresh.sources.count ||
