@@ -1,6 +1,7 @@
 #ifndef R2_CI_KNOWLEDGE_RESULT_H
 #define R2_CI_KNOWLEDGE_RESULT_H
 #include "r2_ci_knowledge_intent.h"
+#include "r2_ci_cumulative_manifest_store.h"
 
 /* Derived learned relations are revisions of existing directed candidates.
  * They never become synthetic native Life Log edges or independent votes.
@@ -12,6 +13,7 @@ typedef struct {
     R2CIKnowledgeIntent decision;
     size_t count;
     R2CIRevision sources[3];
+    R2CIManifestOperation expanded; /* optional complete cumulative adoption */
 } R2CIKnowledgeOperation;
 typedef struct {int64_t id,basis;} R2CIKnowledgeResult;
 typedef enum {
@@ -25,12 +27,27 @@ static inline int r2_ci_knowledge_operation_valid(const R2CIKnowledgeOperation *
         o->version<=0 || o->review.candidate<=0 || !r2_evidence_generation_valid(&o->review.target) ||
         !r2_evidence_generation_valid(&o->review.journal) || !o->count || o->count>3 ||
         !r2_ci_knowledge_intent_valid(&o->decision,o->count) || o->decision.kind==R2_CI_KNOWLEDGE_NONE) return 0;
+    if(o->expanded.receipt) {
+        const R2CICumulativeManifest *m=&o->expanded.manifest;
+        if(o->decision.kind!=R2_CI_KNOWLEDGE_ADOPT || !r2_ci_manifest_operation_valid(&o->expanded) ||
+            o->expanded.receipt!=o->receipt || m->thread!=o->thread || m->version+1!=o->version ||
+            m->candidate!=o->review.candidate || memcmp(m->workspace.bytes,o->workspace.bytes,16) ||
+            memcmp(m->target.bytes,o->review.target.bytes,16) || memcmp(m->journal.bytes,o->review.journal.bytes,16) ||
+            memcmp(m->review,o->review.digest,32)) return 0;
+    }
     for(size_t i=0;i<o->count;i++) {
         const R2CIRevision *r=&o->sources[i];
         if(!r2_evidence_key_valid(&r->key) || r->key.owner!=R2_EVIDENCE_LIFE_LOG ||
             r->status!=R2_CI_RESOLVED || r->known!=R2_CI_REV_PRESENT ||
             r->revision<=0 || r->observation<r->revision) return 0;
         for(size_t j=0;j<i;j++) if(r2_evidence_key_equal(&r->key,&o->sources[j].key)) return 0;
+        if(o->expanded.receipt) {
+            const R2CICumulativeManifest *m=&o->expanded.manifest;
+            int found=0;
+            for(size_t j=0;j<m->count;j++) if(r2_ci_revision_matches(r,&m->sources[j].source) &&
+                r->observation==m->sources[j].source.observation) {found=1;break;}
+            if(!found) return 0;
+        }
     }
     return 1;
 }
@@ -55,7 +72,18 @@ static inline int r2_ci_knowledge_result_init(sqlite3 *db)
         "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
         "PRIMARY KEY(result,slot),UNIQUE(result,source));",
         NULL,NULL,NULL)==SQLITE_OK;
-    return r2_ci_finish(db,ok);
+    if(r2_ci_finish(db,ok)) return -1;
+    return r2_ci_manifest_store_init(db);
+}
+
+/* Legacy read-only indexes may predate the optional cumulative ledger. */
+static inline int r2_ci_knowledge_manifest_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+    int64_t receipt,R2CIManifestOperation *out)
+{
+    *out=(R2CIManifestOperation){0};
+    int64_t present=0,id=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cumulative_manifest';",&present)) return -1;
+    return present?r2_ci_manifest_store_read_tx(db,workspace,receipt,out,&id):0;
 }
 
 static inline int r2_ci_knowledge_bind_operation(sqlite3_stmt *st,const R2CIKnowledgeOperation *o)
@@ -193,6 +221,10 @@ static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledge
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || n!=o->count ||
         (v.basis && r2_ci_basis_exact_tx(db,o,v.basis))) return -1;
+    R2CIManifestOperation expanded={0};
+    int manifest=r2_ci_knowledge_manifest_tx(db,&o->workspace,o->receipt,&expanded);
+    if(manifest<0 || (manifest!=0)!=(o->expanded.receipt!=0) ||
+        (manifest && memcmp(expanded.digest,o->expanded.digest,32))) return -1;
     *out=v;return 1;
 }
 
@@ -209,18 +241,23 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
     if(!exists) return 0;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
-        "SELECT id,reviewed,source_count FROM main.ci_knowledge_result WHERE candidate=?1 AND kind=2 ORDER BY id DESC LIMIT 1;",-1,&st,NULL);
+        "SELECT id,reviewed,source_count,workspace,receipt,thread,version FROM main.ci_knowledge_result WHERE candidate=?1 AND kind=2 ORDER BY id DESC LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,review->candidate);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;R2CIAdoption v={0};size_t count=0;
+    R2EvidenceGeneration workspace={0};int64_t receipt=0,thread=0,version=0;unsigned char reviewed[32]={0};
     if(found) {
         v.id=sqlite3_column_int64(st,0);
         const void *d=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==32?sqlite3_column_blob(st,1):NULL;
         int64_t n=sqlite3_column_int64(st,2);
         if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || v.id<=0 || !d ||
-            sqlite3_column_type(st,2)!=SQLITE_INTEGER || n<1 || n>3) rc=SQLITE_ERROR;
+            sqlite3_column_type(st,2)!=SQLITE_INTEGER || n<1 || n>3 ||
+            r2_ci_manifest_blob(st,3,workspace.bytes,16) || !r2_evidence_generation_valid(&workspace) ||
+            sqlite3_column_type(st,4)!=SQLITE_INTEGER || (receipt=sqlite3_column_int64(st,4))<=0 ||
+            sqlite3_column_type(st,5)!=SQLITE_INTEGER || (thread=sqlite3_column_int64(st,5))<=0 ||
+            sqlite3_column_type(st,6)!=SQLITE_INTEGER || (version=sqlite3_column_int64(st,6))<=0) rc=SQLITE_ERROR;
         else {
-            count=(size_t)n;
+            memcpy(reviewed,d,32);count=(size_t)n;
             R2CILearnEligibility e=r2_ci_meta_learning_eligibility(&review->review);
             v.state=e==R2_CI_LEARN_DISPUTED?R2_CI_ADOPTION_DISPUTED:
                 e==R2_CI_LEARN_ELIGIBLE && !review->comparison_pending && !review->comparison_older &&
@@ -256,7 +293,26 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
             n++;
         }
         if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || n!=count) return -1;
-        if(v.state==R2_CI_ADOPTION_CURRENT) {
+        R2CIManifestOperation expanded={0};
+        int has=r2_ci_knowledge_manifest_tx(db,&workspace,receipt,&expanded);
+        if(has<0) return -1;
+        if(has) {
+            const R2CICumulativeManifest *m=&expanded.manifest;
+            if(m->candidate!=review->candidate || m->thread!=thread || m->version+1!=version ||
+                memcmp(m->target.bytes,review->target.bytes,16) || memcmp(m->journal.bytes,review->journal.bytes,16) ||
+                memcmp(m->review,reviewed,32)) return -1;
+            for(size_t i=0;i<count;i++) {
+                int matched=0;
+                for(size_t j=0;j<m->count;j++) if(r2_ci_revision_matches(&receipts[i],&m->sources[j].source) &&
+                    receipts[i].observation==m->sources[j].source.observation) {matched=1;break;}
+                if(!matched) return -1;
+            }
+            if(v.state==R2_CI_ADOPTION_CURRENT) {
+                int n=r2_ci_manifest_current_tx(db,m);
+                if(n<0) return -1;
+                if(!n || !r2_ci_manifest_eligible(m,review)) v.state=R2_CI_ADOPTION_RECONSIDER;
+            }
+        } else if(v.state==R2_CI_ADOPTION_CURRENT) {
             R2CIConceptSources s={0};R2CIConceptReview current={0};
             if(r2_ci_concept_sources_tx(db,review->candidate,&s,&current)!=1 ||
                 !r2_ci_concept_same(review,&current) || !r2_ci_knowledge_complete_input(&s,receipts,count)) return -1;
@@ -304,8 +360,12 @@ static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowled
         }
         if(r2_ci_basis_insert_tx(db,o,&v.basis)) return -1;
     } else {
-        if(r2_ci_meta_learning_eligibility(&current.review)!=R2_CI_LEARN_ELIGIBLE ||
-            !r2_ci_knowledge_complete_input(&s,o->sources,o->count)) return 1;
+        if(r2_ci_meta_learning_eligibility(&current.review)!=R2_CI_LEARN_ELIGIBLE) return 1;
+        if(o->expanded.receipt) {
+            int n=r2_ci_manifest_current_tx(db,&o->expanded.manifest);
+            if(n<0) return -1;
+            if(!n || !r2_ci_manifest_eligible(&o->expanded.manifest,&current)) return 1;
+        } else if(!r2_ci_knowledge_complete_input(&s,o->sources,o->count)) return 1;
         R2CIAdoption existing={0};
         if(r2_ci_adoption_tx(db,&current,&existing)<0) return -1;
         if(existing.state==R2_CI_ADOPTION_CURRENT) return 1;
@@ -340,6 +400,10 @@ static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowled
         if(rc==SQLITE_OK) rc=sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1?sqlite3_reset(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
+    if(o->expanded.receipt) {
+        int64_t manifest=0;
+        if(r2_ci_manifest_store_put_tx(db,&o->expanded,&manifest) || manifest<=0) return -1;
+    }
     R2CIKnowledgeResult saved={0};
     if(r2_ci_knowledge_result_read_tx(db,o,&saved)!=1 || saved.id!=v.id || saved.basis!=v.basis) return -1;
     *out=v;return 0;
