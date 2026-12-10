@@ -9,6 +9,22 @@ static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 static int relation_reader(void *ctx,int64_t id,R2EvidenceRelationBundle *out)
 {return r2_evidence_read_relation_bundle_sqlite(ctx,id,out);}
+typedef struct {sqlite3 *src,*changed;const char *sql;int fired,unavailable;} RefreshRace;
+static int refresh_race(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    RefreshRace *r=ctx;int rc=reader(r->src,owner,after,through,limit,out);
+    if(!rc && !r->fired) {
+        sql(r->changed,r->sql);r->fired=1;
+        if(r->unavailable) {r2_evidence_scoped_release(out);return -1;}
+    }
+    return rc;
+}
+static void restore_token(sqlite3 *db,const char *query,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;assert(sqlite3_prepare_v2(db,query,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 && sqlite3_finalize(st)==SQLITE_OK);
+}
 static R2CIRevision refresh(sqlite3 *idx,sqlite3 *src,R2EvidenceKey key)
 {
     R2CIRevision r={0};R2EvidenceScopedPage p={0};
@@ -151,6 +167,32 @@ int main(void)
     r.next=R2_CI_RECURRENT_KNOWLEDGE;r.knowledge_next=R2_CI_KNOWLEDGE_ASSOCIATION;
     assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,8,NULL,NULL,&isolated) &&
         isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.knowledge.count==3 && isolated.sweep_complete);
+    /* Binding replacement during an unchanged or unavailable native
+       read is global. It must not be mislabeled as a broken cue. */
+    R2CICueRefresh refreshed={0};
+    RefreshRace race={src,queue,"UPDATE ci_queue_meta SET token=randomblob(16);",0,0};
+    assert(r2_ci_workspace_refresh_next_observed(&r.maintenance,work,queue,idx,0,cid,refresh_race,&race,&refreshed,&fault)==-1 &&
+        race.fired && !fault.id && !refreshed.activation);
+    restore_token(queue,"UPDATE ci_queue_meta SET token=?1;",&r.maintenance.queue);
+    race=(RefreshRace){src,work,"UPDATE ci_workspace_meta SET store=randomblob(16);",0,0};
+    assert(r2_ci_workspace_refresh_next_observed(&r.maintenance,work,queue,idx,0,cid,refresh_race,&race,&refreshed,&fault)==-1 &&
+        race.fired && !fault.id && !refreshed.activation);
+    restore_token(work,"UPDATE ci_workspace_meta SET store=?1;",&r.maintenance.workspace);
+    race=(RefreshRace){src,idx,"UPDATE ci_change_meta SET token=randomblob(16);",0,1};
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,refresh_race,&race,100,2,NULL,NULL,&isolated) &&
+        race.fired && isolated.status==R2_CI_RECURRENT_BLOCKED && !isolated.fault.id &&
+        !r.refresh.after && r.refresh.through==cid && !isolated.sweep_complete);
+    restore_token(idx,"UPDATE ci_change_meta SET token=?1;",&r.maintenance.journal);
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.refresh.activation==aid);
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_PROGRESS && isolated.page.refresh.activation==bid);
+    r.next=R2_CI_RECURRENT_REFRESH;
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,NULL,NULL,&isolated) &&
+        isolated.status==R2_CI_RECURRENT_IDLE && isolated.sweep_complete && !r.refresh.through);
     R2CITurnBridge original={0};
     assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&original)==R2_CI_TURN_OK);
     drain(&r,work,queue,idx,src);
