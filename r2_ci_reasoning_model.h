@@ -9,7 +9,6 @@
  * A source slot identifies an exact selected native user utterance.
  * Omitted/oversize records are not silently truncated. */
 #define R2_CI_REASON_READ_MAX 6
-#define R2_CI_REASON_SOURCE_BYTES 1536
 #define R2_CI_REASON_JSON_BYTES 8192
 typedef struct {
     size_t position,length;
@@ -20,6 +19,7 @@ typedef struct {
     int64_t thread,version;
     R2CIConceptReview review;
     R2CIReasoningScope scope;
+    R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX];
     size_t count,total;
     R2CIReasoningSource items[R2_CI_REASON_INPUT_MAX];
     char *json;
@@ -93,7 +93,10 @@ static inline int r2_ci_reasoning_omitted_history_json(struct json_object *root,
             !r2_ci_reasoning_json_add(v,"classification_id",json_object_new_int64(old->id)) &&
             !r2_ci_reasoning_json_add(v,"native_event",json_object_new_int64(old->lineage.root.key.id)) &&
             !r2_ci_reasoning_json_add(v,"observed_category",json_object_new_string(kind[i])) &&
-            !r2_ci_reasoning_json_add(v,"prior_polarity",json_object_new_int(old->polarity));
+            !r2_ci_reasoning_json_add(v,"prior_polarity",json_object_new_int(old->polarity)) &&
+            !r2_ci_reasoning_json_add(v,"omission_reason",json_object_new_string(
+                in->gaps[i]==R2_CI_ATTENTION_UNAVAILABLE?"source unavailable":
+                in->gaps[i]==R2_CI_ATTENTION_NO_TEXT?"no admissible utterance":"not supplied within this input budget"));
         if(!ok || json_object_array_add(items,v)) {
             if(v) json_object_put(v);
             json_object_put(items);return -1;
@@ -178,6 +181,17 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
     return ok?0:-1;
 }
 
+/* Mark only a scoped root for which retrieval was actually unsuccessful.
+ * A root left unread because the input budget is full remains unconsumed. */
+static inline void r2_ci_reasoning_note_gap(R2CIReasoningInput *v,const R2CIConceptSources *s,
+    const R2EvidenceKey *key,R2CIAttentionGap reason)
+{
+    if(!s->rotation_epoch) return;
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++)
+        if(s->rotation_roots[i] && s->focus_rows[i].id &&
+            r2_evidence_key_equal(key,&s->focus_rows[i].lineage.root.key)) v->gaps[i]=reason;
+}
+
 /* 1 input prepared, 0 no complete admissible native user utterance,
  * -1 changed selection, invalid input or allocation failure.
  * Larger proposals remain in the durable continuation, not discarded. */
@@ -197,6 +211,11 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
        experience. Preserve endpoints and existing source order after
        it. A bounded inference is not exhaustive comparison coverage. */
     if(v.total>R2_CI_CONCEPT_SOURCE_MAX) return -1;
+    for(size_t i=0;i<v.total;i++) {
+        const R2CIConceptObservation *o=&s->refresh.observations[i];
+        if(!o->exact_observation || o->status!=R2_CI_RESOLVED)
+            r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&s->refresh.sources.sources[i].key,R2_CI_ATTENTION_UNAVAILABLE);
+    }
     size_t order[R2_CI_CONCEPT_SOURCE_MAX],n=0,priority=SIZE_MAX,older=SIZE_MAX;
     /* Preserve the three-slot receipt contract. Give one historical
        root first opportunity and rotate categories on later checkpoints.
@@ -234,13 +253,12 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,s,i,read,source,&p);
         if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) {r2_evidence_scoped_release(&p);goto fail;}
         const R2EvidenceField *f=r2_ci_reasoning_user(p.page.records);
-        if(f && f->length<=R2_CI_REASON_SOURCE_BYTES) {
+        if(r2_ci_reasoning_admissible_user(f)) {
             char *copy=malloc(f->length+1);
             if(!copy) {r2_evidence_scoped_release(&p);goto fail;}
             memcpy(copy,f->bytes,f->length);copy[f->length]=0;
-            if(r2_input_is_utf8(copy)) v.items[v.count++]=(R2CIReasoningSource){i,f->length,o->receipt,copy};
-            else free(copy);
-        }
+            v.items[v.count++]=(R2CIReasoningSource){i,f->length,o->receipt,copy};
+        } else r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&o->receipt.key,R2_CI_ATTENTION_NO_TEXT);
         r2_evidence_scoped_release(&p);
     }
     if(!v.count) {r2_ci_reasoning_input_release(&v);return 0;}
@@ -267,6 +285,7 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
     R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.considered_count=in->count};
+    memcpy(v.gaps,in->gaps,sizeof(v.gaps));
     for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
     if(!text || n<=0 || n>R2_CI_THREAD_NOTE || memchr(text,0,(size_t)n) || !r2_input_is_utf8(text)) return -1;
