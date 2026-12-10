@@ -28,16 +28,14 @@ static inline int r2_ci_concept_rotation_cursor_init(sqlite3 *work)
 /* Latest successfully supplied source per category. An existing checkpoint
  * made by a legacy executable has no receipt and does not consume attention.
  * No index IDs are interpreted until the caller validates the binding. */
-static inline int r2_ci_concept_rotation_cursor_read(sqlite3 *work,int64_t thread,
-    int64_t version,int64_t after[R2_CI_HISTORY_FOCUS_MAX])
+static inline int r2_ci_concept_rotation_cursor_latest_tx(sqlite3 *work,int64_t thread,
+    int64_t version,int64_t roots[R2_CI_HISTORY_FOCUS_MAX],int64_t versions[R2_CI_HISTORY_FOCUS_MAX])
 {
-    if(!after) return -1;
-    memset(after,0,R2_CI_HISTORY_FOCUS_MAX*sizeof(*after));
-    if(!work || !sqlite3_get_autocommit(work) || thread<=0 || version<=0 ||
-        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!work || sqlite3_get_autocommit(work) || thread<=0 || version<=0 || !roots || !versions) return -1;
+    memset(roots,0,R2_CI_HISTORY_FOCUS_MAX*sizeof(*roots));
+    memset(versions,0,R2_CI_HISTORY_FOCUS_MAX*sizeof(*versions));
     int64_t exists=0;
     int ok=!r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_concept_rotation_receipt';",&exists);
-    int64_t roots[R2_CI_HISTORY_FOCUS_MAX]={0};
     for(size_t i=0;ok && exists && i<R2_CI_HISTORY_FOCUS_MAX;i++) {
         sqlite3_stmt *st=NULL;
         int rc=sqlite3_prepare_v2(work,
@@ -50,14 +48,25 @@ static inline int r2_ci_concept_rotation_cursor_read(sqlite3 *work,int64_t threa
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
         if(rc==SQLITE_ROW) {
             roots[i]=sqlite3_column_int64(st,0);
-            int64_t saved=sqlite3_column_int64(st,1);
+            versions[i]=sqlite3_column_int64(st,1);
             rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER &&
                 sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
                 sqlite3_column_int64(st,2)>0 && sqlite3_column_int64(st,2)==sqlite3_column_int64(st,3) &&
-                roots[i]>0 && saved>0 && saved<=version?sqlite3_step(st):SQLITE_ERROR;
+                roots[i]>0 && versions[i]>0 && versions[i]<=version?sqlite3_step(st):SQLITE_ERROR;
         }
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     }
+    return ok?0:-1;
+}
+static inline int r2_ci_concept_rotation_cursor_read(sqlite3 *work,int64_t thread,
+    int64_t version,int64_t after[R2_CI_HISTORY_FOCUS_MAX])
+{
+    if(!after) return -1;
+    memset(after,0,R2_CI_HISTORY_FOCUS_MAX*sizeof(*after));
+    if(!work || !sqlite3_get_autocommit(work) || thread<=0 || version<=0 ||
+        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t roots[R2_CI_HISTORY_FOCUS_MAX]={0},versions[R2_CI_HISTORY_FOCUS_MAX]={0};
+    int ok=!r2_ci_concept_rotation_cursor_latest_tx(work,thread,version,roots,versions);
     if(r2_ci_finish(work,ok)) return -1;
     memcpy(after,roots,sizeof(roots));return 0;
 }
