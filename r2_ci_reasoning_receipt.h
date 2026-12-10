@@ -1,6 +1,7 @@
 #ifndef R2_CI_REASONING_RECEIPT_H
 #define R2_CI_REASONING_RECEIPT_H
 #include "r2_ci_knowledge_result.h"
+#include "r2_ci_cumulative_review.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 
@@ -48,6 +49,8 @@ typedef struct {
     int wait;
     R2CIReasoningScope scope;
     R2CIKnowledgeIntent knowledge;
+    R2CICumulativePlan cumulative;
+    R2CIAssessment assessments[R2_CI_CUMULATIVE_SLOTS];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t considered_count;
     R2CIRevision considered[R2_CI_REASON_INPUT_MAX];
@@ -94,7 +97,8 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     if(r2_ci_concept_rotation_cursor_init(work)) return -1;
     if(r2_ci_concept_rotation_gap_init(work)) return -1;
     if(r2_ci_concept_comparison_cursor_init(work)) return -1;
-    return r2_ci_knowledge_intent_init(work);
+    if(r2_ci_knowledge_intent_init(work)) return -1;
+    return r2_ci_cumulative_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
@@ -117,6 +121,13 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
     if((d->comparison_gap!=R2_CI_ATTENTION_NO_GAP && d->comparison_gap!=R2_CI_ATTENTION_UNAVAILABLE &&
         d->comparison_gap!=R2_CI_ATTENTION_NO_TEXT) ||
         (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
+    for(size_t i=0;i<R2_CI_CUMULATIVE_SLOTS;i++) {
+        const R2CIAssessment *a=&d->assessments[i];
+        if(!a->kind) {if(a->note[0]) return 0;continue;}
+        if(d->polarity || d->knowledge.kind || !d->cumulative.start || i>=d->considered_count ||
+            a->kind<R2_CI_ASSESS_SUPPORT || a->kind>R2_CI_ASSESS_UNCERTAIN ||
+            !a->note[0] || !memchr(a->note,0,sizeof(a->note)) || !r2_input_is_utf8(a->note)) return 0;
+    }
     int matched=!d->polarity;
     for(size_t i=0;i<d->considered_count;i++) {
         const R2CIRevision *v=&d->considered[i];
@@ -205,6 +216,8 @@ static inline int r2_ci_reasoning_append(sqlite3 *work,const R2CIThread *t,
 typedef struct {
     const R2CIReasoningDecision *decision;
     const R2CIConceptSources *sources;
+    const R2CIConceptSelection *selection;
+    const R2CICumulativePlan *cumulative;
 } R2CIReasoningAppendContext;
 static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *t,
     const R2CIConceptReview *review,void *context)
@@ -213,6 +226,8 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     if(!a || !a->decision || !a->sources || r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
     if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
+    if(!a->selection || !a->cumulative || r2_ci_cumulative_append_tx(work,t,review,a->selection,a->cumulative,
+        a->decision->considered,a->decision->considered_count,a->decision->assessments)) return -1;
     if(s->comparison_selected.id) {
         if(!s->comparison_requested || s->candidate!=review->candidate) return -1;
         const R2CIComparisonCue *cue=&s->comparison_selected;
@@ -355,6 +370,11 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     rc=r2_ci_concept_refresh_finish(index,&selection->refresh,&current);
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&current,&selection->review))
         return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+    R2CICumulativePlan cumulative={0};
+    if(r2_ci_cumulative_plan(work,selection,&cumulative)<0) return R2_CI_CONCEPT_ERROR;
+    if((d->cumulative.start && !r2_ci_cumulative_same(&d->cumulative,&cumulative)) ||
+        !r2_ci_cumulative_assessments_valid(selection,&cumulative,d->considered,d->considered_count,d->assessments))
+        return R2_CI_CONCEPT_RETRY;
     R2CIThread t={0};
     if(r2_ci_thread_load(work,selection->thread,&t)!=1) return R2_CI_CONCEPT_ERROR;
     if(t.version!=selection->version || t.state>=R2_CI_THREAD_COMPLETED || t.stage==INT64_MAX) return R2_CI_CONCEPT_RETRY;
@@ -369,7 +389,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(i<t.count) t.deps[i]=*v;
         else if(t.count<R2_CI_THREAD_DEPS) t.deps[t.count++]=*v;
     }
-    R2CIReasoningAppendContext append={.decision=d,.sources=&selection->refresh.sources};
+    R2CIReasoningAppendContext append={.decision=d,.sources=&selection->refresh.sources,
+        .selection=selection,.cumulative=&cumulative};
     R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append_scoped,&append);
     if(result==R2_CI_CONCEPT_OK) *out=t;
     return result;
