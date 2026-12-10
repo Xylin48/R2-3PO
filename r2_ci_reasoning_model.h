@@ -177,6 +177,22 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         if(ok) {ok=!r2_ci_reasoning_json_add(root,"cumulative_review",coverage);coverage=NULL;}
         if(coverage) json_object_put(coverage);
     }
+    if(ok && (sources->history_before || sources->comparison_older)) {
+        const R2CIInventoryState *i=&s->review.inventory;
+        struct json_object *catalog=json_object_new_object();
+        ok=catalog &&
+            !r2_ci_reasoning_json_add(catalog,"complete_observed_inventory",json_object_new_boolean(i->complete)) &&
+            !r2_ci_reasoning_json_add(catalog,"scope",json_object_new_string(
+                "dependency catalog only; not freshly resolved utterances or completed semantic review"));
+        if(ok && i->complete) ok=
+            !r2_ci_reasoning_json_add(catalog,"epoch",json_object_new_int64(i->boundary.epoch)) &&
+            !r2_ci_reasoning_json_add(catalog,"classification_rows",json_object_new_int64(i->classified)) &&
+            !r2_ci_reasoning_json_add(catalog,"comparison_rows",json_object_new_int64(i->cues)) &&
+            !r2_ci_reasoning_json_add(catalog,"distinct_dependencies",json_object_new_int64(i->sources)) &&
+            !r2_ci_reasoning_json_add(catalog,"distinct_life_log_roots",json_object_new_int64(i->roots));
+        if(ok) {ok=!r2_ci_reasoning_json_add(root,"extended_inventory",catalog);catalog=NULL;}
+        if(catalog) json_object_put(catalog);
+    }
     if(ok && m->whole_history.complete) {
         const R2CIHistoryReduction *w=&m->whole_history;
         struct json_object *history=json_object_new_object();
