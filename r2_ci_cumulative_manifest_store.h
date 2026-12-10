@@ -9,15 +9,35 @@
 typedef struct {
     int64_t receipt;
     R2CICumulativeManifest manifest;
+    char decision_note[1025];
+    unsigned char digest[32];
 } R2CIManifestOperation;
 
+/* Bind the actual adoption decision, including its own reasoning note,
+ * separately from the completed synthesis that it references. */
+static inline int r2_ci_manifest_operation_hash(const R2CIManifestOperation *o,unsigned char out[32])
+{
+    unsigned char digest[32];
+    if(!o || !out || r2_ci_manifest_hash(&o->manifest,digest) ||
+        memcmp(digest,o->manifest.digest,32) || o->manifest.version>=INT64_MAX ||
+        o->receipt<=o->manifest.page[o->manifest.pages-1].receipt ||
+        !o->decision_note[0] || !memchr(o->decision_note,0,sizeof(o->decision_note)) ||
+        !r2_input_is_utf8(o->decision_note)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
+    const char tag[]="R2-CI-cumulative-adoption-operation-v1";
+    unsigned int n=0;
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
+        r2_ci_digest_u64(ctx,(uint64_t)o->receipt) &&
+        r2_ci_concept_hash_bytes(ctx,digest,32) &&
+        r2_ci_concept_hash_bytes(ctx,o->decision_note,strlen(o->decision_note)) &&
+        EVP_DigestFinal_ex(ctx,out,&n)==1 && n==32;
+    EVP_MD_CTX_free(ctx);return ok?0:-1;
+}
 static inline int r2_ci_manifest_operation_valid(const R2CIManifestOperation *o)
 {
     unsigned char digest[32];
-    return o && !r2_ci_manifest_hash(&o->manifest,digest) &&
-        !memcmp(digest,o->manifest.digest,32) &&
-        o->manifest.version<INT64_MAX &&
-        o->receipt>o->manifest.page[o->manifest.pages-1].receipt;
+    return !r2_ci_manifest_operation_hash(o,digest) && !memcmp(digest,o->digest,32);
 }
 
 static inline int r2_ci_manifest_store_init(sqlite3 *db)
@@ -41,6 +61,8 @@ static inline int r2_ci_manifest_store_init(sqlite3 *db)
         "source_count INTEGER NOT NULL CHECK(source_count BETWEEN 4 AND 81),"
         "root_count INTEGER NOT NULL CHECK(root_count BETWEEN 4 AND 42 AND root_count<=source_count),"
         "page_count INTEGER NOT NULL CHECK(page_count=(root_count+1)/2),"
+        "decision_note TEXT NOT NULL CHECK(length(CAST(decision_note AS BLOB)) BETWEEN 1 AND 1024),"
+        "operation_digest BLOB NOT NULL CHECK(typeof(operation_digest)='blob' AND length(operation_digest)=32),"
         "UNIQUE(workspace,receipt),UNIQUE(workspace,thread,version));"
         "CREATE TABLE IF NOT EXISTS main.ci_cumulative_manifest_source("
         "manifest INTEGER NOT NULL REFERENCES ci_cumulative_manifest(id),"
@@ -98,7 +120,7 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
     R2CIManifestOperation *o=out;R2CICumulativeManifest *m=&o->manifest;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
-        "SELECT id,thread,version,start_version,candidate,target,journal,review,inventory,chain,digest,source_count,root_count,page_count "
+        "SELECT id,thread,version,start_version,candidate,target,journal,review,inventory,chain,digest,source_count,root_count,page_count,decision_note,operation_digest "
         "FROM main.ci_cumulative_manifest WHERE workspace=?1 AND receipt=?2;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,workspace->bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,receipt);
@@ -116,7 +138,9 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
             pages==(roots+1)/2 && pages<=R2_CI_MANIFEST_PAGE_MAX &&
             !r2_ci_manifest_blob(st,5,m->target.bytes,16) && !r2_ci_manifest_blob(st,6,m->journal.bytes,16) &&
             !r2_ci_manifest_blob(st,7,m->review,32) && !r2_ci_manifest_blob(st,8,m->inventory,32) &&
-            !r2_ci_manifest_blob(st,9,m->chain,32) && !r2_ci_manifest_blob(st,10,m->digest,32);
+            !r2_ci_manifest_blob(st,9,m->chain,32) && !r2_ci_manifest_blob(st,10,m->digest,32) &&
+            !r2_ci_concept_text(st,14,o->decision_note,sizeof(o->decision_note)) &&
+            !r2_ci_manifest_blob(st,15,o->digest,32);
         if(ok) {
             o->receipt=receipt;m->workspace=*workspace;m->version=version-1;
             m->count=(size_t)count;m->roots=(size_t)roots;m->pages=(size_t)pages;
@@ -205,14 +229,14 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     int n=r2_ci_manifest_store_read_tx(db,&m->workspace,o->receipt,&saved,&id);
     if(n<0) return -1;
     if(n) {
-        if(memcmp(saved.manifest.digest,m->digest,32)) return -1;
+        if(memcmp(saved.digest,o->digest,32)) return -1;
         *local_id=id;return 0;
     }
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
         "INSERT INTO main.ci_cumulative_manifest(workspace,receipt,thread,version,start_version,candidate,"
-        "target,journal,review,inventory,chain,digest,source_count,root_count,page_count) "
-        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15);",-1,&st,NULL);
+        "target,journal,review,inventory,chain,digest,source_count,root_count,page_count,decision_note,operation_digest) "
+        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17);",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m->workspace.bytes,16,SQLITE_TRANSIENT);
     const int64_t ints[]={o->receipt,m->thread,m->version+1,m->start,m->candidate};
     for(int i=0;rc==SQLITE_OK && i<5;i++) rc=sqlite3_bind_int64(st,i+2,ints[i]);
@@ -221,6 +245,8 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,13,(int64_t)m->count);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,14,(int64_t)m->roots);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,15,(int64_t)m->pages);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,16,o->decision_note,-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,17,o->digest,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     id=sqlite3_last_insert_rowid(db);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1 || id<=0) return -1;
@@ -271,7 +297,7 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
     int64_t check=0;
     if(r2_ci_manifest_store_read_tx(db,&m->workspace,o->receipt,&saved,&check)!=1 ||
-        check!=id || memcmp(saved.manifest.digest,m->digest,32)) return -1;
+        check!=id || memcmp(saved.digest,o->digest,32)) return -1;
     *local_id=id;return 0;
 }
 #endif
