@@ -187,8 +187,7 @@ int main(void)
     }
     assert(reduced.complete && reduced.visited==103 && reduced.current==2 &&
         reduced.historical==101 && reduced.supporting==2 && reduced.later_supporting==2 && !reduced.stale && !reduced.contradicting);
-    /* Distinct omitted roots must rotate, even when one root has many
-       original classification receipts. A failed inventory commit cannot
+    /* Distinct omitted roots must rotate despite a long recent-window history. A failed inventory commit cannot
        advance the reducer, and an old executable's missing marker replays. */
     int64_t rotating=0;
     assert(!r2_ci_candidate_create(index,&a,&b,"rotation","fixture",reader,src,&rotating));
@@ -216,6 +215,7 @@ int main(void)
         assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
     }
     assert(reduced.complete && reduced.visited==36 && reduced.contradicting==2);
+    assert(r2_ci_history_reduce_rotation_ready(index,rotating)==1);
     sql(index,"BEGIN;");
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&first_root,&first_row)==1);
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,first_root,&second_root,&second_row)==1);
@@ -225,6 +225,8 @@ int main(void)
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_STALE,0,&wrap_root,&wrap_row)==0);
     sql(index,"COMMIT;");
     sql(index,"DELETE FROM ci_history_rotation_pass;");
+    assert(r2_ci_history_reduce_read(index,rotating,&reduced)==1 && reduced.complete);
+    assert(r2_ci_history_reduce_rotation_ready(index,rotating)==0);
     sql(index,"BEGIN;");
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&wrap_root,&wrap_row)==0);
     sql(index,"COMMIT;");
@@ -234,12 +236,14 @@ int main(void)
         assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
     }
     assert(reduced.complete && reduced.visited==36);
+    assert(r2_ci_history_reduce_rotation_ready(index,rotating)==1);
     sql(index,"BEGIN;");
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,second_root,&wrap_root,&wrap_row)==1 &&
         wrap_root==first_root && wrap_row.id==first_row.id);
     sql(index,"COMMIT;");
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='second correction' WHERE event_id=4;");
     assert(r2_ci_turn_refresh(index,&older,reader,src,&revision)==R2_CI_TURN_OK);
+    assert(r2_ci_history_reduce_rotation_ready(index,rotating)==0);
     sql(index,"BEGIN;");
     assert(r2_ci_history_reduce_rotation_tx(index,rotating,R2_CI_HISTORY_FOCUS_NEGATIVE,0,&wrap_root,&wrap_row)==0);
     sql(index,"COMMIT;");
