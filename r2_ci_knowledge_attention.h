@@ -20,6 +20,7 @@ typedef struct {
     int64_t id;
     uint64_t matched,current;
     R2CIAdoption adoption; /* for a candidate, not a native association */
+    int comparison_pending,comparison_older;
     union {R2CIMetaReview hypothesis;R2CIKnowledgeAssociation association;} review;
 } R2CIKnowledgeItem;
 typedef struct {
@@ -141,7 +142,10 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
             R2CIConceptReview review={0};
             ok=r2_ci_concept_review_tx(index,item->id,&review)==1 &&
                 r2_ci_adoption_tx(index,&review,&item->adoption)>=0;
-            if(ok) item->review.hypothesis=review.review;
+            if(ok) {
+                item->review.hypothesis=review.review;
+                item->comparison_pending=review.comparison_pending;item->comparison_older=review.comparison_older;
+            }
         } else {
             R2CIRelation r={0};R2CIKnowledgeAssociation *a=&item->review.association;
             ok=r2_ci_relation_read_tx(index,item->id,&r)==1;
