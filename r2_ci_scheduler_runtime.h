@@ -18,6 +18,7 @@ typedef struct {
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,candidate_after,formation_after,history_after,knowledge_after;
+    R2CIKnowledgeSweep knowledge_sweep;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -178,9 +179,10 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
     }
     if(s->intent_lane==3) {
         out->intent_lane=4;s->intent_lane=4;
-        int rc=r2_ci_knowledge_pending_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
-            s->knowledge_after,read,source,&out->intent_id,&out->knowledge_state);
-        if(rc==1) s->knowledge_after=out->intent_id;
+        if(yield && yield(yield_ctx)) return 0;
+        int rc=r2_ci_knowledge_pending_step_sweep(&s->recurrent.maintenance,s->work,s->queue,s->index,
+            s->knowledge_after,read,source,&s->knowledge_sweep,&out->intent_id,&out->knowledge_state);
+        if(rc==1 && !s->knowledge_sweep.receipt) s->knowledge_after=out->intent_id;
         else if(!rc) s->knowledge_after=0;
         return rc;
     }
