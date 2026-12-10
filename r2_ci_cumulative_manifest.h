@@ -11,6 +11,7 @@
 typedef struct {
     R2CIRevision source;
     unsigned roles;
+    int64_t assessment_observation; /* original supplied receipt, not the later reread */
     R2CICumulativeRationale rationale; /* zero for a verified mirror */
 } R2CIManifestSource;
 typedef struct {
@@ -91,7 +92,9 @@ static inline int r2_ci_manifest_hash(const R2CICumulativeManifest *m,unsigned c
         if(r->key.owner==R2_EVIDENCE_LIFE_LOG) {
             unsigned char actual[32];
             ok=r2_evidence_key_equal(&r->key,&a->key) &&
-                a->ref.receipt>0 && a->ref.version>=m->start && a->ref.version<m->page[0].version &&
+                a->ref.receipt>0 && a->ref.receipt<m->page[0].receipt &&
+                a->ref.version>=m->start && a->ref.version<m->page[0].version &&
+                s->assessment_observation>=r->revision && s->assessment_observation<=r->observation &&
                 a->ref.slot>=1 && a->ref.slot<=R2_CI_CUMULATIVE_SLOTS &&
                 memchr(a->assessment.note,0,sizeof(a->assessment.note)) &&
                 r2_input_is_utf8(a->assessment.note) &&
@@ -104,6 +107,7 @@ static inline int r2_ci_manifest_hash(const R2CICumulativeManifest *m,unsigned c
             if(ok) ok=r2_ci_digest_u64(ctx,(uint64_t)a->ref.receipt) &&
                 r2_ci_digest_u64(ctx,(uint64_t)a->ref.version) &&
                 r2_ci_digest_u64(ctx,a->ref.slot) &&
+                r2_ci_digest_u64(ctx,(uint64_t)s->assessment_observation) &&
                 r2_ci_concept_hash_bytes(ctx,a->ref.rationale_digest,32);
             roots++;
         } else if(r->key.owner==R2_EVIDENCE_SENSORY_INDEX) {
@@ -113,7 +117,7 @@ static inline int r2_ci_manifest_hash(const R2CICumulativeManifest *m,unsigned c
                 if(k->owner==R2_EVIDENCE_LIFE_LOG && k->id==r->key.id &&
                     !memcmp(k->generation.bytes,r->key.generation.bytes,16)) linked=1;
             }
-            ok=linked && s->roles==R2_CI_CONCEPT_EVIDENCE && !a->ref.receipt &&
+            ok=linked && s->roles==R2_CI_CONCEPT_EVIDENCE && !s->assessment_observation && !a->ref.receipt &&
                 !a->ref.version && !a->ref.slot && !a->assessment.kind && !a->assessment.note[0];
         } else ok=0;
     }
@@ -146,6 +150,31 @@ static inline int r2_ci_manifest_hash(const R2CICumulativeManifest *m,unsigned c
     return ok?0:-1;
 }
 
+/* Recover the actual assessment-time source receipt. The later
+ * selection may have observed the unchanged revision repeatedly. */
+static inline int r2_ci_manifest_assessment_observation_tx(sqlite3 *work,R2CIManifestSource *s)
+{
+    const R2CIAssessmentRef *a=&s->rationale.ref;const R2CIRevision *r=&s->source;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT observation FROM main.ci_concept_reasoning_source "
+        "WHERE receipt=?1 AND slot=?2 AND generation=?3 AND native_id=?4 AND revision=?5 AND digest=?6;",
+        -1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,a->receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,(int64_t)a->slot);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,r->key.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,r->key.id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,r->revision);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,r->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        s->assessment_observation=sqlite3_column_int64(st,0);
+        rc=s->assessment_observation>=r->revision && s->assessment_observation<=r->observation?
+            sqlite3_step(st):SQLITE_ERROR;
+    } else rc=SQLITE_ERROR;
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
 /* Export under the workspace read snapshot. All previous synthesis pages
  * and rationale slots have already been verified by synthesis_plan_tx.
  * Reconstruct exact identities rather than trusting a final summary. */
@@ -173,7 +202,8 @@ static inline int r2_ci_manifest_export_tx(sqlite3 *work,const R2CIConceptSelect
         m->sources[i].source=sel->refresh.observations[i].receipt;
         m->sources[i].roles=sel->refresh.sources.sources[i].roles&~R2_CI_CONCEPT_ROTATING_COMPARISON;
         if(m->sources[i].source.key.owner==R2_EVIDENCE_LIFE_LOG &&
-            r2_ci_synthesis_rationale_tx(work,sel,&coverage,root++,&m->sources[i].rationale)) goto fail;
+            (r2_ci_synthesis_rationale_tx(work,sel,&coverage,root++,&m->sources[i].rationale) ||
+             r2_ci_manifest_assessment_observation_tx(work,&m->sources[i]))) goto fail;
     }
     if(root!=m->roots) goto fail;
     sqlite3_stmt *st=NULL;
