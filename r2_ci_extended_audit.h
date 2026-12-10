@@ -22,6 +22,8 @@ typedef struct {
     R2CIInventoryCursor cursor;
     R2CIExtendedProgress expected;
     R2CIExtendedAssessment assessment;
+    R2CIInventoryItem item;
+    R2CIRevision observed;
     R2CIExtendedSynthesis tail,page;
     R2CIExtendedAuditResult result;
 } R2CIExtendedAudit;
@@ -127,19 +129,17 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_dependency(
         if(r2_ci_finish(work,valid)) return R2_CI_EXT_AUDIT_ERROR;
     }
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_EXT_AUDIT_ERROR;
-    R2CIResolution observed=R2_CI_NOT_REQUESTED;
-    if(root) observed=r2_ci_registry_dependency_tx(index,&a.source);
-    else {
-        R2CIRevision mirror={0};
-        int present=r2_ci_revision_read_tx(index,&item->key,&mirror);
-        if(present<0) observed=R2_CI_INVALID;
-        if(present==1) observed=mirror.status==R2_CI_RESOLVED?
-            r2_ci_registry_dependency_tx(index,&mirror):mirror.status;
-    }
-    int valid=observed!=R2_CI_INVALID &&
+    R2CIRevision observed={0};
+    int present=r2_ci_revision_read_tx(index,&item->key,&observed);
+    R2CIResolution status=R2_CI_NOT_REQUESTED;
+    if(present==1) status=observed.status!=R2_CI_RESOLVED?observed.status:root?r2_ci_registry_dependency_tx(index,&a.source):
+        r2_ci_registry_dependency_tx(index,&observed);
+    int valid=present>=0 && status!=R2_CI_INVALID &&
         !r2_ci_extended_audit_roles_tx(index,&audit->catalog.boundary,item);
     if(r2_ci_finish(index,valid)) return R2_CI_EXT_AUDIT_ERROR;
-    if(observed!=R2_CI_RESOLVED) return R2_CI_EXT_AUDIT_INCOMPLETE;
+    if(status!=R2_CI_RESOLVED) return R2_CI_EXT_AUDIT_INCOMPLETE;
+    audit->item=*item;
+    audit->observed=observed;
     audit->cursor=catalog.next;
     if(root) {audit->assessment=a;audit->assessed++;}
     else audit->mirrors++;

@@ -2,7 +2,7 @@
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_reasoning_model.h"
-#include "r2_ci_extended_audit_cursor.h"
+#include "r2_ci_extended_manifest.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -257,6 +257,8 @@ int main(void)
     assert(!audit.cursor.visited && audit_run(&s,&audit)==R2_CI_EXT_AUDIT_COMPLETE &&
         audit.page.through-audit.page.from==1);
 
+    R2CIExtendedManifestExport export={0};
+    assert(!r2_ci_extended_manifest_export_begin(b,s.work,s.queue,s.index,t.id,t.version,&export));
     int advanced=-1;
     assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
         R2_CI_EXT_AUDIT_PROGRESS && advanced);
@@ -290,6 +292,53 @@ int main(void)
         scalar(s.work,"SELECT through_count FROM ci_extended_audit_cursor;")==ROOTS);
     assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
         R2_CI_EXT_AUDIT_COMPLETE && !advanced);
+    assert(r2_ci_extended_manifest_export_begin(b,s.work,s.queue,s.index,t.id,t.version,&export)==1);
+    assert(!strcmp(export.header.predicate,"reported preference") && !strcmp(export.header.scope,"fixture") &&
+        export.header.sources==ROOTS+1);
+    R2CIExtendedManifestCursor imported={0};
+    assert(!r2_ci_extended_manifest_cursor_init(&export.header,&imported));
+    int pages=0,sources=0,mirrors=0,frames=0;
+    int saw_original_observation=0;
+    R2CIExtendedFrame frame={0};
+    int next=0;
+    unsigned char seal[32],imported_seal[32];
+    assert(r2_ci_extended_manifest_seal(&export.header,&imported,seal)<0);
+    while((next=r2_ci_extended_manifest_export_next(s.work,s.index,&export,&frame))==1) {
+        if(frame.kind==R2_CI_MANIFEST_SOURCE) {
+            sources++;
+            if(frame.data.source.item.key.owner==R2_EVIDENCE_SENSORY_INDEX) mirrors++;
+            if(frame.data.source.item.key.id==1 && frame.data.source.item.key.owner==R2_EVIDENCE_LIFE_LOG) {
+                assert(frame.data.source.observed.observation>frame.data.source.assessment.source.observation);
+                R2CIExtendedFrame altered=frame;
+                altered.data.source.assessment.source.observation--;
+                assert(r2_ci_extended_manifest_accept(&export.header,&altered,&imported)<0 && !imported.visited);
+                saw_original_observation=1;
+            }
+        } else {
+            pages++;
+            if(pages==PAGES) assert(frame.data.synthesis.through-frame.data.synthesis.from==1);
+        }
+        assert(!r2_ci_extended_manifest_accept(&export.header,&frame,&imported));
+        assert(r2_ci_extended_manifest_accept(&export.header,&frame,&imported)<0);
+        assert(++frames<=ROOTS+PAGES+1);
+    }
+    assert(!next && sources==ROOTS+1 && mirrors==1 && pages==PAGES && saw_original_observation &&
+        imported.support==ROOTS && imported.later_support==ROOTS-2 && !imported.disputed &&
+        r2_ci_extended_manifest_complete(&export.header,&imported) &&
+        !memcmp(imported.digest,export.cursor.digest,sizeof(imported.digest)));
+    assert(!scalar(s.work,"SELECT count(*) FROM ci_concept_knowledge_intent;"));
+    assert(!r2_ci_extended_manifest_seal(&export.header,&export.cursor,seal) &&
+        !r2_ci_extended_manifest_seal(&export.header,&imported,imported_seal) &&
+        !memcmp(seal,imported_seal,sizeof(seal)));
+    R2CIConceptReview current={0};
+    assert(r2_ci_concept_review(s.index,candidate,&current)==1 &&
+        !r2_ci_extended_manifest_eligible(&export.header,&imported,&current));
+    assert(r2_ci_extended_manifest_export_begin(b,s.work,s.queue,s.index,t.id,t.version,&export)==1);
+    assert(r2_ci_extended_manifest_export_next(s.work,s.index,&export,&frame)==1);
+    assert(!r2_ci_revision_refresh(s.index,&a,reader,src,&same_source,&same_payload));
+    r2_evidence_scoped_release(&same_payload);
+    assert(r2_ci_extended_manifest_export_next(s.work,s.index,&export,&frame)<0);
+
     prepare(&s,src,&t,&sel,&in);
     assert(!parse(&in,"{\"wait\":false,\"note\":\"Ordinary checkpoint.\",\"classification\":null}",&d));
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
