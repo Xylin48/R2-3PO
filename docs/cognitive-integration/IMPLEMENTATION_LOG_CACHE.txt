@@ -2236,3 +2236,110 @@ Full production builds, native fixture compilation/execution,
 performance and old/new rollback matrix are still required. Continue
 P5 with refresh/association/concept-specific isolation, pressure and
 actual source-owner integration. No main merge or robot deployment.
+
+
+P5 continuation — historical adoption returns to ordinary reasoning (2026-12-10)
+===============================================================================
+Started at 51c8f49bf424f0e1d7693f80976f99a825560f37. Followed the actual
+native turn bridge/feed, concept source selection, complete historical
+catalog, verified destination result, exact-key knowledge collector,
+foreground context and r2.c chat_with_relevant_memories path. Volume IV
+sections 10-11 and Volume V delivery/feedback acceptance govern this work.
+Observed mismatch: the collector finds relations by the full evidence
+and comparison ledgers, but the former foreground code only accepted a
+selected cue present in the bounded current concept source window.
+An adopted relation could therefore be discoverable from an older
+actual experience yet never return to the conversation request.
+The first (smallest ID) candidate also suppressed later usable matches
+when its unadopted source window exceeded the foreground budget.
+
+98c4b1f changes r2_ci_turn_context.h: bounded four-candidate discovery
+prefix, one selected native-check plan, exact current-catalog membership
+for extended-adoption historical cues, endpoint/selected-cue receipt
+deduplication, first freshly verified selected cue rather than first
+registry-current one. The old bounded/direct path still requires all
+its enumerated source checks. No semantic ranking is inferred from
+candidate ID. A wider unadopted candidate can yield to a later usable
+candidate within this bounded prefix. Four is a conservative engineering
+limit, not an exhaustive search or measured optimum. A corrupt candidate
+still fails the index read rather than silently treating it as absent;
+native recheck failure does not launch extra candidate sweeps.
+338744d retains recorded disputes on incomplete fresh checks and
+clears stale extended synthesis/count; 1ada247 separates noncurrent
+extended metadata from complete bounded review formatting in r2.c.
+2c047d5 rechecks every positively verified exact revision and observation
+in the final index snapshot, including older relevance cues outside a
+noncurrent extended review's fingerprint. An identical later observation
+does not invalidate; a changed revision, missing receipt or rewound
+observation does. No source callback under a derived read transaction.
+At most two cue identity reads and six fresh dependency reads; extended
+plan normally two endpoints and up to two distinct selected cues.
+No additional model inference, database, worker, schema change, native
+writes, or hardcoded learned content. The full-history seal and catalog
+remain observed historical evidence, not a simultaneous fresh full scan.
+
+Production path inspected: r2_cognitive_turn_metadata opens an independent
+read-only index; chat_with_relevant_memories uses actual Life Log
+selection IDs, appends optional reasoning metadata to RETRIEVED_COVERAGE,
+wraps it in the request-local system evidence, preserves the original
+user message, and invokes r2_chat_with_input_source. The existing model
+context budget may omit optional metadata; no claim of guaranteed
+admission or actual model behavior. No source experience is created by
+retrieval. Subsequent native conversation commitment remains original.
+
+1a25136, cf07699, 0d00591, 96fd7c7 extend existing native semantic and
+knowledge learning fixtures: dynamically select a classified root
+outside the bounded source window, retrieval via the read-only index,
+unobserved native correction, second healthy cue, exact input restore,
+contradictory later experience, destination-only recall after workspace
+replacement, and later bounded candidate behind an oversized relation.
+These are authored source-owner/model-fixture acceptance cases;
+the full production fixtures are NOT executed here.
+
+Executed isolated native C tests in /tmp/r2-feedback-check:
+- Complete r2_ci_turn_context.h exact 11905 bytes; git hash-object
+  cfcd2822f81f44fd476289a37efbba83c899fae0 matches committed blob.
+  Actual exact-key collector/insert functions (3401 bytes, FNV1a32
+  396aefa5, knowledge attention blob f3df6d6c64a65fe8dec5898406c3870733e6e23a).
+  Real SQLite index/native fixture tables; simulated native record,
+  canonical review/adoption/receipt adapters, not production native
+  readers, manifest cryptography or the full scheduler.
+- test.c PASS: 60-source historical inventory, old classified and
+  comparison-only cues, oversized first candidate, bounded legacy
+  result, duplicate selected cues, stale catalog epoch, native digest
+  correction and restoration, incomplete second-cue recovery, preserved
+  dispute, no native/index writes during ordinary recall, generation
+  mismatch, missing receipt, concurrent review change, concurrent
+  exact-revision change independent of review, observation advance
+  accepted and rewind rejected, transaction closure. One historical
+  cue uses four reader calls total, two including endpoint use five.
+- format_test.c PASS: exact production r2_cognitive_turn_metadata
+  fragment 6373 bytes, FNV1a32 aa24a550, r2.c blob
+  999a35dedcbeca04f8483b26821ffc4d7f921b19. Real read-only file-backed
+  index, SQLite and json-c, the same upstream adapters. Verified current
+  historical synthesis serialization, changed cue rejected, second
+  healthy cue yields reconsideration without stale synthesis/count,
+  disputed prior adoption text, legacy formatting and disabled context.
+  No actual Llama request executed in this fixture.
+Both compiled and executed with Debian cc 14.2.0-19, SQLite 3.46.1,
+json-c 0.18 (formatter only):
+cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
+test.c -lsqlite3 -o test
+cc [same flags] format_test.c -lsqlite3 -ljson-c -o format_test
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
+./test and ./format_test exited 0; no sanitizer diagnostics.
+The full header and collector/formatter byte identity were checked
+against connector reads before execution. Test harnesses are local
+synthetic boundary checks, not full-tree builds.
+
+Direct git ls-remote still fails github.com DNS resolution (exit 128).
+Connector branch commits succeeded. Full native suite, real production
+builds, offline inference request admission and foreground latency with
+the increased bounded candidate review prefix remain open. Continue
+P5 by executing the complete extended/legacy/native fixtures in a
+checkout-capable environment and following retained context into actual
+subsequent model-fixture inference and new native commitment. Continue
+refresh, association and concept failure/pressure tests; Phase F not
+certified complete. No merge, deployment, startup prompt/model change,
+Living Colors or Alternate Self integration.
