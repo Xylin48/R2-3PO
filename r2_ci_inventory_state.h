@@ -47,7 +47,7 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "CREATE TABLE IF NOT EXISTS main.ci_inventory_extra_epoch("
         "candidate INTEGER PRIMARY KEY CHECK(candidate>0),serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0));"
         "CREATE TABLE IF NOT EXISTS main.ci_inventory_pass("
-        "candidate INTEGER PRIMARY KEY REFERENCES ci_candidate(id),"
+        "candidate INTEGER PRIMARY KEY REFERENCES ci_candidate(id) ON DELETE CASCADE,"
         "epoch INTEGER NOT NULL CHECK(epoch>0),"
         "classification_through INTEGER NOT NULL CHECK(classification_through>=0),"
         "cue_through INTEGER NOT NULL CHECK(cue_through>=0),"
@@ -64,8 +64,8 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
            No bulk delete on a scheduler opportunity; old entries are
            invisible, and at most one cache row per candidate/ref exists. */
         "CREATE TABLE IF NOT EXISTS main.ci_inventory_source("
-        "candidate INTEGER NOT NULL REFERENCES ci_candidate(id),"
-        "source INTEGER NOT NULL REFERENCES ci_ref(id),epoch INTEGER NOT NULL CHECK(epoch>0),"
+        "candidate INTEGER NOT NULL REFERENCES ci_candidate(id) ON DELETE CASCADE,"
+        "source INTEGER NOT NULL REFERENCES ci_ref(id) ON DELETE CASCADE,epoch INTEGER NOT NULL CHECK(epoch>0),"
         "roles INTEGER NOT NULL CHECK(roles BETWEEN 1 AND 31),"
         "PRIMARY KEY(candidate,source));"
         "CREATE INDEX IF NOT EXISTS main.ci_inventory_source_page ON ci_inventory_source(candidate,epoch,source);"
@@ -171,7 +171,9 @@ static inline int r2_ci_inventory_read_tx(sqlite3 *db,int64_t candidate,R2CIInve
             if(sqlite3_column_type(st,(int)i)!=SQLITE_INTEGER) ok=0;
             *values[i]=sqlite3_column_int64(st,(int)i);
         }
-        v.complete=sqlite3_column_int(st,9);
+        int64_t complete=sqlite3_column_int64(st,9);
+        if(complete!=0 && complete!=1) ok=0;
+        v.complete=(int)complete;
         const void *digest=sqlite3_column_type(st,10)==SQLITE_BLOB && sqlite3_column_bytes(st,10)==32?sqlite3_column_blob(st,10):NULL;
         if(ok && sqlite3_column_type(st,9)==SQLITE_INTEGER && digest && r2_ci_inventory_state_valid(&v)) {
             memcpy(v.digest,digest,32);rc=sqlite3_step(st);
@@ -180,6 +182,13 @@ static inline int r2_ci_inventory_read_tx(sqlite3 *db,int64_t candidate,R2CIInve
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if(found) *out=v;
     return found;
+}
+static inline int r2_ci_inventory_state_same(const R2CIInventoryState *a,const R2CIInventoryState *b)
+{
+    return a && b && r2_ci_inventory_boundary_same(&a->boundary,&b->boundary) &&
+        a->classification_after==b->classification_after && a->cue_after==b->cue_after &&
+        a->classified==b->classified && a->cues==b->cues && a->sources==b->sources &&
+        a->roots==b->roots && a->complete==b->complete && !memcmp(a->digest,b->digest,32);
 }
 /* Only a complete pass of the current boundary is visible. No native
  * refresh or semantic completeness is implied by this receipt. */
