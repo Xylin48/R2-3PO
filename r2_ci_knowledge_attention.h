@@ -105,9 +105,10 @@ static inline int r2_ci_knowledge_collect_key(sqlite3 *index,R2CIKnowledgeKind k
  * source payload from this page. Resolve fresh native evidence for use.
  * A selected hypothesis can be pinned with r2_ci_concept_review before
  * committing its continuation; discovery is not a review receipt. */
-static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
-    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out)
+static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
+    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out,R2CIPageFault *fault)
 {
+    if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CIKnowledgePage){0};
     if(!work || !index || work==index || kind<1 || kind>2 ||
@@ -135,6 +136,7 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
         ok=!r2_ci_knowledge_collect_key(index,kind,&a->receipt.key,after,through,limit+1,bit,candidates,&n);
     }
     p.has_more=n>limit;p.count=p.has_more?limit:n;
+    R2CIPageFault local={0};
     for(size_t i=0;ok && i<p.count;i++) {
         R2CIKnowledgeItem *item=&p.items[i];*item=candidates[i];item->current=item->matched&current;
         p.next_after=item->id;
@@ -157,9 +159,18 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
                 a->to=r2_ci_meta_endpoint_tx(index,&r.to);
             }
         }
+        if(!ok) local=(R2CIPageFault){.id=item->id,.before=i};
     }
-    if(r2_ci_finish(index,ok)) return -1;
+    if(r2_ci_finish(index,ok)) {
+        if(fault && sqlite3_get_autocommit(index)) *fault=local;
+        return -1;
+    }
     *out=p;return 0;
+}
+static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
+    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out)
+{
+    return r2_ci_knowledge_page_observed(work,index,kind,after,through,limit,out,NULL);
 }
 #undef R2_CI_KNOWLEDGE_QUERY
 #undef R2_CI_KNOWLEDGE_REF
