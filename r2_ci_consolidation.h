@@ -138,14 +138,25 @@ static inline int r2_ci_job_read(sqlite3 *db,int64_t id,R2CIJob *out)
     return rc;
 }
 
-static inline int r2_ci_job_enqueue(sqlite3 *db,const R2CIRevision *input,int64_t *out)
+/* Bind publication to the queue and destination selected before reading
+ * native evidence. Validate within the admission transaction, not just
+ * at a caller's earlier preflight. NULL/NULL preserves the original
+ * standalone queue-only API; one missing token is invalid. */
+static inline int r2_ci_job_enqueue_bound(sqlite3 *db,const R2EvidenceGeneration *expected_queue,
+    const R2EvidenceGeneration *expected_target,const R2CIRevision *input,int64_t *out)
 {
     if (!out) return -1;
     *out=0;R2EvidenceGeneration token={0},target={0};
-    if (!db || !r2_ci_job_input_valid(input) || !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if (!db || !r2_ci_job_input_valid(input) ||
+        ((expected_queue || expected_target) &&
+         (!r2_evidence_generation_valid(expected_queue) || !r2_evidence_generation_valid(expected_target))) ||
+        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=r2_ci_queue_token(db,&token,&target)?SQLITE_ERROR:sqlite3_prepare_v2(db,
-        "INSERT INTO main.ci_job(generation,owner,native_id,revision,digest,observation,method) SELECT ?1,?2,?3,?4,?5,?6,1 WHERE NOT EXISTS(SELECT 1 FROM main.ci_job WHERE generation=?1 AND owner=?2 AND native_id=?3 AND revision=?4 AND digest=?5 AND method=1);",-1,&st,NULL);
+    int bound=!r2_ci_queue_token(db,&token,&target) &&
+        (!expected_queue || (!memcmp(token.bytes,expected_queue->bytes,16) &&
+                             !memcmp(target.bytes,expected_target->bytes,16)));
+    int rc=bound?sqlite3_prepare_v2(db,
+        "INSERT INTO main.ci_job(generation,owner,native_id,revision,digest,observation,method) SELECT ?1,?2,?3,?4,?5,?6,1 WHERE NOT EXISTS(SELECT 1 FROM main.ci_job WHERE generation=?1 AND owner=?2 AND native_id=?3 AND revision=?4 AND digest=?5 AND method=1);",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=r2_ci_job_bind(st,input);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,input->observation);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -156,9 +167,15 @@ static inline int r2_ci_job_enqueue(sqlite3 *db,const R2CIRevision *input,int64_
     int64_t id=0;
     if (rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {id=sqlite3_column_int64(st,0);rc=sqlite3_step(st);}else rc=SQLITE_ERROR;
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,id,&j)==1 && r2_ci_revision_matches(input,&j.input);
+    R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,id,&j)==1 &&
+        !memcmp(j.queue.bytes,token.bytes,16) && !memcmp(j.target.bytes,target.bytes,16) &&
+        r2_ci_revision_matches(input,&j.input);
     if (r2_ci_finish(db,ok)) return -1;
     *out=id;return 0;
+}
+static inline int r2_ci_job_enqueue(sqlite3 *db,const R2CIRevision *input,int64_t *out)
+{
+    return r2_ci_job_enqueue_bound(db,NULL,NULL,input,out);
 }
 
 /* Claim a particular pending/deferred job. Deferred jobs are selected only
