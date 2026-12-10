@@ -67,7 +67,8 @@ int main(void)
     assert(r2_ci_concept_thread_begin(b,s.work,s.queue,s.index,&review,&t)==R2_CI_CONCEPT_OK);
     R2CIConceptSelection sel={0};R2CIReasoningInput in={0};R2CIReasoningDecision d={0};
     prepare(&s,src,&t,&sel,&in);
-    assert(in.total==6 && in.cumulative.total==5 && !in.cumulative.done && in.count==3 && !in.adopt_allowed);
+    assert(in.total==6 && in.cumulative.total==5 && !in.cumulative.done && in.count==3 && !in.adopt_allowed && !in.synthesis_available);
+    assert(parse(&in,"{\"wait\":false,\"note\":\"premature synthesis\",\"classification\":null,\"synthesis\":{\"note\":\"not yet reviewed\"}}",&d)<0);
     assert(!parse(&in,"{\"wait\":false,\"note\":\"No explicit assessment yet.\",\"classification\":null}",&d));
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     t=saved;r2_ci_reasoning_input_release(&in);
@@ -94,8 +95,13 @@ int main(void)
     assert(in.cumulative.start==start && in.cumulative.done==3 && in.cumulative.total==5 &&
         !in.cumulative.assessed[in.items[0].position] && !in.cumulative.assessed[in.items[1].position] &&
         in.cumulative.assessed[in.items[2].position]);
+    assert(in.cumulative.recent_count==2 && strstr(in.json,"recent_cumulative_rationales") && !in.synthesis_available);
     assert(parse(&in,"{\"wait\":false,\"note\":\"already assessed\",\"classification\":null,\"review\":[{\"slot\":3,\"kind\":\"support\",\"note\":\"duplicate\"}]}",&d)<0);
     assert(!parse(&in,"{\"wait\":true,\"note\":\"Completed bounded assessment, not adoption.\",\"classification\":null,\"review\":[{\"slot\":1,\"kind\":\"contradict\",\"note\":\"fourth interpretation\"},{\"slot\":2,\"kind\":\"support\",\"note\":\"fifth interpretation\"}]}",&d));
+    sql(s.work,"UPDATE ci_cumulative_assessment SET note='rewritten' WHERE kind=1;");
+    assert(r2_ci_reasoning_input_current(b,s.work,s.queue,s.index,&sel,&in,reader,src)==0);
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
+    sql(s.work,"UPDATE ci_cumulative_assessment SET note='first interpretation' WHERE kind=1;");
     R2CIReasoningDecision wrong=d;wrong.cumulative.inventory[0]^=1;
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&wrong,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
@@ -104,11 +110,52 @@ int main(void)
     assert(in.cumulative.start==start && in.cumulative.done==5 && !in.adopt_allowed &&
         scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;")==4 &&
         !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;"));
+    assert(in.synthesis_available && in.synthesis.start==start && !in.synthesis.after &&
+        in.synthesis.count==2 && !in.synthesis.prior_receipt &&
+        in.synthesis.page[0].key.id==1 && in.synthesis.page[1].key.id==2 &&
+        strstr(in.json,"next_rationales"));
+    assert(!parse(&in,"{\"wait\":false,\"note\":\"First synthesis page.\",\"classification\":null,\"synthesis\":{\"note\":\"Integrate support and irrelevant material.\"}}",&d));
+    sql(s.work,"CREATE TRIGGER fail_synthesis BEFORE INSERT ON ci_cumulative_synthesis_source WHEN NEW.slot=2 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR);
+    assert(!scalar(s.work,"SELECT count(*) FROM ci_cumulative_synthesis;") &&
+        !scalar(s.work,"SELECT count(*) FROM ci_cumulative_synthesis_source;"));
+    sql(s.work,"DROP TRIGGER fail_synthesis;");
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    t=saved;r2_ci_reasoning_input_release(&in);
+    r2_ci_scheduler_close(&s);
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+    b=&s.recurrent.maintenance;
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.synthesis_available && in.synthesis.after==2 && in.synthesis.count==2 &&
+        !strcmp(in.synthesis.prior_note,"Integrate support and irrelevant material.") &&
+        in.synthesis.page[0].key.id==3 && in.synthesis.page[1].key.id==4);
+    assert(!parse(&in,"{\"wait\":false,\"note\":\"Second synthesis page.\",\"classification\":null,\"synthesis\":{\"note\":\"Retain uncertainty and contradiction.\"}}",&d));
+    wrong=d;wrong.synthesis.chain[0]^=1;
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&wrong,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    t=saved;r2_ci_reasoning_input_release(&in);
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.synthesis_available && in.synthesis.after==4 && in.synthesis.count==1 && in.synthesis.page[0].key.id==5);
+    assert(!parse(&in,"{\"wait\":true,\"note\":\"Completed interpretation.\",\"classification\":null,\"synthesis\":{\"note\":\"The assessments disagree, so the scope remains uncertain.\"}}",&d));
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    t=saved;r2_ci_reasoning_input_release(&in);
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.synthesis.start==start && in.synthesis.after==5 && !in.synthesis.count && !in.synthesis_available &&
+        !in.adopt_allowed && scalar(s.work,"SELECT count(*) FROM ci_cumulative_synthesis;")==3 &&
+        scalar(s.work,"SELECT count(*) FROM ci_cumulative_synthesis_source;")==5 &&
+        !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;"));
+    assert(parse(&in,"{\"wait\":true,\"note\":\"duplicate synthesis\",\"classification\":null,\"synthesis\":{\"note\":\"unseen page\"}}",&d)<0);
+    sql(s.work,"UPDATE ci_cumulative_synthesis SET note='rewritten' WHERE from_count=0;");
+    R2CISynthesisPlan invalid={0};
+    assert(r2_ci_synthesis_plan(s.work,&sel,&in.cumulative,&invalid)==-1);
+    sql(s.work,"UPDATE ci_cumulative_synthesis SET note='Integrate support and irrelevant material.' WHERE from_count=0;");
+    assert(r2_ci_synthesis_plan(s.work,&sel,&in.cumulative,&invalid)==1 && r2_ci_synthesis_same(&invalid,&in.synthesis));
     r2_ci_reasoning_input_release(&in);
     /* Correct a mirror dependency without inventing a second native root. */
     sql(src,"UPDATE r2_sensory_journal SET indexed_utc='corrected' WHERE event_id=3;");
     prepare(&s,src,&t,&sel,&in);
-    assert(in.cumulative.start==t.version+1 && !in.cumulative.done && in.cumulative.total==5);
+    assert(in.cumulative.start==t.version+1 && !in.cumulative.done && in.cumulative.total==5 && !in.synthesis.start);
+    assert(scalar(s.work,"SELECT count(*) FROM ci_cumulative_synthesis;")==3);
     assert(!parse(&in,"{\"wait\":false,\"note\":\"New basis after correction.\",\"classification\":null,\"review\":[{\"slot\":1,\"kind\":\"uncertain\",\"note\":\"new session\"}]}",&d));
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     t=saved;r2_ci_reasoning_input_release(&in);
