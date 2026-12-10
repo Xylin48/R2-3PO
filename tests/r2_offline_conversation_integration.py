@@ -99,9 +99,10 @@ SELF_FOLLOWUP = "Good afternoon, darling. What have you been up to?"
 IDENTITY_MEMORY = "Mom told me her brass compass came from her own grandfather."
 IDENTITY_REPLY = "I remember, Mom. You told me your brass compass came from your grandfather."
 IDENTITY_ANCHOR = CONVERSATION_OPENING
-IDENTITY_HISTORY = (
-    "Ground personal history in your recorded memories. "
-    "Keep what each speaker tells you attributed to that speaker."
+IDENTITY_HISTORY = "Use your lived experiences and recorded memories as the source of your personal history."
+SPEAKER_ATTRIBUTION = (
+    "Keep what each speaker tells you attributed to that speaker.",
+    "Attribute statements to their speaker.",
 )
 
 
@@ -525,6 +526,7 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             assert "LATEST RECORDED ACTIVITY CHECKPOINTS" not in system[0]
             assert IDENTITY_ANCHOR in system[0]
             assert IDENTITY_HISTORY in system[0]
+            assert any(clause in system[0] for clause in SPEAKER_ATTRIBUTION)
             assert "recognize her as Mom or Mother and respond to her naturally." in system[0]
             assert "Summary: R2 Life Log integration" not in system[0]
             assert "[world/reality_engine_started]" not in system[0]

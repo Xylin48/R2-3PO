@@ -1783,3 +1783,21 @@ replay, conflicting replay, shortened on-disk frame, cursor-write rollback, deci
 rollback, wrong or omitted offer seal, scheduler copy and verification after restart, and a
 corrected native utterance that obsoleted the decision. Model responses in this fixture are
 supplied test JSON. The final learned-result and downstream recall checks remain pending.
+
+Follow-up verification on the same executable tree passed both production builds with
+COGNITIVE=0 and COGNITIVE=1. The extended fixture passed under address and undefined
+behavior sanitizers with halt-on-error and leak detection disabled in this environment.
+SQLite EXPLAIN QUERY PLAN confirmed primary-key lookups for frame position, terminal extent
+and independent verification cursor. This establishes query access paths rather than latency.
+The native Life Log legacy migration fixture preserved old events and accepted new writes.
+The native foreground context, recall/reflection and request failure fixtures all exited 0
+against isolated files and their existing wrapped boundaries.
+The production offline conversation fixture initially failed at the reported-greeting identity
+assertion. Its single expected phrase predated the current full and compact conversation prompts.
+The fixture now checks the shared personal-history clause and the speaker-attribution clause in
+each existing prompt form. Production prompt text stays intact. Running
+python3 -B tests/r2_offline_conversation_integration.py with its isolated loopback mock model
+then exited 0. It verified 12 exact typed turns and replies across restarts at 2048, 4096,
+8192 and 16384 context sizes, consecutive exchanges during stalled learning, diary persistence,
+action result recovery, recall after restart and graceful cancellation. The local fixture server
+logged a broken pipe during the cancellation cases and the suite completed successfully.
