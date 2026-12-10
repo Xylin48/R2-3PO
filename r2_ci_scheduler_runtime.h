@@ -4,6 +4,7 @@
 #include "r2_ci_runtime.h"
 #include "r2_ci_reasoning_pending.h"
 #include "r2_ci_knowledge_pending.h"
+#include "r2_ci_inventory_build.h"
 
 /* Owner of three explicitly supplied derived connections. This object is
  * used only by the existing post-turn scheduler, never by a new worker.
@@ -19,6 +20,7 @@ typedef struct {
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,candidate_after,formation_after,history_after,knowledge_after;
     R2CIKnowledgeSweep knowledge_sweep;
+    int64_t inventory_after;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -29,7 +31,7 @@ typedef struct {
     int bounds_status;
     R2CIFeedResult feed;
     R2CIRecurrentStep step;
-    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history, 4 knowledge, 5 comparison reconciliation */
+    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history, 4 knowledge, 5 comparison reconciliation, 6 extended inventory */
     int64_t intent_id;
     R2CIReasoningState intent_state;
     R2CIKnowledgeIntentState knowledge_state;
@@ -38,6 +40,7 @@ typedef struct {
     R2CIHistoryReduceResult reduction_result;
     R2CIHistoryReduction reduction;
     R2CICueReconcile comparisons;
+    R2CIInventoryState inventory;
 } R2CISchedulerReport;
 
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
@@ -158,6 +161,26 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
     }
     return out->history_result!=R2_CI_HISTORY_IDLE && out->history_result!=R2_CI_HISTORY_YIELDED;
 }
+/* One candidate per opportunity, independently of history reduction.
+ * No inference or native callback is introduced by inventory building. */
+static inline int r2_ci_scheduler_inventory_next(R2CISchedulerRuntime *s,R2CISchedulerReport *out)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(s->index,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->inventory_after);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;int64_t id=0;
+    if(found) {
+        id=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>s->inventory_after?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!found) {s->inventory_after=0;return 0;}
+    int n=r2_ci_inventory_step(s->index,id,&out->inventory);
+    if(n>=0) s->inventory_after=id;
+    if(n==1) out->intent_id=id;
+    return n;
+}
 static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
@@ -186,11 +209,16 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         else if(!rc) s->knowledge_after=0;
         return rc;
     }
-    out->intent_lane=5;s->intent_lane=0;
+    if(s->intent_lane==4) {
+        out->intent_lane=5;s->intent_lane=5;
+        if(yield && yield(yield_ctx)) return 0;
+        int rc=r2_ci_cue_reconcile_step(s->index,&out->comparisons);
+        if(rc==1) out->intent_id=out->comparisons.candidate;
+        return rc;
+    }
+    out->intent_lane=6;s->intent_lane=0;
     if(yield && yield(yield_ctx)) return 0;
-    int rc=r2_ci_cue_reconcile_step(s->index,&out->comparisons);
-    if(rc==1) out->intent_id=out->comparisons.candidate;
-    return rc;
+    return r2_ci_scheduler_inventory_next(s,out);
 }
 
 /* One formation opportunity per call. Reconcile a committed result
