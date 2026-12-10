@@ -44,7 +44,10 @@ static inline int r2_ci_manifest_store_init(sqlite3 *db)
 {
     if(!db || !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=sqlite3_exec(db,
+    int64_t identity_exists=0;
+    int ok=!r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cumulative_manifest_identity';",&identity_exists) &&
+        (identity_exists==0 || identity_exists==1);
+    if(ok) ok=sqlite3_exec(db,
         "CREATE TABLE IF NOT EXISTS main.ci_cumulative_manifest("
         "id INTEGER PRIMARY KEY AUTOINCREMENT,"
         "workspace BLOB NOT NULL CHECK(typeof(workspace)='blob' AND length(workspace)=16 AND workspace<>zeroblob(16)),"
@@ -93,7 +96,30 @@ static inline int r2_ci_manifest_store_init(sqlite3 *db)
         "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
         "CHECK((from_count=0 AND prior_receipt IS NULL AND prior_digest IS NULL) OR "
         "(from_count>0 AND prior_receipt IS NOT NULL AND prior_receipt>0 AND typeof(prior_digest)='blob' AND length(prior_digest)=32)),"
-        "PRIMARY KEY(manifest,ordinal),UNIQUE(manifest,receipt),UNIQUE(manifest,version));",
+        "PRIMARY KEY(manifest,ordinal),UNIQUE(manifest,receipt),UNIQUE(manifest,version));"
+        /* Keep the original operation identity separately from the
+           payload. No cascading FK: missing payload must remain visible. */
+        "CREATE TABLE IF NOT EXISTS main.ci_cumulative_manifest_identity("
+        "workspace BLOB NOT NULL CHECK(typeof(workspace)='blob' AND length(workspace)=16 AND workspace<>zeroblob(16)),"
+        "receipt INTEGER NOT NULL CHECK(receipt>0),"
+        "operation_digest BLOB NOT NULL CHECK(typeof(operation_digest)='blob' AND length(operation_digest)=32),"
+        "PRIMARY KEY(workspace,receipt)) WITHOUT ROWID;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_cumulative_manifest_identity_capture AFTER INSERT ON ci_cumulative_manifest BEGIN "
+        "INSERT INTO ci_cumulative_manifest_identity(workspace,receipt,operation_digest) "
+        "VALUES(NEW.workspace,NEW.receipt,NEW.operation_digest) ON CONFLICT(workspace,receipt) DO NOTHING;"
+        "SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ci_cumulative_manifest_identity WHERE workspace=NEW.workspace "
+        "AND receipt=NEW.receipt AND operation_digest=NEW.operation_digest) THEN RAISE(ABORT,'manifest operation identity mismatch') END; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_cumulative_manifest_identity_update BEFORE UPDATE ON ci_cumulative_manifest_identity "
+        "BEGIN SELECT RAISE(ABORT,'manifest operation identity is immutable'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_cumulative_manifest_identity_delete BEFORE DELETE ON ci_cumulative_manifest_identity "
+        "BEGIN SELECT RAISE(ABORT,'manifest operation identity is immutable'); END;",
+        NULL,NULL,NULL)==SQLITE_OK;
+    /* One additive migration for pre-identity stores, not a full scan at
+       each restart. It preserves existing exact identities; it cannot
+       reconstruct a manifest already lost before this migration. */
+    if(ok && !identity_exists) ok=sqlite3_exec(db,
+        "INSERT INTO main.ci_cumulative_manifest_identity(workspace,receipt,operation_digest) "
+        "SELECT workspace,receipt,operation_digest FROM main.ci_cumulative_manifest;",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
@@ -110,6 +136,30 @@ static inline int r2_ci_manifest_ints(sqlite3_stmt *st,const int *cols,size_t n)
     return 1;
 }
 
+/* Exact operation identity in an upgraded store. Legacy read-only
+ * indexes without this additive table retain their old read contract. */
+static inline int r2_ci_manifest_identity_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+    int64_t receipt,int *installed,unsigned char digest[32])
+{
+    if(!installed || !digest) return -1;
+    *installed=0;memset(digest,0,32);
+    if(!db || sqlite3_get_autocommit(db) || !r2_evidence_generation_valid(workspace) || receipt<=0) return -1;
+    int64_t exists=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cumulative_manifest_identity';",&exists) ||
+        (exists!=0 && exists!=1)) return -1;
+    if(!exists) return 0;
+    *installed=1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT operation_digest FROM main.ci_cumulative_manifest_identity "
+        "WHERE workspace=?1 AND receipt=?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,workspace->bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) rc=r2_ci_manifest_blob(st,0,digest,32)?SQLITE_ERROR:sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
 /* Read a complete copy and verify its canonical digest, independent of
  * the original workspace. Never deserialize native C struct padding. */
 static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
@@ -118,6 +168,9 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
     if(!out || !local_id) return -1;
     *out=(R2CIManifestOperation){0};*local_id=0;
     if(!db || sqlite3_get_autocommit(db) || !r2_evidence_generation_valid(workspace) || receipt<=0) return -1;
+    int installed=0;unsigned char identity[32];
+    int marked=r2_ci_manifest_identity_tx(db,workspace,receipt,&installed,identity);
+    if(marked<0) return -1;
     R2CIManifestOperation *o=out;R2CICumulativeManifest *m=&o->manifest;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
@@ -149,7 +202,8 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) goto fail;
-    if(!found) return 0;
+    if(!found) return marked?-1:0;
+    if(installed && (!marked || memcmp(identity,o->digest,32))) goto fail;
     st=NULL;
     rc=sqlite3_prepare_v2(db,
         "SELECT ordinal,generation,owner,native_id,roles,observation,revision,digest,"
