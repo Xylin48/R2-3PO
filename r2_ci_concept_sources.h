@@ -6,10 +6,10 @@
  * classified evidence/canonical roots in its active window, including inactive cache keys.
  * Keep classification lineage separate from source identity. No source
  * payload is copied into the associative index or continuation store. */
-#define R2_CI_CONCEPT_SOURCE_MAX (3+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW+2*R2_CI_HISTORY_FOCUS_MAX)
+#define R2_CI_CONCEPT_SOURCE_MAX (4+2*R2_CI_CANDIDATE_LIMIT+R2_CI_CUE_WINDOW+2*R2_CI_HISTORY_FOCUS_MAX)
 enum {R2_CI_CONCEPT_SUBJECT=1u,R2_CI_CONCEPT_OBJECT=2u,
     R2_CI_CONCEPT_EVIDENCE=4u,R2_CI_CONCEPT_ROOT=8u,R2_CI_CONCEPT_COMPARISON=16u,
-    R2_CI_CONCEPT_OLDER_EVIDENCE=32u,R2_CI_CONCEPT_OLDER_ROOT=64u,R2_CI_CONCEPT_ROTATING_COMPARISON=128u};
+    R2_CI_CONCEPT_OLDER_EVIDENCE=32u,R2_CI_CONCEPT_OLDER_ROOT=64u,R2_CI_CONCEPT_ROTATING_COMPARISON=128u,R2_CI_CONCEPT_EXTENDED_ROOT=256u};
 typedef struct {
     R2EvidenceKey key;
     unsigned roles;
