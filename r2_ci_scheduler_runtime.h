@@ -139,8 +139,8 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
        observed ledger, without native callbacks. A periodic rescan may
        begin after a complete epoch-current reduction. A new append
        still starts a new source pass through scan_step's own boundary. */
-    R2CIHistoryReduction reduced={0};
-    int complete=r2_ci_history_reduce_read(s->index,id,&reduced);
+    /* A legacy completed aggregate may still require a bounded inventory replay. */
+    int complete=r2_ci_history_reduce_rotation_ready(s->index,id);
     if(complete<0) return -1;
     int repeat=n==1 && complete==1 && now>=last.completed_at && now-last.completed_at>=900;
     out->history_result=r2_ci_history_scan_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
