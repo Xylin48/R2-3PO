@@ -29,12 +29,10 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
     if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CICueRefresh){0};
-    R2CICoordinator actual={0};
+    R2CICoordinator actual={0};R2CIWorkspace w={0};
     if(!binding || !read || after<0 || through<after ||
-        r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&w) ||
         !r2_ci_coordinator_same(binding,&actual)) return -1;
-    R2CIWorkspace w={0};
-    if(r2_ci_workspace_load(work,&w) || memcmp(w.store.bytes,binding->workspace.bytes,16)) return -1;
     R2CICueRefresh v={.workspace=w.store,.target=binding->target,.workspace_generation=w.generation};
     const R2CIActivation *a=NULL;
     for(size_t i=0;i<w.count;i++) {
