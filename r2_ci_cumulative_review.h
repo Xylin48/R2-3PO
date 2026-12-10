@@ -10,6 +10,7 @@
  * This first layer does not authorize adoption across checkpoints. */
 #define R2_CI_CUMULATIVE_NOTE 192
 #define R2_CI_CUMULATIVE_SLOTS 3
+#define R2_CI_CUMULATIVE_RECENT 2
 typedef enum {
     R2_CI_ASSESS_NONE=0,R2_CI_ASSESS_SUPPORT,R2_CI_ASSESS_CONTRADICT,
     R2_CI_ASSESS_IRRELEVANT,R2_CI_ASSESS_UNCERTAIN
@@ -19,11 +20,29 @@ typedef struct {
     char note[R2_CI_CUMULATIVE_NOTE+1];
 } R2CIAssessment;
 typedef struct {
+    int64_t receipt,version;
+    size_t slot;
+    unsigned char rationale_digest[32];
+} R2CIAssessmentRef;
+typedef struct {
+    R2EvidenceKey key;
+    R2CIAssessmentRef ref;
+    R2CIAssessment assessment;
+} R2CICumulativeRationale;
+typedef struct {
     int64_t start;
-    size_t total,done;
+    size_t total,done,recent_count;
     unsigned char inventory[32];
     R2CIAssessmentKind assessed[R2_CI_CONCEPT_SOURCE_MAX];
+    R2CIAssessmentRef refs[R2_CI_CONCEPT_SOURCE_MAX];
+    R2CICumulativeRationale recent[R2_CI_CUMULATIVE_RECENT];
 } R2CICumulativePlan;
+
+static inline int r2_ci_assessment_ref_same(const R2CIAssessmentRef *a,const R2CIAssessmentRef *b)
+{
+    return a->receipt==b->receipt && a->version==b->version && a->slot==b->slot &&
+        !memcmp(a->rationale_digest,b->rationale_digest,32);
+}
 
 static inline int r2_ci_cumulative_init(sqlite3 *work)
 {
@@ -164,13 +183,14 @@ static inline int r2_ci_cumulative_plan_tx(sqlite3 *work,const R2CIConceptSelect
     st=NULL;
     rc=sqlite3_prepare_v2(work,
         "SELECT a.generation,a.native_id,a.kind,a.note,r.thread,r.version,s.generation,s.native_id,"
-        "s.revision,s.digest,s.observation,c.candidate,c.digest,p.start_version "
+        "s.revision,s.digest,s.observation,c.candidate,c.digest,p.start_version,"
+        "a.receipt,a.slot,r.polarity,c.target,c.journal "
         "FROM main.ci_cumulative_assessment a "
         "LEFT JOIN main.ci_concept_reasoning r ON r.id=a.receipt AND r.thread=a.thread AND r.version=a.version "
         "LEFT JOIN main.ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=a.thread AND c.version=a.version "
         "LEFT JOIN main.ci_cumulative_step p ON p.thread=a.thread AND p.version=a.version "
-        "WHERE a.thread=?1 AND a.start_version=?2 LIMIT 43;",-1,&st,NULL);
+        "WHERE a.thread=?1 AND a.start_version=?2 ORDER BY a.version DESC,a.slot LIMIT 43;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,sel->thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,out->start);
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
@@ -181,12 +201,20 @@ static inline int r2_ci_cumulative_plan_tx(sqlite3 *work,const R2CIConceptSelect
         const unsigned char *note=sqlite3_column_type(st,3)==SQLITE_TEXT?sqlite3_column_text(st,3):NULL;
         int length=sqlite3_column_bytes(st,3),kind=sqlite3_column_int(st,2);
         int64_t id=sqlite3_column_int64(st,1),version=sqlite3_column_int64(st,5);
-        int ok=g && sg && digest && review && note && length>0 && length<=R2_CI_CUMULATIVE_NOTE &&
+        const void *target=sqlite3_column_type(st,17)==SQLITE_BLOB && sqlite3_column_bytes(st,17)==16?sqlite3_column_blob(st,17):NULL;
+        const void *journal=sqlite3_column_type(st,18)==SQLITE_BLOB && sqlite3_column_bytes(st,18)==16?sqlite3_column_blob(st,18):NULL;
+        int ok=g && sg && digest && review && target && journal && note && length>0 && length<=R2_CI_CUMULATIVE_NOTE &&
             !memchr(note,0,(size_t)length) && r2_input_is_utf8((const char *)note) && kind>=1 && kind<=4 && id>0 &&
             !memcmp(g,sg,16) && id==sqlite3_column_int64(st,7) &&
             sqlite3_column_int64(st,4)==sel->thread && version>=out->start && version<=sel->version &&
             sqlite3_column_int64(st,11)==sel->review.candidate && !memcmp(review,sel->review.digest,32) &&
-            sqlite3_column_int64(st,13)==out->start && out->done<out->total;
+            sqlite3_column_int64(st,13)==out->start && out->done<out->total &&
+            sqlite3_column_int64(st,14)>0 && sqlite3_column_int64(st,15)>=1 &&
+            sqlite3_column_int64(st,15)<=R2_CI_CUMULATIVE_SLOTS && sqlite3_column_int64(st,16)==0 &&
+            !memcmp(target,sel->review.target.bytes,16) && !memcmp(journal,sel->review.journal.bytes,16);
+        const int ints[]={1,2,4,5,7,8,10,11,13,14,15,16};
+        for(size_t k=0;ok && k<sizeof(ints)/sizeof(ints[0]);k++)
+            if(sqlite3_column_type(st,ints[k])!=SQLITE_INTEGER) ok=0;
         size_t pos=0;
         for(;ok && pos<sel->refresh.sources.count;pos++) {
             const R2CIRevision *r=&sel->refresh.observations[pos].receipt;
@@ -197,7 +225,19 @@ static inline int r2_ci_cumulative_plan_tx(sqlite3 *work,const R2CIConceptSelect
             }
         }
         if(!ok || pos==sel->refresh.sources.count || out->assessed[pos]) {rc=SQLITE_ERROR;break;}
-        out->assessed[pos]=(R2CIAssessmentKind)kind;out->done++;
+        R2CIAssessmentRef ref={.receipt=sqlite3_column_int64(st,14),.version=version,
+            .slot=(size_t)sqlite3_column_int64(st,15)};
+        unsigned int bytes=0;
+        if(EVP_Digest(note,(size_t)length,ref.rationale_digest,&bytes,EVP_sha256(),NULL)!=1 || bytes!=32) {
+            rc=SQLITE_ERROR;break;
+        }
+        out->refs[pos]=ref;out->assessed[pos]=(R2CIAssessmentKind)kind;out->done++;
+        if(out->recent_count<R2_CI_CUMULATIVE_RECENT) {
+            R2CICumulativeRationale *recent=&out->recent[out->recent_count++];
+            recent->key=sel->refresh.sources.sources[pos].key;recent->ref=ref;
+            recent->assessment.kind=(R2CIAssessmentKind)kind;
+            memcpy(recent->assessment.note,note,(size_t)length);
+        }
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?1:-1;
 }
@@ -209,8 +249,18 @@ static inline int r2_ci_cumulative_plan(sqlite3 *work,const R2CIConceptSelection
 }
 static inline int r2_ci_cumulative_same(const R2CICumulativePlan *a,const R2CICumulativePlan *b)
 {
-    return a && b && a->start==b->start && a->total==b->total && a->done==b->done &&
-        !memcmp(a->inventory,b->inventory,32) && !memcmp(a->assessed,b->assessed,sizeof(a->assessed));
+    if(!a || !b || a->start!=b->start || a->total!=b->total || a->done!=b->done ||
+        a->recent_count!=b->recent_count || a->recent_count>R2_CI_CUMULATIVE_RECENT ||
+        memcmp(a->inventory,b->inventory,32) || memcmp(a->assessed,b->assessed,sizeof(a->assessed))) return 0;
+    for(size_t i=0;i<R2_CI_CONCEPT_SOURCE_MAX;i++)
+        if(!r2_ci_assessment_ref_same(&a->refs[i],&b->refs[i])) return 0;
+    for(size_t i=0;i<a->recent_count;i++) {
+        const R2CICumulativeRationale *x=&a->recent[i],*y=&b->recent[i];
+        if(!r2_evidence_key_equal(&x->key,&y->key) || !r2_ci_assessment_ref_same(&x->ref,&y->ref) ||
+            x->assessment.kind!=y->assessment.kind ||
+            memcmp(x->assessment.note,y->assessment.note,sizeof(x->assessment.note))) return 0;
+    }
+    return 1;
 }
 
 /* Validate explicit per-slot assessments against actual source identity,
@@ -326,11 +376,17 @@ static inline int r2_ci_cumulative_append_tx(sqlite3 *work,const R2CIThread *t,
     if(r2_ci_cumulative_plan_tx(work,&next,&saved)!=1 || saved.start!=plan.start ||
         saved.done!=plan.done+additions || saved.total!=plan.total ||
         memcmp(saved.inventory,plan.inventory,32)) return -1;
+    for(size_t i=0;i<R2_CI_CONCEPT_SOURCE_MAX;i++) if(plan.assessed[i] &&
+        !r2_ci_assessment_ref_same(&plan.refs[i],&saved.refs[i])) return -1;
     for(size_t i=0;i<count;i++) if(assessments[i].kind) {
         size_t pos=0;
         for(;pos<sel->refresh.sources.count;pos++)
             if(r2_evidence_key_equal(&sources[i].key,&sel->refresh.sources.sources[pos].key)) break;
-        if(pos==sel->refresh.sources.count || saved.assessed[pos]!=assessments[i].kind) return -1;
+        if(pos==sel->refresh.sources.count || saved.assessed[pos]!=assessments[i].kind ||
+            saved.refs[pos].version!=t->version || saved.refs[pos].slot!=i+1) return -1;
+        unsigned char digest[32];unsigned int bytes=0;
+        if(EVP_Digest(assessments[i].note,strlen(assessments[i].note),digest,&bytes,EVP_sha256(),NULL)!=1 ||
+            bytes!=32 || memcmp(digest,saved.refs[pos].rationale_digest,32)) return -1;
         plan.assessed[pos]=assessments[i].kind;
     }
     return memcmp(saved.assessed,plan.assessed,sizeof(saved.assessed))?-1:0;
