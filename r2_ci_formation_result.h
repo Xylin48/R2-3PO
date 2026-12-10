@@ -2,7 +2,7 @@
 #define R2_CI_FORMATION_RESULT_H
 #include "r2_ci_formation_queue.h"
 #include "r2_ci_reasoning_receipt.h"
-#include "r2_ci_candidate_cues.h"
+#include "r2_ci_cue_reconcile.h"
 #include "r2_input.h"
 
 #define R2_CI_FORMATION_TEXT_BYTES 1536
@@ -58,7 +58,8 @@ static inline int r2_ci_formation_index_init(sqlite3 *index)
     if(ok) ok=sqlite3_prepare_v2(index,"SELECT queue,offer,generation,prior_id,turn_id,prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,candidate,prior_offset,prior_length,turn_offset,turn_length FROM main.ci_formation_result LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
     if(r2_ci_finish(index,ok)) return -1;
-    return r2_ci_candidate_cues_init(index);
+    if(r2_ci_candidate_cues_init(index)) return -1;
+    return r2_ci_cue_reconcile_init(index);
 }
 static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out,
