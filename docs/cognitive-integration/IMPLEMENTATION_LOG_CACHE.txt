@@ -2365,3 +2365,112 @@ Executed verification (local isolated C harnesses, Debian cc 14.2.0, ASan + UBSa
 
 Limits/decisions: learned metadata remains optional under tight budgets, not guaranteed to reach every request; this ordering is a new allocation decision, not an explicit user constraint. Generation pinning distinguishes independent lineages but does not alone pin a revision within the same generation or distinguish a copied database retaining its token. Existing native receipt checks remain necessary. Direct Git checkout still blocked by DNS (git ls-remote exit 128). Full native suite, production build, mocked Ollama wire integration and actual later model reasoning remain unverified. Do not report those as passing. No deployment, main merge, new database, or Alternate Self/Living Colors integration.
 Next: validate full conversation request and feedback commitment in native/offline harness when checkout becomes available; continue tracing same-generation cue revision identity and cross-subsystem refresh/association feedback without replacing native evidence.
+
+
+P5 Phase F continuation — bind foreground cue to original native revision
+2026-12-10
+Starting checkpoint: c442b24f933eac0ae7aeb5dc43e0c729a2622bd3
+
+Actual source trace from query_events and linked-record rendering in Log.c
+through R2HistorySelection, foreground concept context, accepted conversation
+commit and formation opportunity publication. Previous scoped generation
+change distinguished owner replacements, but did not identify the exact
+bytes selected within one generation: a corrected record and refreshed
+registry could silently replace the selected cue.
+
+Changes:
+- 9b87bc7, 71dddbf, 2f74097: additive bounded native observation interface.
+  The existing Log batch layout, scoped/unscoped search APIs and record
+  rendering are preserved. Observe only emitted native rows, direct or
+  linked, while the parent SELECT still owns its SQLite read snapshot.
+  The observer borrows a full native record from the existing bounded
+  adapter; no callback on unavailable identity, missing/invalid/oversized
+  record, excluded row or lookahead. The consumer owns no native payload.
+  Callback is pure, never reenters the owner or writes. Legacy calls
+  perform no new native record reads.
+- d493925: R2CITurnCueReceipt and observed foreground context API.
+  Existing unscoped and generation-scoped entry points remain intact.
+  The observed path uses exact keys captured during search rather than
+  independently rediscovering them. A registry-current digest different
+  from the selected native digest cannot replace the selected record.
+  Retain the failed matched dependency in the check denominator when
+  another valid cue selects the relation. Native rechecks and final
+  registry snapshot validation are still required. No new persistent
+  observation is created by recall.
+- 3ed8ec7: ordinary topic retrieval retains up to two original cue
+  fingerprints, aligned to actual returned IDs and generation. Unknown
+  identity leaves raw text retrieval working; conflicting known
+  generations stop combined selection and clear derived fingerprints.
+  A failed batch does not contribute its callback outputs. Formation
+  keeps the original fingerprint in the turn-local scope and rechecks
+  it again after the authoritative conversation commits, before
+  publishing the existing identity-pair opportunity. No new table,
+  durable writer, model call or source mutation. Queue remains an
+  opportunity, not a frozen revision: background preparation resolves
+  fresh native receipts and validates them again before committing its
+  actual reasoning result. A correction after queue publication is not
+  pinned by the foreground fingerprint; do not claim otherwise.
+- 0952189, ad79045: extend actual native Log and knowledge-learning
+  fixtures for direct/linked observer ordinals, bounds, legacy behavior,
+  and same-generation selected-record correction followed by registry
+  refresh. Full native fixtures authored, not executed here.
+
+Executed local verification (Debian cc 14.2.0, SQLite 3.46.1; all runs
+exit 0; AddressSanitizer + UndefinedBehaviorSanitizer, no diagnostics):
+1. /tmp/r2-observed-feedback-check/test: exact complete context header
+   (14446 bytes, Git blob 9125837680606de0ffef320ef6fb4bde55e53868)
+   with exact existing key collector and synthetic index/native receipt
+   adapters. Existing historical, scoped, duplicate and concurrent
+   checks pass. Native+registry both updated: original cue rejected,
+   current cue accepted; second intact cue yields incomplete review
+   and reconsideration without stale synthesis. Wrong key, wrong
+   generation and absent fingerprint rejected. Observed historical
+   path uses three fresh dependency reads in this fixture (prior
+   scoped API used four including independent cue lookup).
+2. /tmp/r2-native-cue-check/test: actual native evidence headers Git
+   blobs 5c2425c0938d552d4d104928e5e527c0c7fd4030 and
+   f3ed47c0b5d208b59ea58a3852a699f969d82c61 exactly matched.
+   Identity validation fragment FNV dfbcd888, canonical SHA-256
+   digest c16c3fed, generation read d968403d, exact Log observer
+   374d3d9a and R2 callback 4527be0e. Real file-backed SQLite WAL:
+   same-generation correction committed by another connection after
+   parent search step; nested full-record observer sees original
+   bytes, subsequent read sees changed digest. Linked ordinal, first
+   two bound, missing/unknown/duplicate/oversized row and no writes.
+   This exercises the actual adapter/observer, not full Log renderer.
+3. /tmp/r2-native-cue-check/{cognitive,legacy}: exact R2 callback and
+   collector fragment 3724 bytes FNV 4a039c81. Synthetic search/append
+   adapters with real digest routine. Verify first two across batches,
+   ordinal mismatch, missing cue, mixed/unknown generation, source
+   failure, empty batch and disabled cognitive path; both builds pass.
+4. /tmp/r2-native-cue-check/formation_test: exact r2.c formation
+   selection/publication fragment 3028 bytes FNV 10013c7f. Real SQLite
+   native record adapter and SHA-256, copied resolver and turn validity,
+   synthetic native dispatch/bounds and queue admission adapter.
+   Original cue published only while unchanged; correction before
+   publication prevents admission; next intact cue can be selected;
+   changed generation rejected. Not full scheduler/queue integration.
+
+Commands for isolated tests:
+cc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
+test.c -lsqlite3 [-lcrypto] -o test
+same flags for collect_test.c (with and without
+-DR2_ENABLE_COGNITIVE_INTEGRATION), formation_test.c; ran binaries with
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+UBSAN_OPTIONS=halt_on_error=1.
+
+Tradeoffs: first two selected cue slots remain the existing foreground
+bound, not exhaustive history. Snapshot hashing uses existing full
+canonical record encoding, including lifecycle/archive fields; an
+administrative change can conservatively invalidate a selected cue
+even when the reported utterance is unchanged. The raw experience
+remains available. Separate source and queue transactions are not
+globally atomic. No schema changes; previous API/ABI shapes retained.
+Direct git ls-remote again fails DNS for github.com (exit 128).
+Full source-tree build, native runtime suite, mocked Ollama request
+integration, legacy/new executable rollback and performance pressure
+remain open. Next: resume cross-subsystem refresh, association and
+concept failure isolation, verify whole feedback chain with the native
+suite when checkout available. No main merge, physical deployment,
+Living Colors or Alternate Self integration.
