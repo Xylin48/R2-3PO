@@ -2560,3 +2560,72 @@ fixture suite, actual production model invocation, old/new rollback
 and real-host measurements remain open. No merge or physical deployment.
 Continue P5 with refresh and knowledge-page failure isolation, actual
 scheduler pressure, and integration verification.
+
+
+P5 continuation — queue and historical scan binding fences
+2026-12-10, following checkpoint 98b4fa9
+
+Trace: selected native conversation -> revision -> queue operation -> index
+receipt -> historical scan checkpoint. Previously the queue identity was
+checked before a native callback, but the eventual admission transaction
+could accept a different queue or destination token. The scanner also
+recaptured a queue identity after its first native read and did not check
+the scan mode inside its checkpoint transaction.
+
+Changes:
+- 879737c: additive bound job admission checks expected queue/target
+  tokens inside BEGIN IMMEDIATE and verifies the same tokens on the
+  resulting job before commit. Original queue-only entry point delegates
+  with no caller-provided tokens.
+- 4f10025, e9125a4, 229c7eb: capture the queue/destination pair before
+  reading native sources, propagate through workspace submission, turn
+  publication, and the queue-bound historical visitor. Standalone old
+  APIs remain available.
+- 14545d8, 96fa736: the concept-source and active-workspace refresh
+  publishers use bound admission. An observed global binding mismatch
+  before active-cue admission does not advance a disposable cue visit.
+- 33a915c, 2da751c: native consolidation/turn bridge fixture additions
+  for wrong or partial tokens, in-transaction token replacement rollback,
+  and binding replacement during a native callback.
+- ae6499a: actual direct/queue scanner checks original mode both before
+  and after checkpoint update in the same destination transaction. Old
+  explicit checkpoint API retains its contract.
+- 5f3355b, 90bc487: native scan fixture covers queue token replacement,
+  durable scan-mode remap, transaction-trigger rollback, and idempotent
+  replay of the original committed job; no test-only deletion of the
+  committed job is needed.
+
+Executed local C tests (Debian cc 14.2.0, SQLite 3.46.1, OpenSSL
+3.5.7, ASan + UBSan, exit 0, no sanitizer diagnostics):
+- /tmp/r2-concept-feedback-check/test rebuilt with exact updated
+  consolidation.h (20913 bytes, FNV1a32 30e4cbd9) and concept
+  feedback fragment (3814 bytes, 9177b1fa). Previous historical
+  correction, retry, original episode and legacy cases still pass.
+- bound_test.c uses same actual revision, registry, queue, native
+  evidence and episode code plus verified handoff binding fragment
+  (1360 bytes, 14c3990b) and turn bridge (3395 bytes, 743e45ee).
+  Wrong queue/target, incomplete expected pair, triggers replacing
+  queue/target within admission, callback replacing queue token,
+  queue target or destination token, original binding restored,
+  legacy enqueue deduplication: PASS.
+- scan_test.c additionally compiles byte-identical repository
+  r2_ci_turn_scan.h (12015 bytes, Git blob
+  008e2d7cb1bd4d18d9dea4e98ddd9b220f1e50c8) and
+  r2_ci_turn_queue_scan.h (2845 bytes, Git blob
+  8b2addcefe73b7d8887b3f6c31e72e3beefbf7b7).
+  Native page and revision reads, actual queue operation and actual
+  scan checkpoint SQL: PASS queue replacement during first page read,
+  wrong queue/mode rejected, insert trigger abort, scan mode remap
+  during read retains committed old queue job but not cursor advance,
+  in-transaction mode remap rollback, recovery of same job without
+  deletion, unavailable source, nonconversation skip, incomplete
+  conversation gap, final complete range, direct-index scan, and
+  consolidation to original native episode identity. Native source
+  write count unchanged; all transactions closed.
+
+These subset tests use isolated native table fixtures; full recurrent
+runtime fixtures added to repository have not been compiled/executed
+in this environment. Separate source/queue/index commits are not a
+globally atomic snapshot. Extra binding checks need pressure and
+latency verification. Direct checkout still blocked by DNS. No schema
+change, main merge, deployment or new source/model actions.
