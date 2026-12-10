@@ -19,7 +19,7 @@ typedef struct {
     int64_t thread,version;
     R2CIConceptReview review;
     R2CIReasoningScope scope;
-    R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX];
+    R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t count,total,endpoint_slots[2];
     int reaffirm_allowed,adopt_allowed;
     R2CIAdoption adoption;
@@ -168,6 +168,8 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
             !r2_ci_reasoning_json_add(row,"source_revision",json_object_new_int64(a->receipt.revision)) &&
             !r2_ci_reasoning_json_add(row,"retrieval_comparison",json_object_new_boolean(
                 (sources->sources[a->position].roles & R2_CI_CONCEPT_COMPARISON)!=0)) &&
+            !r2_ci_reasoning_json_add(row,"rotating_comparison",json_object_new_boolean(
+                (sources->sources[a->position].roles & R2_CI_CONCEPT_ROTATING_COMPARISON)!=0)) &&
             !r2_ci_reasoning_json_add(row,"proposal_endpoint",json_object_new_boolean(
                 (sources->sources[a->position].roles & (R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))!=0)) &&
             !r2_ci_reasoning_json_add(row,"proposal_role",json_object_new_string(
@@ -180,6 +182,15 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         if(row) json_object_put(row);
     }
     if(ok) ok=!r2_ci_reasoning_omitted_history_json(root,v,s);
+    if(ok && sources->comparison_selected.id) {
+        int supplied=0;
+        for(size_t i=0;i<v->count;i++)
+            if(r2_evidence_key_equal(&sources->comparison_selected.key,&v->items[i].receipt.key)) supplied=1;
+        ok=!r2_ci_reasoning_json_add(root,"selected_comparison_cue",json_object_new_int64(sources->comparison_selected.id)) &&
+            !r2_ci_reasoning_json_add(root,"comparison_attention",json_object_new_string(
+                supplied?"supplied utterance":v->comparison_gap==R2_CI_ATTENTION_UNAVAILABLE?"source unavailable":
+                v->comparison_gap==R2_CI_ATTENTION_NO_TEXT?"no admissible utterance":"not supplied within this input budget"));
+    }
     if(ok) {
         /* The helper consumes rows on both success and failure. */
         ok=!r2_ci_reasoning_json_add(root,"utterances",rows);rows=NULL;
@@ -203,6 +214,7 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
 static inline void r2_ci_reasoning_note_gap(R2CIReasoningInput *v,const R2CIConceptSources *s,
     const R2EvidenceKey *key,R2CIAttentionGap reason)
 {
+    if(s->comparison_selected.id && r2_evidence_key_equal(key,&s->comparison_selected.key)) v->comparison_gap=reason;
     if(!s->rotation_epoch) return;
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++)
         if(s->rotation_roots[i] && s->focus_rows[i].id &&
@@ -248,7 +260,14 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
             s->refresh.observations[i].exact_observation &&
             s->refresh.observations[i].status==R2_CI_RESOLVED) {older=i;break;}
     }
-    for(size_t i=0;i<v.total;i++) {
+    /* The explicit comparison cursor has its own slot opportunity even
+       when this source has a prior classification. If it coincides with
+       historical attention, one actual utterance satisfies both. */
+    for(size_t i=0;i<v.total;i++) if(i!=older &&
+        (s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_ROTATING_COMPARISON) &&
+        s->refresh.observations[i].exact_observation &&
+        s->refresh.observations[i].status==R2_CI_RESOLVED) {priority=i;break;}
+    for(size_t i=0;priority==SIZE_MAX && i<v.total;i++) {
         unsigned roles=s->refresh.sources.sources[i].roles;
         if(i!=older && (roles&R2_CI_CONCEPT_COMPARISON) &&
             !(roles&(R2_CI_CONCEPT_EVIDENCE|R2_CI_CONCEPT_ROOT|R2_CI_CONCEPT_OLDER_EVIDENCE|R2_CI_CONCEPT_OLDER_ROOT)) &&
@@ -361,7 +380,7 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
     R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.considered_count=in->count};
-    memcpy(v.gaps,in->gaps,sizeof(v.gaps));
+    memcpy(v.gaps,in->gaps,sizeof(v.gaps));v.comparison_gap=in->comparison_gap;
     for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
     if(!text || n<=0 || n>R2_CI_THREAD_NOTE || memchr(text,0,(size_t)n) || !r2_input_is_utf8(text)) return -1;
