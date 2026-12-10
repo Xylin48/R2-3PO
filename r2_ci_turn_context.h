@@ -12,6 +12,7 @@
 #define R2_CI_CONTEXT_SOURCES 6
 typedef struct {
     R2CIConceptReview review;
+    R2CIAdoption adoption;
     R2EvidenceKey cue;
     char predicate[1025],scope[2049];
     size_t sources,verified;
@@ -66,10 +67,11 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     R2CIKnowledgeItem items[1]={0};size_t n=0;
     for(size_t i=0;ok && i<nk;i++)
         ok=!r2_ci_knowledge_collect_key(index,R2_CI_KNOWLEDGE_HYPOTHESIS,&keys[i],0,INT64_MAX,1,UINT64_C(1)<<i,items,&n);
-    R2CIConceptSources s={0};R2CIConceptReview review={0};
+    R2CIConceptSources s={0};R2CIConceptReview review={0};R2CIAdoption adoption={0};
     R2CIRevision receipts[R2_CI_CONTEXT_SOURCES]={0};
     size_t cue_position=SIZE_MAX;
-    if(ok && n) ok=r2_ci_concept_sources_tx(index,items[0].id,&s,&review)==1;
+    if(ok && n) ok=r2_ci_concept_sources_tx(index,items[0].id,&s,&review)==1 &&
+        r2_ci_adoption_tx(index,&review,&adoption)>=0;
     if(ok && n && s.count<=R2_CI_CONTEXT_SOURCES) {
         for(size_t i=0;ok && i<s.count;i++) {
             int rc=r2_ci_revision_read_tx(index,&s.sources[i].key,&receipts[i]);
@@ -82,7 +84,7 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     }
     if(r2_ci_finish(index,ok)) return -1;
     if(!n || s.count>R2_CI_CONTEXT_SOURCES || cue_position==SIZE_MAX) return 0;
-    R2CITurnConceptContext v={.review=review,.cue=s.sources[cue_position].key,.sources=s.count};
+    R2CITurnConceptContext v={.review=review,.adoption=adoption,.cue=s.sources[cue_position].key,.sources=s.count};
     int cue_verified=0;
     for(size_t i=0;i<s.count;i++) {
         if(receipts[i].status!=R2_CI_RESOLVED) continue;
@@ -94,16 +96,23 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
         if(same) {v.verified++;if(i==cue_position) cue_verified=1;}
     }
     if(!cue_verified) return 0;
-    R2CIConceptReview after={0};int found=r2_ci_concept_review(index,review.candidate,&after);
-    if(found<0) return -1;
-    if(!found || !r2_ci_concept_same(&review,&after)) return 0;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIConceptReview after={0};R2CIAdoption adopted={0};
+    int found=r2_ci_concept_review_tx(index,review.candidate,&after);
+    int matched=found==1 && r2_ci_concept_same(&review,&after);
+    int status=matched?r2_ci_adoption_tx(index,&after,&adopted):0;
+    if(r2_ci_finish(index,found>=0 && status>=0)) return -1;
+    if(!matched || adopted.id!=adoption.id || adopted.state!=adoption.state) return 0;
     memcpy(v.predicate,s.predicate,sizeof(v.predicate));memcpy(v.scope,s.scope,sizeof(v.scope));
     /* No count from an incomplete fresh source check is carried as a
        current review. Preserve candidate identity and fingerprint only. */
     if(v.verified!=v.sources) {
         R2CIOriginReview origin=v.review.review.origin;
         if(origin.state==R2_CI_ORIGIN_CURRENT) origin.state=R2_CI_ORIGIN_UNAVAILABLE;
-        v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1,.origin=origin};
+        R2CIBasisReview basis=v.review.review.basis;
+        if(basis.state==R2_CI_ORIGIN_CURRENT) basis.state=R2_CI_ORIGIN_UNAVAILABLE;
+        v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1,.origin=origin,.basis=basis};
+        if(v.adoption.id) v.adoption.state=R2_CI_ADOPTION_RECONSIDER;
     }
     *out=v;return 1;
 }
