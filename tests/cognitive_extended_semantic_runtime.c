@@ -314,6 +314,49 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         context.historical_roots==roots && context.verified==context.sources &&
         strstr(context.synthesis,"revisable scoped pattern"));
     int64_t adopted=context.adoption.id;
+    /* Select an actual historical root which the complete catalog knows
+       but the recent/focus review does not enumerate. The learned result
+       must return to ordinary recall from that exact native experience. */
+    R2CIConceptSources current_sources={0};R2CIConceptReview current_review={0};
+    assert(r2_ci_concept_sources(s->index,formed.candidate,&current_sources,&current_review)==1);
+    int64_t historical=0;
+    for(int i=3;i<=roots && !historical;i++) {
+        R2EvidenceKey old={g,R2_EVIDENCE_LIFE_LOG,i};
+        int visible=0;
+        for(size_t j=0;j<current_sources.count;j++)
+            if(r2_evidence_key_equal(&old,&current_sources.sources[j].key)) visible=1;
+        if(!visible) historical=i;
+    }
+    assert(historical>2);
+    int64_t source_rows=scalar(s->index,"SELECT count(*) FROM ci_source_revision;");
+    int64_t journal_rows=scalar(s->index,"SELECT count(*) FROM ci_change;");
+    int index_writes=sqlite3_total_changes(s->index),native_writes=sqlite3_total_changes(src);
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
+        context.cue.id==historical && context.adoption.id==adopted &&
+        context.adoption.state==R2_CI_ADOPTION_CURRENT && context.historical_roots==roots &&
+        context.sources==3 && context.verified==3 && strstr(context.synthesis,"revisable scoped pattern"));
+    assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
+    /* An unobserved native correction invalidates the historical cue
+       at the foreground boundary, even before the background sees it. */
+    char *edit=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text='corrected historical report' WHERE event_id=%lld;",
+        (long long)historical);
+    assert(edit);sql(src,edit);sqlite3_free(edit);
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&historical,1,reader,src,&context)==0 &&
+        !context.adoption.id && !context.synthesis[0]);
+    int64_t cues[2]={historical,1};
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,cues,2,reader,src,&context)==1 &&
+        context.cue.id==1 && context.verified<context.sources && context.adoption.id==adopted &&
+        context.adoption.state==R2_CI_ADOPTION_RECONSIDER && !context.historical_roots && !context.synthesis[0]);
+    assert(scalar(s->index,"SELECT count(*) FROM ci_source_revision;")==source_rows &&
+        scalar(s->index,"SELECT count(*) FROM ci_change;")==journal_rows &&
+        sqlite3_total_changes(s->index)==index_writes);
+    /* Restore this test input before continuing the independent
+       contradictory-new-experience case below. */
+    edit=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text='preference %lld' WHERE event_id=%lld;",
+        (long long)historical,(long long)historical);
+    assert(edit);sql(src,edit);sqlite3_free(edit);
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
+        context.adoption.state==R2_CI_ADOPTION_CURRENT);
     char new_event[400];
     assert(snprintf(new_event,sizeof(new_event),
         "INSERT INTO r2_log_events VALUES(%d,'b','b',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
