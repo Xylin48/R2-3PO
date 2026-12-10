@@ -19,10 +19,10 @@ typedef struct {
     unsigned ticks_until_feed;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
-    int64_t pending_after,formation_after,knowledge_after;
+    int64_t pending_after,pending_through,formation_after,knowledge_after,knowledge_through;
     R2CIRecurrentCursor candidates,history_candidates,inventory_candidates;
     R2CIKnowledgeSweep knowledge_sweep;
-    int64_t extended_after;
+    int64_t extended_after,extended_through;
     int extended_turn;
     R2CIExtendedFreshness extended_freshness;
 } R2CISchedulerRuntime;
@@ -197,16 +197,117 @@ static inline int r2_ci_scheduler_inventory_next(R2CISchedulerRuntime *s,R2CISou
     if(n==1) out->intent_id=id;
     return n;
 }
+/* Select only the receipt identity before parsing or delivering its
+ * contents. The finite bound comes from the common monotonic reasoning
+ * receipt ID; each lane keeps its own disposable round. A corrupt
+ * payload or failed owner operation cannot pin this visit cursor.
+ * The delivery readers are bounded to the exact chosen ID. */
+typedef enum {
+    R2_CI_VISIT_CLASSIFICATION=1,R2_CI_VISIT_KNOWLEDGE,R2_CI_VISIT_EXTENDED
+} R2CIPendingVisit;
+
+static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit kind,
+    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt)
+{
+    *receipt=0;
+    if(!work || !sqlite3_get_autocommit(work) || *after<0 || *through<*after) return -1;
+    const char *query=NULL;
+    switch(kind) {
+    case R2_CI_VISIT_CLASSIFICATION:
+        query="SELECT id FROM main.ci_concept_reasoning WHERE status=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT 1;";break;
+    case R2_CI_VISIT_KNOWLEDGE:
+        query="SELECT receipt FROM main.ci_concept_knowledge_intent WHERE state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
+    case R2_CI_VISIT_EXTENDED:
+        if(!r2_evidence_generation_valid(workspace)) return -1;
+        query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
+    default:return -1;
+    }
+    int64_t bound=*through;
+    if(!bound && r2_ci_scalar(work,"SELECT COALESCE(max(id),0) FROM main.ci_concept_reasoning;",&bound)) return -1;
+    if(bound<*after) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,query,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,*after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,bound);
+    if(rc==SQLITE_OK && kind==R2_CI_VISIT_EXTENDED) rc=sqlite3_bind_blob(st,3,workspace->bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;int64_t id=0;
+    if(found) {
+        id=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>*after && id<=bound?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *after=found?id:0;*through=found?bound:0;*receipt=id;
+    return found;
+}
+
+static inline int r2_ci_scheduler_classification_next(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CISchedulerReport *out)
+{
+    int64_t selected=0;
+    int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_CLASSIFICATION,NULL,
+        &s->pending_after,&s->pending_through,&selected);
+    if(n!=1) return n;
+    out->intent_id=selected;
+    R2CIReasoningReceipt r={0};
+    n=r2_ci_reasoning_pending_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        selected-1,selected,read,source,&r);
+    if(n==1) {
+        if(r.id!=selected) return -1;
+        out->intent_state=r.state;
+    }
+    return n;
+}
+
+static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CISchedulerReport *out)
+{
+    int64_t selected=0,receipt=0;
+    int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_KNOWLEDGE,NULL,
+        &s->knowledge_after,&s->knowledge_through,&selected);
+    if(n!=1) return n;
+    out->intent_id=selected;
+    R2CIKnowledgeSweep before=s->knowledge_sweep;
+    n=r2_ci_knowledge_pending_step_sweep_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        selected-1,selected,read,source,&s->knowledge_sweep,&receipt,&out->knowledge_state);
+    if(n==1 && receipt!=selected) n=-1;
+    if(n!=1) s->knowledge_sweep=(R2CIKnowledgeSweep){0};
+    else if(s->knowledge_sweep.receipt==selected) {
+        /* Continue a progressing bounded sweep, but a reset is not new
+           progress and must allow later pending decisions a visit. */
+        if(before.receipt!=selected || s->knowledge_sweep.next>before.next)
+            s->knowledge_after=selected-1;
+        else s->knowledge_sweep=(R2CIKnowledgeSweep){0};
+    }
+    return n;
+}
+
+static inline int r2_ci_scheduler_extended_next(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CISchedulerReport *out)
+{
+    int64_t selected=0,receipt=0;
+    int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_EXTENDED,&s->recurrent.maintenance.workspace,
+        &s->extended_after,&s->extended_through,&selected);
+    if(n!=1) return n;
+    out->intent_id=selected;
+    int64_t local_after=selected-1;
+    R2CIExtendedFreshness before=s->extended_freshness;
+    n=r2_ci_extended_transfer_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        &local_after,selected,&receipt,&s->extended_freshness,read,source,&out->knowledge_state);
+    if(n==1 && receipt!=selected) n=-1;
+    if(n<0) s->extended_freshness=(R2CIExtendedFreshness){0};
+    else if(n==1 && local_after==selected-1 && s->extended_freshness.receipt==selected &&
+        (before.receipt!=selected || s->extended_freshness.position>before.position))
+        s->extended_after=selected-1;
+    return n;
+}
+
 static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     if(!s->intent_lane) {
         out->intent_lane=1;s->intent_lane=1;
-        R2CIReasoningReceipt r={0};int rc=r2_ci_reasoning_pending_step(&s->recurrent.maintenance,
-            s->work,s->queue,s->index,s->pending_after,read,source,&r);
-        if(rc==1) {s->pending_after=r.id;out->intent_id=r.id;out->intent_state=r.state;}
-        else if(!rc) s->pending_after=0;
-        return rc;
+        return r2_ci_scheduler_classification_next(s,read,source,out);
     }
     if(s->intent_lane==1) {
         out->intent_lane=2;s->intent_lane=2;
@@ -225,24 +326,19 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         int extended_first=s->extended_turn;
         s->extended_turn=!s->extended_turn;
         if(extended_first) {
-            int n=r2_ci_extended_transfer_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
-                &s->extended_after,&out->intent_id,&s->extended_freshness,read,source,&out->knowledge_state);
+            int n=r2_ci_scheduler_extended_next(s,read,source,out);
             if(n) return n;
         }
-        int rc=r2_ci_knowledge_pending_step_sweep(&s->recurrent.maintenance,s->work,s->queue,s->index,
-            s->knowledge_after,read,source,&s->knowledge_sweep,&out->intent_id,&out->knowledge_state);
-        if(rc==1 && !s->knowledge_sweep.receipt) s->knowledge_after=out->intent_id;
-        else if(!rc) s->knowledge_after=0;
+        int rc=r2_ci_scheduler_knowledge_next(s,read,source,out);
         if(!rc && !extended_first)
-            rc=r2_ci_extended_transfer_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
-                &s->extended_after,&out->intent_id,&s->extended_freshness,read,source,&out->knowledge_state);
+            rc=r2_ci_scheduler_extended_next(s,read,source,out);
         return rc;
     }
     if(s->intent_lane==4) {
         out->intent_lane=5;s->intent_lane=5;
         if(yield && yield(yield_ctx)) return 0;
         int rc=r2_ci_cue_reconcile_step(s->index,&out->comparisons);
-        if(rc==1) out->intent_id=out->comparisons.candidate;
+        out->intent_id=out->comparisons.candidate;
         return rc;
     }
     out->intent_lane=6;s->intent_lane=0;
