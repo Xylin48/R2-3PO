@@ -131,7 +131,34 @@ int main(void)
         inventory.sources[2].roles==(R2_CI_CONCEPT_EVIDENCE|R2_CI_CONCEPT_ROOT));
     assert(inventory.classification[0].evidence==2 && inventory.classification[0].root==2);
     int64_t original_revision=inventory.classification[0].root_revision;
+    /* Start with an actual acknowledged episode for the historical root,
+       which is not an active workspace cue. The append feed cannot see
+       corrections to this old numeric ID. */
+    R2CITurnBridge original={0};R2CIJob original_job={0};
+    assert(r2_ci_turn_publish(queue,idx,&c,reader,src,&original)==R2_CI_TURN_OK &&
+        original.receipt.revision==original_revision);
+    assert(!r2_ci_job_claim(queue,original.job,&original_job) &&
+        !r2_ci_job_process(queue,idx,&original_job,reader,src));
+    assert(r2_ci_job_read(queue,original.job,&original_job)==1 &&
+        original_job.state==R2_CI_JOB_ACKED && original_job.episode>0);
+    assert(!scalar(work,"SELECT count(*) FROM ci_workspace_item;"));
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected inactive source' WHERE event_id=3;");
+    /* Registry refresh and queue admission are separate commits. Inject
+       a failed queue admission after the exact native revision commits.
+       The next visit must retry the missing job even when its revision
+       no longer changes during the second registry refresh. */
+    sql(queue,"CREATE TRIGGER block_feedback BEFORE INSERT ON ci_job WHEN NEW.native_id=3 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(r2_ci_concept_selection_step_mode(&r.maintenance,work,queue,idx,&r.selection,reader,src,1)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(r2_ci_concept_selection_step_mode(&r.maintenance,work,queue,idx,&r.selection,reader,src,1)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(r2_ci_concept_selection_step_mode(&r.maintenance,work,queue,idx,&r.selection,reader,src,1)==R2_CI_CONCEPT_REFRESH_ERROR &&
+        r.selection.refresh.next==2 && !r.selection.review.candidate);
+    R2CIRevision corrected={0};
+    assert(r2_ci_revision_read(idx,&c,&corrected)==1 && corrected.revision>original_revision &&
+        scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==1);
+    assert(sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(idx));
+    sql(queue,"DROP TRIGGER block_feedback;");
+    r2_ci_recurrent_release_concept(&r);
     assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version-1)==R2_CI_CONCEPT_REFRESH_RETRY);
     assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
     assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_ERROR);
@@ -148,7 +175,24 @@ int main(void)
         r.selection.review.review.incomplete && r.selection.review.review.evidence.stale==2 &&
         !r2_ci_concept_same(&before,&r.selection.review));
     assert(r.selection.refresh.sources.classification[0].root_revision==original_revision &&
-        r.selection.refresh.observations[2].receipt.revision>original_revision);
+        r2_ci_revision_matches(&r.selection.refresh.observations[2].receipt,&corrected));
+    assert(scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);
+    int64_t feedback_job=scalar(queue,"SELECT max(id) FROM ci_job WHERE native_id=3;");
+    R2CIJob feedback={0};
+    assert(feedback_job>original.job && r2_ci_job_read(queue,feedback_job,&feedback)==1 &&
+        r2_ci_revision_matches(&feedback.input,&corrected));
+    if(feedback.state==R2_CI_JOB_PENDING) {
+        assert(!r2_ci_job_claim(queue,feedback_job,&feedback) &&
+            !r2_ci_job_process(queue,idx,&feedback,reader,src));
+    }
+    assert(r2_ci_job_read(queue,feedback_job,&feedback)==1 && feedback.state==R2_CI_JOB_ACKED &&
+        feedback.episode==original_job.episode);
+    int64_t old_episode=0,new_episode=0;
+    assert(r2_ci_receipt_read(idx,&original.receipt,&old_episode)==1 &&
+        r2_ci_receipt_read(idx,&corrected,&new_episode)==1 &&
+        old_episode==new_episode && new_episode==feedback.episode);
+    int64_t replay=0;assert(!r2_ci_job_enqueue(queue,&corrected,&replay) && replay==feedback_job &&
+        scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);
     R2EvidenceScopedPage payload={0};
     assert(r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,2,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_COMPLETE);
     assert(payload.page.count==1 && payload.page.records[0].id==3 &&
@@ -159,6 +203,9 @@ int main(void)
        substituted into the selected review. */
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='another correction' WHERE event_id=3;");
     assert(r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,2,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_RETRY && !payload.page.records);
+    /* The explicit legacy API remains registry-only. Its next source
+       refresh cannot create another queue operation by itself. */
+    assert(scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);
     r2_ci_recurrent_release_concept(&r);
     assert(r2_ci_recurrent_select_concept(&r,work,queue,idx,t.id,t.version)==R2_CI_CONCEPT_REFRESH_PROGRESS);
     t.stage++;assert(!r2_ci_thread_save(work,idx,&t,NULL,NULL));
