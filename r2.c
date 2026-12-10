@@ -17261,13 +17261,15 @@ static int r2_cognitive_scheduler_bounds(void *opaque, R2EvidenceBounds *out)
 }
 
 /* Do not reconsider a thread while its previously accepted interpretation
- * still owns an unacknowledged classification. Waiting on that exact
+ * still owns an unacknowledged classification or knowledge decision. Waiting on that exact
  * durable operation is distinct from having no relevant thought. */
 static int r2_cognitive_thread_pending(sqlite3 *work, int64_t thread)
 {
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(work,
-        "SELECT 1 FROM main.ci_concept_reasoning WHERE thread=?1 AND status=1 LIMIT 1;",
+        "SELECT 1 FROM main.ci_concept_reasoning r WHERE r.thread=?1 AND "
+        "(r.status=1 OR EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k "
+        "WHERE k.receipt=r.id AND k.state=1)) LIMIT 1;",
         -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, thread);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
@@ -17336,8 +17338,13 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         "You may propose at most one supporting (polarity 1) or contradicting (polarity -1) classification only if a supplied utterance explicitly bears on the scoped proposition. "
         "Choose its supplied slot and a short verbatim quote; if none is appropriate, classification must be null. "
         "Do not invent evidence, names, events or a classification from a previous note. "
-        "Return ONLY this JSON object: {\"wait\":true,\"note\":\"...\",\"classification\":null} "
-        "or {\"wait\":false,\"note\":\"...\",\"classification\":{\"slot\":1,\"polarity\":1,\"quote\":\"exact words\"}}.";
+        "Return one JSON object: {\"wait\":true,\"note\":\"...\",\"classification\":null} "
+        "or {\"wait\":false,\"note\":\"...\",\"classification\":{\"slot\":1,\"polarity\":1,\"quote\":\"exact words\"}}. "
+        "Optionally add a knowledge member, with classification null: when reaffirmation_available, "
+        "{\"kind\":\"reaffirm\",\"subject\":{\"slot\":1,\"quote\":\"exact words\"},\"object\":{\"slot\":2,\"quote\":\"exact words\"}} "
+        "using the actual directed endpoint slots, only if they still support the unchanged proposition. "
+        "When adoption_available, {\"kind\":\"adopt\"} means explicitly accept a revisable working relation after assessing "
+        "all supplied evidence, scope, relevance and dependence. Neither decision is required.";
     R2CIReasoningInput input = {0};
     int prepared = r2_ci_reasoning_input(&r->maintenance, runtime->work, runtime->queue,
         runtime->index, s, r2_ci_owner_reader, NULL, r2_cognitive_scheduler_yield, NULL, &input);
@@ -17363,7 +17370,8 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
             if (rc == R2_CI_CONCEPT_OK)
                 fprintf(stderr, "[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64
                     " committed%s.\n", saved.id, saved.version,
-                    decision.polarity ? "; classification pending delivery" : "");
+                    decision.polarity ? "; classification pending delivery" :
+                    decision.knowledge.kind ? "; knowledge decision pending delivery" : "");
             else
                 fprintf(stderr, "[R2 Cognitive] Concept reasoning checkpoint not committed (result %d).\n", (int)rc);
         } else if (parsed)
