@@ -23,17 +23,36 @@ typedef struct {
 } R2CITick;
 typedef int (*R2CIYield)(void *context);
 
-static inline int r2_ci_coordinator_binding(sqlite3 *work,sqlite3 *queue,sqlite3 *index,R2CICoordinator *out)
+/* Bind each derived store in its own committed read snapshot. The
+ * workspace and delivery cursor must belong to the same workspace
+ * snapshot; the destination and journal tokens to the same index
+ * snapshot. Never hold one store's transaction while opening another.
+ * Optionally return the already validated workspace for source selection. */
+static inline int r2_ci_coordinator_binding_snapshot(sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    R2CICoordinator *out,R2CIWorkspace *snapshot)
 {
+    if(snapshot) *snapshot=(R2CIWorkspace){0};
+    if(!out) return -1;
     *out=(R2CICoordinator){0};R2CIWorkspace w={0};R2CIDelivery d={0};
     R2CICoordinator c={.next_lane=R2_CI_LANE_DELIVERY};R2EvidenceGeneration qtarget={0};
     if(!work || !queue || !index || work==queue || work==index || queue==index ||
         !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(queue) || !sqlite3_get_autocommit(index) ||
-        r2_ci_workspace_load(work,&w) || r2_ci_delivery_cursor_tx(work,&d) ||
-        r2_ci_queue_token(queue,&c.queue,&qtarget) || r2_ci_consolidation_token(index,&c.target) ||
-        r2_ci_delivery_token(index,&c.journal) || memcmp(qtarget.bytes,c.target.bytes,16) ||
-        memcmp(d.target.bytes,c.target.bytes,16) || memcmp(d.journal.bytes,c.journal.bytes,16)) return -1;
-    c.workspace=w.store;*out=c;return 0;
+        !r2_ci_workspace_db_ready(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=!r2_ci_workspace_load_tx(work,&w) && !r2_ci_delivery_cursor_tx(work,&d);
+    if(r2_ci_finish(work,ok)) return -1;
+    if(r2_ci_queue_token(queue,&c.queue,&qtarget) ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    ok=!r2_ci_consolidation_token(index,&c.target) && !r2_ci_delivery_token(index,&c.journal) &&
+        !memcmp(qtarget.bytes,c.target.bytes,16) && !memcmp(d.target.bytes,c.target.bytes,16) &&
+        !memcmp(d.journal.bytes,c.journal.bytes,16);
+    if(r2_ci_finish(index,ok)) return -1;
+    c.workspace=w.store;
+    if(snapshot) *snapshot=w;
+    *out=c;return 0;
+}
+static inline int r2_ci_coordinator_binding(sqlite3 *work,sqlite3 *queue,sqlite3 *index,R2CICoordinator *out)
+{
+    return r2_ci_coordinator_binding_snapshot(work,queue,index,out,NULL);
 }
 static inline int r2_ci_coordinator_init(R2CICoordinator *out,sqlite3 *work,sqlite3 *queue,sqlite3 *index)
 {
