@@ -50,12 +50,30 @@ static inline const R2CIActivation *r2_ci_workspace_find(const R2CIWorkspace *w,
     return NULL;
 }
 
-/* Verify the intermediate queue is bound to this exact destination. */
+/* Capture the bound pair before the source callback. These are separate
+ * store snapshots, not a cross-store transaction. The actual queue write
+ * must use the captured pair in r2_ci_job_enqueue_bound. */
+static inline int r2_ci_handoff_binding(sqlite3 *queue,sqlite3 *index,
+    R2EvidenceGeneration *out_queue,R2EvidenceGeneration *out_target)
+{
+    if(!out_queue || !out_target || out_queue==out_target) return 0;
+    *out_queue=(R2EvidenceGeneration){0};*out_target=(R2EvidenceGeneration){0};
+    R2EvidenceGeneration q={0},target={0},actual={0};
+    if(!queue || !index || queue==index || !sqlite3_get_autocommit(queue) ||
+        !sqlite3_get_autocommit(index) || r2_ci_queue_token(queue,&q,&target) ||
+        r2_ci_consolidation_token(index,&actual) || memcmp(target.bytes,actual.bytes,16)) return 0;
+    *out_queue=q;*out_target=target;return 1;
+}
 static inline int r2_ci_handoff_target(sqlite3 *queue,sqlite3 *index)
 {
-    R2EvidenceGeneration q={0},target={0},actual={0};
-    return queue && index && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(index) &&
-        r2_ci_queue_token(queue,&q,&target)==0 && r2_ci_consolidation_token(index,&actual)==0 && !memcmp(target.bytes,actual.bytes,16);
+    R2EvidenceGeneration q={0},target={0};
+    return r2_ci_handoff_binding(queue,index,&q,&target);
+}
+static inline int r2_ci_handoff_index_matches(sqlite3 *index,const R2EvidenceGeneration *target)
+{
+    R2EvidenceGeneration actual={0};
+    return index && r2_evidence_generation_valid(target) && sqlite3_get_autocommit(index) &&
+        !r2_ci_consolidation_token(index,&actual) && !memcmp(actual.bytes,target->bytes,16);
 }
 
 typedef enum {R2_CI_HANDOFF_ERROR=-1,R2_CI_HANDOFF_OK=0,R2_CI_HANDOFF_STALE,
@@ -87,12 +105,14 @@ static inline R2CIHandoffResult r2_ci_workspace_submit_turn(const R2CIWorkspace 
 {
     if (!job) return R2_CI_HANDOFF_ERROR;
     *job=0;
-    if (!r2_ci_handoff_target(queue,index)) return R2_CI_HANDOFF_ERROR;
+    R2EvidenceGeneration q={0},target={0};
+    if (!r2_ci_handoff_binding(queue,index,&q,&target)) return R2_CI_HANDOFF_ERROR;
     const R2CIActivation *a=r2_ci_workspace_find(w,activation);
     R2CIRevision current={0};
     R2CIHandoffResult rc=r2_ci_handoff_refresh(index,a,read,context,&current);
     if (rc!=R2_CI_HANDOFF_OK) return rc;
-    return r2_ci_job_enqueue(queue,&current,job)==0?R2_CI_HANDOFF_OK:R2_CI_HANDOFF_ERROR;
+    return r2_ci_handoff_index_matches(index,&target) &&
+        r2_ci_job_enqueue_bound(queue,&q,&target,&current,job)==0?R2_CI_HANDOFF_OK:R2_CI_HANDOFF_ERROR;
 }
 
 /* Explicit retirement after acknowledged durable binding. The caller must
