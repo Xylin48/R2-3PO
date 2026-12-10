@@ -59,6 +59,7 @@ static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExte
         "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=a.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment b WHERE b.receipt=a.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_synthesis b WHERE b.receipt=a.receipt) "
         "FROM main.ci_extended_assessment a "
         "LEFT JOIN main.ci_concept_reasoning r ON r.id=a.receipt "
         "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=a.receipt AND x.slot=a.slot "
