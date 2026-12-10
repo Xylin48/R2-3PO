@@ -2,6 +2,7 @@
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_reasoning_model.h"
+#include "r2_ci_extended_audit.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -64,8 +65,23 @@ static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
 {
     assert(prepare_result(s,src,t,selection,in)==1);
 }
+static R2CIExtendedAuditResult audit_run(R2CISchedulerRuntime *s,R2CIExtendedAudit *audit)
+{
+    for(int unit=0;unit<100;unit++) {
+        R2CIExtendedAuditResult result=r2_ci_extended_audit_step(s->work,s->index,audit);
+        if(result!=R2_CI_EXT_AUDIT_PROGRESS) return result;
+    }
+    assert(0);return R2_CI_EXT_AUDIT_ERROR;
+}
+static void audit_begin(R2CISchedulerRuntime *s,const R2CIThread *t,R2CIExtendedAudit *audit)
+{
+    assert(r2_ci_extended_audit_begin(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        t->id,t->version,audit)==R2_CI_EXT_AUDIT_PROGRESS);
+}
+
 int main(void)
 {
+    enum {ROOTS=53,PAGES=(ROOTS+1)/2};
     sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-semantic-XXXXXX";assert(mkdtemp(dir));
     char work[256],queue[256],index[256];
     assert(snprintf(work,sizeof(work),"%s/work",dir)>0 && snprintf(queue,sizeof(queue),"%s/queue",dir)>0 &&
@@ -78,7 +94,7 @@ int main(void)
         "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
         "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
         "INSERT INTO r2_sensory_journal VALUES(3,'conversation','a');");
-    for(int i=1;i<=53;i++) {
+    for(int i=1;i<=ROOTS;i++) {
         char statement[512];
         assert(snprintf(statement,sizeof(statement),
             "INSERT INTO r2_log_events VALUES(%d,'a','a',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
@@ -102,17 +118,17 @@ int main(void)
     assert(!r2_ci_candidate_add(s.index,candidate,&mirror,1,reader,src));
 
     R2EvidenceGeneration q={0};memset(q.bytes,9,16);
-    for(int i=30;i<=52;i++) formation(s.index,q,i,g,1,i,1);
+    for(int i=30;i<=ROOTS;i++) formation(s.index,q,i,g,1,i,1);
     R2CICueReconcile reconcile={0};
     for(int i=0;i<100;i++) assert(r2_ci_cue_reconcile_step(s.index,&reconcile)>=0);
     /* Observe every catalog dependency before semantic selection so
        the first read of an old cue does not invalidate this test's epoch. */
-    for(int i=1;i<=52;i++) {
+    for(int i=1;i<=ROOTS;i++) {
         R2EvidenceKey k={g,R2_EVIDENCE_LIFE_LOG,i};R2CIRevision receipt={0};R2EvidenceScopedPage p={0};
         assert(!r2_ci_revision_refresh(s.index,&k,reader,src,&receipt,&p));r2_evidence_scoped_release(&p);
     }
     R2CIInventoryState v=catalog(s.index,candidate);
-    assert(v.complete && v.sources==53 && v.roots==52 && v.classified==36 && v.cues==23);
+    assert(v.complete && v.sources==ROOTS+1 && v.roots==ROOTS && v.classified==36 && v.cues==24);
 
     R2CIConceptReview review={0};
     assert(r2_ci_concept_review(s.index,candidate,&review)==1 && review.inventory.complete);
@@ -122,7 +138,7 @@ int main(void)
     const char *assessment="{\"wait\":false,\"note\":\"Assess historical root.\",\"classification\":null,\"extended_review\":{\"slot\":1,\"kind\":\"support\",\"note\":\"Scoped interpretation of the supplied preference.\"}}";
     const char *synthesis="{\"wait\":false,\"note\":\"Integrate historical page.\",\"classification\":null,\"extended_synthesis\":{\"note\":\"Integrate the supplied interpretations without asserting a fact.\"}}";
     prepare(&s,src,&t,&sel,&in);
-    assert(in.extended_slot==1 && in.extended.progress.session.total==52 &&
+    assert(in.extended_slot==1 && in.extended.progress.session.total==ROOTS &&
         !in.extended.progress.done && !in.extended_synthesis_available && !in.adopt_allowed && !in.cumulative_adopt_allowed);
     assert(parse(&in,synthesis,&d)<0);
     assert(parse(&in,"{\"wait\":false,\"note\":\"Wrong slot.\",\"classification\":null,\"extended_review\":{\"slot\":2,\"kind\":\"support\",\"note\":\"not the selected root\"}}",&d)<0);
@@ -131,10 +147,10 @@ int main(void)
     t=saved;r2_ci_reasoning_input_release(&in);
     assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_session;"));
     int64_t start=0,prior_ref=0;
-    for(int i=0;i<52;i++) {
+    for(int i=0;i<ROOTS;i++) {
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended_slot==1 && in.extended.progress.done==i && in.extended.next.ref>prior_ref &&
-            in.count<=R2_CI_REASON_INPUT_MAX && in.extended.progress.session.total==52 &&
+            in.count<=R2_CI_REASON_INPUT_MAX && in.extended.progress.session.total==ROOTS &&
             !in.extended_synthesis_available && !in.adopt_allowed && !in.cumulative_adopt_allowed);
         if(!i) start=in.extended.progress.session.start;
         assert(in.extended.progress.session.start==start);
@@ -157,13 +173,13 @@ int main(void)
             b=&s.recurrent.maintenance;
         }
     }
-    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
-    assert(scalar(s.work,"SELECT count(DISTINCT native_id) FROM ci_extended_assessment;")==52);
+    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS);
+    assert(scalar(s.work,"SELECT count(DISTINCT native_id) FROM ci_extended_assessment;")==ROOTS);
     assert(scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;")==36);
-    for(int i=0;i<26;i++) {
+    for(int i=0;i<PAGES;i++) {
         prepare(&s,src,&t,&sel,&in);
-        assert(!in.extended_slot && in.extended.progress.done==52 && in.extended_synthesis_available &&
-            in.extended_synthesis.last.through==i*2 && in.extended_synthesis.count==2 && in.count==1);
+        assert(!in.extended_slot && in.extended.progress.done==ROOTS && in.extended_synthesis_available &&
+            in.extended_synthesis.last.through==i*2 && in.extended_synthesis.count==(size_t)(i==PAGES-1?1:2) && in.count==1);
         assert(parse(&in,assessment,&d)<0);
         assert(!parse(&in,synthesis,&d));
         if(i==0) {
@@ -181,12 +197,66 @@ int main(void)
         t=saved;r2_ci_reasoning_input_release(&in);
     }
     prepare(&s,src,&t,&sel,&in);
-    assert(in.extended.progress.done==52 && in.extended_synthesis.last.through==52 &&
+    assert(in.extended.progress.done==ROOTS && in.extended_synthesis.last.through==ROOTS &&
         !in.extended_synthesis_available && !in.cumulative_adopt_allowed && !in.adopt_allowed);
     assert(parse(&in,synthesis,&d)<0);
     r2_ci_reasoning_input_release(&in);
-    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==26 &&
+    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==PAGES &&
         !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;"));
+    R2CIExtendedAudit audit={0};
+    audit_begin(&s,&t,&audit);
+    assert(r2_ci_extended_audit_step(s.work,s.index,&audit)==R2_CI_EXT_AUDIT_PROGRESS &&
+        audit.assessed==1);
+    sqlite3 *other=NULL;
+    assert(sqlite3_open(work,&other)==SQLITE_OK);
+    sql(other,"UPDATE ci_extended_assessment SET note='changed older assessment' WHERE ordinal=1;");
+    assert(sqlite3_close(other)==SQLITE_OK);
+    assert(r2_ci_extended_audit_step(s.work,s.index,&audit)==R2_CI_EXT_AUDIT_STALE);
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && !audit.assessed);
+    sql(s.work,"UPDATE ci_extended_assessment SET note='Scoped interpretation of the supplied preference.' WHERE ordinal=1;");
+
+    sql(s.work,"UPDATE ci_concept_reasoning_source SET observation=observation+1 WHERE "
+        "(receipt,slot)=(SELECT receipt,slot FROM ci_extended_assessment WHERE ordinal=2);");
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==1);
+    sql(s.work,"UPDATE ci_concept_reasoning_source SET observation=observation-1 WHERE "
+        "(receipt,slot)=(SELECT receipt,slot FROM ci_extended_assessment WHERE ordinal=2);");
+
+    sql(s.work,"CREATE TEMP TABLE saved_assessment AS SELECT * FROM ci_extended_assessment WHERE ordinal=3;"
+        "DELETE FROM ci_extended_assessment WHERE ordinal=3;");
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==2);
+    sql(s.work,"INSERT INTO ci_extended_assessment SELECT * FROM saved_assessment;DROP TABLE saved_assessment;");
+
+    const char *flip_role="UPDATE ci_inventory_source SET roles=CASE WHEN roles&16 THEN roles-16 ELSE roles+16 END "
+        "WHERE source=(SELECT subject FROM ci_candidate);";
+    sql(s.index,flip_role);
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && !audit.assessed);
+    sql(s.index,flip_role);
+
+    sql(s.work,"UPDATE ci_extended_synthesis SET note='changed old synthesis' WHERE through_count=2;");
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==ROOTS && !audit.page.through);
+    sql(s.work,"UPDATE ci_extended_synthesis SET note='Integrate the supplied interpretations without asserting a fact.' WHERE through_count=2;");
+
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_COMPLETE &&
+        audit.assessed==ROOTS && audit.mirrors==1 && audit.page.through==ROOTS);
+    sql(s.work,"UPDATE ci_extended_synthesis SET note='changed after completion' WHERE through_count=2;");
+    assert(r2_ci_extended_audit_current(s.work,s.index,&audit)==R2_CI_EXT_AUDIT_STALE);
+    sql(s.work,"UPDATE ci_extended_synthesis SET note='Integrate the supplied interpretations without asserting a fact.' WHERE through_count=2;");
+    audit_begin(&s,&t,&audit);
+    assert(r2_ci_extended_audit_step(s.work,s.index,&audit)==R2_CI_EXT_AUDIT_PROGRESS);
+    r2_ci_scheduler_close(&s);
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(&s));
+    b=&s.recurrent.maintenance;
+    audit_begin(&s,&t,&audit);
+    assert(!audit.cursor.visited && audit_run(&s,&audit)==R2_CI_EXT_AUDIT_COMPLETE &&
+        audit.page.through-audit.page.from==1);
+
     /* Model a durable A -> B -> A review transition without relying on
        a source generation change. The previous A session stays historical. */
     sql(s.work,"BEGIN IMMEDIATE;");
@@ -202,15 +272,16 @@ int main(void)
     assert(!r2_ci_concept_checkpoint_insert_tx(s.work,&checkpoint,&review));
     assert(r2_ci_extended_session_plan_tx(s.work,t.id,checkpoint.version,&review,&planned)==1 &&
         planned.start==checkpoint.version+1 &&
-        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS);
     sql(s.work,"ROLLBACK;");
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected preference' WHERE event_id=38;");
     R2EvidenceKey changed={g,R2_EVIDENCE_LIFE_LOG,38};R2CIRevision receipt={0};R2EvidenceScopedPage payload={0};
     assert(!r2_ci_revision_refresh(s.index,&changed,reader,src,&receipt,&payload));r2_evidence_scoped_release(&payload);
+    assert(r2_ci_extended_audit_current(s.work,s.index,&audit)==R2_CI_EXT_AUDIT_STALE);
     v=catalog(s.index,candidate);
     prepare(&s,src,&t,&sel,&in);
     assert(in.extended.progress.session.start>start && !in.extended.progress.done && in.extended_slot==1 &&
-        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS);
     r2_ci_reasoning_input_release(&in);
     sql(src,"UPDATE r2_log_pending_conversations SET user_text=printf('%.*c',4096,'x') WHERE event_id=1;");
     R2EvidenceKey oversized={g,R2_EVIDENCE_LIFE_LOG,1};
@@ -223,7 +294,7 @@ int main(void)
     sql(s.work,"DROP TRIGGER fail_gap;");
     assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED && !in.count && !in.json &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=1 AND reason=7 AND revision>0;")==1 &&
-        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS);
     assert(r2_ci_thread_load(s.work,t.id,&saved)==1 && t.version==saved.version);
     r2_ci_scheduler_close(&s);
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
@@ -236,7 +307,7 @@ int main(void)
     assert(!parse(&in,assessment,&d));
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     t=saved;r2_ci_reasoning_input_release(&in);
-    for(int done=1;done<51;done++) {
+    for(int done=1;done<ROOTS-1;done++) {
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==done+2 && in.extended.progress.gaps==1 &&
             in.extended.progress.done==done && in.extended_slot==1);
@@ -245,9 +316,10 @@ int main(void)
         t=saved;r2_ci_reasoning_input_release(&in);
     }
     prepare(&s,src,&t,&sel,&in);
-    assert(!in.extended.next.ref && in.extended.progress.gaps==1 && in.extended.progress.done==51 &&
+    assert(r2_ci_extended_audit_begin(b,s.work,s.queue,s.index,t.id,t.version,&audit)==R2_CI_EXT_AUDIT_INCOMPLETE);
+    assert(!in.extended.next.ref && in.extended.progress.gaps==1 && in.extended.progress.done==ROOTS-1 &&
         !in.extended_synthesis_available && !in.adopt_allowed && !in.cumulative_adopt_allowed &&
-        parse(&in,synthesis,&d)<0 && scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==26);
+        parse(&in,synthesis,&d)<0 && scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==PAGES);
     r2_ci_reasoning_input_release(&in);
 
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='' WHERE event_id=1;");
@@ -263,7 +335,7 @@ int main(void)
     prepare(&s,src,&t,&sel,&in);
     assert(in.extended.next.key.id==1 && in.extended_slot==1 && !in.extended.progress.gaps &&
         !in.extended.progress.done && scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==2 &&
-        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==103);
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==2*ROOTS-1);
     r2_ci_reasoning_input_release(&in);
     sql(src,"DELETE FROM r2_log_pending_conversations WHERE event_id=1;"
         "DELETE FROM r2_log_events WHERE id=1;");
