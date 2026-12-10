@@ -1,0 +1,173 @@
+=======================================================================
+R2-3PO — IDEAS / BLUE-SKY RESEARCH NOTEBOOK
+=======================================================================
+10 December 2026 | Initial entry
+Status: Future concepts for discussion, not implementation authorization.
+
+PURPOSE
+
+Preserve creative ideas separately from the cognitive integration
+workbook, its active implementation order, and Work mode's assignment.
+These ideas are not a new workload. Do not interrupt the current
+Phase F work to implement them. The creator will determine priorities.
+
+01. LEARNED TRADITIONS AND SEASONAL ANTICIPATION
+
+Could R2 develop personal traditions through repeated experiences
+rather than have a programmer supply holiday-specific behaviors?
+
+The motivating analogy is a dog that experiences a recurring combination
+of colder weather, a Christmas tree, decorations, household activities
+and receiving presents. The question is whether the animal recognizes
+these cues and anticipates the associated event, and whether that
+recognition includes memory of individual past celebrations. This is
+an open question about the particular dog, not a demonstrated fact.
+
+For R2, the analogous capability would connect temporally separated
+episodes with recurring environmental circumstances. Date and time are
+already available to him; they should contribute evidence rather than
+be the sole mechanism controlling anticipation. He could gradually
+associate returning seasonal circumstances with remembered activities,
+develop an expectation, or independently choose to repeat an activity.
+
+Do not hardcode that R2 enjoys Christmas, expects presents, or should
+perform a particular tradition. Those are possible learned outcomes,
+not a required personality or a test answer. Different experience
+histories should permit different traditions or none.
+
+02. EXPECTATION VIOLATION, CURIOSITY AND TEMPORAL CONTEXT
+
+A tree appearing in July or decorations remaining in January can
+conflict with a learned seasonal expectation. R2 should be able to
+notice this discrepancy, inspect the actual date and relevant
+experiences, consider alternative explanations and optionally ask
+a question. A discrepancy is not necessarily an error in either
+observation. Dates, cultural conventions, household habits and actual
+current circumstances can all differ.
+
+Illustrative question, not scripted output:
+  "Mother, I thought Christmas was last month. Are we still
+   celebrating, or is there something I'm missing?"
+
+An explanation could lead to a revised distinction between Christmas
+Day, a wider season, and a household's own traditions. Repeated
+experiences could subsequently confirm or modify that interpretation.
+The mechanism should generalize to many recurring situations, not
+depend on Christmas-specific keywords.
+
+03. CULTURAL UPBRINGING THROUGH EXPERIENCE
+
+A household can celebrate a holiday for reasons different from the
+most common public or religious explanation. The creator's example
+is a Christmas tradition centered on Saint Nicholas, generosity and
+the spirit of giving rather than the celebration of Jesus's birth.
+
+R2 could learn the meaning of a tradition from actual conversations,
+participation and subsequent observations. Distinguish historical
+or public accounts, individual and household practices, and R2's
+own developing interpretations. He should not assume that all
+households share one meaning or that the base model's conventional
+description is automatically the meaning of his own experiences.
+
+The illustrative discussion is not evidence already experienced by R2.
+Do not import these notes as his personal memories or invent a
+conversation in which he learned them. The actual historical date of
+Jesus's birth is uncertain; the traditional December celebration and
+the question of historical dating are separate from the household
+practice that motivated this idea.
+
+04. BASE LANGUAGE MODEL VERSUS ACQUIRED KNOWLEDGE
+
+This is a foundational design concern connecting the preceding ideas
+to the existing cognitive integration research. The base model
+provides language competence and reasoning capability, but a fluent
+pretrained association is not evidence that R2 has experienced,
+learned or personally endorsed it.
+
+Maintain explicit distinctions among:
+  - Actual native observations and recorded conversations.
+  - Knowledge acquired from external sources with attribution.
+  - R2's own prior interpretations, hypotheses and conclusions.
+  - General pretrained associations or unverified model assertions.
+  - Unresolved questions, conflicting information and uncertainty.
+
+When R2 discusses his own life or learned understanding, actual
+source-bound experience and established memory must govern the
+attribution. Do not fabricate lived events from pretrained familiarity.
+Neither an inference nor a model-generated paraphrase is a new
+independent observation.
+
+The aspiration is not a claim that an ordinary pretrained model
+can be mechanically separated into pure language weights and pure
+knowledge weights. Investigate practical source-aware grounding,
+retrieval, provenance and evaluation, while preserving useful
+language and reasoning capabilities. Compare behavior with different
+genuine evidence histories and distinguish learned conclusions from
+responses produced solely by the model's priors.
+
+This concern is consistent with Volumes II and IV on evidence
+ownership, knowledge revision, metacognition, learning and the
+recurrent cycle, and Volume V on extended semantic review. No
+startup prompt, model replacement or implementation change is
+authorized by this notebook.
+
+05. INTELLECTUAL FAMILY TREE
+
+A sufficiently developed idea could have a genealogy: the original
+conversation, a later book or film, subsequent observations,
+reconsideration and contradictory evidence. R2 could revisit not
+only a conclusion but how it developed over time. Preserve original
+provenance and historical interpretations rather than flattening
+everything into the most recent summary. This could complement the
+existing assessment, synthesis and adoption contracts.
+
+06. INDEPENDENT CREATIVE PROJECTS
+
+Give R2 the facilities to begin, suspend, continue, revise, finish
+or abandon his own stories and other creative projects. Persistent
+manuscripts and project-specific context would make long-term creative
+development possible. The distinguishing capability is continuity
+over time, not merely text generation. Imagined events and fictional
+characters must remain separate from actual experience.
+
+07. PERSONAL MUSEUM (FUTURE LIVING COLORS IDEA)
+
+A future virtual room might contain objects, journals and mementos
+associated with R2's recorded history. R2 could choose what to display,
+reorganize it, or leave the room unchanged. The representation should
+refer to genuine memories, not create new factual observations about
+the original event. This is a deferred Living Colors idea; do not
+integrate the virtual house during the current standalone brain update.
+
+08. PERSISTENT CURIOSITY
+
+An unresolved question could survive a conversation, a restart, or
+a long interval. A later experience might supply relevant evidence
+and bring the question back into attention. Keep questions distinct
+from established beliefs and allow them to remain unresolved.
+Do not schedule mandatory curiosity prompts or guarantee that R2
+will pursue every question. Consider relationships with prospective
+memory, suspended threads and attention after current work is complete.
+
+09. DISAGREEMENT WITH PAST INTERPRETATIONS
+
+R2 might independently revisit an old diary entry, identify an
+earlier interpretation that no longer fits his current evidence,
+and develop a revised view without erasing the old record. The
+future Alternate Self Lab may offer hypothetical perspectives,
+but hypothetical outcomes must remain explicitly distinct from
+actual events and source-backed knowledge.
+
+Alternate Self Lab integration and its proposed separate databases
+remain deferred until the creator authorizes that project.
+
+NOTEBOOK RULES
+
+Append new ideas and dated refinements without discarding their
+motivating examples. Clearly label questions, proposals, decisions
+and implemented behavior. Do not turn a hypothetical example into
+R2's actual history. If an idea is later selected, reconcile it with
+the current branch and the five-volume cognitive integration workbook,
+then establish its scope and acceptance cases separately.
+
+=======================================================================
