@@ -100,35 +100,41 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_mode(sqlite3 *
     if(!r2_evidence_key_valid(key)) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptObservation v={0};
     int rc=r2_ci_registry_probe(index,key->owner,read,source,&v.owner);
-    if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
-    if(v.owner.status!=R2_CI_RESOLVED) v.status=v.owner.status;
-    else if(memcmp(v.owner.last_generation.bytes,key->generation.bytes,16)) v.status=R2_CI_GENERATION_CHANGED;
-    else {
-        R2EvidenceScopedPage p={0};
-        rc=r2_ci_revision_refresh(index,key,read,source,&v.receipt,&p);
-        int complete_turn=queue && !rc && key->owner==R2_EVIDENCE_LIFE_LOG &&
-            v.receipt.status==R2_CI_RESOLVED && p.page.count==1 &&
-            r2_ci_turn_valid(p.page.records);
-        r2_evidence_scoped_release(&p);
-        if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
-        if(complete_turn) {
-            /* Do not depend on whether this particular observation
-               incremented the registry revision. Admission may have
-               failed after an earlier successful registry commit. */
-            if(!r2_ci_concept_refresh_binding(index,r) ||
-                !r2_ci_concept_refresh_queue_bound(queue,index,r,expected_queue))
-                return R2_CI_CONCEPT_REFRESH_ERROR;
-            R2CIResolution current=R2_CI_NOT_REQUESTED;
-            if(r2_ci_registry_dependencies(index,&v.receipt,1,&current))
-                return R2_CI_CONCEPT_REFRESH_ERROR;
-            if(current!=R2_CI_RESOLVED) return R2_CI_CONCEPT_REFRESH_RETRY;
-            int64_t episode=0,job=0;
-            int found=r2_ci_receipt_read(index,&v.receipt,&episode);
-            if(found<0 || (found==1 && episode<=0) ||
-                (!found && (r2_ci_job_enqueue_bound(queue,expected_queue,&r->sources.target,&v.receipt,&job) || job<=0)))
-                return R2_CI_CONCEPT_REFRESH_ERROR;
+    int complete_turn=0;
+    if(!rc) {
+        if(v.owner.status!=R2_CI_RESOLVED) v.status=v.owner.status;
+        else if(memcmp(v.owner.last_generation.bytes,key->generation.bytes,16)) v.status=R2_CI_GENERATION_CHANGED;
+        else {
+            R2EvidenceScopedPage p={0};
+            rc=r2_ci_revision_refresh(index,key,read,source,&v.receipt,&p);
+            complete_turn=queue && !rc && key->owner==R2_EVIDENCE_LIFE_LOG &&
+                v.receipt.status==R2_CI_RESOLVED && p.page.count==1 &&
+                r2_ci_turn_valid(p.page.records);
+            r2_evidence_scoped_release(&p);
+            if(!rc) {v.exact_observation=1;v.status=v.receipt.status;}
         }
-        v.exact_observation=1;v.status=v.receipt.status;
+    }
+    /* The visit belongs to the original concept binding even when its
+       source is unavailable or not a conversation. A native observation
+       may have committed, but cannot complete this selected visit after
+       a derived store replacement. */
+    if(!r2_ci_concept_refresh_binding(index,r) ||
+        ((queue || expected_queue) && !r2_ci_concept_refresh_queue_bound(queue,index,r,expected_queue)))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
+    if(complete_turn) {
+        /* Do not depend on whether this particular observation
+           incremented the registry revision. Admission may have
+           failed after an earlier successful registry commit. */
+        R2CIResolution current=R2_CI_NOT_REQUESTED;
+        if(r2_ci_registry_dependencies(index,&v.receipt,1,&current))
+            return R2_CI_CONCEPT_REFRESH_ERROR;
+        if(current!=R2_CI_RESOLVED) return R2_CI_CONCEPT_REFRESH_RETRY;
+        int64_t episode=0,job=0;
+        int found=r2_ci_receipt_read(index,&v.receipt,&episode);
+        if(found<0 || (found==1 && episode<=0) ||
+            (!found && (r2_ci_job_enqueue_bound(queue,expected_queue,&r->sources.target,&v.receipt,&job) || job<=0)))
+            return R2_CI_CONCEPT_REFRESH_ERROR;
     }
     r->observations[r->next++]=v;
     return r->next==r->sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS;
