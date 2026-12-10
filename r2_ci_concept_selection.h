@@ -1,6 +1,6 @@
 #ifndef R2_CI_CONCEPT_SELECTION_H
 #define R2_CI_CONCEPT_SELECTION_H
-#include "r2_ci_concept_thread.h"
+#include "r2_ci_concept_rotation_cursor.h"
 #include "r2_ci_concept_refresh.h"
 
 /* One caller-selected continuation from the existing concept page.
@@ -29,7 +29,9 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
     if(rc!=R2_CI_CONCEPT_OK) return R2_CI_CONCEPT_REFRESH_ERROR;
     if(v.thread.version!=version || v.thread.state>=R2_CI_THREAD_COMPLETED)
         return R2_CI_CONCEPT_REFRESH_RETRY;
-    R2CIConceptRefreshResult result=r2_ci_concept_refresh_begin(index,v.saved.candidate,&out->refresh);
+    int64_t after[R2_CI_HISTORY_FOCUS_MAX]={0};
+    if(r2_ci_concept_rotation_cursor_read(work,thread,version,after)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult result=r2_ci_concept_refresh_begin_scoped(index,v.saved.candidate,after,&out->refresh);
     if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
     out->workspace=v.thread.store;out->thread=thread;out->version=version;
     out->result=result;return result;
