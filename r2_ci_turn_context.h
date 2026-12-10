@@ -187,7 +187,24 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     int found=r2_ci_concept_review_tx(index,review.candidate,&after);
     int matched=found==1 && r2_ci_concept_same(&review,&after);
     int status=matched?r2_ci_adoption_tx(index,&after,&adopted):0;
-    if(r2_ci_finish(index,found>=0 && status>=0)) return -1;
+    int exact=1;
+    /* An older relevance cue may be outside the canonical review
+       fingerprint when an extended adoption already needs reconsideration.
+       Check every positively verified receipt in the final snapshot,
+       not only the aggregate review digest. Identical new observations
+       are allowed, changed revisions and rewound receipts are not. */
+    for(size_t i=0;matched && status>=0 && exact && i<checks;i++) {
+        if(!verified[i]) continue;
+        R2CIRevision now={0};
+        int n=r2_ci_revision_read_tx(index,&receipts[i].key,&now);
+        if(n<0) exact=-1;
+        else if(!n || !r2_ci_revision_matches(&receipts[i],&now) ||
+            now.observation<receipts[i].observation ||
+            r2_ci_registry_dependency_tx(index,&now)!=R2_CI_RESOLVED) exact=0;
+        if(exact!=1) break;
+    }
+    if(r2_ci_finish(index,found>=0 && status>=0 && exact>=0)) return -1;
+    if(!exact) return 0;
     if(!matched || adopted.id!=adoption.id || adopted.extended!=adoption.extended || adopted.state!=adoption.state) return 0;
     memcpy(v.predicate,s.predicate,sizeof(v.predicate));memcpy(v.scope,s.scope,sizeof(v.scope));
     /* No count from an incomplete fresh source check is carried as a
