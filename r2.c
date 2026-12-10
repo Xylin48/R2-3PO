@@ -17547,6 +17547,7 @@ static void *post_turn_scheduler(void *opaque)
     int last_cognitive_lane = 0, last_cognitive_kind = 0;
     unsigned last_cognitive_intent = 0;
     int64_t last_cognitive_failed_id = 0;
+    R2CIDeliveryFault last_cognitive_delivery_fault = {0};
     int formation_first = 1, cognitive_maintenance_due = 0;
     uint64_t last_cognitive_attempt = 0;
 #endif
@@ -17604,18 +17605,26 @@ static void *post_turn_scheduler(void *opaque)
                     report.step.fault.id;
                 if (!failed_id && lane == R2_CI_RECURRENT_MAINTENANCE)
                     failed_id = report.step.page.maintenance.failed_job;
+                R2CIDeliveryFault delivery_fault = {0};
+                if (lane == R2_CI_RECURRENT_MAINTENANCE)
+                    delivery_fault = report.step.page.maintenance.delivery_fault;
                 if (issue && (issue != last_cognitive_issue || lane != last_cognitive_lane ||
                     kind != last_cognitive_kind || report.intent_lane != last_cognitive_intent ||
-                    failed_id != last_cognitive_failed_id))
-                    fprintf(stderr, "[R2 Cognitive] Maintenance incomplete (issue %d, feed %d, bounds %d, lane %d, intent %u, kind %d, failed ID %" PRId64 ", withheld prefix %zu). Durable work retained.\n",
+                    failed_id != last_cognitive_failed_id ||
+                    delivery_fault.stage != last_cognitive_delivery_fault.stage ||
+                    delivery_fault.event != last_cognitive_delivery_fault.event ||
+                    delivery_fault.thread != last_cognitive_delivery_fault.thread))
+                    fprintf(stderr, "[R2 Cognitive] Maintenance incomplete (issue %d, feed %d, bounds %d, lane %d, intent %u, kind %d, failed ID %" PRId64 ", withheld prefix %zu, journal stage %d, event %" PRId64 ", thread %" PRId64 "). Durable work retained.\n",
                         issue, (int)report.feed, report.bounds_status, lane, report.intent_lane,
-                        kind, failed_id, report.step.fault.before);
+                        kind, failed_id, report.step.fault.before, (int)delivery_fault.stage,
+                        delivery_fault.event, delivery_fault.thread);
                 if (result != R2_CI_SCHED_YIELDED) {
                     last_cognitive_issue = issue;
                     last_cognitive_lane = lane;
                     last_cognitive_kind = kind;
                     last_cognitive_intent = report.intent_lane;
                     last_cognitive_failed_id = failed_id;
+                    last_cognitive_delivery_fault = delivery_fault;
                 }
                 if (result == R2_CI_SCHED_UNIT)
                     r2_cognitive_select_concept(&cognitive, &report);
