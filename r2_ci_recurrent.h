@@ -246,7 +246,7 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     else r->next=(R2CIRecurrentLane)(lane+1);
     if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) {
         R2CIConceptSelection *s=&r->selection;
-        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r->maintenance,work,queue,index,s,read,source);
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step_mode(&r->maintenance,work,queue,index,s,read,source,1);
         out->page.concept_source.thread=s->thread;
         out->page.concept_source.version=s->version;
         out->page.concept_source.candidate=s->refresh.sources.candidate;
