@@ -72,13 +72,14 @@ static inline int r2_ci_manifest_store_init(sqlite3 *db)
         "roles INTEGER NOT NULL CHECK(roles BETWEEN 1 AND 31),"
         "observation INTEGER NOT NULL,revision INTEGER NOT NULL CHECK(revision>0 AND observation>=revision),"
         "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
-        "assessment_receipt INTEGER,assessment_version INTEGER,assessment_slot INTEGER,kind INTEGER,note TEXT,rationale_digest BLOB,"
+        "assessment_receipt INTEGER,assessment_version INTEGER,assessment_slot INTEGER,kind INTEGER,note TEXT,rationale_digest BLOB,assessment_observation INTEGER,"
         "CHECK((owner=2 AND assessment_receipt IS NOT NULL AND assessment_receipt>0 AND assessment_version IS NOT NULL AND assessment_version>0 "
         "AND assessment_slot IS NOT NULL AND assessment_slot BETWEEN 1 AND 3 AND kind IS NOT NULL AND kind BETWEEN 1 AND 4 "
         "AND note IS NOT NULL AND length(CAST(note AS BLOB)) BETWEEN 1 AND 192 "
-        "AND typeof(rationale_digest)='blob' AND length(rationale_digest)=32) OR "
+        "AND typeof(rationale_digest)='blob' AND length(rationale_digest)=32 "
+        "AND assessment_observation IS NOT NULL AND assessment_observation>=revision AND assessment_observation<=observation) OR "
         "(owner=5 AND assessment_receipt IS NULL AND assessment_version IS NULL AND assessment_slot IS NULL AND kind IS NULL "
-        "AND note IS NULL AND rationale_digest IS NULL)),"
+        "AND note IS NULL AND rationale_digest IS NULL AND assessment_observation IS NULL)),"
         "PRIMARY KEY(manifest,ordinal),UNIQUE(manifest,generation,owner,native_id),"
         "UNIQUE(manifest,assessment_receipt,assessment_slot));"
         "CREATE TABLE IF NOT EXISTS main.ci_cumulative_manifest_page("
@@ -152,7 +153,7 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
     st=NULL;
     rc=sqlite3_prepare_v2(db,
         "SELECT ordinal,generation,owner,native_id,roles,observation,revision,digest,"
-        "assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest "
+        "assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest,assessment_observation "
         "FROM main.ci_cumulative_manifest_source WHERE manifest=?1 ORDER BY ordinal LIMIT 82;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
     size_t n=0;
@@ -169,7 +170,7 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
         r->status=R2_CI_RESOLVED;r->known=R2_CI_REV_PRESENT;
         s->roles=(unsigned)roles;
         if(ok && r->key.owner==R2_EVIDENCE_LIFE_LOG) {
-            R2CICumulativeRationale *a=&s->rationale;const int acols[]={8,9,10,11};
+            R2CICumulativeRationale *a=&s->rationale;const int acols[]={8,9,10,11,14};
             int64_t slot=sqlite3_column_int64(st,10),kind=sqlite3_column_int64(st,11);
             ok=r2_ci_manifest_ints(st,acols,sizeof(acols)/sizeof(acols[0])) &&
                 slot>=1 && slot<=3 && kind>=1 && kind<=4 &&
@@ -178,9 +179,9 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
             if(ok) {
                 a->key=r->key;a->ref.receipt=sqlite3_column_int64(st,8);
                 a->ref.version=sqlite3_column_int64(st,9);a->ref.slot=(size_t)slot;
-                a->assessment.kind=(R2CIAssessmentKind)kind;
+                a->assessment.kind=(R2CIAssessmentKind)kind;s->assessment_observation=sqlite3_column_int64(st,14);
             }
-        } else if(ok) for(int col=8;col<=13;col++)
+        } else if(ok) for(int col=8;col<=14;col++)
             if(sqlite3_column_type(st,col)!=SQLITE_NULL) ok=0;
         if(!ok) {rc=SQLITE_ERROR;break;}
         n++;
@@ -253,8 +254,8 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     st=NULL;
     rc=sqlite3_prepare_v2(db,
         "INSERT INTO main.ci_cumulative_manifest_source(manifest,ordinal,generation,owner,native_id,roles,"
-        "observation,revision,digest,assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest) "
-        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15);",-1,&st,NULL);
+        "observation,revision,digest,assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest,assessment_observation) "
+        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);",-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<m->count;i++) {
         const R2CIManifestSource *s=&m->sources[i];const R2CIRevision *r=&s->source;
         const R2CICumulativeRationale *a=&s->rationale;
@@ -275,6 +276,7 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
             if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,13,a->assessment.kind);
             if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,14,a->assessment.note,-1,SQLITE_TRANSIENT);
             if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,15,a->ref.rationale_digest,32,SQLITE_TRANSIENT);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,16,s->assessment_observation);
         }
         if(rc==SQLITE_OK) rc=sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1?sqlite3_reset(st):SQLITE_ERROR;
     }
