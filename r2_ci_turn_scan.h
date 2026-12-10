@@ -138,14 +138,15 @@ static inline int r2_ci_turn_scan_read(sqlite3 *db,int64_t id,R2CITurnScan *out)
 
 /* Atomically record the examined position and any invalid-turn gap.
  * A stale scan reader cannot overwrite a newer checkpoint. */
-static inline int r2_ci_turn_scan_checkpoint(sqlite3 *db,const R2CITurnScan *s,
-    int64_t next,int done,int64_t gap)
+static inline int r2_ci_turn_scan_checkpoint_checked(sqlite3 *db,const R2CITurnScan *s,
+    int64_t next,int done,int64_t gap,const R2EvidenceGeneration *queue,int check_mode)
 {
     if (next<s->after || next>s->through || (done && next!=s->through) ||
         (!done && next==s->after) || (gap && (gap<=s->after || gap>next)) ||
         !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"UPDATE main.ci_turn_scan SET after_id=?1,done=?2 WHERE id=?3 AND after_id=?4 AND done=0 AND generation=?5 AND through_id=?6;",-1,&st,NULL);
+    int rc=(!check_mode || !r2_ci_turn_scan_mode(db,s->id,queue))?
+        sqlite3_prepare_v2(db,"UPDATE main.ci_turn_scan SET after_id=?1,done=?2 WHERE id=?3 AND after_id=?4 AND done=0 AND generation=?5 AND through_id=?6;",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,2,done);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,s->id);
@@ -161,7 +162,16 @@ static inline int r2_ci_turn_scan_checkpoint(sqlite3 *db,const R2CITurnScan *s,
         if (rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
+    if(ok && check_mode) ok=!r2_ci_turn_scan_mode(db,s->id,queue);
     return r2_ci_finish(db,ok);
+}
+/* Standalone checkpoint callers retain their original contract. The
+ * actual scanner always checks its original direct/queue mode inside
+ * the checkpoint transaction as well as before the native read. */
+static inline int r2_ci_turn_scan_checkpoint(sqlite3 *db,const R2CITurnScan *s,
+    int64_t next,int done,int64_t gap)
+{
+    return r2_ci_turn_scan_checkpoint_checked(db,s,next,done,gap,NULL,0);
 }
 
 /* 1 range examined, 0 one row examined with more work, -1 blocked/error.
@@ -201,7 +211,7 @@ static inline int r2_ci_turn_scan_step_mode(sqlite3 *db,int64_t scan,const R2Evi
         }
     } else ok=0;
     r2_evidence_scoped_release(&p);
-    if (!ok || r2_ci_turn_scan_checkpoint(db,&s,next,done,gap)) return -1;
+    if (!ok || r2_ci_turn_scan_checkpoint_checked(db,&s,next,done,gap,queue,1)) return -1;
     return done;
 }
 
