@@ -26,6 +26,7 @@ typedef struct {
     char predicate[1025],scope[2049];
     size_t count,classifications;
     int64_t history_before,history_through;
+    int comparison_pending,comparison_older;
     int64_t focus_ids[R2_CI_HISTORY_FOCUS_MAX];
     int64_t rotation_after[R2_CI_HISTORY_FOCUS_MAX],rotation_roots[R2_CI_HISTORY_FOCUS_MAX];
     int64_t rotation_epoch,rotation_through;
@@ -61,7 +62,8 @@ static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,
     R2CIConceptReview v={0};int found=r2_ci_concept_review_tx(db,candidate,&v);
     if(found!=1) return found;
     R2CIConceptSources s={.candidate=candidate,.target=v.target,.journal=v.journal,
-        .history_before=v.review.evidence.history_before,.history_through=v.review.evidence.history_through};
+        .history_before=v.review.evidence.history_before,.history_through=v.review.evidence.history_through,
+        .comparison_pending=v.comparison_pending,.comparison_older=v.comparison_older};
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
         "SELECT c.predicate,c.scope,a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id "
         "FROM main.ci_candidate c JOIN main.ci_ref a ON a.id=c.subject JOIN main.ci_ref b ON b.id=c.object WHERE c.id=?1;",-1,&st,NULL);
@@ -163,6 +165,7 @@ static inline int r2_ci_concept_sources_same(const R2CIConceptSources *a,const R
         a->count!=b->count || a->count>R2_CI_CONCEPT_SOURCE_MAX ||
         a->classifications!=b->classifications || a->classifications>R2_CI_CANDIDATE_LIMIT ||
         a->history_before!=b->history_before || a->history_through!=b->history_through ||
+        a->comparison_pending!=b->comparison_pending || a->comparison_older!=b->comparison_older ||
         memcmp(a->focus_ids,b->focus_ids,sizeof(a->focus_ids)) ||
         a->rotation_requested!=b->rotation_requested || a->rotation_epoch!=b->rotation_epoch ||
         a->rotation_through!=b->rotation_through ||
