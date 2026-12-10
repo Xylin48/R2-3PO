@@ -17364,6 +17364,9 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         "Set classification null and omit knowledge and review. This is a revisable integration of prior interpretations, not fresh evidence or adoption. "
         "When cumulative_synthesis is complete and its adoption_available is true, you may instead choose knowledge:{\"kind\":\"adopt_cumulative\"}, with classification null. "
         "Accept only a revisable working relation consistent with the complete synthesis, current utterances, scope and source dependence. State your reason in the ordinary note. Omit the choice if you remain uncertain. "
+        "When extended_semantic_review has target_available true, you may instead add extended_review:{\"slot\":1,\"kind\":\"support\",\"note\":\"brief reason\"}, using its exact assessment_slot and the same four kinds and 192-byte limit. "
+        "When it has next_rationales, you may instead add extended_synthesis:{\"note\":\"integrated interpretation\"} with the same 512-byte limit, integrating every supplied rationale with previous_synthesis. "
+        "Use classification null for either optional extended choice; neither authorizes adoption. Do not assess an unavailable or unsupplied root. "
         "If you choose to continue reviewing or synthesizing, wait false leaves the thought suspended; waiting requests further evidence.";
     R2CIReasoningInput input = {0};
     int prepared = r2_ci_reasoning_input(&r->maintenance, runtime->work, runtime->queue,
