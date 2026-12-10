@@ -2,6 +2,7 @@
 #define R2_CI_HISTORY_REDUCE_H
 #include "r2_ci_history_epoch.h"
 #include "r2_ci_history_focus.h"
+#include "r2_ci_history_rotation.h"
 
 /* A bounded, restartable reduction of the observed classification ledger.
  * Ordered by canonical root, so a single pending root mask suffices.
@@ -33,7 +34,8 @@ static inline int r2_ci_history_reduce_valid(const R2CIHistoryReduction *v)
 }
 static inline int r2_ci_history_reduce_init(sqlite3 *db)
 {
-    if(r2_ci_history_epoch_init(db) || r2_ci_history_focus_init(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
+    if(r2_ci_history_epoch_init(db) || r2_ci_history_focus_init(db) || r2_ci_history_rotation_init(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
         return -1;
     int ok=sqlite3_exec(db,
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_history_root ON ci_candidate_evidence(candidate,root,id);"
@@ -175,12 +177,13 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int6
     int found=ok?r2_ci_history_reduce_read_tx(db,candidate,&v):-1;
     R2CIHistoryFocus focus={0};
     int focused=ok?r2_ci_history_focus_read_tx(db,candidate,&focus):-1;
+    int rotation=found==1?r2_ci_history_rotation_match_tx(db,candidate,v.epoch,v.through,v.root,v.row,v.visited,v.complete):0;
     R2CIHistoryReduceResult result=R2_CI_REDUCE_PROGRESS;
-    if(found<0 || focused<0) ok=0;
+    if(found<0 || focused<0 || rotation<0) ok=0;
     else if(!found || v.epoch!=epoch || v.through!=through ||
-        !focused || focus.epoch!=epoch || focus.through!=through) {
-        /* An older derived reduction without attention anchors needs one
-           replay. The original ledger and old review receipts survive. */
+        !focused || focus.epoch!=epoch || focus.through!=through || !rotation) {
+        /* An older derived reduction without matching attention inventory
+           needs one replay. Original ledger and old review receipts survive. */
         v=(R2CIHistoryReduction){.candidate=candidate,.epoch=epoch,.through=through};
         focus=(R2CIHistoryFocus){.candidate=candidate,.epoch=epoch,.through=through};
     }
@@ -200,6 +203,7 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int6
             v.root=root;v.row=row.id;v.visited++;
             R2CIHistoryRowState state=r2_ci_history_row_state_tx(db,candidate,root,&row);
             r2_ci_history_focus_consider(&focus,before,&row,state);
+            if(r2_ci_history_rotation_note_tx(db,&focus,before,root,&row,state)) ok=0;
             switch(state) {
             case R2_CI_HISTORY_ROW_CURRENT:v.current++;v.mask|=row.polarity==1?1u:2u;break;
             case R2_CI_HISTORY_ROW_STALE:v.stale++;break;
@@ -209,7 +213,8 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int6
             }
         }
     }
-    if(ok) ok=!r2_ci_history_reduce_write_tx(db,&v) && !r2_ci_history_focus_write_tx(db,&focus);
+    if(ok) ok=!r2_ci_history_reduce_write_tx(db,&v) && !r2_ci_history_focus_write_tx(db,&focus) &&
+        !r2_ci_history_rotation_mark_tx(db,candidate,v.epoch,v.through,v.root,v.row,v.visited,v.complete);
     if(r2_ci_finish(db,ok)) return R2_CI_REDUCE_ERROR;
     *out=v;return result;
 }
@@ -235,6 +240,27 @@ static inline int r2_ci_history_reduce_observed_tx(sqlite3 *db,int64_t candidate
         if(f==1 && focus.epoch==epoch && focus.through==v.through) {*out=v;return 1;}
     }
     return 0;
+}
+/* A read-only rotation step over distinct canonical roots in one category.
+ * 0 means no eligible anchor or no complete matching inventory. 1 returns an
+ * exact original row and the next root cursor. No reasoning receipt or cursor
+ * is consumed by a read. The durable reasoning owner must advance its cursor. */
+static inline int r2_ci_history_reduce_rotation_tx(sqlite3 *db,int64_t candidate,size_t kind,
+    int64_t after,int64_t *root,R2CIHistoryRow *out)
+{
+    if(!root || !out) return -1;
+    *root=0;*out=(R2CIHistoryRow){0};
+    if(!db || sqlite3_get_autocommit(db) || candidate<=0 ||
+        kind>=R2_CI_HISTORY_FOCUS_MAX || after<0) return -1;
+    R2CIHistoryReduction v={0};
+    int n=r2_ci_history_reduce_observed_tx(db,candidate,&v);
+    if(n!=1) return n;
+    n=r2_ci_history_rotation_match_tx(db,candidate,v.epoch,v.through,v.root,v.row,v.visited,v.complete);
+    if(n!=1) return n;
+    int64_t before=0,through=0;
+    if(r2_ci_candidate_window_tx(db,candidate,&before,&through) || through!=v.through || before<=0) return -1;
+    R2CIHistoryFocus focus={.candidate=candidate,.epoch=v.epoch,.through=v.through};
+    return r2_ci_history_rotation_seek_tx(db,&focus,kind,before,after,root,out);
 }
 static inline int r2_ci_history_reduce_read(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
 {
