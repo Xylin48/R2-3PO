@@ -82,20 +82,38 @@ int main(void)
     assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==1 && step.visited==4 && !step.bootstrap);
     assert(!sqlite3_close(db) && !sqlite3_open(path,&db) && !r2_ci_init(db) && !r2_ci_formation_index_init(db));
     assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==2 && step.visited==4);
-    sql(db,"CREATE TRIGGER fail_cue BEFORE INSERT ON ci_candidate_cue BEGIN SELECT RAISE(ABORT,'fixture'); END;");
-    assert(r2_ci_cue_reconcile_step(db,&step)==-1);
-    assert(scalar(db,"SELECT candidate_after FROM ci_cue_reconcile_state;")==2 &&
+    /* A candidate-specific error cannot prevent later candidates from
+       reconciling. Both its event cursor and cue inserts still roll back. */
+    sql(db,"CREATE TRIGGER fail_cue BEFORE INSERT ON ci_candidate_cue WHEN NEW.candidate=3 "
+        "BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_cue_reconcile_step(db,&step)==-1 && step.candidate==3 && !step.visited);
+    assert(scalar(db,"SELECT candidate_after FROM ci_cue_reconcile_state;")==3 &&
+        scalar(db,"SELECT candidate_through FROM ci_cue_reconcile_state;")==7 &&
         !scalar(db,"SELECT count(*) FROM ci_cue_reconcile_candidate WHERE candidate=3;") &&
         !scalar(db,"SELECT count(*) FROM ci_candidate_cue WHERE candidate=3;"));
+    coverage(db,3,1,0);
+    /* Restart after the failed visit, then append a candidate. Neither
+       operation extends the current round or discards the failed work. */
+    assert(!sqlite3_close(db) && !sqlite3_open(path,&db) && !r2_ci_init(db) && !r2_ci_formation_index_init(db));
+    assert(candidate(db,g,8)==8);
+    for(int i=4;i<=7;i++) assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==i);
+    assert(r2_ci_cue_reconcile_step(db,&step)==0 &&
+        !scalar(db,"SELECT candidate_after FROM ci_cue_reconcile_state;") &&
+        !scalar(db,"SELECT candidate_through FROM ci_cue_reconcile_state;"));
+    assert(!scalar(db,"SELECT count(*) FROM ci_cue_reconcile_candidate WHERE candidate=8;"));
     sql(db,"DROP TRIGGER fail_cue;");
     sql(db,"CREATE TRIGGER rewind_cursor AFTER INSERT ON ci_cue_reconcile_candidate WHEN NEW.candidate=3 "
         "BEGIN UPDATE ci_cue_reconcile_candidate SET after_event=0 WHERE candidate=3; END;");
-    assert(r2_ci_cue_reconcile_step(db,&step)==-1);
-    assert(scalar(db,"SELECT candidate_after FROM ci_cue_reconcile_state;")==2 &&
+    for(int i=1;i<=2;i++) assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==i);
+    assert(r2_ci_cue_reconcile_step(db,&step)==-1 && step.candidate==3);
+    assert(scalar(db,"SELECT candidate_after FROM ci_cue_reconcile_state;")==3 &&
+        !scalar(db,"SELECT count(*) FROM ci_cue_reconcile_candidate WHERE candidate=3;") &&
         !scalar(db,"SELECT count(*) FROM ci_candidate_cue WHERE candidate=3;"));
     sql(db,"DROP TRIGGER rewind_cursor;");
-    assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==3);
-    assert(candidate(db,g,8)==8); /* candidate formed after all those comparisons */
+    for(int i=4;i<=8;i++) assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==i);
+    assert(r2_ci_cue_reconcile_step(db,&step)==0);
+    for(int i=1;i<=3;i++) assert(r2_ci_cue_reconcile_step(db,&step)==1 && step.candidate==i);
+    assert(scalar(db,"SELECT after_event FROM ci_cue_reconcile_candidate WHERE candidate=3;")>0);
     for(int i=0;i<64;i++) assert(r2_ci_cue_reconcile_step(db,&step)>=0 && step.visited<=R2_CI_CUE_RECONCILE_BATCH);
     assert(scalar(db,"SELECT count(*) FROM ci_candidate_cue;")==96);
     for(int i=1;i<=8;i++) coverage(db,i,0,1);
