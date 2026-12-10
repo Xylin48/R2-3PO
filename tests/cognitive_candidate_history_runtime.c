@@ -266,6 +266,14 @@ int main(void)
         struct json_object *answer=json_tokener_parse("{\"wait\":false,\"note\":\"Reconsidered a supplied older source.\",\"classification\":null}");
         assert(answer && !r2_ci_reasoning_parse(&input,answer,&d));
         json_object_put(answer);
+        assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,index,&selection,&input,reader,src)==1);
+        R2CIReasoningDecision wrong_scope=d;
+        wrong_scope.scope.classifications[0]=0;
+        assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&wrong_scope,reader,src,&rotation_return)==R2_CI_CONCEPT_RETRY);
+        R2CIReasoningScope original_scope=input.scope;
+        input.scope.roots[0]=0;
+        assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,index,&selection,&input,reader,src)==0);
+        input.scope=original_scope;
         if(turn==0) {
             sql(work,"CREATE TRIGGER fail_rotation_receipt BEFORE INSERT ON ci_concept_rotation_receipt BEGIN SELECT RAISE(ABORT,'fixture'); END;");
             assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&rotation_return)==R2_CI_CONCEPT_ERROR);
@@ -283,7 +291,21 @@ int main(void)
         assert(r2_ci_runtime_prepare(&r,work,queue,index,quotas)==R2_CI_PREPARE_OK);
         assert(!r2_ci_concept_rotation_cursor_read(work,rotation_thread.id,rotation_thread.version,cursor) && cursor[0]==expected_root);
     }
+    assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,index,rotation_thread.id,rotation_thread.version,&selection)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    assert(selection.refresh.sources.rotation_roots[0]==second_root);
+    while(selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(&r.maintenance,work,queue,index,&selection,reader,src);
+        assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
+    }
+    assert(r2_ci_reasoning_input(&r.maintenance,work,queue,index,&selection,reader,src,NULL,NULL,&input)==1);
+    struct json_object *correction_answer=json_tokener_parse("{\"wait\":false,\"note\":\"Old source reasoning.\",\"classification\":null}");
+    assert(correction_answer && !r2_ci_reasoning_parse(&input,correction_answer,&d));
+    json_object_put(correction_answer);
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='second correction' WHERE event_id=4;");
+    assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,index,&selection,&input,reader,src)==0);
+    assert(r2_ci_reasoning_save(&r.maintenance,work,queue,index,&selection,&d,reader,src,&rotation_return)==R2_CI_CONCEPT_RETRY);
+    assert(!r2_ci_concept_rotation_cursor_read(work,rotation_thread.id,rotation_thread.version,cursor) && cursor[0]==first_root);
+    r2_ci_reasoning_input_release(&input);
     assert(r2_ci_turn_refresh(index,&older,reader,src,&revision)==R2_CI_TURN_OK);
     assert(r2_ci_history_reduce_rotation_ready(index,rotating)==0);
     sql(index,"BEGIN;");
