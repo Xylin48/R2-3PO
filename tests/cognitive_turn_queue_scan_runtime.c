@@ -9,6 +9,19 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *p)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,p);}
+typedef struct {sqlite3 *src,*changed;const char *sql;int fired;} ScanRace;
+static int scan_race(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    ScanRace *r=ctx;int rc=reader(r->src,owner,after,through,limit,out);
+    if(!rc && !r->fired) {sql(r->changed,r->sql);r->fired=1;}
+    return rc;
+}
+static void restore_token(sqlite3 *db,const char *query,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;assert(sqlite3_prepare_v2(db,query,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 && sqlite3_finalize(st)==SQLITE_OK);
+}
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL,*wrong=NULL;
@@ -29,6 +42,23 @@ int main(void)
     assert(r2_ci_turn_queue_scan_step(queue,idx,direct,reader,src)==-1);
     assert(r2_ci_turn_queue_scan_step(wrong,idx,scan,reader,src)==-1);
     int sw=sqlite3_total_changes(src);
+    /* The original scan's queue must survive both the initial page
+       read and the visitor's later exact revision read. */
+    ScanRace race={src,queue,"UPDATE ci_queue_meta SET token=randomblob(16) WHERE id=1;",0};
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,scan_race,&race)==-1 &&
+        race.fired && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+    assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && !cursor.after && !cursor.done);
+    restore_token(queue,"UPDATE ci_queue_meta SET token=?1 WHERE id=1;",&r.maintenance.queue);
+    /* A changed mode row must not move the durable cursor even if the
+       correct old queue already has the idempotent operation. */
+    race=(ScanRace){src,idx,"UPDATE ci_turn_scan_queue SET queue=randomblob(16);",0};
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,scan_race,&race)==-1 &&
+        race.fired && scalar(queue,"SELECT count(*) FROM ci_job;")==1);
+    assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && !cursor.after && !cursor.done);
+    restore_token(idx,"UPDATE ci_turn_scan_queue SET queue=?1;",&r.maintenance.queue);
+    /* This deliberately removes the test-only pending operation so the
+       original independent admission-abort case still starts empty. */
+    sql(queue,"DELETE FROM ci_job;");
     sql(queue,"CREATE TRIGGER block_enqueue BEFORE INSERT ON ci_job BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 && !scalar(queue,"SELECT count(*) FROM ci_job;"));
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==0);
