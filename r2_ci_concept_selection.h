@@ -72,15 +72,16 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
 /* One refresh unit. A failure or changed checkpoint is reported to the
  * owner; no automatic replacement or resume. Completed data can be used
  * only through selection_payload, which rechecks both versions. */
-static inline R2CIConceptRefreshResult r2_ci_concept_selection_step(
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_step_mode(
     const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
-    R2CIConceptSelection *s,R2CISourceReader read,void *source)
+    R2CIConceptSelection *s,R2CISourceReader read,void *source,int queue_feedback)
 {
     if(!s || !read || s->result!=R2_CI_CONCEPT_REFRESH_PROGRESS)
         return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptRefreshResult rc=r2_ci_concept_selection_current(binding,work,queue,index,s);
     if(rc==R2_CI_CONCEPT_REFRESH_PROGRESS) {
-        rc=r2_ci_concept_refresh_step(index,&s->refresh,read,source);
+        rc=r2_ci_concept_refresh_step_mode(index,&s->refresh,
+            queue_feedback?queue:NULL,queue_feedback?&binding->queue:NULL,read,source);
         if(rc==R2_CI_CONCEPT_REFRESH_COMPLETE) {
             rc=r2_ci_concept_refresh_finish(index,&s->refresh,&s->review);
             if(rc==R2_CI_CONCEPT_REFRESH_COMPLETE) {
@@ -92,6 +93,15 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_step(
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) s->review=(R2CIConceptReview){0};
     s->result=rc;return rc;
 }
+/* Original explicit-selection contract remains registry-only. The live
+ * recurrent owner explicitly enables feedback through the existing queue. */
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_step(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    R2CIConceptSelection *s,R2CISourceReader read,void *source)
+{
+    return r2_ci_concept_selection_step_mode(binding,work,queue,index,s,read,source,0);
+}
+
 static inline R2CIConceptRefreshResult r2_ci_concept_selection_payload(
     const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
     const R2CIConceptSelection *s,size_t position,R2CISourceReader read,void *source,
