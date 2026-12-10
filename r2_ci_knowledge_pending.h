@@ -69,7 +69,20 @@ static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGen
         r->status=R2_CI_RESOLVED;r->known=R2_CI_REV_PRESENT;
         memcpy(r->key.generation.bytes,g,16);memcpy(r->digest,d,32);
     }
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && r2_ci_knowledge_operation_valid(&v);
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    if(ok) {
+        int n=r2_ci_knowledge_manifest_tx(work,workspace,v.receipt,&v.expanded);
+        ok=n>=0 && r2_ci_knowledge_operation_valid(&v);
+        if(ok && n) {
+            st=NULL;
+            rc=sqlite3_prepare_v2(work,"SELECT 1 FROM main.ci_concept_reasoning WHERE id=?1 AND note=?2;",-1,&st,NULL);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.receipt);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,2,v.expanded.decision_note,-1,SQLITE_TRANSIENT);
+            if(rc==SQLITE_OK) rc=sqlite3_step(st);
+            if(rc==SQLITE_ROW) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
+            ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+        }
+    }
     if(r2_ci_finish(work,ok)) return -1;
     *out=v;return 1;
 }
@@ -79,6 +92,12 @@ static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeO
     if(!work || !sqlite3_get_autocommit(work) || !r2_ci_knowledge_operation_valid(o) ||
         (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIManifestOperation expanded={0};
+    int has=r2_ci_knowledge_manifest_tx(work,&o->workspace,o->receipt,&expanded);
+    if(has<0 || (has!=0)!=(o->expanded.receipt!=0) ||
+        (has && memcmp(expanded.digest,o->expanded.digest,32))) {
+        (void)r2_ci_finish(work,0);return -1;
+    }
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "UPDATE main.ci_concept_knowledge_intent SET state=?1 WHERE receipt=?2 AND state=1 AND kind=?3 "
@@ -120,13 +139,55 @@ static inline int r2_ci_knowledge_source_current(sqlite3 *index,const R2CIKnowle
     return !same?2:valid?1:0;
 }
 
+/* A disposable sweep belongs to the existing delivery owner. Restart
+ * reopens the durable intent but begins native verification from zero.
+ * No source payload or transaction survives across scheduler units. */
+typedef struct {
+    int64_t receipt;
+    unsigned char digest[32];
+    size_t next;
+} R2CIKnowledgeSweep;
+
+/* Refresh a real native dependency, including the sensory-index mirror.
+ * A resolved mirror is not read as a second user utterance. */
+static inline int r2_ci_knowledge_manifest_source_current(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source)
+{
+    R2CIRegistryOwner owner={0};
+    int n=r2_ci_registry_probe(index,expected->key.owner,read,source,&owner);
+    if(n<0) return -1;
+    if(n || owner.status!=R2_CI_RESOLVED) return 2;
+    if(memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return 0;
+    R2CIRevision now={0};R2EvidenceScopedPage p={0};
+    n=r2_ci_revision_refresh(index,&expected->key,read,source,&now,&p);
+    int result=2;
+    if(n<0) result=-1;
+    else if(!n) {
+        if(now.status==R2_CI_MISSING || now.status==R2_CI_GENERATION_CHANGED) result=0;
+        else if(now.status==R2_CI_RESOLVED) {
+            if(!r2_ci_revision_matches(expected,&now)) result=0;
+            else if(p.page.count!=1) result=-1;
+            else if(expected->key.owner==R2_EVIDENCE_LIFE_LOG &&
+                !r2_ci_reasoning_admissible_user(r2_ci_reasoning_user(p.page.records))) result=0;
+            else result=1;
+        }
+    }
+    r2_evidence_scoped_release(&p);
+    if(result==1) {
+        R2CIResolution observed=R2_CI_NOT_REQUESTED;
+        if(r2_ci_registry_dependencies(index,&now,1,&observed)) return -1;
+        if(observed!=R2_CI_RESOLVED) return 2;
+    }
+    return result;
+}
+
 /* 1 examined a pending operation, 0 none, -1 error. A temporary owner
  * outage preserves pending state and advances only the caller's scan
  * cursor. A committed result can be acknowledged after restart without
  * checking whether its historical evidence remains current. */
-static inline int r2_ci_knowledge_pending_step(const R2CICoordinator *binding,
+static inline int r2_ci_knowledge_pending_step_sweep(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,R2CISourceReader read,void *source,
-    int64_t *receipt,R2CIKnowledgeIntentState *state)
+    R2CIKnowledgeSweep *sweep,int64_t *receipt,R2CIKnowledgeIntentState *state)
 {
     if(!receipt || !state) return -1;
     *receipt=0;*state=R2_CI_KINTENT_PENDING;
@@ -135,7 +196,10 @@ static inline int r2_ci_knowledge_pending_step(const R2CICoordinator *binding,
         !r2_ci_coordinator_same(binding,&actual)) return -1;
     R2CIKnowledgeOperation o={0};
     int found=r2_ci_knowledge_pending_read(work,&binding->workspace,after,&o);
-    if(found!=1) return found;
+    if(found!=1) {
+        if(sweep) *sweep=(R2CIKnowledgeSweep){0};
+        return found;
+    }
     if(memcmp(o.review.target.bytes,binding->target.bytes,16) ||
         memcmp(o.review.journal.bytes,binding->journal.bytes,16)) return -1;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
@@ -145,11 +209,37 @@ static inline int r2_ci_knowledge_pending_step(const R2CICoordinator *binding,
     R2CIKnowledgeIntentState next=found?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_PENDING;
     if(!found) {
         int ready=1;
-        for(size_t i=0;i<o.count;i++) {
-            int n=r2_ci_knowledge_source_current(index,&o,i,read,source);
-            if(n<0) return -1;
-            if(!n) {next=R2_CI_KINTENT_OBSOLETE;ready=0;break;}
-            if(n!=1) ready=0;
+        if(o.expanded.receipt) {
+            const R2CICumulativeManifest *m=&o.expanded.manifest;
+            R2CIKnowledgeSweep local={0},*cursor=sweep?sweep:&local;
+            if(cursor->receipt!=o.receipt || memcmp(cursor->digest,o.expanded.digest,32) || cursor->next>=m->count) {
+                *cursor=(R2CIKnowledgeSweep){.receipt=o.receipt};
+                memcpy(cursor->digest,o.expanded.digest,32);
+            }
+            /* Production passes a cursor and performs at most one native
+               dependency refresh per opportunity. The original direct
+               API may synchronously finish a bounded operation. */
+            size_t limit=sweep?cursor->next+1:m->count;
+            for(;cursor->next<limit;cursor->next++) {
+                int n=r2_ci_knowledge_manifest_source_current(index,&m->sources[cursor->next].source,read,source);
+                if(n<0) {*cursor=(R2CIKnowledgeSweep){0};return -1;}
+                if(n!=1) {
+                    if(!n) next=R2_CI_KINTENT_OBSOLETE;
+                    *cursor=(R2CIKnowledgeSweep){0};ready=0;break;
+                }
+            }
+            if(ready && cursor->next<m->count) {
+                *receipt=o.receipt;*state=R2_CI_KINTENT_PENDING;return 1;
+            }
+            *cursor=(R2CIKnowledgeSweep){0};
+        } else {
+            if(sweep) *sweep=(R2CIKnowledgeSweep){0};
+            for(size_t i=0;i<o.count;i++) {
+                int n=r2_ci_knowledge_source_current(index,&o,i,read,source);
+                if(n<0) return -1;
+                if(!n) {next=R2_CI_KINTENT_OBSOLETE;ready=0;break;}
+                if(n!=1) ready=0;
+            }
         }
         if(ready) {
             if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
@@ -163,7 +253,14 @@ static inline int r2_ci_knowledge_pending_step(const R2CICoordinator *binding,
             }
         }
     }
+    if(sweep) *sweep=(R2CIKnowledgeSweep){0};
     if(next!=R2_CI_KINTENT_PENDING && r2_ci_knowledge_pending_ack(work,&o,next)) return -1;
     *receipt=o.receipt;*state=next;return 1;
+}
+static inline int r2_ci_knowledge_pending_step(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,R2CISourceReader read,void *source,
+    int64_t *receipt,R2CIKnowledgeIntentState *state)
+{
+    return r2_ci_knowledge_pending_step_sweep(binding,work,queue,index,after,read,source,NULL,receipt,state);
 }
 #endif
