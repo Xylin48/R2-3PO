@@ -153,6 +153,34 @@ int main(void)
         review.review.origin.state==R2_CI_ORIGIN_CHANGED && scalar(s.index,"SELECT count(*) FROM ci_basis_reaffirmation;")==1);
     assert(scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;")==2 &&
         scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;")==3);
+    /* A wide earlier relation must not hide a small later candidate
+       which matches the same actual remembered conversation. Use the
+       ordinary candidate and source-owner APIs rather than fake rows. */
+    for(int i=4;i<=9;i++) {
+        char *append=sqlite3_mprintf(
+            "INSERT INTO r2_log_events VALUES(%d,'a','a',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+            "INSERT INTO r2_log_pending_conversations VALUES(%d,'another report','assistant interpretation');",i,i,i);
+        assert(append);sql(src,append);sqlite3_free(append);
+        R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,i};
+        assert(!r2_ci_candidate_add(s.index,candidate,&key,1,reader,src));
+    }
+    R2CIConceptSources wide={0};assert(r2_ci_concept_sources(s.index,candidate,&wide,&review)==1 &&
+        wide.count>R2_CI_CONTEXT_SOURCES);
+    R2EvidenceKey fourth={g,R2_EVIDENCE_LIFE_LOG,4};
+    int64_t later=0;
+    assert(!r2_ci_candidate_create(s.index,&a,&fourth,"another scoped relation","fixture",
+        reader,src,&later) && later>candidate);
+    int index_writes=sqlite3_total_changes(s.index),source_writes=sqlite3_total_changes(src);
+    cue=1;
+    assert(r2_ci_turn_concept_context(s.index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
+        context.review.candidate==later && context.cue.id==1 && context.sources==2 && context.verified==2);
+    assert(sqlite3_total_changes(s.index)==index_writes && sqlite3_total_changes(src)==source_writes);
+    int64_t selected_cues[2]={1,4};
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected first report' WHERE event_id=1;");
+    assert(r2_ci_turn_concept_context(s.index,&b->target,&b->journal,selected_cues,2,reader,src,&context)==1 &&
+        context.review.candidate==later && context.cue.id==4 && context.verified==1 && context.sources==2 &&
+        context.review.review.incomplete);
+    assert(sqlite3_total_changes(s.index)==index_writes);
     r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native explicit knowledge adoption and reaffirmation fixture passed.");return 0;
