@@ -45,6 +45,13 @@ static inline int r2_ci_cue_reconcile_init(sqlite3 *db)
         "INSERT INTO main.ci_cue_reconcile_state(singleton,boot_queue,boot_offer,boot_done,candidate_after) "
         "SELECT 1,zeroblob(16),0,NOT EXISTS(SELECT 1 FROM main.ci_formation_result),0 "
         "ON CONFLICT(singleton) DO NOTHING;",NULL,NULL,NULL)==SQLITE_OK;
+    /* Add a visit-round boundary without changing the old state or event
+       cursors. Old binaries use named columns and can ignore this field. */
+    int64_t column=0;
+    if(ok) ok=!r2_ci_scalar(db,"SELECT count(*) FROM pragma_table_info('ci_cue_reconcile_state','main') WHERE name='candidate_through';",&column) &&
+        (column==1 || (column==0 && sqlite3_exec(db,
+            "ALTER TABLE main.ci_cue_reconcile_state ADD COLUMN candidate_through INTEGER NOT NULL DEFAULT 0 CHECK(candidate_through>=0);",
+            NULL,NULL,NULL)==SQLITE_OK));
     return r2_ci_finish(db,ok);
 }
 
@@ -270,10 +277,48 @@ static inline int r2_ci_cue_coverage_tx(sqlite3 *db,int64_t candidate,int *pendi
     *pending=n!=0;return 0;
 }
 
-/* One bounded migration chunk or one candidate opportunity. Both the
- * global round-robin cursor and per-candidate event cursor commit with
- * the cue inserts. Restart cannot discard work or repeatedly select
- * the first candidate. No native reads, inference or classification. */
+/* A visit is not completed reconciliation. Commit only the scheduling
+ * position here; the candidate's evidence cursor and cue inserts remain
+ * atomic in the subsequent transaction. A candidate-specific rollback,
+ * including a crash between these transactions, cannot starve later IDs.
+ * No new ID extends the captured round. A legacy writer may advance the
+ * old cursor beyond the saved bound; capture a new bound in that case. */
+static inline int r2_ci_cue_visit_tx(sqlite3 *db,int64_t global,int64_t *candidate)
+{
+    *candidate=0;
+    int64_t through=0;
+    if(r2_ci_scalar(db,"SELECT candidate_through FROM main.ci_cue_reconcile_state WHERE singleton=1;",&through) ||
+        through<0 || ((!through || global>through) &&
+        r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_candidate;",&through))) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT id FROM main.ci_candidate WHERE id>?1 AND id<=?2 ORDER BY id LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,global);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        *candidate=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && *candidate>global && *candidate<=through?
+            sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!*candidate) through=0;
+    st=NULL;
+    rc=sqlite3_prepare_v2(db,"UPDATE main.ci_cue_reconcile_state SET candidate_after=?1,candidate_through=?2 WHERE singleton=1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,*candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1) return -1;
+    int64_t saved_after=0,saved_through=0;
+    if(r2_ci_scalar(db,"SELECT candidate_after FROM main.ci_cue_reconcile_state WHERE singleton=1;",&saved_after) ||
+        r2_ci_scalar(db,"SELECT candidate_through FROM main.ci_cue_reconcile_state WHERE singleton=1;",&saved_through) ||
+        saved_after!=*candidate || saved_through!=through) return -1;
+    return 0;
+}
+
+/* One bounded migration chunk or one candidate opportunity. Bootstrap
+ * remains atomic. Only the visit cursor may advance on a candidate
+ * failure; its event cursor and materialized evidence never do.
+ * No native reads, inference or classification. */
 static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
 {
     if(!out) return -1;
@@ -288,15 +333,13 @@ static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
         if(r2_ci_finish(db,ok)) return -1;
         *out=v;return 1;
     }
-    sqlite3_stmt *st=NULL;
-    int rc=ok?sqlite3_prepare_v2(db,"SELECT id FROM main.ci_candidate WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL):SQLITE_ERROR;
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,global);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    if(rc==SQLITE_ROW) {
-        v.candidate=sqlite3_column_int64(st,0);
-        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && v.candidate>global?sqlite3_step(st):SQLITE_ERROR;
-    }
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    if(ok) ok=!r2_ci_cue_visit_tx(db,global,&v.candidate);
+    if(r2_ci_finish(db,ok)) return -1;
+    if(!v.candidate) return 0;
+    /* Expose the failed visit's identity without claiming event progress. */
+    out->candidate=v.candidate;
+    if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    sqlite3_stmt *st=NULL;int rc=SQLITE_OK;
     R2EvidenceKey endpoints[2]={0};R2CICueEvent events[R2_CI_CUE_RECONCILE_BATCH]={0};
     if(ok && v.candidate) {
         ok=r2_ci_cue_candidate_tx(db,v.candidate,endpoints,&v.after)==1 &&
@@ -319,19 +362,7 @@ static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
                 r2_evidence_key_equal(&saved[0],&endpoints[0]) && r2_evidence_key_equal(&saved[1],&endpoints[1]);
         }
     }
-    if(ok && global!=v.candidate) {
-        st=NULL;
-        rc=sqlite3_prepare_v2(db,"UPDATE main.ci_cue_reconcile_state SET candidate_after=?1 WHERE singleton=1;",-1,&st,NULL);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.candidate);
-        if(rc==SQLITE_OK) rc=sqlite3_step(st);
-        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
-    }
-    if(ok) {
-        R2EvidenceGeneration saved={0};int64_t saved_offer=0,cursor=0;int saved_done=0;
-        ok=!r2_ci_cue_state_tx(db,&saved,&saved_offer,&saved_done,&cursor) &&
-            !memcmp(saved.bytes,q.bytes,16) && saved_offer==offer && saved_done==done && cursor==v.candidate;
-    }
     if(r2_ci_finish(db,ok)) return -1;
-    *out=v;return v.candidate!=0;
+    *out=v;return 1;
 }
 #endif
