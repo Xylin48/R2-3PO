@@ -89,7 +89,8 @@ static inline int r2_ci_synthesis_rationale_tx(sqlite3 *work,const R2CIConceptSe
         unsigned char digest[32];
         int ok=note && g && length>0 && length<=R2_CI_CUMULATIVE_NOTE &&
             !memchr(note,0,(size_t)length) && r2_input_is_utf8(note) &&
-            r2_ci_synthesis_digest(note,(size_t)length,digest) && !memcmp(digest,ref->rationale_digest,32) &&
+            r2_ci_assessment_digest((R2CIAssessmentKind)sqlite3_column_int(st,0),note,(size_t)length,digest) &&
+            !memcmp(digest,ref->rationale_digest,32) &&
             sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int(st,0)==(int)coverage->assessed[pos] &&
             sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int64(st,3)==key->id &&
             sqlite3_column_type(st,4)==SQLITE_INTEGER && sqlite3_column_int64(st,4)==sel->thread &&
