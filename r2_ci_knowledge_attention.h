@@ -1,14 +1,15 @@
 #ifndef R2_CI_KNOWLEDGE_ATTENTION_H
 #define R2_CI_KNOWLEDGE_ATTENTION_H
 #include "r2_ci_attention.h"
-#include "r2_ci_concept_review.h"
+#include "r2_ci_knowledge_result.h"
 #include "r2_ci_association.h"
 #include "r2_ci_delivery.h"
 
 /* Existing workspace cues can bring an unresolved hypothesis or native
  * association into consideration. Only exact source identity matches;
  * repeated classification and mirrored evidence do not increase rank.
- * No new learned relation, belief score or source payload is generated. */
+ * Adopted candidate revisions retain their direction and observed status.
+ * Discovery does not itself adopt a relation or resolve native payload. */
 typedef enum {R2_CI_KNOWLEDGE_HYPOTHESIS=1,R2_CI_KNOWLEDGE_ASSOCIATION} R2CIKnowledgeKind;
 typedef struct {
     R2CIAssociation receipt;
@@ -18,6 +19,7 @@ typedef struct {
 typedef struct {
     int64_t id;
     uint64_t matched,current;
+    R2CIAdoption adoption; /* for a candidate, not a native association */
     union {R2CIMetaReview hypothesis;R2CIKnowledgeAssociation association;} review;
 } R2CIKnowledgeItem;
 typedef struct {
@@ -135,8 +137,12 @@ static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
     for(size_t i=0;ok && i<p.count;i++) {
         R2CIKnowledgeItem *item=&p.items[i];*item=candidates[i];item->current=item->matched&current;
         p.next_after=item->id;
-        if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) ok=r2_ci_meta_review_tx(index,item->id,&item->review.hypothesis)==1;
-        else {
+        if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) {
+            R2CIConceptReview review={0};
+            ok=r2_ci_concept_review_tx(index,item->id,&review)==1 &&
+                r2_ci_adoption_tx(index,&review,&item->adoption)>=0;
+            if(ok) item->review.hypothesis=review.review;
+        } else {
             R2CIRelation r={0};R2CIKnowledgeAssociation *a=&item->review.association;
             ok=r2_ci_relation_read_tx(index,item->id,&r)==1;
             if(ok) {
