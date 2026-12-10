@@ -8309,7 +8309,14 @@ static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
                     v.review.candidate, v.cue.id, p, s, v.adoption.id, v.historical_roots,
                     v.verified, v.sources, note_json) : -1;
                 if (note) json_object_put(note);
-            } else if (v.verified != v.sources)
+            } else if (v.adoption.extended)
+                n = asprintf(&result,
+                    "Related scoped hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Prior extended adoption receipt=%" PRId64 "; adoption=%s. "
+                    "Fresh cue and endpoint checks: %zu/%zu; observed historical review is not a fresh full-source verification. "
+                    "Prior integrated interpretation is not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.adoption.id, adoption, v.verified, v.sources);
+            else if (v.verified != v.sources)
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
                     "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Comparison reconciliation pending=%s; older comparison cues outside window=%s. Review incomplete; prior classifications are not current evidence.\n",
