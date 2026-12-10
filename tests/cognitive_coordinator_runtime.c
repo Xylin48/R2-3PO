@@ -40,6 +40,7 @@ int main(void)
     sql(work,"CREATE TRIGGER block_cursor BEFORE UPDATE ON ci_delivery BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     s.db=NULL;
     assert(!r2_ci_coordinator_tick(&c,work,queue,idx,reader,&s,8,NULL,NULL,&t) && t.blocked==R2_CI_LANE_DELIVERY && t.deferred==3 && (t.idle&R2_CI_LANE_CONSOLIDATION));
+    assert(t.delivery_fault.stage==R2_CI_DELIVERY_FAULT_CHECKPOINT && t.delivery_fault.event>0 && !t.failed_job);
     assert(r2_ci_job_read(queue,b,&job)==1 && job.state==R2_CI_JOB_DEFERRED && job.attempt==1);
     reads=s.reads;assert(!r2_ci_coordinator_tick(&c,work,queue,idx,reader,&s,8,NULL,NULL,&t) && t.attempted==2 && s.reads==reads);
     sql(work,"DROP TRIGGER block_cursor;");s.db=src;
