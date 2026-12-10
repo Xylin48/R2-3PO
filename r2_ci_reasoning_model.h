@@ -20,6 +20,8 @@ typedef struct {
     R2CIConceptReview review;
     R2CIReasoningScope scope;
     R2CICumulativePlan cumulative;
+    R2CISynthesisPlan synthesis;
+    int synthesis_available;
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t count,total,endpoint_slots[2];
     int reaffirm_allowed,adopt_allowed;
@@ -227,10 +229,45 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
         /* The helper consumes rows on both success and failure. */
         ok=!r2_ci_reasoning_json_add(root,"utterances",rows);rows=NULL;
     }
+    /* A complete assessment session may offer one exact synthesis page.
+       The original utterances remain required; remove this optional
+       page as a whole when it cannot fit. */
+    int synthesis_visible=0;
+    if(ok && v->synthesis.start) {
+        struct json_object *stage=json_object_new_object(),*page=json_object_new_array();
+        ok=stage && page &&
+            !r2_ci_reasoning_json_add(stage,"integrated_rationales",json_object_new_int64((int64_t)v->synthesis.after)) &&
+            !r2_ci_reasoning_json_add(stage,"total_rationales",json_object_new_int64((int64_t)v->synthesis.total)) &&
+            !r2_ci_reasoning_json_add(stage,"complete",json_object_new_boolean(!v->synthesis.count)) &&
+            !r2_ci_reasoning_json_add(stage,"previous_synthesis",json_object_new_string(v->synthesis.prior_note)) &&
+            !r2_ci_reasoning_json_add(stage,"scope",json_object_new_string("prior attributed interpretations, not new native evidence or authorization to adopt"));
+        for(size_t i=0;ok && i<v->synthesis.count;i++) {
+            const R2CICumulativeRationale *a=&v->synthesis.page[i];
+            struct json_object *row=json_object_new_object();
+            ok=row &&
+                !r2_ci_reasoning_json_add(row,"native_event",json_object_new_int64(a->key.id)) &&
+                !r2_ci_reasoning_json_add(row,"reasoning_receipt",json_object_new_int64(a->ref.receipt)) &&
+                !r2_ci_reasoning_json_add(row,"assessment_slot",json_object_new_int64((int64_t)a->ref.slot)) &&
+                !r2_ci_reasoning_json_add(row,"kind",json_object_new_string(r2_ci_assessment_label(a->assessment.kind))) &&
+                !r2_ci_reasoning_json_add(row,"prior_interpretation",json_object_new_string(a->assessment.note));
+            if(ok && !json_object_array_add(page,row)) row=NULL;else ok=0;
+            if(row) json_object_put(row);
+        }
+        if(ok) {ok=!r2_ci_reasoning_json_add(stage,"next_rationales",page);page=NULL;}
+        if(ok) {ok=!r2_ci_reasoning_json_add(root,"cumulative_synthesis",stage);stage=NULL;}
+        if(page) json_object_put(page);
+        if(stage) json_object_put(stage);
+        if(ok) {
+            const char *with_page=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
+            if(!with_page) ok=0;
+            else if(strlen(with_page)>R2_CI_REASON_JSON_BYTES) json_object_object_del(root,"cumulative_synthesis");
+            else {synthesis_visible=1;v->synthesis_available=v->synthesis.count!=0;}
+        }
+    }
     /* A bounded excerpt of prior rationale, explicitly historical. Keep
        it separate from native utterances; omit the whole optional excerpt
        if it cannot fit without displacing required input. */
-    if(ok && v->cumulative.recent_count) {
+    if(ok && !synthesis_visible && v->cumulative.recent_count) {
         struct json_object *recent=json_object_new_array();
         if(!recent) ok=0;
         for(size_t i=0;ok && i<v->cumulative.recent_count;i++) {
@@ -298,6 +335,8 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
        experience. Preserve endpoints and existing source order after
        it. A bounded inference is not exhaustive comparison coverage. */
     if(v.total>R2_CI_CONCEPT_SOURCE_MAX || r2_ci_cumulative_plan(work,s,&v.cumulative)<0) return -1;
+    if(v.cumulative.start && v.cumulative.done==v.cumulative.total &&
+        r2_ci_synthesis_plan(work,s,&v.cumulative,&v.synthesis)<0) return -1;
     for(size_t i=0;i<v.total;i++) {
         const R2CIConceptObservation *o=&s->refresh.observations[i];
         if(!o->exact_observation || o->status!=R2_CI_RESOLVED)
@@ -465,6 +504,22 @@ static inline int r2_ci_reasoning_parse_assessments(const R2CIReasoningInput *in
     return 0;
 }
 
+/* A synthesis choice may integrate exactly the supplied page, never
+ * skip an unseen page or reinterpret its progress as adoption. */
+static inline int r2_ci_reasoning_parse_synthesis(const R2CIReasoningInput *in,
+    struct json_object *obj,char out[R2_CI_SYNTHESIS_NOTE+1])
+{
+    if(!obj || json_object_is_type(obj,json_type_null)) return 0;
+    struct json_object *note=NULL;
+    if(!in->synthesis_available || !in->synthesis.count ||
+        !json_object_is_type(obj,json_type_object) || json_object_object_length(obj)!=1 ||
+        !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string)) return -1;
+    const char *text=json_object_get_string(note);int length=json_object_get_string_len(note);
+    if(!text || length<=0 || length>R2_CI_SYNTHESIS_NOTE ||
+        memchr(text,0,(size_t)length) || !r2_input_is_utf8(text)) return -1;
+    memcpy(out,text,(size_t)length);return 0;
+}
+
 /* The production caller uses the existing complete-JSON parser. Require
  * the typed result, not permissive conversion of numeric/string fields.
  * A classification must refer to a supplied source slot and an exact
@@ -478,13 +533,14 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!in || !in->count || in->count>R2_CI_REASON_INPUT_MAX || !obj ||
         !json_object_is_type(obj,json_type_object) ||
         (json_object_object_length(obj)!=3 && json_object_object_length(obj)!=4)) return -1;
-    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL,*review=NULL;
+    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL,*review=NULL,*synthesis=NULL;
     if(json_object_object_length(obj)==4 && !json_object_object_get_ex(obj,"knowledge",&knowledge) &&
-        !json_object_object_get_ex(obj,"review",&review)) return -1;
+        !json_object_object_get_ex(obj,"review",&review) && !json_object_object_get_ex(obj,"synthesis",&synthesis)) return -1;
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
-    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.cumulative=in->cumulative,.considered_count=in->count};
+    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.cumulative=in->cumulative,
+        .synthesis=in->synthesis,.considered_count=in->count};
     memcpy(v.gaps,in->gaps,sizeof(v.gaps));v.comparison_gap=in->comparison_gap;
     for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
@@ -505,7 +561,8 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
         v.polarity=(int)pol;v.length=(size_t)bytes;v.source=a->receipt;
     }
     if(r2_ci_reasoning_parse_knowledge(in,knowledge,&v.knowledge) ||
-        r2_ci_reasoning_parse_assessments(in,review,v.assessments) || !r2_ci_reasoning_decision_valid(&v)) return -1;
+        r2_ci_reasoning_parse_assessments(in,review,v.assessments) ||
+        r2_ci_reasoning_parse_synthesis(in,synthesis,v.synthesis_note) || !r2_ci_reasoning_decision_valid(&v)) return -1;
     *out=v;return 0;
 }
 
@@ -523,6 +580,12 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
     R2CICumulativePlan cumulative={0};
     if(r2_ci_cumulative_plan(work,s,&cumulative)<0) return -1;
     if(!r2_ci_cumulative_same(&in->cumulative,&cumulative)) return 0;
+    if(in->synthesis.start) {
+        R2CISynthesisPlan synthesis={0};
+        int n=r2_ci_synthesis_plan(work,s,&cumulative,&synthesis);
+        if(n<0) return -1;
+        if(n!=1 || !r2_ci_synthesis_same(&in->synthesis,&synthesis)) return 0;
+    }
     for(size_t i=0;i<in->count;i++) {
         const R2CIReasoningSource *a=&in->items[i];
         if(a->position>=s->refresh.sources.count ||
