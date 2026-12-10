@@ -43,12 +43,12 @@ static inline int r2_ci_reasoning_json_add(struct json_object *obj,const char *k
  * Preserve every selected classification of this root, including
  * conflicting or unresolved lineage. No old prose is reconstructed. */
 static inline int r2_ci_reasoning_history_json(struct json_object *row,
-    const R2CIConceptReview *review,const R2CIRevision *fresh)
+    const R2CIConceptSources *sources,const R2CIRevision *fresh)
 {
     struct json_object *items=NULL;
     const char *kind[]={"observed negative","stale classification","unavailable classification"};
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
-        const R2CIHistoryRow *old=&review->history_focus[i];
+        const R2CIHistoryRow *old=&sources->focus_rows[i];
         if(!old->id || !r2_evidence_key_equal(&old->lineage.root.key,&fresh->key)) continue;
         if(!items) items=json_object_new_array();
         if(!items) return -1;
@@ -79,7 +79,7 @@ static inline int r2_ci_reasoning_omitted_history_json(struct json_object *root,
     struct json_object *items=NULL;
     const char *kind[]={"observed negative","stale classification","unavailable classification"};
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
-        const R2CIHistoryRow *old=&s->review.history_focus[i];
+        const R2CIHistoryRow *old=&s->refresh.sources.focus_rows[i];
         if(!old->id) continue;
         int included=0;
         for(size_t j=0;j<in->count;j++)
@@ -153,7 +153,7 @@ static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CICon
             !r2_ci_reasoning_json_add(row,"proposal_endpoint",json_object_new_boolean(
                 (sources->sources[a->position].roles & (R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))!=0)) &&
             !r2_ci_reasoning_json_add(row,"user_text",json_object_new_string_len(a->text,(int)a->length));
-        if(ok) ok=!r2_ci_reasoning_history_json(row,&s->review,&a->receipt);
+        if(ok) ok=!r2_ci_reasoning_history_json(row,sources,&a->receipt);
         if(ok && !json_object_array_add(rows,row)) row=NULL;
         else ok=0;
         if(row) json_object_put(row);
@@ -202,7 +202,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
        received semantic review. Unavailable payloads remain omitted. */
     for(size_t k=0;k<R2_CI_HISTORY_FOCUS_MAX && older==SIZE_MAX;k++) {
         size_t kind=((size_t)(t.version-1)%R2_CI_HISTORY_FOCUS_MAX+k)%R2_CI_HISTORY_FOCUS_MAX;
-        const R2CIHistoryRow *row=&s->review.history_focus[kind];
+        const R2CIHistoryRow *row=&s->refresh.sources.focus_rows[kind];
         if(!row->id) continue;
         for(size_t i=0;i<v.total;i++) if(
             (s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_OLDER_ROOT) &&
