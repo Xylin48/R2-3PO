@@ -103,7 +103,7 @@ if "strncmp(content, R2_STARTUP_MEMORY_HEADING," not in core or \
 if "if (r2_is_startup_memory_context(content))\n                audit_startup_memory = 1;" not in core:
     raise SystemExit("Prompt audit must identify startup memory using the same section boundary.")
 if "for (int priority = 0; priority < 8" not in core:
-    raise SystemExit("Inference serialization does not iterate all six context priorities.")
+    raise SystemExit("Inference serialization does not iterate all eight context priorities.")
 if "int message_priority = r2_inference_system_priority(" not in core or "if (message_priority != priority) continue;" not in core:
     raise SystemExit("Serialized context budgeting does not apply the shared context-priority function.")
 
@@ -141,10 +141,13 @@ for marker in (
     "if (rc != SQLITE_ROW)",
     "sqlite3_errmsg(reader)",
     "append_memory_record(&out, &length, &capacity",
-    "if (failed)",
+    "if (failed || (spans && !r2_memory_spans_match(spans, length)))",
 ):
     if marker not in retrieval:
         raise SystemExit(f"Current-turn retrieval does not handle {marker!r}.")
+failure = retrieval[retrieval.index("if (failed || (spans && !r2_memory_spans_match"):].split("return out;", 1)[0]
+if "free(out);" not in failure or "return NULL;" not in failure:
+    raise SystemExit("Current-turn retrieval must discard failed or mismatched record output.")
 if "CURRENT TURN RETRIEVAL STATUS:" not in core or "memory_unavailable = 1;" not in core:
     raise SystemExit("Conversation does not surface current-turn memory retrieval failure.")
 

@@ -72,15 +72,25 @@ static void verify_visual_associations(const char *const keywords[], int expecte
     int incomplete = 0;
     assert(r2_collect_visual_messages(rows, &count, R2_ASSOCIATION_MESSAGE_LIMIT,
         keywords, 1, 1, &incomplete, NULL) == 0);
-    assert(count == 3 && incomplete == expected_incomplete);
+    assert(count == (expected_incomplete ? 4U : 3U) && incomplete == expected_incomplete);
+    const char *first = expected_incomplete ? "image=fixture-4.png" : "image=fixture-3.png";
+    const char *second = expected_incomplete ? "image=fixture-3.png" : "image=fixture-1.png";
     assert(strstr(rows[0].content, "RELATED VISUAL EXPERIENCES") &&
-           strstr(rows[0].content, visual_text));
+           strstr(rows[0].content, first));
     assert(strstr(rows[1].content, "RELATED VISUAL EXPERIENCES") &&
-           strstr(rows[1].content, visual_text));
+           strstr(rows[1].content, second));
     assert(strstr(rows[2].content, "PRIOR VISUAL EXPERIENCES") &&
+           strstr(rows[2].content, "image=fixture-2.png") &&
            strstr(rows[2].content, "another visual row") &&
            !strstr(rows[2].content, visual_text));
-    for (size_t i = 0; i < 2; ++i) {
+    if (expected_incomplete) {
+        /* The independent recent quota may include the third match.
+           The topic cap still applies and each observation appears once. */
+        assert(strstr(rows[3].content, "PRIOR VISUAL EXPERIENCES") &&
+               strstr(rows[3].content, "image=fixture-1.png"));
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (i == 2) continue;
         const char *match = strstr(rows[i].content, visual_text);
         assert(match && !strstr(match + strlen(visual_text), visual_text));
     }
@@ -441,6 +451,10 @@ int main(void)
         "(1,'learned lessons from the exact memory fixture','experience','2001-01-01'),"
         "(2,'learned unreadable memory '||CAST(x'80' AS TEXT),'experience','2001-01-02');",
         NULL, NULL, NULL) == SQLITE_OK);
+    /* The production reader receives a migrated memory store at startup.
+       Keep the old rows and exercise their real additive migration. */
+    assert(db_exec("BEGIN IMMEDIATE;") == 0 && migrate_memory_schema() == 0 &&
+           db_exec("COMMIT;") == 0);
     use_stored_memories = 1;
     char *reflection = r2_diary_build_reflection_context(20);
     assert(reflection && strstr(reflection, "learned lessons from the exact memory fixture") &&
@@ -448,7 +462,7 @@ int main(void)
            !strstr(reflection, "learned unreadable memory"));
     free(reflection);
     assert(!r2_retrieve_memories("learned lessons"));
-    failed_sql = "SELECT id,memory,category,updated_at FROM memories";
+    failed_sql = "SELECT id,memory,category,updated_at,created_at FROM memories";
     allowed_rows = 1;
     assert(!r2_diary_build_reflection_context(20));
     failed_sql = NULL;

@@ -2828,3 +2828,74 @@ IV A15/A21/A25/A27, V35/V36/V38/V39.
 
 No schema change, new database, startup identity/model change, main
 merge, physical deployment, Alternate Self or Living Colors work.
+
+
+Audit 553 verification continuation — executable source 94f4925
+2026-12-10
+
+Complete strict legacy and cognitive builds, exit 0. The tracked native
+runner passed 44/44 with --timeout 600. It passed 44/44 again with
+--sanitize --timeout 600 and LSAN_OPTIONS=detect_leaks=0. ASan and
+UBSan emitted no diagnostics. Leak checking itself is unverified here
+because the sandbox stops LeakSanitizer's process inspection. The
+conversation-context, recall/reflection, and wrapped visual request
+fixtures also passed. The visual exercise used synthetic transport and
+encoder boundaries. The installed Qwen model and actual devices were
+not exercised.
+
+Mixed scheduler pressure: compiled an isolated C driver against the
+same production scheduler headers with -O1 -g, ASan and UBSan. It used
+a file-backed native owner, queue, index and workspace in WAL mode,
+64 actual persisted workspace activations, 1,984 initial original
+turns, 16 live arrivals, eight 64-source correction rounds and a
+scheduler close/reopen after round four. Each round verified an exact
+new receipt resolving to the identical original episode ID. PASS:
+2,000 original episodes and native identities, 2,512 acknowledged
+jobs and destination receipts, 47,264 scheduler calls including
+1,024 unchanged-replay calls with zero queue writes, unchanged
+workspace checkpoint and no scheduler writes to the native owner.
+Foreign-key checks were clean. Instrumented elapsed time 133.21 s,
+max RSS 434,196 KiB, no sanitizer diagnostics. This complements the
+separate faulted 2,000-turn version of the repository scheduler fixture.
+
+Production context verification: a later independent contrary native
+event was committed, observed and classified via the standard source
+and candidate APIs on the disposable model-fixture stores. The next
+actual serialized Llama request carried the prior adoption receipt and
+its dispute via a second historical cue, without the superseded
+synthesis or a current root count. The original destination receipt
+remained intact. In a separate launch the cognitive startup rejected
+an unrelated optional database, left that file byte-identical, and
+the ordinary native path supplied the exact previous exchange and
+persisted a new complete turn. V36/V37/V38, CI-01/10/21.
+
+Foreground timing: the original fixture's 0.4 s prompt spacing gave
+one enabled run no source-lane advancement during its roughly
+five-second sample period. The runner now spaces identical prompts
+two seconds apart and captures its final feed position before
+shutdown. With the same production core, 8,192 context, 4,096 historical
+fixture turns, wrapped deterministic responses and ABBA ordering:
+disabled p50/p95 40.9/67.8 ms, enabled 46.6/91.8 ms, 24 measured
+turns per mode. Both enabled runs advanced from 1 to 3 of 4,210
+during sampling. These exploratory figures include host load variation.
+
+Additional context regressions found two stale fixture assumptions.
+The third matching image exceeded the topic quota but had a distinct
+native ID and was still eligible for the independent recent visual
+quota. Verify exact image identities and headings so deduplication
+still excludes repeated IDs while distinct equal-text observations
+are retained. The in-memory reflection fixture also skipped the
+existing memory schema migration and its injected SQL failure named an
+older SELECT. Run the original additive migration over the seeded
+legacy rows and inject the I/O failure in the real timestamp-aware
+query. The current-turn structural check follows the actual combined
+failure/span guard and requires discarded output. Both updated
+fixtures passed; foreground runtime semantics are unchanged by
+these fixture adjustments. The original visual assertion was also
+reproduced on unmodified 3150f5ad.
+
+P5 remains open for real Ollama inference, physical-host responsiveness,
+long-duration operation and broader retained-history/version-pair
+coverage. Keep the enabled/default settings and deployment boundary
+unchanged. Separate unsettled pre-commit claims and deferred jobs
+still use the existing explicit exclusive retry contract.
