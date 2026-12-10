@@ -17358,10 +17358,12 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         "When cumulative_review is present, you may instead add a JSON member named review containing [{\"slot\":1,\"kind\":\"support\",\"note\":\"brief reason\"}] "
         "using actual supplied slots marked unassessed. Kind is support, contradict, irrelevant, or uncertain; note must explain the relation to the scoped proposition in at most 192 UTF-8 bytes. "
         "Set classification null and omit knowledge when returning review. These are revisable interpretations, not classifications or votes; omit review when you do not choose to assess a source. "
-        "Prior assessment counts are not new evidence and do not authorize adoption. "
+        "Prior assessment counts are not new evidence and do not by themselves authorize adoption. "
         "When cumulative_synthesis is present and complete is false, you may instead add a JSON member named synthesis containing {\"note\":\"integrated interpretation\"}. "
         "Combine previous_synthesis and every supplied next_rationales entry, retaining meaningful disagreement, uncertainty, scope and possible dependence, in at most 512 UTF-8 bytes. "
         "Set classification null and omit knowledge and review. This is a revisable integration of prior interpretations, not fresh evidence or adoption. "
+        "When cumulative_synthesis is complete and its adoption_available is true, you may instead choose knowledge:{\"kind\":\"adopt_cumulative\"}, with classification null. "
+        "Accept only a revisable working relation consistent with the complete synthesis, current utterances, scope and source dependence. State your reason in the ordinary note. Omit the choice if you remain uncertain. "
         "If you choose to continue reviewing or synthesizing, wait false leaves the thought suspended; waiting requests further evidence.";
     R2CIReasoningInput input = {0};
     int prepared = r2_ci_reasoning_input(&r->maintenance, runtime->work, runtime->queue,
