@@ -445,6 +445,19 @@ struct R2EvidenceGeneration;
 int r2_log_search_additional_records_scoped(const char *query, int limit, int include_operational,
     const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
     struct R2EvidenceGeneration *generation);
+/* Optional pure observer of the first observe_limit emitted rows, in the
+ * same native snapshot as their rendered search record. The observer borrows
+ * a complete native record only for the call; it must not reenter the owner,
+ * take another subsystem lock, or write. An unavailable observation does not
+ * remove a legacy rendered row. No callbacks when generation is unavailable.
+ * Output ordinal is the zero-based position in this returned batch. */
+struct R2EvidenceRecord;
+typedef void (*R2LogCueObserver)(void *context, size_t ordinal,
+    const struct R2EvidenceGeneration *generation, const struct R2EvidenceRecord *record);
+int r2_log_search_additional_records_observed(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    struct R2EvidenceGeneration *generation, size_t observe_limit,
+    R2LogCueObserver observe, void *context);
 /* Recent captured observations and recorded activity outcomes independent of search terms. */
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch);
 void r2_log_release_records(R2LogRecordBatch *batch);
