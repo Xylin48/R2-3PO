@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include "r2_ci_runtime.h"
 #include "r2_ci_reasoning_pending.h"
+#include "r2_ci_knowledge_pending.h"
 
 /* Owner of three explicitly supplied derived connections. This object is
  * used only by the existing post-turn scheduler, never by a new worker.
@@ -16,7 +17,7 @@ typedef struct {
     unsigned ticks_until_feed;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
-    int64_t pending_after,candidate_after,formation_after,history_after;
+    int64_t pending_after,candidate_after,formation_after,history_after,knowledge_after;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -27,9 +28,10 @@ typedef struct {
     int bounds_status;
     R2CIFeedResult feed;
     R2CIRecurrentStep step;
-    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history */
+    unsigned intent_lane; /* 1 pending classification, 2 candidate admission, 3 history, 4 knowledge */
     int64_t intent_id;
     R2CIReasoningState intent_state;
+    R2CIKnowledgeIntentState knowledge_state;
     R2CIHistoryResult history_result;
     R2CIHistoryScan history;
     R2CIHistoryReduceResult reduction_result;
@@ -169,8 +171,16 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         out->intent_lane=2;s->intent_lane=2;
         return r2_ci_scheduler_candidate_next(s,&out->intent_id);
     }
-    out->intent_lane=3;s->intent_lane=0;
-    return r2_ci_scheduler_history_next(s,read,source,now,yield,yield_ctx,out);
+    if(s->intent_lane==2) {
+        out->intent_lane=3;s->intent_lane=3;
+        return r2_ci_scheduler_history_next(s,read,source,now,yield,yield_ctx,out);
+    }
+    out->intent_lane=4;s->intent_lane=0;
+    int rc=r2_ci_knowledge_pending_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        s->knowledge_after,read,source,&out->intent_id,&out->knowledge_state);
+    if(rc==1) s->knowledge_after=out->intent_id;
+    else if(!rc) s->knowledge_after=0;
+    return rc;
 }
 
 /* One formation opportunity per call. Reconcile a committed result
