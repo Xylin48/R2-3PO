@@ -19,7 +19,7 @@ typedef struct {
     unsigned ticks_until_feed;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
-    int64_t pending_after,pending_through,formation_after,knowledge_after,knowledge_through;
+    int64_t pending_after,pending_through,formation_after,formation_through,knowledge_after,knowledge_through;
     R2CIRecurrentCursor candidates,history_candidates,inventory_candidates;
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t extended_after,extended_through;
@@ -198,12 +198,12 @@ static inline int r2_ci_scheduler_inventory_next(R2CISchedulerRuntime *s,R2CISou
     return n;
 }
 /* Select only the receipt identity before parsing or delivering its
- * contents. The finite bound comes from the common monotonic reasoning
- * receipt ID; each lane keeps its own disposable round. A corrupt
+ * contents. The finite bound comes from the monotonic reasoning receipt
+ * or formation offer ID; each lane keeps its own disposable round. A corrupt
  * payload or failed owner operation cannot pin this visit cursor.
  * The delivery readers are bounded to the exact chosen ID. */
 typedef enum {
-    R2_CI_VISIT_CLASSIFICATION=1,R2_CI_VISIT_KNOWLEDGE,R2_CI_VISIT_EXTENDED
+    R2_CI_VISIT_CLASSIFICATION=1,R2_CI_VISIT_KNOWLEDGE,R2_CI_VISIT_EXTENDED,R2_CI_VISIT_FORMATION
 } R2CIPendingVisit;
 
 static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit kind,
@@ -220,10 +220,15 @@ static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit k
     case R2_CI_VISIT_EXTENDED:
         if(!r2_evidence_generation_valid(workspace)) return -1;
         query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
+    case R2_CI_VISIT_FORMATION:
+        query="SELECT id FROM main.ci_formation_offer WHERE state=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT 1;";break;
     default:return -1;
     }
     int64_t bound=*through;
-    if(!bound && r2_ci_scalar(work,"SELECT COALESCE(max(id),0) FROM main.ci_concept_reasoning;",&bound)) return -1;
+    const char *maximum=kind==R2_CI_VISIT_FORMATION?
+        "SELECT COALESCE(max(id),0) FROM main.ci_formation_offer;":
+        "SELECT COALESCE(max(id),0) FROM main.ci_concept_reasoning;";
+    if(!bound && r2_ci_scalar(work,maximum,&bound)) return -1;
     if(bound<*after) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,query,-1,&st,NULL);
@@ -366,14 +371,18 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next(
     if(!out) return R2_CI_FORM_NEXT_ERROR;
     *out=(R2CIFormationInput){0};
     if(!s || !s->ready || !s->reasoning_enabled || !read) return R2_CI_FORM_NEXT_ERROR;
-    R2CIFormationOffer offer={0};
-    int n=r2_ci_formation_offer_read_tx(s->queue,s->formation_after,1,&offer);
+    int64_t selected=0;
+    int n=r2_ci_scheduler_receipt_visit(s->queue,R2_CI_VISIT_FORMATION,NULL,
+        &s->formation_after,&s->formation_through,&selected);
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
-    if(!n) {s->formation_after=0;return R2_CI_FORM_NEXT_IDLE;}
+    if(!n) return R2_CI_FORM_NEXT_IDLE;
+    R2CIFormationOffer offer={0};
+    n=r2_ci_formation_offer_read_tx(s->queue,selected,0,&offer);
+    if(n<0) return R2_CI_FORM_NEXT_ERROR;
+    if(!n || offer.state!=R2_CI_FORM_PENDING) return R2_CI_FORM_NEXT_PROGRESS;
     if(memcmp(offer.queue.bytes,s->recurrent.maintenance.queue.bytes,16) ||
         memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16))
         return R2_CI_FORM_NEXT_ERROR;
-    s->formation_after=offer.id;
     R2CIFormationResult result={0};
     n=r2_ci_formation_result_read_tx(s->index,&offer,&result);
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
