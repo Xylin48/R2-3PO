@@ -40,7 +40,7 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
     if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
     int extended=r2_ci_extended_attention(work,index,thread,version,&v.current,&out->extended);
     if(extended<0 || (extended==1 && out->extended.next.ref &&
-        r2_ci_concept_refresh_extend(&out->refresh,&v.current.inventory,out->extended.progress.after,&out->extended.next))) {
+        r2_ci_concept_refresh_extend(&out->refresh,&v.current.inventory,out->extended.progress.traversed_after,&out->extended.next))) {
         *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
     }
     out->workspace=v.thread.store;out->thread=thread;out->version=version;
@@ -107,6 +107,80 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_payload(
     rc=r2_ci_concept_selection_current(binding,work,queue,index,s);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return rc;}
     return R2_CI_CONCEPT_REFRESH_COMPLETE;
+}
+
+typedef enum {
+    R2_CI_EXT_GAP_MISSING=1,R2_CI_EXT_GAP_GENERATION,R2_CI_EXT_GAP_UNENROLLED,
+    R2_CI_EXT_GAP_INVALID,R2_CI_EXT_GAP_UNAVAILABLE,R2_CI_EXT_GAP_NO_TEXT,
+    R2_CI_EXT_GAP_OVERSIZE,R2_CI_EXT_GAP_INVALID_TEXT
+} R2CIExtendedGapReason;
+
+static inline R2CIExtendedGapReason r2_ci_extended_resolution_gap(R2CIResolution status)
+{
+    switch(status) {
+    case R2_CI_MISSING: return R2_CI_EXT_GAP_MISSING;
+    case R2_CI_GENERATION_CHANGED: return R2_CI_EXT_GAP_GENERATION;
+    case R2_CI_UNENROLLED: return R2_CI_EXT_GAP_UNENROLLED;
+    case R2_CI_INVALID: return R2_CI_EXT_GAP_INVALID;
+    case R2_CI_UNAVAILABLE: return R2_CI_EXT_GAP_UNAVAILABLE;
+    default: return 0;
+    }
+}
+
+/* An observed gap advances traversal without creating a reasoning receipt
+ * or updating the thread note/version. The caller owns the derived stores. */
+static inline int r2_ci_concept_selection_record_gap(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    const R2CIConceptSelection *s,size_t position,R2CIExtendedGapReason reason)
+{
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || position>=s->refresh.sources.count ||
+        !s->extended.next.ref || reason<R2_CI_EXT_GAP_MISSING || reason>R2_CI_EXT_GAP_INVALID_TEXT ||
+        !r2_evidence_key_equal(&s->extended.next.key,&s->refresh.sources.sources[position].key))
+        return -1;
+    const R2CIConceptObservation *observed=&s->refresh.observations[position];
+    if(reason<R2_CI_EXT_GAP_NO_TEXT) {
+        if(reason!=r2_ci_extended_resolution_gap(observed->status)) return -1;
+    } else if(!observed->exact_observation || observed->status!=R2_CI_RESOLVED) return -1;
+    R2CIConceptReview current={0};
+    if(r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
+        r2_ci_concept_refresh_finish(index,&s->refresh,&current)!=R2_CI_CONCEPT_REFRESH_COMPLETE ||
+        !r2_ci_concept_same(&s->review,&current) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIExtendedProgress p={0};
+    R2CIThread t={0};
+    int ok=r2_ci_thread_load_tx(work,s->thread,&t)==1 && t.version==s->version &&
+        r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&p)==1 &&
+        r2_ci_extended_progress_same(&p,&s->extended.progress) &&
+        s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done;
+    int64_t fence=p.gap_fence;
+    if(ok && !p.gaps) ok=!r2_ci_extended_gap_fence_tx(work,&p.session,s->version,&fence);
+    if(ok) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(work,
+            "INSERT INTO main.ci_extended_gap(thread,fence,review,ref,ordinal,version,generation,native_id,"
+            "reason,owner_observation,owner_generation,observation,revision,digest) "
+            "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14);",
+            -1,&st,NULL);
+        const R2EvidenceKey *key=&s->extended.next.key;
+        const int64_t head[]={s->thread,fence};
+        const int64_t root[]={s->extended.next.ref,p.gaps+1,s->version};
+        const int64_t observation[]={key->id,reason,observed->owner.observation};
+        for(int i=0;rc==SQLITE_OK && i<2;i++) rc=sqlite3_bind_int64(st,i+1,head[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p.session.review,32,SQLITE_TRANSIENT);
+        for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+4,root[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,key->generation.bytes,16,SQLITE_TRANSIENT);
+        for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+8,observation[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,11,observed->owner.last_generation.bytes,16,SQLITE_TRANSIENT);
+        if(observed->exact_observation) {
+            const R2CIRevision *r=&observed->receipt;
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,12,r->observation);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,13,r->revision);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,14,r->digest,32,SQLITE_TRANSIENT);
+        }
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
+    }
+    return r2_ci_finish(work,ok)?-1:0;
 }
 
 /* Return a completed reasoning operation to its original durable thread.

@@ -48,7 +48,7 @@ static int parse(R2CIReasoningInput *in,const char *s,R2CIReasoningDecision *d)
     struct json_object *o=json_tokener_parse(s);assert(o);
     int rc=r2_ci_reasoning_parse(in,o,d);json_object_put(o);return rc;
 }
-static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
+static int prepare_result(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
     R2CIConceptSelection *selection,R2CIReasoningInput *in)
 {
     const R2CICoordinator *b=&s->recurrent.maintenance;
@@ -57,7 +57,12 @@ static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
         R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(b,s->work,s->queue,s->index,selection,reader,src);
         assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
     }
-    assert(r2_ci_reasoning_input(b,s->work,s->queue,s->index,selection,reader,src,NULL,NULL,in)==1);
+    return r2_ci_reasoning_input(b,s->work,s->queue,s->index,selection,reader,src,NULL,NULL,in);
+}
+static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
+    R2CIConceptSelection *selection,R2CIReasoningInput *in)
+{
+    assert(prepare_result(s,src,t,selection,in)==1);
 }
 int main(void)
 {
@@ -212,20 +217,64 @@ int main(void)
     assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload));
     r2_evidence_scoped_release(&payload);
     v=catalog(s.index,candidate);
-    prepare(&s,src,&t,&sel,&in);
-    assert(in.extended.next.key.id==1 && !in.extended_slot && in.count>0 &&
-        strstr(in.json,"native user utterance exceeds source budget") &&
-        parse(&in,assessment,&d)<0 &&
+    sql(s.work,"CREATE TRIGGER fail_gap BEFORE INSERT ON ci_extended_gap BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
+        !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;"));
+    sql(s.work,"DROP TRIGGER fail_gap;");
+    assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED && !in.count && !in.json &&
+        scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=1 AND reason=7 AND revision>0;")==1 &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==52);
+    assert(r2_ci_thread_load(s.work,t.id,&saved)==1 && t.version==saved.version);
+    r2_ci_scheduler_close(&s);
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(&s));
+    b=&s.recurrent.maintenance;
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.extended.next.key.id==2 && in.extended_slot==1 && in.extended.progress.gaps==1 &&
+        !in.extended.progress.done && !in.extended_synthesis_available &&
+        strstr(in.json,"\"unresolved_roots\":1"));
+    assert(!parse(&in,assessment,&d));
+    assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    t=saved;r2_ci_reasoning_input_release(&in);
+    for(int done=1;done<51;done++) {
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==done+2 && in.extended.progress.gaps==1 &&
+            in.extended.progress.done==done && in.extended_slot==1);
+        assert(!parse(&in,assessment,&d));
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;r2_ci_reasoning_input_release(&in);
+    }
+    prepare(&s,src,&t,&sel,&in);
+    assert(!in.extended.next.ref && in.extended.progress.gaps==1 && in.extended.progress.done==51 &&
+        !in.extended_synthesis_available && !in.adopt_allowed && !in.cumulative_adopt_allowed &&
+        parse(&in,synthesis,&d)<0 && scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==26);
     r2_ci_reasoning_input_release(&in);
+
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='' WHERE event_id=1;");
     assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload));
     r2_evidence_scoped_release(&payload);
     v=catalog(s.index,candidate);
+    assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED &&
+        scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=1 AND reason=6;")==1);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='restored preference' WHERE event_id=1;");
+    assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload));
+    r2_evidence_scoped_release(&payload);
+    v=catalog(s.index,candidate);
     prepare(&s,src,&t,&sel,&in);
-    assert(in.extended.next.key.id==1 && !in.extended_slot && in.count>0 &&
-        strstr(in.json,"no native user utterance") &&
-        parse(&in,assessment,&d)<0);
+    assert(in.extended.next.key.id==1 && in.extended_slot==1 && !in.extended.progress.gaps &&
+        !in.extended.progress.done && scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==2 &&
+        scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==103);
+    r2_ci_reasoning_input_release(&in);
+    sql(src,"DELETE FROM r2_log_pending_conversations WHERE event_id=1;"
+        "DELETE FROM r2_log_events WHERE id=1;");
+    assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload) &&
+        receipt.status==R2_CI_MISSING);
+    r2_evidence_scoped_release(&payload);
+    v=catalog(s.index,candidate);
+    assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED &&
+        scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=1 AND reason=1;")==1);
+    prepare(&s,src,&t,&sel,&in);
+    assert(in.extended.next.key.id==2 && in.extended.progress.gaps==1 && in.extended_slot==1);
     r2_ci_reasoning_input_release(&in);
     r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
     unlink(work);unlink(queue);unlink(index);rmdir(dir);

@@ -15,6 +15,7 @@ typedef struct {
 typedef struct {
     R2CIExtendedSession session;
     int64_t done,after,last_receipt,last_version;
+    int64_t gaps,traversed_after,gap_fence;
     unsigned char chain[32];
 } R2CIExtendedProgress;
 
@@ -48,7 +49,21 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "UNIQUE(thread,start_version,generation,native_id),UNIQUE(receipt),"
         "FOREIGN KEY(thread,start_version) REFERENCES ci_extended_session(thread,start_version),"
         "FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version),"
-        "FOREIGN KEY(receipt,slot) REFERENCES ci_concept_reasoning_source(receipt,slot));",
+        "FOREIGN KEY(receipt,slot) REFERENCES ci_concept_reasoning_source(receipt,slot));"
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_gap("
+        "thread INTEGER NOT NULL REFERENCES ci_thread(id),fence INTEGER NOT NULL CHECK(fence>=0),"
+        "review BLOB NOT NULL CHECK(length(review)=32),"
+        "ref INTEGER NOT NULL CHECK(ref>0),ordinal INTEGER NOT NULL CHECK(ordinal>0),"
+        "version INTEGER NOT NULL CHECK(version>=fence),"
+        "generation BLOB NOT NULL CHECK(length(generation)=16),native_id INTEGER NOT NULL CHECK(native_id>0),"
+        "reason INTEGER NOT NULL CHECK(reason BETWEEN 1 AND 8),"
+        "owner_observation INTEGER NOT NULL CHECK(owner_observation>0),"
+        "owner_generation BLOB NOT NULL CHECK(length(owner_generation)=16),"
+        "observation INTEGER,revision INTEGER,digest BLOB,"
+        "CHECK((observation IS NULL AND revision IS NULL AND digest IS NULL) OR "
+        "(observation IS NOT NULL AND revision IS NOT NULL AND digest IS NOT NULL "
+        "AND observation>=revision AND revision>=0 AND length(digest)=32)),"
+        "PRIMARY KEY(thread,review,fence,ref));",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(work,ok);
 }
@@ -137,6 +152,61 @@ static inline int r2_ci_extended_intervening_review_tx(sqlite3 *work,
     if(sqlite3_finalize(st)!=SQLITE_OK || (!changed && rc!=SQLITE_DONE)) return -1;
     return changed;
 }
+/* The most recent persisted different review fences observational
+ * traversal, including when a gap precedes the first model assessment. */
+static inline int r2_ci_extended_gap_fence_tx(sqlite3 *work,const R2CIExtendedSession *s,
+    int64_t version,int64_t *out)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT version FROM main.ci_concept_checkpoint WHERE thread=?1 AND version<=?2 "
+        "AND digest<>?3 ORDER BY version DESC LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    *out=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
+    if(rc==SQLITE_ROW) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
+static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
+{
+    p->traversed_after=p->after;
+    int64_t present=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_gap';",&present)) return -1;
+    if(!present) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_extended_gap WHERE thread=?1 AND review=?2 LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
+    if(!found) return 0;
+    if(r2_ci_extended_gap_fence_tx(work,&p->session,version,&p->gap_fence)) return -1;
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,
+        "SELECT ref,ordinal,version FROM main.ci_extended_gap WHERE thread=?1 AND fence=?2 AND review=?3 "
+        "ORDER BY ref DESC LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,p->gap_fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        int64_t ref=sqlite3_column_int64(st,0),ordinal=sqlite3_column_int64(st,1);
+        if(ref<=0 || ordinal<=0 || ordinal>p->session.total-p->done ||
+            sqlite3_column_int64(st,2)>version) rc=SQLITE_ERROR;
+        else {
+            p->gaps=ordinal;
+            if(ref>p->traversed_after) p->traversed_after=ref;
+            rc=sqlite3_step(st);
+        }
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
 /* No previous session is resurrected after its observed basis changes.
  * Ordinary non-assessment checkpoints can intervene on the same basis.
  * A new session is only written on the first explicit assessment. */

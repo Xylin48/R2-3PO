@@ -9,6 +9,7 @@
  * A source slot identifies an exact selected native user utterance.
  * Omitted/oversize records are not silently truncated. */
 #define R2_CI_REASON_READ_MAX 6
+#define R2_CI_REASON_GAP_COMMITTED 2
 #define R2_CI_REASON_JSON_BYTES 8192
 typedef struct {
     size_t position,length;
@@ -25,7 +26,6 @@ typedef struct {
     R2CIExtendedAttention extended;
     R2CIExtendedSynthesisPlan extended_synthesis;
     size_t extended_slot;
-    const char *extended_gap_reason;
     int extended_synthesis_available;
     unsigned char manifest_digest[32];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
@@ -133,6 +133,8 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
     if(!p->session.start) return 0;
     struct json_object *stage=json_object_new_object();
     int ok=stage &&
+        !r2_ci_reasoning_json_add(stage,"unresolved_roots",json_object_new_int64(p->gaps)) &&
+        !r2_ci_reasoning_json_add(stage,"visited_roots",json_object_new_int64(p->done+p->gaps)) &&
         !r2_ci_reasoning_json_add(stage,"explicitly_assessed",json_object_new_int64(p->done)) &&
         !r2_ci_reasoning_json_add(stage,"distinct_native_roots",json_object_new_int64(p->session.total)) &&
         !r2_ci_reasoning_json_add(stage,"scope",json_object_new_string(
@@ -141,9 +143,7 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
         ok=!r2_ci_reasoning_json_add(stage,"assessment_slot",json_object_new_int((int)v->extended_slot)) &&
             !r2_ci_reasoning_json_add(stage,"target_available",json_object_new_boolean(v->extended_slot!=0)) &&
             !r2_ci_reasoning_json_add(stage,"next_native_event",json_object_new_int64(v->extended.next.key.id));
-        if(ok && v->extended_gap_reason)
-            ok=!r2_ci_reasoning_json_add(stage,"observed_gap",json_object_new_string(v->extended_gap_reason));
-    } else if(ok) {
+    } else if(ok && p->done==p->session.total) {
         const R2CIExtendedSynthesisPlan *s=&v->extended_synthesis;
         struct json_object *page=json_object_new_array();
         ok=page && !r2_ci_reasoning_json_add(stage,"integrated_rationales",json_object_new_int64(s->last.through)) &&
@@ -401,7 +401,7 @@ static inline void r2_ci_reasoning_note_gap(R2CIReasoningInput *v,const R2CIConc
             r2_evidence_key_equal(key,&s->focus_rows[i].lineage.root.key)) v->gaps[i]=reason;
 }
 
-/* 1 input prepared, 0 no complete admissible native user utterance,
+/* 2 observed gap committed, 1 input prepared, 0 no admissible utterance,
  * -1 changed selection, invalid input or allocation failure.
  * Larger proposals remain in the durable continuation, not discarded. */
 static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
@@ -424,20 +424,17 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         r2_ci_synthesis_plan(work,s,&v.cumulative,&v.synthesis)<0) return -1;
     int extended=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&v.extended);
     if(extended<0 || !r2_ci_extended_attention_same(&v.extended,&s->extended)) return -1;
-    if(extended==1 && !v.extended.next.ref &&
+    if(extended==1 && !v.extended.next.ref && !v.extended.progress.gaps &&
         r2_ci_extended_synthesis_plan(work,&v.extended.progress,s->version,&v.extended_synthesis)!=1) return -1;
     for(size_t i=0;i<v.total;i++) {
         const R2CIConceptObservation *o=&s->refresh.observations[i];
         if(!o->exact_observation || o->status!=R2_CI_RESOLVED) {
             r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&s->refresh.sources.sources[i].key,R2_CI_ATTENTION_UNAVAILABLE);
             if(s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_EXTENDED_ROOT) {
-                switch(o->status) {
-                case R2_CI_MISSING: v.extended_gap_reason="native record missing";break;
-                case R2_CI_GENERATION_CHANGED: v.extended_gap_reason="native source generation changed";break;
-                case R2_CI_UNENROLLED: v.extended_gap_reason="native source unenrolled";break;
-                case R2_CI_INVALID: v.extended_gap_reason="invalid native record";break;
-                default: v.extended_gap_reason="native source unavailable";break;
-                }
+                R2CIExtendedGapReason gap=r2_ci_extended_resolution_gap(o->status);
+                if(!gap) return -1;
+                if(yield && yield(yield_ctx)) return -1;
+                return r2_ci_concept_selection_record_gap(binding,work,queue,index,s,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
             }
         }
     }
@@ -510,10 +507,14 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
             v.items[v.count++]=(R2CIReasoningSource){i,f->length,o->receipt,copy};
         } else {
             r2_ci_reasoning_note_gap(&v,&s->refresh.sources,&o->receipt.key,R2_CI_ATTENTION_NO_TEXT);
-            if(s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_EXTENDED_ROOT)
-                v.extended_gap_reason=!f?"no native user utterance":
-                    f->length>R2_CI_REASON_SOURCE_BYTES?"native user utterance exceeds source budget":
-                    "invalid native user utterance";
+            if(s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_EXTENDED_ROOT) {
+                R2CIExtendedGapReason gap=!f?R2_CI_EXT_GAP_NO_TEXT:
+                    f->length>R2_CI_REASON_SOURCE_BYTES?R2_CI_EXT_GAP_OVERSIZE:R2_CI_EXT_GAP_INVALID_TEXT;
+                r2_evidence_scoped_release(&p);
+                r2_ci_reasoning_input_release(&v);
+                if(yield && yield(yield_ctx)) return -1;
+                return r2_ci_concept_selection_record_gap(binding,work,queue,index,s,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
+            }
         }
         r2_evidence_scoped_release(&p);
     }
@@ -757,7 +758,7 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
         int n=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&current);
         if(n<0) return -1;
         if(n!=1 || !r2_ci_extended_attention_same(&current,&in->extended)) return 0;
-        if(!current.next.ref) {
+        if(!current.next.ref && !current.progress.gaps) {
             R2CIExtendedSynthesisPlan plan={0};
             n=r2_ci_extended_synthesis_plan(work,&current.progress,s->version,&plan);
             if(n<0) return -1;

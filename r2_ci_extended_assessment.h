@@ -119,12 +119,14 @@ static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_
             prior.ref>=a.ref || prior.version>=a.version || prior.receipt>=a.receipt || memcmp(prior.chain,a.prior,32)) return -1;
         p.done=a.ordinal;p.after=a.ref;p.last_receipt=a.receipt;p.last_version=a.version;memcpy(p.chain,a.chain,32);
     }
+    if(r2_ci_extended_gap_progress_tx(work,version,&p)) return -1;
     *out=p;return 1;
 }
 static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,const R2CIExtendedProgress *b)
 {
     return a && b && a->session.thread==b->session.thread && a->session.start==b->session.start &&
         !memcmp(a->session.seed,b->session.seed,32) && a->done==b->done && a->after==b->after &&
+        a->gaps==b->gaps && a->gap_fence==b->gap_fence && a->traversed_after==b->traversed_after &&
         a->last_receipt==b->last_receipt && a->last_version==b->last_version && !memcmp(a->chain,b->chain,32);
 }
 static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,const R2CIExtendedAttention *b)
@@ -147,8 +149,8 @@ static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t 
     n=r2_ci_inventory_observed_tx(index,review->candidate,&current);
     if(n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)) n=0;
     if(n==1) {
-        int found=r2_ci_extended_root_next_tx(index,&current,a.progress.after,&a.next);
-        if(found<0 || (found==1)!=(a.progress.done<a.progress.session.total)) n=-1;
+        int found=r2_ci_extended_root_next_tx(index,&current,a.progress.traversed_after,&a.next);
+        if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps<a.progress.session.total)) n=-1;
     }
     if(r2_ci_finish(index,n>=0)) return -1;
     if(n==1) *out=a;
@@ -169,7 +171,7 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
     R2CIExtendedProgress p={0};
     if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress) || p.done>=p.session.total ||
-        expected->next.ref<=p.after) return -1;
+        expected->next.ref<=p.traversed_after) return -1;
     if(p.session.start==t->version && r2_ci_extended_session_write_tx(work,&p.session)) return -1;
     if(strlen(note)>R2_CI_EXTENDED_NOTE) return -1;
     R2CIExtendedAssessment a={.ordinal=p.done+1,.ref=expected->next.ref,.version=t->version,
