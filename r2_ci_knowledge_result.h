@@ -84,7 +84,12 @@ static inline int r2_ci_knowledge_manifest_tx(sqlite3 *db,const R2EvidenceGenera
     *out=(R2CIManifestOperation){0};
     int64_t present=0,id=0;
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cumulative_manifest';",&present)) return -1;
-    return present?r2_ci_manifest_store_read_tx(db,workspace,receipt,out,&id):0;
+    if(present) return r2_ci_manifest_store_read_tx(db,workspace,receipt,out,&id);
+    /* A missing optional table is legitimate on an older read-only index,
+       but not for an operation whose independent identity survived. */
+    int installed=0;unsigned char digest[32];
+    int marked=r2_ci_manifest_identity_tx(db,workspace,receipt,&installed,digest);
+    return marked==0?0:-1;
 }
 
 static inline int r2_ci_knowledge_bind_operation(sqlite3_stmt *st,const R2CIKnowledgeOperation *o)
