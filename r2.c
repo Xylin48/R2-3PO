@@ -8298,7 +8298,18 @@ static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
                 v.adoption.state == R2_CI_ADOPTION_DISPUTED ? "disputed prior adoption" :
                 v.adoption.state == R2_CI_ADOPTION_RECONSIDER ? "prior adoption requires reconsideration" : "not adopted";
             int n;
-            if (v.verified != v.sources)
+            if (v.adoption.extended && v.adoption.state == R2_CI_ADOPTION_CURRENT) {
+                struct json_object *note = json_object_new_string(v.synthesis);
+                const char *note_json = note ? json_object_to_json_string_ext(note, JSON_C_TO_STRING_PLAIN) : NULL;
+                n = note_json ? asprintf(&result,
+                    "Related scoped relation %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Extended adoption receipt in index=%" PRId64 "; observed historical roots=%" PRId64 ". "
+                    "Fresh cue and endpoint checks: %zu/%zu. Prior integrated interpretation=%s. "
+                    "Treat this as a revisable working relation.\n",
+                    v.review.candidate, v.cue.id, p, s, v.adoption.id, v.historical_roots,
+                    v.verified, v.sources, note_json) : -1;
+                if (note) json_object_put(note);
+            } else if (v.verified != v.sources)
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
                     "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Comparison reconciliation pending=%s; older comparison cues outside window=%s. Review incomplete; prior classifications are not current evidence.\n",

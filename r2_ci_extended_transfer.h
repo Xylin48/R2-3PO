@@ -11,6 +11,8 @@ typedef struct {
     R2CIExtendedOffer offer;
     unsigned char operation[32];
     char note[R2_CI_THREAD_NOTE+1];
+    size_t count;
+    R2CIRevision sources[3];
 } R2CIExtendedPending;
 
 static inline int r2_ci_extended_pending_sources_tx(sqlite3 *work,int64_t receipt,
@@ -69,11 +71,11 @@ static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordin
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if(!found) return 0;
-    R2CIRevision sources[3]={0};size_t count=0;unsigned char digest[32];
+    unsigned char digest[32];
     R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
     if(r2_ci_stage_verified_cursor(work,s,&pos,&cursor,&verified) || !verified ||
-        r2_ci_extended_pending_sources_tx(work,p->receipt,sources,&count) ||
-        r2_ci_extended_operation_hash(&binding->workspace,p->receipt,p->version,s->seal,p->note,sources,count,digest) ||
+        r2_ci_extended_pending_sources_tx(work,p->receipt,p->sources,&p->count) ||
+        r2_ci_extended_operation_hash(&binding->workspace,p->receipt,p->version,s->seal,p->note,p->sources,p->count,digest) ||
         memcmp(digest,p->operation,32)) return -1;
     return 1;
 }
@@ -84,13 +86,14 @@ typedef struct {
     unsigned char operation[32];
 } R2CIExtendedFreshness;
 
-static inline int r2_ci_extended_pending_obsolete(sqlite3 *work,const R2CIExtendedPending *p)
+static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
 {
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=3 "
+    int rc=sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
         "WHERE receipt=?1 AND state=1 AND operation=?2;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->receipt);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->operation,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1?1:-1;
 }
@@ -119,10 +122,61 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
         if(!n) {
             *state=R2_CI_KINTENT_OBSOLETE;
             *fresh=(R2CIExtendedFreshness){0};
-            return r2_ci_extended_pending_obsolete(work,p);
+            return r2_ci_extended_pending_finish(work,p,*state);
         }
     }
     fresh->position++;
+    return 1;
+}
+
+static inline int r2_ci_extended_result_replay_tx(sqlite3 *index,const R2CIExtendedPending *p,
+    const R2CIExtendedStage *source)
+{
+    R2CIExtendedResultReceipt r={0};R2CIExtendedStage saved={0};
+    R2CIExtendedManifestCursor cursor={0};int64_t id=0;
+    int n=r2_ci_extended_result_read_tx(index,&source->header.workspace,p->receipt,
+        source->header.assessment.session.candidate,&r,&saved,&cursor,&id);
+    if(n!=1) return n;
+    return memcmp(r.operation,p->operation,32) || memcmp(r.manifest,p->offer.manifest,32)?-1:1;
+}
+
+/* Check the current review and verified destination in the same index
+ * transaction as publication. This is an observed boundary after a
+ * sequential native sweep. Native owners retain their write authority. */
+static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPending *p,
+    const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh)
+{
+    R2CIExtendedStage actual={0};R2CIExtendedManifestCursor cursor={0};
+    int64_t position=0,epoch=0,identity=0;int verified=0;
+    int64_t candidate=dest->header.assessment.session.candidate;
+    if(fresh->receipt!=p->receipt || fresh->position!=dest->position ||
+        memcmp(fresh->operation,p->operation,32) ||
+        r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
+        r2_ci_stage_load(index,p->offer.manifest,&actual)!=1 || !actual.sealed ||
+        memcmp(actual.seal,p->offer.seal,32) ||
+        r2_ci_stage_verified_cursor(index,&actual,&position,&cursor,&verified) || !verified) return -1;
+    if(epoch!=fresh->candidate_epoch || identity!=fresh->identity_epoch) return 0;
+    R2CIConceptReview review={0};R2CIAdoption adoption={0};
+    int n=r2_ci_concept_review_tx(index,candidate,&review);
+    if(n<0) return -1;
+    if(!n) return 2;
+    /* Missing current coverage can recover after the inventory lane runs.
+       A complete but different review cannot authorize the old decision. */
+    if(!review.inventory.complete) return 0;
+    if(!r2_ci_extended_manifest_eligible(&actual.header,&cursor,&review)) return 2;
+    if(r2_ci_adoption_tx(index,&review,&adoption)<0) return -1;
+    if(adoption.state==R2_CI_ADOPTION_CURRENT) return 2;
+    for(size_t i=0;i<p->count;i++) {
+        int current=r2_ci_candidate_receipt_current_tx(index,&p->sources[i]);
+        if(current<0) return -1;
+        if(!current || r2_ci_registry_dependency_tx(index,&p->sources[i])!=R2_CI_RESOLVED) return 2;
+    }
+    R2CIExtendedResultReceipt r={.receipt=p->receipt,.thread=p->thread,.version=p->version,.count=p->count};
+    memcpy(r.manifest,p->offer.manifest,32);memcpy(r.seal,p->offer.seal,32);
+    memcpy(r.operation,p->operation,32);memcpy(r.note,p->note,sizeof(r.note));
+    memcpy(r.sources,p->sources,sizeof(r.sources));
+    if(r2_ci_extended_result_insert_tx(index,&actual,&r) ||
+        r2_ci_extended_result_replay_tx(index,p,&actual)!=1) return -1;
     return 1;
 }
 
@@ -141,6 +195,13 @@ static inline int r2_ci_extended_transfer_step(const R2CICoordinator *binding,sq
     if(r2_ci_finish(work,found>=0)) return -1;
     if(!found) {*after=0;return 0;}
     *after=p.receipt;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int replay=r2_ci_extended_result_replay_tx(index,&p,&source);
+    if(r2_ci_finish(index,replay>=0)) return -1;
+    if(replay) {
+        *receipt=p.receipt;*state=R2_CI_KINTENT_APPLIED;
+        return r2_ci_extended_pending_finish(work,&p,*state);
+    }
     int n=r2_ci_stage_load(index,p.offer.manifest,&dest);
     if(n<0) return -1;
     if(!n) n=r2_ci_stage_begin(index,&source.header)?-1:1;
@@ -153,8 +214,22 @@ static inline int r2_ci_extended_transfer_step(const R2CICoordinator *binding,sq
         n=r2_ci_stage_verify_durable(index,p.offer.manifest);
         if(!n) {
             n=r2_ci_extended_fresh_step(work,index,&p,&dest,fresh,read,native,state);
-            if(n==1 && *state==R2_CI_KINTENT_PENDING && fresh->position<dest.position)
-                *after=p.receipt-1;
+            if(n==1 && *state==R2_CI_KINTENT_PENDING) {
+                if(fresh->position<dest.position) *after=p.receipt-1;
+                else {
+                    if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+                    int published=r2_ci_extended_publish_tx(index,&p,&dest,fresh);
+                    if(r2_ci_finish(index,published>=0)) {
+                        *fresh=(R2CIExtendedFreshness){0};
+                        return -1;
+                    }
+                    *fresh=(R2CIExtendedFreshness){0};
+                    if(published) {
+                        *state=published==1?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_OBSOLETE;
+                        n=r2_ci_extended_pending_finish(work,&p,*state);
+                    }
+                }
+            }
         }
     } else return -1;
     if(n==1) *receipt=p.receipt;

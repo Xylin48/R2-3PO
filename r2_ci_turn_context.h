@@ -16,6 +16,8 @@ typedef struct {
     R2EvidenceKey cue;
     char predicate[1025],scope[2049];
     size_t sources,verified;
+    int64_t historical_roots;
+    char synthesis[R2_CI_EXTENDED_SYNTH_NOTE+1];
 } R2CITurnConceptContext;
 
 static inline int r2_ci_turn_context_key(R2CISourceReader read,void *source,int64_t id,R2EvidenceKey *out)
@@ -69,28 +71,44 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
         ok=!r2_ci_knowledge_collect_key(index,R2_CI_KNOWLEDGE_HYPOTHESIS,&keys[i],0,INT64_MAX,1,UINT64_C(1)<<i,items,&n);
     R2CIConceptSources s={0};R2CIConceptReview review={0};R2CIAdoption adoption={0};
     R2CIRevision receipts[R2_CI_CONTEXT_SOURCES]={0};
-    size_t cue_position=SIZE_MAX;
+    size_t cue_position=SIZE_MAX,checks=0;
+    R2CITurnConceptContext v={0};
     if(ok && n) ok=r2_ci_concept_sources_tx(index,items[0].id,&s,&review)==1 &&
         r2_ci_adoption_tx(index,&review,&adoption)>=0;
-    if(ok && n && s.count<=R2_CI_CONTEXT_SOURCES) {
+    if(ok && n && adoption.extended) {
+        R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};
+        R2CIExtendedResultReceipt receipt={0};int64_t result=0;
+        ok=r2_ci_extended_result_read_tx(index,NULL,0,review.candidate,&receipt,&stage,&cursor,&result)==1 &&
+            result==adoption.id;
+        if(ok) {
+            v.historical_roots=stage.header.assessment.done;
+            memcpy(v.synthesis,cursor.page.note,sizeof(v.synthesis));
+        }
+    }
+    if(ok && n && (adoption.extended || s.count<=R2_CI_CONTEXT_SOURCES)) {
         for(size_t i=0;ok && i<s.count;i++) {
-            int rc=r2_ci_revision_read_tx(index,&s.sources[i].key,&receipts[i]);
+            int cue=0;
+            for(size_t k=0;k<nk;k++) if(r2_evidence_key_equal(&keys[k],&s.sources[i].key)) cue=1;
+            if(adoption.extended && !cue && !(s.sources[i].roles&(R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))) continue;
+            if(checks==R2_CI_CONTEXT_SOURCES) {ok=0;break;}
+            R2CIRevision *receipt=&receipts[checks];
+            int rc=r2_ci_revision_read_tx(index,&s.sources[i].key,receipt);
             if(rc<0) {ok=0;break;}
-            if(rc && r2_ci_registry_dependency_tx(index,&receipts[i])!=R2_CI_RESOLVED)
-                receipts[i].status=R2_CI_INVALID;
-            for(size_t k=0;k<nk;k++) if(r2_evidence_key_equal(&keys[k],&s.sources[i].key) &&
-                receipts[i].status==R2_CI_RESOLVED && cue_position==SIZE_MAX) cue_position=i;
+            if(!rc || r2_ci_registry_dependency_tx(index,receipt)!=R2_CI_RESOLVED)
+                receipt->status=R2_CI_INVALID;
+            if(cue && receipt->status==R2_CI_RESOLVED && cue_position==SIZE_MAX) cue_position=checks;
+            checks++;
         }
     }
     if(r2_ci_finish(index,ok)) return -1;
-    if(!n || s.count>R2_CI_CONTEXT_SOURCES || cue_position==SIZE_MAX) return 0;
-    R2CITurnConceptContext v={.review=review,.adoption=adoption,.cue=s.sources[cue_position].key,.sources=s.count};
+    if(!n || cue_position==SIZE_MAX) return 0;
+    v.review=review;v.adoption=adoption;v.cue=receipts[cue_position].key;v.sources=checks;
     int cue_verified=0;
-    for(size_t i=0;i<s.count;i++) {
+    for(size_t i=0;i<checks;i++) {
         if(receipts[i].status!=R2_CI_RESOLVED) continue;
         R2EvidenceScopedPage p={0};unsigned char digest[32]={0};
-        R2CIResolution rc=r2_ci_resolve_key(read,source,&s.sources[i].key,&p);
-        int same=rc==R2_CI_RESOLVED && !r2_ci_digest_record(&s.sources[i].key,p.page.records,digest) &&
+        R2CIResolution rc=r2_ci_resolve_key(read,source,&receipts[i].key,&p);
+        int same=rc==R2_CI_RESOLVED && !r2_ci_digest_record(&receipts[i].key,p.page.records,digest) &&
             !memcmp(receipts[i].digest,digest,32);
         r2_evidence_scoped_release(&p);
         if(same) {v.verified++;if(i==cue_position) cue_verified=1;}
@@ -102,7 +120,7 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     int matched=found==1 && r2_ci_concept_same(&review,&after);
     int status=matched?r2_ci_adoption_tx(index,&after,&adopted):0;
     if(r2_ci_finish(index,found>=0 && status>=0)) return -1;
-    if(!matched || adopted.id!=adoption.id || adopted.state!=adoption.state) return 0;
+    if(!matched || adopted.id!=adoption.id || adopted.extended!=adoption.extended || adopted.state!=adoption.state) return 0;
     memcpy(v.predicate,s.predicate,sizeof(v.predicate));memcpy(v.scope,s.scope,sizeof(v.scope));
     /* No count from an incomplete fresh source check is carried as a
        current review. Preserve candidate identity and fingerprint only. */

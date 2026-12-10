@@ -27,9 +27,15 @@ int main(void)
     R2CICoordinator binding=r.maintenance;int64_t changes=scalar(idx,"SELECT count(*) FROM ci_change;");
     R2CIThread t={0};assert(!r2_ci_thread_prepare(work,idx,&t));
     strcpy(t.note,"unfinished task");assert(!r2_ci_thread_save(work,idx,&t,NULL,NULL));
+    /* Simulate an index written before extended publication existed. */
+    sql(idx,"DROP TABLE ci_extended_result_v1;");
+    assert(!scalar(idx,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_extended_result_v1';"));
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,changed)==R2_CI_PREPARE_PREFLIGHT && !r.next);
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,quota)==R2_CI_PREPARE_OK && r2_ci_coordinator_same(&binding,&r.maintenance));
     assert(scalar(idx,"SELECT count(*) FROM ci_change;")==changes);
+    assert(scalar(idx,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_extended_result_v1';")==1 &&
+        !scalar(idx,"SELECT count(*) FROM pragma_foreign_key_check;"));
+
     R2CIThread saved={0};assert(r2_ci_thread_load(work,t.id,&saved)==1 && r2_ci_thread_equal(&t,&saved));
     assert(!sqlite3_close(idx) && !sqlite3_open(path,&idx));
     sql(idx,"PRAGMA foreign_keys=OFF;");

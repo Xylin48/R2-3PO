@@ -3,7 +3,9 @@
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_reasoning_model.h"
 #include "r2_ci_formation_model.h"
+#include "r2_ci_turn_context.h"
 #include <assert.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
@@ -63,7 +65,10 @@ static int prepare_result(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread 
 static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
     R2CIConceptSelection *selection,R2CIReasoningInput *in)
 {
-    assert(prepare_result(s,src,t,selection,in)==1);
+    int result=prepare_result(s,src,t,selection,in);
+    if(result!=1) fprintf(stderr,"Reasoning input failed for thread %" PRId64 " version %" PRId64 " with status %d\n",
+        t->id,t->version,result);
+    assert(result==1);
 }
 static R2CIExtendedAuditResult audit_run(R2CISchedulerRuntime *s,R2CIExtendedAudit *audit)
 {
@@ -81,7 +86,7 @@ static void audit_begin(R2CISchedulerRuntime *s,const R2CIThread *t,R2CIExtended
 
 /* Eligible extended history uses a model-fixture formation with quoted
  * endpoints and actual classified native roots, including a full reduction. */
-static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots)
+static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)
 {
     R2CICoordinator *b=&s->recurrent.maintenance;
     int64_t offer=0;
@@ -198,15 +203,69 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")==1 &&
         !scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;") &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    assert(!scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
     R2CIExtendedFreshness fresh={0};
     R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
-    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
-        fresh.position==1 && state==R2_CI_KINTENT_PENDING);
-    sql(src,"UPDATE r2_log_pending_conversations SET user_text='a corrected report' WHERE event_id=2;");
-    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
-        state==R2_CI_KINTENT_OBSOLETE && scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==3 &&
-        !scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;"));
+    if(change_before_publish) {
+        assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+            fresh.position==1 && state==R2_CI_KINTENT_PENDING);
+        sql(src,"UPDATE r2_log_pending_conversations SET user_text='a corrected report' WHERE event_id=2;");
+        assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+            state==R2_CI_KINTENT_OBSOLETE && scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==3 &&
+            !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+        return;
+    }
 
+    /* Source ack fails after a successful destination commit. The next
+     * delivery must recognize that result before touching native owners. */
+    sql(s->work,"CREATE TEMP TRIGGER fail_ack BEFORE UPDATE ON main.ci_extended_decision_v1 "
+        "BEGIN SELECT RAISE(ABORT,'injected acknowledgment failure'); END;");
+    int64_t after=0,receipt=0;int last=0;
+    for(int i=0;i<staged.position+5 && last>=0;i++)
+        last=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,src,&state);
+    assert(last==-1 && scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    char *queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
+    char *index_path=strdup(sqlite3_db_filename(s->index,"main"));
+    assert(queue_path && index_path);
+    size_t quotas[5]={2,2,2,2,2};
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(s));
+    free(queue_path);free(index_path);
+    b=&s->recurrent.maintenance;
+    after=0;fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+    assert(r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,NULL,&state)==1 &&
+        state==R2_CI_KINTENT_APPLIED && receipt==pending.receipt &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==2);
+    R2CITurnConceptContext context={0};int64_t cue=1;
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
+        context.adoption.extended && context.adoption.state==R2_CI_ADOPTION_CURRENT &&
+        context.historical_roots==roots && context.verified==context.sources &&
+        strstr(context.synthesis,"revisable scoped pattern"));
+    int64_t adopted=context.adoption.id;
+    char new_event[400];
+    assert(snprintf(new_event,sizeof(new_event),
+        "INSERT INTO r2_log_events VALUES(%d,'b','b',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(%d,'I changed my preference','acknowledged');",
+        roots+1,roots+1,roots+1)>0);
+    sql(src,new_event);
+    R2EvidenceKey contrary={g,R2_EVIDENCE_LIFE_LOG,roots+1};
+    assert(!r2_ci_candidate_add(s->index,formed.candidate,&contrary,-1,reader,src));
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
+        context.adoption.extended && context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED);
+    assert(!sqlite3_close(s->work));s->work=NULL;assert(!unlink(work_path));
+    sqlite3 *standalone=NULL;
+    assert(sqlite3_open_v2(sqlite3_db_filename(s->index,"main"),&standalone,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
+    R2CIExtendedResultReceipt saved_result={0};R2CIExtendedStage saved_stage={0};
+    R2CIExtendedManifestCursor verified={0};int64_t result=0;
+    sql(standalone,"BEGIN;");
+    assert(r2_ci_extended_result_read_tx(standalone,&b->workspace,pending.receipt,formed.candidate,
+        &saved_result,&saved_stage,&verified,&result)==1 && result==adopted &&
+        !memcmp(saved_result.operation,pending.operation,32) && !strcmp(saved_result.note,pending.note));
+    sql(standalone,"COMMIT;");
+    assert(!sqlite3_close(standalone));
 
 }
 
@@ -239,7 +298,7 @@ static int run(int eligible)
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
     if(eligible) {
-        explicit_choice(&s,src,g,ROOTS);
+        explicit_choice(&s,src,g,ROOTS,eligible==2,work);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         return 0;
@@ -664,7 +723,7 @@ static int run(int eligible)
 
 int main(void)
 {
-    assert(!run(1) && !run(0));
-    puts("Verified extended staging and explicit model-fixture choice.");
+    assert(!run(1) && !run(2) && !run(0));
+    puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
 }

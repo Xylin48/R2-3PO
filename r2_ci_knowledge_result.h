@@ -2,6 +2,7 @@
 #define R2_CI_KNOWLEDGE_RESULT_H
 #include "r2_ci_knowledge_intent.h"
 #include "r2_ci_cumulative_manifest_store.h"
+#include "r2_ci_extended_result.h"
 
 /* Derived learned relations are revisions of existing directed candidates.
  * They never become synthetic native Life Log edges or independent votes.
@@ -19,7 +20,7 @@ typedef struct {int64_t id,basis;} R2CIKnowledgeResult;
 typedef enum {
     R2_CI_ADOPTION_NONE=0,R2_CI_ADOPTION_CURRENT,R2_CI_ADOPTION_RECONSIDER,R2_CI_ADOPTION_DISPUTED
 } R2CIAdoptionState;
-typedef struct {int64_t id;R2CIAdoptionState state;} R2CIAdoption;
+typedef struct {int64_t id;R2CIAdoptionState state;int extended;} R2CIAdoption;
 
 static inline int r2_ci_knowledge_operation_valid(const R2CIKnowledgeOperation *o)
 {
@@ -231,7 +232,7 @@ static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledge
 /* Query the most recent adopted revision only. The proposition is still
  * owned by ci_candidate and the original sources. An observed change
  * requires reconsideration, not erasure or automatic re-adoption. */
-static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+static inline int r2_ci_bounded_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
 {
     if(!out) return -1;
     *out=(R2CIAdoption){0};
@@ -322,6 +323,24 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
         }
     }
     *out=v;return found;
+}
+
+/* A separate publication ledger keeps old binaries from interpreting an
+ * extended result as adoption based solely on the three decision slots. */
+static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+{
+    int bounded=r2_ci_bounded_adoption_tx(db,review,out);
+    if(bounded<0 || out->state==R2_CI_ADOPTION_CURRENT) return bounded;
+    R2CIExtendedResultReceipt receipt={0};
+    R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};int64_t id=0;
+    int found=r2_ci_extended_result_read_tx(db,NULL,0,review->candidate,&receipt,&stage,&cursor,&id);
+    if(found!=1) return found<0?-1:bounded;
+    *out=(R2CIAdoption){.id=id,.extended=1,.state=R2_CI_ADOPTION_RECONSIDER};
+    if(r2_ci_meta_learning_eligibility(&review->review)==R2_CI_LEARN_DISPUTED)
+        out->state=R2_CI_ADOPTION_DISPUTED;
+    else if(r2_ci_extended_manifest_eligible(&stage.header,&cursor,review))
+        out->state=R2_CI_ADOPTION_CURRENT;
+    return 1;
 }
 
 /* Caller owns an index write transaction and has freshly resolved every

@@ -68,27 +68,6 @@ static inline int r2_ci_extended_offer(const R2CICoordinator *binding,sqlite3 *w
     return 1;
 }
 
-static inline int r2_ci_extended_operation_hash(const R2EvidenceGeneration *workspace,int64_t receipt,
-    int64_t version,const unsigned char seal[32],const char *note,const R2CIRevision *sources,
-    size_t count,unsigned char digest[32])
-{
-    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
-    if(!ctx) return -1;
-    const char tag[]="R2CI-extended-adopt-v1";
-    unsigned int len=0;
-    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 && r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) &&
-        r2_ci_concept_hash_bytes(ctx,workspace->bytes,16) && r2_ci_digest_u64(ctx,(uint64_t)receipt) &&
-        r2_ci_digest_u64(ctx,(uint64_t)version) && r2_ci_concept_hash_bytes(ctx,seal,32) &&
-        r2_ci_concept_hash_bytes(ctx,note,strlen(note)) && r2_ci_digest_u64(ctx,count);
-    for(size_t i=0;ok && i<count;i++) {
-        R2CIRevision source=sources[i];R2CIExtendedWire wire={.limit=sizeof(wire.bytes)};
-        ok=!r2_ci_wire_revision(&wire,&source) && r2_ci_concept_hash_bytes(ctx,wire.bytes,wire.at);
-    }
-    ok=ok && EVP_DigestFinal_ex(ctx,digest,&len)==1 && len==32;
-    EVP_MD_CTX_free(ctx);
-    return ok?0:-1;
-}
-
 static inline int r2_ci_extended_decision_append_tx(sqlite3 *work,const R2CIThread *thread,
     const R2CIConceptReview *review,const R2CIExtendedOffer *offer,const char *note,
     const R2CIRevision *sources,size_t count)

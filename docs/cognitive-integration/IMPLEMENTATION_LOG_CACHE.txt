@@ -1801,3 +1801,49 @@ then exited 0. It verified 12 exact typed turns and replies across restarts at 2
 8192 and 16384 context sizes, consecutive exchanges during stalled learning, diary persistence,
 action result recovery, recall after restart and graceful cancellation. The local fixture server
 logged a broken pipe during the cancellation cases and the suite completed successfully.
+
+2026-12-10 Work mode — extended result publication, replay and recall
+-------------------------------------------------------------------
+Baseline local ac8c76e and GitHub d94e1c2 on audit/foreground-action-context-2026-12-04.
+Volume V §§07–10 and cases V32, V34–V39 govern this workload. The existing knowledge lane
+looks for a previously committed result by workspace generation and origin receipt before
+calling any owner. A matching operation requires the exact manifest, seal, original note and
+decision-source slots. Publication checks the current review, registry revisions, sweep
+epochs and independently verified index manifest in the destination write transaction.
+The workspace acknowledges only after that commit. A recoverable owner failure stays
+pending. Changed source content obsoletes the pending decision. Native checks are sequential.
+
+The index publication ledger is additive. Older readers keep their bounded adoption path and
+ignore the extended ledger. Current recall uses the existing adoption lookup for both paths.
+Extended foreground recall checks the active cue and directed endpoints within the existing
+read budget and exposes the prior integrated interpretation with its index result identity.
+Coverage of the wider historical chain refers to observed index state. The foreground turn
+does not synchronously traverse that chain. A changed or disputed review keeps the old
+receipt and suppresses its synthesis as a current working relation. No owner writes are
+performed by this recall path.
+
+The extended fixture stages a 53-root decision, injects failure between result commit and
+acknowledgment, reopens the runtime, acknowledges without a native reader call, and verifies
+there is one destination result. A subsequent native cue retrieves the exact synthesis.
+A newly added contrary native event and classification change its state to disputed. The
+original workspace file is then removed in the fixture and a read-only index connection
+verifies the original decision and evidence. The runtime preparation fixture recreates the
+additive table on a pre-publication index while preserving thread and index identity.
+
+The existing ledger preserves original assessment and manifest observations and exact decision
+slots. The current delivery-time scan is disposable, with no persistent per-source delivery
+observation ledger. Pending P5 work includes broader enabled offline end-to-end coverage,
+large-history timing, throughput and scheduler fairness. Live-model and physical-host
+acceptance remain unverified. The previously passed offline conversation suite used the
+non-cognitive build with a scripted model endpoint.
+
+Local verification used GCC 15.2.0 and the same SQLite/OpenSSL/json-c link flags as the
+previous workload. The strict native fixture sweep passed 43 fixtures and the focused
+extended semantic fixture passed separately on the final schema. The extended fixture
+also passed with address and undefined behavior sanitizers on the publication code before
+the final initializer ordering and new-event fixture refinements. The final runtime preparation
+fixture passed separately, including its additive upgrade assertion. The original
+expanded and direct adoption fixtures passed. An intermediate extended-fixture run
+stopped at a reasoning input assertion in the older gap case. The failure did not recur
+in the sanitized run or two later strict runs. No cause was established.
+Both production configurations built with the Makefile's warnings-as-errors settings.

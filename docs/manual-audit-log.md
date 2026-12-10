@@ -4587,3 +4587,7 @@ Trace extended historical concept selection, refresh, reasoning input and checkp
 ## Audit 549
 
 Traced extended audit export through the selected reasoning turn, the stored evidence frames, the independent replay cursor, the explicit JSON seal, the reasoning checkpoint transaction and the existing knowledge lane. The workspace now keeps exact observation provenance apart from refreshed observations. The index stages and independently verifies a copy before checking the native dependencies again. A changed native revision obsoletes the pending decision. The implementation log records test scope and the remaining publication and downstream retrieval work. This audit covers the extended path through staging and native freshness checks.
+
+## Audit 550
+
+Traced extended decision replay through independent destination verification, native dependency refresh, publication, workspace acknowledgment and the foreground concept context builder. Extended results now retain the verified historical evidence and original decision receipt on the index. The native model-fixture path exercised an acknowledgment failure after index commit, then reopened the stores and acknowledged the same result. It also retrieved an adopted synthesis from a Life Log cue and found that a later contrary classification made it disputed. This covers the scoped publication and revision path with fixture inference. See the cognitive implementation log for verification limits.
