@@ -56,12 +56,33 @@ int main(void)
     assert(scalar(idx,"SELECT count(*) FROM ci_change;")==8);
     assert(r2_ci_delivery_step(db,idx)==1);R2CIDelivery cursor={0};assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.active==8 && cursor.after==0);
     sql(db,"CREATE TRIGGER block_cursor BEFORE UPDATE ON ci_delivery BEGIN SELECT RAISE(ABORT,'fixture'); END;");
-    assert(r2_ci_delivery_step(db,idx)==-1);
+    R2CIDeliveryFault fault={0};
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==-1 &&
+        fault.stage==R2_CI_DELIVERY_FAULT_CHECKPOINT && fault.event==8 && fault.thread==one.id);
     assert(r2_ci_thread_load(db,one.id,&saved)==1 && saved.state==R2_CI_THREAD_WAITING && saved.version==one.version+1);
     int64_t version=saved.version;assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.active==8 && !cursor.after);
     sql(db,"DROP TRIGGER block_cursor;");
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_close(idx)==SQLITE_OK && sqlite3_open(wp,&db)==SQLITE_OK && sqlite3_open(ip,&idx)==SQLITE_OK && !r2_ci_init(idx));
-    assert(!r2_ci_delivery_workspace_init(db,idx));drain(db,idx);
+    assert(!r2_ci_delivery_workspace_init(db,idx));
+    /* Repairable bad dependent cannot be acknowledged or skipped.
+       First replay the already committed checkpoint without new writes. */
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==1 && !fault.stage);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.active==8 && cursor.after==one.id);
+    R2CIDelivery held=cursor;
+    char *edit=sqlite3_mprintf("UPDATE ci_thread SET note=zeroblob(1) WHERE id=%lld;",(long long)two.id);
+    assert(edit);sql(db,edit);sqlite3_free(edit);
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==-1 &&
+        fault.stage==R2_CI_DELIVERY_FAULT_DEPENDENT && fault.event==8 && fault.thread==two.id);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && r2_ci_delivery_equal(&held,&cursor));
+    assert(sqlite3_get_autocommit(db) && sqlite3_get_autocommit(idx));
+    sql(db,"UPDATE ci_thread SET note='pending comparison' WHERE typeof(note)='blob';");
+    sql(db,"CREATE TRIGGER block_thread BEFORE UPDATE ON ci_thread BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==-1 &&
+        fault.stage==R2_CI_DELIVERY_FAULT_RECONCILE && fault.event==8 && fault.thread==two.id);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && r2_ci_delivery_equal(&held,&cursor));
+    assert(r2_ci_thread_load(db,two.id,&saved)==1 && saved.state==R2_CI_THREAD_ACTIVE && saved.version==two.version);
+    sql(db,"DROP TRIGGER block_thread;");
+    drain(db,idx);
     assert(r2_ci_thread_load(db,one.id,&saved)==1 && saved.version==version);
     assert(r2_ci_thread_load(db,two.id,&saved)==1 && saved.state==R2_CI_THREAD_WAITING);
     assert(r2_ci_thread_load(db,other.id,&saved)==1 && saved.state==R2_CI_THREAD_ACTIVE);
@@ -71,6 +92,27 @@ int main(void)
     assert(r2_ci_thread_load(db,other.id,&saved)==1 && saved.state==R2_CI_THREAD_WAITING);
     int64_t events=scalar(idx,"SELECT count(*) FROM ci_change;");assert(events==10);
     assert(!r2_ci_delivery_init(idx) && scalar(idx,"SELECT count(*) FROM ci_change;")==events);
+    /* A missing acknowledged boundary is an error even with newer work
+       available. An active event also cannot be replaced by a later row. */
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.done==10 && !cursor.active);
+    held=cursor;
+    sql(idx,"CREATE TEMP TABLE saved_change AS SELECT * FROM main.ci_change WHERE id=10;"
+        "DELETE FROM main.ci_change WHERE id=10;INSERT INTO main.ci_change(owner) VALUES(1);");
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==-1 &&
+        fault.stage==R2_CI_DELIVERY_FAULT_ACKNOWLEDGED && fault.event==10);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && r2_ci_delivery_equal(&held,&cursor));
+    sql(idx,"INSERT INTO main.ci_change SELECT * FROM temp.saved_change;DROP TABLE temp.saved_change;");
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==1 && !fault.stage);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.active==11 && cursor.done==10);
+    held=cursor;
+    sql(idx,"CREATE TEMP TABLE saved_change AS SELECT * FROM main.ci_change WHERE id=11;"
+        "DELETE FROM main.ci_change WHERE id=11;INSERT INTO main.ci_change(owner) VALUES(2);");
+    assert(r2_ci_delivery_step_observed(db,idx,&fault)==-1 &&
+        fault.stage==R2_CI_DELIVERY_FAULT_EVENT && fault.event==11);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && r2_ci_delivery_equal(&held,&cursor));
+    sql(idx,"INSERT INTO main.ci_change SELECT * FROM temp.saved_change;DROP TABLE temp.saved_change;");
+    drain(db,idx);
+    assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.done==12 && !cursor.active);
     sql(idx,"UPDATE ci_change_meta SET token=randomblob(16);");assert(r2_ci_delivery_step(db,idx)==-1 && r2_ci_delivery_workspace_init(db,idx)==-1);
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_close(idx)==SQLITE_OK && sqlite3_close(src)==SQLITE_OK && !unlink(wp) && !unlink(ip));
     puts("Cognitive durable observed-change delivery fixture passed.");return 0;
