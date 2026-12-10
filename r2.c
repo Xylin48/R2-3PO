@@ -8290,20 +8290,27 @@ static char *r2_cognitive_turn_metadata(const int64_t *ids, size_t count)
             const char *basis = m->origin.state == R2_CI_ORIGIN_CURRENT ? "observed current" :
                 m->origin.state == R2_CI_ORIGIN_CHANGED ? "changed" :
                 m->origin.state == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
+            R2CIOriginState effective = r2_ci_meta_basis_state(m);
+            const char *effective_basis = effective == R2_CI_ORIGIN_CURRENT ? "observed current" :
+                effective == R2_CI_ORIGIN_CHANGED ? "changed" :
+                effective == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
+            const char *adoption = v.adoption.state == R2_CI_ADOPTION_CURRENT ? "explicitly adopted working relation" :
+                v.adoption.state == R2_CI_ADOPTION_DISPUTED ? "disputed prior adoption" :
+                v.adoption.state == R2_CI_ADOPTION_RECONSIDER ? "prior adoption requires reconsideration" : "not adopted";
             int n;
             if (v.verified != v.sources)
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s. Review incomplete; prior classifications are not current evidence.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis);
+                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Review incomplete; prior classifications are not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption);
             else
                 n = asprintf(&result,
                     "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu; recorded formation basis=%s; observed classification state=%s; incomplete=%s. "
+                    "Fresh source checks: %zu/%zu; recorded formation basis=%s; effective basis=%s; adoption=%s; observed classification state=%s; incomplete=%s. "
                     "Classification window: %zu rows; older history outside review=%s. "
                     "Within this window, distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu, historical=%zu. "
                     "These are recorded interpretations, not established truth or independent observations.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, state,
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption, state,
                     m->incomplete ? "yes" : "no", m->evidence.records, m->evidence.history_before ? "yes" : "no",
                     m->evidence.supporting, m->evidence.contradicting,
                     m->evidence.mixed, m->evidence.stale, m->evidence.unavailable, m->evidence.historical);
