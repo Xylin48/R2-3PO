@@ -19,6 +19,7 @@ typedef struct {
 typedef struct {
     int64_t thread,version;
     R2CIConceptReview review;
+    R2CIReasoningScope scope;
     size_t count,total;
     R2CIReasoningSource items[R2_CI_REASON_INPUT_MAX];
     char *json;
@@ -190,7 +191,8 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
     R2CIThread t={0};
     if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version) return -1;
-    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,.total=s->refresh.sources.count};
+    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,
+        .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
     /* Reserve the first opportunity for a newly linked, unclassified
        experience. Preserve endpoints and existing source order after
        it. A bounded inference is not exhaustive comparison coverage. */
@@ -264,7 +266,7 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
-    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.considered_count=in->count};
+    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.considered_count=in->count};
     for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
     if(!text || n<=0 || n>R2_CI_THREAD_NOTE || memchr(text,0,(size_t)n) || !r2_input_is_utf8(text)) return -1;
@@ -296,8 +298,14 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
 {
     if(!s || !in || !read || !in->count || in->count>R2_CI_REASON_INPUT_MAX ||
         s->thread!=in->thread || s->version!=in->version || !r2_ci_concept_same(&s->review,&in->review)) return -1;
+    R2CIReasoningScope scope=r2_ci_reasoning_scope(&s->refresh.sources);
+    if(!r2_ci_reasoning_scope_same(&scope,&in->scope)) return 0;
     for(size_t i=0;i<in->count;i++) {
         const R2CIReasoningSource *a=&in->items[i];
+        if(a->position>=s->refresh.sources.count ||
+            !s->refresh.observations[a->position].exact_observation ||
+            !r2_ci_revision_matches(&a->receipt,&s->refresh.observations[a->position].receipt) ||
+            a->receipt.observation!=s->refresh.observations[a->position].receipt.observation) return 0;
         R2EvidenceScopedPage p={0};
         R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,s,a->position,read,source,&p);
         const R2EvidenceField *f=rc==R2_CI_CONCEPT_REFRESH_COMPLETE?r2_ci_reasoning_user(p.page.records):NULL;
