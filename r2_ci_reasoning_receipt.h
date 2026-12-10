@@ -2,6 +2,7 @@
 #define R2_CI_REASONING_RECEIPT_H
 #include "r2_ci_concept_selection.h"
 #include "r2_ci_turn_bridge.h"
+#include "r2_input.h"
 
 /* A recorded interpretation and optional pending classification, owned by
  * the existing continuation cache. It is NOT another native observation.
@@ -13,6 +14,7 @@ typedef enum {
     R2_CI_REASON_OBSOLETE,R2_CI_REASON_CAPACITY
 } R2CIReasoningState;
 #define R2_CI_REASON_INPUT_MAX 3
+#define R2_CI_REASON_SOURCE_BYTES 1536
 /* Disposable identity of the attention scope that produced the model
  * input. This is not a replacement for the canonical concept digest. */
 typedef struct {
@@ -41,6 +43,7 @@ static inline int r2_ci_reasoning_scope_same(const R2CIReasoningScope *a,const R
 typedef struct {
     int wait;
     R2CIReasoningScope scope;
+    R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX];
     size_t considered_count;
     R2CIRevision considered[R2_CI_REASON_INPUT_MAX];
     char note[R2_CI_THREAD_NOTE+1];
@@ -82,7 +85,8 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
     if(ok) ok=sqlite3_prepare_v2(work,"SELECT id,thread,version,wait,note,polarity,generation,native_id,observation,revision,digest,quote_offset,quote_length,status FROM main.ci_concept_reasoning LIMIT 0;",-1,&st,NULL)==SQLITE_OK;
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
     if(r2_ci_finish(work,ok)) return -1;
-    return r2_ci_concept_rotation_cursor_init(work);
+    if(r2_ci_concept_rotation_cursor_init(work)) return -1;
+    return r2_ci_concept_rotation_gap_init(work);
 }
 static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 {
@@ -97,6 +101,9 @@ static inline int r2_ci_reasoning_intent_valid(const R2CIReasoningDecision *d)
 static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
 {
     if(!r2_ci_reasoning_intent_valid(d) || !d->considered_count || d->considered_count>R2_CI_REASON_INPUT_MAX) return 0;
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++)
+        if(d->gaps[i]<R2_CI_ATTENTION_NO_GAP || d->gaps[i]>R2_CI_ATTENTION_NO_TEXT ||
+            (d->gaps[i] && (!d->scope.epoch || !d->scope.roots[i] || !d->scope.classifications[i]))) return 0;
     int matched=!d->polarity;
     for(size_t i=0;i<d->considered_count;i++) {
         const R2CIRevision *v=&d->considered[i];
@@ -116,6 +123,16 @@ static inline const R2EvidenceField *r2_ci_reasoning_user(const R2EvidenceRecord
     const R2EvidenceField *f=&r->fields[R2_EVIDENCE_LOG_ARCHIVE_USER];
     if(f->type==R2_EVIDENCE_NULL) f=&r->fields[R2_EVIDENCE_LOG_PENDING_USER];
     return f->type==R2_EVIDENCE_TEXT && f->bytes && f->length && !memchr(f->bytes,0,f->length)?f:NULL;
+}
+/* Share the native text admission rule between model preparation and
+ * return-time validation. No truncated or invented substitute text. */
+static inline int r2_ci_reasoning_admissible_user(const R2EvidenceField *f)
+{
+    if(!f || !f->bytes || !f->length || f->length>R2_CI_REASON_SOURCE_BYTES ||
+        memchr(f->bytes,0,f->length)) return 0;
+    char text[R2_CI_REASON_SOURCE_BYTES+1];
+    memcpy(text,f->bytes,f->length);text[f->length]=0;
+    return r2_input_is_utf8(text);
 }
 static inline int r2_ci_reasoning_span(const R2EvidenceField *f,const char *quote,size_t length,size_t *offset)
 {
@@ -170,8 +187,8 @@ static inline int r2_ci_reasoning_append(sqlite3 *work,const R2CIThread *t,
 
 /* The original reasoning receipt and scoped historical attention receipt
  * share one workspace transaction. Only exact source slots already stored
- * by reasoning_append can advance a category. Reading or refreshing an
- * anchor, or describing its missing text, never consumes this cursor. */
+ * by reasoning_append can advance semantic progress. A separate gap receipt
+ * can advance traversal, never semantic coverage. */
 typedef struct {
     const R2CIReasoningDecision *decision;
     const R2CIConceptSources *sources;
@@ -191,15 +208,55 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         const R2CIHistoryRow *row=&s->focus_rows[i];
         if(!row->id && !s->rotation_roots[i]) continue;
         if(row->id<=0 || row->id!=s->focus_ids[i] || s->rotation_roots[i]<=0) return -1;
+        int supplied=0;
         for(size_t j=0;j<a->decision->considered_count;j++) {
             const R2CIRevision *fresh=&a->decision->considered[j];
             if(!r2_evidence_key_equal(&row->lineage.root.key,&fresh->key)) continue;
-            if(r2_ci_concept_rotation_cursor_append_tx(work,t->id,t->version,i,
+            if(a->decision->gaps[i] || r2_ci_concept_rotation_cursor_append_tx(work,t->id,t->version,i,
                 s->rotation_roots[i],row->id,s->rotation_epoch,s->rotation_through,j+1,fresh)) return -1;
-            break;
+            supplied=1;break;
         }
+        if(!supplied && a->decision->gaps[i] &&
+            r2_ci_concept_rotation_gap_append_tx(work,t->id,t->version,i,s->rotation_roots[i],
+                row->id,s->rotation_epoch,s->rotation_through,&row->lineage.root.key,a->decision->gaps[i])) return -1;
     }
     return 0;
+}
+
+/* Verify a recorded retrieval gap against the same completed source
+ * sweep. For a resolved source, prove that the exact native text is still
+ * inadmissible; a quota omission alone cannot consume traversal. */
+static inline R2CIConceptResult r2_ci_reasoning_gaps_current(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *selection,
+    const R2CIReasoningDecision *d,R2CISourceReader read,void *source)
+{
+    const R2CIConceptSources *s=&selection->refresh.sources;
+    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        R2CIAttentionGap gap=d->gaps[i];
+        if(!gap) continue;
+        if(!s->rotation_epoch || !s->rotation_roots[i] || !s->focus_rows[i].id) return R2_CI_CONCEPT_ERROR;
+        const R2EvidenceKey *key=&s->focus_rows[i].lineage.root.key;
+        for(size_t j=0;j<d->considered_count;j++)
+            if(r2_evidence_key_equal(key,&d->considered[j].key)) return R2_CI_CONCEPT_ERROR;
+        size_t pos=0;
+        for(;pos<s->count;pos++) if(r2_evidence_key_equal(key,&s->sources[pos].key)) break;
+        if(pos==s->count) return R2_CI_CONCEPT_ERROR;
+        const R2CIConceptObservation *o=&selection->refresh.observations[pos];
+        int resolved=o->exact_observation && o->status==R2_CI_RESOLVED;
+        if(gap==R2_CI_ATTENTION_UNAVAILABLE) {
+            if(resolved) return R2_CI_CONCEPT_RETRY;
+        } else if(gap==R2_CI_ATTENTION_NO_TEXT) {
+            if(!resolved) return R2_CI_CONCEPT_RETRY;
+            R2EvidenceScopedPage p={0};
+            R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,selection,pos,read,source,&p);
+            int admitted=rc==R2_CI_CONCEPT_REFRESH_COMPLETE &&
+                r2_ci_reasoning_admissible_user(r2_ci_reasoning_user(p.page.records));
+            r2_evidence_scoped_release(&p);
+            if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || admitted)
+                return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+        } else return R2_CI_CONCEPT_ERROR;
+    }
+    return R2_CI_CONCEPT_OK;
 }
 
 /* Save the actual reasoning result and its proposed classification intent
@@ -236,6 +293,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         r2_evidence_scoped_release(&p);
         if(!valid) return R2_CI_CONCEPT_ERROR;
     }
+    R2CIConceptResult gaps=r2_ci_reasoning_gaps_current(binding,work,queue,index,selection,d,read,source);
+    if(gaps!=R2_CI_CONCEPT_OK) return gaps;
     R2CIConceptReview current={0};
     rc=r2_ci_concept_refresh_finish(index,&selection->refresh,&current);
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&current,&selection->review))
