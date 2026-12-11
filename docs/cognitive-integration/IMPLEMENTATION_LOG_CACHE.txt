@@ -3147,3 +3147,76 @@ and database paths.
 
 Workbook coverage includes CI-13/14/17/21, IV A07/A09/A10/A11 and
 V33/V40.
+
+### Audit 558 | 2026-12-11 | P5 Phase F | Binding verification and resource measurements
+
+- Code under test 26d7562f813d4dee37a90ea2200573e7b892dbfc.
+  Both default and COGNITIVE=1 production Makefile builds passed
+  with strict warnings. The two strengthened fixtures reproduce the
+  previous observation writes and pass with the transaction checks.
+- A production executable booted with the original workspace, queue
+  and index, then restarted with a foreign database in the queue
+  path. Preparation refused it and left all derived bytes unchanged.
+  Foreground conversation persisted to the native owner during the
+  outage. After restoring the original queue, the scheduler attached
+  and the next answer payload contained the exact intervening turn.
+  All four stores passed integrity and foreign-key checks. This used
+  real loopback HTTP with a scripted model response.
+- Examined SQLite 3.46.1 query plans on disposable production schemas.
+  With 50,000 acknowledged rows and one row in each active queue
+  state, pending, claimed and deferred selections and their
+  high-water lookups sought through ci_job_ready. Warm means across
+  those six operations were 49.6 to 65.7 microseconds in this run.
+  The directed-relation merge used the two covering endpoint
+  indexes. Cue reconciliation over 50,000 synthetic formation
+  receipts with a common anchor sought through ci_cue_event_anchor
+  in both branches and returned the exact eight-row page. Its warm
+  mean was 125.2 microseconds. These are exploratory SQL timings
+  measured while other fixtures ran.
+- Repeated the actual pre-cognitive (795956e) and current
+  (26d7562) executable switches after the binding change.
+  Normal libcurl requests reached the scripted loopback server.
+  The five passes retained native IDs 13, 29, 45, 61 and 77,
+  exact preceding exchanges, and all original and derived
+  database integrity and foreign-key checks.
+- Recompiled and reran the mixed pressure harness with address and
+  undefined behavior sanitizers against 26d7562. It completed all
+  eight correction rounds with 64 simultaneously active cues,
+  preserved the 2,000 original episodes, and acknowledged 2,512
+  jobs in 47,264 scheduler calls. Unchanged replay wrote zero queue
+  rows. The instrumented run took 272.03 seconds and peaked at
+  442,892 KiB RSS with concurrent fixture processes. LeakSanitizer
+  was disabled because the process inspection it needs is restricted.
+- The standard native runner passed all 44 fixtures from the
+  26d7562 sources with a 360-second allowance per fixture. Both
+  strengthened fixtures and the worker-exit regression passed.
+  The full cognitive-enabled foreground suite passed over normal
+  HTTP/libcurl with a scripted model. It carried 12 exact turns
+  across restarts at the four configured contexts and retained
+  the native feed, exact antecedents, and foreground cancellation.
+- A separate production-code vision probe sent an exact synthetic
+  JPEG and question through Visual.c, the shared model gate, and
+  normal libcurl. The scripted loopback endpoint received exactly
+  one /api/chat request for qwen3-vl:4b-instruct-q4_K_M and returned
+  a complete description that the production parser retained.
+  The ordinary conversation fixtures continued to use llama3.1:8b.
+  This exercises both invocation routes and their message contracts.
+  Live model inference, device behavior, and host resource acceptance
+  remain open.
+- The same 26d7562 native suite also passed 44/44 under address and
+  undefined behavior sanitizers, with LeakSanitizer disabled for
+  restricted process inspection. An intermediate concurrent rerun
+  timed out in the extended semantic fixture. The exact final source
+  run passed that fixture and both new binding cases.
+- The foreground timing rerun against 26d7562 passed both enabled
+  feed assertions. The two ranges advanced 1 to 3 and 1 to 4 out
+  of 4,135, respectively, while foreground turns were issued.
+  With 24 measured turns per mode, legacy p50/p95 were 54.7/123.7 ms
+  and cognitive p50/p95 were 71.9/95.6 ms. This second run used
+  the same 4,096 seeded conversations and scripted HTTP endpoint.
+  The distributions are exploratory and do not set a hardware or
+  live-inference performance gate.
+
+Workbook coverage includes III sections 08–10, IV A07/A09/A10/A11,
+and V33/V40. Phase G resource and migration preparation now has
+direct measurements and demonstrated rollback version pairs.
