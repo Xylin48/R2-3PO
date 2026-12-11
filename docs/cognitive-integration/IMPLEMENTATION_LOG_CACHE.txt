@@ -3437,3 +3437,50 @@ receipt for the same existing episode. The simultaneously unmarked
 claim remains untouched.
 
 Workbook coverage includes III section 08, IV A09/A10, and V33/V40.
+
+### Audit 565 | 2026-12-11 | P5 Phase F | Native lock recovery verification
+
+- Both fa7339d production Makefile builds and all 44 standard
+  native fixtures passed. The complete opt-in executable fixture
+  passed over scripted loopback HTTP and retained all 12 exact turns
+  across four contexts. This includes native feed persistence,
+  foreground cancellation and wait/resume interactions.
+- Recompiled the mixed scheduler stress harness with the real Linux
+  directory flock held and the worker scope installed on every
+  scheduler reopen. The run preserved 2,000 original episodes across
+  64 active cues and eight correction rounds. It acknowledged 2,512
+  jobs, validated 2,512 managed claim markers, completed in 47,264
+  calls, and made zero queue writes during unchanged replay.
+  ASan/UBSan reported no errors. Instrumented time was 156.39 seconds
+  with peak RSS of 445,764 KiB. Leak inspection was unavailable.
+- A disposable production-executable fault harness exited with a
+  committed claim and no receipt. The first restart released the
+  exact claim under its original directory lock. The artificially
+  accelerated four-second reflection build did not reach the paced
+  retry within the harness's 110-second window. Reflection and
+  foreground model work share the original scheduler. This run
+  verified release only. The follow-up uses the standard 900-second
+  reflection interval.
+- The full fa7339d sanitizer suite passed 44/44 with the marked
+  worker exit, changed directory and stale-attempt cases included.
+  LeakSanitizer was disabled because its process inspection is
+  unavailable in this sandbox.
+- The standard-interval executable test passed. The old
+  1bb7031 core initialized the disposable native and derived
+  files. The fa7339d build exited after committing the marked
+  attempt and before any destination receipt. Restarting the
+  current core under the same native directory lock replayed
+  the existing deferred lane and acknowledged attempt 2 with
+  exactly one episode and receipt. The older core then reopened
+  the additive queue, answered the next turn, and retained the
+  original native ID and exact text. All four participating
+  databases passed integrity and foreign-key checks. Model
+  transport was real loopback HTTP with scripted responses.
+- Scaled the fa7339d full scheduler fault fixture to 2,000 original
+  episodes with the archive-conflict repair and real child-process
+  managed-recovery extensions. It passed after 36,513 calls beyond
+  the initial sample, with 51.89 seconds instrumented time and
+  459,956 KiB peak RSS. No ASan or UBSan errors were reported.
+
+Workbook coverage includes III sections 08–10, IV A09/A10 and
+V33/V40. Live model and physical-device acceptance remain open.
