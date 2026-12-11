@@ -3604,3 +3604,61 @@ also completed its 528-turn scheduler workload in 9,665 calls after
 the initial sample.
 
 Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
+
+### Audit 569 | 2026-12-11 | P5 Phase F | Restart durability and inference verification
+
+- At 6b6ecdd, strict production builds passed with cognitive integration
+  disabled and enabled. The full standard native suite passed 44/44.
+  The opted-in production conversation fixture passed over real loopback
+  HTTP with scripted responses, including 12 exact typed turns and
+  replies across restarts at 2048, 4096, 8192 and 16384 context tokens.
+- A mixed, file-backed sanitizer workload carried 2,000 initial
+  native turns and 128 incomplete gaps. It processed 16 appended
+  turns, retried a temporarily unavailable exact source, and
+  recovered an injected repair-checkpoint failure after reopening.
+  A 2,304-step unchanged window produced zero queue writes. The
+  final count was 2,016 episodes and 2,016 exact jobs, with all
+  128 gaps retained and repaired, over 40,435 scheduler calls.
+  A second run reopened the scheduler immediately after each of
+  the final 64 exact gap visits. It retained the same final counts
+  over 40,498 calls. Both passed ASan/UBSan with leak checks disabled.
+- Two production version-switch tests used 2d438e6 as the earlier
+  executable. Its scanner passed two incomplete native turns. The
+  current executable first visited only the unresolved earlier gap.
+  It was shut down normally in one test and killed after the bookmark
+  committed in the other. In both cases the next start repaired the
+  later turn once without altering the original scan bound. The
+  earlier executable reopened the same migrated databases, kept
+  the exact original and repaired native IDs and texts, and
+  accepted another turn. Integrity and foreign-key checks passed
+  for all four stores in both tests.
+- An executable test reused a disposable 53-root extended adoption.
+  The first answer request after coordinator attachment carried its
+  native Life Log cue and current working relation. An independently
+  stored contrary turn was classified through the existing native
+  candidate admission routine. After restart the next Llama 3.1
+  answer request carried the same receipt and marked it disputed.
+  The original 53 native rows and adoption manifest were unchanged.
+  The requests used production loopback HTTP with scripted replies.
+  An initial prompt sent at startup reached native recall and
+  omitted the derived relation. The rerun waited for coordinator
+  attachment. The online banner and background attachment are
+  separate readiness points in the existing startup path.
+- The foreground timing fixture passed with 4,096 synthetic historical
+  turns. Both enabled batches advanced the feed cursor from 1 to 3
+  of 4,135 while processing new foreground turns. With 24 measured
+  turns per mode, legacy p50/p95 were 64.4/123.1 ms and enabled
+  p50/p95 were 104.1/181.7 ms. This was an exploratory loopback run
+  with concurrent build and sanitizer load. The timings characterize
+  the observed fixture executions and do not isolate bookmark overhead.
+- All 44 native fixtures passed under ASan/UBSan with leak checks
+  disabled. A separate 2,000-turn run of the full scheduler fault
+  fixture combined competing queue writes, native outages,
+  corrected evidence, foreground yields and restart during backlog.
+  It preserved all 2,000 original episode identities and required
+  36,513 scheduler calls after the initial sample. Its instrumented
+  run took 54.06 seconds and peaked at 486,808 KiB RSS.
+
+Workbook coverage includes III sections 08–10, IV A09/A10 and
+V33/V36–V40. Live model inference and physical-device acceptance
+remain open.
