@@ -3662,3 +3662,34 @@ Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
 Workbook coverage includes III sections 08–10, IV A09/A10 and
 V33/V36–V40. Live model inference and physical-device acceptance
 remain open.
+
+### Audit 570 | 2026-12-11 | P5 Phase F | Live-write overlap and foreground timing
+
+- A separate process committed 64 restored conversations and 16
+  appended conversations to the disposable WAL-backed native Life Log.
+  The production recurrent scheduler overlapped that writer for 264
+  calls. The test also injected an exact-source outage and a failed
+  index checkpoint after queue admission. It recovered all 128 gap
+  records, preserved 2,016 distinct episodes and jobs, and made zero
+  queue writes during 2,304 unchanged scheduler steps. ASan/UBSan
+  passed with leaks disabled in 29.97 seconds at 505,712 KiB peak RSS.
+- A timing rerun without the concurrent fixture builds or sanitizer
+  runs advanced from feed cursor 1 to 4 of 4,135 in both enabled
+  batches. For 24 measured foreground turns per mode, disabled
+  p50/p95 were 50.0/63.3 ms and enabled p50/p95 were 57.6/65.4 ms.
+  This measurement used the production executable and a scripted
+  loopback endpoint.
+- The first local 64-restart harness counted each exact native
+  callback as a separate gap visit. The existing publisher makes
+  a fresh native read before admission. The corrected harness
+  asserts one newly repaired gap per start and permits both reads.
+  The first version-switch harness also assumed 2d438e6 lacked the
+  repair-marker column. It now checks for the actual migration,
+  the absence and subsequent creation of ci_turn_gap_progress.
+- Six additional Workbook III section 10 native fixtures passed:
+  inference request, context records, recall/reflection,
+  conversation/completed-task context, linked Life Log retrieval,
+  and writable legacy Life Log migration. The associative retrieval,
+  shared context, and Life Log deduplication source checks also passed.
+
+This extends the executed evidence for III CI-16/17 and IV A11/A28.
