@@ -322,8 +322,9 @@ static inline int r2_ci_receipt_read(sqlite3 *db,const R2CIRevision *input,int64
     return r2_ci_receipt_tx(db,input,out);
 }
 
-static inline int r2_ci_target_bound(sqlite3 *db,const R2EvidenceGeneration *expected)
+static inline int r2_ci_target_bound(sqlite3 *db,const void *binding)
 {
+    const R2EvidenceGeneration *expected=binding;
     R2EvidenceGeneration actual={0};
     return !expected || (!r2_ci_consolidation_token(db,&actual) &&
                          !memcmp(actual.bytes,expected->bytes,16));

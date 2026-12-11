@@ -76,7 +76,8 @@ static inline int r2_ci_registry_read(sqlite3 *db,R2EvidenceOwner owner,R2CIRegi
  * Never enroll, enumerate history, or hold a destination lock over owner
  * access. 0 recorded, 1 competing probe won, -1 error. Availability is
  * observed at probe time, not a promise of current source health. */
-static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,R2CIRegistryOwner *out)
+static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+    R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
 {
     if (!out) return -1;
     *out=(R2CIRegistryOwner){0};R2CIRegistryOwner old={0};
@@ -91,7 +92,7 @@ static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISou
     r2_evidence_scoped_release(&p);
     if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIRegistryOwner current={0};int now=r2_ci_registry_read_tx(db,owner,&current);
-    if (now<0) return r2_ci_finish(db,0);
+    if (now<0 || (bound && !bound(db,expected))) return r2_ci_finish(db,0);
     if (now!=found || current.observation!=old.observation) {r2_ci_finish(db,0);return 1;}
     sqlite3_stmt *st=NULL;rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_owner_probe VALUES(?1,?2,?3,?4) ON CONFLICT(owner) DO UPDATE SET observation=excluded.observation,status=excluded.status,generation=excluded.generation;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,owner);
@@ -102,8 +103,13 @@ static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISou
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     R2CIRegistryOwner receipt={0};
     if (ok) ok=r2_ci_registry_read_tx(db,owner,&receipt)==1 && receipt.observation==next.observation && receipt.status==next.status && !memcmp(receipt.last_generation.bytes,next.last_generation.bytes,16);
+    if (ok && bound) ok=bound(db,expected);
     if (r2_ci_finish(db,ok)) return -1;
     *out=receipt;return 0;
+}
+static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,R2CIRegistryOwner *out)
+{
+    return r2_ci_registry_probe_bound(db,owner,read,ctx,NULL,NULL,out);
 }
 
 /* Compare a dependency receipt to the latest observed owner generation

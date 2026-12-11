@@ -56,9 +56,13 @@ int main(void)
     assert(r2_ci_turn_publish(queue,idx,&a,binding_race,&race,&again)==R2_CI_TURN_ERROR &&
         race.fired && !again.job && !scalar(queue,"SELECT count(*) FROM ci_job;"));
     restore_token(queue,"UPDATE ci_queue_meta SET target=?1 WHERE id=1;",&it);
+    R2CIRevision before_target_change={0},after_target_change={0};
+    assert(r2_ci_revision_read(idx,&a,&before_target_change)==1);
     race=(BindingRace){src,idx,"UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1;",0};
     assert(r2_ci_turn_publish(queue,idx,&a,binding_race,&race,&again)==R2_CI_TURN_ERROR &&
-        race.fired && !again.job && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+        race.fired && !again.job && !scalar(queue,"SELECT count(*) FROM ci_job;") &&
+        r2_ci_revision_read(idx,&a,&after_target_change)==1 &&
+        after_target_change.observation==before_target_change.observation);
     restore_token(idx,"UPDATE ci_consolidation_meta SET token=?1 WHERE id=1;",&it);
     assert(sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(idx));
     assert(r2_ci_turn_publish(queue,idx,&a,reader,src,&first)==R2_CI_TURN_OK);

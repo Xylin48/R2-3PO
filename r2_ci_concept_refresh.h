@@ -63,14 +63,22 @@ static inline int r2_ci_concept_refresh_extend(R2CIConceptRefresh *r,const R2CII
     r->extended_catalog=*catalog;r->extended_root=*root;r->extended_after=after;
     return 0;
 }
+/* Called inside the same destination transaction as the exact owner
+ * or revision receipt. A replacement during the native call must fail
+ * before any observation belongs to the new target or journal. */
+static inline int r2_ci_concept_index_bound(sqlite3 *index,const void *binding)
+{
+    const R2CIConceptSources *sources=binding;
+    R2EvidenceGeneration target={0},journal={0};
+    return !r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(target.bytes,sources->target.bytes,16) && !memcmp(journal.bytes,sources->journal.bytes,16);
+}
 static inline int r2_ci_concept_refresh_binding(sqlite3 *index,const R2CIConceptRefresh *r)
 {
-    R2EvidenceGeneration target={0},journal={0};
     return index && r && r->sources.candidate>0 && r->sources.count>0 &&
         r->sources.count<=R2_CI_CONCEPT_SOURCE_MAX && r->next<=r->sources.count &&
         sqlite3_get_autocommit(index) && r2_ci_schema_ready(index) &&
-        !r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
-        !memcmp(target.bytes,r->sources.target.bytes,16) && !memcmp(journal.bytes,r->sources.journal.bytes,16);
+        r2_ci_concept_index_bound(index,&r->sources);
 }
 /* Optional scheduler feedback. A historical concept source can be a
  * corrected conversation outside both the append feed and active cache.
@@ -99,14 +107,16 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_mode(sqlite3 *
     const R2EvidenceKey *key=&r->sources.sources[r->next].key;
     if(!r2_evidence_key_valid(key)) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptObservation v={0};
-    int rc=r2_ci_registry_probe(index,key->owner,read,source,&v.owner);
+    int rc=r2_ci_registry_probe_bound(index,key->owner,read,source,
+        r2_ci_concept_index_bound,&r->sources,&v.owner);
     int complete_turn=0;
     if(!rc) {
         if(v.owner.status!=R2_CI_RESOLVED) v.status=v.owner.status;
         else if(memcmp(v.owner.last_generation.bytes,key->generation.bytes,16)) v.status=R2_CI_GENERATION_CHANGED;
         else {
             R2EvidenceScopedPage p={0};
-            rc=r2_ci_revision_refresh(index,key,read,source,&v.receipt,&p);
+            rc=r2_ci_revision_refresh_bound(index,key,read,source,
+                r2_ci_concept_index_bound,&r->sources,&v.receipt,&p);
             complete_turn=queue && !rc && key->owner==R2_EVIDENCE_LIFE_LOG &&
                 v.receipt.status==R2_CI_RESOLVED && p.page.count==1 &&
                 r2_ci_turn_valid(p.page.records);
@@ -131,7 +141,7 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_mode(sqlite3 *
             return R2_CI_CONCEPT_REFRESH_ERROR;
         if(current!=R2_CI_RESOLVED) return R2_CI_CONCEPT_REFRESH_RETRY;
         int64_t episode=0,job=0;
-        int found=r2_ci_receipt_read(index,&v.receipt,&episode);
+        int found=r2_ci_receipt_read_bound(index,&r->sources.target,&v.receipt,&episode);
         if(found<0 || (found==1 && episode<=0) ||
             (!found && (r2_ci_job_enqueue_bound(queue,expected_queue,&r->sources.target,&v.receipt,&job) || job<=0)))
             return R2_CI_CONCEPT_REFRESH_ERROR;

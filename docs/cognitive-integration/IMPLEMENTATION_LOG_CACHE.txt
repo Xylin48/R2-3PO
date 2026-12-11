@@ -3068,3 +3068,82 @@ Workbook coverage includes CI-13/14/17/21, IV A07/A09/A10/A11 and
 V33/V40. The original startup prompt and text/vision model routing
 were exercised by fixtures. Live model and target-host acceptance
 remain open.
+
+### Audit 556 | 2026-12-11 | P5 Phase F | Executable foreground and native history
+
+- Ran tests/r2_offline_conversation_integration.py against strict-build
+  production executables in both legacy and cognitive configurations.
+  Both complete runs passed with real loopback HTTP/libcurl transport
+  to the scripted model server. Both kept all 12 exact turns and
+  replies at contexts 2,048, 4,096, 8,192 and 16,384 across restarts.
+  The suite also verified foreground priority over a stalled model
+  request, one resumed learning operation, exact preceding exchanges,
+  cancellation, archived recall, and startup/restart with 34 MiB of
+  original memory. The opted-in executable retained the native feed
+  across restarts and passed derived-store foreign-key checks.
+- Repeated the five-stage pre-cognitive/current/older rollback using
+  the real loopback HTTP transport. Shared native conversation IDs
+  13, 29, 45, 61 and 77, exact preceding exchanges in the Llama
+  payload, and all applicable integrity and foreign-key checks
+  passed. Each version used its own genuine source set.
+- Ran tests/r2_cognitive_foreground_timing.py with 4,096 seeded
+  historical turns and real loopback fixture transport. In 24 turns
+  per mode, legacy p50/p95 were 106.4/147.6 ms and cognitive p50/p95
+  were 117.0/247.7 ms. Both enabled batches advanced the feed from
+  1 to 3 out of a frozen 4,135-ID extent. This was exploratory with
+  other fixture processes running and a scripted model response.
+  It does not establish an inference latency or resource gate.
+- Direct strict native visual request, inference request, and
+  recall/reflection fixtures passed. Visual and inference fixtures
+  exercised payload construction and completion semantics through
+  their fixture transports. Live text/vision inference and physical
+  deployment-host acceptance remain open.
+
+Workbook coverage includes III section 10, IV A07/A09/A10/A11 and
+V33/V40. All executable runs in this audit used temporary workspace
+and database paths.
+
+- A concurrent native rerun passed 43/44 in each mode at the
+  default 120-second limit. The only timeout was
+  cognitive_extended_semantic_runtime. A standalone retry also
+  encountered a transient staging rejection at position 74. A fresh
+  copy of that exact checkpoint resumed to an independently verified
+  seal. A controlled competing read transaction at the same position
+  reproduced SQLITE_BUSY on COMMIT, rolled back the staged frame,
+  and advanced to position 75 on the next attempt after release.
+  The original rejection had no SQLite diagnostic identifying its
+  cause. A clean instrumented pass of the full unchanged semantic
+  fixture finished in 82.51 seconds with no transaction errors.
+  In production the maintenance lane can revisit the exact stage
+  checkpoint. No durability or timing assertion was relaxed.
+- Direct Life Log legacy schema migration, audio provenance, and
+  Whisper WAV conversion fixtures also passed. The normal native
+  suite at 6f82f3f completed 44/44 with the longer test allowance.
+
+### Audit 557 | 2026-12-11 | P5 Phase F | Fence native observations at the destination
+
+- Concept continuation first validated its index target and journal,
+  then probed the native owner and resolved the exact native record.
+  A replacement after either callback could still receive a committed
+  registry receipt before the concept step rejected the binding.
+  Turn publication had the equivalent gap for its consolidation
+  target. The existing turn-bridge race test only counted queue jobs
+  and therefore missed the committed index observation.
+- The existing index transaction owns the target and journal check
+  for concept owner and revision receipts, on both sides of each
+  mutation. Bound turn publication now uses the same write fence
+  for its consolidation target. Explicit reactivation verifies the
+  target with its receipt and native refresh. The unbound registry
+  and turn entry points still use their prior standalone contracts.
+  Native callbacks remain outside derived-store transactions. No
+  schema change, record migration or memory rewrite.
+- Reproduced both failures before the fix. The strengthened concept
+  fixture changes the journal during the owner callback and at the
+  subsequent exact native call. It verifies unchanged rejected
+  observations, an unadvanced cursor and zero replacement jobs.
+  The strengthened turn-bridge fixture verifies the original exact
+  observation survives an index target change. Both focused strict
+  fixtures pass after the change.
+
+Workbook coverage includes CI-13/14/17/21, IV A07/A09/A10/A11 and
+V33/V40.

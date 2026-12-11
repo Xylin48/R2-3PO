@@ -10,6 +10,25 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {
+    sqlite3 *source,*index;
+    int replace_on_exact;
+} ReboundReader;
+static int rebound_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    ReboundReader *r=ctx;
+    if((through>0)==r->replace_on_exact)
+        sql(r->index,"UPDATE ci_change_meta SET token=randomblob(16) WHERE id=1;");
+    return reader(r->source,owner,after,through,limit,out);
+}
+static void restore_journal(sqlite3 *index,const R2EvidenceGeneration *journal)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_prepare_v2(index,"UPDATE ci_change_meta SET token=?1 WHERE id=1;",-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,journal->bytes,sizeof(journal->bytes),SQLITE_STATIC)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK);
+}
 static R2CIRevision refresh(sqlite3 *idx,sqlite3 *src,R2EvidenceKey key)
 {
     R2CIRevision r={0};R2EvidenceScopedPage p={0};
@@ -143,6 +162,25 @@ int main(void)
         original_job.state==R2_CI_JOB_ACKED && original_job.episode>0);
     assert(!scalar(work,"SELECT count(*) FROM ci_workspace_item;"));
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected inactive source' WHERE event_id=3;");
+    /* Replacing the journal during either native callback must not write
+       the returned observation into a different binding. */
+    R2CIConceptRefresh interrupted={.sources=inventory,.next=2};
+    ReboundReader rebinding={.source=src,.index=idx};
+    R2CIRegistryOwner prior_owner={0},after_owner={0};
+    R2CIRevision prior_root={0},after_root={0};
+    assert(r2_ci_registry_read(idx,c.owner,&prior_owner)==1 &&
+        r2_ci_revision_read(idx,&c,&prior_root)==1);
+    for(int exact=0;exact<2;exact++) {
+        rebinding.replace_on_exact=exact;
+        assert(r2_ci_concept_refresh_step_mode(idx,&interrupted,queue,&r.maintenance.queue,
+            rebound_reader,&rebinding)==R2_CI_CONCEPT_REFRESH_ERROR);
+        assert(interrupted.next==2 && !interrupted.observations[2].exact_observation &&
+            r2_ci_registry_read(idx,c.owner,&after_owner)==1 &&
+            after_owner.observation==prior_owner.observation+exact &&
+            r2_ci_revision_read(idx,&c,&after_root)==1 && after_root.observation==prior_root.observation &&
+            scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==1);
+        restore_journal(idx,&inventory.journal);
+    }
     /* Registry refresh and queue admission are separate commits. Inject
        a failed queue admission after the exact native revision commits.
        The next visit must retry the missing job even when its revision

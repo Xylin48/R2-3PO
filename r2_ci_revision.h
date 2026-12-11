@@ -135,10 +135,10 @@ static inline int r2_ci_revision_read(sqlite3 *db,const R2EvidenceKey *key,R2CIR
  * unavailability, malformed data or another generation do not erase it.
  * Return the exact payload associated with a committed resolved receipt.
  * This detects competing refreshes, not unobserved source changes or restores. */
-typedef int (*R2CIRevisionBinding)(sqlite3 *db,const R2EvidenceGeneration *expected);
+typedef int (*R2CIIndexBinding)(sqlite3 *db,const void *expected);
 static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *key,
-    R2CISourceReader read,void *context,R2CIRevisionBinding bound,
-    const R2EvidenceGeneration *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+    R2CISourceReader read,void *context,R2CIIndexBinding bound,
+    const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
 {
     if (!out || !payload) return -1;
     *out=(R2CIRevision){0};*payload=(R2EvidenceScopedPage){0};
