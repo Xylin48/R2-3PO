@@ -3693,3 +3693,24 @@ remain open.
   shared context, and Life Log deduplication source checks also passed.
 
 This extends the executed evidence for III CI-16/17 and IV A11/A28.
+
+### Audit 571 | 2026-12-11 | P5 Phase F | Foreground during optional index failure
+
+- An opted-in production executable rejected an unrelated SQLite
+  database supplied as its optional index. The exact native cue
+  reached the answer request and the foreground turn persisted.
+  The real derived files and unrelated database retained identical
+  bytes during the refusal. With the original index selected on
+  restart, the same candidate and original adoption receipt reached
+  the answer request.
+- A second production run attached the coordinator successfully,
+  then held a separate SQLite exclusive transaction against the
+  optional index in rollback-journal mode. Foreground native recall
+  produced its answer while that lock was still held. After release
+  and restart, the same adopted relation reached the answer request.
+  Both tests used production HTTP transport to a scripted endpoint.
+  Integrity and foreign-key checks passed on the disposable stores.
+
+Workbook coverage includes IV A26 and V38. This verifies foreground
+isolation from two derived-index failure modes. Live inference and
+physical-device acceptance remain open.
