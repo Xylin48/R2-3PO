@@ -64,5 +64,31 @@ int main(void)
     assert(r2_ci_runtime_prepare(&r,work,queue,ro,quota)==R2_CI_PREPARE_PREFLIGHT && !r.next);
     assert(!sqlite3_close(ro) && !sqlite3_close(src) && !sqlite3_close(freshq) && !sqlite3_close(orphan));
     assert(!sqlite3_close(wrong) && !sqlite3_close(legacy) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !unlink(path));
+    /* An earlier index with no queue-backed history can still finish
+       initialization. Once a formation receipt exists, a blank path is
+       no longer equivalent to the original queue. */
+    sqlite3 *partial=NULL,*replacement=NULL;
+    assert(!sqlite3_open(":memory:",&work) && !sqlite3_open(":memory:",&queue) &&
+        !sqlite3_open(":memory:",&partial) && !sqlite3_open(":memory:",&replacement));
+    assert(!r2_ci_init(partial) && !r2_ci_revision_init(partial) &&
+        !r2_ci_registry_init(partial) && !r2_ci_consolidation_init(partial));
+    assert(r2_ci_runtime_prepare(&r,work,queue,partial,quota)==R2_CI_PREPARE_OK);
+    binding=r.maintenance;
+    sql(partial,"INSERT INTO ci_formation_result(queue,offer,generation,prior_id,turn_id,"
+        "prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,"
+        "candidate,prior_offset,prior_length,turn_offset,turn_length) "
+        "VALUES(randomblob(16),1,randomblob(16),1,2,1,1,zeroblob(32),1,1,zeroblob(32),NULL,0,0,0,0);");
+    assert(!scalar(partial,"SELECT count(*) FROM ci_turn_scan_queue;") &&
+        scalar(partial,"SELECT count(*) FROM ci_formation_result;")==1);
+    assert(r2_ci_runtime_prepare(&r,work,replacement,partial,quota)==R2_CI_PREPARE_PREFLIGHT &&
+        !scalar(replacement,"PRAGMA application_id;"));
+    assert(r2_ci_runtime_prepare(&r,work,queue,partial,quota)==R2_CI_PREPARE_OK &&
+        r2_ci_coordinator_same(&binding,&r.maintenance));
+    /* Explicitly initialized queues retain their existing compatibility. */
+    assert(!r2_ci_queue_init(replacement,partial) &&
+        r2_ci_runtime_prepare(&r,work,replacement,partial,quota)==R2_CI_PREPARE_OK &&
+        memcmp(binding.queue.bytes,r.maintenance.queue.bytes,16));
+    assert(!sqlite3_close(partial) && !sqlite3_close(queue) &&
+        !sqlite3_close(work) && !sqlite3_close(replacement));
     puts("Cognitive runtime preparation fixture passed.");return 0;
 }

@@ -113,8 +113,21 @@ int main(void)
     }
     assert(seen && s.recurrent.turn_scan==scan);
     R2CITurnScan cursor={0};assert(r2_ci_turn_scan_read(s.index,scan,&cursor)==1 && cursor.after==1);
+    int64_t original_job=scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=1;");
+    R2EvidenceGeneration original_queue=s.recurrent.maintenance.queue;
     r2_ci_scheduler_close(&s);assert(!s.ready&&!s.work&&!s.queue&&!s.index);
+
+    /* Keep a live feed cursor and its pending job while the queue file is
+       temporarily away. Startup must not silently start a new lineage. */
+    assert(original_job>0 && !rename(queue,alias));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT && !s.ready);
+    assert(!sqlite3_open_v2(queue,&empty,SQLITE_OPEN_READONLY,NULL));
+    assert(!scalar(empty,"PRAGMA application_id;") && !sqlite3_close(empty));
+    assert(!rename(alias,queue));
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK);
+    assert(!memcmp(original_queue.bytes,s.recurrent.maintenance.queue.bytes,16));
+    assert(scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=1;")==original_job);
+    assert(scalar(s.index,"SELECT count(*) FROM ci_turn_feed;")==1);
     assert(STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH && s.recurrent.turn_scan==scan);
     for(int i=0;i<160;i++) {
         assert(STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED && report.step.status!=R2_CI_RECURRENT_BLOCKED);

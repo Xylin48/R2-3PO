@@ -64,6 +64,30 @@ static inline int r2_ci_runtime_workspace_target(sqlite3 *work,sqlite3 *index,in
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
+/* A surviving queue-bound scan or formation result proves that a
+ * blank queue would replace an established identity. An index left
+ * partially initialized before any queue-backed work can still finish
+ * first-time preparation. Older schemas may lack these tables. */
+static inline int r2_ci_runtime_queue_history(sqlite3 *index)
+{
+    static const struct {
+        const char *schema;
+        const char *history;
+    } stores[]={
+        {"SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='ci_turn_scan_queue' COLLATE NOCASE);",
+         "SELECT EXISTS(SELECT 1 FROM main.ci_turn_scan_queue);"},
+        {"SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='ci_formation_result' COLLATE NOCASE);",
+         "SELECT EXISTS(SELECT 1 FROM main.ci_formation_result);"}
+    };
+    for(size_t i=0;i<sizeof(stores)/sizeof(stores[0]);i++) {
+        int64_t exists=0,history=0;
+        if(r2_ci_scalar(index,stores[i].schema,&exists) ||
+            (exists && r2_ci_scalar(index,stores[i].history,&history))) return -1;
+        if(history) return 1;
+    }
+    return 0;
+}
+
 /* All roles preflight before schema creation. The existing initializers
  * retain their own transactions; three separate stores do not commit
  * atomically. Failure reports the stage and leaves committed additive
@@ -94,6 +118,7 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
         if(r2_ci_workspace_load(work,&old) || memcmp(old.quota,policy.quota,sizeof(old.quota)) ||
             r2_ci_runtime_workspace_target(work,index,ie,old.count)) return R2_CI_PREPARE_PREFLIGHT;
     }
+    if(ie && !qe && r2_ci_runtime_queue_history(index)!=0) return R2_CI_PREPARE_PREFLIGHT;
     if(qe) {
         R2EvidenceGeneration q={0},target={0},actual={0};
         if(!ie || r2_ci_queue_token(queue,&q,&target) ||

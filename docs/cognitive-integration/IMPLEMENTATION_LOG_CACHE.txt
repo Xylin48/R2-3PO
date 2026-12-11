@@ -3220,3 +3220,32 @@ V33/V40.
 Workbook coverage includes III sections 08–10, IV A07/A09/A10/A11,
 and V33/V40. Phase G resource and migration preparation now has
 direct measurements and demonstrated rollback version pairs.
+
+### Audit 559 | 2026-12-11 | P5 Phase F | Established queue missing at startup
+
+A production scheduler restart could initialize a new queue identity
+when the original queue file was temporarily missing. The surviving
+index kept the old scan but normal startup attached a second queue
+with no access to the old pending job or watermark. Reproduced by
+moving the disposable queue after the first row of an active native
+scan. The old implementation reported scheduler preparation success.
+
+Preflight now checks for existing queue-bound scans and formation
+receipts before it can initialize a blank queue next to an established
+index. Existing queue tokens and additive initialization of historical
+index schemas retain their contracts. A partially installed index
+without queue history can still finish setup. An explicitly initialized
+queue bound to that index is still accepted. The scheduler can leave a
+zero-byte SQLite placeholder at the missing path, which has no role
+or durable queue identity. The original scheduler can continue native
+conversation storage while cognitive preparation is unavailable.
+
+Direct strict runtime preparation and scheduler fixtures passed.
+The scheduler fixture preserved the original queue token, pending
+job ID and scan ID after restoration, then passed the 528-turn run
+in 9,665 scheduler calls. The preparation fixture also exercised an
+old partial index, a formation-only history, and an explicitly
+initialized alternate queue. Full suite and executable checks follow.
+
+Workbook coverage includes III sections 08–10, IV A09/A10, and
+Volume V section 09.
