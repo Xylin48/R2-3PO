@@ -3286,3 +3286,24 @@ an append-feed update, destination replacement during a non-conversation
 page read, and a replacement triggered during a gap checkpoint. It
 preserved the old feed selection and cursor and left no stray gap.
 Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
+
+### Audit 561 | 2026-12-11 | P5 Phase F | Carry scheduler ownership into the scan
+
+After binding admission and checkpoints to the destination, the
+recurrent source lane still captured a new queue/index pair after
+the scheduler had validated its own binding. A paired replacement
+in the intervening yield check allowed a previously selected scan
+to advance against another target with the same queue token.
+
+The feed and source-step entry points now compare their captured
+queue and target to the recurrent coordinator's expected pair.
+The queue and index continue to operate as separate SQLite
+snapshots. Standalone callers still bind explicitly to the pair
+they supply. The regression changes both destination tokens during
+the second yield callback after coordinator validation. The old
+sources advanced the scan. The current source lane reports a
+blocked visit and keeps the cursor untouched, then resumes after
+the original pair is restored. Both strict focused fixtures passed.
+
+Workbook coverage includes III section 08 and IV A09/A10. No data
+migration, new store, or startup prompt change.

@@ -319,7 +319,7 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
         return 0;
     }
     if(lane==R2_CI_RECURRENT_SOURCE) {
-        int rc=r2_ci_turn_queue_scan_step(queue,index,r->turn_scan,read,source);
+        int rc=r2_ci_turn_queue_scan_step_bound(queue,index,&r->maintenance,r->turn_scan,read,source);
         if(rc<0 || r2_ci_turn_scan_read(index,r->turn_scan,&out->page.source)!=1 ||
             out->page.source.done!=(rc==1)) {
             out->status=R2_CI_RECURRENT_BLOCKED;return 0;

@@ -51,14 +51,16 @@ static inline int r2_ci_turn_feed_cursor_tx(sqlite3 *index,int64_t id,R2CITurnSc
  * in-place edits or a divergent restore with the same high-water mark.
  * The pointer and new range commit atomically; restart reuses the ID.
  * ATTACH means discovery work, not successful consolidation. */
-static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *index,
-    const R2EvidenceBounds *bounds,int64_t *scan)
+static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,const R2EvidenceBounds *bounds,int64_t *scan)
 {
     if(!scan) return R2_CI_FEED_ERROR;
     *scan=0;R2EvidenceGeneration token={0},target={0};
     if(!bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
         bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
         !r2_ci_handoff_binding(queue,index,&token,&target) ||
+        (owner && (memcmp(token.bytes,owner->queue.bytes,16) ||
+                   memcmp(target.bytes,owner->target.bytes,16))) ||
         sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FEED_ERROR;
     int64_t old=0,id=0,start=0;
     R2CIFeedResult result=R2_CI_FEED_ERROR;
@@ -97,6 +99,9 @@ finish:
     if(result==R2_CI_FEED_ATTACH) *scan=id;
     return result;
 }
+static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *index,
+    const R2EvidenceBounds *bounds,int64_t *scan)
+{return r2_ci_turn_feed_select_bound(queue,index,NULL,bounds,scan);}
 
 /* Explicit scheduling boundary for the existing serialized owner.
  * Do not displace a manually attached scan. A retry after interrupted
@@ -108,7 +113,7 @@ static inline R2CIFeedResult r2_ci_turn_feed_attach(R2CIRecurrent *r,sqlite3 *wo
     if(!r || r->turn_scan || r2_ci_coordinator_binding(work,queue,index,&actual) ||
         !r2_ci_coordinator_same(&r->maintenance,&actual)) return R2_CI_FEED_ERROR;
     int64_t scan=0;
-    R2CIFeedResult rc=r2_ci_turn_feed_select(queue,index,bounds,&scan);
+    R2CIFeedResult rc=r2_ci_turn_feed_select_bound(queue,index,&r->maintenance,bounds,&scan);
     if(rc==R2_CI_FEED_ATTACH && r2_ci_recurrent_attach_turn_scan(r,work,queue,index,scan))
         return R2_CI_FEED_ERROR;
     return rc;

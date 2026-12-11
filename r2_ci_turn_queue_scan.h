@@ -47,13 +47,18 @@ static inline int r2_ci_turn_queue_visit(sqlite3 *index,const R2EvidenceScopedPa
  * a job. The original direct scanner cannot consume a bound cursor.
  * Result 1 means examined range, not completed consolidation or complete
  * mutable-record coverage. Caller explicitly chooses later rescans. */
-static inline int r2_ci_turn_queue_scan_step(sqlite3 *queue,sqlite3 *index,
-    int64_t scan,R2CISourceReader read,void *source)
+static inline int r2_ci_turn_queue_scan_step_bound(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,int64_t scan,R2CISourceReader read,void *source)
 {
     R2EvidenceGeneration token={0},target={0};
-    if(!read || !r2_ci_handoff_binding(queue,index,&token,&target)) return -1;
+    if(!read || !r2_ci_handoff_binding(queue,index,&token,&target) ||
+        (owner && (memcmp(token.bytes,owner->queue.bytes,16) ||
+                   memcmp(target.bytes,owner->target.bytes,16)))) return -1;
     R2CITurnQueueVisit ctx={.queue=queue,.read=read,.source=source,.token=token,.target=target};
     return r2_ci_turn_scan_step_mode(index,scan,&token,read,source,r2_ci_turn_queue_visit,&ctx,
         r2_ci_target_bound,&target);
 }
+static inline int r2_ci_turn_queue_scan_step(sqlite3 *queue,sqlite3 *index,
+    int64_t scan,R2CISourceReader read,void *source)
+{return r2_ci_turn_queue_scan_step_bound(queue,index,NULL,scan,read,source);}
 #endif

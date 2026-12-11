@@ -22,6 +22,18 @@ static void restore_token(sqlite3 *db,const char *query,const R2EvidenceGenerati
         sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
         sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 && sqlite3_finalize(st)==SQLITE_OK);
 }
+typedef struct {sqlite3 *queue,*index;int calls;} RecurrentRace;
+static int rebound_after_scheduler_check(void *context)
+{
+    RecurrentRace *r=context;
+    if(++r->calls==2) {
+        R2EvidenceGeneration target={0};
+        sql(r->index,"UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1;");
+        assert(!r2_ci_consolidation_token(r->index,&target));
+        restore_token(r->queue,"UPDATE ci_queue_meta SET target=?1 WHERE id=1;",&target);
+    }
+    return 0;
+}
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL,*wrong=NULL;
@@ -113,6 +125,17 @@ int main(void)
     assert(r2_ci_recurrent_attach_turn_scan(&r,work,queue,idx,direct)==-1);
     assert(!r2_ci_recurrent_attach_turn_scan(&r,work,queue,idx,scheduled));
     assert(r2_ci_recurrent_attach_turn_scan(&r,work,queue,idx,scan)==-1);
+    R2CIRecurrentLane previous_lane=r.next;
+    r.next=R2_CI_RECURRENT_SOURCE;
+    RecurrentRace rebound={.queue=queue,.index=idx};
+    R2CIRecurrentStep rejected={0};
+    assert(!r2_ci_recurrent_step(&r,work,queue,idx,reader,src,100,2,
+        rebound_after_scheduler_check,&rebound,&rejected));
+    assert(rebound.calls==2 && rejected.status==R2_CI_RECURRENT_BLOCKED &&
+        r2_ci_turn_scan_read(idx,scheduled,&cursor)==1 && !cursor.after);
+    restore_token(idx,"UPDATE ci_consolidation_meta SET token=?1 WHERE id=1;",&r.maintenance.target);
+    restore_token(queue,"UPDATE ci_queue_meta SET target=?1 WHERE id=1;",&r.maintenance.target);
+    r.next=previous_lane;
     unsigned seen=0;int blocked=0;
     for(int i=0;i<100 && r.turn_scan;i++) {
         R2CIRecurrentStep step={0};
