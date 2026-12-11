@@ -310,6 +310,31 @@ int main(void)
     assert(scalar(s.index,"SELECT COUNT(DISTINCT native_id) FROM ci_episode e "
         "JOIN ci_ref a ON a.id=e.anchor_ref WHERE native_id BETWEEN 1 AND 528;")==total);
     printf("Sustained feed: %d turns acknowledged in %d scheduler calls after the first sample.\n",total,last_scan);
+    /* A restoration can temporarily expose conflicting representations
+       after the append cursor has passed both queued revisions. */
+    R2EvidenceKey conflict={generation,R2_EVIDENCE_LIFE_LOG,56};
+    R2CITurnBridge first={0},second={0};
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='queued correction one' WHERE event_id=56;");
+    assert(r2_ci_turn_publish(s.queue,s.index,&conflict,read_source,src,&first)==R2_CI_TURN_OK);
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='queued correction two' WHERE event_id=56;");
+    assert(r2_ci_turn_publish(s.queue,s.index,&conflict,read_source,src,&second)==R2_CI_TURN_OK &&
+        second.job!=first.job && second.receipt.revision==first.receipt.revision+1);
+    sql(src,"INSERT INTO r2_log_conversations VALUES(1,56,'later turn','different archived reply');");
+    for(int i=0;i<256 && scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state=3;")<2;i++)
+        assert(STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state=3;")==2 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id=56;")==1);
+    r2_ci_scheduler_close(&s);
+    sql(src,"UPDATE r2_log_conversations SET assistant_text='queued correction two' WHERE event_id=56;");
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK);
+    for(int i=0;i<512 && (scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state=5;")<2 ||
+        scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state IN(1,2,3);"));i++)
+        assert(STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state=5;")==2 &&
+        scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=56 AND state=4;")==3 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id=56;")==2 &&
+        scalar(s.index,"SELECT count(DISTINCT episode) FROM ci_turn_receipt WHERE native_id=56;")==1 &&
+        scalar(s.index,"SELECT count(*) FROM ci_episode;")==total);
     candidate_rounds(&s,src,generation);
     r2_ci_scheduler_close(&s);r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));

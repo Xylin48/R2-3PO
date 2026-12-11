@@ -124,13 +124,18 @@ static inline int r2_ci_pair_equal(const R2EvidenceField *a,const R2EvidenceFiel
     return r2_ci_text_present(a) && r2_ci_text_present(b) && a->length == b->length && !memcmp(a->bytes,b->bytes,a->length);
 }
 
+static inline int r2_ci_turn_event(const R2EvidenceRecord *r)
+{
+    return r2_evidence_record_valid(r) && r->owner == R2_EVIDENCE_LIFE_LOG &&
+        r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_CATEGORY],"conversation") &&
+        r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_TYPE],"conversation_turn");
+}
+
 /* Archived and pending pairs represent the same committed turn, not two
  * observations. Conflicting or incomplete pairs are not episode anchors. */
 static inline int r2_ci_turn_valid(const R2EvidenceRecord *r)
 {
-    if (!r2_evidence_record_valid(r) || r->owner != R2_EVIDENCE_LIFE_LOG ||
-        !r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_CATEGORY],"conversation") ||
-        !r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_TYPE],"conversation_turn")) return 0;
+    if (!r2_ci_turn_event(r)) return 0;
     const R2EvidenceField *f = r->fields;
     int archived = f[R2_EVIDENCE_LOG_ARCHIVE_ID].type != R2_EVIDENCE_NULL;
     int pending = f[R2_EVIDENCE_LOG_PENDING_USER].type != R2_EVIDENCE_NULL || f[R2_EVIDENCE_LOG_PENDING_REPLY].type != R2_EVIDENCE_NULL;

@@ -365,8 +365,15 @@ static inline R2CIBindResult r2_ci_bind_turn_result(sqlite3 *db,const R2Evidence
     rc=r2_ci_revision_refresh_bound(db,&input->key,read,context,
         target?r2_ci_target_bound:NULL,target,&current,&p);
     if (rc) return rc==1?R2_CI_BIND_DEFER:R2_CI_BIND_ERROR;
-    int complete=current.status==R2_CI_RESOLVED && p.page.count==1 && r2_ci_turn_valid(p.page.records);
+    int resolved=current.status==R2_CI_RESOLVED && p.page.count==1;
+    int complete=resolved && r2_ci_turn_valid(p.page.records);
     if (!r2_ci_revision_matches(input,&current) || !complete) {
+        /* A still-present native turn can regain a complete pair after
+         * archive repair. Keep a retry in the revision-following lane. */
+        if(replacement && resolved && !complete && r2_ci_turn_event(p.page.records)) {
+            r2_evidence_scoped_release(&p);
+            return R2_CI_BIND_DEFER;
+        }
         if(replacement && complete && current.revision>input->revision) *replacement=current;
         r2_evidence_scoped_release(&p);
         return current.status==R2_CI_RESOLVED || current.status==R2_CI_MISSING || current.status==R2_CI_GENERATION_CHANGED?R2_CI_BIND_SUPERSEDED:R2_CI_BIND_DEFER;

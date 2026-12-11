@@ -204,6 +204,37 @@ int main(void)
         !r2_ci_job_process_revised(queue,index,&job,reader,source,1) &&
         r2_ci_receipt_read(index,&latest,&episode)==1 && episode==anchor_before &&
         scalar(index,"SELECT count(*) FROM ci_episode;")==2);
+    /* Both complete revisions may already be pending when a restoration
+       exposes conflicting archive and staging rows. Neither can retire
+       the only retry opportunity before the archive is consistent. */
+    assert(!sqlite3_close(source) && !sqlite3_open(spath,&source));
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='first queued edit' WHERE event_id=2;");
+    R2CIRevision first=refresh(index,source,&k2);
+    int64_t first_id=0,second_id=0,repaired_id=0;
+    assert(first.revision==5 && !r2_ci_job_enqueue(queue,&first,&first_id));
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='second queued edit' WHERE event_id=2;");
+    R2CIRevision second=refresh(index,source,&k2);
+    assert(second.revision==6 && !r2_ci_job_enqueue(queue,&second,&second_id));
+    sql(source,"INSERT INTO r2_log_conversations VALUES(1,2,'hello','old archive');");
+    assert(!r2_ci_job_claim(queue,first_id,&job) &&
+        r2_ci_job_process_revised(queue,index,&job,reader,source,1)==1);
+    assert(!r2_ci_job_claim(queue,second_id,&job) &&
+        r2_ci_job_process_revised(queue,index,&job,reader,source,1)==1);
+    assert(scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=2 AND state=3;")==2 &&
+        !scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=2 AND revision>6;") &&
+        !r2_ci_receipt_read(index,&first,&episode) && !r2_ci_receipt_read(index,&second,&episode));
+    sql(source,"UPDATE r2_log_conversations SET assistant_text='second queued edit' WHERE event_id=2;");
+    assert(!r2_ci_job_claim(queue,first_id,&job) &&
+        r2_ci_job_process_revised(queue,index,&job,reader,source,1)==2);
+    R2CIRevision repaired={0};
+    assert(r2_ci_revision_read(index,&k2,&repaired)==1 && repaired.revision==8);
+    repaired_id=scalar(queue,"SELECT id FROM ci_job WHERE native_id=2 AND revision=8 AND state=1;");
+    assert(repaired_id>0 && !r2_ci_job_claim(queue,second_id,&job) &&
+        r2_ci_job_process_revised(queue,index,&job,reader,source,1)==2);
+    assert(scalar(queue,"SELECT id FROM ci_job WHERE native_id=2 AND revision=8 AND state=1;")==repaired_id);
+    assert(!r2_ci_job_claim(queue,repaired_id,&job) && !r2_ci_job_process_revised(queue,index,&job,reader,source,1) &&
+        r2_ci_receipt_read(index,&repaired,&episode)==1 && episode==anchor_before &&
+        scalar(index,"SELECT count(*) FROM ci_episode;")==2);
     assert(!sqlite3_close(queue) && !sqlite3_close(index) && !sqlite3_close(source) &&
         !unlink(qpath) && !unlink(ipath) && !unlink(spath));
     puts("Cognitive intermediate consolidation fixture passed.");return 0;

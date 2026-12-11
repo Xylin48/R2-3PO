@@ -3365,3 +3365,29 @@ migration, new store, or startup prompt change.
 
 Workbook coverage includes III sections 08–10, IV A09/A10 and
 V33/V40. Live model and device acceptance remain open.
+
+### Audit 563 | 2026-12-11 | P5 Phase F | Retain queued revisions during archive repair
+
+Two complete source revisions can reach the queue before either is
+acknowledged. Reproduced a case in which a later read found disagreement
+between the native pending pair and archive. The old processor marked
+each claim superseded and admitted no successor. The historical cursor
+had already passed the turn, so the background worker lost both retry
+opportunities before the source pair was repaired.
+
+The revision-following production lane now defers an already-admitted
+job while the exact native identity still represents a conversation
+but its pair is incomplete or conflicting. It uses the existing paced
+retry and same-source successor admission. Missing and replaced native
+identities retain their existing decisions, as does the explicit
+standalone bind API. The conflict contributes no episode or receipt.
+
+Both strict focused fixtures passed. In the native consolidation
+fixture, two deferred revisions shared one repaired successor and
+the original episode ID. The complete scheduler fixture let both jobs
+defer after the append cursor had passed them, restarted the scheduler,
+repaired the pair, and acknowledged just one new receipt for that
+episode. The earlier 528 original turns, 9,665-call schedule, and
+failure/restart assertions in the same fixture also passed.
+
+Workbook coverage includes III section 08, IV A09/A10, and V33/V40.
