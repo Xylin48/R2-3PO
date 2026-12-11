@@ -160,7 +160,7 @@ static void recover_owned_claim(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceG
         !r2_ci_scheduler_claim_owner(s,lock));
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='repaired after worker exit' WHERE event_id=57;");
     int64_t finished=0;
-    for(int i=0;i<160 && !finished;i++) {
+    for(int i=0;i<256 && !finished;i++) {
         R2CISchedulerReport step={0};
         assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&step)>=0 &&
             step.step.status!=R2_CI_RECURRENT_BLOCKED);
@@ -180,6 +180,65 @@ static void recover_owned_claim(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceG
     assert(!close(lock));
 }
 
+static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const char *work,
+    const char *queue,const char *index,const size_t q[5])
+{
+    sql(src,"INSERT INTO r2_log_events VALUES"
+        "(3001,'a','a',3001,1,'conversation','conversation_turn','still incomplete',NULL,'r2_talk',NULL,0),"
+        "(3002,'a','a',3002,1,'conversation','conversation_turn','restored later',NULL,'r2_talk',NULL,0),"
+        "(3003,'a','a',3003,1,'conversation','conversation_turn','independent turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(3003,'independent turn','reply');");
+    for(int i=0;i<256 && !scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3003 AND state=5;");i++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report)>=0);
+    }
+    assert(!s->recurrent.turn_scan && scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id IN(3001,3002);")==2 &&
+        scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3003 AND state=5;")==1);
+    int64_t feed=scalar(s->index,"SELECT scan_id FROM ci_turn_feed;");
+    sql(src,"INSERT INTO r2_log_pending_conversations VALUES(3002,'repaired historical turn','complete reply');"
+        "DELETE FROM r2_log_events WHERE id=3003;");
+    for(int i=0;i<40;i++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report)>=0);
+    }
+    assert(!scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002;") &&
+        scalar(s->index,"SELECT scan_id FROM ci_turn_feed;")==feed);
+    sql(src,"INSERT INTO r2_log_events VALUES"
+        "(3003,'a','a',3003,1,'conversation','conversation_turn','independent turn',NULL,'r2_talk',NULL,0);");
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK);
+    sql(s->index,"CREATE TEMP TRIGGER reject_gap_repair BEFORE UPDATE OF repaired_job ON main.ci_turn_scan_gap "
+        "WHEN new.native_id=3002 BEGIN SELECT RAISE(ABORT,'injected repair checkpoint failure'); END;");
+    int blocked=0;
+    for(int i=0;i<256 && !blocked;i++) {
+        R2CISchedulerReport report={0};
+        R2CISchedulerStatus status=r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report);
+        if(status==R2_CI_SCHED_ERROR) blocked=1;
+    }
+    assert(blocked && scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002 AND state=1;")==1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=3002 AND repaired_job IS NULL;")==1);
+    int64_t original_job=scalar(s->queue,"SELECT id FROM ci_job WHERE native_id=3002;");
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK);
+    for(int i=0;i<256 && (!scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002 AND state=5;") ||
+        !scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=3002 AND repaired_job>0;"));i++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report)>=0);
+    }
+    assert(!s->recurrent.turn_scan && scalar(s->index,"SELECT scan_id FROM ci_turn_feed;")==feed &&
+        scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002 AND state=5;")==1 &&
+        !scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3001;") &&
+        scalar(s->index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id=3002;")==1 &&
+        scalar(s->index,"SELECT repaired_job FROM ci_turn_scan_gap WHERE native_id=3002;")==original_job);
+    int writes=sqlite3_total_changes(s->queue);
+    int64_t repaired_observation=scalar(s->index,"SELECT observation FROM ci_source_revision WHERE native_id=3002;");
+    for(int i=0;i<40;i++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report)>=0);
+    }
+    assert(sqlite3_total_changes(s->queue)==writes &&
+        scalar(s->index,"SELECT observation FROM ci_source_revision WHERE native_id=3002;")==repaired_observation);
+}
 int main(void)
 {
     char dir[]="/tmp/r2-ci-scheduler-XXXXXX";assert(mkdtemp(dir));
@@ -437,6 +496,7 @@ int main(void)
         scalar(s.index,"SELECT count(DISTINCT episode) FROM ci_turn_receipt WHERE native_id=56;")==1 &&
         scalar(s.index,"SELECT count(*) FROM ci_episode;")==total);
     candidate_rounds(&s,src,generation);
+    repair_historical_gap(&s,src,work,queue,index,q);
     recover_owned_claim(&s,src,generation,dir,work,queue,index,q);
     r2_ci_scheduler_close(&s);r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));

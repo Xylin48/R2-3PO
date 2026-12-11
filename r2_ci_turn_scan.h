@@ -26,6 +26,13 @@ static inline int r2_ci_turn_scan_init(sqlite3 *db)
         "CREATE TABLE IF NOT EXISTS main.ci_turn_scan_queue(scan_id INTEGER PRIMARY KEY REFERENCES ci_turn_scan(id),"
         "queue BLOB NOT NULL CHECK(typeof(queue)='blob' AND length(queue)=16 AND queue<>zeroblob(16)));",
         NULL,NULL,NULL)==SQLITE_OK;
+    int64_t column=0;
+    if(ok) ok=!r2_ci_scalar(db,
+        "SELECT count(*) FROM pragma_table_info('ci_turn_scan_gap','main') WHERE name='repaired_job';",&column) &&
+        (column==1 || (!column && sqlite3_exec(db,"ALTER TABLE main.ci_turn_scan_gap "
+            "ADD COLUMN repaired_job INTEGER CHECK(repaired_job>0);",NULL,NULL,NULL)==SQLITE_OK)) &&
+        sqlite3_exec(db,"CREATE INDEX IF NOT EXISTS main.ci_turn_scan_gap_pending "
+            "ON ci_turn_scan_gap(scan_id,native_id) WHERE repaired_job IS NULL;",NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
 

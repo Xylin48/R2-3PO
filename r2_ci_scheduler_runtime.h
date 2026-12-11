@@ -17,7 +17,8 @@ typedef struct {
     sqlite3 *work,*queue,*index;
     R2CIRecurrent recurrent;
     int ready;
-    unsigned ticks_until_feed;
+    unsigned ticks_until_feed,ticks_until_gap;
+    R2CITurnGapCursor turn_gaps;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,pending_through,formation_after,formation_through,knowledge_after,knowledge_through;
@@ -477,6 +478,19 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             R2_CI_SCHED_UNIT:R2_CI_SCHED_FEED_BLOCKED;
         return out->status;
     }
+    if(!s->ticks_until_gap) {
+        s->ticks_until_gap=feed_interval;
+        int gap=r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance.queue,&s->turn_gaps);
+        if(gap<0) return out->status;
+        if(gap) {
+            R2EvidenceBounds b={0};
+            out->bounds_status=bounds(source,&b);
+            int rc=out->bounds_status?0:r2_ci_turn_gap_repair(s->queue,s->index,&s->recurrent.maintenance,
+                &s->turn_gaps,&b,read,source);
+            if(!rc) out->status=R2_CI_SCHED_UNIT;
+            return out->status;
+        }
+    }
     if(s->reasoning_enabled && !s->ticks_until_intent) {
         /* Rotate delivery and initial admission, even if a source is
            temporarily unavailable. Do not replace recurrent maintenance. */
@@ -493,6 +507,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     if(out->step.status==R2_CI_RECURRENT_YIELDED) out->status=R2_CI_SCHED_YIELDED;
     else {
         if(s->ticks_until_feed) s->ticks_until_feed--;
+        if(s->ticks_until_gap) s->ticks_until_gap--;
         if(s->ticks_until_intent) s->ticks_until_intent--;
         out->status=out->step.status==R2_CI_RECURRENT_IDLE?R2_CI_SCHED_IDLE:R2_CI_SCHED_UNIT;
     }

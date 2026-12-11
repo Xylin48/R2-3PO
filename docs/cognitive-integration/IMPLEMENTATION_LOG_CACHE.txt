@@ -3484,3 +3484,42 @@ Workbook coverage includes III section 08, IV A09/A10, and V33/V40.
 
 Workbook coverage includes III sections 08–10, IV A09/A10 and
 V33/V40. Live model and physical-device acceptance remain open.
+
+### Audit 566 | 2026-12-11 | P5 Phase F | Revisit repaired historical turn gaps
+
+Reproduced a missing consolidation after the original feed passed an
+incomplete conversation. The existing append watermark did its job
+and the native gap remained durable, but repairing the exact native
+turn never sent it to the queue. Previously accepted incomplete jobs
+already had paced retry. An original that never qualified for a job
+needed to be discovered from its scan gap.
+
+The scheduler now revisits one pending gap per existing feed interval.
+A disposable indexed cursor takes a bounded round. The original scan
+row, queue identity, native generation and current upper bound
+control eligibility. It reads the exact native source before calling
+the normal bound turn publisher. It preserves the original gap and
+marks its queue job only after successful admission. The separate
+transactions intentionally permit replay of the same operation if
+the index checkpoint fails. Direct scans and the append watermark
+retain their prior contracts. Schema migration only adds an optional
+repair job column and a sparse index to the existing gap table.
+
+The focused old implementation reproduced the loss after restart.
+The revised scheduler fixture leaves an early gap unresolved, admits
+a later repair, and refuses to enqueue while the native high-water
+mark has been rewound. An injected checkpoint failure leaves one
+pending job and the original gap. Restart reuses that job, writes
+one destination receipt and records the repair without moving the
+feed pointer. Repeated visits produce neither a new queue write
+nor another observation of the repaired record. The normal 528-turn
+scheduler rollup and the existing worker-exit cases passed. With the
+short three-step fixture interval and one permanent gap, the later
+owned-claim fixture allows additional bounded lane rotation.
+
+SQLite 3.46.1 plans on the existing schema with 50,000 resolved gap
+rows and four unresolved rows used the sparse pending index for the
+round bound and tuple seek, with no temporary sort. The exact next
+unresolved row was returned.
+
+Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
