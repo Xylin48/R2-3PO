@@ -3307,3 +3307,61 @@ the original pair is restored. Both strict focused fixtures passed.
 
 Workbook coverage includes III section 08 and IV A09/A10. No data
 migration, new store, or startup prompt change.
+
+### Audit 562 | 2026-12-11 | P5 Phase F | Executable rollback and scheduler verification
+
+- At 9d22c0a, both strict production builds and 44/44 standard
+  native cognitive fixtures passed. The complete opted-in foreground
+  suite also passed against the scripted HTTP endpoint. The native
+  feed persisted and all 12 exact turns and replies survived restarts
+  across 2,048, 4,096, 8,192 and 16,384-token settings.
+- The 9d22c0a ASan/UBSan mixed workload completed 2,000 original
+  episodes, 64 active cues, eight correction rounds, 2,512 acknowledged
+  jobs and 47,264 calls, with zero queue writes during unchanged replay.
+  Instrumented elapsed time was 307.17 seconds with concurrent builds
+  and fixtures. Peak RSS was 436,656 KiB.
+- Executable compatibility used 70972bc and 1053d52 in one disposable
+  workspace. The old executable created the derived files and native
+  feed. The new version saved an intervening turn while the original
+  queue was missing and left the surviving files untouched. The old
+  version then reopened the restored queue, used the exact intervening
+  exchange in the next answer request, and returned to the current
+  executable. Native IDs and text persisted, and all four original
+  and derived files passed integrity and foreign-key checks. Model
+  traffic used the production HTTP paths with scripted replies.
+- Separately held the 1053d52 executable open after restoring the
+  original queue. Its production scheduler advanced scan 1 from
+  after_id 0 to 1 while retaining the same queue token, scan ID
+  and frozen upper bound 13. The ordinary foreground answer
+  retained the preceding native exchange during this run.
+- The 1053d52 scheduler fault fixture was scaled from 528 to 2,000
+  original turns in its disposable harness. It covered foreground
+  yields, interrupted acknowledgments, receipt rollback, temporary
+  source failures, concurrent queue access, source edits during
+  deferred recovery, installation refusal while the queue was absent,
+  and restart with the original queue and checkpoint. It preserved
+  exactly 2,000 episodes, acknowledged all accepted originals and
+  passed after 36,513 calls beyond the initial sample. ASan/UBSan
+  completed in 121.93 seconds with 427,820 KiB peak RSS and no
+  reports. Leak inspection was unavailable.
+- Both 1053d52 production Makefile configurations and all 44
+  standard native fixtures passed. The missing-queue startup
+  checkpoint d735416 also passed 44/44 under ASan/UBSan.
+- The 9d22c0a full sanitizer suite also passed 44/44. At 1053d52
+  the focused queue-scan, append-feed, and old-index preparation
+  fixtures passed directly with address and undefined behavior
+  sanitizers using the same process-inspection restriction.
+- The full 1053d52 native suite passed 44/44 under ASan and UBSan,
+  with the opt-in queue restart and destination-binding regressions
+  included. LeakSanitizer was disabled for the sandbox's restricted
+  process inspection.
+- The 1053d52 foreground timing fixture passed with actual
+  loopback HTTP and scripted responses in the shared model gate.
+  The two cognitive-enabled batches advanced their original
+  feed ranges from 1 to 4 and 1 to 3 with a frozen extent of
+  4,135. Each mode sampled 24 turns. Legacy p50/p95 were
+  50.3/64.4 ms and cognitive p50/p95 were 58.1/74.6 ms.
+  This was exploratory over 4,096 synthetic historical turns.
+
+Workbook coverage includes III sections 08–10, IV A09/A10 and
+V33/V40. Live model and device acceptance remain open.
