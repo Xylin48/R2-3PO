@@ -3523,3 +3523,59 @@ round bound and tuple seek, with no temporary sort. The exact next
 unresolved row was returned.
 
 Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
+
+### Audit 567 | 2026-12-11 | P5 Phase F | Historical gap pressure and rollback
+
+- At 5f2f6c9, both strict production builds and all 44 standard
+  native cognitive fixtures passed. The full cognitive-enabled
+  executable fixture passed over scripted loopback HTTP, preserving
+  12 exact turns through restarts across four context sizes.
+- The 2,000-turn scheduler fault fixture retained all original
+  episodes, passed its new gap and process-recovery cases, and
+  completed the original backlog after 36,513 calls beyond the
+  initial sample. ASan/UBSan reported no issue. Instrumented time
+  was 103.83 seconds with 456,300 KiB peak RSS.
+- A separate file-backed mixed workload started with 2,000 native
+  turns and 128 incomplete gaps. It recovered half the gaps while
+  appending 16 independent turns, retried an unavailable exact read,
+  and recovered a committed queue job after an injected index
+  checkpoint failure and reopen. A further 2,304 steps with the
+  remaining unresolved gaps produced zero queue writes. After their
+  sources were repaired, the final result was 2,016 distinct
+  episodes, 2,016 exact queue jobs and 128 retained gap records, all
+  repaired once in 39,922 scheduler calls. ASan/UBSan passed in
+  34.65 seconds with 498,944 KiB peak RSS. Leak inspection was
+  disabled in the sandbox.
+- The executable version-switch fixture used 2f9a86d as the old
+  core and 5f2f6c9 as the current core. Old scheduler code created
+  an actual durable gap and finished its scan. The current
+  executable restored the repaired turn to consolidation without
+  changing that scan's bound and wrote one receipt. The old
+  executable reopened the additive index and retained exact original
+  and repaired native conversation IDs and text. All four databases
+  passed integrity and foreign-key checks.
+- The initial version-switch harness had omitted the searchable
+  Life Log details, so the repair stayed in the authoritative
+  pending row instead of publishing to the archive. Inspection of
+  Log.c confirmed the original publisher requires exact matching
+  details. The corrected harness supplied those details and the full
+  version switch passed using the production HTTP transport and
+  scripted model replies.
+- All 44 fixtures in the 5f2f6c9 native suite also passed under
+  ASan and UBSan, with LeakSanitizer disabled.
+- A second old/current/old executable fixture captured the exact
+  repaired native turn and reply in the next current Llama answer
+  request. The older executable subsequently reopened the same
+  migrated index and kept the original and repaired text alongside
+  both later turns. This verified the existing native context path
+  over actual loopback HTTP, with scripted replies.
+- The foreground timing fixture passed with 4,096 synthetic
+  historical turns and actual loopback transport to the scripted
+  model. Both cognitive-enabled batches advanced from cursor 1
+  to 3 of 4,135 while taking foreground turns. For 24 measured
+  turns per mode, legacy p50/p95 were 63.9/147.2 ms and cognitive
+  p50/p95 were 59.5/77.9 ms. These are exploratory samples,
+  with other fixtures running during part of the measurement.
+
+Workbook coverage includes III sections 08–10, IV A09/A10 and
+V33/V40. Live model inference and physical-device acceptance remain open.
