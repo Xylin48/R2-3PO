@@ -180,6 +180,18 @@ static void recover_owned_claim(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceG
     assert(!close(lock));
 }
 
+typedef struct { sqlite3 *db; int visited; } ShortGapRun;
+static int short_gap_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    ShortGapRun *run=ctx;
+    if(owner==R2_EVIDENCE_LIFE_LOG && through==after+1 && (through==3001 || through==3002))
+        run->visited=1;
+    return read_source(run->db,owner,after,through,limit,out);
+}
+static int short_gap_bounds(void *ctx,R2EvidenceBounds *out)
+{return bounds(((ShortGapRun *)ctx)->db,out);}
+
 static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const char *work,
     const char *queue,const char *index,const size_t q[5])
 {
@@ -205,15 +217,31 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
         scalar(s->index,"SELECT scan_id FROM ci_turn_feed;")==feed);
     sql(src,"INSERT INTO r2_log_events VALUES"
         "(3003,'a','a',3003,1,'conversation','conversation_turn','independent turn',NULL,'r2_talk',NULL,0);");
-    r2_ci_scheduler_close(s);
-    assert(r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK);
-    sql(s->index,"CREATE TEMP TRIGGER reject_gap_repair BEFORE UPDATE OF repaired_job ON main.ci_turn_scan_gap "
-        "WHEN new.native_id=3002 BEGIN SELECT RAISE(ABORT,'injected repair checkpoint failure'); END;");
+    /* Starting from a migrated feed with no saved repair position, an
+       injected destination change must roll back the provisional bookmark. */
+    sql(s->index,"DELETE FROM ci_turn_gap_progress;"
+        "CREATE TEMP TRIGGER replace_gap_target AFTER INSERT ON main.ci_turn_gap_progress "
+        "BEGIN UPDATE ci_consolidation_meta SET token=randomblob(16); END;");
+    R2CITurnGapCursor rejected={0};
+    assert(r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&rejected)==-1 &&
+        !rejected.scan && !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;") &&
+        r2_ci_target_bound(s->index,&s->recurrent.maintenance.target));
+    sql(s->index,"DROP TRIGGER temp.replace_gap_target;");
     int blocked=0;
-    for(int i=0;i<256 && !blocked;i++) {
-        R2CISchedulerReport report={0};
-        R2CISchedulerStatus status=r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report);
-        if(status==R2_CI_SCHED_ERROR) blocked=1;
+    /* Each process lasts for one gap visit. Restarting must not pin any
+       later repair behind its first permanently incomplete native row. */
+    for(int boot=0;boot<4 && !blocked;boot++) {
+        r2_ci_scheduler_close(s);
+        assert(r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK);
+        sql(s->index,"CREATE TEMP TRIGGER reject_gap_repair BEFORE UPDATE OF repaired_job ON main.ci_turn_scan_gap "
+            "WHEN new.native_id=3002 BEGIN SELECT RAISE(ABORT,'injected repair checkpoint failure'); END;");
+        ShortGapRun run={.db=src};
+        for(int i=0;i<32 && !run.visited;i++) {
+            R2CISchedulerReport report={0};
+            R2CISchedulerStatus status=r2_ci_scheduler_step(s,short_gap_bounds,short_gap_read,&run,100,3,2,NULL,NULL,&report);
+            if(status==R2_CI_SCHED_ERROR) blocked=1;
+        }
+        assert(run.visited);
     }
     assert(blocked && scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002 AND state=1;")==1 &&
         scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=3002 AND repaired_job IS NULL;")==1);
@@ -238,6 +266,11 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     }
     assert(sqlite3_total_changes(s->queue)==writes &&
         scalar(s->index,"SELECT observation FROM ci_source_revision WHERE native_id=3002;")==repaired_observation);
+    R2CITurnGapCursor remaining={0};
+    assert(r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&remaining)==1 && remaining.native==3001);
+    int index_writes=sqlite3_total_changes(s->index);
+    assert(r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&remaining)==1 && remaining.native==3001 &&
+        sqlite3_total_changes(s->index)==index_writes);
 }
 int main(void)
 {

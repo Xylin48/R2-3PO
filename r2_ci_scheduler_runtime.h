@@ -18,7 +18,6 @@ typedef struct {
     R2CIRecurrent recurrent;
     int ready;
     unsigned ticks_until_feed,ticks_until_gap;
-    R2CITurnGapCursor turn_gaps;
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,pending_through,formation_after,formation_through,knowledge_after,knowledge_through;
@@ -480,13 +479,14 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     }
     if(!s->ticks_until_gap) {
         s->ticks_until_gap=feed_interval;
-        int gap=r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance.queue,&s->turn_gaps);
+        R2CITurnGapCursor gap_cursor={0};
+        int gap=r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&gap_cursor);
         if(gap<0) return out->status;
         if(gap) {
             R2EvidenceBounds b={0};
             out->bounds_status=bounds(source,&b);
             int rc=out->bounds_status?0:r2_ci_turn_gap_repair(s->queue,s->index,&s->recurrent.maintenance,
-                &s->turn_gaps,&b,read,source);
+                &gap_cursor,&b,read,source);
             if(!rc) out->status=R2_CI_SCHED_UNIT;
             return out->status;
         }

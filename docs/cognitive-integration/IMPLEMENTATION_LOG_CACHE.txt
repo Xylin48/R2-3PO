@@ -3579,3 +3579,28 @@ Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
 
 Workbook coverage includes III sections 08–10, IV A09/A10 and
 V33/V40. Live model inference and physical-device acceptance remain open.
+
+### Audit 568 | 2026-12-11 | P5 Phase F | Gap traversal across short restarts
+
+Reproduced a later historical repair stalling across four short
+scheduler runs. Each run stopped after one exact gap visit. The
+in-memory cursor started at the same permanently incomplete native
+turn every time, even though the later source was already repaired.
+
+The existing index now retains the frozen round bound and last gap
+visited for each queue with an append feed. It commits this position
+against the selected feed and destination in one index transaction.
+Native reads and queue admission stay outside that transaction. An
+interruption between the bookmark and the native read leaves the
+original gap eligible for the next round. The original scan boundary
+and repair receipts retain their existing meanings.
+
+The strict scheduler fixture passed. An injected destination switch
+rolled back the provisional position. Short starts reached the later
+native turn, and an injected repair checkpoint failure followed by
+reopen reused the same admitted job. With only one unresolved gap,
+an identical revisit made zero SQLite index changes. The fixture
+also completed its 528-turn scheduler workload in 9,665 calls after
+the initial sample.
+
+Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.
