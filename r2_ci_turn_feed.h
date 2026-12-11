@@ -58,11 +58,12 @@ static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *inde
     *scan=0;R2EvidenceGeneration token={0},target={0};
     if(!bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
         bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
-        !r2_ci_handoff_target(queue,index) || r2_ci_queue_token(queue,&token,&target) ||
+        !r2_ci_handoff_binding(queue,index,&token,&target) ||
         sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FEED_ERROR;
     int64_t old=0,id=0,start=0;
-    int found=r2_ci_turn_feed_selected_tx(index,&token,&old);
     R2CIFeedResult result=R2_CI_FEED_ERROR;
+    if(!r2_ci_target_bound(index,&target)) goto finish;
+    int found=r2_ci_turn_feed_selected_tx(index,&token,&old);
     if(found<0) goto finish;
     if(found) {
         R2CITurnScan s={0};
@@ -91,7 +92,8 @@ static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *inde
         memcmp(saved.generation.bytes,bounds->generation.bytes,16)) goto finish;
     result=saved.done?R2_CI_FEED_IDLE:R2_CI_FEED_ATTACH;
 finish:
-    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR)) return R2_CI_FEED_ERROR;
+    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR && r2_ci_target_bound(index,&target)))
+        return R2_CI_FEED_ERROR;
     if(result==R2_CI_FEED_ATTACH) *scan=id;
     return result;
 }

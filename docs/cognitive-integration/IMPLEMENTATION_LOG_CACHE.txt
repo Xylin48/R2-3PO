@@ -3249,3 +3249,40 @@ initialized alternate queue. Full suite and executable checks follow.
 
 Workbook coverage includes III sections 08–10, IV A09/A10, and
 Volume V section 09.
+
+### Audit 560 | 2026-12-11 | P5 Phase F | Bind scan admission and checkpoints
+
+- At d735416, both strict production Makefile builds and all 44
+  standard native cognitive fixtures passed. The executable fixture
+  ran with a genuinely absent queue file and a surviving durable
+  feed. Startup rejected the blank file, saved an intervening native
+  conversation, and resumed against the original restored queue.
+  The next exact answer request included the intervening exchange.
+  The old feed, original queue bytes and other derived stores
+  survived the unavailable interval. The run used production
+  libcurl with a scripted loopback model.
+- The 2,000-original-turn mixed scheduler pressure run at d735416
+  completed 47,264 calls, 64 active cues, eight correction rounds,
+  and 2,512 acknowledged jobs. It preserved the 2,000 original
+  episodes and issued zero queue writes on unchanged replay.
+  ASan/UBSan reported no errors. Leak inspection was unavailable
+  in the sandbox. Instrumented wall time was 155.87 seconds.
+
+Further trace: queue-bound publication already fenced the destination
+while writing native observations and jobs. The feed selection, explicit
+queue scan admission, and checkpoint could still commit index progress
+after the destination changed. The checkpoint could bypass publication
+entirely for a non-conversation event or an incomplete turn.
+
+The feed and explicit scan admission now check the original destination
+within the index transaction before and after writing the range or
+pointer. Checkpoints use the same fence before and after writing a
+cursor or its gap. The source read stays outside index transactions.
+The standalone direct scan keeps its existing contract.
+
+The two strict focused fixtures reproduced the failures on the old
+sources and passed with the change. Injection covered explicit admission,
+an append-feed update, destination replacement during a non-conversation
+page read, and a replacement triggered during a gap checkpoint. It
+preserved the old feed selection and cursor and left no stray gap.
+Workbook coverage includes III sections 08–10, IV A09/A10 and V33/V40.

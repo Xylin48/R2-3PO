@@ -30,6 +30,13 @@ int main(void)
     assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_ERROR && !r.turn_scan);
     assert(scalar(idx,"SELECT count(*) FROM ci_turn_scan;")==1 && scalar(idx,"SELECT count(*) FROM ci_turn_scan_queue;")==1);
     sql(idx,"DROP TRIGGER block_feed;");
+    sql(idx,"CREATE TRIGGER rebind_feed AFTER UPDATE ON ci_turn_feed "
+        "BEGIN UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1; END;");
+    assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_ERROR && !r.turn_scan &&
+        r2_ci_target_bound(idx,&r.maintenance.target) &&
+        scalar(idx,"SELECT count(*) FROM ci_turn_scan;")==1 &&
+        scalar(idx,"SELECT scan_id FROM ci_turn_feed;")==1);
+    sql(idx,"DROP TRIGGER rebind_feed;");
     assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_ATTACH && r.turn_scan>0);
     scan=r.turn_scan;R2CITurnScan s={0};
     assert(r2_ci_turn_scan_read(idx,scan,&s)==1 && s.after==0 && s.through==3 && !s.done);

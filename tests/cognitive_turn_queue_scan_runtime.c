@@ -37,6 +37,11 @@ int main(void)
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,q)==R2_CI_PREPARE_OK && !r2_ci_turn_scan_init(idx) && !r2_ci_queue_init(wrong,idx));
     R2EvidenceBounds bounds={0};assert(!r2_evidence_read_bounds_sqlite(src,R2_EVIDENCE_LIFE_LOG,&bounds) && bounds.through==6);
     int64_t scan=0,direct=0;R2CITurnScan cursor={0};
+    sql(idx,"CREATE TRIGGER rebind_admission AFTER INSERT ON ci_turn_scan_queue "
+        "BEGIN UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1; END;");
+    assert(r2_ci_turn_queue_scan_begin(queue,idx,&bounds,&scan)==-1 && !scan &&
+        !scalar(idx,"SELECT count(*) FROM ci_turn_scan;") && r2_ci_target_bound(idx,&r.maintenance.target));
+    sql(idx,"DROP TRIGGER rebind_admission;");
     assert(!r2_ci_turn_queue_scan_begin(queue,idx,&bounds,&scan) && !r2_ci_turn_scan_begin(idx,&g,bounds.through,&direct));
     assert(r2_ci_turn_scan_step(idx,scan,reader,src)==-1);
     assert(r2_ci_turn_queue_scan_step(queue,idx,direct,reader,src)==-1);
@@ -76,8 +81,18 @@ int main(void)
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==1);
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,NULL)==-1);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==1);
+    race=(ScanRace){src,idx,"UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1;",0};
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,scan_race,&race)==-1 && race.fired &&
+        r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==1);
+    restore_token(idx,"UPDATE ci_consolidation_meta SET token=?1 WHERE id=1;",&r.maintenance.target);
     assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src));
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==3);
+    sql(idx,"CREATE TRIGGER rebind_checkpoint AFTER UPDATE ON ci_turn_scan "
+        "BEGIN UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1; END;");
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 &&
+        r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==3 &&
+        !scalar(idx,"SELECT count(*) FROM ci_turn_scan_gap;") && r2_ci_target_bound(idx,&r.maintenance.target));
+    sql(idx,"DROP TRIGGER rebind_checkpoint;");
     assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src) && scalar(idx,"SELECT native_id FROM ci_turn_scan_gap;")==4);
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==1 && scalar(queue,"SELECT count(*) FROM ci_job;")==2);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.done && cursor.after==bounds.through);

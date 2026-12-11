@@ -18,7 +18,8 @@ static inline int r2_ci_turn_queue_scan_begin(sqlite3 *queue,sqlite3 *index,
         !r2_evidence_generation_valid(&bounds->generation) ||
         !r2_ci_handoff_binding(queue,index,&token,&target))
         return -1;
-    return r2_ci_turn_scan_begin_mode(index,&bounds->generation,bounds->through,&token,scan);
+    return r2_ci_turn_scan_begin_bound(index,&bounds->generation,bounds->through,&token,
+        r2_ci_target_bound,&target,scan);
 }
 typedef struct {
     sqlite3 *queue;
@@ -52,6 +53,7 @@ static inline int r2_ci_turn_queue_scan_step(sqlite3 *queue,sqlite3 *index,
     R2EvidenceGeneration token={0},target={0};
     if(!read || !r2_ci_handoff_binding(queue,index,&token,&target)) return -1;
     R2CITurnQueueVisit ctx={.queue=queue,.read=read,.source=source,.token=token,.target=target};
-    return r2_ci_turn_scan_step_mode(index,scan,&token,read,source,r2_ci_turn_queue_visit,&ctx);
+    return r2_ci_turn_scan_step_mode(index,scan,&token,read,source,r2_ci_turn_queue_visit,&ctx,
+        r2_ci_target_bound,&target);
 }
 #endif
