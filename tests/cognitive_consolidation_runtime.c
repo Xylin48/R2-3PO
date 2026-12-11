@@ -101,6 +101,12 @@ int main(void)
     assert(r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_PENDING && !current.attempt &&
         !memcmp(current.target.bytes,it.bytes,16));
     sql(queue,"DROP TRIGGER replace_claim_target;");
+    sql(queue,"CREATE TEMP TRIGGER alter_owner AFTER INSERT ON main.ci_job_claim_owner "
+        "BEGIN UPDATE ci_job_claim_owner SET attempt=attempt+1 WHERE job=new.job; END;");
+    assert(r2_ci_job_claim_owned(queue,id,&qt,&it,R2_CI_JOB_PENDING,&qt,&job)==-1 && !job.id &&
+        r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_PENDING && !current.attempt &&
+        !scalar(queue,"SELECT count(*) FROM ci_job_claim_owner;"));
+    sql(queue,"DROP TRIGGER temp.alter_owner;");
     assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_PENDING,&job)==0 && job.attempt==1);
     assert(r2_ci_job_claim(queue,id,&stale)==-1 && r2_ci_job_ack(queue,index,&job)==-1);
     assert(sqlite3_open(":memory:",&other)==SQLITE_OK && r2_ci_init(other)==0 && r2_ci_revision_init(other)==0 && r2_ci_consolidation_init(other)==0);
@@ -235,6 +241,18 @@ int main(void)
     assert(!r2_ci_job_claim(queue,repaired_id,&job) && !r2_ci_job_process_revised(queue,index,&job,reader,source,1) &&
         r2_ci_receipt_read(index,&repaired,&episode)==1 && episode==anchor_before &&
         scalar(index,"SELECT count(*) FROM ci_episode;")==2);
+    /* A later standalone or older binary claim increments the attempt.
+       An old proof on the same job cannot authorize releasing it. */
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='new complete repair' WHERE event_id=2;"
+        "UPDATE r2_log_conversations SET assistant_text='new complete repair' WHERE event_id=2;");
+    R2CIRevision newer=refresh(index,source,&k2);
+    int64_t next_job=0;
+    assert(!r2_ci_job_enqueue(queue,&newer,&next_job) &&
+        !r2_ci_job_claim_owned(queue,next_job,&qt,&it,R2_CI_JOB_PENDING,&qt,&job) &&
+        r2_ci_job_owner_tx(queue,next_job,1,&qt,0)==1 && !r2_ci_job_defer(queue,&job) &&
+        !r2_ci_job_claim(queue,next_job,&stale) && stale.attempt==2 &&
+        r2_ci_job_transition_owned(queue,&stale,R2_CI_JOB_DEFERRED,0,NULL,&qt)==1 &&
+        r2_ci_job_read(queue,next_job,&current)==1 && r2_ci_job_same_claim(&stale,&current));
     assert(!sqlite3_close(queue) && !sqlite3_close(index) && !sqlite3_close(source) &&
         !unlink(qpath) && !unlink(ipath) && !unlink(spath));
     puts("Cognitive intermediate consolidation fixture passed.");return 0;

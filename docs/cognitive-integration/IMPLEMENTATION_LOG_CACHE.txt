@@ -3391,3 +3391,49 @@ episode. The earlier 528 original turns, 9,665-call schedule, and
 failure/restart assertions in the same fixture also passed.
 
 Workbook coverage includes III section 08, IV A09/A10, and V33/V40.
+
+### Audit 564 | 2026-12-11 | P5 Phase F | Recover claims owned by the stopped core
+
+- At 1bb7031, both strict production builds and all 44 native
+  fixtures passed normally and with ASan/UBSan. The complete
+  opted-in foreground fixture passed over scripted loopback HTTP.
+  It retained 12 exact foreground turns through restarts at
+  2,048, 4,096, 8,192, and 16,384-token context settings.
+- The 1bb7031 full scheduler fault run kept exactly 2,000
+  episodes in 36,513 calls after its initial sample. The mixed run
+  exercised 64 active cues and eight correction rounds, acknowledged
+  2,512 jobs in 47,264 calls, and wrote zero queue rows on unchanged
+  replay. Instrumented elapsed times were 98.08 and 146.00 seconds,
+  respectively. No ASan or UBSan report was emitted.
+
+The older receipt-only replay correctly leaves inherited claims with
+no receipt alone. The actual Linux core already holds an exclusive
+flock on its native data directory for its entire lifetime. Its
+restart could use that existing ownership proof if the queue durably
+recorded which attempt was made under that lock.
+
+The production scheduler records the exact claim attempt and a
+fingerprint of the native directory lock and current Linux boot in
+the existing queue transaction. A later instance holding that same
+lock can atomically release only its inherited receipt-free attempt
+to the existing deferred lane. Post-commit interruption still
+acknowledges the original attempt from the committed receipt first.
+Legacy unmarked claims, higher unmarked attempts, changed directories,
+and claims from a prior boot still require independent exclusive
+recovery. This uses an additive queue table with the existing schema
+version and does not create a new database or lock file.
+
+Strict consolidation, coordinator, and scheduler fixtures passed.
+One fixture corrupts the provisional marker during its own write and
+verifies neither the claim nor marker commits. Another demonstrates
+that a newer standalone claim cannot inherit an earlier marker.
+A real child process takes the directory flock, commits a managed
+claim, and exits from its native reader before any receipt commits.
+The current parent fails to acquire the flock while that child is
+alive. Recovery from a different directory leaves the claim alone.
+After the child exits, the matching directory lock resumes the
+claim, discovers the repaired native revision, and writes one new
+receipt for the same existing episode. The simultaneously unmarked
+claim remains untouched.
+
+Workbook coverage includes III section 08, IV A09/A10, and V33/V40.

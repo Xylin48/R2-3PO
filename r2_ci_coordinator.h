@@ -12,6 +12,7 @@
 #define R2_CI_DEFERRED_INTERVAL 8u
 typedef struct {
     R2EvidenceGeneration workspace,queue,target,journal;
+    R2EvidenceGeneration claim_owner; /* held native core directory lock */
     unsigned next_lane;
     int64_t pending_after,pending_through; /* disposable visit round */
     int64_t claimed_after,claimed_through;
@@ -191,12 +192,22 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
                 int rc=0;
                 if(found==1 && claimed.state==R2_CI_JOB_CLAIMED)
                     rc=r2_ci_job_replay_ack(queue,index,&claimed);
+                if(rc==0 && found==1 && claimed.state==R2_CI_JOB_CLAIMED &&
+                    r2_evidence_generation_valid(&c->claim_owner)) {
+                    int owned=r2_ci_job_owner_tx(queue,id,claimed.attempt,&c->claim_owner,0);
+                    if(owned==1) {
+                        int released=r2_ci_job_transition_owned(queue,&claimed,R2_CI_JOB_DEFERRED,0,NULL,&c->claim_owner);
+                        if(!released) {out->deferred++;continue;}
+                        if(released<0) rc=-1;
+                    } else if(owned<0) rc=-1;
+                }
                 if(found<0 || rc<0) {out->blocked|=lane;out->failed_job=id;}
                 else if(rc) out->acknowledged++;
                 else out->idle|=lane;
                 continue;
             }
-            if(r2_ci_job_claim_bound(queue,id,&c->queue,&c->target,expected,&claimed)) {
+            const R2EvidenceGeneration *owner=r2_evidence_generation_valid(&c->claim_owner)?&c->claim_owner:NULL;
+            if(r2_ci_job_claim_owned(queue,id,&c->queue,&c->target,expected,owner,&claimed)) {
                 out->blocked|=lane;out->failed_job=id;continue;
             }
             int rc=r2_ci_job_process_revised(queue,index,&claimed,read,source,c->retry_deferred);

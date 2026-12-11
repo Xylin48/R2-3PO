@@ -2,8 +2,12 @@
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_scheduler_runtime.h"
 #include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <sys/file.h>
+#include <sys/wait.h>
 #include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t v=-1;assert(!r2_ci_scalar(db,s,&v));return v;}
@@ -77,6 +81,103 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
     assert(r2_ci_scheduler_inventory_next(s,read_source,src,100,&result)==0);
     sql(s->index,"DROP TRIGGER temp.fail_inventory;");
     assert(r2_ci_scheduler_inventory_next(s,read_source,src,100,&result)==1 && result.intent_id==first);
+}
+
+typedef struct { int started,release; } InterruptedWorker;
+static int interrupt_claim(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    (void)owner;(void)after;(void)through;(void)limit;(void)out;
+    InterruptedWorker *worker=ctx;
+    char signal='C';
+    assert(write(worker->started,&signal,1)==1 && read(worker->release,&signal,1)==1);
+    _exit(83);
+}
+
+static void recover_owned_claim(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration generation,
+    const char *dir,const char *work,const char *queue,const char *index,const size_t q[5])
+{
+    R2EvidenceKey key={generation,R2_EVIDENCE_LIFE_LOG,57},legacy={generation,R2_EVIDENCE_LIFE_LOG,58};
+    R2CIRevision original={0};
+    int64_t original_episode=0;
+    assert(r2_ci_revision_read(s->index,&key,&original)==1 &&
+        r2_ci_receipt_read(s->index,&original,&original_episode)==1);
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='before worker interruption' WHERE event_id IN (57,58);");
+    R2CITurnBridge managed={0},unmarked={0};
+    R2CIJob claim={0};
+    assert(r2_ci_turn_publish(s->queue,s->index,&key,read_source,src,&managed)==R2_CI_TURN_OK &&
+        r2_ci_turn_publish(s->queue,s->index,&legacy,read_source,src,&unmarked)==R2_CI_TURN_OK &&
+        !r2_ci_job_claim(s->queue,unmarked.job,&claim));
+    r2_ci_scheduler_close(s);
+
+    int started[2],release[2];
+    assert(!pipe(started) && !pipe(release));
+    pid_t child=fork();
+    assert(child>=0);
+    if(!child) {
+        assert(!close(started[0]) && !close(release[1]));
+        int lock=open(dir,O_RDONLY|O_DIRECTORY);
+        R2CISchedulerRuntime worker={0};
+        assert(lock>=0 && !flock(lock,LOCK_EX|LOCK_NB) &&
+            r2_ci_scheduler_open(&worker,work,queue,index,q)==R2_CI_PREPARE_OK &&
+            !r2_ci_scheduler_claim_owner(&worker,lock));
+        worker.recurrent.maintenance.next_lane=R2_CI_LANE_CONSOLIDATION;
+        InterruptedWorker signals={started[1],release[0]};
+        R2CITick result={0};
+        (void)r2_ci_coordinator_tick(&worker.recurrent.maintenance,worker.work,worker.queue,
+            worker.index,interrupt_claim,&signals,1,NULL,NULL,&result);
+        _exit(94);
+    }
+    assert(!close(started[1]) && !close(release[0]));
+    char signal=0;
+    assert(read(started[0],&signal,1)==1 && signal=='C');
+    int lock=open(dir,O_RDONLY|O_DIRECTORY);
+    assert(lock>=0 && flock(lock,LOCK_EX|LOCK_NB)==-1 && errno==EWOULDBLOCK);
+    assert(write(release[1],&signal,1)==1 && !close(started[0]) && !close(release[1]));
+    int status=0;
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==83);
+
+    char foreign_dir[]="/tmp/r2-ci-foreign-lock-XXXXXX";assert(mkdtemp(foreign_dir));
+    int foreign=open(foreign_dir,O_RDONLY|O_DIRECTORY);
+    assert(foreign>=0 && !flock(foreign,LOCK_EX|LOCK_NB));
+    assert(r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_claim_owner(s,foreign));
+    R2CIJob inherited={0};int64_t absent_episode=0;
+    assert(r2_ci_job_read(s->queue,managed.job,&inherited)==1 &&
+        inherited.state==R2_CI_JOB_CLAIMED && inherited.attempt==1 &&
+        !r2_ci_receipt_read(s->index,&inherited.input,&absent_episode));
+    R2CITick result={0};
+    s->recurrent.maintenance.next_lane=R2_CI_LANE_CONSOLIDATION;
+    s->recurrent.maintenance.replay_first=1;
+    assert(!r2_ci_coordinator_tick(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        read_source,src,1,NULL,NULL,&result) && !result.deferred && !result.blocked &&
+        r2_ci_job_read(s->queue,managed.job,&claim)==1 && r2_ci_job_same_claim(&claim,&inherited));
+    r2_ci_scheduler_close(s);
+    assert(!close(foreign) && !rmdir(foreign_dir));
+
+    assert(!flock(lock,LOCK_EX|LOCK_NB) &&
+        r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_claim_owner(s,lock));
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='repaired after worker exit' WHERE event_id=57;");
+    int64_t finished=0;
+    for(int i=0;i<160 && !finished;i++) {
+        R2CISchedulerReport step={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&step)>=0 &&
+            step.step.status!=R2_CI_RECURRENT_BLOCKED);
+        finished=scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=57 AND revision=3 AND state=5;");
+    }
+    assert(finished==1 && r2_ci_job_read(s->queue,managed.job,&claim)==1 &&
+        claim.state==R2_CI_JOB_SUPERSEDED && claim.attempt==2 &&
+        r2_ci_job_ack(s->queue,s->index,&inherited)==-1);
+    assert(r2_ci_job_read(s->queue,unmarked.job,&claim)==1 &&
+        claim.state==R2_CI_JOB_CLAIMED && claim.attempt==1);
+    R2CIRevision repaired={0};int64_t repaired_episode=0;
+    assert(r2_ci_revision_read(s->index,&key,&repaired)==1 &&
+        r2_ci_receipt_read(s->index,&repaired,&repaired_episode)==1 && repaired_episode==original_episode);
+    assert(scalar(s->index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id=57;")==2 &&
+        scalar(s->index,"SELECT count(DISTINCT episode) FROM ci_turn_receipt WHERE native_id=57;")==1);
+    r2_ci_scheduler_close(s);
+    assert(!close(lock));
 }
 
 int main(void)
@@ -336,6 +437,7 @@ int main(void)
         scalar(s.index,"SELECT count(DISTINCT episode) FROM ci_turn_receipt WHERE native_id=56;")==1 &&
         scalar(s.index,"SELECT count(*) FROM ci_episode;")==total);
     candidate_rounds(&s,src,generation);
+    recover_owned_claim(&s,src,generation,dir,work,queue,index,q);
     r2_ci_scheduler_close(&s);r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native cognitive scheduler lifecycle fixture passed.");return 0;

@@ -1,5 +1,6 @@
 #ifndef R2_CI_SCHEDULER_RUNTIME_H
 #define R2_CI_SCHEDULER_RUNTIME_H
+#include <stdio.h>
 #include <sys/stat.h>
 #include "r2_ci_runtime.h"
 #include "r2_ci_reasoning_pending.h"
@@ -92,6 +93,38 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     s->recurrent.maintenance.retry_deferred=1;
     s->recurrent.maintenance.deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
     s->ready=1;return R2_CI_PREPARE_OK;
+}
+
+/* The caller already exclusively holds this directory descriptor for
+ * the whole native core lifetime. Only attempts marked under that same
+ * lock can be released on a later instance. Legacy attempts stay manual. */
+static inline int r2_ci_scheduler_claim_owner(R2CISchedulerRuntime *s,int locked_dir)
+{
+    struct stat binding;
+    if(!s || !s->ready || locked_dir<0 || fstat(locked_dir,&binding) || !S_ISDIR(binding.st_mode)) return -1;
+    /* Device/inode numbers identify a lock within this running kernel.
+     * A copy on another host or a boot with a new lock domain must not
+     * authorize takeover of an earlier claim. */
+    char boot[48]={0};
+    FILE *identity=fopen("/proc/sys/kernel/random/boot_id","r");
+    if(!identity) return -1;
+    int got=fgets(boot,sizeof(boot),identity)!=NULL;
+    if(fclose(identity) || !got || strlen(boot)!=37 || boot[36]!='\n') return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+    if(!ctx) return -1;
+    const char tag[]="R2 consolidation core lock v1";
+    unsigned char digest[R2_CI_DIGEST_BYTES];
+    unsigned int n=0;
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        EVP_DigestUpdate(ctx,tag,sizeof(tag)-1)==1 && EVP_DigestUpdate(ctx,boot,36)==1 &&
+        r2_ci_digest_u64(ctx,(uint64_t)binding.st_dev) && r2_ci_digest_u64(ctx,(uint64_t)binding.st_ino) &&
+        EVP_DigestFinal_ex(ctx,digest,&n)==1 && n==sizeof(digest);
+    EVP_MD_CTX_free(ctx);
+    R2EvidenceGeneration owner={0};
+    if(ok) memcpy(owner.bytes,digest,sizeof(owner.bytes));
+    if(!r2_evidence_generation_valid(&owner)) return -1;
+    s->recurrent.maintenance.claim_owner=owner;
+    return 0;
 }
 
 /* Explicit reasoning opt-in. Maintenance and request-local metadata

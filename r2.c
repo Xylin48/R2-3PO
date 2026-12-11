@@ -17638,6 +17638,8 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
         fprintf(stderr, "[R2 Cognitive] Derived store preparation failed (stage %d). Original scheduler remains available.\n", (int)rc);
         return;
     }
+    if (r2_ci_scheduler_claim_owner(runtime, core_storage_lock) != 0)
+        fprintf(stderr, "[R2 Cognitive] Could not bind interrupted consolidation recovery to the native core lock.\n");
     const char *enroll = getenv("R2_COGNITIVE_ENROLL");
     if (enroll && !strcmp(enroll, "1")) {
         R2EvidenceGeneration token = {0};
