@@ -3026,3 +3026,45 @@ Workbook coverage includes CI-13/14/17/21, IV A07/A09/A10/A11 and
 V33/V40. Unknown inherited claims without a destination receipt still
 require exclusive recovery. Real Llama/Qwen inference and deployment
 host gates remain open.
+
+### Audit 555 | 2026-12-11 | P5 Phase F | Process interruption and version rollback
+
+- Source checkpoint 32ec01fb9e17c3c4e1713fe6914ea4a085ae31bb.
+  Extended tests/cognitive_consolidation_runtime.c to fork a worker
+  with fresh file-backed native, queue and consolidation connections.
+  The queue uses WAL. A temporary AFTER INSERT trigger exits during
+  corrected-successor admission, after the separate native revision
+  observation and before the queue transaction commits. After waitpid
+  confirmed the child's exit, fresh connections found revision 4 in
+  the registry, no revision-4 queue row or receipt, and revision 3
+  still on its first claim. Explicit exclusive release and retry
+  published revision 4 once, retained the original episode ID, and
+  kept the fixture at two original episodes. The extended test passed
+  with strict C compilation and with address and undefined behavior
+  sanitizers. Leak detection requires process inspection unavailable
+  in this execution sandbox.
+- With production code at that checkpoint, the durability run passed
+  2,000 turns in 36,513 scheduler calls after the initial sample, with
+  injected commit, acknowledgment and source failures. The combined
+  scheduler run passed 2,000 original turns, 64 simultaneously active
+  cues, eight correction rounds, and 2,512 acknowledged jobs in 47,264
+  calls. The destination retained exactly 2,000 original episodes and
+  unchanged replay caused zero queue writes. All runs used disposable
+  stores and instrumented synthetic native conversations.
+- Built the genuine pre-cognitive executable from 795956e309d836f51a7142432c5e5f36a08af443
+  using that revision's Makefile source list. Switched five times
+  between builds in one disposable workspace, with the present
+  cognitive build enrolled only on its two runs. The older build
+  created no derived databases on the first run. Subsequent runs
+  preserved the exact native turns and replies under IDs
+  13, 32, 57, 88 and 125. At each switch the preceding exact exchange
+  reached the Llama answer payload. The native and three derived
+  databases passed integrity and foreign-key checks at each stage
+  where they existed. The model reply was scripted at the transport
+  boundary. This extends the earlier rollback test against the
+  opt-in/legacy builds at 3ce6497.
+
+Workbook coverage includes CI-13/14/17/21, IV A07/A09/A10/A11 and
+V33/V40. The original startup prompt and text/vision model routing
+were exercised by fixtures. Live model and target-host acceptance
+remain open.

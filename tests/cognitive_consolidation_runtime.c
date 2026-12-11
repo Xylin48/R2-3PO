@@ -3,6 +3,7 @@
 #include "r2_ci_consolidation.h"
 #include <assert.h>
 #include <stdio.h>
+#include <sys/wait.h>
 #include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(r2_ci_scalar(db,s,&n)==0);return n;}
@@ -22,6 +23,35 @@ static R2CIRevision refresh(sqlite3 *index,sqlite3 *source,const R2EvidenceKey *
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(index,k,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
     r2_evidence_scoped_release(&p);return r;
 }
+static void exit_after_successor(sqlite3_context *ctx,int argc,sqlite3_value **argv)
+{
+    (void)ctx;(void)argc;(void)argv;
+    _exit(37);
+}
+
+static void interrupt_successor(const char *qpath,const char *ipath,const char *spath,int64_t id)
+{
+    pid_t child=fork();
+    assert(child>=0);
+    if(!child) {
+        sqlite3 *queue=NULL,*index=NULL,*source=NULL;
+        assert(!sqlite3_open(qpath,&queue) && !sqlite3_open(ipath,&index) &&
+            !sqlite3_open_v2(spath,&source,SQLITE_OPEN_READONLY,NULL));
+        sql(index,"PRAGMA foreign_keys=ON;");
+        sql(queue,"PRAGMA journal_mode=WAL;");
+        assert(!sqlite3_create_function_v2(queue,"fixture_exit",0,SQLITE_UTF8,NULL,
+            exit_after_successor,NULL,NULL,NULL));
+        sql(queue,"CREATE TEMP TRIGGER crash_successor AFTER INSERT ON main.ci_job "
+            "BEGIN SELECT fixture_exit(); END;");
+        R2CIJob claimed={0};
+        assert(!r2_ci_job_claim(queue,id,&claimed));
+        (void)r2_ci_job_process_revised(queue,index,&claimed,reader,source,1);
+        _exit(93);
+    }
+    int status=0;
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==37);
+}
+
 int main(void)
 {
     sqlite3 *source=NULL,*index=NULL,*queue=NULL,*other=NULL;
@@ -141,6 +171,40 @@ int main(void)
     a=refresh(index,source,&k);assert(a.revision==2 && r2_ci_job_enqueue(queue,&a,&again)==0 && again!=id);
     assert(r2_ci_job_claim(queue,again,&job)==0 && r2_ci_job_process(queue,index,&job,reader,source)==0);
     assert(r2_ci_job_read(queue,again,&current)==1 && current.episode==episode && scalar(index,"SELECT count(*) FROM ci_episode;")==2 && scalar(index,"SELECT count(*) FROM ci_turn_receipt;")==3);
-    assert(sqlite3_close(queue)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK && sqlite3_close(source)==SQLITE_OK && unlink(qpath)==0 && unlink(ipath)==0);
+    /* Kill the worker from inside the actual queue transaction after
+       the provisional successor INSERT. The source revision was
+       committed separately. Reopening must see neither queue mutation. */
+    int64_t anchor_before=0,interrupted=0;
+    assert(r2_ci_receipt_read(index,&b,&anchor_before)==1 && anchor_before>0);
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='staged edit' WHERE event_id=2;");
+    R2CIRevision staged=refresh(index,source,&k2);
+    assert(staged.revision==3 && !r2_ci_job_enqueue(queue,&staged,&interrupted));
+    sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='edit during retry' WHERE event_id=2;");
+    char spath[]="/tmp/r2-ci-native-XXXXXX";
+    fd=mkstemp(spath);assert(fd>=0 && !close(fd));
+    sqlite3 *source_copy=NULL;assert(!sqlite3_open(spath,&source_copy));
+    sqlite3_backup *copy=sqlite3_backup_init(source_copy,"main",source,"main");
+    assert(copy && sqlite3_backup_step(copy,-1)==SQLITE_DONE && !sqlite3_backup_finish(copy));
+    assert(!sqlite3_close(source_copy) && !sqlite3_close(source) &&
+        !sqlite3_close(queue) && !sqlite3_close(index));
+    interrupt_successor(qpath,ipath,spath,interrupted);
+    assert(!sqlite3_open(qpath,&queue) && !sqlite3_open(ipath,&index) &&
+        !sqlite3_open_v2(spath,&source,SQLITE_OPEN_READONLY,NULL));
+    sql(index,"PRAGMA foreign_keys=ON;");
+    R2CIRevision latest={0};
+    assert(r2_ci_job_read(queue,interrupted,&current)==1 && current.state==R2_CI_JOB_CLAIMED &&
+        current.attempt==1 && scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=2 AND revision=4;")==0 &&
+        r2_ci_revision_read(index,&k2,&latest)==1 && latest.revision==4 &&
+        r2_ci_receipt_read(index,&latest,&episode)==0);
+    /* waitpid established that the old worker released ownership. */
+    assert(!r2_ci_job_defer(queue,&current) && !r2_ci_job_claim(queue,interrupted,&job) &&
+        r2_ci_job_process_revised(queue,index,&job,reader,source,1)==2);
+    int64_t recovered=scalar(queue,"SELECT id FROM ci_job WHERE native_id=2 AND revision=4 AND state=1;");
+    assert(recovered>0 && !r2_ci_job_claim(queue,recovered,&job) &&
+        !r2_ci_job_process_revised(queue,index,&job,reader,source,1) &&
+        r2_ci_receipt_read(index,&latest,&episode)==1 && episode==anchor_before &&
+        scalar(index,"SELECT count(*) FROM ci_episode;")==2);
+    assert(!sqlite3_close(queue) && !sqlite3_close(index) && !sqlite3_close(source) &&
+        !unlink(qpath) && !unlink(ipath) && !unlink(spath));
     puts("Cognitive intermediate consolidation fixture passed.");return 0;
 }
