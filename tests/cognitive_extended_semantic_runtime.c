@@ -990,6 +990,29 @@ static int run(int eligible)
             scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE ordinal=1 AND native_id=2;")==1 &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==12);
         sql(s.work,"DROP TRIGGER temp.distort_old_assessment;");
+        sql(s.work,"CREATE TEMP TRIGGER distort_old_note AFTER INSERT ON ci_extended_deferred_v1 "
+            "BEGIN UPDATE ci_extended_assessment SET note='Unexpected earlier rationale.' WHERE ordinal=1; END;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected earlier rationale.';") &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==12);
+        sql(s.work,"DROP TRIGGER temp.distort_old_note;");
+        for(size_t slot=1;slot<=d.considered_count;slot++) {
+            char trigger[384];
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TEMP TRIGGER distort_input_slot AFTER INSERT ON ci_concept_reasoning_source "
+                "WHEN new.slot=%zu BEGIN UPDATE ci_concept_reasoning_source SET observation=observation+1 "
+                "WHERE receipt=new.receipt AND slot=new.slot; END;",slot);
+            assert(n>0 && (size_t)n<sizeof(trigger));sql(s.work,trigger);
+            assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+                scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==12 &&
+                r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+            sql(s.work,"DROP TRIGGER temp.distort_input_slot;");
+        }
+        sql(s.work,"CREATE TEMP TRIGGER distort_reasoning_note AFTER INSERT ON ci_concept_reasoning "
+            "BEGIN UPDATE ci_concept_reasoning SET note='Different inference note.' WHERE id=new.id; END;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning WHERE note='Different inference note.';") &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==12);
+        sql(s.work,"DROP TRIGGER temp.distort_reasoning_note;");
         r2_ci_reasoning_input_release(&in);
 
         sql(s.work,"DELETE FROM ci_extended_root_cursor_v1;"
