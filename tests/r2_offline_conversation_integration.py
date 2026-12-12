@@ -567,6 +567,13 @@ def novel_ambiguous_direct_retrieval(binary: Path, workspace: Path, url: str) ->
             ).lastrowid
             db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?);",
                        (event, utterance, reply))
+    # The preceding turn deliberately contains more useful literal words
+    # than the provider's bounded cue budget. It must not crowd out a
+    # new interpreted concept from the current prompt.
+    prior = ("Cabinet garage hangar powerlights workshop antenna servomotor "
+             "blueprint recorder amplifier cabinetshelves streetlights "
+             "filtercartridge diagnostic calendar library cassette speakers.")
+    conversation(binary, workspace, url, (prior,), 8192)
     start = len(LocalOllama.requests)
     conversation(binary, workspace, url, (prompt,), 8192)
     requests = [request for request in LocalOllama.requests[start:]
@@ -576,6 +583,10 @@ def novel_ambiguous_direct_retrieval(binary: Path, workspace: Path, url: str) ->
     answers = [request for request in requests
                if CONVERSATION_OPENING in request["messages"][0]["content"]]
     assert len(planners) == len(answers) == 1, requests
+    dialogue = [message for message in planners[0]["messages"] if message["role"] in ("user", "assistant")]
+    assert dialogue[-3:] == [{"role": "user", "content": prior},
+                             {"role": "assistant", "content": REPLY},
+                             {"role": "user", "content": prompt}], dialogue
     answer = answers[0]["messages"][0]["content"]
     assert original in answer and damaged not in answer, answer
     assert "could not be read fully:" in answer and "Life Log" in answer, answer
