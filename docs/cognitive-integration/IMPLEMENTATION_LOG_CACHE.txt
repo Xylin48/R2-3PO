@@ -5157,3 +5157,102 @@ historical attribution, rollback and original source ownership.
 
 P5 remains open. No main merge, physical deployment, Alternate Self
 Lab or Living Colors integration.
+
+
+### Audit 603 | 2026-12-12 | P5 Phase F | Checked incremental disposition advancement
+
+Continued from ce13688 (audit 602). The production 44/44 result still
+belongs to the audit 601 baseline; no newer full native run is implied.
+
+a06d50c replaces the full post-gap append aggregate scan with an
+independent base/session recheck, exact one-increment workspace epoch
+guard, one-ordinal suffix check, and reverse deferral collision probe.
+The new gap still uses the existing exact row readback. 366751b
+shares the original cold aggregate predicates with indexed suffix
+readers for both gaps and deferrals. The cold SQL retains its original
+unrestricted WHERE scope; only the checked append adds the ordinal
+lower bound. 6165df8 extends incremental advancement to assessments
+and explicit deferrals. A new assessment checks collisions against
+both existing disposition ledgers and deferral receipt ownership.
+A deferral independently rechecks the new session and assessment
+base, exact fence/schema and expected epoch delta, and its new
+attributed ordinal. Before the first assessment, a genuine checkpoint
+moves only the prospective start and rehashes its seed. The proposed
+new scope must contain no orphan assessment rows. Upgraded workspaces
+use the incremental path; absent aggregate-cache schema retains the
+earlier cold path for assessment/deferral append. Unchanged original
+receipts are not rewritten. 3a0fa49 adds cold-versus-cache differential
+assertions after actual append operations in native cases 6-9.
+
+354c83a adds an independent gap mutation epoch and changes the gap
+cursor scope domain to v2, so legacy broad-epoch cursors are rebuilt
+rather than silently reused. A new assessment/deferral no longer
+invalidates a verified gap prefix; all changes to a gap row, including
+observation/reason edits, still invalidate it. The empty prefix also
+captures an epoch. The common workspace audit epoch is pinned across
+the separately read attention and membership snapshots and checked
+around cursor writes, preserving rollback on unrelated historical
+changes caused by triggers. 232d864 adds actual assessment and
+deferral checkpoints after the twelve-gap native fixture, tests
+one-visit reuse, and retains gap-reason invalidation.
+
+aa36edc carries the aggregate across an ordinary reasoning checkpoint
+only after exact prior progress validation, unchanged canonical
+basis, independent new base/session/fence/schema verification, and a
+zero historical mutation delta. No disposition, prior assessment,
+retry authorization or semantic coverage is added by this reuse.
+The ordinary save also rechecks extended attention when that selection
+was active. The native mixed and all-deferred retry cases check the
+unchanged counts/epoch and cold/warm equality after a model no-op.
+
+Actual isolated execution:
+- Direct Git ls-remote still fails github.com DNS resolution.
+- Extracted final cold/suffix reader and collision code (13,141 bytes,
+  FNV-1a 92082683) was checked against the repository. GCC C11 strict
+  warnings, ASan/UBSan and leak detection passed. 64 gap cold/suffix
+  comparisons; rejected duplicate native ID, incorrect ordinal,
+  earlier/future version, assessed ref/key and deferred ref/key
+  collision; different historical fence ignored. On 4,032 successive
+  suffix appends, SQLite progress-handler VM steps were exactly 250
+  first/last/max; the cold 4,096-row read used 426,225 steps. The
+  suffix append loop including synthetic row inserts and instrumentation
+  used 0.761 CPU seconds. Minimal in-memory schemas.
+- Final advance/guard functions (8,761 bytes, FNV-1a 15588206)
+  transferred exactly. ASan/UBSan with leak detection passed 128
+  interleaved append/cold equality checks including all-deferred
+  prospective start movement, first assessment, reopen, three ordinary
+  checkpoint carry-forwards, and seven rejection/rollback scenarios.
+  These exercised exact production suffix, collision, advance and
+  cache functions with fixture session planner/tail reader, fence
+  reader, schemas and mutation triggers. The fixture does not establish
+  production hash-chain, full receipt callback or scheduler correctness.
+  2,048 synthetic deferral suffix append/query iterations used 0.881
+  CPU seconds; query VM steps first/last/max 453. These are component
+  measurements, not production scheduler or physical-host throughput.
+- Exact gap verifier header Git blob
+  171c2bd71ce1d42315f99bd0012c60a9135d7300 (11,040 bytes) passed
+  strict GCC and ASan/UBSan/leak detection in a minimal SQLite harness.
+  Empty-prefix stale selection, 12 incremental pages, zero cursor
+  writes after unrelated assessment/deferral inserts, reopen, reason
+  and native-key changes, same-count replacement, broader cursor-write
+  mutation rollback, and index identity invalidation were exercised.
+  Fixture surrounding catalog reader and triggers; not the full
+  production concept selector.
+
+All newly committed native assertions are unexecuted in this session.
+No full production compile, HTTP/model acceptance or new whole-executable
+rollback verification. The append optimization removes repeated
+full-ledger scans from these checked warm write paths, not all
+scheduler work. Cold/mutation rebuilds still have original full
+aggregate cost; independent pass-fence, index/catalog refresh and
+receipt/chain validation costs require separate sustained measurement.
+Next: reconstruct the production source tree, execute strict enabled
+and disabled builds and all native fixtures (including 6-9), repair
+any integrated regressions, then exercise sustained mixed foreground,
+new-experience, historical review/reconsideration and delivery fairness.
+Evaluate cold rebuild budget and complete the workbook's remaining
+P5 acceptance cases in dependency order. Do not conflate isolated
+query step counts with whole-system bounded work.
+
+No main merge, physical deployment, Alternate Self Lab or Living
+Colors integration. P5 remains open.
