@@ -249,7 +249,20 @@ static inline int r2_ci_extended_delivery_check_tx(sqlite3 *db,const unsigned ch
             !r2_ci_extended_delivery_hash("R2-CI-delivery-proof-v1",operation,id,serial,sources,chain,expected) &&
             !memcmp(expected,proof,32);
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
-    } else if(rc==SQLITE_DONE && serial) rc=SQLITE_ERROR;
+    } else if(rc==SQLITE_DONE) {
+        /* The legacy exception requires actual absence of delivery
+           evidence, not just absence of its epoch/proof metadata.
+           A damaged store may retain source rows after losing both. */
+        if(serial) rc=SQLITE_ERROR;
+        else {
+            rc=sqlite3_finalize(st);st=NULL;
+            if(rc==SQLITE_OK) rc=sqlite3_prepare_v2(db,"SELECT 1 FROM main.ci_extended_delivery_source_v1 "
+                "WHERE manifest=?1 LIMIT 1;",-1,&st,NULL);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,id,32,SQLITE_STATIC);
+            if(rc==SQLITE_OK) rc=sqlite3_step(st);
+            if(rc==SQLITE_ROW) rc=SQLITE_ERROR;
+        }
+    }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 #endif

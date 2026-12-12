@@ -591,6 +591,14 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
             r2_ci_extended_result_replay_tx(s->index,&pending,&destination)==-1);
         sql(s->index,"ROLLBACK;");
     }
+    /* Losing both ledger metadata records must not reinterpret a
+       partially retained modern delivery as an untracked legacy one. */
+    sql(s->index,"BEGIN;DROP TRIGGER main.ci_ext_delivery_proof_d;"
+        "DELETE FROM ci_extended_delivery_proof_v1;"
+        "DELETE FROM ci_extended_delivery_epoch_v1;");
+    assert(scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_source_v1;")>0 &&
+        r2_ci_extended_result_replay_tx(s->index,&pending,&destination)==-1);
+    sql(s->index,"ROLLBACK;");
     sql(s->index,"BEGIN;");
     assert(r2_ci_extended_result_replay_tx(s->index,&pending,&destination)==1);
     sql(s->index,"COMMIT;");
