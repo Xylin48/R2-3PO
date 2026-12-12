@@ -17725,24 +17725,6 @@ static int r2_cognitive_scheduler_bounds(void *opaque, R2EvidenceBounds *out)
     return r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, out);
 }
 
-/* Do not reconsider a thread while its previously accepted interpretation
- * still owns an unacknowledged classification or knowledge decision. Waiting on that exact
- * durable operation is distinct from having no relevant thought. */
-static int r2_cognitive_thread_pending(sqlite3 *work, int64_t thread)
-{
-    sqlite3_stmt *st = NULL;
-    int rc = sqlite3_prepare_v2(work,
-        "SELECT 1 FROM main.ci_concept_reasoning r WHERE r.thread=?1 AND "
-        "(r.status=1 OR EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k "
-        "WHERE k.receipt=r.id AND k.state=1)) LIMIT 1;",
-        -1, &st, NULL);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, thread);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    int found = rc == SQLITE_ROW;
-    if (found) rc = sqlite3_step(st);
-    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? found : -1;
-}
-
 /* Selection is preparation, not a decision that a thought is true. Every
  * page is visited by the existing recurrent cursor. At most one selected
  * thread is in flight; no second model or foreground-history mutation. */
@@ -17756,7 +17738,7 @@ static void r2_cognitive_select_concept(R2CISchedulerRuntime *runtime,
     const R2CIConceptPage *p = &report->step.page.concepts;
     for (size_t i = 0; i < p->count; ++i) {
         const R2CIConceptCue *cue = &p->items[i];
-        if (cue->candidate_missing || r2_cognitive_thread_pending(runtime->work, cue->thread) != 0) continue;
+        if (cue->candidate_missing || r2_ci_scheduler_thread_pending(runtime, cue->thread) != 0) continue;
         R2CIConceptRefreshResult rc = r2_ci_recurrent_select_concept(&runtime->recurrent,
             runtime->work, runtime->queue, runtime->index, cue->thread, cue->version);
         if (rc == R2_CI_CONCEPT_REFRESH_PROGRESS) return;
@@ -17785,7 +17767,7 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
             runtime->index, s->thread, &v) != R2_CI_CONCEPT_OK ||
         v.candidate_missing || v.thread.version != s->version ||
         v.thread.state >= R2_CI_THREAD_COMPLETED ||
-        r2_cognitive_thread_pending(runtime->work, s->thread) != 0) {
+        r2_ci_scheduler_thread_pending(runtime, s->thread) != 0) {
         r2_ci_recurrent_release_concept(r);return 0;
     }
     if (r2_cognitive_scheduler_yield(NULL)) return 0;

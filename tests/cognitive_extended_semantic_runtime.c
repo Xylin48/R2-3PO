@@ -284,12 +284,14 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         scalar(s->work,"SELECT count(*) FROM ci_concept_reasoning;")==before &&
         !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;"));
     sql(s->work,"DROP TRIGGER temp.fail_decision;");
+    assert(r2_ci_scheduler_thread_pending(s,t.id)==0);
     assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     assert(scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 d JOIN ci_concept_reasoning r "
         "ON r.id=d.receipt AND r.note=d.note JOIN ci_extended_manifest_v1 m ON m.id=d.manifest AND m.seal=d.seal "
         "WHERE d.state=1 AND length(d.operation)=32;")==1);
     assert(!scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;") &&
         !scalar(s->work,"SELECT count(*) FROM ci_concept_knowledge_intent;"));
+    assert(r2_ci_scheduler_thread_pending(s,t.id)==1 && r2_ci_scheduler_thread_pending(s,t.id+1)==0);
     t=saved;r2_ci_reasoning_input_release(&in);
     prepare(s,src,&t,&sel,&in);
     assert(!in.extended_adopt_allowed && parse(&in,response,&d)<0);
@@ -334,6 +336,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
             r2_ci_scheduler_close(s);
             assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
                 !r2_ci_scheduler_enable_reasoning(s));
+            assert(r2_ci_scheduler_thread_pending(s,t.id)==1);
             free(work_path);free(queue_path);free(index_path);
         }
         if(scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")) break;
@@ -354,6 +357,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
             state==R2_CI_KINTENT_OBSOLETE && scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==3 &&
             !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+        assert(r2_ci_scheduler_thread_pending(s,t.id)==0);
         return;
     }
 
@@ -390,6 +394,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         last=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,src,&state);
     assert(last==-1 && scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    assert(r2_ci_scheduler_thread_pending(s,t.id)==1);
     verify_delivery(s->index,&pending,destination.header.sources);
     assert(sqlite3_exec(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
     assert(sqlite3_exec(s->index,"DELETE FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
@@ -404,6 +409,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         state==R2_CI_KINTENT_APPLIED && receipt==pending.receipt &&
         scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==2);
+    assert(r2_ci_scheduler_thread_pending(s,t.id)==0);
     R2CITurnConceptContext context={0};int64_t cue=1;
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.extended && context.adoption.state==R2_CI_ADOPTION_CURRENT &&

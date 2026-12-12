@@ -136,6 +136,26 @@ static inline int r2_ci_scheduler_enable_reasoning(R2CISchedulerRuntime *s)
     s->reasoning_enabled=1;
     return 0;
 }
+
+/* Keep the selected thread out of inference while one of its accepted
+ * decisions still owns delivery. Other threads and the delivery lane
+ * remain eligible, including after a scheduler restart. */
+static inline int r2_ci_scheduler_thread_pending(const R2CISchedulerRuntime *s,int64_t thread)
+{
+    if(!s || !s->ready || !s->work || thread<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(s->work,
+        "SELECT 1 FROM main.ci_concept_reasoning r WHERE r.thread=?1 AND "
+        "(r.status=1 OR EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k "
+        "WHERE k.receipt=r.id AND k.state=1) OR EXISTS(SELECT 1 FROM main.ci_extended_decision_v1 d "
+        "WHERE d.receipt=r.id AND d.state=1)) LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
 /* Capture the candidate high-water mark at the start of each round.
  * Native progress for each candidate is durable elsewhere. Advancing
  * this visit cursor before processing isolates a failed candidate and
