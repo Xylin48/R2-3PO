@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""V38/V39 executable compatibility gate, using only isolated local stores.
+
+Build two immutable local Git revisions with and without the cognitive
+compile flag. Exercise disabled -> enabled -> upgraded -> disabled ->
+rollback -> upgraded operation against the SAME temporary native and
+derived stores. The loopback scripted model is not real-model acceptance.
+No checkout switch, Git network access, deployment, or live R2 paths.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+import hashlib
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+import r2_offline_conversation_integration as fixture
+
+REPO = Path(__file__).resolve().parents[1]
+BASELINE = "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc"
+CONTEXT = 8192
+OWNERS = {
+    "workspace": "SELECT store FROM ci_workspace_meta WHERE id=1",
+    "queue": "SELECT token,target FROM ci_queue_meta WHERE id=1",
+    "index": "SELECT token FROM ci_consolidation_meta WHERE id=1",
+}
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", "-C", str(REPO), *args], text=True).strip()
+
+
+def archive(revision: str, dest: Path) -> str:
+    commit = git("rev-parse", "--verify", revision + "^{commit}")
+    dest.mkdir()
+    tar = dest.parent / (dest.name + ".tar")
+    subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", "-o", str(tar), commit],
+                   check=True)
+    with tarfile.open(tar) as bundle:
+        bundle.extractall(dest, filter="data")
+    tar.unlink()
+    return commit
+
+
+def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool) -> Path:
+    # The existing fixture compiler pins *all* production native paths
+    # to base/workspace. Compile four binaries before creating any data.
+    env = os.environ.copy()
+    env.update(R2_TEST_COGNITIVE=str(int(enabled)), R2_TEST_SANITIZERS=str(int(sanitize)))
+    subprocess.run([sys.executable, "-c",
+                    "import sys; from pathlib import Path; "
+                    "import r2_offline_conversation_integration as f; f.compile_core(Path(sys.argv[1]))",
+                    str(base)], cwd=source / "tests", env=env, check=True, timeout=180)
+    binary = base / name
+    (base / "r2-offline-conversation").rename(binary)
+    (base / "workspace").rmdir()  # refuse to remove nonempty stores
+    print(f"BUILD {name} sha256={hashlib.sha256(binary.read_bytes()).hexdigest()}", flush=True)
+    return binary
+
+
+def ro(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+
+
+def native_snapshot(workspace: Path) -> tuple[dict[int, tuple], bytes | None]:
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db:
+        rows = db.execute(
+            "SELECT e.id,e.category,e.event_type,e.source,c.user_text,c.assistant_text "
+            "FROM r2_log_events e JOIN r2_log_conversations c ON c.event_id=e.id ORDER BY e.id"
+        ).fetchall()
+        generation = None
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE name='r2_ci_store_identity'").fetchone():
+            identities = db.execute("SELECT id,generation FROM r2_ci_store_identity").fetchall()
+            assert len(identities) == 1 and identities[0][0] == 1
+            generation = identities[0][1]
+            assert isinstance(generation, bytes) and len(generation) == 16 and any(generation)
+        assert len(rows) == len({row[0] for row in rows})
+        return {row[0]: row[1:] for row in rows}, generation
+
+
+def store_snapshot(workspace: Path) -> dict[str, tuple]:
+    stores = {}
+    for owner, query in OWNERS.items():
+        path = workspace / f"cognitive-{owner}.db"
+        if not path.exists():
+            continue
+        with closing(ro(path)) as db:
+            assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+            assert not db.execute("PRAGMA foreign_key_check").fetchall()
+            app = db.execute("PRAGMA application_id").fetchone()[0]
+            identity = db.execute(query).fetchall()
+            assert app and len(identity) == 1
+            assert all(isinstance(value, bytes) and len(value) == 16 and any(value)
+                       for value in identity[0])
+            stores[owner] = (app, *identity[0])
+    return stores
+
+
+def store_bytes(workspace: Path) -> dict[str, str]:
+    # After normal shutdown, a disabled executable must not modify the
+    # already existing derived files. Include any surviving WAL/SHM.
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(workspace.glob("cognitive-*.db*")) if p.is_file()}
+
+
+def await_condition(process, log: Path, predicate, timeout: int = 45) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process.poll() is None:
+        if predicate():
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"Runtime condition failed (exit={process.poll()}):\n"
+                         + log.read_text(errors="replace")[-12000:])
+
+
+def feed_exists(workspace: Path) -> bool:
+    path = workspace / "cognitive-index.db"
+    if not path.is_file():
+        return False
+    try:
+        with closing(ro(path)) as db:
+            return bool(db.execute("SELECT count(*) FROM ci_turn_feed").fetchone()[0])
+    except sqlite3.OperationalError:
+        return False  # initialization still in progress
+
+
+def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
+             expect_attached: bool, log: Path) -> None:
+    os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
+    env = fixture.runtime_environment(workspace, url, CONTEXT)
+    with log.open("w", encoding="utf-8") as output:
+        process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
+                                   stdout=output, stderr=subprocess.STDOUT, text=True)
+        try:
+            assert process.stdin is not None
+            await_condition(process, log, lambda: "R2-3PO ONLINE" in log.read_text(errors="replace"))
+            process.stdin.write("talk " + marker + "\n")
+            process.stdin.flush()
+            await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
+            if expect_attached:
+                await_condition(process, log, lambda: feed_exists(workspace))
+            process.stdin.write("exit\n")
+            process.stdin.flush()
+            assert process.wait(timeout=30) == 0
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    text = log.read_text(errors="replace")
+    assert "[R2-3PO shut down.]" in text, text[-12000:]
+    assert ("Recurrent storage coordinator attached" in text) == expect_attached
+    assert "Reasoning activation failed" not in text
+    assert "Derived store preparation failed" not in text
+
+
+def matrix(base: Path, binaries: dict[str, Path]) -> None:
+    workspace = base / "workspace"
+    workspace.mkdir()
+    # Also pass opt-in environment to a compile-disabled executable:
+    # runtime flags must not secretly enable unavailable code.
+    cases = (
+        ("legacy-disabled", "old-off", True, False),
+        ("legacy-enrolled", "old-on", True, True),
+        ("upgrade", "new-on", True, True),
+        ("runtime-disabled", "new-on", False, False),
+        ("rollback", "old-on", True, True),
+        ("compile-disabled", "new-off", True, False),
+        ("old-compile-disabled", "old-off", True, False),
+        ("reupgrade", "new-on", True, True),
+    )
+    old_rows: dict[int, tuple] = {}
+    identity = None
+    old_stores: dict[str, tuple] = {}
+    server, thread = fixture.serve()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        for name, build_name, opted_in, attached in cases:
+            before = store_bytes(workspace)
+            marker = "Compatibility fixture original native report " + name
+            run_case(binaries[build_name], workspace, url, marker, opted_in, attached, base / (name + ".log"))
+            rows, generation = native_snapshot(workspace)
+            assert all(rows.get(key) == value for key, value in old_rows.items()), name
+            matching = [key for key, value in rows.items() if value[-2] == marker]
+            assert len(matching) == 1 and matching[0] not in old_rows and rows[matching[0]][-1] == fixture.REPLY
+            if identity is not None:
+                assert generation == identity, name
+            if attached:
+                assert generation is not None
+            identity = generation
+            stores = store_snapshot(workspace)
+            if attached:
+                assert set(stores) == set(OWNERS)
+            else:
+                assert store_bytes(workspace) == before, name
+            assert all(stores.get(owner) == token for owner, token in old_stores.items()), name
+            print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
+                  f"generation={generation.hex() if generation else 'unenrolled'} "
+                  f"derived_stores={len(stores)}", flush=True)
+            old_rows, old_stores = rows, stores
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", default=BASELINE)
+    parser.add_argument("--candidate", default="HEAD")
+    parser.add_argument("--sanitize", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="r2-cognitive-compatibility-") as tmp:
+        base = Path(tmp)
+        old, new = base / "old", base / "new"
+        old_sha, new_sha = archive(args.baseline, old), archive(args.candidate, new)
+        if old_sha == new_sha:
+            parser.error("baseline and candidate must differ")
+        print(f"V38/V39 baseline={old_sha} candidate={new_sha}", flush=True)
+        binaries = {}
+        for label, source in (("old", old), ("new", new)):
+            for mode, enabled in (("off", False), ("on", True)):
+                name = label + "-" + mode
+                binaries[name] = build(source, base, name, enabled, args.sanitize)
+        matrix(base, binaries)
+    print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
