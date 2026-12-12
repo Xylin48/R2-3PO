@@ -17671,10 +17671,17 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
  * reserve model work only after the durable sweep is complete. */
 static void *post_turn_scheduler(void *opaque)
 {
-    (void)opaque;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     R2CISchedulerRuntime cognitive = {0};
     r2_cognitive_scheduler_open(&cognitive);
+    /* Startup waits for the preparation outcome. The coordinator's
+       connections and all maintenance stay owned by this worker. */
+    if (opaque) {
+        pthread_mutex_lock(&post_turn_lock);
+        *(int *)opaque = 1;
+        pthread_cond_broadcast(&post_turn_cond);
+        pthread_mutex_unlock(&post_turn_lock);
+    }
     int last_cognitive_issue = 0, cognitive_attempted = 0;
     int last_cognitive_lane = 0, last_cognitive_kind = 0;
     unsigned last_cognitive_intent = 0;
@@ -17682,6 +17689,8 @@ static void *post_turn_scheduler(void *opaque)
     R2CIDeliveryFault last_cognitive_delivery_fault = {0};
     int formation_first = 1, cognitive_maintenance_due = 0;
     uint64_t last_cognitive_attempt = 0;
+#else
+    (void)opaque;
 #endif
     const uint64_t interval_ms = (uint64_t)THINK_INTERVAL * 1000U;
     uint64_t last_scan = r2_log_elapsed_ms();
@@ -19179,11 +19188,22 @@ int r2_init(void)
 
     atomic_store(&diary_thread_started, 1);
 
+    void *scheduler_startup = NULL;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    int cognitive_prepared = 0;
+    scheduler_startup = &cognitive_prepared;
+#endif
     if (r2_startup_thread_create(&post_turn_scheduler_thread,
-                                 post_turn_scheduler, NULL,
+                                 post_turn_scheduler, scheduler_startup,
                                  "R2_TEST_FAIL_LEARNING_THREAD_CREATE") != 0)
         R2_INIT_FAIL("could not start the persistent learning scheduler");
     atomic_store(&post_turn_scheduler_started, 1);
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    pthread_mutex_lock(&post_turn_lock);
+    while (!cognitive_prepared)
+        pthread_cond_wait(&post_turn_cond, &post_turn_lock);
+    pthread_mutex_unlock(&post_turn_lock);
+#endif
 
     /* ========================================================
        ONLINE MESSAGE

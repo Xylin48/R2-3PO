@@ -3714,3 +3714,52 @@ This extends the executed evidence for III CI-16/17 and IV A11/A28.
 Workbook coverage includes IV A26 and V38. This verifies foreground
 isolation from two derived-index failure modes. Live inference and
 physical-device acceptance remain open.
+
+### Audit 572 | 2026-12-11 | P5 Phase F | Cognitive readiness before first input
+
+Reproduced Audit 569's startup race on 0571537 using the production
+executable and a disposable 53-root learned relation. The executable
+printed ONLINE before the scheduler attached. A typed turn sent
+immediately on that banner retrieved the original native cue but
+omitted the existing adoption from its Llama 3.1 answer request.
+The final foreground retrieval trace can occur after attachment,
+because the cue observation itself occurs earlier in the turn.
+
+Opted-in startup now waits for preparation to finish before core
+readiness and input dispatch. The scheduler owns the same connections,
+publishes its original readiness flags after validating the derived
+stores, and reports completion through the existing post-turn mutex
+and condition. The startup caller waits on its own predicate, so an
+unrelated notification cannot advance readiness. A reported refusal
+completes startup with native recall available. Recurrent scans, model
+calls, and other maintenance do not run inside this preparation
+boundary. Disabled builds use the original native startup path.
+
+Both strict production builds and the 44 native cognitive fixtures
+passed. The production startup probe now carried the original
+cue and adopted relation in the first answer request sent on the
+ONLINE banner. An independent contrary turn entered through the
+existing admission path. The next immediate startup request carried
+the same historic receipt as disputed. The source IDs and adoption
+manifest were preserved. The tests used real loopback HTTP transport
+and scripted replies.
+
+The startup probe also completed with an invalid optional index and
+with a separate process holding the original index exclusively
+from before startup through the first reply. In both cases the
+preparation refusal preceded ONLINE and exact native recall and
+foreground persistence worked. On reopening the legitimate index,
+the same adopted relation returned to the answer request. The
+synchronous boundary therefore covers the startup outcome, rather
+than waiting for optional storage to become available.
+
+The native startup unwind fixture passed lock, Hands, diary and
+learning thread failure cases. The injected learning-thread failure
+left the optional index absent. Its two-init welcome replay also
+passed. The legacy conversation-recovery source smoke failed on the
+same obsolete nonverbal prompt phrase at 0571537 and the current
+source. The existing prompt uses the shared sound-marker syntax
+with a freely chosen state tag. No prompt wording was altered in
+this workload.
+
+Workbook coverage includes III section 08 and IV A15/A25/A26.

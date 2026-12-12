@@ -1561,6 +1561,11 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             raise AssertionError(log_path.read_text(encoding="utf-8", errors="replace")[-20000:])
 
         try:
+            if cognitive_fixture_enabled():
+                wait_for(lambda: "R2-3PO ONLINE" in log_path.read_text(encoding="utf-8", errors="replace"))
+                startup = log_path.read_text(encoding="utf-8", errors="replace")
+                attached = startup.find("Recurrent storage coordinator attached to persistent scheduler.")
+                assert 0 <= attached < startup.index("R2-3PO ONLINE"), startup
             diary_id, timestamp, entry = wait_for(lambda: db.execute(
                 "SELECT d.id,d.created_at,d.entry FROM r2_diary_pending_reflections p "
                 "JOIN diary_entries d ON d.id=p.diary_entry_id "
@@ -2235,7 +2240,9 @@ def main() -> int:
                 conversation(binary, workspace, url, (first, followup), context)
                 restarted = conversation(binary, workspace, url, (second,), context)
                 if cognitive_fixture_enabled():
-                    assert "Recurrent storage coordinator attached to persistent scheduler." in restarted
+                    attached = restarted.find("Recurrent storage coordinator attached to persistent scheduler.")
+                    first_retrieval = restarted.find("[R2 Context] Turn retrieval profile=")
+                    assert 0 <= attached < first_retrieval, restarted
                     assert "Reasoning activation failed" not in restarted
                 turns.extend((context, marker) for marker in (first, followup, second))
             sentinel = workspace / "hidden-sentinel.txt"
