@@ -5616,3 +5616,113 @@ The four-slot cap is a provisional engineering choice; evaluate it
 against actual pending lengths and outages before treating it as
 a deployment policy. No main merge, physical deployment, Alternate
 Self Lab or Living Colors integration. P5 remains open.
+
+
+### Audit 607 | 2026-12-12 | P5 Phase F | Manifest transaction integrity and executable compatibility gate
+
+Continued from d29ed79 (audit 606). Five implementation/fixture
+commits through 2f76178 precede this log. The reported audit 601
+production build and 44/44 runtime fixtures remain the last complete
+native verification baseline; no newer integrated verdict is implied.
+
+fb734c4 adds a per-manifest mutation fence to the existing staging
+schema. The additive triggers track original header and frame writes
+from older executables as well. Header INSERT/REPLACE now invalidates
+a cached independent verification just as UPDATE/DELETE did. Frame
+identity types and integer ordinals are checked on new writes. Frame
+reads inspect the entire interval ending at the requested integer
+ordinal, so a malformed legacy fractional key cannot be skipped.
+Terminal extent uses indexed minimum/maximum checks.
+The append transaction checks exact stored frame bytes and canonical
+cursor bytes after both writes, together with the expected manifest
+mutation increment (one frame insert and the two-sided header
+update). The independent verification transaction checks its exact
+stored progress and unchanged manifest mutation fence before commit.
+A trigger that edits old or new staging data during either operation
+causes rollback, not successful advancement. da28883 applies the
+same exact-readback contract to header initialization and retains
+byte-identical replay without a new durable mutation. Published
+result reads also validate the actual stage extent. The manifest
+wire encoding, existing native identifiers and original frames are
+unchanged. c608891 adds corresponding native semantic regression
+assertions; these are committed, not executed in this environment.
+
+847577a adds tests/r2_cognitive_compatibility.py, a reproducible
+V38/V39 executable compatibility gate. It resolves two immutable
+local Git revisions, archives each into a temporary directory,
+builds each with cognitive integration compiled in and out via the
+existing isolated offline fixture compiler, and runs eight transitions
+against one temporary native/derived workspace. It compares original
+conversation event IDs, category, event type, owner/source and exact
+user/assistant text, native generation, derived application IDs,
+store tokens and queue/index binding. It checks integrity and foreign
+keys, normal shutdown, activation, and disabled derived-file byte
+preservation. 2f76178 checks disabled files before the runner opens
+them for inspection and records loopback fixture provenance.
+The default baseline is d6c9e13 (audit 601), selected because that
+is the last reported complete native run. Explicit --baseline and
+--candidate revisions are supported. The runtime-disabled and
+compile-disabled cases are distinct. The gate uses local Git objects
+only, a scripted loopback model and a temporary workspace. This
+does not claim complete V39 coverage of every durable pending
+operation or V40 mixed-load performance. The candidate source and
+baseline are pinned; the invoking checkout supplies the loopback
+fixture whose hash is printed. The four production builds and
+eight real executable transitions remain unexecuted here.
+
+Actually executed:
+- Direct repository checkout remains unavailable in this environment
+  (GitHub DNS resolution failure). No complete native production
+  source tree retrieved.
+- Exact final staging schema Git blob
+  cff6a71a4272d9a3a897bc73f37911884dc7911b (5688 bytes) and
+  production stage function section from typedef through durable
+  verification (17528 bytes, FNV-1a 54b6a26d) were transferred to a
+  local C/SQLite harness. The header, stage reads/writes, mutation
+  fence and cursor transaction logic are actual source; surrounding
+  manifest types, canonical fixture wire/acceptance and digest
+  helpers are deliberately small fixtures. GCC C11 -Wall -Wextra
+  -Werror, ASan, UBSan and leak detection passed. Header substitution,
+  original/new frame alteration, failed cursor/verification writes,
+  exact replay, restart with a partial cursor, REPLACE invalidation,
+  legacy fractional position and extra terminal extent passed.
+  An initial manual transcription typo in the extracted harness
+  was corrected and the exact section hash matched before the
+  successful test; no repository source change was needed for it.
+- A separate component migration test used exact audit 606 stage
+  schema blob 56f76c838434c8983106fc1699f1504852b79981 (3309 bytes)
+  and stage function section 14055/92231d95, plus the exact new
+  schema and section above. Old seeded a partial manifest; new
+  upgraded and completed it, starting durable verification; old
+  resumed and completed verification and began a second manifest;
+  new reopened, resumed and verified the second. All four isolated
+  processes exited zero under ASan/UBSan and leak detection.
+  Eight frames, two completed verification receipts, two mutation
+  scopes and zero FK violations at final check. This establishes
+  component/schema compatibility with fixture wire semantics, not
+  real old/new R2 executable rollback.
+- Compatibility runner local exact blob
+  22f0c6ed19b91e65ccb3798c292e92afadf27623 (10837 bytes) passed
+  Python 3.13.5 py_compile. A temporary synthetic two-commit Git
+  repository supplied fixture build functions and synthetic
+  executables instead of real R2. The actual runner archived both
+  local revisions, built four fixture binaries, drove all eight
+  transitions, retained all eight distinct native rows and the same
+  enrolled native generation and three derived store identities.
+  Additional deliberately corrupted fixture runs rejected a
+  historical conversation rewrite, disabled derived-file rewrite
+  and native generation rewrite at the runtime-disabled boundary.
+  These validate runner orchestration and checks, not production
+  executable compatibility.
+
+Next acceptance sequence in a usable checkout: run the strict
+enabled/disabled production builds, all native fixtures including
+the new extended semantic assertions, then
+python tests/r2_cognitive_compatibility.py --baseline d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc --candidate HEAD
+and repeat with sanitizers where supported. Inspect and repair any
+actual integrated failures before marking V38/V39 complete. Follow
+with retained pending-intent compatibility and V40 sustained
+mixed foreground/new-experience/historical processing measurements.
+Real model, hardware and Phase G gates remain open. No main merge,
+physical deployment, Alternate Self Lab or Living Colors integration.
+P5 remains open.
