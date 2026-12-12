@@ -3,7 +3,7 @@
 #include "r2_ci_concept_comparison_cursor.h"
 #include "r2_ci_concept_refresh.h"
 #include "r2_ci_extended_assessment.h"
-#include "r2_ci_extended_root_verify.h"
+#include "r2_ci_extended_rank_verify.h"
 
 /* One caller-selected continuation from the existing concept page.
  * Disposable preparation state, not a second cognitive thread or a
@@ -55,6 +55,13 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
         if(verified!=1) {
             *out=(R2CIConceptSelection){0};
             return verified<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
+    if(extended==1) {
+        int rank=r2_ci_extended_rank_verify_step(work,index,&out->extended.progress,&v.current.inventory);
+        if(rank!=1) {
+            *out=(R2CIConceptSelection){0};
+            return rank<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
         }
     }
     if(extended<0 || (extended==1 && out->extended.next.ref &&

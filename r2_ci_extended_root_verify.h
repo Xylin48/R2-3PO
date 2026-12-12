@@ -89,10 +89,15 @@ static inline int r2_ci_extended_root_page_tx(sqlite3 *work,const R2CIExtendedPr
     R2CIExtendedGapCursor *c,R2CIInventoryItem items[R2_CI_INVENTORY_PAGE_MAX],size_t *count)
 {
     const char *sql=lane==R2_CI_ROOT_DEFERRED?
-        "SELECT ordinal,ref,generation,native_id FROM main.ci_extended_deferred_v1 "
-        "WHERE thread=?1 AND fence=?2 AND review=?3 AND ordinal>?4 ORDER BY ordinal LIMIT ?5;":
-        "SELECT ordinal,ref,generation,native_id FROM main.ci_extended_assessment "
-        "WHERE thread=?1 AND start_version=?2 AND ordinal>?4 ORDER BY ordinal LIMIT ?5;";
+        "SELECT a.ordinal,a.ref,a.generation,a.native_id,prev.ref FROM main.ci_extended_deferred_v1 a "
+        "LEFT JOIN main.ci_extended_deferred_v1 prev ON prev.thread=a.thread AND prev.fence=a.fence "
+        "AND prev.review=a.review AND prev.ordinal=a.ordinal-1 "
+        "WHERE a.thread=?1 AND a.fence=?2 AND a.review=?3 AND a.ordinal>?4 ORDER BY a.ordinal LIMIT ?5;":
+        "SELECT a.ordinal,a.ref,a.generation,a.native_id,prev.ref FROM main.ci_extended_assessment a "
+        "LEFT JOIN main.ci_extended_assessment prev ON prev.thread=a.thread AND prev.start_version=a.start_version "
+        "AND prev.ordinal=a.ordinal-1 "
+        "WHERE a.thread=?1 AND a.start_version=?2 AND a.ordinal>?4 ORDER BY a.ordinal LIMIT ?5;";
+    int64_t tail=lane==R2_CI_ROOT_DEFERRED?p->deferred_after:p->after;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
@@ -106,7 +111,11 @@ static inline int r2_ci_extended_root_page_tx(sqlite3 *work,const R2CIExtendedPr
         R2CIInventoryItem item={.ref=sqlite3_column_int64(st,1),
             .key={.owner=R2_EVIDENCE_LIFE_LOG,.id=sqlite3_column_int64(st,3)}};
         if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_int64(st,0)!=c->checked+1 ||
-            sqlite3_column_type(st,1)!=SQLITE_INTEGER || item.ref<=0 ||
+            sqlite3_column_type(st,1)!=SQLITE_INTEGER || item.ref<=0 || item.ref>tail ||
+            (c->checked+1==c->observed && item.ref!=tail) ||
+            (c->checked?(sqlite3_column_type(st,4)!=SQLITE_INTEGER ||
+                sqlite3_column_int64(st,4)<=0 || sqlite3_column_int64(st,4)>=item.ref):
+                sqlite3_column_type(st,4)!=SQLITE_NULL) ||
             sqlite3_column_type(st,3)!=SQLITE_INTEGER ||
             r2_ci_extended_blob(st,2,item.key.generation.bytes,16) || !r2_evidence_key_valid(&item.key)) {
             rc=SQLITE_ERROR;break;
