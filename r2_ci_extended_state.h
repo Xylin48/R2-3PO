@@ -229,7 +229,9 @@ static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R
  * Scope it to the same review fence as observational gaps, including
  * before the first semantic assessment. Legacy workspaces have no table.
  * Check every counted receipt against its independently recorded input
- * slot and checkpoint. Count distinct rows, not retries or a stored ordinal. */
+ * slot and checkpoint. Count distinct rows, not retries or a stored ordinal.
+ * The ordinal index also permits a predecessor lookup for each row: a
+ * valid tail alone cannot establish the order of earlier deferrals. */
 static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
 {
     int64_t present=0;
@@ -252,6 +254,7 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
         "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
         "AND x.revision=d.revision AND x.digest=d.digest AND c.candidate=?4 AND c.target=?5 AND c.journal=?6 AND c.digest=d.review "
         "AND typeof(d.note)='text' AND length(CAST(d.note AS BLOB)) BETWEEN 1 AND 192 AND instr(d.note,char(0))=0 "
+        "AND (d.ordinal=1 OR (prev.ref<d.ref AND prev.version<d.version AND prev.receipt<d.receipt)) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "
@@ -259,6 +262,8 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
         "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_synthesis a WHERE a.receipt=d.receipt) "
         "THEN 1 ELSE 0 END),0) "
         "FROM main.ci_extended_deferred_v1 d LEFT JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
+        "LEFT JOIN main.ci_extended_deferred_v1 prev ON prev.thread=d.thread AND prev.review=d.review "
+        "AND prev.fence=d.fence AND prev.ordinal=d.ordinal-1 "
         "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=d.receipt AND x.slot=d.slot "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=d.thread AND c.version=d.version "
         "WHERE d.thread=?1 AND d.review=?2 AND d.fence=?3;",-1,&st,NULL);
