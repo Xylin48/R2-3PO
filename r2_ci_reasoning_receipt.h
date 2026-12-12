@@ -351,9 +351,9 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
 {
     const R2CIReasoningAppendContext *a=context;
     if(!a || !a->decision || !a->sources || !a->selection ||
-        r2_ci_extended_gap_work_current(work,t->id,&a->selection->gap_cursor)!=1 ||
         (a->selection->extended.progress.session.start &&
-         (r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_DEFERRED,&a->selection->root_cursor[0],0)!=1 ||
+         (r2_ci_extended_gap_work_current(work,t->id,&a->selection->gap_cursor)!=1 ||
+          r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_DEFERRED,&a->selection->root_cursor[0],0)!=1 ||
           r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_ASSESSED,&a->selection->root_cursor[1],0)!=1))) return -1;
     int guard=a->selection->extended.progress.session.start!=0;
     int64_t epoch=0;

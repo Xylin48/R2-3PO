@@ -40,8 +40,16 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
         return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptRefreshResult result=r2_ci_concept_refresh_begin_attention(index,v.saved.candidate,after,comparison_after,&out->refresh);
     if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
+    /* Pin the shared workspace mutation epoch across the independent
+       catalog/ledger snapshots, even for an empty disposition prefix. */
+    int64_t tracked=0,epoch=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' "
+        "AND name='ci_extended_audit_epoch';",&tracked) ||
+        (tracked && r2_ci_audit_epoch(work,thread,&epoch))) {
+        *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
+    }
     int extended=r2_ci_extended_attention(work,index,thread,version,&v.current,&out->extended);
-    if(extended==1 && out->extended.progress.gaps) {
+    if(extended==1) {
         int verified=r2_ci_extended_gap_verify_step(work,index,&out->extended.progress,
             &v.current.inventory,&out->gap_cursor);
         if(verified!=1) {
@@ -71,6 +79,15 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
             return cached<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
         }
     }
+    if(extended==1) {
+        int64_t current_epoch=0;
+        if(!tracked || r2_ci_audit_epoch(work,thread,&current_epoch)) {
+            *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
+        }
+        if(current_epoch!=epoch) {
+            *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
     if(extended<0 || (extended==1 && out->extended.next.ref &&
         r2_ci_concept_refresh_extend(&out->refresh,&v.current.inventory,out->extended.progress.traversed_after,&out->extended.next))) {
         *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
@@ -98,7 +115,7 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
         return R2_CI_CONCEPT_REFRESH_RETRY;
     if(memcmp(t.store.bytes,s->workspace.bytes,16) || memcmp(t.target.bytes,binding->target.bytes,16))
         return R2_CI_CONCEPT_REFRESH_ERROR;
-    if(s->gap_cursor.checked) {
+    if(s->extended.progress.session.start) {
         unsigned char scope[32];
         int fresh=r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor);
         if(fresh<0 || r2_ci_extended_gap_scope(work,index,&s->extended.progress,scope))

@@ -109,6 +109,12 @@ static inline int r2_ci_audit_index_init(sqlite3 *index)
     "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_replace_u BEFORE UPDATE OF receipt ON " TABLE \
     " WHEN new.receipt<>old.receipt BEGIN " R2_CI_ROOT_EPOCH_REPLACE(TABLE,LANE) " END;"
 
+/* Gap membership/observations are independently mutable. A reasoning
+ * append must not force a rescan of an unchanged gap prefix. */
+#define R2_CI_GAP_EPOCH_BUMP(KEY) \
+    "INSERT INTO ci_extended_gap_epoch_v1(thread,serial) VALUES(" KEY ",1) " \
+    "ON CONFLICT(thread) DO UPDATE SET serial=serial+1;"
+
 static inline int r2_ci_audit_workspace_init(sqlite3 *work)
 {
     if(!work || !sqlite3_get_autocommit(work) ||
@@ -192,6 +198,15 @@ static inline int r2_ci_audit_workspace_init(sqlite3 *work)
         "after_ref INTEGER NOT NULL CHECK(after_ref>0),"
         "roots INTEGER NOT NULL CHECK(roots>=0 AND roots<=after_ref),"
         "proof BLOB NOT NULL CHECK(typeof(proof)='blob' AND length(proof)=32));"
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_gap_epoch_v1("
+        "thread INTEGER PRIMARY KEY CHECK(thread>0),"
+        "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0));"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_gap_epoch_i AFTER INSERT ON ci_extended_gap "
+        "BEGIN " R2_CI_GAP_EPOCH_BUMP("new.thread") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_gap_epoch_u AFTER UPDATE ON ci_extended_gap "
+        "BEGIN " R2_CI_GAP_EPOCH_BUMP("old.thread") R2_CI_GAP_EPOCH_BUMP("new.thread") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_gap_epoch_d AFTER DELETE ON ci_extended_gap "
+        "BEGIN " R2_CI_GAP_EPOCH_BUMP("old.thread") " END;"
         "CREATE TABLE IF NOT EXISTS main.ci_extended_gap_cursor_v1("
         "thread INTEGER PRIMARY KEY REFERENCES ci_thread(id),"
         "scope BLOB NOT NULL CHECK(typeof(scope)='blob' AND length(scope)=32),"
@@ -216,6 +231,7 @@ static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *out>=0?0:-1;
 }
+#undef R2_CI_GAP_EPOCH_BUMP
 #undef R2_CI_ROOT_EPOCH_RECORD
 #undef R2_CI_ROOT_EPOCH_REPLACE
 #undef R2_CI_ROOT_EPOCH_BUMP

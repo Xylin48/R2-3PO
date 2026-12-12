@@ -25,6 +25,21 @@ static inline int r2_ci_extended_gap_hash(const char *domain,
     return ok?0:-1;
 }
 
+static inline int r2_ci_extended_gap_epoch(sqlite3 *work,int64_t thread,int64_t *out)
+{
+    *out=0;
+    if(thread<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT serial FROM main.ci_extended_gap_epoch_v1 WHERE thread=?1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        *out=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && *out>0?sqlite3_step(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
 static inline int r2_ci_extended_gap_scope(sqlite3 *work,sqlite3 *index,
     const R2CIExtendedProgress *p,unsigned char out[32])
 {
@@ -34,7 +49,7 @@ static inline int r2_ci_extended_gap_scope(sqlite3 *work,sqlite3 *index,
         r2_ci_audit_epoch(index,0,&fields[5]) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[6]) ||
         r2_ci_scalar(index,"PRAGMA main.schema_version;",&fields[7])) return -1;
-    return r2_ci_extended_gap_hash("R2-CI-gap-catalog-v1",s->review,s->inventory,fields,
+    return r2_ci_extended_gap_hash("R2-CI-gap-catalog-v2",s->review,s->inventory,fields,
         sizeof(fields)/sizeof(fields[0]),out);
 }
 
@@ -45,7 +60,7 @@ static inline int r2_ci_extended_gap_cursor_hash(const R2CIExtendedGapCursor *c,
         sizeof(fields)/sizeof(fields[0]),out);
 }
 
-/* Exactly one ordinary gap append advances the workspace epoch by one.
+/* Exactly one ordinary gap append advances the gap epoch by one.
  * A replacement cannot increase the count. Changes to a verified row,
  * concurrent writes, a new catalog or a new pass require revalidation. */
 static inline int r2_ci_extended_gap_resume_tx(sqlite3 *work,int64_t thread,R2CIExtendedGapCursor *c)
@@ -151,13 +166,14 @@ static inline int r2_ci_extended_gap_verify_step(sqlite3 *work,sqlite3 *index,
     const R2CIExtendedProgress *p,const R2CIInventoryState *catalog,R2CIExtendedGapCursor *out)
 {
     *out=(R2CIExtendedGapCursor){0};
-    if(!p->gaps) return 1;
+    if(p->gaps<0) return -1;
     R2CIExtendedGapCursor cursor={.observed=p->gaps};
     int64_t thread=p->session.thread;
     if(r2_ci_extended_gap_scope(work,index,p,cursor.scope) ||
         sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIInventoryItem items[R2_CI_INVENTORY_PAGE_MAX];size_t count=0;
-    int ok=!r2_ci_audit_epoch(work,thread,&cursor.epoch) && !r2_ci_extended_gap_resume_tx(work,thread,&cursor);
+    int ok=!r2_ci_extended_gap_epoch(work,thread,&cursor.epoch);
+    if(ok && cursor.observed) ok=!r2_ci_extended_gap_resume_tx(work,thread,&cursor);
     if(ok && cursor.checked<cursor.observed)
         ok=!r2_ci_extended_gap_page_tx(work,p,&cursor,items,&count);
     if(r2_ci_finish(work,ok)) return -1;
@@ -170,15 +186,17 @@ static inline int r2_ci_extended_gap_verify_step(sqlite3 *work,sqlite3 *index,
     if(memcmp(scope,cursor.scope,32)) return 0;
     if(count) {
         if(sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-        int64_t current=0;
-        int failed=r2_ci_audit_epoch(work,thread,&current);
+        int64_t current=0,audit=0,after=0;
+        int failed=r2_ci_extended_gap_epoch(work,thread,&current) ||
+            r2_ci_audit_epoch(work,thread,&audit);
         int same=!failed && current==cursor.epoch;
         if(same) {
             R2CIExtendedGapCursor saved=cursor;
             saved.checked=0;
             failed=r2_ci_extended_gap_save_tx(work,thread,&cursor) ||
                 r2_ci_extended_gap_resume_tx(work,thread,&saved) || saved.checked!=cursor.checked ||
-                r2_ci_audit_epoch(work,thread,&current) || current!=cursor.epoch;
+                r2_ci_extended_gap_epoch(work,thread,&current) || current!=cursor.epoch ||
+                r2_ci_audit_epoch(work,thread,&after) || after!=audit;
         }
         if(failed || !same) {
             (void)r2_ci_finish(work,0);
@@ -187,16 +205,15 @@ static inline int r2_ci_extended_gap_verify_step(sqlite3 *work,sqlite3 *index,
         if(r2_ci_finish(work,1)) return -1;
     }
     int64_t current=0;
-    if(r2_ci_audit_epoch(work,thread,&current)) return -1;
+    if(r2_ci_extended_gap_epoch(work,thread,&current)) return -1;
     if(current!=cursor.epoch || cursor.checked!=cursor.observed) return 0;
     *out=cursor;return 1;
 }
 
 static inline int r2_ci_extended_gap_work_current(sqlite3 *work,int64_t thread,const R2CIExtendedGapCursor *c)
 {
-    if(!c->checked) return 1;
     int64_t current=0;
-    if(r2_ci_audit_epoch(work,thread,&current)) return -1;
+    if(r2_ci_extended_gap_epoch(work,thread,&current)) return -1;
     return current==c->epoch;
 }
 #endif
