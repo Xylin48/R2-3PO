@@ -170,7 +170,8 @@ static inline int r2_ci_extended_manifest_accept(const R2CIExtendedManifest *m,
 static inline int r2_ci_extended_manifest_complete(const R2CIExtendedManifest *m,
     const R2CIExtendedManifestCursor *c)
 {
-    return c->subject_seen && c->object_seen && c->visited==m->sources && c->roots==m->assessment.done && c->page.through==c->roots &&
+    return m->assessment.done==m->assessment.session.total && !m->assessment.gaps && !m->assessment.deferred &&
+        c->subject_seen && c->object_seen && c->visited==m->sources && c->roots==m->assessment.done && c->page.through==c->roots &&
         c->assessment.ref==m->assessment.after && c->assessment.receipt==m->assessment.last_receipt &&
         c->assessment.version==m->assessment.last_version && !memcmp(c->assessment.chain,m->assessment.chain,32) &&
         c->page.receipt==m->synthesis_receipt && c->page.version==m->synthesis_version &&
