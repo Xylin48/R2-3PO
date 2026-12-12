@@ -146,11 +146,18 @@ static inline int r2_ci_scheduler_thread_pending(const R2CISchedulerRuntime *s,i
 {
     if(!s || !s->ready || !s->work || thread<=0) return -1;
     sqlite3_stmt *st=NULL;
+    /* Seek pending ownership directly, not every historical receipt
+       of this thread. Classification is a two-column index probe;
+       other lanes visit only the pending backlog and join by receipt.
+       Preserve the original predicate even for a foreign workspace
+       token: a pending receipt must not be silently ignored. */
     int rc=sqlite3_prepare_v2(s->work,
-        "SELECT 1 FROM main.ci_concept_reasoning r WHERE r.thread=?1 AND "
-        "(r.status=1 OR EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k "
-        "WHERE k.receipt=r.id AND k.state=1) OR EXISTS(SELECT 1 FROM main.ci_extended_decision_v1 d "
-        "WHERE d.receipt=r.id AND d.state=1)) LIMIT 1;",-1,&st,NULL);
+        "SELECT 1 FROM main.ci_concept_reasoning WHERE thread=?1 AND status=1 "
+        "UNION ALL SELECT 1 FROM main.ci_concept_knowledge_intent k "
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=k.receipt WHERE k.state=1 AND r.thread=?1 "
+        "UNION ALL SELECT 1 FROM main.ci_extended_decision_v1 d "
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=d.receipt WHERE d.state=1 AND r.thread=?1 LIMIT 1;",
+        -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
