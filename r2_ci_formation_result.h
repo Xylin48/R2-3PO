@@ -8,7 +8,8 @@
 #define R2_CI_FORMATION_TEXT_BYTES 1536
 typedef enum {
     R2_CI_FORMATION_ERROR=-1,R2_CI_FORMATION_READY=0,
-    R2_CI_FORMATION_WAIT,R2_CI_FORMATION_STALE,R2_CI_FORMATION_TOO_LARGE
+    R2_CI_FORMATION_WAIT,R2_CI_FORMATION_STALE,R2_CI_FORMATION_TOO_LARGE,
+    R2_CI_FORMATION_YIELDED
 } R2CIFormationPreparation;
 typedef struct {
     R2CIFormationOffer offer;
@@ -86,9 +87,12 @@ static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
     } else if(same) result=R2_CI_FORMATION_STALE;
     r2_evidence_scoped_release(&p);return result;
 }
-static inline R2CIFormationPreparation r2_ci_formation_prepare(sqlite3 *index,
+/* Keep partially retrieved native text request-local. A foreground
+ * yield between the two sources discards the incomplete input, not
+ * the original offer or any already committed source observation. */
+static inline R2CIFormationPreparation r2_ci_formation_prepare_mode(sqlite3 *index,
     const R2CIFormationOffer *offer,R2CISourceReader read,void *source,
-    R2CIFormationInput *out)
+    R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
 {
     if(!out) return R2_CI_FORMATION_ERROR;
     *out=(R2CIFormationInput){0};
@@ -99,11 +103,18 @@ static inline R2CIFormationPreparation r2_ci_formation_prepare(sqlite3 *index,
         return R2_CI_FORMATION_ERROR;
     R2CIFormationInput v={.offer=*offer};
     for(size_t i=0;i<2;i++) {
+        if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
         R2EvidenceKey key={offer->generation,R2_EVIDENCE_LIFE_LOG,i?offer->turn:offer->prior};
         R2CIFormationPreparation rc=r2_ci_formation_source(index,&key,read,source,&v.receipts[i],v.user[i],&v.lengths[i]);
         if(rc!=R2_CI_FORMATION_READY) return rc;
     }
+    if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
     *out=v;return R2_CI_FORMATION_READY;
+}
+static inline R2CIFormationPreparation r2_ci_formation_prepare(sqlite3 *index,
+    const R2CIFormationOffer *offer,R2CISourceReader read,void *source,R2CIFormationInput *out)
+{
+    return r2_ci_formation_prepare_mode(index,offer,read,source,NULL,NULL,out);
 }
 static inline int r2_ci_formation_input_valid(const R2CIFormationInput *in)
 {

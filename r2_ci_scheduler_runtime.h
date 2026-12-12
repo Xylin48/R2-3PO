@@ -537,6 +537,7 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
     if(!out) return R2_CI_FORM_NEXT_ERROR;
     *out=(R2CIFormationInput){0};
     if(!s || !s->ready || !s->reasoning_enabled || !read) return R2_CI_FORM_NEXT_ERROR;
+    int64_t before_after=s->formation_after,before_through=s->formation_through;
     int64_t selected=0;
     int n=r2_ci_scheduler_receipt_visit_mode(s->queue,R2_CI_VISIT_FORMATION,NULL,
         &s->formation_after,&s->formation_through,&selected,yield,yield_ctx);
@@ -555,7 +556,11 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
     if(n) return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,result.candidate)?
         R2_CI_FORM_NEXT_ERROR:R2_CI_FORM_NEXT_PROGRESS;
-    R2CIFormationPreparation rc=r2_ci_formation_prepare(s->index,&offer,read,source,out);
+    R2CIFormationPreparation rc=r2_ci_formation_prepare_mode(s->index,&offer,read,source,yield,yield_ctx,out);
+    if(rc==R2_CI_FORMATION_YIELDED) {
+        s->formation_after=before_after;s->formation_through=before_through;
+        return R2_CI_FORM_NEXT_YIELDED;
+    }
     if(rc==R2_CI_FORMATION_ERROR) return R2_CI_FORM_NEXT_ERROR;
     if(rc==R2_CI_FORMATION_READY) return R2_CI_FORM_NEXT_INPUT;
     if(rc==R2_CI_FORMATION_STALE || rc==R2_CI_FORMATION_TOO_LARGE) {
