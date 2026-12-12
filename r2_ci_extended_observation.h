@@ -34,6 +34,12 @@ static inline int r2_ci_extended_observation_init(sqlite3 *db)
         R2_CI_OBSERVATION_FROZEN("old") R2_CI_OBSERVATION_GUARD("old") "END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_key BEFORE UPDATE OF manifest,position "
         "ON ci_extended_delivery_source_v1 BEGIN SELECT RAISE(ABORT,'immutable delivery source identity'); END;"
+        /* REPLACE may bypass the ordinary delete trigger when
+           recursive triggers are disabled. Reject the occupied key
+           before SQLite resolves its uniqueness conflict. */
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_proof_i BEFORE INSERT ON ci_extended_delivery_proof_v1 "
+        "WHEN EXISTS(SELECT 1 FROM ci_extended_delivery_proof_v1 WHERE manifest=new.manifest) "
+        "BEGIN SELECT RAISE(ABORT,'immutable delivery proof'); END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_proof_u BEFORE UPDATE ON ci_extended_delivery_proof_v1 "
         "BEGIN SELECT RAISE(ABORT,'immutable delivery proof'); END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_proof_d BEFORE DELETE ON ci_extended_delivery_proof_v1 "
@@ -58,12 +64,37 @@ static inline int r2_ci_extended_observation_epoch(sqlite3 *db,const unsigned ch
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
+/* Verify the actual stored observation, not just its epoch increment.
+ * A trigger that substitutes a different row with the same net
+ * mutation count must not authenticate the native reader's receipt. */
+static inline int r2_ci_extended_observation_exact_tx(sqlite3 *db,const unsigned char id[32],int64_t position,
+    const R2CIRevision *now)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT observation,revision,digest FROM main.ci_extended_delivery_source_v1 "
+        "WHERE manifest=?1 AND position=?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,id,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,position);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int exact=0;
+    if(rc==SQLITE_ROW) {
+        unsigned char digest[32];
+        exact=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==now->observation &&
+            sqlite3_column_type(st,1)==SQLITE_INTEGER && sqlite3_column_int64(st,1)==now->revision &&
+            !r2_ci_extended_blob(st,2,digest,32) && !memcmp(digest,now->digest,32);
+        rc=sqlite3_step(st);
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && exact?0:-1;
+}
+
 /* The manifest frame already owns the native key. The delivery receipt
  * adds the exact revision observation returned by the fresh owner read. */
 static inline int r2_ci_extended_observation_append(sqlite3 *db,const unsigned char id[32],int64_t position,
     const R2CIRevision *now,int64_t previous)
 {
-    if(previous==INT64_MAX || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || !id || !now || position<=0 || previous<0 || previous==INT64_MAX ||
+        now->revision<=0 || now->observation<now->revision ||
+        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int64_t serial=0;
     int ok=!r2_ci_extended_observation_epoch(db,id,&serial) && serial==previous;
     sqlite3_stmt *st=NULL;
@@ -77,7 +108,8 @@ static inline int r2_ci_extended_observation_append(sqlite3 *db,const unsigned c
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,now->revision);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,now->digest,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE &&
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1 &&
+        !r2_ci_extended_observation_exact_tx(db,id,position,now) &&
         !r2_ci_extended_observation_epoch(db,id,&serial) && serial==previous+1;
     return r2_ci_finish(db,ok);
 }
@@ -98,12 +130,33 @@ static inline int r2_ci_extended_delivery_hash(const char *tag,const unsigned ch
     return ok?0:-1;
 }
 
+static inline int r2_ci_extended_delivery_proof_exact_tx(sqlite3 *db,const unsigned char id[32],
+    const unsigned char chain[32],const unsigned char proof[32],int64_t serial,int64_t sources)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT serial,sources,chain,proof FROM main.ci_extended_delivery_proof_v1 "
+        "WHERE manifest=?1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,id,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int exact=0;
+    if(rc==SQLITE_ROW) {
+        unsigned char saved_chain[32],saved_proof[32];
+        exact=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==serial &&
+            sqlite3_column_type(st,1)==SQLITE_INTEGER && sqlite3_column_int64(st,1)==sources &&
+            !r2_ci_extended_blob(st,2,saved_chain,32) && !memcmp(chain,saved_chain,32) &&
+            !r2_ci_extended_blob(st,3,saved_proof,32) && !memcmp(proof,saved_proof,32);
+        rc=sqlite3_step(st);
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && exact?0:-1;
+}
+
 static inline int r2_ci_extended_delivery_proof_tx(sqlite3 *db,const unsigned char id[32],
     const unsigned char operation[32],const unsigned char chain[32],int64_t serial,int64_t sources)
 {
     unsigned char proof[32];
     int64_t stored=0;
-    if(sqlite3_get_autocommit(db) || r2_ci_extended_observation_epoch(db,id,&stored) || stored!=serial ||
+    if(!db || !id || !operation || !chain || serial<=0 || sources<=0 || sources>serial ||
+        sqlite3_get_autocommit(db) || r2_ci_extended_observation_epoch(db,id,&stored) || stored!=serial ||
         r2_ci_extended_delivery_hash("R2-CI-delivery-proof-v1",operation,id,serial,sources,chain,proof)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_extended_delivery_proof_v1 "
@@ -114,7 +167,9 @@ static inline int r2_ci_extended_delivery_proof_tx(sqlite3 *db,const unsigned ch
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,chain,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,proof,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1 &&
+        !r2_ci_extended_delivery_proof_exact_tx(db,id,chain,proof,serial,sources) &&
+        !r2_ci_extended_observation_epoch(db,id,&stored) && stored==serial?0:-1;
 }
 
 /* Existing committed results predate this optional ledger. Once any
@@ -134,7 +189,9 @@ static inline int r2_ci_extended_delivery_check_tx(sqlite3 *db,const unsigned ch
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW) {
         unsigned char chain[32],proof[32],expected[32];
-        int ok=serial>0 && sqlite3_column_int64(st,0)==serial && sqlite3_column_int64(st,1)==sources &&
+        int ok=serial>0 && sources>0 && sources<=serial &&
+            sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==serial &&
+            sqlite3_column_type(st,1)==SQLITE_INTEGER && sqlite3_column_int64(st,1)==sources &&
             !r2_ci_extended_blob(st,2,chain,32) && !r2_ci_extended_blob(st,3,proof,32) &&
             !r2_ci_extended_delivery_hash("R2-CI-delivery-proof-v1",operation,id,serial,sources,chain,expected) &&
             !memcmp(expected,proof,32);
