@@ -4349,3 +4349,30 @@ No migration, model, prompt, action ownership or deployment changes.
 CI-19 gains targeted fault-isolation evidence but its complete
 production acceptance is still open, as are CI-18 and the remaining
 P5 closeout cases. Do not interpret this audit as a release gate pass.
+
+
+### Audit 588 | 2026-12-12 | P5 Phase F | Cache retirement and original-owner preservation
+
+1662d44 extends the inference runtime fixture with LRU eviction,
+expiry, exact source re-read and generation-fenced cache insertion.
+The repository fixture is not yet compiled in this environment.
+
+Actual isolated execution copied the production RAM cache block
+(length 6140, FNV-1a da591703) and verified it against remote source.
+The strict C11 GCC ASan/UBSan harness passed cache fill, LRU eviction,
+forced expiry, invalidation, rejection of a stale insertion and exact
+read-back from SQLite. An expanded run used the actual repository
+r2_evidence_read_sqlite adapter and record validator from Git-blob
+SHA-1-verified headers, a disposable on-disk memories table, and a
+read-only reopen. It passed all the same checks, preserved the
+original text and native ID, and made zero owner changes during
+cache operations or reopen. Leak inspection was disabled.
+
+Direct checkout is still unavailable. Four of the twelve files
+needed by the complete durable-thread fixture were transferred and
+verified against their Git blob hashes. The full fixture, full
+production builds and both conversation integration modes have NOT
+been executed on this revision. The isolated cache exercise provides
+targeted evidence for A12/A14, not complete A12-A14 acceptance.
+CI-18 remains open; no planner bypass was added without a controlled
+end-to-end comparison. No deployment or changes to main.
