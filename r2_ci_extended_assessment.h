@@ -229,7 +229,7 @@ static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThre
         !r2_ci_extended_progress_same(&p,&expected->progress) ||
         p.done+p.gaps+p.deferred>=p.session.total || expected->next.ref<=p.traversed_after) return -1;
     int64_t fence=p.deferred_fence;
-    if(!p.deferred && r2_ci_extended_pass_fence_tx(work,&p.session,t->version-1,&fence)) return -1;
+    if(!p.deferred && r2_ci_extended_pass_fence_tx(work,&p,t->version-1,&fence)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "INSERT INTO main.ci_extended_deferred_v1(thread,fence,review,ref,ordinal,version,receipt,slot,"
@@ -279,7 +279,8 @@ static inline int r2_ci_extended_retry_append_tx(sqlite3 *work,const R2CIThread 
     R2CIExtendedProgress p={0};
     if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress)) return -1;
-    int64_t basis=p.retry.basis_fence;
+    int64_t basis=0;
+    if(r2_ci_extended_gap_fence_tx(work,&p.session,t->version-1,&basis)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "INSERT INTO main.ci_extended_retry_v1(thread,review,basis_fence,version,receipt,prior_start,prior_done,prior_deferred) "

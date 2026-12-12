@@ -298,16 +298,44 @@ static inline int r2_ci_extended_retry_same(const R2CIExtendedRetry *a,const R2C
         a->prior_done==b->prior_done && a->prior_deferred==b->prior_deferred;
 }
 
-/* The review digest is canonical evidence, never a fabricated retry
- * token. Only the separately recorded checkpoint may fence a new pass. */
-static inline int r2_ci_extended_pass_fence_tx(sqlite3 *work,const R2CIExtendedSession *s,
+/* In the ordinary first pass, there is no retry receipt to resolve.
+ * Seek the small retry ledger before scanning checkpoint history.
+ * A future receipt must not change the historical pre-commit view. */
+static inline int r2_ci_extended_retry_plan_tx(sqlite3 *work,const R2CIExtendedSession *s,
+    int64_t version,R2CIExtendedRetry *out)
+{
+    *out=(R2CIExtendedRetry){0};
+    int64_t installed=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_retry_v1';",&installed)) return -1;
+    if(!installed) return 0;
+    out->supported=1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_extended_retry_v1 WHERE thread=?1 AND review=?2 AND version<=?3 LIMIT 1;",
+        -1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,version);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
+    if(!found) return 0;
+    int64_t basis=0;
+    return r2_ci_extended_gap_fence_tx(work,s,version,&basis)?-1:
+        r2_ci_extended_retry_read_tx(work,s,version,basis,out);
+}
+
+/* Reuse the marker already resolved in the same workspace snapshot.
+ * The review digest is canonical; only the explicit retry checkpoint
+ * changes the traversal fence. */
+static inline int r2_ci_extended_pass_fence_tx(sqlite3 *work,const R2CIExtendedProgress *p,
     int64_t version,int64_t *out)
 {
-    int64_t basis=0;R2CIExtendedRetry retry={0};
-    if(r2_ci_extended_gap_fence_tx(work,s,version,&basis) ||
-        r2_ci_extended_retry_read_tx(work,s,version,basis,&retry)<0) return -1;
-    *out=retry.version?retry.version:basis;
-    return 0;
+    if(p->retry.version) {
+        if(p->retry.version>version) return -1;
+        *out=p->retry.version;return 0;
+    }
+    return r2_ci_extended_gap_fence_tx(work,&p->session,version,out);
 }
 
 static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
@@ -325,7 +353,7 @@ static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R
     int found=rc==SQLITE_ROW;
     if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
     if(!found) return 0;
-    if(r2_ci_extended_pass_fence_tx(work,&p->session,version,&p->gap_fence)) return -1;
+    if(r2_ci_extended_pass_fence_tx(work,p,version,&p->gap_fence)) return -1;
     st=NULL;
     /* Gaps may share a checkpoint version because no reasoning receipt
        is created. Require contiguous, strictly ordered root references
@@ -386,7 +414,7 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     int found=rc==SQLITE_ROW;
     if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
     if(!found) return 0;
-    if(r2_ci_extended_pass_fence_tx(work,&p->session,version,&p->deferred_fence)) return -1;
+    if(r2_ci_extended_pass_fence_tx(work,p,version,&p->deferred_fence)) return -1;
     st=NULL;
     rc=sqlite3_prepare_v2(work,
         "SELECT count(*),coalesce(max(d.ordinal),0),coalesce(max(d.ref),0),coalesce(max(d.version),0),"
@@ -468,9 +496,7 @@ static inline int r2_ci_extended_session_plan_with_retry_tx(sqlite3 *work,int64_
         .epoch=review->inventory.boundary.epoch,.total=review->inventory.roots,
         .target=review->target,.journal=review->journal};
     memcpy(fresh.review,review->digest,32);memcpy(fresh.inventory,review->inventory.digest,32);
-    int64_t basis=0;
-    if(r2_ci_extended_gap_fence_tx(work,&fresh,version,&basis) ||
-        r2_ci_extended_retry_read_tx(work,&fresh,version,basis,retry)<0) return -1;
+    if(r2_ci_extended_retry_plan_tx(work,&fresh,version,retry)<0) return -1;
     R2CIExtendedSession s={0};int n=r2_ci_extended_session_read_tx(work,thread,&s);
     if(n<0 || (n && s.start>version)) return -1;
     if(n && s.start>retry->version && r2_ci_extended_session_matches(&s,review)) {
