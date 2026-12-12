@@ -4687,3 +4687,97 @@ retried in this audit and still fails DNS resolution. Full native
 compile, committed semantic fixture, HTTP, older-binary rollback
 and end-to-end acceptance remain unexecuted. P5 remains open.
 No main merge, physical deployment, owner schema or model-role change.
+
+### Audit 595 | 2026-12-12 | P5 Phase F | Bounded stable-basis reconsideration
+
+93b17cf adds exact historical session selection, retaining latest-session
+lookup for its existing callers. 0e1303d adds the separate, additive
+ci_extended_retry_v1 authorization receipt. 329f555 wires the explicit
+second-pass fence into session planning, gaps and deferrals, preserving
+the original canonical review digest and every first-pass receipt.
+77d091d preserves absence handling for legacy/standalone readers.
+
+Design choice: one explicit model-authorized retry per review lineage
+and basis fence, only after complete traversal with at least one
+deferral and no observation gaps. A retry must be its own decision,
+not combined with wait, assessment, synthesis, classification or
+adoption. It re-evaluates the entire ordered native root set in a fresh
+session, rather than appending earlier references after the old tail,
+discarding deferrals, or fabricating a changed review. Old attempts
+are not counted as new assessments. No automatic recurring retry,
+forced interpretation or timer is introduced. Mixed gap/deferral
+stable-basis retry remains ineligible; changed-basis planning is
+preserved. This is an engineering policy choice, not a measured
+optimal retry schedule.
+
+1610772 supplies the exact prior disposition and original rationale for
+each root; rejects changed source identity/revision, mismatched receipts,
+and double disposition. Checks previous progress after authorization
+insert in the same transaction. 56420b4 connects the actual bounded
+reasoning input, explicit extended_retry:true response and save path;
+checks availability in the serialized view and revalidates before and
+inside the checkpoint transaction. Original ordinary response format
+remains accepted. r2.c changes only the relevant reasoning instructions,
+not startup identity or model roles. a0736c9 adds native mixed/all-deferred
+second-pass fixtures (runs 6 and 7), including restart, rollback,
+omitted metadata, stale rationale, completed synthesis/manifest and
+exhausted retry budget. These committed native fixtures were not run.
+
+f72663a avoids repeated checkpoint-history scans in ordinary first-pass
+planning when no retry marker is relevant. bddaf04 adds immutable
+update/delete triggers, optional adoption-receipt collision checking,
+and a covering (thread,digest,version) index plus recent-64/older-range
+fence lookup with legacy fallback. 40b80ee checks previous assessment
+chain neighbors as well as the selected row. 0f2286a protects marker
+identity and receipt uniqueness against INSERT OR REPLACE even with
+recursive triggers disabled. be97aff adds native marker immutability
+and damaged reasoning authorization cases. No destructive migration,
+wire change, native owner-schema change, main merge or deployment.
+
+Actual isolated execution:
+- Strict GCC C11, -Wall -Wextra -Werror, ASan/UBSan and leak detection:
+  transferred historical-session lookup passed nine exact/latest
+  selection assertions using a fixture digest and minimal SQLite schema.
+- Exact extracted retry fence/read/plan/same code at f72663a
+  (7369/ab83eb47 length/FNV-1a) and bddaf04 (9937/26e5966e).
+  Eighteen isolated assertions passed against minimal schema: absence,
+  before/after marker, all-deferred marker, invalid note/counts/wait,
+  receipt/source/checkpoint damage, optional adoption receipt collision,
+  and changed-and-returned basis.
+- Exact extracted retry append/prior-reader code at 1610772 and
+  40b80ee (final 11524/10947cdd length/FNV-1a) passed sanitizer
+  execution of retry append, rollback from injected mutation, previous
+  deferral/assessment lookup, stale rationale, mismatched revision/
+  observation/receipt, missing/duplicate disposition, and adjacent
+  chain links. Surrounding progress/session/assessment readers were
+  fixtures, with ASCII-only UTF8 validation; this is not an end-to-end
+  run or independent production hash-chain validation.
+- Real SQLite fence comparisons: 3,778 equivalence cases against the
+  original query with and without the additive index. Synthetic 100k
+  checkpoint stable-history lookup mean 20.244 ms original versus
+  0.517 ms hybrid; recent-fence lookup 0.010 ms. Isolated sanitizer
+  harness timing, not R2-host performance. EXPLAIN QUERY PLAN confirmed
+  covering digest-range index access. Ledger traversal scaling remains
+  open. Two update/delete trigger checks and three replacement conflict
+  checks passed in minimal SQLite schema with original row preserved.
+- Manually inspected final extended JSON serialization ordering and
+  parser authorization; no isolated execution of model JSON parser/
+  serializer in this audit.
+
+Direct Git ls-remote again failed github.com DNS resolution in this
+environment. Repository edits were committed through the GitHub
+connector; full production compile, committed native fixtures, live
+HTTP/model acceptance, physical performance, and old/new binary
+rollback remain unverified. Old schema rows and wire representation
+are unchanged, but older executables are not established to understand
+the second-pass fence. Treat rollback after creation of retry state as
+a release-blocking compatibility test. Historical deferral rationale
+is attributed to the original receipt/slot and rechecked before save;
+it is not independently hash-sealed like an assessment chain. Do not
+claim detection of arbitrary historical note tampering before retrieval.
+
+P5 remains open. Next inspect full integration build/fixture results,
+cross-ledger canonical index identity, prior deferral integrity,
+full-ledger cumulative scaling, and scheduler fairness under the
+existing Phase F workbook; retain historical receipts and avoid
+automatic retry or adoption. Continue on this branch.
