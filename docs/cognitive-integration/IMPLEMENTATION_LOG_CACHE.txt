@@ -4022,3 +4022,14 @@ case, non-ASCII case distinctions and literal percent/underscore
 characters. The linked owner and legacy migration fixtures passed
 under ASan/UBSan with leak checks disabled, including the refusal
 to render a matching row whose legacy text contains an embedded NUL.
+
+At 8098869 the full production scripted conversation fixture passed
+with cognitive integration enabled and disabled. The repeat overlap
+workload kept four oversized gaps intact and acknowledged all four
+later complete archival turns during 28 exact foreground replies.
+Scripted input-to-reply p50/p95 were 188.1/350.3 ms, versus
+435.6/806.2 ms across 30 replies in the earlier overlap run. These
+separate synthetic workloads do not measure live-model performance.
+
+Workbook coverage includes III CI-16/CI-17/CI-21, IV A15/A28 and
+V38/V40. Live model and physical-device acceptance remain open.
