@@ -451,6 +451,37 @@ int main(void)
         exact_ok = !direct && !indirect;
         free(direct);
         free(indirect);
+
+        exact_ok = exact_ok && r2_log_search_records("explicit current-user identity relationship", 1,
+            &records) == 0 && records.incomplete && records.count == 2 &&
+            records.records[0].event_id == linked && records.records[1].event_id == seed &&
+            !strstr(records.text, "prefix");
+        r2_log_release_records(&records);
+
+        int64_t older = r2_log_event(R2_LOG_MEMORY, "structured_old", "STRUCTURED-ROW oldest",
+                                     "old intact evidence", "link-smoke");
+        int64_t bad = r2_log_event(R2_LOG_MEMORY, "structured_bad", "STRUCTURED-ROW damaged",
+                                   "invalid evidence placeholder", "link-smoke");
+        int64_t newer = r2_log_event(R2_LOG_MEMORY, "structured_new", "STRUCTURED-ROW newest",
+                                     "recent intact evidence", "link-smoke");
+        legacy = NULL;
+        exact_ok = exact_ok && older > 0 && bad > older && newer > bad &&
+            sqlite3_open(R2_DIARY_DATABASE, &legacy) == SQLITE_OK &&
+            sqlite3_exec(legacy, "UPDATE r2_log_events SET details=CAST(x'c328' AS TEXT) "
+                "WHERE event_type='structured_bad';", NULL, NULL, NULL) == SQLITE_OK;
+        if (legacy) sqlite3_close(legacy);
+        ObservedCues observed = {0};
+        R2EvidenceGeneration generation = {0};
+        exact_ok = exact_ok && r2_log_search_additional_records_observed("STRUCTURED-ROW", 2, 0,
+            NULL, 0, &records, &generation, 2, capture_cue, &observed) == 0 &&
+            records.incomplete && records.count == 2 && observed.calls == 2 &&
+            records.records[0].event_id == newer && records.records[1].event_id == older &&
+            observed.ids[0] == newer && observed.ids[1] == older &&
+            !strstr(records.text, "STRUCTURED-ROW damaged");
+        r2_log_release_records(&records);
+        exact_ok = exact_ok && r2_log_search_records("STRUCTURED-ROW damaged", 2, &records) == 0 &&
+            records.incomplete && !records.count && strstr(records.text, "No complete Life Log records");
+        r2_log_release_records(&records);
     }
     if (!exact_ok)
         fprintf(stderr, "Life Log returned shortened text for an unrepresentable record.\n");

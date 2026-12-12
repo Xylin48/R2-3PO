@@ -191,20 +191,26 @@ static int valid_text(const char *value)
     return value && value[0] != '\0';
 }
 
+typedef enum {
+    LOG_TEXT_ERROR = -1,
+    LOG_TEXT_OK = 0,
+    LOG_TEXT_UNREPRESENTABLE
+} LogTextResult;
+
 /* Formatting a prefix of a stored text field would misrepresent the record. */
-static int log_read_text_fields(sqlite3_stmt *statement, int first, int count,
-                                const char **fields)
+static LogTextResult log_read_text_fields(sqlite3_stmt *statement, int first, int count,
+                                         const char **fields)
 {
     for (int i = 0; i < count; ++i) {
         int column = first + i;
         int type = sqlite3_column_type(statement, column);
         const char *value = (const char *)sqlite3_column_text(statement, column);
-        if ((!value && type != SQLITE_NULL) ||
-            (value && strlen(value) != (size_t)sqlite3_column_bytes(statement, column)))
-            return -1;
+        if (!value && type != SQLITE_NULL) return LOG_TEXT_ERROR;
+        if (value && strlen(value) != (size_t)sqlite3_column_bytes(statement, column))
+            return LOG_TEXT_UNREPRESENTABLE;
         fields[i] = value;
     }
-    return 0;
+    return LOG_TEXT_OK;
 }
 
 /* Validate source fields before SQLite formatting or outcome aggregation. */
@@ -4586,6 +4592,19 @@ static void log_observe_selected_cue(sqlite3 *connection, const R2LogRecordBatch
     r2_evidence_release(&p);
 }
 
+/* Structured retrieval can report a row-level omission. SQLite conversion
+ * failures still fail the query because the original bytes were never read. */
+static LogTextResult log_search_text_fields(sqlite3_stmt *st, int first, int count,
+                                           const char **fields, int structured)
+{
+    LogTextResult result = log_read_text_fields(st, first, count, fields);
+    if (result == LOG_TEXT_OK && structured)
+        for (int i = 0; i < count; ++i)
+            if (fields[i] && !r2_input_is_utf8(fields[i]))
+                return LOG_TEXT_UNREPRESENTABLE;
+    return result;
+}
+
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                           LogQueryKind kind, const int64_t *selected_ids, size_t selected_count,
                           int earlier, R2EvidenceGeneration *generation, size_t observe_limit,
@@ -4608,8 +4627,11 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     /* A foreground cue may overlap every earlier cue. Scan past retained
        IDs to the next new direct match or the one-row completeness probe.
        The original SQL limit remains in force for legacy callers. */
-    int query_limit = selected_count ? -1 : limit + (batch != NULL);
+    /* Allow up to one additional page of unreadable direct rows. The
+       C-side probes still bound output when earlier cues excluded IDs. */
+    int query_limit = selected_count ? -1 : limit + (batch ? limit + 1 : 0);
     int selected_events = 0;
+    int unreadable_events = 0;
     int conversational = kind != LOG_QUERY_OPERATIONAL;
     int generation_read = 0;
     if (generation) *generation = (R2EvidenceGeneration){0};
@@ -4729,6 +4751,18 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             rc = SQLITE_DONE; /* The extra new row was a probe, not a returned record. */
             break;
         }
+        if (previously_selected && !link_statement) continue;
+        const char *fields[7];
+        LogTextResult text = log_search_text_fields(statement, 1, 7, fields, batch != NULL);
+        if (text == LOG_TEXT_UNREPRESENTABLE && batch) {
+            batch->incomplete = 1;
+            if (++unreadable_events > limit) {
+                rc = SQLITE_DONE;
+                break;
+            }
+            continue;
+        }
+        if (text != LOG_TEXT_OK) break;
         if (!previously_selected) ++selected_events;
         /* A retained event can still be a relationship seed on this cue,
            particularly if it was reached as a linked event on an earlier cue. */
@@ -4737,8 +4771,6 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         if (query && !base_already_seen &&
             seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
             seen_ids[seen_count++] = id;
-        const char *fields[7];
-        if (!previously_selected && log_read_text_fields(statement, 1, 7, fields) != 0) break;
         int memory_saved = sqlite3_column_int(statement, 8);
 
         if (!base_already_seen) {
@@ -4820,13 +4852,17 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     if (batch) batch->incomplete = 1;
                     continue;
                 }
+                const char *edge[2], *linked_fields[7];
+                LogTextResult linked_text = log_search_text_fields(link_statement, 0, 2, edge, batch != NULL);
+                if (linked_text == LOG_TEXT_OK)
+                    linked_text = log_search_text_fields(link_statement, 3, 7, linked_fields, batch != NULL);
+                if (linked_text == LOG_TEXT_UNREPRESENTABLE && batch) {
+                    batch->incomplete = 1;
+                    continue;
+                }
+                if (linked_text != LOG_TEXT_OK) break;
                 if (seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
                     seen_ids[seen_count++] = linked_id;
-
-                const char *edge[2], *linked_fields[7];
-                if (log_read_text_fields(link_statement, 0, 2, edge) != 0 ||
-                    log_read_text_fields(link_statement, 3, 7, linked_fields) != 0)
-                    break;
                 size_t record_start = length;
 
                 if (append_text(&output, &length, &capacity,
@@ -4904,8 +4940,9 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     }
 
     if (output && length == 0) {
-        const char *empty = selected_count
-            ? "No additional Life Log records selected for that search.\n"
+        const char *empty = batch && batch->incomplete
+            ? "No complete Life Log records selected.\n"
+            : selected_count ? "No additional Life Log records selected for that search.\n"
             : query ? "No Life Log events matched that search.\n"
                     : "The Life Log contains no events yet.\n";
         snprintf(output, capacity, "%s", empty);

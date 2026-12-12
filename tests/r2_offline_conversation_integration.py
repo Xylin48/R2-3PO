@@ -500,13 +500,17 @@ def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> Non
     recent = tuple(f"Samovarzz mention {n}." for n in range(1, 25))
     invalid = "Old brasswicket observation."
     independent = "Obsidianrail went under the silver grille."
+    damaged_recent = "Damaged Coppergate record."
+    earlier_gate = "Coppergate was stored next to the wood tray."
+    later_gate = "Coppergate was moved to the bottom shelf."
+    other_cue = "Zincgauge was returned to the pegboard."
     history = (original, *recent, invalid, *(f"Brasswicket mention {n}." for n in range(1, 7)),
-               independent, "An unrelated latest turn.")
+               independent, earlier_gate, damaged_recent, later_gate, other_cue, "An unrelated latest turn.")
     with closing(sqlite3.connect(memory)) as db, db:
         for text in history:
             reply = "Recorded here."
             details = f"USER SAID:\n{text}\nR2 REPLIED:\n{reply}"
-            if text == invalid:
+            if text in (invalid, damaged_recent):
                 details += "\0trailing bytes"
             event = db.execute(
                 "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
@@ -530,7 +534,11 @@ def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> Non
     print("PASS: an older native cue and recent matching conversations reached the same first answer request.")
     context = answer_context("Brasswicket? Obsidianrail?")
     assert independent in context and "Brasswicket mention 6." in context and invalid not in context, context
-    print("PASS: a failed optional older match left healthy direct cues available to the answer request.")
+    print("PASS: a malformed optional older match left healthy direct cues available to the answer request.")
+    context = answer_context("Coppergate? Zincgauge?")
+    assert all(text in context for text in (earlier_gate, later_gate, other_cue)), context
+    assert damaged_recent not in context and "could not be read fully: Life Log." in context, context
+    print("PASS: a malformed primary match preserved healthy rows, other topics, and incomplete coverage.")
 
 
 def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:

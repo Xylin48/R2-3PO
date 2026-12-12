@@ -3848,3 +3848,27 @@ physical-device acceptance remain open.
 
 Workbook coverage includes III CI-07/15/16/21, IV A15/A16/A26/A27,
 and V36/V38/V39.
+
+### Audit 575 | 2026-12-11 | P5 Phase F | Malformed primary and linked Life Log rows
+
+On d978ddf, reproduced a malformed row between two healthy direct matches.
+The owner discarded the entire batch, including the healthy prefix.
+Foreground retrieval then stopped before a second healthy topic in the
+same request. The linked-record path had the same all-or-nothing behavior.
+
+The structured owner search now distinguishes text that cannot be rendered
+faithfully from a SQLite conversion or allocation failure. When a direct
+or linked row contains unrepresentable text, it keeps complete neighboring
+rows and marks the batch incomplete. A direct search can examine up to
+one extra page of rejected rows. The existing relationship visit bound
+still applies. A zero-record incomplete result reports that no complete
+records were selected. The raw string search retains its existing strict
+failure contract. Source rows and stored bytes are untouched.
+
+Both strict production builds passed. The file-backed owner fixture
+passed under ASan/UBSan with leak checks disabled. It checked a malformed
+linked endpoint, direct neighbors of a malformed UTF-8 record, original
+observer IDs, the all-malformed notice, and strict raw string behavior.
+The focused executable fixture reproduced the loss on d978ddf. The patched
+production HTTP request carried both healthy primary rows and the
+independent topic, with incomplete coverage visible. Replies were scripted.
