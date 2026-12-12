@@ -8197,7 +8197,9 @@ static R2HistoryCueResult r2_collect_life_history_cue(const char *keyword, int i
             selection->ids, selection->count, &found,
             cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
             cognitive ? r2_history_observe_cue : NULL, observed);
-    if (rc == 0 && found.count && first &&
+    /* The native query observes generation on its first stepped row,
+       even when a colliding selected ID leaves the returned batch empty. */
+    if (rc == 0 && first &&
         memcmp(selection->cognitive_generation.bytes, generation.bytes, sizeof(generation.bytes)) &&
         r2_evidence_generation_valid(&selection->cognitive_generation) &&
         r2_evidence_generation_valid(&generation)) {
