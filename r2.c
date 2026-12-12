@@ -7947,6 +7947,65 @@ static void r2_associative_previous_exchange(const char *query,
     pthread_mutex_unlock(&messages_lock);
 }
 
+/* All cues still come from the existing exact keyword extractor. Give
+ * the current utterance, interpreted concepts and earlier user/assistant
+ * evidence a bounded opportunity before the unabridged search text.
+ * In particular, a long earlier exchange must not spend every provider
+ * search slot before the planner's first new concept. No extra searches,
+ * new evidence, or changes to the user's actual message. */
+static char *r2_associative_prioritize(char *combined,const char *query,
+    R2AssociativeExchange previous,R2AssociativeExchange earlier,const char *concepts)
+{
+    if(!combined || !concepts || !*concepts) return combined;
+    const char *sources[]={query,concepts,previous.user,earlier.user,previous.reply,earlier.reply};
+    enum {GROUPS=sizeof(sources)/sizeof(sources[0]),PREFIX_BYTES=1024};
+    char *copies[GROUPS]={0};
+    const char *words[GROUPS][MAX_MEMORY_KEYWORDS];
+    size_t counts[GROUPS]={0},cursor[GROUPS]={0};
+    const char *chosen[R2_TURN_HISTORY_SEARCHES];
+    size_t selected=0,used=0;
+    char prefix[PREFIX_BYTES]={0};
+    for(size_t i=0;i<GROUPS;i++) {
+        if(!sources[i] || !*sources[i]) continue;
+        copies[i]=strdup(sources[i]);
+        if(!copies[i]) goto done;
+        counts[i]=extract_memory_keywords(copies[i],words[i]);
+    }
+    /* Two literal and two interpreted opportunities, then a chance for
+       each earlier exchange. Exhausted or duplicate groups cost no slot. */
+    static const unsigned order[]={0,0,1,2,1,3,4,5};
+    while(selected<R2_TURN_HISTORY_SEARCHES) {
+        size_t before=selected;
+        for(size_t i=0;i<sizeof(order)/sizeof(order[0]) && selected<R2_TURN_HISTORY_SEARCHES;i++) {
+            unsigned group=order[i];
+            while(cursor[group]<counts[group]) {
+                const char *word=words[group][cursor[group]++];
+                size_t length=strlen(word);
+                int duplicate=0;
+                for(size_t j=0;j<selected;j++) if(!strcmp(chosen[j],word)) {duplicate=1;break;}
+                /* Keep generic recall aliases in the original text;
+                   don't let them spend a reserved subject opportunity. */
+                if(duplicate || !r2_original_archive_match_score(word,&word,1) ||
+                    length>=sizeof(prefix)-used-1U) continue;
+                if(used) prefix[used++]=' ';
+                memcpy(prefix+used,word,length);used+=length;prefix[used]=0;
+                chosen[selected++]=word;
+                break;
+            }
+        }
+        if(before==selected) break;
+    }
+    if(used) {
+        char *prioritized=NULL;
+        if(asprintf(&prioritized,"%s\n\n%s",prefix,combined)>=0) {
+            free(combined);combined=prioritized;
+        }
+    }
+done:
+    for(size_t i=0;i<GROUPS;i++) free(copies[i]);
+    return combined;
+}
+
 /* A malformed or unavailable planner reply must not erase the antecedent of
  * a follow-up. These are search terms only, never a rewritten user message or
  * a claim that either speaker's words are verified facts. */
@@ -7961,7 +8020,7 @@ static char *r2_associative_search_text(const char *query, R2AssociativeExchange
                  previous.reply ? "\n\n" : "", previous.reply ? previous.reply : "",
                  earlier.reply ? "\n\n" : "", earlier.reply ? earlier.reply : "") < 0)
         return NULL;
-    return combined;
+    return r2_associative_prioritize(combined,query,previous,earlier,concepts);
 }
 
 static char *r2_build_associative_search_query(const char *query)
@@ -8016,9 +8075,9 @@ static char *r2_build_associative_search_query(const char *query)
 
     char *clean = generated && *generated ? r2_reply_sanitize(generated) : NULL;
     free(generated);
-    /* Bounded search slots take the user's current and earlier words first,
-     * then the interpreted search concepts. Earlier replies remain useful for
-     * references but must not crowd out either of those sources. */
+    /* Reserve bounded opportunities for literal, interpreted and antecedent
+     * cues, while retaining the complete search text for the existing ranker.
+     * A missing planner leaves the original literal/antecedent order intact. */
     const char *concepts = clean && *clean ? clean : NULL;
     char *combined = r2_associative_search_text(query, previous, earlier, concepts);
     if (combined && concepts)
