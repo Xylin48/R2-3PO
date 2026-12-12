@@ -5872,3 +5872,33 @@ The native fixture is authored but not executed here. No new complete
 build or compatibility claim. P5 remains open; audit 608 acceptance
 sequence remains outstanding. No main merge, deployment, Alternate
 Self Lab or Living Colors work.
+
+
+### Audit 611 | 2026-12-12 | P5 Phase F | Retained extended operation compatibility accounting
+
+Continued from 2d13aee (audit 610). The V38/V39 compatibility
+runner now snapshots any existing accepted extended decision, its
+original reasoning slots and sealed source manifest/frames, terminal
+state, exact destination receipt, destination frames, and any published
+delivery proof/observations. These snapshots supplement existing native
+conversation and ordinary consolidation history. Pending state itself
+may advance; accepted inputs and terminal outcomes must remain. An
+applied decision must still have its exact matching destination result.
+Optional absent tables in older revisions are tolerated only insofar
+as no previously observed durable rows are lost. SQLite numeric storage
+classes are retained alongside values to catch REAL/integer substitutions
+that compare equal as Python numbers. No disposable stage cursor or
+freshness sweep is required to remain unchanged. Per-case counts expose
+whether extended decisions and results were actually observed; zero is
+not evidence of pending-operation compatibility. The default scripted
+turn sequence does not yet deliberately seed an extended adoption.
+
+Audit 610 follow-up verification: a local Python SQLite synthetic
+ledger retained source observations after transactional proof and epoch
+removal; the new exact SELECT returned a row for that manifest and no
+row for an unused manifest. EXPLAIN QUERY PLAN used the manifest primary
+key. Rollback restored proof, epoch and dropped trigger. This verifies
+the SQL probe/rollback behavior, not the complete C reader. Native
+build and eight executable transitions remain unexecuted here. No main
+merge, physical deployment, Alternate Self Lab or Living Colors work.
+P5 remains open.

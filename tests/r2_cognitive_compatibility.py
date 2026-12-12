@@ -103,11 +103,71 @@ def store_snapshot(workspace: Path) -> dict[str, tuple]:
     return stores
 
 
+def extended_history(db: sqlite3.Connection, owner: str) -> dict[str, set[tuple]]:
+    """Observe accepted operations, not disposable in-flight cursors.
+
+    Older revisions may lack optional sidecars. A previously recorded
+    row must survive even if an older executable no longer reads it.
+    Pending operations can advance to terminal states, but the original
+    decision, reasoning slots and sealed source evidence cannot change.
+    """
+    installed = {row[0] for row in db.execute(
+        "SELECT name FROM main.sqlite_schema WHERE type='table'")}
+    history: dict[str, set[tuple]] = {}
+    if owner == "workspace" and "ci_extended_decision_v1" in installed:
+        history["extended_decisions"] = set(db.execute(
+            "SELECT workspace,receipt,manifest,seal,operation,note,typeof(receipt),typeof(note) "
+            "FROM ci_extended_decision_v1").fetchall())
+        history["extended_terminal"] = set(db.execute(
+            "SELECT workspace,receipt,state,typeof(state) FROM ci_extended_decision_v1 "
+            "WHERE state IN (2,3)").fetchall())
+        history["extended_applied_keys"] = set(db.execute(
+            "SELECT workspace,receipt,manifest,seal,operation,note "
+            "FROM ci_extended_decision_v1 WHERE state=2").fetchall())
+        history["extended_reasoning_slots"] = set(db.execute(
+            "SELECT d.workspace,d.receipt,r.thread,r.version,r.note,"
+            "s.slot,s.generation,s.native_id,s.observation,s.revision,s.digest,"
+            "typeof(r.thread),typeof(r.version),typeof(r.note),typeof(s.slot),"
+            "typeof(s.native_id),typeof(s.observation),typeof(s.revision) "
+            "FROM ci_extended_decision_v1 d JOIN ci_concept_reasoning r ON r.id=d.receipt "
+            "JOIN ci_concept_reasoning_source s ON s.receipt=r.id").fetchall())
+        accepted = "ci_extended_decision_v1"
+    elif owner == "index" and "ci_extended_result_v1" in installed:
+        history["extended_results"] = set(db.execute(
+            "SELECT id,candidate,workspace,receipt,thread,version,manifest,seal,operation,note,slots,"
+            "typeof(candidate),typeof(receipt),typeof(thread),typeof(version),typeof(note) "
+            "FROM ci_extended_result_v1").fetchall())
+        history["extended_result_keys"] = set(db.execute(
+            "SELECT workspace,receipt,manifest,seal,operation,note FROM ci_extended_result_v1").fetchall())
+        if "ci_extended_delivery_proof_v1" in installed:
+            history["extended_delivery_proofs"] = set(db.execute(
+                "SELECT p.manifest,p.serial,p.sources,p.chain,p.proof,typeof(p.serial),typeof(p.sources) "
+                "FROM ci_extended_delivery_proof_v1 p JOIN ci_extended_result_v1 r USING(manifest)").fetchall())
+            history["extended_delivery_observations"] = set(db.execute(
+                "SELECT o.manifest,o.position,o.observation,o.revision,o.digest,"
+                "typeof(o.position),typeof(o.observation),typeof(o.revision) "
+                "FROM ci_extended_delivery_source_v1 o JOIN ci_extended_result_v1 r USING(manifest)").fetchall())
+        accepted = "ci_extended_result_v1"
+    else:
+        return history
+    # accepted is one of the two constant table names above, not input.
+    history[owner + "_accepted_manifests"] = set(db.execute(
+        "SELECT m.id,m.header,m.position,m.seal,typeof(m.position) "
+        "FROM ci_extended_manifest_v1 m JOIN " + accepted + " a ON a.manifest=m.id").fetchall())
+    history[owner + "_accepted_frames"] = set(db.execute(
+        "SELECT f.manifest,f.position,f.kind,f.source_ref,f.generation,f.owner,f.native_id,f.page_end,f.payload,"
+        "typeof(f.position),typeof(f.kind),typeof(f.source_ref),typeof(f.owner),"
+        "typeof(f.native_id),typeof(f.page_end) "
+        "FROM ci_extended_frame_v1 f JOIN " + accepted + " a ON a.manifest=f.manifest").fetchall())
+    return history
+
+
 def durable_history(workspace: Path) -> dict[str, set[tuple]]:
     """Retain immutable operation identities and terminal acknowledgments.
     Pending jobs may legitimately progress; their original inputs may not
     be replaced. This small acceptance fixture is not a runtime scan."""
     tables = {
+        "workspace": {},
         "queue": {
             "job_inputs": "SELECT id,generation,owner,native_id,revision,digest,observation,method FROM ci_job",
             "terminal_jobs": "SELECT id,state,episode FROM ci_job WHERE state IN (4,5)",
@@ -132,6 +192,9 @@ def durable_history(workspace: Path) -> dict[str, set[tuple]]:
             db.execute("BEGIN")
             for name, sql in queries.items():
                 history[name] = set(db.execute(sql).fetchall())
+            history.update(extended_history(db, owner))
+    if not history.get("extended_applied_keys", set()) <= history.get("extended_result_keys", set()):
+        raise AssertionError("Applied extended decision lost its exact destination result")
     if "turn_receipts" in history:
         assert history["turn_receipts"] == {row[:7] for row in history["turn_anchors"]}
         for row in history["turn_anchors"]:
@@ -307,7 +370,9 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None
             old_history = history
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
                   f"generation={generation.hex() if generation else 'unenrolled'} "
-                  f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))}", flush=True)
+                  f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))} "
+                  f"extended_decisions={len(history.get('extended_decisions', set()))} "
+                  f"extended_results={len(history.get('extended_results', set()))}", flush=True)
             old_rows, old_stores = rows, stores
     finally:
         server.shutdown()
