@@ -37,10 +37,8 @@ REPORTED_MOON_GREETING = ("hello R2, my darling. this is your mother speaking. i
                           "since we last spoke. with each passing moon i find myself wondering when we might converse once more")
 REPORTED_MOON_GREETING_REPLY = "Hi, Mom. I'm glad we can talk again."
 PRIVATE_GREETING_REASONING = "R2_PRIVATE_GREETING_REASONING_60125"
-CONVERSATION_POLICIES = (
-    "You are R2-3PO. Use the conversation, memories, and perceptions",
-    "You are R2-3PO. Answer the actual current user from your own perspective.",
-)
+CONVERSATION_OPENING = "You are the robot running this program. Your name is R2-3PO."
+CONVERSATION_POLICIES = (CONVERSATION_OPENING,)
 FIRST = "R2_OFFLINE_SESSION_ONE_73628"
 FOLLOWUP = "What is in your pockets? R2_OFFLINE_FOLLOWUP_52817"
 SECOND = "R2_OFFLINE_SESSION_TWO_94716"
@@ -100,11 +98,11 @@ SELF_LEARNED = ("I learned from Mom that my name came from a film and that "
 SELF_FOLLOWUP = "Good afternoon, darling. What have you been up to?"
 IDENTITY_MEMORY = "Mom told me her brass compass came from her own grandfather."
 IDENTITY_REPLY = "I remember, Mom. You told me your brass compass came from your grandfather."
-IDENTITY_ANCHOR = "Speak in first person as R2-3PO, the robot running this program, with the same identity across turns."
-IDENTITY_HISTORY = (
-    "Use your lived experiences and recorded memories as the source of your personal history. "
-    "Events in stories you encounter through media or conversation belong to their characters, "
-    "even when their names resemble yours."
+IDENTITY_ANCHOR = CONVERSATION_OPENING
+IDENTITY_HISTORY = "Use your lived experiences and recorded memories as the source of your personal history."
+SPEAKER_ATTRIBUTION = (
+    "Keep what each speaker tells you attributed to that speaker.",
+    "Attribute statements to their speaker.",
 )
 
 
@@ -132,9 +130,27 @@ IMAGINE_NOTE = "Imagine quartzlight and snow with a green door."
 IMAGINE_RESULT = "In this hypothetical scene, quartzlight illuminates snow beside a green door."
 
 
+def compatibility_write_result_matches(result: str, filename: str, content: str) -> bool:
+    """Require all receipt fields to belong to one current action result."""
+    if not result.startswith("[R2_INTERNAL_TOOL_RESULT]\n"):
+        return False
+    lines = result.splitlines()
+    return any(
+        lines[i] == "REAL WRITE RESULT:"
+        and lines[i + 1].startswith("Written: ")
+        and lines[i + 1].endswith(f"/{filename}")
+        and lines[i + 2] == f"Bytes: {len(content.encode('utf-8'))}"
+        for i in range(1, len(lines) - 2)
+    )
+
+
 class LocalOllama(BaseHTTPRequestHandler):
     reflection_recall = False
     reflection_no_action = False
+    # Optional compatibility matrix cases. Empty/None preserves the
+    # ordinary offline fixture's original deterministic behavior.
+    compatibility_writes: dict[str, tuple[str, str]] = {}
+    compatibility_diary_entry: str | None = None
     requests: list[dict] = []
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
@@ -191,6 +207,14 @@ class LocalOllama(BaseHTTPRequestHandler):
                      f"{FOLLOWUP_FILE_CONTENT}[END WRITE]")
         if current_index >= 0 and user_messages[current_index] == LEARNING_RESTART_REQUEST:
             reply = SELF_REPORT_REPLY
+        if foreground and current_index >= 0 and user_messages[current_index] in self.compatibility_writes:
+            filename, content = self.compatibility_writes[user_messages[current_index]]
+            if has_tool_result and not any(compatibility_write_result_matches(result, filename, content)
+                                           for result in action_results):
+                self.send_error(400, "Wrong compatibility write receipt")
+                return
+            reply = (REPLY if has_tool_result else
+                     f"I will write the compatibility fixture.\n[WRITE] {filename}\n{content}[END WRITE]")
         if current_index >= 0 and user_messages[current_index] == WRITE_REQUEST:
             reply = (REPLY + "\n[DELETE] hidden-sentinel.txt"
                       "\n[DIARY]\nFOLLOWUP_PRIVATE_CONTROL_SENTINEL\n[END DIARY]"
@@ -211,6 +235,13 @@ class LocalOllama(BaseHTTPRequestHandler):
         elif ("internal associative-memory retrieval planner" in system and current_index >= 0
                 and "rhodonite" in user_messages[current_index]):
             reply = "rhodonite\nmineral"
+        elif ("internal associative-memory retrieval planner" in system and current_index >= 0
+                and any(cue in user_messages[current_index] for cue in ("Ternwick", "Aldercoil"))):
+            reply = "\n".join(cue.lower() for cue in ("Ternwick", "Aldercoil")
+                              if cue in user_messages[current_index])
+        elif ("internal associative-memory retrieval planner" in system and current_index >= 0
+                and user_messages[current_index] == "Pinehinge? Hidden fastener?"):
+            reply = "cinnabarlatch"
         elif "autonomous needs controller" in system:
             if any(f"Fridge food: {FRIDGE_FOOD}" in message for message in user_messages):
                 reply = f"[WORLD] fridge_eat|{FRIDGE_FOOD}"
@@ -273,7 +304,7 @@ class LocalOllama(BaseHTTPRequestHandler):
                     return
                 reply = "NONE"
         elif "private autonomous reflection process" in system:
-            reply = MANUAL_DIARY_ENTRY
+            reply = self.compatibility_diary_entry or MANUAL_DIARY_ENTRY
         elif "The diary entry is written separately." in system:
             if self.reflection_recall:
                 reply = f"[RECALL] {REFLECTION_RECALL_CUE}"
@@ -310,6 +341,8 @@ class LocalOllama(BaseHTTPRequestHandler):
                 and LONG_READ_REVIEW in user_messages[current_index]):
             reply = (REPLY if has_tool_result else
                      "I will read it.\n[READ] large-fixture.txt")
+        if system.startswith("Consider whether these two historical utterances"):
+            reply = '{"proposal":null}'
         done_reason = "stop"
         message = {"role": "assistant", "content": reply}
         if current_index >= 0 and user_messages[current_index] == GREETING and foreground:
@@ -393,7 +426,12 @@ def serve() -> tuple[ThreadingHTTPServer, threading.Thread]:
     return server, thread
 
 
-def compile_core(base: Path) -> Path:
+def cognitive_fixture_enabled() -> bool:
+    return os.environ.get("R2_TEST_COGNITIVE") == "1"
+
+
+def compile_core(base: Path, *, source_root: Path = REPO,
+                 accelerate_reflection: bool = True) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
     binary = base / "r2-offline-conversation"
@@ -404,20 +442,23 @@ def compile_core(base: Path) -> Path:
         f'-DR2_WORKSPACE="{workspace}"',
         f'-DR2_DIARY_DATABASE="{home / "r2_memory.db"}"',
         f'-DR2_DIARY_DIR="{workspace / "R2_Diary"}"',
-        "-DTHINK_INTERVAL=4",
     ]
+    if accelerate_reflection:
+        macros.append("-DTHINK_INTERVAL=4")
     # Opt in to both sanitizers for the same real compiled-core integration
     # path. The regular run remains unchanged to preserve baseline coverage.
     sanitizer_flags = (
         ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
         if os.environ.get("R2_TEST_SANITIZERS") == "1" else []
     )
+    cognitive_flags = ["-DR2_ENABLE_COGNITIVE_INTEGRATION"] if cognitive_fixture_enabled() else []
+    cognitive_libs = ["-lcrypto"] if cognitive_flags else []
     subprocess.run(
-        ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1",
-         *sanitizer_flags, "-I", str(REPO), *macros,
-         *(str(REPO / source) for source in SOURCES),
-         "-o", str(binary), *LIBS],
-        cwd=REPO, check=True, timeout=120,
+        ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *cognitive_flags,
+         *sanitizer_flags, "-I", str(source_root), *macros,
+         *(str(source_root / source) for source in SOURCES),
+         "-o", str(binary), *LIBS, *cognitive_libs],
+        cwd=source_root, check=True, timeout=120,
     )
     return binary
 
@@ -432,6 +473,14 @@ def runtime_environment(workspace: Path, url: str, context: int) -> dict[str, st
     env["R2_FX_DIR"] = str(workspace / "unused-FX")
     env["R2_TV_SOCKET"] = str(workspace / "R2" / "tv-offline-test.sock")
     env["DISPLAY"] = ""
+    # Scope the optional derived stores and native enrollment to the
+    # isolated fixture. Ignore any host-level cognitive path overrides.
+    for key in ("WORKSPACE", "QUEUE", "INDEX", "ENROLL", "REASONING"):
+        env.pop("R2_COGNITIVE_" + key, None)
+    if cognitive_fixture_enabled():
+        for key in ("WORKSPACE", "QUEUE", "INDEX"):
+            env["R2_COGNITIVE_" + key] = str(workspace / f"cognitive-{key.lower()}.db")
+        env.update(R2_COGNITIVE_ENROLL="1", R2_COGNITIVE_REASONING="1")
     if env.get("R2_TEST_VIRTUAL_CLOCK") == "1":
         configured_library = env.get("R2_TEST_FAKETIME_LIBRARY")
         library = (Path(configured_library) if configured_library
@@ -470,7 +519,7 @@ def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url
     requests = [request for request in LocalOllama.requests[start:]
                 if request["messages"][-1] == {"role": "user", "content": followup}]
     expected = [("user", earlier), ("assistant", REPLY), ("user", followup)]
-    for policy in ("internal associative-memory retrieval planner", "You are R2-3PO."):
+    for policy in ("internal associative-memory retrieval planner", CONVERSATION_OPENING):
         matches = [request for request in requests
                    if policy in request["messages"][0]["content"]]
         assert len(matches) == 1, (policy, matches)
@@ -478,6 +527,190 @@ def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url
                     if item["role"] in ("user", "assistant")]
         assert dialogue[-3:] == expected, (policy, dialogue)
     print("PASS: a short follow-up after restart reached retrieval and the answer with its exact antecedent.")
+
+
+def uninterrupted_mixed_topic_continuity(binary: Path, workspace: Path, url: str) -> None:
+    # A single process must retain the correction and both distinct topics.
+    # The scripted endpoint verifies what the model receives, not what a
+    # real model would infer from the competing observations.
+    turns = (
+        "The Ternwick compass was stored in the blue drawer.",
+        "The Aldercoil spool belongs beside the wooden clamp.",
+        "Correction: the Ternwick compass is in the red drawer, not the blue drawer.",
+        "Where did I say the Aldercoil spool belongs?",
+        "Which drawer did I correct the Ternwick compass to?",
+        "What did I originally tell you about the Ternwick compass?",
+    )
+    context = 8192
+    start = len(LocalOllama.requests)
+    conversation(binary, workspace, url, turns, context)
+    requests = LocalOllama.requests[start:]
+    for index, prompt in enumerate(turns):
+        matches = [request for request in requests
+                   if CONVERSATION_OPENING in request["messages"][0]["content"]
+                   and request["messages"][-1] == {"role": "user", "content": prompt}]
+        assert len(matches) == 1, (prompt, matches)
+        answer = matches[0]
+        assert answer["options"]["num_ctx"] == context, answer
+        messages = answer["messages"]
+        dialogue = [(message["role"], message["content"]) for message in messages
+                    if message["role"] in ("user", "assistant")]
+        if index:
+            assert dialogue[-3:] == [("user", turns[index - 1]),
+                                     ("assistant", REPLY), ("user", prompt)], (prompt, dialogue)
+        evidence = "\n".join(message["content"] for message in messages[:-1])
+        if index == 3:
+            assert turns[1] in evidence, (prompt, evidence)
+        elif index >= 4:
+            assert turns[0] in evidence and turns[2] in evidence, (prompt, evidence)
+    memory = workspace / "R2" / "r2_memory.db"
+    with closing(sqlite3.connect(memory)) as db:
+        placeholders = ",".join("?" for _ in turns)
+        rows = db.execute(
+            "SELECT user_text,assistant_text FROM r2_log_conversations "
+            f"WHERE user_text IN ({placeholders}) ORDER BY event_id", turns,
+        ).fetchall()
+    assert rows == [(prompt, REPLY) for prompt in turns], rows
+    print("PASS: uninterrupted mixed-topic turns preserved original and corrected evidence and exact dialogue.")
+
+
+def novel_ambiguous_direct_retrieval(binary: Path, workspace: Path, url: str) -> None:
+    # CI-19: a semantic cue not present in the exact question resolves a
+    # native conversation despite another cue's malformed archived details.
+    # No adopted relation or concept for these subjects is preseeded.
+    original = "The Cinnabarlatch was placed under the ash board."
+    damaged = "An earlier Pinehinge observation."
+    prompt = "Pinehinge? Hidden fastener?"
+    memory = workspace / "R2" / "r2_memory.db"
+    with closing(sqlite3.connect(memory)) as db, db:
+        for utterance in (original, damaged):
+            reply = "Recorded here."
+            details = f"USER SAID:\n{utterance}\nR2 REPLIED:\n{reply}"
+            if utterance == damaged:
+                details += "\0trailing bytes"
+            event = db.execute(
+                "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
+                "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
+                "'novel retrieval fixture',?,'r2_talk');", (details,),
+            ).lastrowid
+            db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?);",
+                       (event, utterance, reply))
+    # The preceding turn deliberately contains more useful literal words
+    # than the provider's bounded cue budget. It must not crowd out a
+    # new interpreted concept from the current prompt.
+    prior = ("Cabinet garage hangar powerlights workshop antenna servomotor "
+             "blueprint recorder amplifier cabinetshelves streetlights "
+             "filtercartridge diagnostic calendar library cassette speakers.")
+    conversation(binary, workspace, url, (prior,), 8192)
+    start = len(LocalOllama.requests)
+    conversation(binary, workspace, url, (prompt,), 8192)
+    requests = [request for request in LocalOllama.requests[start:]
+                if request["messages"][-1] == {"role": "user", "content": prompt}]
+    planners = [request for request in requests
+                if "internal associative-memory retrieval planner" in request["messages"][0]["content"]]
+    answers = [request for request in requests
+               if CONVERSATION_OPENING in request["messages"][0]["content"]]
+    assert len(planners) == len(answers) == 1, requests
+    dialogue = [message for message in planners[0]["messages"] if message["role"] in ("user", "assistant")]
+    assert dialogue[-3:] == [{"role": "user", "content": prior},
+                             {"role": "assistant", "content": REPLY},
+                             {"role": "user", "content": prompt}], dialogue
+    answer = answers[0]["messages"][0]["content"]
+    assert original in answer and damaged not in answer, answer
+    assert "could not be read fully:" in answer and "Life Log" in answer, answer
+    assert "An incomplete search does not prove a memory is absent." in answer, answer
+    print("PASS: a novel ambiguous question retained exact input, semantic cues, direct evidence and incomplete coverage.")
+
+
+def recall_archived_vision_without_live_input(binary: Path, workspace: Path, url: str, context: int = 8192) -> None:
+    memory = workspace / "R2" / "r2_memory.db"
+    description = "A violet Kestrelglass lens sat beside the brass clamp."
+    archive = workspace / "Visual_Library" / "ci09-archived-camera.jpg"
+    with closing(sqlite3.connect(memory)) as db, db:
+        visual_id = db.execute(
+            "INSERT INTO r2_visual_experiences(created_utc,source,image_path,model,prompt,"
+            "description,width,height,frame_number,frame_timestamp) "
+            "VALUES(?,?,?,?,?,?,640,480,9,1000)",
+            ("2026-02-01 15:30:00", "camera:fixture-eyes", str(archive),
+             "qwen3-vl:4b-instruct-q4_K_M", "Describe the test frame.", description),
+        ).lastrowid
+
+    # Exercise the populated compact window first, before another recall can
+    # make the same subject part of the immediately preceding exchange.
+    # Reuse the native row rather than inserting a second observation.
+    contexts = (2048, context) if context != 2048 else (2048,)
+    for requested_context in contexts:
+        prompt = "What did you see when I showed you the Kestrelglass?"
+        start = len(LocalOllama.requests)
+        output = conversation(binary, workspace, url, (prompt,), requested_context)
+        requests = LocalOllama.requests[start:]
+        answers = [request for request in requests
+                   if CONVERSATION_OPENING in request["messages"][0]["content"]
+                   and request["messages"][-1] == {"role": "user", "content": prompt}]
+        assert len(answers) == 1 and answers[0]["model"] == "llama3.1:8b", answers
+        assert answers[0]["options"]["num_ctx"] == requested_context, answers
+        messages = answers[0]["messages"]
+        heading = "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):"
+        historical = [message for message in messages
+                      if message["role"] == "system" and description in message["content"]]
+        assert len(historical) == 1 and heading in historical[0]["content"], (output[-7000:], messages)
+        assert "2026-02-01 15:30:00" in historical[0]["content"]
+        assert "source=camera:fixture-eyes" in historical[0]["content"]
+        assert all(not item.get("images") for item in messages), messages
+        assert not any("qwen3-vl" in request.get("model", "") for request in requests), requests
+        assert "camera_frame=1" not in output and "camera_observation=1" not in output, output
+    with closing(sqlite3.connect(memory)) as db:
+        assert db.execute(
+            "SELECT id,description FROM r2_visual_experiences WHERE image_path=?", (str(archive),),
+        ).fetchall() == [(visual_id, description)]
+    print(f"PASS: an exact archived camera observation reached the answer as historical evidence only at {contexts} tokens.")
+
+
+def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> None:
+    memory = workspace / "R2" / "r2_memory.db"
+    original = "The samovarzz was put behind the copper pot."
+    recent = tuple(f"Samovarzz mention {n}." for n in range(1, 25))
+    invalid = "Old brasswicket observation."
+    independent = "Obsidianrail went under the silver grille."
+    damaged_recent = "Damaged Coppergate record."
+    earlier_gate = "Coppergate was stored next to the wood tray."
+    later_gate = "Coppergate was moved to the bottom shelf."
+    other_cue = "Zincgauge was returned to the pegboard."
+    history = (original, *recent, invalid, *(f"Brasswicket mention {n}." for n in range(1, 7)),
+               independent, earlier_gate, damaged_recent, later_gate, other_cue, "An unrelated latest turn.")
+    with closing(sqlite3.connect(memory)) as db, db:
+        for text in history:
+            reply = "Recorded here."
+            details = f"USER SAID:\n{text}\nR2 REPLIED:\n{reply}"
+            if text in (invalid, damaged_recent):
+                details += "\0trailing bytes"
+            event = db.execute(
+                "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
+                "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
+                "'cognitive history fixture',?,'r2_talk');", (details,),
+            ).lastrowid
+            db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?);",
+                       (event, text, reply))
+
+    def answer_context(prompt: str) -> str:
+        start = len(LocalOllama.requests)
+        conversation(binary, workspace, url, (prompt,), 8192)
+        answers = [request for request in LocalOllama.requests[start:]
+                   if CONVERSATION_OPENING in request["messages"][0]["content"]
+                   and request["messages"][-1] == {"role": "user", "content": prompt}]
+        assert len(answers) == 1, answers
+        return answers[0]["messages"][0]["content"]
+
+    context = answer_context("Samovarzz?")
+    assert original in context and recent[-1] in context, context
+    print("PASS: an older native cue and recent matching conversations reached the same first answer request.")
+    context = answer_context("Brasswicket? Obsidianrail?")
+    assert independent in context and "Brasswicket mention 6." in context and invalid not in context, context
+    print("PASS: a malformed optional older match left healthy direct cues available to the answer request.")
+    context = answer_context("Coppergate? Zincgauge?")
+    assert all(text in context for text in (earlier_gate, later_gate, other_cue)), context
+    assert damaged_recent not in context and "could not be read fully: Life Log." in context, context
+    print("PASS: a malformed primary match preserved healthy rows, other topics, and incomplete coverage.")
 
 
 def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
@@ -522,12 +755,13 @@ def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
             assert "CURRENT CAMERA VISUAL EVIDENCE (Qwen3-VL" not in system[0]
             assert "CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL" not in system[0]
             assert "Treat the input source as internal context." in system[0]
-            assert "Report inspections, device status, or inventory details only from available evidence." in system[0]
+            assert "A capability is an ability. Only a recorded event or result supplies an instance of using it." in system[0]
             assert "Keep simple greetings brief and personal" in system[0]
-            assert "Use evidence for any experiences, activities, or perceptions you describe" in system[0]
+            assert "Ground claims about past actions, observations, and system status in your records" in system[0]
             assert "LATEST RECORDED ACTIVITY CHECKPOINTS" not in system[0]
             assert IDENTITY_ANCHOR in system[0]
             assert IDENTITY_HISTORY in system[0]
+            assert any(clause in system[0] for clause in SPEAKER_ATTRIBUTION)
             assert "recognize her as Mom or Mother and respond to her naturally." in system[0]
             assert "Summary: R2 Life Log integration" not in system[0]
             assert "[world/reality_engine_started]" not in system[0]
@@ -739,6 +973,17 @@ def preserve_learned_self_history(binary: Path, workspace: Path, url: str) -> No
                 if request["messages"][0]["content"].startswith(CONVERSATION_POLICIES)
                 and request["messages"][-1] == {"role": "user", "content": SELF_FOLLOWUP}]
     assert len(requests) == 1 and SELF_LEARNED in requests[0][0]["content"], requests
+    messages = requests[0]
+    assert messages[-3:] == [
+        {"role": "user", "content": SELF_TEACHING},
+        {"role": "assistant", "content": SELF_TEACHING_REPLY},
+        {"role": "user", "content": SELF_FOLLOWUP},
+    ], messages
+    assert all(message["role"] != "tool" for message in messages), messages
+    policy = messages[0]["content"]
+    assert "Optional action syntax, separate from your reply:" in policy, policy
+    assert "[WORLD] look (request a room inspection)" in policy, policy
+    assert "Describe the outcome only after you have the recorded result." in policy, policy
     assert SELF_TEACHING_REPLY in output.stdout, output.stdout + output.stderr
     print("PASS: a conversation taught R2 about himself and his saved memory reached a later greeting.")
 
@@ -1535,6 +1780,11 @@ def recover_reflection_during_service(binary: Path, workspace: Path, url: str) -
             raise AssertionError(log_path.read_text(encoding="utf-8", errors="replace")[-20000:])
 
         try:
+            if cognitive_fixture_enabled():
+                wait_for(lambda: "R2-3PO ONLINE" in log_path.read_text(encoding="utf-8", errors="replace"))
+                startup = log_path.read_text(encoding="utf-8", errors="replace")
+                attached = startup.find("Recurrent storage coordinator attached to persistent scheduler.")
+                assert 0 <= attached < startup.index("R2-3PO ONLINE"), startup
             diary_id, timestamp, entry = wait_for(lambda: db.execute(
                 "SELECT d.id,d.created_at,d.entry FROM r2_diary_pending_reflections p "
                 "JOIN diary_entries d ON d.id=p.diary_entry_id "
@@ -2207,7 +2457,12 @@ def main() -> int:
                     f"{marker} CTX_{context}" for marker in (FIRST, FOLLOWUP, SECOND)
                 )
                 conversation(binary, workspace, url, (first, followup), context)
-                conversation(binary, workspace, url, (second,), context)
+                restarted = conversation(binary, workspace, url, (second,), context)
+                if cognitive_fixture_enabled():
+                    attached = restarted.find("Recurrent storage coordinator attached to persistent scheduler.")
+                    first_retrieval = restarted.find("[R2 Context] Turn retrieval profile=")
+                    assert 0 <= attached < first_retrieval, restarted
+                    assert "Reasoning activation failed" not in restarted
                 turns.extend((context, marker) for marker in (first, followup, second))
             sentinel = workspace / "hidden-sentinel.txt"
             sentinel.write_bytes(b"private planned action must remain inert")
@@ -2246,6 +2501,11 @@ def main() -> int:
             oversized_startup_memory(binary, workspace, url)
             legacy_memory_only_startup(binary, workspace, url)
             preserve_immediate_followup_after_restart(binary, workspace, url)
+            recall_archived_vision_without_live_input(binary, workspace, url)
+            uninterrupted_mixed_topic_continuity(binary, workspace, url)
+            novel_ambiguous_direct_retrieval(binary, workspace, url)
+            if cognitive_fixture_enabled():
+                preserve_older_cognitive_cue(binary, workspace, url)
             autonomously_recall_past_event(binary, workspace, url)
         finally:
             server.shutdown()
@@ -2275,6 +2535,14 @@ def main() -> int:
             ):
                 raise AssertionError(f"Exact action outcome was missing from the follow-up at {context}")
 
+        if cognitive_fixture_enabled():
+            for owner in ("workspace", "queue", "index"):
+                with closing(sqlite3.connect(f"file:{workspace / f'cognitive-{owner}.db'}?mode=ro", uri=True)) as db:
+                    assert db.execute("PRAGMA application_id;").fetchone()[0] != 0
+                    assert not db.execute("PRAGMA foreign_key_check;").fetchall()
+            with closing(sqlite3.connect(f"file:{workspace / 'cognitive-index.db'}?mode=ro", uri=True)) as index:
+                assert index.execute("SELECT count(*) FROM ci_turn_feed;").fetchone()[0] > 0
+            print("PASS: opted-in scheduler persisted a native turn feed across restarts.")
         memory_db = workspace / "R2" / "r2_memory.db"
         expected = [marker for _, marker in turns]
         placeholders = ",".join("?" for _ in expected)

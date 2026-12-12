@@ -19,10 +19,13 @@ for token, message in (
     ("#define R2_CONTEXT_CACHE_TTL_SECONDS 12", "RAM cache entries expire quickly"),
     ("#define R2_CONTEXT_CACHE_MAX_VALUE (32U * 1024U)", "each cached value has a hard size limit"),
     ("clock_gettime(CLOCK_MONOTONIC", "cache expiry uses monotonic time rather than the private wall clock"),
-    ("context_cache_invalidate();", "writes invalidate cached evidence"),
+    ("context_cache_invalidate();", "shutdown invalidates cached evidence"),
+    ("if (context_cache_writers)", "cache lookups cannot hit during a native memory transaction"),
     ("context_cache_store(associative_query, memory_limit, memory_context, cache_generation,", "memory results are cached under the exact semantic query and selected limit"),
     ("context_cache_get(associative_query, memory_limit, &cache_generation,", "the conversation path reuses only results for the exact semantic retrieval query"),
     ("if (copy && bounded) *bounded = entry->bounded;", "cached ranked rows retain the bounded-retrieval notice"),
+    ("if (copy && spans) *spans = entry->spans;", "cached ranked rows retain their exact record boundaries"),
+    ("entry->spans.record_ceiling != record_ceiling", "cached rankings use the same individual-record ceiling"),
     ("r2_vision_current_frame_base64(&camera)", "raw live visual input is captured and encoded separately for the active brain turn"),
     ("char *context = r2_reality_context();", "Reality remains refreshed rather than served from historical cache"),
     ("prompt_tokens=%lld prompt_s=%.3f", "inference logs include prompt processing metrics"),
@@ -36,4 +39,17 @@ require(
     core.find("Conversation continuity: the Life Log"),
     "Life Log history is searched fresh after the cached memory lookup",
 )
+# Both memory-write owners must fence the entire transaction, not only
+# invalidate after the SQLite commit.
+for start, end in (
+    ("static int save_memory(", "STARTUP MEMORY LOADER"),
+    ("static void preserve_evidence_memory(", "static void run_post_turn_job("),
+):
+    first = core.rindex(start)  # Definition, not a forward declaration.
+    body = core[first:core.index(end, first)]
+    write = "db_exec(\"BEGIN IMMEDIATE;\")" if "save_memory(" in start else "r2_log_save_learning("
+    require(0 <= body.find("context_cache_begin_write();") < body.find(write)
+            < body.find("context_cache_end_write();"),
+            "native memory transaction is enclosed by cache generation fences")
+
 print("RAM context cache and hardware telemetry smoke passed.")

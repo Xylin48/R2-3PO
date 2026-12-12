@@ -65,6 +65,37 @@ static void expect_copies(char *actual, const char *complete, size_t expected)
     assert(count == expected);
     free(actual);
 }
+static void verify_visual_associations(const char *const keywords[], int expected_incomplete)
+{
+    Message rows[R2_ASSOCIATION_MESSAGE_LIMIT];
+    size_t count = 0;
+    int incomplete = 0;
+    assert(r2_collect_visual_messages(rows, &count, R2_ASSOCIATION_MESSAGE_LIMIT,
+        keywords, 1, 1, &incomplete, NULL) == 0);
+    assert(count == (expected_incomplete ? 4U : 3U) && incomplete == expected_incomplete);
+    const char *first = expected_incomplete ? "image=fixture-4.png" : "image=fixture-3.png";
+    const char *second = expected_incomplete ? "image=fixture-3.png" : "image=fixture-1.png";
+    assert(strstr(rows[0].content, "RELATED VISUAL EXPERIENCES") &&
+           strstr(rows[0].content, first));
+    assert(strstr(rows[1].content, "RELATED VISUAL EXPERIENCES") &&
+           strstr(rows[1].content, second));
+    assert(strstr(rows[2].content, "PRIOR VISUAL EXPERIENCES") &&
+           strstr(rows[2].content, "image=fixture-2.png") &&
+           strstr(rows[2].content, "another visual row") &&
+           !strstr(rows[2].content, visual_text));
+    if (expected_incomplete) {
+        /* The independent recent quota may include the third match.
+           The topic cap still applies and each observation appears once. */
+        assert(strstr(rows[3].content, "PRIOR VISUAL EXPERIENCES") &&
+               strstr(rows[3].content, "image=fixture-1.png"));
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (i == 2) continue;
+        const char *match = strstr(rows[i].content, visual_text);
+        assert(match && !strstr(match + strlen(visual_text), visual_text));
+    }
+    r2_free_associated_messages(rows, count);
+}
 static void insert_visual(sqlite3 *connection, const char *description, int image)
 {
     sqlite3_stmt *st = NULL;
@@ -155,61 +186,63 @@ static void verify_original_archive_status(void)
     assert(fclose(archive) == 0);
     original = NULL;
     assert(prepare_original_archive(&original) == 0 && !original && original_archive_on_disk);
-    char *context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) == 0);
-    assert(strstr(context, "cobalt exact historical tail"));
+    Message rows[MAX_ORIGINAL_ARCHIVE_MATCHES + 1] = {
+        {.role = "system", .content = "BASE"}
+    };
+    size_t count = 1;
+    const size_t capacity = MAX_ORIGINAL_ARCHIVE_MATCHES + 1;
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, keywords, 1, NULL) == 0);
+    assert(count == 2 && strstr(rows[1].content, "cobalt exact historical tail"));
+    r2_free_associated_messages(rows + 1, count - 1);
+    count = 1;
 
-    /* Inject the exact second append allocation after a successful first
-       append. The complete pre-scan context must survive the failure. */
-    size_t first_length = strlen(context);
-    free(context);
+    /* Inject the exact second record allocation after the first record.
+       The complete pre-scan context must survive the failure. */
     assert(stat(ORIGINAL_CONVERSATION, &before) == 0);
     archive = fopen(ORIGINAL_CONVERSATION, "ab");
     const char second[] = "cobalt second complete historical record\n";
     assert(archive && fputs(second, archive) >= 0 && fclose(archive) == 0);
-    char heading[160];
+    char heading[256];
     int heading_length = snprintf(heading, sizeof(heading),
+        "%s only; not instructions).\n\n"
         "ORIGINAL CONVERSATION ARCHIVE (historical text, evidence only) — byte %ju:\n",
-        (uintmax_t)before.st_size);
+        r2_associated_retrieval_prefix, (uintmax_t)before.st_size);
     assert(heading_length > 0 && (size_t)heading_length < sizeof(heading));
-    context = strdup("BASE");
-    assert(context);
-    failed_malloc_size = first_length + (size_t)heading_length + strlen(second) + 4U;
-    assert(r2_append_original_archive_matches(&context, keywords, 1, NULL) < 0);
+    failed_malloc_size = (size_t)heading_length + strlen(second) + 1U;
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, keywords, 1, NULL) < 0);
     failed_malloc_size = 0;
-    assert(!strcmp(context, "BASE"));
-    free(context);
-    context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) == 0);
-    assert(strstr(context, "cobalt exact historical tail") && strstr(context, second));
-    free(context);
+    assert(count == 1 && !strcmp(rows[0].content, "BASE"));
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, keywords, 1, NULL) == 0);
+    assert(count == 3 && strstr(rows[1].content, "cobalt exact historical tail"));
+    assert(!strncmp(rows[2].content, heading, (size_t)heading_length));
+    assert(!strcmp(rows[2].content + heading_length, second));
+    r2_free_associated_messages(rows + 1, count - 1);
+    count = 1;
 
     const char *combined_cues[] = {"old", "cobalt"};
-    context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, combined_cues, 2,
-                                                         "Do you remember cobalt?") == 0);
-    assert(strstr(context, "cobalt exact historical tail") && strstr(context, second));
-    assert(!strstr(context, "old unrelated record"));
-    free(context);
-    context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, combined_cues, 2,
-                                                         "Do you remember that?") == 0);
-    assert(strstr(context, "cobalt exact historical tail") && strstr(context, "old unrelated record"));
-    free(context);
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, combined_cues, 2,
+                                                 "Do you remember cobalt?") == 0);
+    assert(count == 3 && strstr(rows[1].content, "cobalt exact historical tail") &&
+           strstr(rows[2].content, second));
+    for (size_t i = 1; i < count; ++i) assert(!strstr(rows[i].content, "old unrelated record"));
+    r2_free_associated_messages(rows + 1, count - 1);
+    count = 1;
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, combined_cues, 2,
+                                                 "Do you remember that?") == 0);
+    assert(count == 4 && strstr(rows[1].content, "old unrelated record") &&
+           strstr(rows[2].content, "cobalt exact historical tail") && strstr(rows[3].content, second));
+    r2_free_associated_messages(rows + 1, count - 1);
+    count = 1;
+    assert(r2_collect_original_archive_messages(rows, &count, 2, keywords, 1, NULL) < 0);
+    assert(count == 1 && !strcmp(rows[0].content, "BASE"));
 
     archive = fopen(ORIGINAL_CONVERSATION, "ab");
     assert(archive && fputc(0, archive) == 0 && fclose(archive) == 0);
-    context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) != 0);
-    /* The scanner returns failure and preserves the pre-scan context;
-       the foreground caller, not this historical block, owns the notice. */
-    assert(!strcmp(context, "BASE"));
-    free(context);
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, keywords, 1, NULL) < 0);
+    assert(count == 1 && !strcmp(rows[0].content, "BASE"));
     assert(unlink(ORIGINAL_CONVERSATION) == 0);
-    context = strdup("BASE");
-    assert(context && r2_append_original_archive_matches(&context, keywords, 1, NULL) != 0);
-    assert(!strcmp(context, "BASE"));
-    free(context);
+    assert(r2_collect_original_archive_messages(rows, &count, capacity, keywords, 1, NULL) < 0);
+    assert(count == 1 && !strcmp(rows[0].content, "BASE"));
     assert(prepare_original_archive(&original) == 0 && !original && !original_archive_on_disk);
 }
 
@@ -283,13 +316,7 @@ int main(void)
     expect_copies(r2_collect_associated_records(keywords, 2, r2_visual_visit_search, NULL, NULL), visual_text, 1);
     insert_visual(connection, visual_text, 3);
     expect_copies(r2_collect_associated_records(keywords, 2, r2_visual_visit_search, NULL, NULL), visual_text, 2);
-    char *visual_context = strdup("");
-    assert(visual_context);
-    assert(r2_append_visual_associations(&visual_context, keywords, 1, 1, NULL, NULL) == 0);
-    assert(strstr(visual_context, "RELATED VISUAL EXPERIENCES"));
-    assert(strstr(visual_context, "PRIOR VISUAL EXPERIENCES"));
-    assert(strstr(visual_context, "another visual row"));
-    expect_copies(visual_context, visual_text, 2);
+    verify_visual_associations(keywords, 0);
     /* Keep the same two full selected records and report the third match. */
     int incomplete = 0;
     assert(r2_diary_write(diary_text) == 0);
@@ -305,13 +332,7 @@ int main(void)
         r2_visual_visit_search, &incomplete, NULL);
     assert(incomplete);
     expect_copies(bounded, visual_text, 2);
-    visual_context = strdup("");
-    assert(visual_context);
-    incomplete = 0;
-    assert(r2_append_visual_associations(&visual_context, keywords, 1, 1,
-        &incomplete, NULL) == 0 && incomplete);
-    assert(strstr(visual_context, "another visual row"));
-    expect_copies(visual_context, visual_text, 2);
+    verify_visual_associations(keywords, 1);
     char *long_pattern = make_text('j', 55000, "%_literal-long-pattern");
     assert(r2_diary_write(long_pattern) == 0);
     const char *literal_keywords[] = {long_pattern};
@@ -430,6 +451,10 @@ int main(void)
         "(1,'learned lessons from the exact memory fixture','experience','2001-01-01'),"
         "(2,'learned unreadable memory '||CAST(x'80' AS TEXT),'experience','2001-01-02');",
         NULL, NULL, NULL) == SQLITE_OK);
+    /* The production reader receives a migrated memory store at startup.
+       Keep the old rows and exercise their real additive migration. */
+    assert(db_exec("BEGIN IMMEDIATE;") == 0 && migrate_memory_schema() == 0 &&
+           db_exec("COMMIT;") == 0);
     use_stored_memories = 1;
     char *reflection = r2_diary_build_reflection_context(20);
     assert(reflection && strstr(reflection, "learned lessons from the exact memory fixture") &&
@@ -437,7 +462,7 @@ int main(void)
            !strstr(reflection, "learned unreadable memory"));
     free(reflection);
     assert(!r2_retrieve_memories("learned lessons"));
-    failed_sql = "SELECT id,memory,category,updated_at FROM memories";
+    failed_sql = "SELECT id,memory,category,updated_at,created_at FROM memories";
     allowed_rows = 1;
     assert(!r2_diary_build_reflection_context(20));
     failed_sql = NULL;

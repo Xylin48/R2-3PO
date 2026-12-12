@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+"""V38/V39 executable compatibility gate, using only isolated local stores.
+
+Build two immutable local Git revisions with and without the cognitive
+compile flag. Exercise disabled -> enabled -> upgraded -> disabled ->
+rollback -> upgraded operation against the SAME temporary native and
+derived stores. The loopback scripted model is not real-model acceptance.
+No checkout switch, Git network access, deployment, or live R2 paths.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+import hashlib
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+import r2_offline_conversation_integration as fixture
+
+REPO = Path(__file__).resolve().parents[1]
+BASELINE = "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc"
+CONTEXT = 8192
+LEGACY_DIARY = (1, "Compatibility fixture original diary evidence.", "2024-01-01 15:00:00")
+OWNERS = {
+    "workspace": "SELECT store FROM ci_workspace_meta WHERE id=1",
+    "queue": "SELECT token,target FROM ci_queue_meta WHERE id=1",
+    "index": "SELECT token FROM ci_consolidation_meta WHERE id=1",
+}
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", "-C", str(REPO), *args], text=True).strip()
+
+
+def archive(revision: str, dest: Path) -> str:
+    commit = git("rev-parse", "--verify", revision + "^{commit}")
+    dest.mkdir()
+    tar = dest.parent / (dest.name + ".tar")
+    subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", "-o", str(tar), commit],
+                   check=True)
+    with tarfile.open(tar) as bundle:
+        bundle.extractall(dest, filter="data")
+    tar.unlink()
+    return commit
+
+
+def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool) -> Path:
+    # Use the same fixture compiler for both exact source revisions.
+    # Retain production reflection cadence so waiting for the old
+    # one-unit scheduler does not continually add accelerated diary work.
+    env = os.environ.copy()
+    env.update(R2_TEST_COGNITIVE=str(int(enabled)), R2_TEST_SANITIZERS=str(int(sanitize)))
+    subprocess.run([sys.executable, "-c",
+                    "import sys; from pathlib import Path; "
+                    "import r2_offline_conversation_integration as f; "
+                    "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
+                    "accelerate_reflection=False)",
+                    str(base), str(source)], cwd=Path(fixture.__file__).parent, env=env,
+                   check=True, timeout=180)
+    binary = base / name
+    (base / "r2-offline-conversation").rename(binary)
+    (base / "workspace").rmdir()  # refuse to remove nonempty stores
+    print(f"BUILD {name} sha256={hashlib.sha256(binary.read_bytes()).hexdigest()}", flush=True)
+    return binary
+
+
+def ro(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+
+
+def native_snapshot(workspace: Path) -> tuple[dict[int, tuple], bytes | None]:
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db:
+        rows = db.execute(
+            "SELECT e.id,e.category,e.event_type,e.source,c.user_text,c.assistant_text "
+            "FROM r2_log_events e JOIN r2_log_conversations c ON c.event_id=e.id ORDER BY e.id"
+        ).fetchall()
+        generation = None
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE name='r2_ci_store_identity'").fetchone():
+            identities = db.execute("SELECT id,generation FROM r2_ci_store_identity").fetchall()
+            assert len(identities) == 1 and identities[0][0] == 1
+            generation = identities[0][1]
+            assert isinstance(generation, bytes) and len(generation) == 16 and any(generation)
+        assert len(rows) == len({row[0] for row in rows})
+        return {row[0]: row[1:] for row in rows}, generation
+
+
+def store_snapshot(workspace: Path) -> dict[str, tuple]:
+    stores = {}
+    for owner, query in OWNERS.items():
+        path = workspace / f"cognitive-{owner}.db"
+        if not path.exists():
+            continue
+        with closing(ro(path)) as db:
+            assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+            assert not db.execute("PRAGMA foreign_key_check").fetchall()
+            app = db.execute("PRAGMA application_id").fetchone()[0]
+            identity = db.execute(query).fetchall()
+            assert app and len(identity) == 1
+            assert all(isinstance(value, bytes) and len(value) == 16 and any(value)
+                       for value in identity[0])
+            stores[owner] = (app, *identity[0])
+    return stores
+
+
+def extended_history(db: sqlite3.Connection, owner: str) -> dict[str, set[tuple]]:
+    """Observe accepted operations, not disposable in-flight cursors.
+
+    Older revisions may lack optional sidecars. A previously recorded
+    row must survive even if an older executable no longer reads it.
+    Pending operations can advance to terminal states, but the original
+    decision, reasoning slots and sealed source evidence cannot change.
+    """
+    installed = {row[0] for row in db.execute(
+        "SELECT name FROM main.sqlite_schema WHERE type='table'")}
+    history: dict[str, set[tuple]] = {}
+    if owner == "workspace" and "ci_extended_decision_v1" in installed:
+        history["extended_decisions"] = set(db.execute(
+            "SELECT workspace,receipt,manifest,seal,operation,note,typeof(receipt),typeof(note) "
+            "FROM ci_extended_decision_v1").fetchall())
+        history["extended_terminal"] = set(db.execute(
+            "SELECT workspace,receipt,state,typeof(state) FROM ci_extended_decision_v1 "
+            "WHERE state IN (2,3)").fetchall())
+        history["extended_applied_keys"] = set(db.execute(
+            "SELECT workspace,receipt,manifest,seal,operation,note "
+            "FROM ci_extended_decision_v1 WHERE state=2").fetchall())
+        history["extended_reasoning_slots"] = set(db.execute(
+            "SELECT d.workspace,d.receipt,r.thread,r.version,r.note,"
+            "s.slot,s.generation,s.native_id,s.observation,s.revision,s.digest,"
+            "typeof(r.thread),typeof(r.version),typeof(r.note),typeof(s.slot),"
+            "typeof(s.native_id),typeof(s.observation),typeof(s.revision) "
+            "FROM ci_extended_decision_v1 d JOIN ci_concept_reasoning r ON r.id=d.receipt "
+            "JOIN ci_concept_reasoning_source s ON s.receipt=r.id").fetchall())
+        accepted = "ci_extended_decision_v1"
+    elif owner == "index" and "ci_extended_result_v1" in installed:
+        history["extended_results"] = set(db.execute(
+            "SELECT id,candidate,workspace,receipt,thread,version,manifest,seal,operation,note,slots,"
+            "typeof(candidate),typeof(receipt),typeof(thread),typeof(version),typeof(note) "
+            "FROM ci_extended_result_v1").fetchall())
+        history["extended_result_keys"] = set(db.execute(
+            "SELECT workspace,receipt,manifest,seal,operation,note FROM ci_extended_result_v1").fetchall())
+        if "ci_extended_delivery_proof_v1" in installed:
+            history["extended_delivery_proofs"] = set(db.execute(
+                "SELECT p.manifest,p.serial,p.sources,p.chain,p.proof,typeof(p.serial),typeof(p.sources) "
+                "FROM ci_extended_delivery_proof_v1 p JOIN ci_extended_result_v1 r USING(manifest)").fetchall())
+            history["extended_delivery_observations"] = set(db.execute(
+                "SELECT o.manifest,o.position,o.observation,o.revision,o.digest,"
+                "typeof(o.position),typeof(o.observation),typeof(o.revision) "
+                "FROM ci_extended_delivery_source_v1 o JOIN ci_extended_result_v1 r USING(manifest)").fetchall())
+        accepted = "ci_extended_result_v1"
+    else:
+        return history
+    # accepted is one of the two constant table names above, not input.
+    history[owner + "_accepted_manifests"] = set(db.execute(
+        "SELECT m.id,m.header,m.position,m.seal,typeof(m.position) "
+        "FROM ci_extended_manifest_v1 m JOIN " + accepted + " a ON a.manifest=m.id").fetchall())
+    history[owner + "_accepted_frames"] = set(db.execute(
+        "SELECT f.manifest,f.position,f.kind,f.source_ref,f.generation,f.owner,f.native_id,f.page_end,f.payload,"
+        "typeof(f.position),typeof(f.kind),typeof(f.source_ref),typeof(f.owner),"
+        "typeof(f.native_id),typeof(f.page_end) "
+        "FROM ci_extended_frame_v1 f JOIN " + accepted + " a ON a.manifest=f.manifest").fetchall())
+    return history
+
+
+def durable_history(workspace: Path) -> dict[str, set[tuple]]:
+    """Retain immutable operation identities and terminal acknowledgments.
+    Pending jobs may legitimately progress; their original inputs may not
+    be replaced. This small acceptance fixture is not a runtime scan."""
+    tables = {
+        "workspace": {},
+        "queue": {
+            "job_inputs": "SELECT id,generation,owner,native_id,revision,digest,observation,method FROM ci_job",
+            "terminal_jobs": "SELECT id,state,episode FROM ci_job WHERE state IN (4,5)",
+        },
+        "index": {
+            "turn_receipts": "SELECT generation,owner,native_id,revision,digest,method,episode FROM ci_turn_receipt",
+            "turn_anchors": (
+                "SELECT t.generation,t.owner,t.native_id,t.revision,t.digest,t.method,t.episode,"
+                "e.anchor_ref,r.generation,r.owner,r.native_id,m.role FROM ci_turn_receipt t "
+                "JOIN ci_episode e ON e.id=t.episode AND e.kind='conversation_turn' "
+                "JOIN ci_ref r ON r.id=e.anchor_ref JOIN ci_member m ON m.episode_id=e.id "
+                "AND m.ref_id=e.anchor_ref AND m.role=1"
+            ),
+        },
+    }
+    history: dict[str, set[tuple]] = {}
+    for owner, queries in tables.items():
+        path = workspace / f"cognitive-{owner}.db"
+        if not path.exists():
+            continue
+        with closing(ro(path)) as db, db:
+            db.execute("BEGIN")
+            for name, sql in queries.items():
+                history[name] = set(db.execute(sql).fetchall())
+            history.update(extended_history(db, owner))
+    if not history.get("extended_applied_keys", set()) <= history.get("extended_result_keys", set()):
+        raise AssertionError("Applied extended decision lost its exact destination result")
+    if "turn_receipts" in history:
+        assert history["turn_receipts"] == {row[:7] for row in history["turn_anchors"]}
+        for row in history["turn_anchors"]:
+            assert row[:3] == row[8:11] and row[11] == 1
+    return history
+
+
+def preserve_history(previous: dict[str, set[tuple]], current: dict[str, set[tuple]], stage: str) -> None:
+    for name, rows in previous.items():
+        if not rows <= current.get(name, set()):
+            raise AssertionError(f"{stage}: durable {name} lost or changed")
+
+
+def store_bytes(workspace: Path) -> dict[str, str]:
+    # After normal shutdown, a disabled executable must not modify the
+    # already existing derived files. Include any surviving WAL/SHM.
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(workspace.glob("cognitive-*.db*")) if p.is_file()}
+
+
+def await_condition(process, log: Path, predicate, timeout: int = 45) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process.poll() is None:
+        if predicate():
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"Runtime condition failed (exit={process.poll()}):\n"
+                         + log.read_text(errors="replace")[-12000:])
+
+
+def turn_processed(workspace: Path, marker: str) -> bool:
+    """Require the new native turn, its own feed watermark, and exact
+    queue/destination receipts. An old feed row is not progress."""
+    native = workspace / "R2" / "r2_memory.db"
+    queue = workspace / "cognitive-queue.db"
+    index = workspace / "cognitive-index.db"
+    if not all(path.is_file() for path in (native, queue, index)):
+        return False
+    try:
+        with closing(ro(native)) as db:
+            rows = db.execute(
+                "SELECT c.event_id,i.generation FROM r2_log_conversations c "
+                "CROSS JOIN r2_ci_store_identity i WHERE i.id=1 "
+                "AND c.user_text=? AND c.assistant_text=?", (marker, fixture.REPLY)
+            ).fetchall()
+        if not rows:
+            return False  # the foreground result may precede its durable write
+        assert len(rows) == 1
+        native_id, generation = rows[0]
+        assert native_id > 0 and isinstance(generation, bytes) and len(generation) == 16
+        with closing(ro(queue)) as db:
+            token, target = db.execute("SELECT token,target FROM ci_queue_meta WHERE id=1").fetchone()
+            jobs = db.execute(
+                "SELECT revision,digest,episode FROM ci_job "
+                "WHERE generation=? AND owner=2 AND native_id=? AND method=1 AND state=5",
+                (generation, native_id),
+            ).fetchall()
+        if not jobs:
+            return False
+        with closing(ro(index)) as db, db:
+            # Use one index snapshot, not independent observations of a
+            # changing feed pointer and destination receipt.
+            db.execute("BEGIN")
+            bound = db.execute("SELECT token FROM ci_consolidation_meta WHERE id=1").fetchone()
+            if bound != (target,):
+                raise AssertionError("Queue target identity changed")
+            cursor = db.execute(
+                "SELECT s.generation,s.after_id,s.through_id FROM ci_turn_feed f "
+                "JOIN ci_turn_scan s ON s.id=f.scan_id "
+                "JOIN ci_turn_scan_queue q ON q.scan_id=s.id AND q.queue=f.queue "
+                "WHERE f.queue=?", (token,)
+            ).fetchone()
+            if not cursor or cursor[0] != generation or not native_id <= cursor[1] <= cursor[2]:
+                return False
+            for revision, digest, episode in jobs:
+                assert revision > 0 and len(digest) == 32 and episode > 0
+                if db.execute(
+                    "SELECT 1 FROM ci_turn_receipt t JOIN ci_episode e ON e.id=t.episode "
+                    "JOIN ci_ref r ON r.id=e.anchor_ref "
+                    "JOIN ci_member m ON m.episode_id=e.id AND m.ref_id=r.id AND m.role=1 "
+                    "WHERE t.generation=? AND t.owner=2 AND t.native_id=? "
+                    "AND t.revision=? AND t.digest=? AND t.method=1 AND t.episode=? "
+                    "AND e.kind='conversation_turn' AND r.generation=t.generation "
+                    "AND r.owner=t.owner AND r.native_id=t.native_id",
+                    (generation, native_id, revision, digest, episode),
+                ).fetchone():
+                    return True
+        return False
+    except sqlite3.OperationalError as error:
+        # Initialization or a transient lock may delay the read; any
+        # other SQL error (including an unexpected column) is a failure.
+        if "no such table" in str(error) or "locked" in str(error):
+            return False
+        raise
+
+
+def seed_legacy_diary(workspace: Path) -> None:
+    home = workspace / "R2"
+    home.mkdir()
+    with closing(sqlite3.connect(home / "r2_memory.db")) as db, db:
+        db.execute("CREATE TABLE diary_entries(id INTEGER PRIMARY KEY, entry TEXT, created_at TEXT)")
+        db.execute("INSERT INTO diary_entries VALUES(?,?,?)", LEGACY_DIARY)
+
+
+def native_owner_history(workspace: Path) -> dict[str, set[tuple]]:
+    """Retain original native diary/action identities, not pending flags."""
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        return {
+            "native_diaries": set(db.execute("SELECT id,entry,created_at FROM diary_entries")),
+            "native_diary_links": set(db.execute(
+                "SELECT diary_entry_id,log_event_id,relationship FROM r2_diary_entry_links "
+                "WHERE log_event_id>0")),
+            "native_reflections": set(db.execute(
+                "SELECT l.diary_entry_id,e.id,e.category,e.event_type,e.source "
+                "FROM r2_sensory_journal_reflection_links l JOIN r2_log_events e ON e.id=l.event_id")),
+            "native_writes": set(db.execute(
+                "SELECT id,category,event_type,source,summary,details FROM r2_log_events "
+                "WHERE event_type='write_succeeded'")),
+        }
+
+
+def native_owner_case(name: str) -> tuple[str, str, str, str]:
+    return (
+        "Compatibility fixture write original content " + name,
+        f"compatibility-{name}.txt",
+        f"Original native action content for {name}.\n",
+        "Compatibility fixture reflection on the original evidence " + name + ".",
+    )
+
+
+def owner_write_processed(workspace: Path, case: tuple[str, str, str, str]) -> bool:
+    request, filename, content, _ = case
+    path = workspace / filename
+    if not path.is_file() or path.read_bytes() != content.encode("utf-8"):
+        return False
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        rows = db.execute("SELECT assistant_text FROM r2_log_conversations WHERE user_text=?",
+                          (request,)).fetchall()
+        writes = db.execute(
+            "SELECT id FROM r2_log_events WHERE event_type='write_succeeded' "
+            "AND summary LIKE ?", (f"%/{filename} (success)",)).fetchall()
+        assert len(rows) <= 1 and len(writes) <= 1
+        return rows == [(fixture.REPLY,)] and len(writes) == 1
+
+
+def owner_model_trace(case: tuple[str, str, str, str]) -> None:
+    """One foreground proposal and one answer with the exact current write result."""
+    request, filename, content, _ = case
+    with fixture.LocalOllama.lock:
+        requests = tuple(fixture.LocalOllama.requests)
+    phases: list[list[str]] = []
+    for payload in requests:
+        messages = payload["messages"]
+        if not messages or not messages[0]["content"].startswith(fixture.CONVERSATION_POLICIES):
+            continue
+        current = max((i for i, message in enumerate(messages) if message["role"] == "user"), default=-1)
+        if current < 0 or messages[current]["content"] != request:
+            continue
+        phases.append([message["content"] for message in messages[current + 1:]
+                       if message["role"] == "tool"])
+    assert len(phases) == 2 and not phases[0], (request, phases)
+    assert len(phases[1]) == 1 and fixture.compatibility_write_result_matches(
+        phases[1][0], filename, content), (request, phases)
+
+
+def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> bool:
+    entry = case[3]
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        diaries = db.execute("SELECT id FROM diary_entries WHERE entry=?", (entry,)).fetchall()
+        assert len(diaries) <= 1
+        links = db.execute(
+            "SELECT e.id FROM diary_entries d "
+            "JOIN r2_sensory_journal_reflection_links l ON l.diary_entry_id=d.id "
+            "JOIN r2_log_events e ON e.id=l.event_id "
+            "WHERE d.entry=? AND e.event_type='reflection_completed'", (entry,)).fetchall()
+        assert len(links) <= 1
+        return len(diaries) == 1 and len(links) == 1
+
+
+def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
+             expect_attached: bool, log: Path, progress_timeout: int,
+             owner_case: tuple[str, str, str, str] | None = None) -> None:
+    os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
+    env = fixture.runtime_environment(workspace, url, CONTEXT)
+    with log.open("w", encoding="utf-8") as output:
+        process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
+                                   stdout=output, stderr=subprocess.STDOUT, text=True)
+        try:
+            assert process.stdin is not None
+            await_condition(process, log, lambda: "R2-3PO ONLINE" in log.read_text(errors="replace"))
+            process.stdin.write("talk " + marker + "\n")
+            process.stdin.flush()
+            await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
+            if expect_attached:
+                await_condition(process, log, lambda: turn_processed(workspace, marker), progress_timeout)
+            if owner_case:
+                process.stdin.write("talk " + owner_case[0] + "\n")
+                process.stdin.flush()
+                await_condition(process, log, lambda: owner_write_processed(workspace, owner_case), progress_timeout)
+                process.stdin.write("diary\n")
+                process.stdin.flush()
+                await_condition(process, log, lambda: owner_diary_processed(workspace, owner_case)
+                                and "Diary operation completed." in log.read_text(errors="replace"),
+                                progress_timeout)
+            process.stdin.write("exit\n")
+            process.stdin.flush()
+            assert process.wait(timeout=30) == 0
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            if process.stdin is not None:
+                process.stdin.close()
+    text = log.read_text(errors="replace")
+    assert "[R2-3PO shut down.]" in text, text[-12000:]
+    assert ("Recurrent storage coordinator attached" in text) == expect_attached
+    assert "Reasoning activation failed" not in text
+    assert "Derived store preparation failed" not in text
+
+
+def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
+           native_owners: bool = False) -> None:
+    workspace = base / "workspace"
+    workspace.mkdir()
+    owner_history: dict[str, set[tuple]] = {}
+    owner_cases: list[tuple[str, str, str, str]] = []
+    if native_owners:
+        seed_legacy_diary(workspace)
+        owner_history = {"native_diaries": {LEGACY_DIARY}}
+    # Also pass opt-in environment to a compile-disabled executable:
+    # runtime flags must not secretly enable unavailable code.
+    cases = (
+        ("legacy-disabled", "old-off", True, False),
+        ("legacy-enrolled", "old-on", True, True),
+        ("upgrade", "new-on", True, True),
+        ("runtime-disabled", "new-on", False, False),
+        ("rollback", "old-on", True, True),
+        ("compile-disabled", "new-off", True, False),
+        ("old-compile-disabled", "old-off", True, False),
+        ("reupgrade", "new-on", True, True),
+    )
+    old_rows: dict[int, tuple] = {}
+    identity = None
+    old_stores: dict[str, tuple] = {}
+    old_history: dict[str, set[tuple]] = {}
+    server, thread = fixture.serve()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        for name, build_name, opted_in, attached in cases:
+            before = store_bytes(workspace)
+            marker = "Compatibility fixture original native report " + name
+            owner_case = native_owner_case(name) if native_owners else None
+            if owner_case:
+                request, filename, content, entry = owner_case
+                fixture.LocalOllama.compatibility_writes = {request: (filename, content)}
+                fixture.LocalOllama.compatibility_diary_entry = entry
+            try:
+                run_case(binaries[build_name], workspace, url, marker, opted_in, attached,
+                         base / (name + ".log"), progress_timeout, owner_case)
+            finally:
+                fixture.LocalOllama.compatibility_writes = {}
+                fixture.LocalOllama.compatibility_diary_entry = None
+            rows, generation = native_snapshot(workspace)
+            assert all(rows.get(key) == value for key, value in old_rows.items()), name
+            matching = [key for key, value in rows.items() if value[-2] == marker]
+            assert len(matching) == 1 and matching[0] not in old_rows and rows[matching[0]][-1] == fixture.REPLY
+            if identity is not None:
+                assert generation == identity, name
+            if attached:
+                assert generation is not None and turn_processed(workspace, marker), name
+            identity = generation
+            # Compare before the test itself opens any derived stores;
+            # read-only SQLite inspection can affect ephemeral WAL/SHM.
+            if not attached:
+                assert store_bytes(workspace) == before, name
+            stores = store_snapshot(workspace)
+            if attached:
+                assert set(stores) == set(OWNERS)
+                assert stores["queue"][2] == stores["index"][1], name
+            assert all(stores.get(owner) == token for owner, token in old_stores.items()), name
+            history = durable_history(workspace)
+            preserve_history(old_history, history, name)
+            old_history = history
+            if owner_case:
+                owner_model_trace(owner_case)
+                owner_cases.append(owner_case)
+                current_owners = native_owner_history(workspace)
+                preserve_history(owner_history, current_owners, name + "/native-owners")
+                for completed in owner_cases:
+                    assert owner_write_processed(workspace, completed), name
+                    assert owner_diary_processed(workspace, completed), name
+                owner_history = current_owners
+            print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
+                  f"generation={generation.hex() if generation else 'unenrolled'} "
+                  f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))} "
+                  f"extended_decisions={len(history.get('extended_decisions', set()))} "
+                  f"extended_results={len(history.get('extended_results', set()))}", flush=True)
+            old_rows, old_stores = rows, stores
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", default=BASELINE)
+    parser.add_argument("--candidate", default="HEAD")
+    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--native-owners", action="store_true",
+                        help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
+    parser.add_argument("--progress-timeout", type=int, default=600,
+                        help="Seconds allowed for each newly persisted turn to be consolidated "
+                             "by the legacy one-unit scheduler")
+    args = parser.parse_args()
+    if args.progress_timeout <= 0:
+        parser.error("progress timeout must be positive")
+    with tempfile.TemporaryDirectory(prefix="r2-cognitive-compatibility-") as tmp:
+        base = Path(tmp)
+        old, new = base / "old", base / "new"
+        old_sha, new_sha = archive(args.baseline, old), archive(args.candidate, new)
+        if old_sha == new_sha:
+            parser.error("baseline and candidate must differ")
+        print(f"V38/V39 baseline={old_sha} candidate={new_sha}", flush=True)
+        print(f"LOOPBACK fixture={hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest()}",
+              flush=True)
+        binaries = {}
+        for label, source in (("old", old), ("new", new)):
+            for mode, enabled in (("off", False), ("on", True)):
+                name = label + "-" + mode
+                binaries[name] = build(source, base, name, enabled, args.sanitize)
+        matrix(base, binaries, args.progress_timeout, args.native_owners)
+    print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
+          "every enabled transition consolidated its new turn.")
+    if args.native_owners:
+        print("PASS: original legacy diary plus eight explicit linked diaries and exact native writes survived all transitions.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

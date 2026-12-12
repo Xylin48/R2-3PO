@@ -292,8 +292,8 @@ run_as_r2 python3 "$AUDIT_SCRIPT" "${AUDIT_ARGS[@]}" ||
     fail "database snapshot/integrity audit failed. R2 was not activated; inspect the report and preserve the snapshot/source databases."
 log "Database snapshot and integrity audit passed: $SNAPSHOT_DIR"
 
-# Keep the desktop user's Ollama service untouched. Copy only the already
-# installed model into the dedicated r2-owned model store; never download it.
+# Keep the desktop user's Ollama service untouched. Copy the already
+# installed models into the dedicated r2-owned model store.
 root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
 OLLAMA_UNIT_STATE="$(root_run systemctl is-active r2-ollama.service 2>/dev/null || true)"
 case "$OLLAMA_UNIT_STATE" in
@@ -312,14 +312,16 @@ else
     [[ "$OLLAMA_PGREP_STATUS" -eq 1 ]] ||
         fail "could not verify that no r2-owned Ollama process remains; refusing to mutate its model store."
 fi
-log "Copying the already-installed $R2_MODEL into R2's private model store..."
 # The model store belongs to r2. Run the copier without privilege: the source
 # script and destination are both in r2-writable locations, so root must never
 # execute this mutable Python file. Source model blobs are expected to be readable
 # to the desktop account/runtime user; fail closed if host permissions deny that.
-run_as_r2 python3 "$MODEL_COPY_SCRIPT" --model "$R2_MODEL" \
-    --destination-root "$R2_ROOT/.ollama/models" --owner r2 ||
-    fail "could not prepare R2's private model store. Ensure $R2_MODEL is installed in the existing local Ollama store; no external download was attempted."
+for model in "$R2_MODEL" "$R2_VISION_MODEL"; do
+    log "Copying the already-installed $model into R2's private model store..."
+    run_as_r2 python3 "$MODEL_COPY_SCRIPT" --model "$model" \
+        --destination-root "$R2_ROOT/.ollama/models" --owner r2 ||
+        fail "could not prepare R2's private model store. Ensure $model is installed in the existing local Ollama store."
+done
 
 # Reserve an exclusive runtime-owned directory beside the live executable.
 # Make's clean target can only remove the candidate inside this directory.
@@ -452,6 +454,7 @@ fi
 # no-options probe can pass on CPU while the actual 20-layer/8192-context
 # service configuration fails, so test the real policy before replacing R2.
 NVIDIA_PCI_PRESENT=0
+GTX_1050_TI=0
 for vendor_file in /sys/bus/pci/devices/*/vendor; do
     [[ -r "$vendor_file" ]] || continue
     NVIDIA_VENDOR=""
@@ -460,7 +463,11 @@ for vendor_file in /sys/bus/pci/devices/*/vendor; do
     IFS= read -r NVIDIA_CLASS < "${vendor_file%/vendor}/class" 2>/dev/null || continue
     if [[ "$NVIDIA_VENDOR" == "0x10de" && "$NVIDIA_CLASS" == 0x03* ]]; then
         NVIDIA_PCI_PRESENT=1
-        break
+        if [[ -r "${vendor_file%/vendor}/device" ]] &&
+           IFS= read -r nvidia_device_id < "${vendor_file%/vendor}/device" &&
+           [[ "$nvidia_device_id" == "0x1c82" ]]; then
+            GTX_1050_TI=1
+        fi
     fi
 done
 NVIDIA_QUERY_OK=0
@@ -471,16 +478,19 @@ if command -v nvidia-smi >/dev/null 2>&1; then
         NVIDIA_QUERY_OK=1
     fi
 fi
+if [[ "$NVIDIA_QUERY_OK" == "1" ]] &&
+   printf '%s\n' "$NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+    GTX_1050_TI=1
+fi
 if [[ "$NVIDIA_PCI_PRESENT" == "1" && "$NVIDIA_QUERY_OK" != "1" ]]; then
-    fail "NVIDIA PCI hardware is present but nvidia-smi cannot query a GPU; refusing to silently deploy a CPU-only policy."
+    echo "[GPU] NVIDIA PCI hardware detected. Ollama preflight will verify GPU placement." >&2
 fi
 
 PREFLIGHT_GPU=0
 PREFLIGHT_CTX=""
 PREFLIGHT_POLICY_DEFAULTED=0
 PREFLIGHT_GPU_ARGS=()
-if [[ "$NVIDIA_QUERY_OK" == "1" ]] &&
-   printf '%s\n' "$NVIDIA_GPU_NAMES" | grep -qi 'GTX 1050 Ti'; then
+if [[ "$GTX_1050_TI" == "1" ]]; then
     PREFLIGHT_GPU=20
     PREFLIGHT_CTX=8192
     PREFLIGHT_POLICY_DEFAULTED=1
@@ -489,26 +499,37 @@ if [[ "$NVIDIA_PCI_PRESENT" == "1" || "$PREFLIGHT_GPU" != "0" ]]; then
     PREFLIGHT_GPU_ARGS=(--require-gpu-offload)
 fi
 log "Preflight GPU/context policy: R2_OLLAMA_NUM_GPU=$PREFLIGHT_GPU R2_OLLAMA_NUM_CTX=${PREFLIGHT_CTX:-adaptive}"
-if run_as_r2 env R2_MODEL="$R2_MODEL" R2_OLLAMA_BASE_URL="$R2_OLLAMA_BASE_URL" \
-    R2_OLLAMA_NUM_GPU="$PREFLIGHT_GPU" R2_OLLAMA_NUM_CTX="$PREFLIGHT_CTX" \
-    python3 "$R2_SOURCE/tools/preflight_ollama_model.py" --wait-seconds 60 --timeout 180 "${PREFLIGHT_GPU_ARGS[@]}"; then
-    :
+probe_placement() {
+    run_as_r2 env R2_MODEL="$R2_MODEL" R2_OLLAMA_BASE_URL="$R2_OLLAMA_BASE_URL" \
+        R2_OLLAMA_NUM_GPU="$1" R2_OLLAMA_NUM_CTX="$2" \
+        python3 "$R2_SOURCE/tools/preflight_ollama_model.py" \
+        --wait-seconds "$3" --timeout 180 "${PREFLIGHT_GPU_ARGS[@]}"
+}
+
+if probe_placement "$PREFLIGHT_GPU" "$PREFLIGHT_CTX" 60; then
+    PREFLIGHT_STATUS=0
 else
     PREFLIGHT_STATUS=$?
-    if [[ "$PREFLIGHT_STATUS" == "75" && "$PREFLIGHT_POLICY_DEFAULTED" == "1" ]]; then
-        log "Default GTX 1050 Ti preflight reported insufficient memory; retrying with 12 GPU layers and 4096 context tokens."
-        PREFLIGHT_GPU=12
-        PREFLIGHT_CTX=4096
-        if ! run_as_r2 env R2_MODEL="$R2_MODEL" R2_OLLAMA_BASE_URL="$R2_OLLAMA_BASE_URL" \
-            R2_OLLAMA_NUM_GPU="$PREFLIGHT_GPU" R2_OLLAMA_NUM_CTX="$PREFLIGHT_CTX" \
-            python3 "$R2_SOURCE/tools/preflight_ollama_model.py" --wait-seconds 30 --timeout 180 "${PREFLIGHT_GPU_ARGS[@]}"; then
-            root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
-            fail "R2's private Ollama server failed both the 20-layer/8192-context and 12-layer/4096-context generation preflights; the previous R2 executable was preserved."
-        fi
-    else
-        root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
-        fail "R2's private Ollama server did not pass a real $R2_MODEL generation test; the previous R2 executable was preserved."
-    fi
+fi
+if [[ "$PREFLIGHT_STATUS" == "75" && "$PREFLIGHT_POLICY_DEFAULTED" == "1" ]]; then
+    for layers in 20 12 8 4; do
+        contexts=(8192 4096 2048)
+        if [[ "$layers" == 20 ]]; then contexts=(4096 2048); fi
+        for tokens in "${contexts[@]}"; do
+            log "Retrying GTX 1050 Ti preflight with $layers GPU layers and $tokens context tokens."
+            if probe_placement "$layers" "$tokens" 30; then
+                PREFLIGHT_STATUS=0
+                break 2
+            else
+                PREFLIGHT_STATUS=$?
+                if [[ "$PREFLIGHT_STATUS" != 75 ]]; then break 2; fi
+            fi
+        done
+    done
+fi
+if [[ "$PREFLIGHT_STATUS" != 0 ]]; then
+    root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
+    fail "R2's private Ollama server failed text and vision preflight. The previous R2 executable was preserved."
 fi
 
 # Preserve the last known executable only after the private model is usable.

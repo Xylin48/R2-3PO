@@ -39,7 +39,9 @@ char *r2_visual_recent(int limit);
 char *r2_visual_search(const char *query, int limit);
 
 /* Visit complete rows by SQLite ID. Row text is borrowed for the callback.
- * Return nonzero from the callback to stop. Discard partial results on error.
+ * Return nonzero from the callback to stop. The provider returns 0 on
+ * success, 1 if malformed stored rows were omitted while retaining complete
+ * rows, or -1 on read/callback failure (discard partial results).
  * Callbacks must not reenter the provider. */
 int r2_visual_visit_search(const char *query, int limit,
     int (*visit)(void *context, int64_t id, const char *row, size_t length),

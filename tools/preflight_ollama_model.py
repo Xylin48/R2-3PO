@@ -28,7 +28,12 @@ CAPACITY_EXIT = 75  # Both launchers use this for a smaller default-placement pr
 
 
 class CapacityError(RuntimeError):
-    """Ollama explicitly reported insufficient memory for inference."""
+    """The requested placement can be retried with a smaller model budget."""
+
+
+def _reported_vram(item: dict[str, Any]) -> int | None:
+    value = item.get("size_vram")
+    return value if type(value) is int and value >= 0 else None
 
 def _is_required_model(item: Any, model: str = MODEL) -> bool:
     """Match the requested Ollama model, not a similarly prefixed tag.
@@ -322,7 +327,7 @@ def _preflight(wait_seconds: float = 0, timeout: float = 180, require_gpu_offloa
         return False
 
     # Check text-model placement before visual generation can evict it from memory.
-    text_gpu_verified = False
+    text_vram = None
     if require_gpu_offload:
         try:
             ps = _read_json(f"{api_base}/api/ps", timeout=min(8, max(1, timeout)))
@@ -330,7 +335,7 @@ def _preflight(wait_seconds: float = 0, timeout: float = 180, require_gpu_offloa
             if isinstance(loaded, list):
                 active = next((item for item in loaded if _is_required_model(item, MODEL)), None)
                 if active is not None:
-                    text_gpu_verified = int(active.get("size_vram", 0)) > 0
+                    text_vram = _reported_vram(active)
         except (OSError, ValueError, TypeError, urllib.error.URLError, TimeoutError):
             pass
 
@@ -404,7 +409,7 @@ def _preflight(wait_seconds: float = 0, timeout: float = 180, require_gpu_offloa
         )
         return False
 
-    gpu_offload_verified = False
+    vision_vram = None
     mixed_placement_verified = False
     if gpu_layers == 0:
         print("GPU policy: automatic placement (no explicit layer count sent).")
@@ -420,13 +425,11 @@ def _preflight(wait_seconds: float = 0, timeout: float = 180, require_gpu_offloa
         if active is None:
             print("GPU verification: visual model not present in /api/ps; placement remains unverified.")
         else:
-            vram = active.get("size_vram", 0)
-            try:
-                vram = int(vram)
-            except (TypeError, ValueError):
-                vram = 0
-            if vram > 0:
-                gpu_offload_verified = True
+            vision_vram = _reported_vram(active)
+            if vision_vram is None:
+                print("GPU verification: visual VRAM report is unavailable.")
+            elif vision_vram > 0:
+                vram = vision_vram
                 print(f"GPU verification: Ollama reports {vram / (1024 ** 3):.2f} GiB allocated in GPU VRAM.")
                 total_size = active.get("size", 0)
                 try:
@@ -445,14 +448,21 @@ def _preflight(wait_seconds: float = 0, timeout: float = 180, require_gpu_offloa
     # not enough: require Ollama's process report to confirm that some model
     # memory really landed in VRAM. CPU-only success must not masquerade as a
     # successful GTX 1050 Ti policy preflight.
-    if require_gpu_offload and (
-        not text_gpu_verified or not gpu_offload_verified
-    ):
+    if require_gpu_offload and (not text_vram or not vision_vram):
         print(
             "ERROR: GPU offload was required but Ollama did not report "
             "positive GPU VRAM allocation for both the text and visual models.",
             file=sys.stderr,
         )
+        # An explicit zero for a loaded model is different from a missing
+        # process report. Let the launcher try its smaller automatic settings
+        # even when both generation requests completed without an HTTP error.
+        if gpu_layers > 0 and None not in (text_vram, vision_vram) and 0 in (text_vram, vision_vram):
+            models = ", ".join(model for model, vram in
+                               ((MODEL, text_vram), (VISION_MODEL, vision_vram)) if vram == 0)
+            detail = f"{models} reported zero VRAM at {gpu_layers} requested GPU layers."
+            print(f"GPU placement: {detail}", file=sys.stderr)
+            raise CapacityError(detail)
         return False
 
     print(f"Local Ollama is ready: {MODEL} passed text and {VISION_MODEL} passed image-bearing chat (replies omitted).")

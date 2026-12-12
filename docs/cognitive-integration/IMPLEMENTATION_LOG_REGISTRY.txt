@@ -1,0 +1,165 @@
+9 December 2026 | Volume IV, registry owner catalog and observed dependency checks
+Parent: cd013601bb67d6d5dfe3e0716c23f2571d6d4c91
+
+New r2_ci_registry.h extends the existing long-term integration database
+with an additive ci_owner_probe table and a compiled adapter capability
+catalog for the seven current namespaces. It reuses existing native keys,
+generation tokens and ci_source_revision; no competing identity or payload
+store. Capability flags describe available adapter interfaces, not permissions
+or actual runtime availability. Owner probes read an empty scoped native
+range, checking generation and query preparation without enrolling or
+enumerating records. Unenrolled, unavailable and malformed results remain
+distinct. An outage preserves the last known token, but does not establish
+availability. Probe write transactions compare prior observation counters
+and verify committed values; a competing probe requests a retry.
+No index transaction is held across owner access.
+
+A bounded dependency checker evaluates up to 64 existing revision receipts
+against the observed owner status, generation and latest observed record
+revision in one read transaction. It returns observed resolution statuses,
+never payloads. A missing probe or receipt is not-requested; changed
+revision currently maps to INVALID; owner generation mismatch maps to
+GENERATION_CHANGED. This does not replace fresh source reads or establish
+a global snapshot. No legacy schema, startup, action or inference changes.
+
+Actual execution in /tmp/r2-evidence-phase-a: all 19 cognitive_*runtime.c
+fixtures compiled and executed with GCC 14.2.0, SQLite 3.46.1, OpenSSL 3.5.7:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All exited zero and printed passed messages, no sanitizer diagnostics.
+New fixture covers unrelated DB refusal, capability catalog, unenrolled
+source without writes, live probe, absent source schema, malformed probe,
+changed/missing dependencies, competing probe on another connection,
+retained generation on outage, altered-write rollback, changed generation
+and persistent catalog after reopen.
+Exact compiled Git blobs:
+ r2_ci_registry.h 4b59ea912c525c6d47cf340d317f737e9dd6cb0c
+ tests/cognitive_registry_runtime.c 84625a3f97860f53a87ce65692cf32a22ffcd49c
+
+Limitations: owner status is last observed, not live health. Capability
+catalog is compiled, not discovered dynamically; no full schema audit,
+owner schema version tracking, durable dependency reverse index or delivery
+registry yet. Dependency status reports invalid for changed revision as well
+as malformed metadata; callers must not treat it as absence. Prototype
+namespace bound is seven. No source writers, automatic probes, scheduling
+or deployment activation. Full production compilation, historical
+installation and actual host verification remain outstanding.
+Next: persist typed dependency sets and connect them to durable suspended
+cognitive threads without duplicating the existing workspace.
+
+9 December 2026 | Volume IV: durable observed-change delivery
+Parent: 32b4689726e6fc86da62caaa5c881ef15301d334
+
+New r2_ci_delivery.h extends the optional integration database with a
+change journal and its identity token. SQLite triggers append exact
+native-key notifications on initial record observations and meaningful
+status/revision/fingerprint changes, and owner-wide notifications on
+initial probes or status/generation changes. Observation-counter-only
+updates do not create notifications. The notification commits in the
+same transaction as the observed registry update; failure rolls back
+that update. No native owner schema or writer is modified. Initial
+enrollment appends seven owner-wide sweeps for pre-existing dependencies.
+The journal is not a native change feed or a historical record of every
+intermediate state; consumers review the latest observed receipts.
+
+The existing workspace holds a persistent single-consumer cursor,
+bound to the integration and journal tokens. Each explicit step begins
+an event with a thread ID high-water bound, reconciles at most one
+indexed dependent, or completes an event. A cursor update compares
+previous persisted state and verifies its committed replacement.
+Reconciliation commits before cursor advance; replay of already waiting
+threads does not repeat the transition. No database lock spans a call
+into the other database. Idle checking detects a missing last-acknowledged
+event. A mismatched journal identity prevents processing. New dependencies
+admitted behind the cursor still require fresh validation on activation.
+This is bounded explicit delivery, not automatic scheduling or a
+globally atomic snapshot.
+
+Actual execution in /tmp/r2-evidence-phase-a: local thread, registry,
+revision and reconciliation header Git hashes checked against the branch.
+Compiled and executed all 23 cognitive_*runtime.c fixtures:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 23 printed passed messages and exited zero, without sanitizer
+diagnostics. New fixture: Cognitive durable observed-change delivery
+fixture passed. Tests cover pre-enrollment stale dependencies, idempotent
+journal initialization, unchanged observation suppression, atomic failed
+notification rollback, persisted active event, failed cursor update
+after committed thread reconciliation, reopen of both stores, idempotent
+replay, multiple affected threads, unaffected thread, owner-wide outage
+and recovery without automatic resume, changed journal token refusal.
+Exact locally compiled Git blobs:
+  r2_ci_delivery.h bc9b0387e15cb3330f694c2f0171fc3a29cc10f2
+  tests/cognitive_delivery_runtime.c d484c5fadee0ddd1050d9c6d0f499087fdf82234
+
+Limitations: notifications cover observed registry changes only, not
+unobserved native changes or deletion/purge operations. Current-state
+review can coalesce a transient outage that recovered before delivery.
+Single serialized consumer required; no pruning or backlog compaction,
+full schema/trigger integrity audit, multi-consumer acknowledgment,
+time budget, automatic scheduling, native owner polling or complete
+coverage under concurrent dependency edits. Same-token coordinated
+backup/restore and retention remain open. Production startup and
+native owner schemas unchanged; full production build, historical
+installation and host tests outstanding. Next: resource-bounded
+coordinator tick and prospective-memory integration after reviewing
+actual owner lifecycle contracts.
+
+9 December 2026 | Volume IV: cooperative deterministic coordinator
+Parent: 72558f6d51c0ebb39d41d8c471ce520a0d203864
+
+Added r2_ci_coordinator.h to connect existing durable change delivery
+and conversation consolidation without duplicating either implementation.
+Inspected r2.c background-worker entry points; no production worker
+or startup path changed. The caller owns one serialized coordinator
+and its connections. Bind workspace, intermediate queue, destination
+and journal identities; reject mismatched stores before processing.
+An explicit tick attempts at most 32 caller-budgeted work units,
+alternating delivery and pending consolidation across successive
+ticks, even with a budget of one. One delivery unit uses the existing
+checkpointed step. One consolidation unit selects a pending job,
+claims it and processes it via existing revision/receipt logic.
+Idle or blocked lanes are not repeatedly polled during a tick.
+A blocked lane does not prevent the other from progressing, and
+the returned report separates delivery progress, acknowledged,
+deferred, superseded, idle, blocked and failed job identity.
+
+A caller-supplied cooperative yield function is checked before
+binding reads and before each unit. No timer, sleeping, new thread,
+model inference, physical action or automatic cognitive resumption.
+The unit bound is not a wall-time guarantee; an individual SQLite
+operation or owner callback may block. Production foreground
+ownership and shutdown hooks still need direct integration and
+latency measurement. Deferred and interrupted claimed jobs are not
+automatically retried by the tick. Explicit retry requires the caller
+to establish exclusive ownership and that an old worker has stopped;
+reclaim increments the attempt and fences old acknowledgments.
+Recovery uses existing destination receipts and does not duplicate
+committed episodes. Round-robin preference is volatile; durable
+progress remains in the existing journal cursor and queue.
+
+Actual execution: /tmp/r2-evidence-phase-a. Verified existing
+delivery, consolidation and handoff Git blob hashes. Compiled and
+executed all 24 cognitive_*runtime.c fixtures using GCC 14.2.0:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. TEST -lsqlite3 -lcrypto -o BIN
+  ASAN_OPTIONS=detect_leaks=1 BIN
+All 24 printed passed messages and exited zero. No sanitizer
+diagnostics. New fixture: Cognitive cooperative coordinator fixture
+passed. Covers immediate and mid-tick yield, invalid budget,
+one-unit round-robin, no owner reads for delivery, independent lane
+progress under failed delivery, deferred job no tight retry,
+explicit supersession, failed acknowledgment after committed episode,
+explicit interrupted-claim recovery without source reread, stale
+attempt rejection, eventual journal drain and wrong queue identity.
+Exact locally compiled Git blob hashes:
+  r2_ci_coordinator.h 42b83e7d1c3809e9663950102372db63e15911ce
+  tests/cognitive_coordinator_runtime.c 00fad3049bc9b0079801c44e8f386fb2082b099b
+
+Limitations: isolated prototype only. The coordinator processes only
+already admitted observed notifications and pending conversation
+consolidation. Native change discovery, real scheduling, prospective
+memory, attention, task/turn authority, wall-time cancellation,
+multiworker lifecycle, journal retention and actual host deployment
+remain open. No original source schema, startup prompt, model split,
+foreground behavior or action path changed. Full production build,
+legacy installation and host performance remain unverified.

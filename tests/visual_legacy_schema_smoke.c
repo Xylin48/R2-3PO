@@ -52,6 +52,65 @@ static int visit_legacy_visual(void *context, int64_t id, const char *row, size_
     return 0;
 }
 
+typedef struct {
+    int count;
+    int64_t previous_id;
+} VisualRecallFixture;
+
+static int visit_recall_fixture(void *context, int64_t id, const char *row, size_t length)
+{
+    VisualRecallFixture *fixture = context;
+    assert(fixture->count < 2 && id > 0 && length == strlen(row));
+    assert(strstr(row, "source=visual-recall-fixture"));
+    if (fixture->count == 0)
+        assert(strstr(row, "newer complete observation"));
+    else {
+        assert(id < fixture->previous_id);
+        assert(strstr(row, "older complete caf\xC3\xA9 observation"));
+    }
+    fixture->previous_id = id;
+    ++fixture->count;
+    return 0;
+}
+
+static void check_malformed_visual_retrieval(void)
+{
+    const char *paths[] = {"/recall/older.jpg", "/recall/nul.jpg",
+                           "/recall/newer.jpg", "/recall/invalid.jpg"};
+    const char *descriptions[] = {"older complete caf\xC3\xA9 observation", "bad nul fixture",
+                                  "newer complete observation", "bad utf8 fixture"};
+    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i)
+        assert(visual_insert_compat(visual_db, "2026-10-16T07:00:00Z", "visual-recall-fixture",
+            paths[i], "fixture model", NULL, descriptions[i],
+            640, 480, 7, 123456, 0, NULL, 0) == SQLITE_DONE);
+    assert(sqlite3_exec(visual_db,
+        "UPDATE r2_visual_experiences SET description='bad'||char(0)||'tail' "
+        "WHERE image_path='/recall/nul.jpg';"
+        "UPDATE r2_visual_experiences SET description=CAST(X'FF' AS TEXT) "
+        "WHERE image_path='/recall/invalid.jpg';", NULL, NULL, NULL) == SQLITE_OK);
+
+    VisualRecallFixture fixture = {0};
+    assert(r2_visual_visit_search("visual-recall-fixture", 2,
+        visit_recall_fixture, &fixture) == 1 && fixture.count == 2);
+    fixture = (VisualRecallFixture){0};
+    assert(r2_visual_visit_recent(2, visit_recall_fixture, &fixture) == 1 &&
+        fixture.count == 2);
+    assert(!r2_visual_search("visual-recall-fixture", 2));
+    char *valid = r2_visual_search("older complete", 2);
+    assert(valid && strstr(valid, descriptions[0]));
+    free(valid);
+
+    sqlite3_stmt *st = NULL;
+    assert(sqlite3_prepare_v2(visual_db,
+        "SELECT hex(description) FROM r2_visual_experiences WHERE image_path='/recall/invalid.jpg'",
+        -1, &st, NULL) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW);
+    assert(!strcmp((const char *)sqlite3_column_text(st, 0), "FF"));
+    assert(sqlite3_finalize(st) == SQLITE_OK);
+    assert(sqlite3_exec(visual_db,
+        "DELETE FROM r2_visual_experiences WHERE source='visual-recall-fixture'",
+        NULL, NULL, NULL) == SQLITE_OK);
+}
+
 int main(void)
 {
     char root[] = "/tmp/r2-visual-legacy-smoke-XXXXXX";
@@ -134,6 +193,7 @@ int main(void)
     assert(legacy && strstr(legacy, "[2020-02-03T04:05:06Z] source=another camera "
                                   "model=unknown image=/legacy/alternate.jpg"));
     free(legacy);
+    check_malformed_visual_retrieval();
 
     sqlite3_stmt *st = NULL;
     assert(sqlite3_prepare_v2(visual_db,

@@ -363,7 +363,12 @@ static void check_optional_snapshots_yield_to_dialogue(void)
     assert(r2_inference_unit_required(&turns[2], 2, 5));
     char *actual_snapshot = r2_format_startup_memory_context("fixture memory\n");
     assert(actual_snapshot && r2_is_startup_memory_context(actual_snapshot));
+    assert(strstr(actual_snapshot, "fixture memory\n"));
     free(actual_snapshot);
+    char *empty_snapshot = r2_format_startup_memory_context("");
+    assert(empty_snapshot && r2_is_startup_memory_context(empty_snapshot));
+    assert(strstr(empty_snapshot, "No memory records were included in the startup snapshot."));
+    free(empty_snapshot);
     unsigned char include[6];
     size_t limits[6];
     size_t dialogue_budget = 0, all_budget = 0;
@@ -482,6 +487,83 @@ static int captured_contains(const char *needle)
         if (strstr(json_object_get_string(content), needle)) return 1;
     }
     return 0;
+}
+
+/* A selected relation is optional exact reasoning metadata, not a
+ * source document which another model review may rewrite. It uses
+ * room after the immediately preceding exchange, before older context. */
+static void check_learned_relation_feedback_budget(void)
+{
+    char *relation = NULL;
+    assert(asprintf(&relation, "%sRelated scoped relation 12 (Life Log cue 7): "
+        "Fresh cue and endpoint checks: 3/3. Prior integrated interpretation=\\\"a revisable relation\\\".\n",
+        r2_learned_relation_heading) > 0);
+    const char *query = "Does that still apply?";
+    const char *contract = "Complete fixture contract.";
+    const char *native = "CURRENT TURN RETRIEVED CONTEXT\nOriginal reported experience.";
+    const char *recent_user = "What did I say about it?";
+    const char *recent_answer = "You told me about the preference.";
+    Message turns[] = {
+        {.role="system", .content=relation},
+        {.role="system", .content=(char *)native},
+        {.role="system", .content=R2_STARTUP_MEMORY_HEADING "Unrelated broad memory."},
+        {.role="user", .content="An unrelated earlier exchange."},
+        {.role="assistant", .content="An unrelated older reply."},
+        {.role="user", .content=(char *)recent_user},
+        {.role="assistant", .content=(char *)recent_answer},
+        {.role="user", .content=(char *)query},
+    };
+    const size_t n = sizeof(turns)/sizeof(turns[0]);
+    assert(r2_is_learned_relation_context(relation));
+    assert(!r2_inference_unit_required(&turns[0],0,7) && !r2_context_can_be_reviewed(&turns[0]));
+    assert(r2_inference_unit_required(&turns[1],1,7) && r2_context_can_be_reviewed(&turns[1]));
+    assert(!r2_is_learned_relation_context("A human quotes PROVISIONAL CONCEPT REVIEW"));
+    size_t required=0;
+    assert(!r2_required_inference_bytes(turns,n,7,strlen(contract),&required));
+    assert(required==strlen(contract)+2U+strlen(native)+strlen(query));
+    size_t exact=required+strlen(recent_user)+strlen(recent_answer)+2U+strlen(relation);
+    unsigned char include[8];size_t limits[8];
+    memset(include,1,sizeof(include));include[0]=0; /* not reached by provisional pass */
+    memset(limits,0,sizeof(limits));
+    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact,NULL));
+    assert(include[0] && limits[0]==strlen(relation) && include[1] &&
+        !include[2] && !include[3] && !include[4] && include[5] && include[6] && include[7]);
+    memset(include,1,sizeof(include));memset(limits,0,sizeof(limits));
+    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact-1,NULL));
+    assert(!include[0] && !limits[0] && include[1] && include[5] && include[6] && include[7]);
+
+    /* Exercise the actual serializer with a mocked successful Ollama
+       response. The complete relation fits exactly, then misses by a
+       single byte. Neither request may lose the original evidence or
+       preceding visible exchange, nor reduce its requested generation. */
+    assert(!setenv("R2_OLLAMA_NUM_CTX","2048",1));
+    const size_t capacity=r2_text_input_bytes(2048,512);
+    assert(capacity>exact);
+    size_t padded_length=strlen(native)+capacity-exact;
+    char *padded=text(padded_length,'n',native);
+    turns[1].content=padded;
+    const char *old_query=ollama_authoritative_user_query,*old_stage=ollama_audit_stage;
+    ollama_authoritative_user_query=query;ollama_audit_stage="conversation-answer";
+    set_response("The relation remains revisable.","stop",1);
+    int before=perform_count;
+    char *reply=r2_foreground_chat(turns,n,contract,query,512,60);
+    assert(reply && perform_count==before+1 && captured_contains(relation) &&
+        captured_contains(padded) && captured_contains(recent_user) && captured_contains(recent_answer) &&
+        captured_contains(query) && !captured_contains(turns[3].content));
+    free(reply);
+    struct json_object *options=NULL,*predict=NULL;
+    assert(json_object_object_get_ex(captured,"options",&options) &&
+        json_object_object_get_ex(options,"num_predict",&predict) && json_object_get_int(predict)==512);
+    free(padded);padded=text(padded_length+1,'n',native);turns[1].content=padded;
+    set_response("I have the underlying record.","stop",1);before=perform_count;
+    reply=r2_foreground_chat(turns,n,contract,query,512,60);
+    assert(reply && perform_count==before+1 && !captured_contains(r2_learned_relation_heading) &&
+        captured_contains(padded) && captured_contains(recent_user) && captured_contains(recent_answer) &&
+        captured_contains(query));
+    assert(json_object_object_get_ex(captured,"options",&options) &&
+        json_object_object_get_ex(options,"num_predict",&predict) && json_object_get_int(predict)==512);
+    free(reply);free(padded);free(relation);
+    ollama_authoritative_user_query=old_query;ollama_audit_stage=old_stage;
 }
 
 /* Verify the production serializer, not only the final allocator in isolation.
@@ -616,7 +698,7 @@ static void check_short_greeting_keeps_reply_budget(void)
     assert(json_object_object_get_ex(captured, "options", &options));
     assert(json_object_object_get_ex(options, "num_predict", &quota));
     assert(json_object_get_int(quota) == r2_text_predict_limit(2048, 1024));
-    assert(captured_contains("Use evidence for any experiences, activities, or perceptions you describe."));
+    assert(captured_contains("Ground claims about past actions, observations, and system status in your records."));
     free(reply);
     ollama_authoritative_user_query = NULL;
     ollama_audit_stage = NULL;
@@ -913,10 +995,14 @@ static void check_foreground_context_review(void)
     const char *policy = "Conversation policy: preserve evidence and uncertainty.";
     const char *reality = "PERSISTENT REALITY CONTEXT\nCurrent state is exact.";
     const char *handoff = "[R2_INTERNAL_TOOL_RESULT]\nAn action already completed.";
+    char *relation = NULL;
+    assert(asprintf(&relation,"%sPrior adoption requires reconsideration. RELATED-INTERPRETATION-ONLY.\n",
+        r2_learned_relation_heading)>0);
     Message turn[] = {
         {.role="system", .content=(char *)policy},
         {.role="system", .content=history},
         {.role="system", .content=(char *)reality},
+        {.role="system", .content=relation},
         {.role="user", .content=(char *)query},
         {.role="assistant", .content="[R2_INTERNAL_TOOL_REQUEST]\nCompleted"},
         {.role="user", .content=(char *)handoff, .internal_tool_result=1},
@@ -928,9 +1014,10 @@ static void check_foreground_context_review(void)
     ollama_foreground_turn_mode = 1;
     set_response("Review notes or answer from the synthetic model.", "stop", 1);
     capture_reviews = 1;
-    char *answer = r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60);
+    char *answer = r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60);
     capture_reviews = 0;
     assert(answer && staged_calls > 1 && reviewed_size > 60000 && strstr(reviewed_bytes, history));
+    assert(!strstr(reviewed_bytes, relation) && !strstr(reviewed_bytes, "RELATED-INTERPRETATION-ONLY"));
     assert(captured_contains(query) && captured_contains(policy) &&
            captured_contains(reality) && captured_contains(handoff) &&
            captured_contains("model interpretations"));
@@ -948,14 +1035,15 @@ static void check_foreground_context_review(void)
     char *stored = r2_log_read_context_review(2);
     char link[96];
     snprintf(link, sizeof(link), "Conversation event ID: %lld", (long long)conversation);
-    assert(stored && strstr(stored, history) && strstr(stored, link));
+    assert(stored && strstr(stored, history) && strstr(stored, link) &&
+           !strstr(stored, "RELATED-INTERPRETATION-ONLY"));
     free(stored);
     stored = r2_log_search("context_reviewed", 10);
     assert(stored && !strstr(stored, history) && strstr(stored, "context_archive_id="));
     free(stored);
     set_response("Intermediate review failure", "stop", 1);
     fail_transport_at = perform_count + 2;
-    assert(!r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60));
+    assert(!r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60));
     assert(perform_count == fail_transport_at);
     fail_transport_at = 0;
     assert(!r2_log_read_context_review(3));
@@ -966,7 +1054,7 @@ static void check_foreground_context_review(void)
         "CREATE TRIGGER reject_context_archive BEFORE INSERT ON r2_log_context_reviews "
         "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL) == SQLITE_OK);
     set_response("Reviewed all input but cannot archive it.", "stop", 1);
-    assert(!r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60));
+    assert(!r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60));
     assert(!r2_log_read_context_review(3) && !captured_contains("context archive #"));
     assert(sqlite3_exec(fixture, "DROP TRIGGER reject_context_archive;", NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_exec(fixture,
@@ -980,17 +1068,19 @@ static void check_foreground_context_review(void)
     char *large_policy = text(60000, 'p', "Immutable policy");
     turn[0].content = large_policy;
     int before = perform_count;
-    assert(!r2_foreground_chat(turn, 6, "Complete contract", query, 2048, 60) &&
+    assert(!r2_foreground_chat(turn, 7, "Complete contract", query, 2048, 60) &&
            perform_count == before);
     free(large_policy);
     turn[0].content = (char *)policy;
     turn[1].content = "CURRENT TURN RETRIEVED CONTEXT\nA small complete record.";
     set_response("A direct small-context answer.", "stop", 1);
     before = perform_count;
-    answer = r2_foreground_chat(turn, 6, "Complete contract", query, 512, 60);
-    assert(answer && perform_count == before + 1 && captured_contains(turn[1].content));
+    answer = r2_foreground_chat(turn, 7, "Complete contract", query, 512, 60);
+    assert(answer && perform_count == before + 1 && captured_contains(turn[1].content) &&
+           captured_contains(relation));
     free(answer);
     free(history);
+    free(relation);
     free(context_scope.archives);
     r2_turn_context_reviews = NULL;
     ollama_foreground_turn_mode = 0;
@@ -2123,7 +2213,7 @@ static void check_structured_report_evidence(void)
         "{\"description\":\"unsupported\\u0000suffix\",\"evidence\":\"I feel curious.\"},"
         "{\"description\":\"spoof\",\"evidence\":\"I feel curious.\\u0000extra\"}],"
         "\"beliefs\":[{\"key\":\"invented\",\"belief\":\"unsupported\",\"evidence\":\"made up\"},"
-        "{\"key\":\"quiet\",\"belief\":\"It is quiet.\",\"evidence\":\"I believe it is quiet.\"}],"
+        "{\"key\":\"quiet\",\"belief\":\"It is quiet.\",\"status\":\"supported\",\"evidence\":\"I believe it is quiet.\"}],"
         "\"continuity\":[{\"key\":\"project\",\"title\":\"Project\",\"evidence\":\"My project is open.\"},"
         "{\"key\":\"invented\",\"title\":\"Unsupported\",\"next_action\":\"prefix\\u0000suffix\",\"evidence\":\"My project is open.\"}],"
         "\"hypotheticals\":[{\"scenario\":\"Flight\",\"evidence\":\"Hypothetically, I could fly.\"},"
@@ -2166,7 +2256,8 @@ static void check_structured_report_evidence(void)
         "(SELECT COUNT(*) FROM r2_log_beliefs WHERE belief_key='invented'),"
         "(SELECT COUNT(*) FROM r2_log_continuity WHERE item_key IN ('project','invented')),"
         "(SELECT COUNT(*) FROM r2_log_hypotheticals WHERE scenario IN ('Flight','Unsupported')),"
-        "(SELECT COUNT(*) FROM r2_log_beliefs WHERE belief_key='quiet'),"
+        "(SELECT COUNT(*) FROM r2_log_beliefs WHERE belief_key='quiet' "
+        "AND status='tentative' AND evidence='I believe it is quiet.'),"
         "(SELECT COUNT(*) FROM r2_log_events WHERE event_type IN "
         "('inner_state_recorded','belief_updated','continuity_updated','hypothetical_recorded')),"
         "(SELECT COUNT(*) FROM r2_log_links l JOIN r2_log_events e ON e.id=l.to_event_id "
@@ -2431,15 +2522,17 @@ static void check_compact_ranked_memory(void)
 {
     assert(!db && sqlite3_open(":memory:", &db) == SQLITE_OK);
     assert(sqlite3_exec(db,
-        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, updated_at TEXT);",
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, "
+        "updated_at TEXT, created_at TEXT);",
         NULL, NULL, NULL) == SQLITE_OK);
     char *large = text(35000, 'x', "orchard orchard orchard oversized ");
     char *first = text(8700, 'a', "orchard first complete memory ");
     char *second = text(6900, 'b', "orchard second complete memory ");
     char *third = text(2700, 'c', "orchard third complete memory ");
     char *sql = sqlite3_mprintf(
-        "INSERT INTO memories VALUES (1,%Q,'self','2026-11-19'),"
-        "(2,%Q,'self','2026-11-18'),(3,%Q,'self','2026-11-17'),(4,%Q,'self','2026-11-16');",
+        "INSERT INTO memories VALUES (1,%Q,'self','2026-11-19','1999-01-01'),"
+        "(2,%Q,'self','2026-11-18','1999-02-01'),(3,%Q,'self','2026-11-17',NULL),"
+        "(4,%Q,'self','2026-11-16','invalid'||char(0));",
         large, first, second, third);
     assert(sql && sqlite3_exec(db, sql, NULL, NULL, NULL) == SQLITE_OK);
     sqlite3_free(sql);
@@ -2468,6 +2561,9 @@ static void check_compact_ranked_memory(void)
     assert(answer && perform_count == before + 1);
     assert(captured_contains(identity) && captured_contains(query) &&
            captured_contains(first) && captured_contains(second) && captured_contains(third));
+    assert(captured_contains("[self | first saved 1999-02-01] orchard first complete memory"));
+    assert(captured_contains("[self] orchard second complete memory"));
+    assert(captured_contains("[self] orchard third complete memory"));
     assert(!captured_contains("orchard orchard orchard oversized") &&
            !captured_contains(history) && !captured_contains(world));
     assert(captured_contains("Focused memory retrieval was incomplete."));
@@ -2477,9 +2573,13 @@ static void check_compact_ranked_memory(void)
            json_object_get_int(value) == 8192);
     assert(json_object_object_get_ex(options, "num_predict", &value) &&
            json_object_get_int(value) == 1024);
-    char *full = get_relevant_memories("orchard", 10, SIZE_MAX, NULL);
+    char *full = r2_retrieve_memories("orchard");
     assert(full && strstr(full, large) && strstr(full, first) && strstr(full, second) &&
            strstr(full, third));
+    assert(!strstr(full, "first saved"));
+    free(full);
+    full = r2_retrieve_memory_evidence("", NULL);
+    assert(full && strstr(full, "[self | first saved 1999-01-01] orchard orchard orchard oversized"));
     free(full);
     free(answer);
 
@@ -2514,6 +2614,50 @@ static void check_compact_ranked_memory(void)
         free(answer);
     }
 
+    /* A missing associated source is not a missing ranked-memory section.
+       Preserve a small memory and other associated sources without replacing
+       them with unrelated rows from the memory database. */
+    char *memory = r2_wrap_retrieved_context("[self] Exact already-selected memory.", 0, NULL);
+    char *diary = r2_wrap_retrieved_context(
+        "RELATED DIARY REFLECTIONS:\nA complete diary fixture.", 1, NULL);
+    char *visual = r2_wrap_retrieved_context(
+        "RELATED VISUAL EXPERIENCES:\nA complete visual fixture.", 1, NULL);
+    char *huge_association = r2_wrap_retrieved_context(history, 1, NULL);
+    assert(memory && diary && visual && huge_association);
+    Message sources[] = {
+        {.role = "system", .content = (char *)identity},
+        {.role = "system", .content = world},
+        {.role = "system", .content = memory},
+        {.role = "system", .content = huge_association},
+        {.role = "system", .content = diary},
+        {.role = "system", .content = visual},
+        {.role = "user", .content = (char *)query}
+    };
+    r2_associative_query_cache_store(query, "orchard");
+    before = perform_count;
+    answer = r2_foreground_chat(sources, 7, r2_conversation_system_prompt, query, 1024, 60);
+    assert(answer && perform_count == before + 1);
+    assert(captured_contains(query) && captured_contains(memory) &&
+           captured_contains(diary) && captured_contains(visual));
+    assert(captured_contains(notice) && !captured_contains(first) &&
+           !captured_contains(huge_association));
+    free(answer);
+
+    /* When ranked memory is oversized, associated sources remain eligible
+       and only the omitted memory source is re-ranked in the remaining room. */
+    sources[2].content = history;
+    sources[3].content = (char *)"";
+    before = perform_count;
+    answer = r2_foreground_chat(sources, 7, r2_conversation_system_prompt, query, 1024, 60);
+    assert(answer && perform_count == before + 1 && captured_contains(query));
+    assert(captured_contains(diary) && captured_contains(visual) && captured_contains(first));
+    assert(captured_contains(notice) && !captured_contains(history));
+    free(answer);
+    free(memory);
+    free(diary);
+    free(visual);
+    free(huge_association);
+
     free(history);
     free(world);
     free(large);
@@ -2525,6 +2669,356 @@ static void check_compact_ranked_memory(void)
     ollama_audit_stage = old_stage;
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
+}
+
+static void check_associated_record_allocation(void)
+{
+    const char *query = "How did the lantern project go?";
+    const char *diary = "[1999-02-03]\nI learned that the copper pin fit.\n\n";
+    const char *visual = "[1999-02-04]\nA copper pin beside the lantern.\n\n";
+    char *large = text(30000, 'x', "Oversized diary fixture ");
+    R2HistorySelection selection = {0};
+    Message rows[4];
+    size_t count = 0;
+    assert(r2_history_append_unique_row(&selection, 1, large, strlen(large)) == 0);
+    assert(r2_history_append_unique_row(&selection, 2, diary, strlen(diary)) == 0);
+    assert(r2_history_append_unique_row(&selection, 2, diary, strlen(diary)) == 0);
+    assert(selection.count == 2);
+    assert(r2_history_append_messages(&selection, 0, "RELATED DIARY REFLECTIONS:\n",
+                                      rows, &count, 1) == -1 && count == 0);
+    assert(r2_history_append_messages(&selection, 0, "RELATED DIARY REFLECTIONS:\n",
+                                      rows, &count, 4) == 0 && count == 2);
+    assert(strstr(rows[1].content, diary) && !strstr(rows[0].content, diary));
+    size_t first = selection.count;
+    free(selection.text);
+    selection.text = NULL;
+    selection.length = 0;
+    assert(r2_history_append_unique_row(&selection, 2, diary, strlen(diary)) == 0);
+    assert(r2_history_append_unique_row(&selection, 3, visual, strlen(visual)) == 0);
+    assert(r2_history_append_messages(&selection, first, "PRIOR VISUAL EXPERIENCES:\n",
+                                      rows, &count, 4) == 0 && count == 3);
+    assert(strstr(rows[2].content, visual) && !strstr(rows[2].content, diary));
+
+    Message turn[6];
+    memcpy(turn, rows, count * sizeof(*rows));
+    turn[3] = (Message){.role = "user", .content = "Let's talk about the lantern."};
+    turn[4] = (Message){.role = "assistant", .content = "I remember that project."};
+    turn[5] = (Message){.role = "user", .content = (char *)query};
+    const char *old_query = ollama_authoritative_user_query;
+    const char *old_stage = ollama_audit_stage;
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    set_response("I remember the copper pin.", "stop", 1);
+    int before = perform_count;
+    char *answer = r2_compact_foreground_chat(turn, 6, 5, query, 1024, 60,
+        r2_text_input_bytes(4096, R2_TEXT_MIN_GENERATION));
+    assert(answer && perform_count == before + 1);
+    assert(captured_contains(query) && captured_contains(turn[4].content) &&
+           captured_contains(diary) && captured_contains(visual));
+    assert(!captured_contains("Oversized diary fixture"));
+    assert(captured_contains("Focused memory retrieval was incomplete."));
+    free(answer);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    ollama_authoritative_user_query = old_query;
+    ollama_audit_stage = old_stage;
+    r2_free_associated_messages(rows, count);
+    r2_history_release(&selection);
+    free(large);
+}
+
+static int duplicate_association_search(const char *query, int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+{
+    const int64_t ids[] = {4, 3, 2, 1, 5};
+    size_t count = !strcmp(query, "lantern") ? 2U : 4U;
+    assert(limit == (!strcmp(query, "lantern") ? 3 : 5));
+    for (size_t i = 0; i < count && i < (size_t)limit; ++i)
+        if (visit(context, ids[i], "row\n", 4) != 0) return -1;
+    return 0;
+}
+
+/* P5 CI-09: the selected topic visual record must survive the actual
+ * compact request builder, even when earlier sources would exhaust its
+ * normal allocation. Keep the current user and preceding exchange exact. */
+static void check_compact_historical_visual_reservation(void)
+{
+    const char *query = "What did you see when I showed you the Kestrelglass?";
+    const char *previous = "We were just discussing the brass clock.";
+    const char *previous_reply = "I remember the clock discussion.";
+    const char *source = "CURRENT USER INPUT: typed keyboard text. Use exact input.";
+    const char *description = "[2026-02-01 15:30:00] source=camera:fixture-eyes\n"
+        "A violet Kestrelglass lens sat beside the brass clamp.\n";
+    char *record = NULL;
+    assert(asprintf(&record, "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\n%s",
+        description) > 0);
+    /* An early source, a giant matched observation, and a recent-only
+       observation must not consume the selected complete match. */
+    char *broad = text(1000, 'd', "RELATED DIARY REFLECTIONS:\nUnrelated diary fixture.");
+    char *large = text(30000, 'v', "RELATED VISUAL EXPERIENCES:\nOVERSIZED_VISUAL_FIXTURE");
+    Message turn[] = {
+        {.role="system", .content=(char *)source},
+        {.role="system", .content=r2_wrap_retrieved_context(broad, 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context(large, 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context(record, 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context("PRIOR VISUAL EXPERIENCES:\nRECENT_ONLY_VISUAL_FIXTURE", 1, NULL)},
+        {.role="user", .content=(char *)previous},
+        {.role="assistant", .content=(char *)previous_reply},
+        {.role="user", .content=(char *)query},
+    };
+    for (size_t i=1;i<=4;i++) assert(turn[i].content);
+    const size_t count=sizeof(turn)/sizeof(turn[0]);
+    const char *old_query=ollama_authoritative_user_query,*old_stage=ollama_audit_stage;
+    ollama_authoritative_user_query=query;ollama_audit_stage="conversation-answer";
+    assert(setenv("R2_OLLAMA_NUM_CTX","2048",1)==0);
+    /* Choose a deterministic byte boundary: exact required material and
+       preceding exchange plus the selected row and omission notice.
+       Broad history is too large and cannot take space from either. */
+    size_t fixed=strlen(r2_compact_conversation_policy)+strlen(source)+2U+strlen(query);
+    size_t recent=strlen(previous)+strlen(previous_reply);
+    size_t row=strlen(turn[3].content)+2U;
+    size_t notice=strlen(r2_compact_incomplete_notice)+2U;
+    size_t capacity=fixed+recent+row+notice;
+    assert(capacity<=r2_text_input_bytes(2048,R2_TEXT_MIN_GENERATION));
+    size_t total=fixed,budget=fixed,notice_reserved=0;
+    int prediction=512;
+    assert(r2_reserve_compact_visual(turn,count,query,capacity,recent,2048,&prediction,
+        &total,&budget,&notice_reserved)==3 && total==fixed+row &&
+        budget==capacity-recent && notice_reserved==notice);
+    assert(prediction>=R2_TEXT_MIN_GENERATION && r2_text_input_bytes(2048,prediction)>=capacity);
+    set_response("I recall the violet lens.", "stop", 1);
+    int before=perform_count;
+    char *answer=r2_compact_foreground_chat(turn,count,7,query,512,60,capacity);
+    assert(answer && perform_count==before+1 && captured_contains(query) &&
+        captured_contains(previous) && captured_contains(previous_reply) &&
+        captured_contains(source) && captured_contains(description) &&
+        captured_contains(r2_compact_incomplete_notice) &&
+        !captured_contains("OVERSIZED_VISUAL_FIXTURE") && !captured_contains("RECENT_ONLY_VISUAL_FIXTURE") &&
+        !captured_contains("Unrelated diary fixture."));
+    struct json_object *messages=NULL;
+    assert(json_object_object_get_ex(captured,"messages",&messages));
+    const char *system=json_object_get_string(json_object_object_get(
+        json_object_array_get_idx(messages,0),"content"));
+    const char *first=strstr(system,description);
+    assert(first && !strstr(first+strlen(description),description));
+    free(answer);
+
+    /* Recent-only material is not a topic match; unfit matches do not
+       cause expansion of the generation allocation. */
+    total=fixed;budget=fixed;prediction=512;notice_reserved=99;
+    assert(r2_reserve_compact_visual(turn,count,query,fixed+recent+row-1,recent,
+        2048,&prediction,&total,&budget,&notice_reserved)==SIZE_MAX &&
+        total==fixed && budget==fixed && prediction==512 && !notice_reserved);
+    total=fixed;budget=fixed;prediction=512;
+    assert(r2_reserve_compact_visual(&turn[4],1,query,capacity,recent,2048,&prediction,
+        &total,&budget,&notice_reserved)==SIZE_MAX && prediction==512 && !notice_reserved);
+    /* An earlier topic row matches only a generic request verb and a
+       subject appearing in its filename, not in the observation itself.
+       Even when that row fits the initial allocation, use headroom for
+       the exact subject from a later complete native description. */
+    const char *unrelated =
+        "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\n"
+        "[2026-02-02 12:00:00] source=camera:test model=qwen image=Kestrelglass.jpg\n"
+        "I showed a blue box.\n\n";
+    char *longer = NULL;
+    assert(asprintf(&longer,"%s%s",record,
+        "The lens was resting on a piece of folded cloth beside a wooden handle, "
+        "with a small round label attached to the edge of the container. "
+        "The violet surface reflected a narrow band of light.\n\n") > 0);
+    Message competing[] = {
+        {.role="system", .content=r2_wrap_retrieved_context(unrelated,1,NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context(longer,1,NULL)}
+    };
+    assert(competing[0].content && competing[1].content);
+    size_t first_bytes=strlen(competing[0].content)+2U;
+    size_t subject_bytes=strlen(competing[1].content)+2U;
+    /* Only the unrelated row fits the original allocation. */
+    assert(subject_bytes>first_bytes);
+    total=fixed;budget=fixed+first_bytes+notice;prediction=512;notice_reserved=0;
+    size_t both_capacity=fixed+recent+subject_bytes+notice;
+    assert(both_capacity<=r2_text_input_bytes(2048,R2_TEXT_MIN_GENERATION));
+    assert(r2_reserve_compact_visual(competing,2,query,both_capacity,recent,
+        2048,&prediction,&total,&budget,&notice_reserved)==1 &&
+        total==fixed+subject_bytes && budget==both_capacity-recent && notice_reserved==notice);
+    /* No direct subject match: retain the native semantic/topic order. */
+    total=fixed;budget=fixed+first_bytes+notice;prediction=512;
+    assert(r2_reserve_compact_visual(competing,2,"What was in that?",both_capacity,recent,
+        2048,&prediction,&total,&budget,&notice_reserved)==0 &&
+        total==fixed+first_bytes);
+    free(competing[0].content);
+    free(competing[1].content);
+    free(longer);
+    for(size_t i=1;i<=4;i++) free(turn[i].content);
+    free(record);free(broad);free(large);
+    assert(setenv("R2_OLLAMA_NUM_CTX","8192",1)==0);
+    ollama_authoritative_user_query=old_query;ollama_audit_stage=old_stage;
+}
+
+static void check_associated_duplicate_slots(void)
+{
+    const char *keywords[] = {"lantern", "meteorite"};
+    R2HistorySelection selection = {0};
+    assert(r2_collect_associated_rows(keywords, 2, duplicate_association_search,
+                                     &selection) == 0);
+    assert(selection.count == 4 && !selection.incomplete &&
+           selection.ids[0] == 4 && selection.ids[1] == 3 &&
+           selection.ids[2] == 2 && selection.ids[3] == 1);
+
+    /* Visual recent pass: topic duplicates do not use new-row slots,
+       including duplicates encountered after the quota is filled. */
+    R2BoundedAssociation bounded = {&selection, 0, 3, 0};
+    assert(r2_history_append_bounded_row(&bounded, 4, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 5, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 6, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 7, "row\n", 4) == 0);
+    assert(r2_history_append_bounded_row(&bounded, 3, "row\n", 4) == 0);
+    assert(bounded.selected == 3 && selection.count == 7 && !selection.incomplete);
+    assert(r2_history_append_bounded_row(&bounded, 8, "row\n", 4) == 0);
+    assert(selection.count == 7 && selection.incomplete);
+    r2_history_release(&selection);
+}
+
+static int failed_association_cue(const char *word, int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+{
+    if (!strcmp(word, "first")) {
+        assert(limit == 3);
+        assert(visit(context, 1, "first\n", 6) == 0);
+    } else if (!strcmp(word, "broken")) {
+        assert(visit(context, 1, "duplicate\n", 10) == 0);
+        assert(visit(context, 2, "uncommitted\n", 12) == 0);
+        return -1;
+    } else if (!strcmp(word, "later")) {
+        assert(visit(context, 2, "verified\n", 9) == 0);
+        assert(visit(context, 3, "later\n", 6) == 0);
+    } else if (!strcmp(word, "allocfail")) {
+        assert(visit(context, 9, "x", SIZE_MAX) == -1);
+        return -1;
+    }
+    return 0;
+}
+
+static void check_associated_cue_failure_isolation(void)
+{
+    R2HistorySelection selection = {0};
+    const char *words[] = {"first", "broken", "later"};
+    assert(r2_collect_associated_rows(words, 3, failed_association_cue, &selection) == 0);
+    assert(selection.incomplete && selection.count == 3 &&
+           selection.ids[0] == 1 && selection.ids[1] == 2 && selection.ids[2] == 3);
+    assert(selection.length == 21 && !strcmp(selection.text, "first\nverified\nlater\n"));
+    r2_history_release(&selection);
+    const char *broken[] = {"broken"};
+    assert(r2_collect_associated_rows(broken, 1, failed_association_cue, &selection) == -1 &&
+           selection.count == 0 && selection.length == 0 && selection.incomplete);
+    r2_history_release(&selection);
+    const char *empty[] = {"broken", "empty"};
+    assert(r2_collect_associated_rows(empty, 2, failed_association_cue, &selection) == 0 &&
+           selection.count == 0 && selection.length == 0 && selection.incomplete);
+    r2_history_release(&selection);
+    const char *allocation[] = {"first", "allocfail", "later"};
+    assert(r2_collect_associated_rows(allocation, 3, failed_association_cue, &selection) ==
+           R2_ASSOCIATION_MATERIALIZATION_ERROR);
+    r2_history_release(&selection);
+}
+
+static int visual_fixture_recent_failed, visual_fixture_recent_calls;
+static int visual_fixture_recent(int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+{
+    ++visual_fixture_recent_calls;
+    assert(limit>=4 && limit<=5);
+    assert(visit(context,1,"native recent one\n",18)==0);
+    assert(visit(context,2,"native recent two\n",18)==0);
+    return visual_fixture_recent_failed ? -1 : 0;
+}
+
+static void check_visual_stream_failure_isolation(void)
+{
+    Message rows[4]={0};
+    size_t count=0;
+    int incomplete=0,unsearched=0;
+    const char *topic[]={"first"},*broken[]={"broken"},*fatal[]={"allocfail"};
+    visual_fixture_recent_calls=0;
+    visual_fixture_recent_failed=1;
+    assert(!r2_collect_visual_messages_from(rows,&count,4,topic,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched));
+    assert(count==1 && incomplete && !unsearched && visual_fixture_recent_calls==1);
+    assert(strstr(rows[0].content,"RELATED VISUAL EXPERIENCES") &&
+           strstr(rows[0].content,"first\n") && !strstr(rows[0].content,"native recent"));
+    r2_free_associated_messages(rows,count);count=0;
+
+    visual_fixture_recent_failed=0;
+    assert(!r2_collect_visual_messages_from(rows,&count,4,broken,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched));
+    assert(count==2 && incomplete && visual_fixture_recent_calls==2);
+    assert(strstr(rows[0].content,"PRIOR VISUAL EXPERIENCES") &&
+           strstr(rows[0].content,"native recent one") &&
+           strstr(rows[1].content,"native recent two") &&
+           !strstr(rows[0].content,"uncommitted"));
+    r2_free_associated_messages(rows,count);count=0;
+
+    /* A healthy recent stream deduplicates an already emitted topic ID. */
+    assert(!r2_collect_visual_messages_from(rows,&count,4,topic,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched));
+    assert(count==2 && !incomplete && visual_fixture_recent_calls==3 &&
+           strstr(rows[1].content,"native recent two") &&
+           !strstr(rows[1].content,"native recent one"));
+    r2_free_associated_messages(rows,count);count=0;
+
+    visual_fixture_recent_failed=1;
+    assert(r2_collect_visual_messages_from(rows,&count,4,broken,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched)<0 &&
+        !count && incomplete && visual_fixture_recent_calls==4);
+    assert(r2_collect_visual_messages_from(rows,&count,4,fatal,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched)==
+        R2_ASSOCIATION_MATERIALIZATION_ERROR && !count && visual_fixture_recent_calls==4);
+}
+
+static void check_associated_source_schedule(void)
+{
+    const char *query = "Compare the lantern details.";
+    char *d1 = text(800, 'd', "RELATED DIARY REFLECTIONS:\nfirst diary detail ");
+    char *d2 = text(800, 'e', "RELATED DIARY REFLECTIONS:\nsecond diary detail ");
+    char *l1 = text(800, 'l', "RELATED LIFE LOG HISTORY:\nrecorded action receipt ");
+    Message turn[] = {
+        {.role = "system", .content = r2_wrap_retrieved_context(d1, 1, NULL)},
+        {.role = "system", .content = r2_wrap_retrieved_context(d2, 1, NULL)},
+        {.role = "system", .content = r2_wrap_retrieved_context(l1, 1, NULL)},
+        {.role = "user", .content = (char *)query}
+    };
+    assert(turn[0].content && turn[1].content && turn[2].content);
+    R2AssociatedSchedule schedule = {0};
+    assert(r2_associated_source(&turn[3]) == -1);
+    assert(r2_next_associated_message(turn, 4, &schedule) == 0);
+    assert(r2_next_associated_message(turn, 4, &schedule) == 2);
+    assert(r2_next_associated_message(turn, 4, &schedule) == 1);
+    assert(r2_next_associated_message(turn, 4, &schedule) == SIZE_MAX);
+    /* The old grouped order spends both record slots on diary evidence.
+       Under the same byte budget, the first diary and Life Log receipt
+       fit together with room for the incomplete-history notice. */
+    static const char notice[] =
+        "Focused memory retrieval was incomplete. The broader historical evidence was not "
+        "fully included. An incomplete search does not prove a memory is absent.";
+    size_t capacity = strlen(r2_compact_conversation_policy) + strlen(query) +
+        strlen(turn[0].content) + strlen(turn[2].content) + strlen(notice) + 6U;
+    const char *old_query = ollama_authoritative_user_query;
+    const char *old_stage = ollama_audit_stage;
+    ollama_authoritative_user_query = query;
+    ollama_audit_stage = "conversation-answer";
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    set_response("The recorded details agree.", "stop", 1);
+    int before = perform_count;
+    char *answer = r2_compact_foreground_chat(turn, 4, 3, query, 1024, 60, capacity);
+    assert(answer && perform_count == before + 1);
+    assert(captured_contains(query) && captured_contains("first diary detail") &&
+           captured_contains("recorded action receipt") && captured_contains(notice));
+    assert(!captured_contains("second diary detail"));
+    free(answer);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
+    ollama_authoritative_user_query = old_query;
+    ollama_audit_stage = old_stage;
+    for (size_t i = 0; i < 3; ++i) free(turn[i].content);
+    free(d1); free(d2); free(l1);
 }
 
 static void check_foreground_answer_single_request(void)
@@ -2644,20 +3138,172 @@ static int deny_memory_reads(void *data, int action, const char *table,
     return action == SQLITE_READ && table && !strcmp(table, "memories") ? SQLITE_DENY : SQLITE_OK;
 }
 
+static void check_ranked_memory_spans_and_schedule(void)
+{
+    assert(!db && sqlite3_open(":memory:", &db) == SQLITE_OK);
+    assert(db_exec("CREATE TABLE memories(id INTEGER PRIMARY KEY,memory TEXT,category TEXT,"
+                   "updated_at TEXT,created_at TEXT);"
+                   "INSERT INTO memories VALUES"
+                   "(1,'lantern older','fact','2001',''),"
+                   "(2,'lantern newer'||char(10)||'[fake] embedded line','fact','2002','');") == 0);
+    R2MemorySpans spans = {0}, cached_spans = {0};
+    int partial = 0;
+    char *records = get_relevant_memories_with_spans("lantern", 2, SIZE_MAX, &partial, 1, &spans, SIZE_MAX);
+    assert(records && !partial && spans.count == 2);
+    assert(r2_memory_spans_match(&spans, strlen(records)));
+    assert(spans.lengths[0] == strlen("[fact] lantern newer\n[fake] embedded line\n"));
+    uint64_t generation = 0;
+    context_cache_invalidate();
+    assert(!context_cache_get("lantern", 2, &generation, NULL, &cached_spans, SIZE_MAX));
+    context_cache_store("lantern", 2, records, generation, 0, &spans);
+    char *cached = context_cache_get("lantern", 2, NULL, &partial, &cached_spans, SIZE_MAX);
+    assert(cached && !strcmp(cached, records) && cached_spans.count == 2 &&
+           cached_spans.lengths[0] == spans.lengths[0] && cached_spans.lengths[1] == spans.lengths[1]);
+    R2HistorySelection selection = {
+        .text = cached, .length = strlen(cached),
+        .lengths = cached_spans.lengths, .count = cached_spans.count
+    };
+    Message rows[6];
+    size_t count = 0;
+    assert(r2_history_append_messages(&selection, 0, "RANKED PERSISTENT MEMORY RECORD:\n",
+                                     rows, &count, 6) == 0 && count == 2);
+    assert(strstr(rows[0].content, "[fake] embedded line") && !strstr(rows[0].content, "lantern older"));
+    assert(strstr(rows[1].content, "lantern older"));
+    rows[2] = (Message){.role = "system", .content = r2_wrap_retrieved_context("RELATED DIARY REFLECTIONS:\nDiary", 1, NULL)};
+    rows[3] = (Message){.role = "system", .content = r2_wrap_retrieved_context("ORIGINAL CONVERSATION ARCHIVE (fixture):\nArchive", 1, NULL)};
+    rows[4] = (Message){.role = "system", .content = r2_wrap_retrieved_context("RELATED VISUAL EXPERIENCES:\nVisual", 1, NULL)};
+    rows[5] = (Message){.role = "system", .content = r2_wrap_retrieved_context("RELATED LIFE LOG HISTORY:\nLife Log", 1, NULL)};
+    for (size_t i = 2; i < 6; ++i) assert(rows[i].content);
+    R2AssociatedSchedule schedule = {0};
+    const size_t order[] = {0, 2, 3, 4, 5, 1};
+    for (size_t i = 0; i < 6; ++i)
+        assert(r2_next_associated_message(rows, 6, &schedule) == order[i]);
+    assert(r2_next_associated_message(rows, 6, &schedule) == SIZE_MAX);
+    R2OmittedRetrieval omitted = {0};
+    size_t used = 0;
+    assert(r2_select_compact_retrieval(rows[0].content, 0, 0, &used, &omitted) == 0);
+    assert(omitted.bytes == strlen(rows[0].content) && !omitted.ranked_memory);
+    assert(!r2_focused_records_need_compact(rows, 6, 100, 100, 0));
+    assert(r2_focused_records_need_compact(rows, 6, 101, 100, 0));
+    assert(!r2_focused_records_need_compact(rows, 6, 101, 100, 1));
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, 80));
+    assert(!cached_spans.count && cached_spans.record_ceiling == 80);
+    /* A12: exhaust the actual RAM cache, not the native memory owner.
+       Touch the exact ranked entry before the first capacity eviction. */
+    int source_writes = sqlite3_total_changes(db);
+    char cache_key[64];
+    for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES - 1; ++i) {
+        snprintf(cache_key, sizeof(cache_key), "filler-%zu", i);
+        context_cache_store(cache_key, 2, "unused", generation, 0, NULL);
+    }
+    char *touched = context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX);
+    assert(touched && !strcmp(touched, records));
+    free(touched);
+    context_cache_store("overflow", 2, "unused", generation, 0, NULL);
+    assert(!context_cache_get("filler-0", 2, NULL, NULL, NULL, SIZE_MAX));
+    for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES; ++i) {
+        snprintf(cache_key, sizeof(cache_key), "replacement-%zu", i);
+        context_cache_store(cache_key, 2, "unused", generation, 0, NULL);
+    }
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX));
+    char *reloaded = get_relevant_memories_with_spans("lantern", 2, SIZE_MAX, &partial, 1,
+                                                     &cached_spans, SIZE_MAX);
+    assert(reloaded && !strcmp(reloaded, records) && !partial &&
+           cached_spans.count == spans.count &&
+           cached_spans.lengths[0] == spans.lengths[0] &&
+           cached_spans.lengths[1] == spans.lengths[1]);
+    free(reloaded);
+    assert(sqlite3_total_changes(db) == source_writes);
+    /* Age the exact entry under its own mutex; no timing-dependent sleep. */
+    context_cache_store("lantern", 2, records, generation, 0, &spans);
+    pthread_mutex_lock(&context_cache_lock);
+    for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES; ++i)
+        if (context_cache[i].query && !strcmp(context_cache[i].query, "lantern"))
+            context_cache[i].created_at.tv_sec -= R2_CONTEXT_CACHE_TTL_SECONDS;
+    pthread_mutex_unlock(&context_cache_lock);
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX));
+    assert(sqlite3_total_changes(db) == source_writes);
+    r2_free_associated_messages(rows, 6);
+    free(records);
+    free(cached);
+    /* An unadmittable high-score row must not take a slot away from
+       a complete lower-ranked row, in keyword and recent searches. */
+    assert(db_exec("INSERT INTO memories VALUES"
+                   "(3,'lantern lantern '||printf('%01000d',0),'fact','2003','');") == 0);
+    records = get_relevant_memories_with_spans("lantern", 2, SIZE_MAX, &partial, 1, &spans, 80);
+    assert(records && partial == R2_MEMORY_BOUNDED && spans.count == 2 &&
+           spans.record_ceiling == 80 && strstr(records, "lantern older") &&
+           !strstr(records, "lantern lantern"));
+    free(records);
+    records = get_relevant_memories_with_spans("", 2, SIZE_MAX, &partial, 1, &spans, 80);
+    assert(records && partial == R2_MEMORY_BOUNDED && spans.count == 2 &&
+           strstr(records, "lantern older") && !strstr(records, "lantern lantern"));
+    free(records);
+    records = get_relevant_memories_with_spans("lantern", 2, SIZE_MAX, &partial, 1, &spans, SIZE_MAX);
+    assert(records && strstr(records, "lantern lantern"));
+    free(records);
+    assert(r2_ranked_memory_record_ceiling(4096) > r2_ranked_memory_record_ceiling(2048));
+    context_cache_invalidate();
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX) && !cached_spans.count);
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
+}
+
 static void check_context_cache_write_overlap(void)
 {
     const char *key = "concurrent memory fixture";
     uint64_t before, after;
-    assert(!context_cache_get(key, 10, &before, NULL));
+    assert(!context_cache_get(key, 10, &before, NULL, NULL, SIZE_MAX));
     context_cache_invalidate();
-    assert(!context_cache_get(key, 10, &after, NULL) && before != after);
-    context_cache_store(key, 10, "fresh after write", after, 0);
-    context_cache_store(key, 10, "stale pre-write result", before, R2_MEMORY_BOUNDED);
+    assert(!context_cache_get(key, 10, &after, NULL, NULL, SIZE_MAX) && before != after);
+    context_cache_store(key, 10, "fresh after write", after, 0, NULL);
+    context_cache_store(key, 10, "stale pre-write result", before, R2_MEMORY_BOUNDED, NULL);
     int bounded = -1;
-    char *cached = context_cache_get(key, 10, NULL, &bounded);
+    char *cached = context_cache_get(key, 10, NULL, &bounded, NULL, SIZE_MAX);
     assert(cached && !strcmp(cached, "fresh after write"));
     assert(bounded == 0);
     free(cached);
+    context_cache_invalidate();
+}
+
+static void check_context_cache_transaction_fence(void)
+{
+    const char *key = "memory transaction fixture";
+    uint64_t before, during_first, during_both, during_last, after;
+    context_cache_invalidate();
+    assert(!context_cache_get(key, 10, &before, NULL, NULL, SIZE_MAX));
+    context_cache_store(key, 10, "original", before, 0, NULL);
+    char *borrowed = context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX);
+    assert(borrowed && !strcmp(borrowed, "original"));
+
+    context_cache_begin_write();
+    assert(!context_cache_get(key, 10, &during_first, NULL, NULL, SIZE_MAX) &&
+           during_first != before);
+    context_cache_store(key, 10, "old SQLite snapshot", during_first, 0, NULL);
+    assert(!context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX));
+    context_cache_begin_write();
+    assert(!context_cache_get(key, 10, &during_both, NULL, NULL, SIZE_MAX) &&
+           during_both != during_first);
+    context_cache_end_write();
+    assert(!context_cache_get(key, 10, &during_last, NULL, NULL, SIZE_MAX) &&
+           during_last != during_both);
+    context_cache_store(key, 10, "snapshot between two commits", during_last, 0, NULL);
+    assert(!context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX));
+    context_cache_end_write();
+    assert(!context_cache_get(key, 10, &after, NULL, NULL, SIZE_MAX) &&
+           after != during_last);
+    const uint64_t obsolete[] = {before, during_first, during_both, during_last};
+    for (size_t i = 0; i < sizeof(obsolete) / sizeof(obsolete[0]); ++i) {
+        context_cache_store(key, 10, "obsolete", obsolete[i], 0, NULL);
+        assert(!context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX));
+    }
+    context_cache_store(key, 10, "current committed evidence", after, 0, NULL);
+    char *cached = context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX);
+    assert(cached && !strcmp(cached, "current committed evidence"));
+    /* Invalidation cannot revoke an independently owned earlier snapshot. */
+    assert(!strcmp(borrowed, "original"));
+    free(cached);
+    free(borrowed);
     context_cache_invalidate();
 }
 
@@ -2668,8 +3314,10 @@ static void check_first_answer_with_unavailable_source(void)
     const char *memory = "The azurite fixture has this exact recovered memory.";
     assert(db == NULL && sqlite3_open(":memory:", &db) == SQLITE_OK);
     assert(sqlite3_exec(db,
-        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, updated_at TEXT);"
-        "INSERT INTO memories VALUES(1,'The azurite fixture has this exact recovered memory.','fact','now');",
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY, memory TEXT, category TEXT, "
+        "updated_at TEXT, created_at TEXT DEFAULT '');"
+        "INSERT INTO memories VALUES(1,'The azurite fixture has this exact recovered memory.',"
+        "'fact','now','1999-03-01');",
         NULL, NULL, NULL) == SQLITE_OK);
     assert(message_add("user", query) == 0);
     assert(r2_log_event(R2_LOG_MEMORY, "retrieval_source_fixture", life, life, "fixture") > 0);
@@ -2688,9 +3336,11 @@ static void check_first_answer_with_unavailable_source(void)
     free(reply);
 
     assert(sqlite3_set_authorizer(db, NULL, NULL) == SQLITE_OK);
-    assert(db_exec("INSERT INTO memories VALUES(2,'azurite invalid'||char(0)||'tail','fact','now');") == 0);
+    assert(db_exec("INSERT INTO memories(id,memory,category,updated_at) "
+                   "VALUES(2,'azurite invalid'||char(0)||'tail','fact','now');") == 0);
     reply = chat_with_relevant_memories(query);
     assert(reply && perform_count == requests + 2 && captured_contains(memory));
+    assert(captured_contains("[fact | first saved 1999-03-01] The azurite fixture"));
     assert(captured_contains("could not be read fully: persistent memory"));
     assert(!captured_contains("azurite invalid"));
     free(reply);
@@ -2712,16 +3362,21 @@ static void check_first_answer_with_unavailable_source(void)
     int previous_archive_mode = original_archive_on_disk;
     original_archive_on_disk = 1;
     const char *cues[] = {"azurite"};
-    char *archive_context = strdup("Other verified evidence.");
-    assert(archive_context);
-    assert(r2_append_original_archive_matches(&archive_context, cues, 1, NULL) == 1);
-    assert(!strstr(archive_context, "record 0."));
+    Message archive_rows[MAX_ORIGINAL_ARCHIVE_MATCHES + 1] = {
+        {.role = "system", .content = "Other verified evidence."}
+    };
+    size_t archive_count = 1;
+    assert(r2_collect_original_archive_messages(archive_rows, &archive_count,
+        MAX_ORIGINAL_ARCHIVE_MATCHES + 1, cues, 1, NULL) == 1);
+    assert(archive_count == 5);
     for (int i = 1; i < 5; ++i) {
         char marker[32];
         snprintf(marker, sizeof(marker), "record %d.", i);
-        assert(strstr(archive_context, marker));
+        assert(strstr(archive_rows[i].content, marker));
+        assert(!strstr(archive_rows[i].content, "record 0."));
     }
-    free(archive_context);
+    r2_free_associated_messages(archive_rows + 1, archive_count - 1);
+    archive_count = 1;
 
     /* A malformed tail invalidates the whole scan, even after valid matches.
        Its specific status must survive compact history selection. */
@@ -2731,11 +3386,10 @@ static void check_first_answer_with_unavailable_source(void)
         assert(fputs("azurite archive fixture record 0.\n", archive) >= 0);
         assert(fputc(malformed ? 0xff : 0, archive) != EOF);
         assert(fclose(archive) == 0);
-        archive_context = strdup("Other verified evidence.");
-        assert(archive_context);
-        assert(r2_append_original_archive_matches(&archive_context, cues, 1, NULL) < 0);
-        assert(!strcmp(archive_context, "Other verified evidence."));
-        free(archive_context);
+        assert(r2_collect_original_archive_messages(archive_rows, &archive_count,
+            MAX_ORIGINAL_ARCHIVE_MATCHES + 1, cues, 1, NULL) < 0);
+        assert(archive_count == 1 &&
+               !strcmp(archive_rows[0].content, "Other verified evidence."));
         assert(setenv("R2_OLLAMA_NUM_CTX", malformed ? "8192" : "2048", 1) == 0);
         reply = chat_with_relevant_memories(query);
         assert(reply && captured_contains(query));
@@ -2752,6 +3406,66 @@ static void check_first_answer_with_unavailable_source(void)
     message_free_all();
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
+}
+
+static void check_broad_recall_receives_recent_experiences(void)
+{
+    const char *query = "What have you been up to?";
+    const char *detail = "The narrow amber handle fit inside the tray.";
+    assert(r2_log_world_event("Leather punch", "put away",
+               "R2 put the leather punch away.", detail) > 0);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    assert(message_add("user", "Good afternoon.") == 0);
+    assert(message_add("assistant", "Good afternoon. Shall we talk about astronomy?") == 0);
+    assert(message_add("user", query) == 0);
+    r2_associative_query_cache_store(query, "overview");
+    set_response("I put the leather punch away.", "stop", 1);
+    char *reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(detail) && captured_contains(query));
+    assert(captured_contains("RECENT LIFE LOG EXPERIENCES"));
+    free(reply);
+
+    /* If the same event also matched a topic, serialize it once. */
+    r2_associative_query_cache_store(query, "leather punch");
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(detail));
+    struct json_object *array, *content;
+    assert(json_object_object_get_ex(captured, "messages", &array));
+    assert(json_object_object_get_ex(json_object_array_get_idx(array, 0), "content", &content));
+    const char *first = strstr(json_object_get_string(content), detail);
+    assert(first && !strstr(first + strlen(detail), detail));
+    free(reply);
+
+    /* A large unrelated event must not displace the preceding exchange. */
+    char *oversized = text(30000, 'q', "Oversized world receipt ");
+    assert(r2_log_world_event("Lathe", "closed",
+               "The lathe cover was closed near the leather punch.", oversized) > 0);
+    free(oversized);
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    r2_associative_query_cache_store(query, "overview");
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(query) &&
+           captured_contains("Good afternoon. Shall we talk about astronomy?"));
+    assert(captured_contains(detail));
+    assert(!captured_contains("Oversized world receipt"));
+    free(reply);
+
+    /* Both recent records also match the topic. The oversized topic row
+       must not displace its smaller sibling or the preceding dialogue. */
+    assert(setenv("R2_OLLAMA_NUM_CTX", "4096", 1) == 0);
+    r2_associative_query_cache_store(query, "leather punch");
+    reply = chat_with_relevant_memories(query);
+    assert(reply && captured_contains(query) && captured_contains(detail));
+    assert(captured_contains("Good afternoon. Shall we talk about astronomy?"));
+    assert(captured_contains("RELATED LIFE LOG HISTORY"));
+    assert(!captured_contains("Oversized world receipt"));
+    assert(json_object_object_get_ex(captured, "messages", &array));
+    assert(json_object_object_get_ex(json_object_array_get_idx(array, 0), "content", &content));
+    first = strstr(json_object_get_string(content), detail);
+    assert(first && !strstr(first + strlen(detail), detail));
+    free(reply);
+    r2_associative_query_cache_clear();
+    message_free_all();
 }
 
 static void check_bounded_memory_reuses_complete_selected_rows(void)
@@ -3209,6 +3923,24 @@ static void check_context_pressure_does_not_rewrite_short_turn(void)
     free(longer_query);
 }
 
+static void check_inline_sound_cues(void)
+{
+    const char *examples[] = {
+        "Hello, Mom. *whistle:happy*",
+        "Hello, Mom.[R2_SOUND:whistle:happy]",
+        "*whistle* **whistle:happy** `*whistle:happy*`",
+        "```text\n*whistle:happy*\n```",
+        "*whistle:bad!state* and *beep:unfinished",
+        "Say \"*whistle:happy*\" literally."
+    };
+    for (size_t i = 0; i < sizeof(examples) / sizeof(examples[0]); ++i) {
+        char *reply = r2_sounds_strip_markers(examples[i]);
+        const char *expected = i == 0 ? "Hello, Mom. " : i == 1 ? "Hello, Mom." : examples[i];
+        assert(reply && !strcmp(reply, expected));
+        free(reply);
+    }
+}
+
 static void check_foreground_input_provenance(void)
 {
     const char *query = "hello R2, my darling. this is your mother speaking. it has been quite some time "
@@ -3243,11 +3975,31 @@ static void check_foreground_input_provenance(void)
             assert(captured_contains(speech ? "The transcript supplies words" :
                                               "The user entered these words directly."));
             if (!speech) assert(captured_contains("Watch status alone supplies no observation."));
+            assert(captured_contains("Local clock: "));
+            char clock_date[40];
+            r2_log_local_time(clock_date, sizeof(clock_date));
+            assert(strlen(clock_date) >= 10);
+            char clock_label[32];
+            snprintf(clock_label, sizeof(clock_label), "Local clock: %.10s", clock_date);
+            assert(captured_contains(clock_label));
             assert(!captured_contains("CURRENT CAMERA VISUAL EVIDENCE (Qwen3-VL"));
             assert(!captured_contains("CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL"));
             assert(captured_contains("Keep simple greetings brief and personal"));
+            assert(captured_contains("You are the robot running this program. Your name is R2-3PO."));
+            assert(captured_contains("and recorded memories as the source of your personal history."));
+            assert(captured_contains("through media or conversation belong to their characters, even when their names resemble yours."));
             assert(captured_contains("recognize her as Mom or Mother"));
-            assert(captured_contains("Use evidence for any experiences, activities, or perceptions you describe"));
+            assert(captured_contains("Ground claims about past actions, observations, and system status in your records"));
+            assert(captured_contains("[R2_SOUND:beep:STATE]"));
+            assert(captured_contains("[R2_SOUND:whistle:STATE]"));
+            assert(captured_contains("[R2_SOUND:whistle:curious]"));
+            assert(captured_contains("The runtime handles the marker before displaying your words."));
+            assert(captured_contains("*beep:STATE* or *whistle:STATE*"));
+            if (i == 0) {
+                assert(captured_contains("Optional action syntax, separate from your reply:"));
+                assert(captured_contains("[WORLD] look (request a room inspection)"));
+                assert(captured_contains("Describe the outcome only after you have the recorded result."));
+            }
             free(reply);
         }
     }
@@ -3281,6 +4033,154 @@ static void check_literal_retrieval_cues_precede_generated_cues(void)
     assert(mother_found && pocket_found && generated_found);
     free(plan);
     r2_associative_query_cache_clear();
+}
+
+static void check_individual_life_log_overlap(void)
+{
+    char topic_large[] = "TOPIC: large record";
+    char topic_dialogue[] = "TOPIC: exact dialogue TOOL RECEIPT";
+    char topic_small[] = "TOPIC: small record";
+    char recent_large[] = "RECENT: large record";
+    char recent_small[] = "RECENT: small record";
+    char recent_distinct[] = "RECENT: small record";
+    Message rows[] = {
+        {.role = "system", .content = topic_large},
+        {.role = "system", .content = topic_dialogue},
+        {.role = "system", .content = topic_small}
+    };
+    int64_t ids[] = {101, 102, 103}, recent_ids[] = {101, 103, 999};
+    size_t lengths[] = {strlen("large record"), strlen("exact dialogue TOOL RECEIPT"),
+                        strlen("small record")};
+    R2HistorySelection history = {
+        .ids = ids, .lengths = lengths, .count = 3, .recent_conversation_id = 102,
+        .recent_user = strdup("user"), .recent_reply = strdup("reply"),
+        .duplicate_offset = lengths[0], .duplicate_length = strlen("exact dialogue")
+    };
+    assert(history.recent_user && history.recent_reply);
+    const char *topics[3] = {0};
+    const char *records[] = {recent_large, recent_small, recent_distinct};
+    R2DialogueOverlap dialogue = {0};
+    r2_bind_life_overlaps(&history, rows, recent_ids, 3, topics, &dialogue);
+    assert(topics[0] == topic_large && topics[1] == topic_small && !topics[2]);
+    assert(dialogue.original_section == topic_dialogue && dialogue.section_without_duplicate);
+    assert(!strcmp(dialogue.section_without_duplicate, "TOPIC: See dialogue. TOOL RECEIPT"));
+    assert(!history.recent_user && !history.recent_reply);
+    R2RecentExperienceOverlap overlap = {topics, records, 3};
+    const R2RecentExperienceOverlap *previous = ollama_recent_experience_overlap;
+    ollama_recent_experience_overlap = &overlap;
+    unsigned char include[] = {0, 1, 1};
+    size_t limits[] = {0, strlen(topic_dialogue), strlen(topic_small)};
+    assert(!r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_large));
+    assert(r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_small));
+    assert(!r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_distinct));
+    include[0] = 1;
+    limits[0] = strlen(topic_large) - 1;
+    assert(!r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_large));
+    ++limits[0];
+    assert(r2_recent_experience_is_duplicate(rows, 3, include, limits, recent_large));
+    assert(!r2_recent_experience_is_duplicate(rows, 2, include, limits, recent_small));
+    ollama_recent_experience_overlap = previous;
+    free(dialogue.section_without_duplicate);
+    free(dialogue.user);
+    free(dialogue.reply);
+}
+
+static void check_archived_dialogue_overlap_serialization(void)
+{
+    char user[] = "Did we repair the sundial?";
+    char reply[] = "The pin was replaced.";
+    char original[] = "CURRENT TURN RETRIEVED CONTEXT\n"
+        "USER SAID:\nDid we repair the sundial?\nR2 REPLIED:\nThe pin was replaced.\n"
+        "COMPLETED TOOL EVIDENCE: copper pin installed.";
+    char deduplicated[] = "CURRENT TURN RETRIEVED CONTEXT\nSee dialogue.\n"
+        "COMPLETED TOOL EVIDENCE: copper pin installed.";
+    R2DialogueOverlap overlap = {original, deduplicated, user, reply};
+    Message messages[] = {
+        {.role = "system", .content = original},
+        {.role = "user", .content = user},
+        {.role = "assistant", .content = reply},
+        {.role = "user", .content = "What have you been up to?"},
+    };
+    assert(setenv("R2_OLLAMA_NUM_CTX", "2048", 1) == 0);
+    set_response("A verified answer.", "stop", 1);
+    ollama_dialogue_overlap = &overlap;
+    for (int keep_pair = 0; keep_pair <= 1; ++keep_pair) {
+        Message wire[4];
+        memcpy(wire, messages, sizeof(wire));
+        if (!keep_pair) wire[1] = messages[3];
+        ollama_authoritative_user_query = messages[3].content;
+        char *answer = ollama_chat_with_limit(wire, keep_pair ? 4 : 2, "Fixture policy", 64, 90L);
+        assert(answer && captured_contains("COMPLETED TOOL EVIDENCE: copper pin installed."));
+        free(answer);
+        if (keep_pair) {
+            assert(captured_contains("See dialogue."));
+            assert(!captured_contains("R2 REPLIED:"));
+            assert(captured_contains(user) && captured_contains(reply));
+        } else {
+            assert(!captured_contains("See dialogue."));
+            assert(captured_contains("R2 REPLIED:") && captured_contains(reply));
+        }
+    }
+    ollama_dialogue_overlap = NULL;
+    ollama_authoritative_user_query = NULL;
+}
+
+static void check_long_reply_leaves_room_for_search_concepts(void)
+{
+    const char *long_reply =
+        "Cabinet garage hangar powerlights controlpanel workshop uplink antenna "
+        "servomotor blueprint recorder amplifier amplifiercase cabinetshelves "
+        "streetlights homebase filtercartridge blueprints diagnostic electric "
+        "fixtures cameras calendar library cassette speakers microphones shutters "
+        "hallway wardrobe kitchen stationery mechanical lantern battery "
+        "headphones telemetry stopwatch regulator compressor notebook batterycase "
+        "radiator earthquake watershed railroad mountain landscape observatory "
+        "airplane screwdriver sensorhousing.";
+    char *plan = r2_associative_search_text("Could you explain it?",
+        (R2AssociativeExchange){"Tell me more.", long_reply},
+        (R2AssociativeExchange){"I meant the sundial.", "Sure."}, "copper pin");
+    assert(plan && strstr(plan, long_reply));
+
+    const char *keywords[MAX_MEMORY_KEYWORDS];
+    size_t count = extract_memory_keywords(plan, keywords);
+    assert(count >= R2_TURN_HISTORY_SEARCHES);
+    int sundial_found = 0;
+    int copper_found = 0;
+    for (size_t i = 0; i < R2_TURN_HISTORY_SEARCHES; ++i) {
+        if (!strcmp(keywords[i], "sundial")) sundial_found = 1;
+        if (!strcmp(keywords[i], "copper")) copper_found = 1;
+    }
+    assert(sundial_found && copper_found);
+    free(plan);
+}
+
+static void check_bounded_associative_cue_fairness(void)
+{
+    const char *query="Pinehinge hidden fastener aluminum steel wood carpenter brass cabinet hardware?";
+    const char *prior="Ternwick compass drawer spring mechanism holder mounting plate latch screw pin.";
+    const char *older="Aldercoil spool recording tape rubber wheel retaining clip.";
+    const char *concepts="pinehinge cinnabarlatch fastening device";
+    char *plan=r2_associative_search_text(query,(R2AssociativeExchange){prior,"Meteorite."},
+        (R2AssociativeExchange){older,"I remember that."},concepts);
+    assert(plan && strstr(plan,query) && strstr(plan,prior) && strstr(plan,older) &&
+           strstr(plan,concepts) && strstr(plan,"Meteorite."));
+    const char *keywords[MAX_MEMORY_KEYWORDS];
+    size_t count=extract_memory_keywords(plan,keywords);
+    assert(count>=R2_TURN_HISTORY_SEARCHES);
+    /* A duplicate planner cue consumes no extra opportunity. */
+    const char *expected[]={"pinehinge","hidden","cinnabarlatch","ternwick","fastening","aldercoil"};
+    for(size_t i=0;i<sizeof(expected)/sizeof(expected[0]);i++)
+        assert(!strcmp(keywords[i],expected[i]));
+    int reply_subject=0;
+    for(size_t i=0;i<R2_TURN_HISTORY_SEARCHES;i++)
+        if(!strcmp(keywords[i],"meteorite")) reply_subject=1;
+    assert(reply_subject);
+    free(plan);
+    /* The unavailable-planner path retains the original unabridged text. */
+    plan=r2_associative_search_text(query,(R2AssociativeExchange){prior,NULL},
+        (R2AssociativeExchange){0},NULL);
+    assert(plan && !strncmp(plan,query,strlen(query)) && strstr(plan,prior));
+    free(plan);
 }
 
 static int followup_subject_searches;
@@ -3360,8 +4260,7 @@ static void check_associative_planner_retains_previous_exchange(void)
     pthread_mutex_unlock(&conversation_turn_lock);
     reject_history_copy = NULL;
     assert(plan && perform_count == before + 1);
-    assert(!strncmp(plan, query, strlen(query)) &&
-           strstr(plan, first) && strstr(plan, reply));
+    assert(strstr(plan, query) && strstr(plan, first) && strstr(plan, reply));
     char *success_search = strdup(plan);
     assert(success_search);
     const char *success_keywords[MAX_MEMORY_KEYWORDS];
@@ -3883,8 +4782,8 @@ static void check_shutdown_drain_and_rollback(void)
     assert(init_db() == 0);
     core_initialized = 1;
     uint64_t cache_generation;
-    assert(context_cache_get("previous session", 3, &cache_generation, NULL) == NULL);
-    context_cache_store("previous session", 3, "stale context", cache_generation, 0);
+    assert(context_cache_get("previous session", 3, &cache_generation, NULL, NULL, SIZE_MAX) == NULL);
+    context_cache_store("previous session", 3, "stale context", cache_generation, 0, NULL);
     r2_associative_query_cache_store("previous session", "stale plan");
     assert(sqlite3_exec(db, "BEGIN IMMEDIATE;"
                         "INSERT INTO memories(memory,category) VALUES"
@@ -3913,7 +4812,7 @@ static void check_shutdown_drain_and_rollback(void)
     assert(pthread_join(thread, NULL) == 0);
     assert(!messages.items && messages.count == 0);
     assert(!r2_log_is_initialized() && db == NULL);
-    assert(context_cache_get("previous session", 3, NULL, NULL) == NULL);
+    assert(context_cache_get("previous session", 3, NULL, NULL, NULL, SIZE_MAX) == NULL);
     assert(r2_associative_query_cache_lookup("previous session") == NULL);
 
     char *reply = r2_talk("A turn arrived after shutdown.");
@@ -4346,6 +5245,7 @@ int main(void)
     check_final_budget_prefers_recent_dialogue();
     check_final_budget_keeps_exchanges_whole();
     check_optional_snapshots_yield_to_dialogue();
+    check_learned_relation_feedback_budget();
     check_optional_snapshot_survives_provisional_budget();
     check_joined_system_exact_wire_boundary();
     check_oversized_history_leaves_room_for_complete_exchange();
@@ -4361,10 +5261,23 @@ int main(void)
     check_failed_optional_history_review();
     check_multiple_required_result_reviews();
     check_compact_ranked_memory();
+    check_associated_record_allocation();
+    check_compact_historical_visual_reservation();
+    check_associated_duplicate_slots();
+    check_associated_cue_failure_isolation();
+    check_visual_stream_failure_isolation();
+    check_associated_source_schedule();
+    check_ranked_memory_spans_and_schedule();
     check_context_cache_write_overlap();
+    check_context_cache_transaction_fence();
     check_first_answer_with_unavailable_source();
+    check_broad_recall_receives_recent_experiences();
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
+    check_long_reply_leaves_room_for_search_concepts();
+    check_bounded_associative_cue_fairness();
+    check_individual_life_log_overlap();
+    check_archived_dialogue_overlap_serialization();
     check_short_turn_uses_conversation_meaning();
     check_associative_planner_retains_previous_exchange();
     check_followup_subject_reaches_associated_stores();
@@ -4460,6 +5373,7 @@ int main(void)
     check_large_optional_history_does_not_require_a_second_copy();
     check_compact_answer_does_not_shrink_for_historical_actions();
     check_second_turn_explicit_recall_retains_dialogue();
+    check_inline_sound_cues();
     check_foreground_input_provenance();
     set_response("Valid JSON prefix", "stop", 1);
     char *malformed = NULL;

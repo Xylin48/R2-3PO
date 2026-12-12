@@ -1,0 +1,297 @@
+#ifndef R2_CI_TURN_CONTEXT_H
+#define R2_CI_TURN_CONTEXT_H
+#include "r2_ci_knowledge_attention.h"
+#include "r2_ci_concept_sources.h"
+
+/* Optional foreground metadata from a genuinely selected native cue.
+ * No additional inference, workspace activation, classification, or
+ * source mutation. The read-only index connection is not a new owner.
+ * A small independent source budget bounds the synchronous recheck;
+ * larger concepts remain available to the background selected path. */
+/* Discovery may look past recent dialogue in the existing topic results.
+ * Keep direct callers and native freshness checks on their prior bound. */
+#define R2_CI_CONTEXT_CUES 12
+#define R2_CI_CONTEXT_DIRECT_CUES 2
+#define R2_CI_CONTEXT_SOURCES 6
+#define R2_CI_CONTEXT_CANDIDATES 4
+/* A transient fingerprint of a native record actually selected by the
+ * owner, before constructing inference context. This is not a registry
+ * revision or an additional persistent observation. */
+typedef struct {
+    R2EvidenceKey key;
+    unsigned char digest[R2_CI_DIGEST_BYTES];
+} R2CITurnCueReceipt;
+typedef struct {
+    R2CIConceptReview review;
+    R2CIAdoption adoption;
+    R2EvidenceKey cue;
+    char predicate[1025],scope[2049];
+    size_t sources,verified;
+    int64_t historical_roots;
+    char synthesis[R2_CI_EXTENDED_SYNTH_NOTE+1];
+} R2CITurnConceptContext;
+
+static inline int r2_ci_turn_context_key(R2CISourceReader read,void *source,int64_t id,R2EvidenceKey *out)
+{
+    *out=(R2EvidenceKey){0};
+    if(!read || id<=0) return -1;
+    R2EvidenceScopedPage p={0};
+    int rc=read(source,R2_EVIDENCE_LIFE_LOG,id-1,id,1,&p);
+    R2EvidenceKey key={p.generation,R2_EVIDENCE_LIFE_LOG,id};
+    int ok=!rc && r2_evidence_key_valid(&key) && p.page.count==1 && p.page.records &&
+        !p.page.has_more && p.page.next_after_id==id && r2_evidence_record_valid(p.page.records) &&
+        p.page.records->id==id && p.page.records->owner==key.owner;
+    r2_evidence_scoped_release(&p);
+    if(ok) *out=key;
+    return ok?1:0;
+}
+
+/* The complete catalog is the current extended result's historical
+ * source membership, not the small reasoning review window. Query one
+ * exact key through its indexed reference; never enumerate the history
+ * on the foreground path. A membership row is not a fresh native read. */
+static inline int r2_ci_turn_context_member_tx(sqlite3 *index,const R2CIConceptReview *review,
+    const R2EvidenceKey *key)
+{
+    if(!review->inventory.complete || !r2_evidence_key_valid(key)) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,
+        "SELECT s.roles FROM main.ci_inventory_source s WHERE s.candidate=?4 AND s.epoch=?5 "
+        "AND s.source=(SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,review->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,review->inventory.boundary.epoch);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) {
+        int64_t roles=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && roles>0 && roles<=31?sqlite3_step(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
+/* Add an exact observed dependency once. Keep even unavailable keys
+ * in the denominator, but never resolve them as if they had a receipt. */
+static inline int r2_ci_turn_context_receipt_tx(sqlite3 *index,const R2EvidenceKey *key,
+    R2CIRevision receipts[R2_CI_CONTEXT_SOURCES],size_t *checks,size_t *position)
+{
+    for(size_t i=0;i<*checks;i++) if(r2_evidence_key_equal(&receipts[i].key,key)) {
+        *position=i;return 0;
+    }
+    if(*checks>=R2_CI_CONTEXT_SOURCES) return -1;
+    R2CIRevision *receipt=&receipts[*checks];
+    int rc=r2_ci_revision_read_tx(index,key,receipt);
+    if(rc<0) return -1;
+    if(!rc || r2_ci_registry_dependency_tx(index,receipt)!=R2_CI_RESOLVED) {
+        receipt->key=*key;receipt->status=R2_CI_INVALID;
+    }
+    *position=(*checks)++;return 0;
+}
+
+/* The original index identity must survive both index snapshots. Native
+ * owner callbacks execute between them, outside the index transaction. */
+static inline int r2_ci_turn_context_binding_tx(sqlite3 *index,
+    const R2EvidenceGeneration *target,const R2EvidenceGeneration *journal)
+{
+    R2EvidenceGeneration t={0},j={0};
+    return !r2_ci_consolidation_token(index,&t) && !r2_ci_delivery_token(index,&j) &&
+        !memcmp(t.bytes,target->bytes,16) && !memcmp(j.bytes,journal->bytes,16);
+}
+
+/* 1 selected, 0 no bounded usable review, -1 index error. Snapshot
+ * classification and observed native receipts, release the index
+ * transaction, then re-read actual sources without modifying registry.
+ * A final review comparison rejects concurrent registry/classification
+ * changes. If even one source is unavailable or changed, do not expose
+ * old counts as current. Only proposal metadata may be returned, with
+ * verified< sources explicitly indicating an incomplete fresh review.
+ * This is not a global atomic observation or proof of truth. */
+static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    if(!out) return -1;
+    *out=(R2CITurnConceptContext){0};
+    if(!index || !target || !journal || !ids || !count || !read ||
+        ((generation || observed) && !r2_evidence_generation_valid(generation)) ||
+        !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
+    size_t cue_limit=observed?R2_CI_CONTEXT_CUES:R2_CI_CONTEXT_DIRECT_CUES;
+    if(count>cue_limit) count=cue_limit;
+    R2EvidenceKey keys[R2_CI_CONTEXT_CUES]={0};
+    const R2CITurnCueReceipt *selected_receipts[R2_CI_CONTEXT_CUES]={0};
+    size_t nk=0;
+    for(size_t i=0;i<count;i++) {
+        R2EvidenceKey key={0};
+        if(observed) {
+            key=observed[i].key;
+            if(!r2_evidence_key_valid(&key) || key.owner!=R2_EVIDENCE_LIFE_LOG ||
+                key.id!=ids[i]) continue;
+        } else if(r2_ci_turn_context_key(read,source,ids[i],&key)!=1) continue;
+        /* A numeric cue belongs to the original native search snapshot.
+           A replacement owner with a colliding ID is not that cue. */
+        if(generation && memcmp(key.generation.bytes,generation->bytes,16)) continue;
+        int duplicate=0;
+        for(size_t j=0;j<nk;j++) if(r2_evidence_key_equal(&keys[j],&key)) duplicate=1;
+        if(!duplicate) {
+            keys[nk]=key;
+            if(observed) selected_receipts[nk]=&observed[i];
+            ++nk;
+        }
+    }
+    if(!nk) return 0;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=r2_ci_turn_context_binding_tx(index,target,journal);
+    R2CIKnowledgeItem items[R2_CI_CONTEXT_CANDIDATES]={0};size_t n=0;
+    uint64_t bits[R2_CI_CONTEXT_CUES]={0};
+    for(size_t i=0;i<nk;i++) bits[i]=UINT64_C(1)<<i;
+    if(ok) ok=!r2_ci_knowledge_collect_many(index,R2_CI_KNOWLEDGE_HYPOTHESIS,keys,bits,nk,
+        0,INT64_MAX,R2_CI_CONTEXT_CANDIDATES,items,&n);
+    R2CIConceptSources s={0};R2CIConceptReview review={0};R2CIAdoption adoption={0};
+    R2CIRevision receipts[R2_CI_CONTEXT_SOURCES]={0};
+    size_t cue_positions[R2_CI_CONTEXT_CUES]={0},checks=0;
+    R2CITurnConceptContext v={0};int selected=0;
+    /* Consider a small bounded prefix of exact-key matches. An oversized
+       or unavailable first review cannot suppress a later usable one.
+       Candidate IDs are traversal order, not semantic confidence. Only
+       the selected plan incurs native dependency reads. */
+    for(size_t k=0;ok && k<n && !selected;k++) {
+        checks=0;v=(R2CITurnConceptContext){0};
+        memset(receipts,0,sizeof(receipts));
+        for(size_t i=0;i<nk;i++) cue_positions[i]=SIZE_MAX;
+        ok=r2_ci_concept_sources_tx(index,items[k].id,&s,&review)==1 &&
+            r2_ci_adoption_tx(index,&review,&adoption)>=0;
+        if(!ok) break;
+        if(!adoption.extended && s.count>R2_CI_CONTEXT_SOURCES) continue;
+        if(adoption.extended && adoption.state==R2_CI_ADOPTION_CURRENT) {
+            R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};
+            R2CIExtendedResultReceipt receipt={0};int64_t result=0;
+            ok=r2_ci_extended_result_read_tx(index,NULL,0,review.candidate,&receipt,&stage,&cursor,&result)==1 &&
+                result==adoption.id;
+            if(!ok) break;
+            v.historical_roots=stage.header.assessment.done;
+            memcpy(v.synthesis,cursor.page.note,sizeof(v.synthesis));
+        }
+        /* Preserve the legacy bounded review. Extended adoption instead
+           checks endpoints plus the actual selected cue(s), including an
+           old root outside all bounded classification/focus windows. */
+        for(size_t i=0;ok && i<s.count;i++) {
+            if(adoption.extended && !(s.sources[i].roles&(R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT))) continue;
+            size_t position=0;
+            ok=!r2_ci_turn_context_receipt_tx(index,&s.sources[i].key,receipts,&checks,&position);
+        }
+        size_t extended_cues=0;
+        for(size_t i=0;ok && i<nk;i++) {
+            if(!(items[k].matched&(UINT64_C(1)<<i))) continue;
+            if(adoption.extended) {
+                if(extended_cues==R2_CI_CONTEXT_DIRECT_CUES) break;
+                if(adoption.state==R2_CI_ADOPTION_CURRENT) {
+                    int member=r2_ci_turn_context_member_tx(index,&review,&keys[i]);
+                    if(member<0) {ok=0;break;}
+                    if(!member) continue;
+                }
+                ok=!r2_ci_turn_context_receipt_tx(index,&keys[i],receipts,&checks,&cue_positions[i]);
+                extended_cues++;
+            } else {
+                for(size_t j=0;j<checks;j++)
+                    if(r2_evidence_key_equal(&receipts[j].key,&keys[i])) {cue_positions[i]=j;break;}
+            }
+            if(ok && cue_positions[i]!=SIZE_MAX) {
+                R2CIRevision *receipt=&receipts[cue_positions[i]];
+                /* Same generation and ID do not identify the bytes
+                   selected by the earlier topic query. A refreshed
+                   receipt cannot replace the original observation.
+                   Retain the failed dependency in the check count. */
+                if(selected_receipts[i] && receipt->status==R2_CI_RESOLVED &&
+                    memcmp(receipt->digest,selected_receipts[i]->digest,R2_CI_DIGEST_BYTES))
+                    receipt->status=R2_CI_INVALID;
+                if(receipt->status==R2_CI_RESOLVED) selected=1;
+            }
+        }
+    }
+    if(r2_ci_finish(index,ok)) return -1;
+    if(!selected) return 0;
+    v.review=review;v.adoption=adoption;v.sources=checks;
+    unsigned char verified[R2_CI_CONTEXT_SOURCES]={0};
+    for(size_t i=0;i<checks;i++) {
+        if(receipts[i].status!=R2_CI_RESOLVED) continue;
+        R2EvidenceScopedPage p={0};unsigned char digest[32]={0};
+        R2CIResolution rc=r2_ci_resolve_key(read,source,&receipts[i].key,&p);
+        int same=rc==R2_CI_RESOLVED && !r2_ci_digest_record(&receipts[i].key,p.page.records,digest) &&
+            !memcmp(receipts[i].digest,digest,32);
+        r2_evidence_scoped_release(&p);
+        if(same) {v.verified++;verified[i]=1;}
+    }
+    /* Prefer the first actually verified selected cue, not the ordering
+       of endpoints or the first merely registry-current receipt. */
+    size_t cue_position=SIZE_MAX;
+    for(size_t i=0;i<nk;i++)
+        if(cue_positions[i]!=SIZE_MAX && verified[cue_positions[i]]) {cue_position=cue_positions[i];break;}
+    if(cue_position==SIZE_MAX) return 0;
+    v.cue=receipts[cue_position].key;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    /* A competing index rebind is a global failure, even if every
+       candidate, classification and source receipt happens to match. */
+    if(!r2_ci_turn_context_binding_tx(index,target,journal)) {
+        (void)r2_ci_finish(index,0);
+        return -1;
+    }
+    R2CIConceptReview after={0};R2CIAdoption adopted={0};
+    int found=r2_ci_concept_review_tx(index,review.candidate,&after);
+    int matched=found==1 && r2_ci_concept_same(&review,&after);
+    int status=matched?r2_ci_adoption_tx(index,&after,&adopted):0;
+    int exact=1;
+    /* An older relevance cue may be outside the canonical review
+       fingerprint when an extended adoption already needs reconsideration.
+       Check every positively verified receipt in the final snapshot,
+       not only the aggregate review digest. Identical new observations
+       are allowed, changed revisions and rewound receipts are not. */
+    for(size_t i=0;matched && status>=0 && exact && i<checks;i++) {
+        if(!verified[i]) continue;
+        R2CIRevision now={0};
+        int n=r2_ci_revision_read_tx(index,&receipts[i].key,&now);
+        if(n<0) exact=-1;
+        else if(!n || !r2_ci_revision_matches(&receipts[i],&now) ||
+            now.observation<receipts[i].observation ||
+            r2_ci_registry_dependency_tx(index,&now)!=R2_CI_RESOLVED) exact=0;
+        if(exact!=1) break;
+    }
+    if(r2_ci_finish(index,found>=0 && status>=0 && exact>=0)) return -1;
+    if(!exact) return 0;
+    if(!matched || adopted.id!=adoption.id || adopted.extended!=adoption.extended || adopted.state!=adoption.state) return 0;
+    memcpy(v.predicate,s.predicate,sizeof(v.predicate));memcpy(v.scope,s.scope,sizeof(v.scope));
+    /* No count from an incomplete fresh source check is carried as a
+       current review. Preserve candidate identity and fingerprint only. */
+    if(v.verified!=v.sources) {
+        R2CIOriginReview origin=v.review.review.origin;
+        if(origin.state==R2_CI_ORIGIN_CURRENT) origin.state=R2_CI_ORIGIN_UNAVAILABLE;
+        R2CIBasisReview basis=v.review.review.basis;
+        if(basis.state==R2_CI_ORIGIN_CURRENT) basis.state=R2_CI_ORIGIN_UNAVAILABLE;
+        v.review.review=(R2CIMetaReview){.state=R2_CI_META_UNRESOLVED,.incomplete=1,.origin=origin,.basis=basis};
+        if(v.adoption.state==R2_CI_ADOPTION_CURRENT) v.adoption.state=R2_CI_ADOPTION_RECONSIDER;
+    }
+    /* A prior synthesis is not present-tense evidence after a failed
+       fresh check or a disputed/obsolete adoption. */
+    if(v.adoption.state!=R2_CI_ADOPTION_CURRENT) {
+        v.historical_roots=0;memset(v.synthesis,0,sizeof(v.synthesis));
+    }
+    *out=v;return 1;
+}
+
+/* Existing ID-only and generation-scoped callers preserve their original
+ * contracts. Native topic selection uses the observed variant above. */
+static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    return r2_ci_turn_concept_context_observed(index,target,journal,generation,ids,count,NULL,read,source,out);
+}
+
+static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const int64_t *ids,size_t count,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    return r2_ci_turn_concept_context_scoped(index,target,journal,NULL,ids,count,read,source,out);
+}
+#endif

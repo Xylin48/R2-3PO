@@ -1,0 +1,139 @@
+=======================================================================
+R2-3PO — READ FIRST: COGNITIVE INTEGRATION WORKBOOK
+=======================================================================
+12 December 2026 | Revision 1.4
+
+This is the continuation of the neuroscience research workbooks in the
+Living Colors repository, adapted specifically to standalone R2.
+The user has asked that this material be retained in the active R2 branch
+and used as the development reference for the Cognitive Integration Update.
+
+READ IN ORDER
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_I.txt
+    Neuroscience and comparative research, four-layer rationale, existing
+    R2 capabilities, Living Colors research continuity and 19 references.
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_II.txt
+    Detailed functional architecture, source identity, active workspace,
+    intermediate processing, episode archive, relational knowledge,
+    recurrent coordinator, source ownership, proposed schemas, retrieval,
+    lifecycle, recovery, resource constraints and worked scenarios.
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_III.txt
+    Dependency-ordered implementation, source audit, migration strategy,
+    23 proposed acceptance experiments, performance comparison,
+    failure analysis, deployment gates and decision record.
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_IV.txt
+    Shared neurological registry, persistent cognitive cache, native
+    Nintendo-style compatibility, attention, prospective memory,
+    metacognition, concept formation and 30 proposed acceptance cases.
+    Extends the existing identity/workspace design; does not replace it.
+
+  R2_COGNITIVE_INTEGRATION_VOLUME_V.txt
+    Extended historical inventory, unresolved-gap traversal, durable
+    semantic assessment, full-chain verification, paged knowledge
+    manifest, explicit adoption, delivery and 40 proposed acceptance
+    cases. Engineering continuation of Volumes I-IV, not a replacement.
+
+WORK MODE TRANSFER — 12 December 2026
+
+  The superseded 10 December forward handoff was removed at the
+  creator's request. For historical reference only, it remains in
+  Git at 643a2f06f82d42597f70917239ce03fe3d8b41d0.
+  Follow the current creator-supplied continuation prompt, the five
+  workbook volumes and the dated implementation logs. The last
+  implementation checkpoint before handoff cleanup is 643a2f06
+  (Audit 616, P5 Phase F). Verify current HEAD; never reset to it.
+  Full native builds, V38/V39 rollback and V40 sustained workload
+  verification remain open. Continue substantive engineering first.
+  WORK_MODE_RETURN_HANDOFF.md may be updated when work is exhausted
+  or the creator expressly requests it; it is not a reason to stop.
+
+ILLUSTRATED WORKBOOK — 9 December 2026
+
+Each volume now contains numbered plain-text figures with companion SVG
+files in figures/. All figures describe conceptual mechanisms, not
+verified runtime behavior. Consult the surrounding text for constraints.
+
+  I-01   Working memory and control
+  I-02   Experience and later revision
+  II-01  Four interacting memory roles
+  II-02  Interrupted cognitive activity
+  III-01 Implementation dependencies
+  III-02 Deployment evidence gates
+  IV-01  Nintendo-style architectural continuity
+  IV-02  Persistent cognitive cache
+  IV-03  Recurrent cognitive integration
+
+THE ORIGINAL IDEA
+
+The user's proposal is a short-term integration database that cycles
+current thoughts, experiences and recalled context, and a long-term
+integration database that accumulates integrated history as the active
+context changes. The research discussion proposes an intermediate
+integration/consolidation layer and an associative knowledge layer to
+complete that architecture. A recurrent coordinator links these functions
+to existing R2. The user requested that this architecture be developed
+in extreme detail for use in subsequent work.
+
+Candidate names:
+  r2_short_term.db
+  r2_intermediate_term.db
+  r2_long_term.db
+  r2_associations.db
+
+The four logical roles are distinct. Physical file layout, exact
+schemas, activation thresholds and implementation interfaces must be
+verified and benchmarked. This is not a requirement to duplicate all
+source records into four files. Do not confuse integration with
+summarization, activation with permanent storage, or recall with a new
+experience. Keep authoritative source IDs, exact records and revisions.
+
+8 DECEMBER DESIGN EXTENSION
+
+The creator approved the registry and persistent cognitive cache as
+additional logical responsibilities. Extend existing canonical identity
+and workspace mechanisms first. Physical file count remains a measured
+engineering decision. Preserve native subsystem behavior and legacy data;
+implement learning mechanisms, not predetermined learned conclusions.
+Volume IV is required reading before further architectural changes.
+
+CONTINUITY REQUIREMENTS
+
+Preserve existing Life Log, Memory, Diary, Reality, Visual, Sensory
+Journal, Reward, Addiction and other domain owners. Preserve the
+original startup prompt, the Llama text/Qwen visual model split,
+consecutive-message continuity, existing action semantics, old data,
+ordinary shutdown and user control. Do not implement Living Colors
+world integration as part of this neurological update. New learned
+facts must originate from actual evidence, not predetermined biography.
+
+BRANCH AND STATUS
+
+Reference baseline: 795956e309d836f51a7142432c5e5f36a08af443
+Branch: audit/foreground-action-context-2026-12-04
+
+Always verify the current branch head and resume the current work.
+Do not reset to this historical reference. Consult the manual audit
+log before modifying executable code. This workbook is a proposal
+and implementation guide, not proof of an implemented feature.
+The source files inspected establish the existence of the relevant
+interfaces, not full runtime correctness. The original workbook alone
+did not create a runtime database or execute acceptance tests.
+Implementation has since progressed substantially. Consult the dated
+implementation logs for actual code, isolated test results and
+unexecuted integration/release gates; do not infer completion from
+the books. The latest implementation log and verified branch HEAD describe the current boundary.
+
+The previous Living Colors letters remain companion research, not
+a substitute for this R2-specific design. Volume I records their
+locations and reference blob IDs. The original research is not a
+complete theory of biological brains; the new architecture is a
+testable engineering interpretation of the findings.
+
+Future changes to the design should be recorded as dated revisions
+or companion volumes. Preserve the reason behind each decision,
+the original evidence, rejected alternatives, and actual test results.
+=======================================================================

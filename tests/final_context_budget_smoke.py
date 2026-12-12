@@ -20,8 +20,10 @@ def require(condition: bool, message: str) -> None:
 
 require("r2_bound_context_records" not in body and "final_context_limit" not in body,
         "selected evidence is not clipped by intermediate character caps")
-require("r2_append_association_section(&memory_context" in body,
-        "diary and visual sections use checked complete allocations")
+require("r2_collect_diary_messages(" in body and "r2_collect_visual_messages(" in body
+        and "r2_history_append_messages(&selection" in core
+        and "r2_collect_original_archive_messages(" in body,
+        "diary, visual and original archive records use checked complete allocations")
 require("r2_vision_current_frame_base64(&camera)" in core
         and "r2_vision_media_current_frame_base64(&media)" in core
         and "r2_visual_describe_encoded_frame(" in core,
@@ -54,7 +56,8 @@ require("r2_add_inference_message_bytes(&required, &system_count" in core
         and "used += n + separator;" in core,
         "required and optional text allocation includes the actual system-section delimiter")
 
-require(body.find("if (life_history.length)") < body.find("size_t base_count"),
+require(0 <= body.find("if (life_history.count)") < body.find("size_t base_count")
+        and "r2_history_append_messages(&life_history, 0," in body,
         "complete Life Log evidence is assembled before prompt construction")
 require("r2_preserve_inference_units(msgs, count" in core
         and "Complete instructions, selected recall and current turn require" in core,
@@ -78,6 +81,8 @@ require("capability_context=%d" in core and "audit_capability_context = 1" in co
 require("size_t category_remaining = reality_reserve > reality_used" in core
         and "reality_used += length;" in core,
         "provisional allocation still measures live Reality separately")
-require("Keep the user's text byte-for-byte intact." in body and "copy[context_index].content = context_content;" in body,
+require("Keep the user's text byte-for-byte intact." in body
+        and 'copy[context_index++] = (Message){.role = "system", .content = wrapped};' in body
+        and "memcpy(copy + context_index, life_rows, life_count * sizeof(*copy));" in body,
         "retrieval preserves the user's actual message separately")
 print("Final retrieved-context budget regression passed.")
