@@ -157,7 +157,7 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
     for(unsigned lane=1;lane<=5;lane+=4) {
         s->intent_lane=lane;
         R2CIRecurrentCursor before=lane==1?s->candidates:s->inventory_candidates;
-        for(int check=3;check<=4;check++) {
+        for(int check=3;check<=(lane==1?5:4);check++) {
             int stop=check;R2CISchedulerReport report={0};
             assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&stop,&report)==
                 R2_CI_SCHED_YIELDED && s->intent_lane==lane && !s->ticks_until_intent);
@@ -212,6 +212,17 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
         assert(!r2_ci_candidate_add(s->index,first,&root,1,read_source,src));
         assert(!r2_ci_candidate_add(s->index,second,&root,1,read_source,src));
     }
+    /* Both candidates now require catalog construction. The native
+       discovery step returns NEED_CATALOG without a write. */
+    int catalog_stop=3;
+    R2CIRecurrentCursor before_catalog=s->inventory_candidates;
+    int catalog_writes=sqlite3_total_changes(s->index);
+    R2CISchedulerReport catalog_report={0};
+    assert(r2_ci_scheduler_inventory_next_mode(s,read_source,src,100,yield_on_check,&catalog_stop,&catalog_report)==
+        R2_CI_INTENT_YIELDED && catalog_report.inventory_sweep==R2_CI_INV_SWEEP_NEED_CATALOG &&
+        !catalog_report.intent_id && s->inventory_candidates.after==before_catalog.after &&
+        s->inventory_candidates.through==before_catalog.through &&
+        sqlite3_total_changes(s->index)==catalog_writes);
     sql(s->index,"CREATE TEMP TRIGGER fail_inventory BEFORE INSERT ON main.ci_inventory_pass "
         "WHEN new.candidate=(SELECT min(id) FROM ci_candidate) "
         "BEGIN SELECT RAISE(ABORT,'injected catalog failure'); END;");
