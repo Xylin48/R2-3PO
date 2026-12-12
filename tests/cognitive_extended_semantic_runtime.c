@@ -1944,7 +1944,18 @@ static int run(int eligible)
     sqlite3 *dest=NULL;
     assert(!sqlite3_open(dest_path,&dest));
     sql(dest,"PRAGMA foreign_keys=ON;");
-    assert(!r2_ci_extended_stage_init(dest) && !r2_ci_stage_begin(dest,&staged.header));
+    assert(!r2_ci_extended_stage_init(dest));
+    sql(dest,"CREATE TEMP TRIGGER distort_header AFTER INSERT ON ci_extended_manifest_v1 "
+        "BEGIN UPDATE ci_extended_manifest_v1 SET header=zeroblob(length(header)) WHERE id=new.id; END;");
+    assert(r2_ci_stage_begin(dest,&staged.header)<0 &&
+        !scalar(dest,"SELECT count(*) FROM ci_extended_manifest_v1;") &&
+        !scalar(dest,"SELECT count(*) FROM ci_extended_stage_epoch_v1;"));
+    sql(dest,"DROP TRIGGER temp.distort_header;");
+    assert(!r2_ci_stage_begin(dest,&staged.header));
+    int64_t manifest_epoch=0;
+    assert(!r2_ci_stage_epoch(dest,staged.header.digest,&manifest_epoch) && manifest_epoch==1);
+    assert(!r2_ci_stage_begin(dest,&staged.header) &&
+        scalar(dest,"SELECT serial FROM ci_extended_stage_epoch_v1;")==manifest_epoch);
     R2CIExtendedStageReader verifier={0};
     assert(!r2_ci_stage_verify_begin(dest,staged.header.digest,&verifier));
     for(int pos=1;pos<=frames;pos++) {
@@ -1956,8 +1967,21 @@ static int run(int eligible)
             assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)<0 &&
                 scalar(dest,"SELECT count(*) FROM ci_extended_frame_v1;")==1);
             sql(dest,"DROP TRIGGER fail_cursor;");
+            sql(dest,"CREATE TEMP TRIGGER distort_prior_frame AFTER INSERT ON ci_extended_frame_v1 "
+                "BEGIN UPDATE ci_extended_frame_v1 SET payload=zeroblob(length(payload)) WHERE position=1; END;");
+            assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)<0 &&
+                scalar(dest,"SELECT count(*) FROM ci_extended_frame_v1;")==1 &&
+                scalar(dest,"SELECT serial FROM ci_extended_stage_epoch_v1;")==4);
+            sql(dest,"DROP TRIGGER temp.distort_prior_frame;");
+            sql(dest,"CREATE TEMP TRIGGER distort_new_frame AFTER INSERT ON ci_extended_frame_v1 "
+                "BEGIN UPDATE ci_extended_frame_v1 SET payload=zeroblob(length(payload)) WHERE position=new.position; END;");
+            assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)<0 &&
+                scalar(dest,"SELECT count(*) FROM ci_extended_frame_v1;")==1 &&
+                scalar(dest,"SELECT serial FROM ci_extended_stage_epoch_v1;")==4);
+            sql(dest,"DROP TRIGGER temp.distort_new_frame;");
         }
         assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)==1);
+        assert(scalar(dest,"SELECT serial FROM ci_extended_stage_epoch_v1;")==1+3*(int64_t)pos);
         assert(!r2_ci_stage_append(dest,staged.header.digest,pos,&frame));
         frame.digest[0]^=1;
         assert(r2_ci_stage_append(dest,staged.header.digest,pos,&frame)<0);
@@ -1967,8 +1991,35 @@ static int run(int eligible)
     assert(r2_ci_stage_verify_begin(dest,export.header.digest,&verifier)==1);
     for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_next(dest,&verifier)==1);
     assert(!r2_ci_stage_verify_next(dest,&verifier) && !memcmp(verifier.stage.seal,seal,32));
-    for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1);
+    sql(dest,"CREATE TEMP TRIGGER distort_verified_frame BEFORE INSERT ON ci_extended_verify_v1 "
+        "BEGIN UPDATE ci_extended_frame_v1 SET payload=payload WHERE position=1; END;");
+    assert(r2_ci_stage_verify_durable(dest,export.header.digest)<0 &&
+        !scalar(dest,"SELECT count(*) FROM ci_extended_verify_v1;") &&
+        scalar(dest,"SELECT serial FROM ci_extended_stage_epoch_v1;")==1+3*(int64_t)frames);
+    sql(dest,"DROP TRIGGER temp.distort_verified_frame;");
+    assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1);
+    sql(dest,"CREATE TEMP TRIGGER distort_verify_cursor AFTER UPDATE ON ci_extended_verify_v1 "
+        "BEGIN UPDATE ci_extended_verify_v1 SET checksum=zeroblob(32); END;");
+    assert(r2_ci_stage_verify_durable(dest,export.header.digest)<0 &&
+        scalar(dest,"SELECT position FROM ci_extended_verify_v1;")==1);
+    sql(dest,"DROP TRIGGER temp.distort_verify_cursor;");
+    for(int pos=2;pos<=frames;pos++) assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1);
     assert(!r2_ci_stage_verify_durable(dest,export.header.digest));
+    sql(dest,"PRAGMA recursive_triggers=OFF;"
+        "INSERT OR REPLACE INTO ci_extended_manifest_v1 SELECT * FROM ci_extended_manifest_v1;");
+    assert(!scalar(dest,"SELECT count(*) FROM ci_extended_verify_v1;"));
+    for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1);
+    assert(sqlite3_exec(dest,"UPDATE ci_extended_frame_v1 SET position=1.5 WHERE position=2;",
+        NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    /* Simulate a pre-upgrade fractional ordinal, then reinstall its
+       additive guard without changing the damaged original frame. */
+    sql(dest,"DROP TRIGGER ci_extended_frame_integer_u_v1;"
+        "UPDATE ci_extended_frame_v1 SET position=1.5 WHERE position=2;");
+    assert(!r2_ci_extended_stage_init(dest) &&
+        r2_ci_stage_verify_durable(dest,export.header.digest)==1 &&
+        r2_ci_stage_verify_durable(dest,export.header.digest)<0);
+    sql(dest,"UPDATE ci_extended_frame_v1 SET position=2 WHERE position=1.5;");
+    for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1);
     sql(dest,"UPDATE ci_extended_frame_v1 SET payload=substr(payload,1,length(payload)-1) WHERE position=2;");
     assert(!scalar(dest,"SELECT count(*) FROM ci_extended_verify_v1;"));
     assert(r2_ci_stage_verify_durable(dest,export.header.digest)==1 &&
