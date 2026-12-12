@@ -5902,3 +5902,18 @@ the SQL probe/rollback behavior, not the complete C reader. Native
 build and eight executable transitions remain unexecuted here. No main
 merge, physical deployment, Alternate Self Lab or Living Colors work.
 P5 remains open.
+
+Audit 611 follow-up verification: exact committed extended_history
+function (3885 ASCII bytes, FNV-1a f41af6e6) transferred to a local
+Python SQLite harness and compiled/executed. Missing optional sidecars
+returned empty history. A synthetic accepted pending decision with its
+sealed source manifest and slot advanced to an applied decision with
+matching destination result, frame, observation and proof while all
+prior immutable rows remained. Six fault injections independently
+failed the subset preservation check: fractional reasoning slot,
+terminal-state regression, changed frame payload, missing proof,
+changed result note and deleted delivery observation. Savepoint
+rollback restored the original snapshots after each mutation. This
+verifies the actual new reader and its history contract against small
+synthetic schemas; it does not seed pending operations in real R2
+executables or establish the V38/V39 acceptance gate.
