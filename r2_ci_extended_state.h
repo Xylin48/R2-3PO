@@ -83,7 +83,22 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "PRIMARY KEY(thread,review,fence,ref),UNIQUE(thread,review,fence,ordinal),"
         "UNIQUE(thread,review,fence,generation,native_id),"
         "FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version),"
-        "FOREIGN KEY(receipt,slot) REFERENCES ci_concept_reasoning_source(receipt,slot));",
+        "FOREIGN KEY(receipt,slot) REFERENCES ci_concept_reasoning_source(receipt,slot));"
+        /* An explicitly authorized second ordered pass has its own fence.
+           Keep old sessions and deferrals. One retry per canonical basis. */
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_retry_v1("
+        "thread INTEGER NOT NULL REFERENCES ci_thread(id),"
+        "review BLOB NOT NULL CHECK(typeof(review)='blob' AND length(review)=32),"
+        "basis_fence INTEGER NOT NULL CHECK(basis_fence>=0),"
+        "version INTEGER NOT NULL CHECK(version>basis_fence),receipt INTEGER NOT NULL UNIQUE,"
+        "prior_start INTEGER NOT NULL CHECK(prior_start>=0 AND prior_start<version),"
+        "prior_done INTEGER NOT NULL CHECK(prior_done>=0),"
+        "prior_deferred INTEGER NOT NULL CHECK(prior_deferred>0),"
+        "CHECK((prior_start=0)=(prior_done=0)),"
+        "CHECK(prior_start=0 OR prior_start>basis_fence),"
+        "PRIMARY KEY(thread,review,basis_fence),"
+        "FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version),"
+        "FOREIGN KEY(receipt) REFERENCES ci_concept_reasoning(id));",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(work,ok);
 }
@@ -198,6 +213,64 @@ static inline int r2_ci_extended_gap_fence_tx(sqlite3 *work,const R2CIExtendedSe
     *out=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
     if(rc==SQLITE_ROW) rc=sqlite3_step(st);
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
+/* Retry metadata is read independently of the active pass. A missing
+ * table is the legacy, first-pass-only contract. Do not activate it
+ * until a caller has explicitly saved a retry decision. */
+typedef struct {
+    int64_t basis_fence,version,receipt,prior_start,prior_done,prior_deferred;
+} R2CIExtendedRetry;
+
+static inline int r2_ci_extended_retry_read_tx(sqlite3 *work,const R2CIExtendedSession *s,
+    int64_t version,int64_t basis_fence,R2CIExtendedRetry *out)
+{
+    *out=(R2CIExtendedRetry){0};
+    if(!work || sqlite3_get_autocommit(work) || !s || s->thread<=0 ||
+        version<=0 || basis_fence<0 || basis_fence>=version || s->total<=0) return -1;
+    int64_t installed=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_retry_v1';",&installed)) return -1;
+    if(!installed) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT a.version,a.receipt,a.prior_start,a.prior_done,a.prior_deferred,"
+        "r.thread=a.thread AND r.version=a.version AND r.wait=0 AND r.polarity=0 AND r.status=0 "
+        "AND c.candidate=?5 AND c.target=?6 AND c.journal=?7 AND c.digest=a.review "
+        "AND EXISTS(SELECT 1 FROM main.ci_concept_reasoning_source x WHERE x.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis b WHERE b.receipt=a.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_synthesis b WHERE b.receipt=a.receipt) "
+        "FROM main.ci_extended_retry_v1 a LEFT JOIN main.ci_concept_reasoning r ON r.id=a.receipt "
+        "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=a.thread AND c.version=a.version "
+        "WHERE a.thread=?1 AND a.review=?2 AND a.basis_fence=?3 AND a.version<=?4;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,basis_fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,s->candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,s->target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,s->journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    R2CIExtendedRetry a={.basis_fence=basis_fence};
+    if(found) {
+        a.version=sqlite3_column_int64(st,0);a.receipt=sqlite3_column_int64(st,1);
+        a.prior_start=sqlite3_column_int64(st,2);a.prior_done=sqlite3_column_int64(st,3);
+        a.prior_deferred=sqlite3_column_int64(st,4);
+        int ok=a.version>basis_fence && a.version<=version && a.receipt>0 &&
+            a.prior_done>=0 && a.prior_done<s->total &&
+            a.prior_deferred==s->total-a.prior_done &&
+            (a.prior_done?(a.prior_start>basis_fence && a.prior_start<a.version):!a.prior_start) &&
+            sqlite3_column_type(st,5)==SQLITE_INTEGER && sqlite3_column_int(st,5)==1;
+        for(int i=0;ok && i<5;i++) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(found) *out=a;
+    return found;
 }
 
 static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
