@@ -3098,6 +3098,41 @@ static void check_ranked_memory_spans_and_schedule(void)
     assert(!r2_focused_records_need_compact(rows, 6, 101, 100, 1));
     assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, 80));
     assert(!cached_spans.count && cached_spans.record_ceiling == 80);
+    /* A12: exhaust the actual RAM cache, not the native memory owner.
+       Touch the exact ranked entry before the first capacity eviction. */
+    int source_writes = sqlite3_total_changes(db);
+    char cache_key[64];
+    for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES - 1; ++i) {
+        snprintf(cache_key, sizeof(cache_key), "filler-%zu", i);
+        context_cache_store(cache_key, 2, "unused", generation, 0, NULL);
+    }
+    char *touched = context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX);
+    assert(touched && !strcmp(touched, records));
+    free(touched);
+    context_cache_store("overflow", 2, "unused", generation, 0, NULL);
+    assert(!context_cache_get("filler-0", 2, NULL, NULL, NULL, SIZE_MAX));
+    for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES; ++i) {
+        snprintf(cache_key, sizeof(cache_key), "replacement-%zu", i);
+        context_cache_store(cache_key, 2, "unused", generation, 0, NULL);
+    }
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX));
+    char *reloaded = get_relevant_memories_with_spans("lantern", 2, SIZE_MAX, &partial, 1,
+                                                     &cached_spans, SIZE_MAX);
+    assert(reloaded && !strcmp(reloaded, records) && !partial &&
+           cached_spans.count == spans.count &&
+           cached_spans.lengths[0] == spans.lengths[0] &&
+           cached_spans.lengths[1] == spans.lengths[1]);
+    free(reloaded);
+    assert(sqlite3_total_changes(db) == source_writes);
+    /* Age the exact entry under its own mutex; no timing-dependent sleep. */
+    context_cache_store("lantern", 2, records, generation, 0, &spans);
+    pthread_mutex_lock(&context_cache_lock);
+    for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES; ++i)
+        if (context_cache[i].query && !strcmp(context_cache[i].query, "lantern"))
+            context_cache[i].created_at.tv_sec -= R2_CONTEXT_CACHE_TTL_SECONDS;
+    pthread_mutex_unlock(&context_cache_lock);
+    assert(!context_cache_get("lantern", 2, NULL, NULL, &cached_spans, SIZE_MAX));
+    assert(sqlite3_total_changes(db) == source_writes);
     r2_free_associated_messages(rows, 6);
     free(records);
     free(cached);
