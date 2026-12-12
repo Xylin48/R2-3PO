@@ -140,14 +140,16 @@ static inline int r2_ci_extended_root_verify_step(sqlite3 *work,sqlite3 *index,
     if(memcmp(scope,c.scope,32)) return 0;
     if(count) {
         if(sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-        int64_t now=0;
-        int failed=r2_ci_extended_root_epoch(work,thread,lane,&now);
+        int64_t now=0,audit=0,after=0;
+        int failed=r2_ci_extended_root_epoch(work,thread,lane,&now) ||
+            r2_ci_audit_epoch(work,thread,&audit);
         int same=!failed && now==c.epoch;
         if(same) {
             R2CIExtendedGapCursor saved=c;saved.checked=0;
             failed=r2_ci_extended_root_save_tx(work,thread,lane,&c) ||
                 r2_ci_extended_root_resume_tx(work,thread,lane,&saved) || saved.checked!=c.checked ||
-                r2_ci_extended_root_epoch(work,thread,lane,&now) || now!=c.epoch;
+                r2_ci_extended_root_epoch(work,thread,lane,&now) || now!=c.epoch ||
+                r2_ci_audit_epoch(work,thread,&after) || after!=audit;
         }
         if(failed || !same) {
             (void)r2_ci_finish(work,0);return failed?-1:0;

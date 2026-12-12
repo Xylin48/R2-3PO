@@ -95,9 +95,9 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
         unsigned char scope[32];
         const R2CIExtendedGapCursor *c=&s->root_cursor[lane-1];
         int fresh=r2_ci_extended_root_work_current(work,s->thread,lane,c,0);
-        if(fresh<0 || r2_ci_extended_root_scope(work,index,&s->extended.progress,lane,scope))
+        if(fresh<0 || (c->observed && r2_ci_extended_root_scope(work,index,&s->extended.progress,lane,scope)))
             return R2_CI_CONCEPT_REFRESH_ERROR;
-        if(!fresh || memcmp(scope,c->scope,32)) return R2_CI_CONCEPT_REFRESH_RETRY;
+        if(!fresh || (c->observed && memcmp(scope,c->scope,32))) return R2_CI_CONCEPT_REFRESH_RETRY;
     }
     return R2_CI_CONCEPT_REFRESH_PROGRESS;
 }

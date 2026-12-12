@@ -85,7 +85,10 @@ static int prepare_result(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread 
     R2CIConceptSelection *selection,R2CIReasoningInput *in)
 {
     const R2CICoordinator *b=&s->recurrent.maintenance;
-    assert(r2_ci_concept_selection_begin(b,s->work,s->queue,s->index,t->id,t->version,selection)==R2_CI_CONCEPT_REFRESH_PROGRESS);
+    R2CIConceptRefreshResult begun=R2_CI_CONCEPT_REFRESH_RETRY;
+    for(int page=0;page<32 && begun==R2_CI_CONCEPT_REFRESH_RETRY;page++)
+        begun=r2_ci_concept_selection_begin(b,s->work,s->queue,s->index,t->id,t->version,selection);
+    assert(begun==R2_CI_CONCEPT_REFRESH_PROGRESS);
     while(selection->result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
         R2CIConceptRefreshResult rc=r2_ci_concept_selection_step(b,s->work,s->queue,s->index,selection,reader,src);
         assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
@@ -681,19 +684,19 @@ static int run(int eligible)
         sql(s.work,"BEGIN; DROP TABLE ci_extended_deferral_seal_v1;");
         assert(!r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress));
         sql(s.work,"ROLLBACK;");
-        sql(s.work,"CREATE TRIGGER fail_retry BEFORE INSERT ON ci_extended_retry_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+        sql(s.work,"CREATE TEMP TRIGGER fail_retry BEFORE INSERT ON ci_extended_retry_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning);
-        sql(s.work,"DROP TRIGGER fail_retry;");
-        sql(s.work,"CREATE TRIGGER distort_retry AFTER INSERT ON ci_extended_retry_v1 BEGIN "
+        sql(s.work,"DROP TRIGGER temp.fail_retry;");
+        sql(s.work,"CREATE TEMP TRIGGER distort_retry AFTER INSERT ON ci_extended_retry_v1 BEGIN "
             "DELETE FROM ci_extended_deferred_v1 WHERE thread=new.thread AND review=new.review "
             "AND fence=new.basis_fence AND ordinal=1; END;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==first_deferred &&
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning);
-        sql(s.work,"DROP TRIGGER distort_retry;");
+        sql(s.work,"DROP TRIGGER temp.distort_retry;");
         int64_t prior_epoch=0;
         assert(!r2_ci_audit_epoch(s.work,t.id,&prior_epoch) && prior_epoch>0);
         const char *prior_mutations[]={
@@ -706,7 +709,7 @@ static int run(int eligible)
         };
         for(size_t i=0;i<sizeof(prior_mutations)/sizeof(prior_mutations[0]);i++) {
             char trigger[640];
-            int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_retry_prior AFTER INSERT ON ci_extended_retry_v1 "
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TEMP TRIGGER distort_retry_prior AFTER INSERT ON ci_extended_retry_v1 "
                 "BEGIN %s END;",prior_mutations[i]);
             assert(n>0 && (size_t)n<sizeof(trigger));
             sql(s.work,trigger);
@@ -717,11 +720,11 @@ static int run(int eligible)
                 r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
             int64_t after_rollback=0;
             assert(!r2_ci_audit_epoch(s.work,t.id,&after_rollback) && after_rollback==prior_epoch);
-            sql(s.work,"DROP TRIGGER distort_retry_prior;");
+            sql(s.work,"DROP TRIGGER temp.distort_retry_prior;");
         }
         for(size_t slot=1;slot<=d.considered_count;slot++) {
             char trigger[320];
-            int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_retry_source AFTER INSERT ON ci_extended_retry_v1 "
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TEMP TRIGGER distort_retry_source AFTER INSERT ON ci_extended_retry_v1 "
                 "BEGIN UPDATE ci_concept_reasoning_source SET observation=observation+1 "
                 "WHERE receipt=new.receipt AND slot=%zu; END;",slot);
             assert(n>0 && (size_t)n<sizeof(trigger));
@@ -730,7 +733,7 @@ static int run(int eligible)
                 !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
                 scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
                 r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
-            sql(s.work,"DROP TRIGGER distort_retry_source;");
+            sql(s.work,"DROP TRIGGER temp.distort_retry_source;");
         }
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         int64_t retry_version=saved.version;
@@ -950,20 +953,20 @@ static int run(int eligible)
             !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;"));
         assert(!parse(&in,defer,&d) && d.extended_deferred_slot==1 && !d.extended_slot && !d.extended_assessment.kind);
         int64_t reasoning=scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;");
-        sql(s.work,"CREATE TRIGGER fail_deferral BEFORE INSERT ON ci_extended_deferred_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+        sql(s.work,"CREATE TEMP TRIGGER fail_deferral BEFORE INSERT ON ci_extended_deferred_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR);
         assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;") &&
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
             r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
-        sql(s.work,"DROP TRIGGER fail_deferral;");
-        sql(s.work,"CREATE TRIGGER distort_deferral_seal AFTER INSERT ON ci_extended_deferral_seal_v1 "
+        sql(s.work,"DROP TRIGGER temp.fail_deferral;");
+        sql(s.work,"CREATE TEMP TRIGGER distort_deferral_seal AFTER INSERT ON ci_extended_deferral_seal_v1 "
             "BEGIN UPDATE ci_extended_deferred_v1 SET note='Changed at seal insertion.' WHERE receipt=new.receipt; END;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;") &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_deferral_seal_v1;") &&
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
             r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
-        sql(s.work,"DROP TRIGGER distort_deferral_seal;");
+        sql(s.work,"DROP TRIGGER temp.distort_deferral_seal;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferral_seal_v1;")==1);
         assert((sqlite3_exec(s.work,"UPDATE ci_extended_deferral_seal_v1 SET seal=seal;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
@@ -992,7 +995,7 @@ static int run(int eligible)
         };
         for(size_t i=0;i<sizeof(gap_changes)/sizeof(gap_changes[0]);i++) {
             char trigger[512];
-            int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_gap_provenance AFTER INSERT ON ci_extended_gap "
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TEMP TRIGGER distort_gap_provenance AFTER INSERT ON ci_extended_gap "
                 "BEGIN UPDATE ci_extended_gap SET %s WHERE thread=new.thread AND fence=new.fence "
                 "AND review=new.review AND ref=new.ref; END;",gap_changes[i]);
             assert(n>0 && (size_t)n<sizeof(trigger));
@@ -1000,7 +1003,7 @@ static int run(int eligible)
             assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
                 !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;") &&
                 r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
-            sql(s.work,"DROP TRIGGER distort_gap_provenance;");
+            sql(s.work,"DROP TRIGGER temp.distort_gap_provenance;");
         }
         assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=3 AND reason=7;")==1);
@@ -1114,11 +1117,11 @@ static int run(int eligible)
         if(!i) {
             R2CIReasoningDecision wrong=d;wrong.extended.next.ref++;
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&wrong,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
-            sql(s.work,"CREATE TRIGGER fail_extended BEFORE INSERT ON ci_extended_assessment BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+            sql(s.work,"CREATE TEMP TRIGGER fail_extended BEFORE INSERT ON ci_extended_assessment BEGIN SELECT RAISE(ABORT,'fixture'); END;");
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR);
             assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_session;") &&
                 !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;"));
-            sql(s.work,"DROP TRIGGER fail_extended;");
+            sql(s.work,"DROP TRIGGER temp.fail_extended;");
         }
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         t=saved;r2_ci_reasoning_input_release(&in);
@@ -1160,10 +1163,10 @@ static int run(int eligible)
             sql(s.work,"UPDATE ci_extended_assessment SET note='Scoped interpretation of the supplied preference.' WHERE ordinal=1;");
             R2CIReasoningDecision wrong=d;wrong.extended_synthesis.page[0].chain[0]^=1;
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&wrong,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
-            sql(s.work,"CREATE TRIGGER fail_extended_synth BEFORE INSERT ON ci_extended_synthesis BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+            sql(s.work,"CREATE TEMP TRIGGER fail_extended_synth BEFORE INSERT ON ci_extended_synthesis BEGIN SELECT RAISE(ABORT,'fixture'); END;");
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR);
             assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;"));
-            sql(s.work,"DROP TRIGGER fail_extended_synth;");
+            sql(s.work,"DROP TRIGGER temp.fail_extended_synth;");
         }
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         t=saved;r2_ci_reasoning_input_release(&in);
@@ -1475,17 +1478,17 @@ static int run(int eligible)
     assert(!r2_ci_revision_refresh(s.index,&oversized,reader,src,&receipt,&payload));
     r2_evidence_scoped_release(&payload);
     v=catalog(s.index,candidate);
-    sql(s.work,"CREATE TRIGGER fail_gap BEFORE INSERT ON ci_extended_gap BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    sql(s.work,"CREATE TEMP TRIGGER fail_gap BEFORE INSERT ON ci_extended_gap BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
         !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;"));
-    sql(s.work,"DROP TRIGGER fail_gap;");
-    sql(s.work,"CREATE TRIGGER distort_gap AFTER INSERT ON ci_extended_gap "
+    sql(s.work,"DROP TRIGGER temp.fail_gap;");
+    sql(s.work,"CREATE TEMP TRIGGER distort_gap AFTER INSERT ON ci_extended_gap "
         "BEGIN UPDATE ci_extended_gap SET ordinal=ordinal+1 WHERE thread=new.thread "
         "AND fence=new.fence AND review=new.review AND ref=new.ref; END;");
     assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
         !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;") &&
         r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
-    sql(s.work,"DROP TRIGGER distort_gap;");
+    sql(s.work,"DROP TRIGGER temp.distort_gap;");
     assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED && !in.count && !in.json &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=1 AND reason=7 AND revision>0;")==1 &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS);

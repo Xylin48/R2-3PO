@@ -97,10 +97,10 @@ static inline int r2_ci_audit_index_init(sqlite3 *index)
 #define R2_CI_ROOT_EPOCH_REPLACE(TABLE,LANE) \
     "INSERT INTO ci_extended_root_epoch_v1(thread,lane,serial) SELECT thread," LANE ",1 FROM " TABLE \
     " WHERE receipt=new.receipt AND thread<>new.thread ON CONFLICT(thread,lane) DO UPDATE SET serial=serial+1;"
-#define R2_CI_ROOT_EPOCH_RECORD(TABLE,LANE) \
+#define R2_CI_ROOT_EPOCH_RECORD(TABLE,LANE,PASS) \
     "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_i AFTER INSERT ON " TABLE \
     " BEGIN " R2_CI_ROOT_EPOCH_BUMP("new.thread",LANE) " END;" \
-    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_u AFTER UPDATE ON " TABLE \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_u AFTER UPDATE OF thread,ordinal,ref,generation,native_id,receipt," PASS " ON " TABLE \
     " BEGIN " R2_CI_ROOT_EPOCH_BUMP("old.thread",LANE) R2_CI_ROOT_EPOCH_BUMP("new.thread",LANE) " END;" \
     "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_d AFTER DELETE ON " TABLE \
     " BEGIN " R2_CI_ROOT_EPOCH_BUMP("old.thread",LANE) " END;" \
@@ -171,8 +171,8 @@ static inline int r2_ci_audit_workspace_init(sqlite3 *work)
         "thread INTEGER NOT NULL,lane INTEGER NOT NULL CHECK(lane IN(1,2)),"
         "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0),"
         "PRIMARY KEY(thread,lane)) WITHOUT ROWID;"
-        R2_CI_ROOT_EPOCH_RECORD("ci_extended_deferred_v1","1")
-        R2_CI_ROOT_EPOCH_RECORD("ci_extended_assessment","2")
+        R2_CI_ROOT_EPOCH_RECORD("ci_extended_deferred_v1","1","review,fence")
+        R2_CI_ROOT_EPOCH_RECORD("ci_extended_assessment","2","start_version")
         "CREATE TABLE IF NOT EXISTS main.ci_extended_root_cursor_v1("
         "thread INTEGER NOT NULL REFERENCES ci_thread(id),lane INTEGER NOT NULL CHECK(lane IN(1,2)),"
         "scope BLOB NOT NULL CHECK(length(scope)=32),epoch INTEGER NOT NULL CHECK(epoch>=0),"
