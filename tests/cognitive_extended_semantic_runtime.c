@@ -160,13 +160,21 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,i};
         assert(!r2_ci_candidate_add(s->index,formed.candidate,&key,1,reader,src));
     }
+    if(change_before_publish==3) {
+        sql(src,"INSERT INTO r2_sensory_journal VALUES(4,'conversation','a');");
+        for(int i=3;i<=4;i++) {
+            R2EvidenceKey mirror={g,R2_EVIDENCE_SENSORY_INDEX,i};
+            assert(!r2_ci_candidate_add(s->index,formed.candidate,&mirror,1,reader,src));
+        }
+    }
     R2CIHistoryReduction reduced={0};
     for(int i=0;i<roots+5 && !reduced.complete;i++) {
         R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(s->index,formed.candidate,&reduced);
         assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
     }
     assert(reduced.complete && reduced.supporting>=2 && reduced.later_supporting);
-    assert(catalog(s->index,formed.candidate).roots==roots);
+    R2CIInventoryState inventory=catalog(s->index,formed.candidate);
+    assert(inventory.roots==roots && inventory.sources==roots+(change_before_publish==3?2:0));
     R2CIConceptReview review={0};R2CIThread t={0},saved={0};
     assert(r2_ci_concept_review(s->index,formed.candidate,&review)==1);
     assert(r2_ci_concept_thread_begin(b,s->work,s->queue,s->index,&review,&t)==R2_CI_CONCEPT_OK);
@@ -179,6 +187,12 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
             "{\"slot\":1,\"kind\":\"support\",\"note\":\"The original reported preference supports this scope.\"}}":
             "{\"wait\":false,\"note\":\"Integrate this page.\",\"classification\":null,\"extended_synthesis\":"
             "{\"note\":\"A revisable scoped pattern across the supplied preferences.\"}}";
+        if(change_before_publish==3 && i==2)
+            choice="{\"wait\":false,\"note\":\"Read the contrary root.\",\"classification\":null,"
+                "\"extended_review\":{\"slot\":1,\"kind\":\"contradict\",\"note\":\"This report conflicts with the proposed scope.\"}}";
+        else if(change_before_publish==3 && i==3)
+            choice="{\"wait\":false,\"note\":\"Read the unresolved root.\",\"classification\":null,"
+                "\"extended_review\":{\"slot\":1,\"kind\":\"uncertain\",\"note\":\"This original report does not settle the interpretation.\"}}";
         assert(!parse(&in,choice,&d));
         assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         t=saved;r2_ci_reasoning_input_release(&in);
@@ -193,6 +207,19 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         assert(++units<=roots*4);
     assert(rc==0);
     prepare(s,src,&t,&sel,&in);
+    if(change_before_publish==3) {
+        R2CIExtendedManifestExport e={0};R2CIExtendedStage stage={0};
+        R2CIExtendedManifestCursor cursor={0};int64_t position=0;int verified=0;
+        assert(r2_ci_extended_manifest_export_begin(b,s->work,s->queue,s->index,t.id,t.version,&e)==1 &&
+            r2_ci_stage_load(s->work,e.header.digest,&stage)==1 && stage.sealed &&
+            !r2_ci_stage_verified_cursor(s->work,&stage,&position,&cursor,&verified) && verified &&
+            cursor.roots==roots && cursor.visited==roots+2 && cursor.support==roots-2 && cursor.disputed);
+        assert(!in.extended_adopt_allowed && !in.adopt_allowed && !in.cumulative_adopt_allowed &&
+            !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;") &&
+            !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+        r2_ci_reasoning_input_release(&in);
+        return;
+    }
     assert(in.extended_adopt_allowed && !in.adopt_allowed && !in.cumulative_adopt_allowed);
     char seal[65],response[300];
     r2_ci_extended_seal_text(in.extended_offer.seal,seal);
@@ -200,6 +227,22 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(snprintf(response,sizeof(response),"{\"wait\":true,\"note\":\"Accept the scoped pattern as revisable.\","
         "\"classification\":null,\"knowledge\":{\"kind\":\"adopt_extended\",\"seal\":\"%s\"}}",seal)>0);
     assert(!parse(&in,response,&d) && d.extended_adopt);
+    if(change_before_publish==2) {
+        /* A complete eligible offer is not an implicit adoption. */
+        assert(!parse(&in,"{\"wait\":true,\"note\":\"Do not adopt this conclusion yet.\",\"classification\":null}",&d) &&
+            !d.extended_adopt && !d.knowledge.kind);
+        assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK &&
+            saved.version==t.version+1);
+        int64_t after=0,receipt=0;
+        R2CIExtendedFreshness fresh={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+        assert(!r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,src,&state) &&
+            !receipt && !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;") &&
+            !scalar(s->work,"SELECT count(*) FROM ci_concept_knowledge_intent;") &&
+            !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;") &&
+            !scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;"));
+        r2_ci_reasoning_input_release(&in);
+        return;
+    }
     R2CIReasoningDecision wrong=d;wrong.extended_offer.seal[0]^=1;
     assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&wrong,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
     R2CIReasoningInput crowded=in;
@@ -505,7 +548,7 @@ static int run(int eligible)
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
     if(eligible && eligible!=3) {
-        explicit_choice(&s,src,g,ROOTS,eligible==2,work);
+        explicit_choice(&s,src,g,ROOTS,eligible==2?1:eligible==4?2:eligible==5?3:0,work);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         return 0;
@@ -751,6 +794,26 @@ static int run(int eligible)
     assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==2);
     sql(s.work,"INSERT INTO ci_extended_assessment SELECT * FROM saved_assessment;DROP TABLE saved_assessment;");
 
+    /* A separate ordinal permutation, with the final tail unchanged. */
+    const char *swap_ordinals="BEGIN;UPDATE ci_extended_assessment SET ordinal=1000 WHERE ordinal=3;"
+        "UPDATE ci_extended_assessment SET ordinal=3 WHERE ordinal=4;"
+        "UPDATE ci_extended_assessment SET ordinal=4 WHERE ordinal=1000;COMMIT;";
+    sql(s.work,swap_ordinals);
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==2);
+    sql(s.work,swap_ordinals);
+    /* The schema must independently reject a duplicate catalog ref
+       and a duplicate native root, even with different ordinals. */
+    assert((sqlite3_exec(s.work,"UPDATE ci_extended_assessment SET ref=(SELECT ref FROM ci_extended_assessment WHERE ordinal=2) WHERE ordinal=3;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+    assert((sqlite3_exec(s.work,"UPDATE ci_extended_assessment SET native_id=(SELECT native_id FROM ci_extended_assessment WHERE ordinal=2) WHERE ordinal=3;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+    assert(sqlite3_get_autocommit(s.work));
+    /* An independent native ID substitution is not the original input slot. */
+    sql(s.work,"UPDATE ci_extended_assessment SET native_id=1000 WHERE ordinal=3;");
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==2);
+    sql(s.work,"UPDATE ci_extended_assessment SET native_id=(SELECT x.native_id FROM ci_concept_reasoning_source x "
+        "WHERE x.receipt=ci_extended_assessment.receipt AND x.slot=ci_extended_assessment.slot) WHERE ordinal=3;");
+
     const char *flip_role="UPDATE ci_inventory_source SET roles=CASE WHEN roles&16 THEN roles-16 ELSE roles+16 END "
         "WHERE source=(SELECT subject FROM ci_candidate);";
     sql(s.index,flip_role);
@@ -762,6 +825,17 @@ static int run(int eligible)
     audit_begin(&s,&t,&audit);
     assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==ROOTS && !audit.page.through);
     sql(s.work,"UPDATE ci_extended_synthesis SET note='Integrate the supplied interpretations without asserting a fact.' WHERE through_count=2;");
+
+    /* Independent predecessor and page-range corruption, not a change
+       to the final synthesis or assessment tail. */
+    sql(s.work,"UPDATE ci_extended_synthesis SET prior_receipt=(SELECT receipt FROM ci_extended_synthesis WHERE through_count=2) WHERE through_count=6;");
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==ROOTS && audit.page.through==4);
+    sql(s.work,"UPDATE ci_extended_synthesis SET prior_receipt=(SELECT receipt FROM ci_extended_synthesis WHERE through_count=4) WHERE through_count=6;");
+    sql(s.work,"UPDATE ci_extended_synthesis SET from_count=3 WHERE through_count=4;");
+    audit_begin(&s,&t,&audit);
+    assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_ERROR && audit.assessed==ROOTS && audit.page.through==2);
+    sql(s.work,"UPDATE ci_extended_synthesis SET from_count=2 WHERE through_count=4;");
 
     audit_begin(&s,&t,&audit);
     assert(audit_run(&s,&audit)==R2_CI_EXT_AUDIT_COMPLETE &&
@@ -1049,7 +1123,7 @@ static int run(int eligible)
 
 int main(void)
 {
-    assert(!run(1) && !run(2) && !run(0) && !run(3));
+    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
 }
