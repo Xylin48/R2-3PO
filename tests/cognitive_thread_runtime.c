@@ -30,9 +30,43 @@ int main(void)
     assert(r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&t));
     R2CIWorkspace w={0};assert(r2_ci_workspace_load(db,&w)==0 && w.count==0);
     int64_t activation=0;assert(r2_ci_workspace_activate(&w,idx,&t.deps[0],R2_CI_FOCUS_TASK,&activation)==0);
-    assert(r2_ci_workspace_checkpoint(db,&w)==0 && r2_ci_workspace_deactivate(&w,activation,1)==0 && r2_ci_workspace_checkpoint(db,&w)==0);
+    assert(r2_ci_workspace_checkpoint(db,&w)==0);
+    /* A12–A14: use a separate connection for the stale worker, retire
+       the task activation, replace it with foreground evidence, then
+       reopen the store. The durable thread owns its own dependencies. */
+    sqlite3 *worker=NULL;
+    R2CIWorkspace worker_view={0},foreground_view={0};
+    assert(sqlite3_open(path,&worker)==SQLITE_OK && r2_ci_workspace_load(worker,&worker_view)==0);
+    assert(worker_view.count==1 && worker_view.items[0].id==activation);
+    int64_t foreground_activation=0;
+    assert(r2_ci_workspace_deactivate(&w,activation,1)==0 &&
+        r2_ci_workspace_activate(&w,idx,&t.deps[1],R2_CI_FOCUS_REQUEST,&foreground_activation)==0 &&
+        foreground_activation>activation && r2_ci_workspace_checkpoint(db,&w)==0);
+    /* The obsolete worker has a valid local mutation but cannot publish
+       it over the newer durable foreground generation. */
+    assert(r2_ci_workspace_deactivate(&worker_view,activation,0)==0);
+    assert(r2_ci_workspace_checkpoint(worker,&worker_view)==-1);
+    assert(r2_ci_workspace_load(worker,&foreground_view)==0 &&
+        foreground_view.generation==w.generation && foreground_view.count==1 &&
+        foreground_view.items[0].id==foreground_activation &&
+        foreground_view.items[0].priority==R2_CI_FOCUS_REQUEST &&
+        foreground_view.items[0].state==R2_CI_ACTIVE);
+    assert(sqlite3_close(worker)==SQLITE_OK);
     assert(r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&t));
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_open(path,&db)==SQLITE_OK && r2_ci_workspace_db_init(db,quota)==0 && r2_ci_thread_init(db)==0);
+    assert(r2_ci_workspace_load(db,&foreground_view)==0 &&
+        foreground_view.generation==w.generation && foreground_view.count==1 &&
+        foreground_view.items[0].id==foreground_activation);
+    R2EvidenceScopedPage original={0};
+    assert(r2_ci_workspace_resolve(&foreground_view,idx,activation,reader,source,&original)==R2_CI_WORKSPACE_INACTIVE &&
+        !original.page.records);
+    assert(reader(source,R2_EVIDENCE_MEMORY,0,1,1,&original)==0 && original.page.count==1);
+    const R2EvidenceRecord *native=&original.page.records[0];
+    const R2EvidenceField *payload=&native->fields[R2_EVIDENCE_MEMORY_TEXT];
+    assert(native->id==1 && payload->type==R2_EVIDENCE_TEXT &&
+        payload->length==3 && !memcmp(payload->bytes,"one",3));
+    r2_evidence_scoped_release(&original);
+    assert(sqlite3_total_changes(source)==writes);
     assert(r2_ci_thread_load(db,t.id,&t)==1 && t.stage==3 && !strcmp(t.note,"unfinished comparison"));
     R2CIThread stale=t;t.state=R2_CI_THREAD_ACTIVE;
     assert(r2_ci_thread_save(db,idx,&t,reader,NULL)==1 && t.version==1);
