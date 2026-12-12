@@ -6303,3 +6303,27 @@ Re-ran the 4/3/6 executable restart smoke after this instrumentation
 change. Exited zero and verified all three stage counts agreed for
 all 13 original IDs across the historical, appended and foreground
 cohorts. No synthetic stage was sufficient for acknowledgment.
+
+Audit 620 cohort measurement follow-up:
+The code tree 7afc48bf repeated the 96 historical / 24 concurrent append /
+12 foreground restart scenario, with a 60-second drain and the stage
+counters active. Queue admission covered all 132 native IDs. The
+destination published and exactly acknowledged 73 of 96 historical
+turns. Neither of the two newer cohorts had a destination receipt in
+that observation. The scan reached 165/174, with 59 jobs in pending
+state. This isolates ordinary consolidation/publication as the
+remaining bottleneck at that corpus size; the remaining historical
+rows can still delay admission for much larger pinned ranges.
+All twelve writes overlapped the observed foreground windows in
+each mode and all native records survived restart. Enabled polling
+p50/p95 was 50.8/53.0 ms; disabled was 50.4/52.2 ms (twelve per
+mode). File IPC was the scripted model boundary. Exit status 2
+records incomplete drain.
+
+The ASan/UBSan executable native-owner matrix built all four exact
+binaries with leak checking disabled and passed the legacy-disabled,
+legacy-enrolled, upgrade and runtime-disabled cases before reaching
+the older executable's rollback scan. These four cases preserved the
+exact conversations, native diary links, file bytes, receipts and
+store histories. Record a full sanitizer matrix result only after
+the remaining transitions complete. P5 Phase F remains open.
