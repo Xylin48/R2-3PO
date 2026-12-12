@@ -15,6 +15,7 @@ static int parse(R2CIReasoningInput *in,const char *s,R2CIReasoningDecision *d)
     struct json_object *o=json_tokener_parse(s);assert(o);
     int rc=r2_ci_reasoning_parse(in,o,d);json_object_put(o);return rc;
 }
+static int yield_after_first_source(void *ctx){return --*(int *)ctx==0;}
 static void select_thread(R2CICoordinator *b,sqlite3 *w,sqlite3 *q,sqlite3 *idx,sqlite3 *src,
     const R2CIThread *t,R2CIConceptSelection *s,R2CIReasoningInput *in)
 {
@@ -24,6 +25,14 @@ static void select_thread(R2CICoordinator *b,sqlite3 *w,sqlite3 *q,sqlite3 *idx,
         assert(rc==R2_CI_CONCEPT_REFRESH_PROGRESS || rc==R2_CI_CONCEPT_REFRESH_COMPLETE);
     }
     assert(s->result==R2_CI_CONCEPT_REFRESH_COMPLETE);
+    int remaining=2;
+    int work_writes=sqlite3_total_changes(w);
+    int64_t evidence=scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;");
+    assert(r2_ci_reasoning_input(b,w,q,idx,s,reader,src,yield_after_first_source,&remaining,in)==R2_CI_REASON_YIELDED);
+    assert(!remaining && !in->thread && !in->count && !in->json &&
+        sqlite3_total_changes(w)==work_writes &&
+        scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==evidence &&
+        r2_ci_concept_selection_current(b,w,q,idx,s)==R2_CI_CONCEPT_REFRESH_PROGRESS);
     assert(r2_ci_reasoning_input(b,w,q,idx,s,reader,src,NULL,NULL,in)==1 && in->count==2);
 }
 /* Create a genuine pending classification through the native proposal,

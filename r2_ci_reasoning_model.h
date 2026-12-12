@@ -10,6 +10,7 @@
  * Omitted/oversize records are not silently truncated. */
 #define R2_CI_REASON_READ_MAX 6
 #define R2_CI_REASON_GAP_COMMITTED 2
+#define R2_CI_REASON_YIELDED (-2)
 #define R2_CI_REASON_JSON_BYTES 8192
 typedef struct {
     size_t position,length;
@@ -407,7 +408,7 @@ static inline void r2_ci_reasoning_note_gap(R2CIReasoningInput *v,const R2CIConc
 }
 
 /* 2 observed gap committed, 1 input prepared, 0 no admissible utterance,
- * -1 changed selection, invalid input or allocation failure.
+ * -1 changed selection, invalid input or allocation failure, -2 foreground yield.
  * Larger proposals remain in the durable continuation, not discarded. */
 static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *s,
@@ -438,7 +439,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
             if(s->refresh.sources.sources[i].roles&R2_CI_CONCEPT_EXTENDED_ROOT) {
                 R2CIExtendedGapReason gap=r2_ci_extended_resolution_gap(o->status);
                 if(!gap) return -1;
-                if(yield && yield(yield_ctx)) return -1;
+                if(yield && yield(yield_ctx)) return R2_CI_REASON_YIELDED;
                 return r2_ci_concept_selection_record_gap(binding,work,queue,index,s,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
             }
         }
@@ -499,7 +500,10 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         const R2CIConceptObservation *o=&s->refresh.observations[i];
         if(s->refresh.sources.sources[i].key.owner!=R2_EVIDENCE_LIFE_LOG ||
             !o->exact_observation || o->status!=R2_CI_RESOLVED) continue;
-        if(yield && yield(yield_ctx)) goto fail;
+        if(yield && yield(yield_ctx)) {
+            r2_ci_reasoning_input_release(&v);
+            return R2_CI_REASON_YIELDED;
+        }
         reads++;
         R2EvidenceScopedPage p={0};
         R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,s,i,read,source,&p);
@@ -517,7 +521,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
                     f->length>R2_CI_REASON_SOURCE_BYTES?R2_CI_EXT_GAP_OVERSIZE:R2_CI_EXT_GAP_INVALID_TEXT;
                 r2_evidence_scoped_release(&p);
                 r2_ci_reasoning_input_release(&v);
-                if(yield && yield(yield_ctx)) return -1;
+                if(yield && yield(yield_ctx)) return R2_CI_REASON_YIELDED;
                 return r2_ci_concept_selection_record_gap(binding,work,queue,index,s,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
             }
         }

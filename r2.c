@@ -17562,8 +17562,13 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
     R2CIReasoningInput input = {0};
     int prepared = r2_ci_reasoning_input(&r->maintenance, runtime->work, runtime->queue,
         runtime->index, s, r2_ci_owner_reader, NULL, r2_cognitive_scheduler_yield, NULL, &input);
+    if (prepared == R2_CI_REASON_YIELDED ||
+        (prepared == 1 && r2_cognitive_scheduler_yield(NULL))) {
+        r2_ci_reasoning_input_release(&input);
+        return 1;
+    }
     int predict = 512;
-    if (prepared != 1 || r2_cognitive_scheduler_yield(NULL) ||
+    if (prepared != 1 ||
         r2_fit_complete_input(strlen(system) + (input.json ? strlen(input.json) : 0),
             r2_ollama_context_tokens(), &predict) != 0) {
         r2_ci_reasoning_input_release(&input);

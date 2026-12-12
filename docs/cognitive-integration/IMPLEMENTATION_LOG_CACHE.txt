@@ -4071,3 +4071,43 @@ and conversation smoke checks also passed.
 
 Workbook coverage includes III CI-16/CI-17/CI-21, IV A09/A10/A27/A28
 and V33/V39/V40. Live-model and physical-device acceptance remain open.
+
+All 44 standard native fixtures and the opted-in production scripted
+conversation suite passed at 50a994d. The native scheduler fixture
+acknowledged 528 distinct turns during its regular fault workloads.
+ASan/UBSan passed on the same 44 fixtures across two runs. The first
+batch used a 120-second limit and timed out on extended semantic review
+under parallel load. The remaining reasoning rerun used the exact
+50a994d fixture after a next-workload edit entered the batch. Both
+isolated reruns passed within 300 seconds with leak checks disabled.
+
+### Audit 581 | 2026-12-11 | P5 Phase F | Keep the selected concept across input preemption
+
+Traced r2_cognitive_reasoning_tick through native owner resolution,
+concept selection payload validation and reasoning input assembly.
+Preparation returned the same result for foreground preemption and
+invalid input. The production caller released the fully refreshed
+selection for both, requiring another discovery and source refresh
+before the thought could continue. A late foreground arrival just
+after complete input assembly had the same effect.
+
+The input owner now reports an explicit yield and releases every
+temporary text copy. The production worker keeps the version-bound
+selection in those two cases and runs ordinary maintenance before
+another attempt. The low-level owner still records an exact native
+observation when one was already made. No reasoning checkpoint,
+classification or extended gap commits on the yield path. Actual
+invalid or stale inputs and completed gap records keep their existing
+handling. The established startup prompt, model and inference cadence
+are unchanged.
+
+The native reasoning fixture interrupted after the first exact
+source. It failed at 50a994d on the missing distinguished yield
+result, then passed with the same selection and both exact sources
+on resume. The work store and classification count did not change
+on interruption. The focused fixture also passed under ASan/UBSan
+with leak detection disabled. Both strict production builds passed.
+
+Workbook coverage includes III CI-16/CI-17/CI-21, IV A15/A27/A28
+and V33/V39/V40. Live-model execution and physical-device acceptance
+remain open.
