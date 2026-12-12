@@ -2,6 +2,19 @@
 #define R2_CI_EXTENDED_STAGE_SCHEMA_H
 #include "r2_ci_episode_sqlite.h"
 
+/* Per-manifest mutation fence. Old executables can still write their
+ * original rows; additive triggers track those writes too. */
+#define R2_CI_STAGE_BUMP(KEY) \
+    "INSERT INTO ci_extended_stage_epoch_v1(manifest,serial) VALUES(" KEY ",1) " \
+    "ON CONFLICT(manifest) DO UPDATE SET serial=serial+1;"
+#define R2_CI_STAGE_MUTATIONS(TABLE,KEY) \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_stage_epoch_i_v1 AFTER INSERT ON " TABLE \
+    " BEGIN " R2_CI_STAGE_BUMP("new." KEY) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_stage_epoch_u_v1 AFTER UPDATE ON " TABLE \
+    " BEGIN " R2_CI_STAGE_BUMP("old." KEY) R2_CI_STAGE_BUMP("new." KEY) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_stage_epoch_d_v1 AFTER DELETE ON " TABLE \
+    " BEGIN " R2_CI_STAGE_BUMP("old." KEY) " END;"
+
 /* Isolated provenance sidecars. No result/intent foreign key is created
  * by staging. Each digest identifies an exact pre-decision manifest. */
 static inline int r2_ci_extended_stage_init(sqlite3 *db)
@@ -30,6 +43,23 @@ static inline int r2_ci_extended_stage_init(sqlite3 *db)
         "manifest BLOB PRIMARY KEY NOT NULL REFERENCES ci_extended_manifest_v1(id),position INTEGER NOT NULL,"
         "cursor BLOB NOT NULL,checksum BLOB NOT NULL CHECK(length(checksum)=32),"
         "verified INTEGER NOT NULL CHECK(verified IN(0,1))) WITHOUT ROWID;"
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_stage_epoch_v1("
+        "manifest BLOB PRIMARY KEY NOT NULL CHECK(typeof(manifest)='blob' AND length(manifest)=32),"
+        "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0)) WITHOUT ROWID;"
+        R2_CI_STAGE_MUTATIONS("ci_extended_manifest_v1","id")
+        R2_CI_STAGE_MUTATIONS("ci_extended_frame_v1","manifest")
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_verify_header_i_v1 AFTER INSERT ON ci_extended_manifest_v1 "
+        "BEGIN DELETE FROM ci_extended_verify_v1 WHERE manifest=new.id; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_frame_integer_i_v1 BEFORE INSERT ON ci_extended_frame_v1 "
+        "WHEN typeof(new.position)<>'integer' OR typeof(new.kind)<>'integer' OR "
+        "(new.kind=1 AND (typeof(new.source_ref)<>'integer' OR typeof(new.owner)<>'integer' OR typeof(new.native_id)<>'integer')) OR "
+        "(new.kind=2 AND typeof(new.page_end)<>'integer') "
+        "BEGIN SELECT RAISE(ABORT,'invalid frame identity type'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_frame_integer_u_v1 BEFORE UPDATE ON ci_extended_frame_v1 "
+        "WHEN typeof(new.position)<>'integer' OR typeof(new.kind)<>'integer' OR "
+        "(new.kind=1 AND (typeof(new.source_ref)<>'integer' OR typeof(new.owner)<>'integer' OR typeof(new.native_id)<>'integer')) OR "
+        "(new.kind=2 AND typeof(new.page_end)<>'integer') "
+        "BEGIN SELECT RAISE(ABORT,'invalid frame identity type'); END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_extended_verify_frame_i AFTER INSERT ON ci_extended_frame_v1 "
         "BEGIN DELETE FROM ci_extended_verify_v1 WHERE manifest=new.manifest; END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_extended_verify_frame_d AFTER DELETE ON ci_extended_frame_v1 "
@@ -43,4 +73,6 @@ static inline int r2_ci_extended_stage_init(sqlite3 *db)
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
+#undef R2_CI_STAGE_MUTATIONS
+#undef R2_CI_STAGE_BUMP
 #endif

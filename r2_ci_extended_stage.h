@@ -11,6 +11,20 @@ typedef struct {
     unsigned char seal[32];
 } R2CIExtendedStage;
 
+static inline int r2_ci_stage_epoch(sqlite3 *db,const unsigned char id[32],int64_t *out)
+{
+    *out=0;
+    sqlite3_stmt *q=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT serial FROM main.ci_extended_stage_epoch_v1 WHERE manifest=?1;",-1,&q,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(q,1,id,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_step(q);
+    if(rc==SQLITE_ROW) {
+        *out=sqlite3_column_int64(q,0);
+        rc=sqlite3_column_type(q,0)==SQLITE_INTEGER && *out>0?sqlite3_step(q):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(q)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
 static inline int r2_ci_stage_wire_column(sqlite3_stmt *st,int col,R2CIExtendedWire *w)
 {
     int n=sqlite3_column_bytes(st,col);
@@ -53,6 +67,7 @@ static inline int r2_ci_stage_load(sqlite3 *db,const unsigned char id[32],R2CIEx
         int ok=!r2_ci_stage_wire_column(st,0,&w) && !r2_ci_wire_header(&w,&s.header) && w.at==w.limit &&
             !memcmp(id,s.header.digest,32) && !r2_ci_extended_manifest_cursor_init(&s.header,&s.cursor);
         s.position=sqlite3_column_int64(st,1);
+        ok=ok && sqlite3_column_type(st,1)==SQLITE_INTEGER;
         if(ok && s.position>0) {
             unsigned char digest[32],saved[32];
             ok=!r2_ci_stage_wire_column(st,2,&w) && !r2_ci_wire_cursor(&w,&s.cursor) && w.at==w.limit &&
@@ -96,26 +111,32 @@ static inline int r2_ci_stage_begin(sqlite3 *db,const R2CIExtendedManifest *head
 static inline int r2_ci_stage_read(sqlite3 *db,const unsigned char id[32],int64_t position,
     R2CIExtendedFrame *out)
 {
+    if(position<=0) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"SELECT kind,source_ref,generation,owner,native_id,page_end,payload "
-        "FROM main.ci_extended_frame_v1 WHERE manifest=?1 AND position=?2;",-1,&st,NULL);
+    int rc=sqlite3_prepare_v2(db,"SELECT kind,source_ref,generation,owner,native_id,page_end,payload,position "
+        "FROM main.ci_extended_frame_v1 WHERE manifest=?1 AND position>?2 AND position<=?3 ORDER BY position LIMIT 2;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,id,32,SQLITE_STATIC);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,position);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,position-1);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,position);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     R2CIExtendedFrame f={0};
     if(found) {
         R2CIExtendedWire w={0};
         int ok=!r2_ci_stage_wire_column(st,6,&w) && !r2_ci_wire_frame(&w,&f) && w.at==w.limit &&
-            sqlite3_column_int64(st,0)==(int64_t)f.kind;
+            sqlite3_column_type(st,7)==SQLITE_INTEGER && sqlite3_column_int64(st,7)==position &&
+            sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==(int64_t)f.kind;
         if(ok && f.kind==R2_CI_MANIFEST_SOURCE) {
             R2CIInventoryItem *item=&f.data.source.item;
             unsigned char generation[16];
-            ok=sqlite3_column_int64(st,1)==item->ref && !r2_ci_extended_blob(st,2,generation,16) &&
+            ok=sqlite3_column_type(st,1)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+                sqlite3_column_type(st,4)==SQLITE_INTEGER &&
+                sqlite3_column_int64(st,1)==item->ref && !r2_ci_extended_blob(st,2,generation,16) &&
                 !memcmp(generation,item->key.generation.bytes,16) &&
                 sqlite3_column_int64(st,3)==(int64_t)item->key.owner && sqlite3_column_int64(st,4)==item->key.id &&
                 sqlite3_column_type(st,5)==SQLITE_NULL;
-        } else if(ok) ok=sqlite3_column_int64(st,5)==f.data.synthesis.through &&
+        } else if(ok) ok=sqlite3_column_type(st,5)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,5)==f.data.synthesis.through &&
             sqlite3_column_type(st,1)==SQLITE_NULL && sqlite3_column_type(st,2)==SQLITE_NULL &&
             sqlite3_column_type(st,3)==SQLITE_NULL && sqlite3_column_type(st,4)==SQLITE_NULL;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
@@ -144,7 +165,7 @@ static inline int r2_ci_stage_insert_tx(sqlite3 *db,const unsigned char id[32],i
     } else if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,8,f->data.synthesis.through);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,9,wire->bytes,(int)wire->at,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1?0:-1;
 }
 
 static inline int r2_ci_stage_save_tx(sqlite3 *db,R2CIExtendedStage *s)
@@ -177,7 +198,8 @@ static inline int r2_ci_stage_append_expected(sqlite3 *db,const unsigned char id
     if(position<1 || r2_ci_wire_frame(&wire,&f) || !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedStage s={0};
-    int ok=r2_ci_stage_load(db,id,&s)==1,added=0;
+    int64_t before=0,after=0;
+    int ok=!r2_ci_stage_epoch(db,id,&before) && r2_ci_stage_load(db,id,&s)==1,added=0;
     if(ok && position<=s.position) {
         R2CIExtendedWire existing={.limit=sizeof(existing.bytes)};
         ok=r2_ci_stage_read(db,id,position,&f)==1 && !r2_ci_wire_frame(&existing,&f) &&
@@ -190,6 +212,17 @@ static inline int r2_ci_stage_append_expected(sqlite3 *db,const unsigned char id
         }
         s.position=position;
         ok=ok && !r2_ci_stage_insert_tx(db,id,position,frame,&wire) && !r2_ci_stage_save_tx(db,&s);
+        if(ok) {
+            R2CIExtendedStage saved={0};
+            R2CIExtendedWire exact={.limit=sizeof(exact.bytes)},wanted={.limit=sizeof(wanted.bytes)},
+                actual={.limit=sizeof(actual.bytes)};
+            ok=r2_ci_stage_read(db,id,position,&f)==1 && !r2_ci_wire_frame(&exact,&f) &&
+                exact.at==wire.at && !memcmp(exact.bytes,wire.bytes,wire.at) &&
+                r2_ci_stage_load(db,id,&saved)==1 && saved.position==position &&
+                !r2_ci_wire_cursor(&wanted,&s.cursor) && !r2_ci_wire_cursor(&actual,&saved.cursor) &&
+                wanted.at==actual.at && !memcmp(wanted.bytes,actual.bytes,wanted.at) &&
+                !r2_ci_stage_epoch(db,id,&after) && after>=before && after-before==3;
+        }
         added=ok;
     }
     return r2_ci_finish(db,ok)?-1:added;
@@ -206,11 +239,13 @@ static inline int r2_ci_stage_append(sqlite3 *db,const unsigned char id[32],int6
 static inline int r2_ci_stage_extent(sqlite3 *db,const R2CIExtendedStage *s)
 {
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"SELECT position FROM main.ci_extended_frame_v1 "
+    int rc=sqlite3_prepare_v2(db,"SELECT position,EXISTS(SELECT 1 FROM main.ci_extended_frame_v1 "
+        "WHERE manifest=?1 AND position<1) FROM main.ci_extended_frame_v1 "
         "WHERE manifest=?1 ORDER BY position DESC LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,s->header.digest,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    if(rc==SQLITE_ROW && sqlite3_column_int64(st,0)==s->position) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+        sqlite3_column_int64(st,0)==s->position && !sqlite3_column_int(st,1)) rc=sqlite3_step(st);
     else rc=SQLITE_ERROR;
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
@@ -230,7 +265,8 @@ static inline int r2_ci_stage_verified_cursor(sqlite3 *db,const R2CIExtendedStag
         unsigned char checksum[32],saved[32],seal[32];
         *position=sqlite3_column_int64(st,0);
         *verified=sqlite3_column_int(st,3);
-        int ok=*position>0 && *position<=s->position && !r2_ci_stage_wire_column(st,1,&wire) &&
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+            *position>0 && *position<=s->position && !r2_ci_stage_wire_column(st,1,&wire) &&
             !r2_ci_wire_cursor(&wire,cursor) && wire.at==wire.limit &&
             !r2_ci_stage_checksum(s->seal,*position,&wire,checksum) &&
             !r2_ci_extended_blob(st,2,saved,32) && !memcmp(checksum,saved,32) &&
@@ -246,8 +282,9 @@ static inline int r2_ci_stage_verify_durable(sqlite3 *db,const unsigned char id[
     if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedStage s={0};
     R2CIExtendedManifestCursor cursor={0};
-    int64_t pos=0;int verified=0;
-    int ok=r2_ci_stage_load(db,id,&s)==1 && !r2_ci_stage_verified_cursor(db,&s,&pos,&cursor,&verified);
+    int64_t pos=0,epoch=0,after=0;int verified=0;
+    int ok=!r2_ci_stage_epoch(db,id,&epoch) && r2_ci_stage_load(db,id,&s)==1 &&
+        !r2_ci_stage_verified_cursor(db,&s,&pos,&cursor,&verified);
     if(!ok || verified) return r2_ci_finish(db,ok)?-1:0;
     R2CIExtendedFrame frame={0};
     unsigned char seal[32],checksum[32];
@@ -268,7 +305,17 @@ static inline int r2_ci_stage_verify_durable(sqlite3 *db,const unsigned char id[
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,checksum,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,5,pos==s.position);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    if(ok) {
+        R2CIExtendedManifestCursor saved={0};
+        R2CIExtendedWire exact={.limit=sizeof(exact.bytes)};
+        int64_t saved_pos=0;int saved_verified=0;
+        ok=!r2_ci_stage_verified_cursor(db,&s,&saved_pos,&saved,&saved_verified) &&
+            saved_pos==pos && saved_verified==(pos==s.position) &&
+            !r2_ci_wire_cursor(&exact,&saved) && exact.at==wire.at &&
+            !memcmp(exact.bytes,wire.bytes,wire.at) &&
+            !r2_ci_stage_epoch(db,id,&after) && after==epoch;
+    }
     return r2_ci_finish(db,ok)?-1:1;
 }
 
