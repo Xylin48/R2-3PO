@@ -2738,6 +2738,86 @@ static int duplicate_association_search(const char *query, int limit,
     return 0;
 }
 
+/* P5 CI-09: the selected topic visual record must survive the actual
+ * compact request builder, even when earlier sources would exhaust its
+ * normal allocation. Keep the current user and preceding exchange exact. */
+static void check_compact_historical_visual_reservation(void)
+{
+    const char *query = "What did you see when I showed you the Kestrelglass?";
+    const char *previous = "We were just discussing the brass clock.";
+    const char *previous_reply = "I remember the clock discussion.";
+    const char *source = "CURRENT USER INPUT: typed keyboard text. Use exact input.";
+    const char *description = "[2026-02-01 15:30:00] source=camera:fixture-eyes\\n"
+        "A violet Kestrelglass lens sat beside the brass clamp.\\n";
+    char *record = NULL;
+    assert(asprintf(&record, "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\\n%s",
+        description) > 0);
+    /* An early source, a giant matched observation, and a recent-only
+       observation must not consume the selected complete match. */
+    char *broad = text(1000, 'd', "RELATED DIARY REFLECTIONS:\\nUnrelated diary fixture.");
+    char *large = text(30000, 'v', "RELATED VISUAL EXPERIENCES:\\nOVERSIZED_VISUAL_FIXTURE");
+    Message turn[] = {
+        {.role="system", .content=(char *)source},
+        {.role="system", .content=r2_wrap_retrieved_context(broad, 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context(large, 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context(record, 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context("PRIOR VISUAL EXPERIENCES:\\nRECENT_ONLY_VISUAL_FIXTURE", 1, NULL)},
+        {.role="user", .content=(char *)previous},
+        {.role="assistant", .content=(char *)previous_reply},
+        {.role="user", .content=(char *)query},
+    };
+    for (size_t i=1;i<=4;i++) assert(turn[i].content);
+    const size_t count=sizeof(turn)/sizeof(turn[0]);
+    const char *old_query=ollama_authoritative_user_query,*old_stage=ollama_audit_stage;
+    ollama_authoritative_user_query=query;ollama_audit_stage="conversation-answer";
+    assert(setenv("R2_OLLAMA_NUM_CTX","2048",1)==0);
+    /* Choose a deterministic byte boundary: exact required material and
+       preceding exchange plus the selected row and omission notice.
+       Broad history is too large and cannot take space from either. */
+    size_t fixed=strlen(r2_compact_conversation_policy)+strlen(source)+2U+strlen(query);
+    size_t recent=strlen(previous)+strlen(previous_reply);
+    size_t row=strlen(turn[3].content)+2U;
+    size_t notice=strlen(r2_compact_incomplete_notice)+2U;
+    size_t capacity=fixed+recent+row+notice;
+    assert(capacity<=r2_text_input_bytes(2048,R2_TEXT_MIN_GENERATION));
+    size_t total=fixed,budget=fixed,notice_reserved=0;
+    int prediction=512;
+    assert(r2_reserve_compact_visual(turn,count,capacity,recent,2048,&prediction,
+        &total,&budget,&notice_reserved)==3 && total==fixed+row &&
+        budget==capacity-recent && notice_reserved==notice);
+    assert(prediction>=R2_TEXT_MIN_GENERATION && r2_text_input_bytes(2048,prediction)>=capacity);
+    set_response("I recall the violet lens.", "stop", 1);
+    int before=perform_count;
+    char *answer=r2_compact_foreground_chat(turn,count,7,query,512,60,capacity);
+    assert(answer && perform_count==before+1 && captured_contains(query) &&
+        captured_contains(previous) && captured_contains(previous_reply) &&
+        captured_contains(source) && captured_contains(description) &&
+        captured_contains(r2_compact_incomplete_notice) &&
+        !captured_contains("OVERSIZED_VISUAL_FIXTURE") && !captured_contains("RECENT_ONLY_VISUAL_FIXTURE") &&
+        !captured_contains("Unrelated diary fixture."));
+    struct json_object *messages=NULL;
+    assert(json_object_object_get_ex(captured,"messages",&messages));
+    const char *system=json_object_get_string(json_object_object_get(
+        json_object_array_get_idx(messages,0),"content"));
+    const char *first=strstr(system,description);
+    assert(first && !strstr(first+strlen(description),description));
+    free(answer);
+
+    /* Recent-only material is not a topic match; unfit matches do not
+       cause expansion of the generation allocation. */
+    total=fixed;budget=fixed;prediction=512;notice_reserved=99;
+    assert(r2_reserve_compact_visual(turn,count,fixed+recent+row-1,recent,
+        2048,&prediction,&total,&budget,&notice_reserved)==SIZE_MAX &&
+        total==fixed && budget==fixed && prediction==512 && !notice_reserved);
+    total=fixed;budget=fixed;prediction=512;
+    assert(r2_reserve_compact_visual(&turn[4],1,capacity,recent,2048,&prediction,
+        &total,&budget,&notice_reserved)==SIZE_MAX && prediction==512 && !notice_reserved);
+    for(size_t i=1;i<=4;i++) free(turn[i].content);
+    free(record);free(broad);free(large);
+    assert(setenv("R2_OLLAMA_NUM_CTX","8192",1)==0);
+    ollama_authoritative_user_query=old_query;ollama_audit_stage=old_stage;
+}
+
 static void check_associated_duplicate_slots(void)
 {
     const char *keywords[] = {"lantern", "meteorite"};
@@ -4946,6 +5026,7 @@ int main(void)
     check_multiple_required_result_reviews();
     check_compact_ranked_memory();
     check_associated_record_allocation();
+    check_compact_historical_visual_reservation();
     check_associated_duplicate_slots();
     check_associated_source_schedule();
     check_ranked_memory_spans_and_schedule();
