@@ -367,6 +367,20 @@ static inline int r2_ci_extended_prior_read_tx(sqlite3 *work,const R2CIExtendedP
             if(r2_ci_extended_assessment_read_tx(work,&old,ordinal,&a)!=1 || a.ref!=item->ref ||
                 a.version>=retry->version || a.receipt>=retry->receipt ||
                 !r2_ci_revision_matches(&a.source,source) || a.source.observation>source->observation) return -1;
+            /* A prior rationale is historical attribution. Verify its
+               local chain links too, rather than accepting a rehashed
+               isolated row from the abandoned incomplete pass. */
+            R2CIExtendedAssessment adjacent={0};
+            if(ordinal==1) {
+                if(a.version!=old.start || memcmp(a.prior,old.seed,32)) return -1;
+            } else if(r2_ci_extended_assessment_read_tx(work,&old,ordinal-1,&adjacent)!=1 ||
+                adjacent.ref>=a.ref || adjacent.version>=a.version || adjacent.receipt>=a.receipt ||
+                memcmp(adjacent.chain,a.prior,32)) return -1;
+            if(ordinal<retry->prior_done &&
+                (r2_ci_extended_assessment_read_tx(work,&old,ordinal+1,&adjacent)!=1 ||
+                 adjacent.ref<=a.ref || adjacent.version<=a.version || adjacent.receipt<=a.receipt ||
+                 adjacent.version>=retry->version || adjacent.receipt>=retry->receipt ||
+                 memcmp(a.chain,adjacent.prior,32))) return -1;
             prior.kind=a.kind;prior.receipt=a.receipt;prior.version=a.version;
             prior.observation=a.source.observation;prior.revision=a.source.revision;
             memcpy(prior.note,a.note,strlen(a.note)+1);
