@@ -6204,3 +6204,39 @@ Audit 617 measurement follow-up:
   sampled CPU 2.86/1.58 sec, RSS 27664/22792 KiB, and SQLite footprints
   6507024/5314704 bytes. Native-cadence startup was 103.8/102.1 ms.
   Measurements use local file IPC with scripted responses.
+
+
+### Audit 618 | 2026-12-12 | P5 Phase F | Native foreground timing in V40
+
+The V40 test now extracts the core's original conversation timing
+lines between each submitted turn and its first visible reply. It
+checks the archive timing's native event ID against that exact
+persisted turn and requires one successful answer transport record.
+Report planner and answer request-gate/transport distributions and
+archive time separately from polling-observed reply latency. The
+test uses existing production diagnostics and changes no runtime path.
+
+Executed Python compilation and parser checks on captured native logs
+from four prior turns. Missing/failed archive timing or an absent
+successful answer timing record fails the check. Executed the updated
+runner against disabled and enabled production binaries using the
+file-IPC model fixture with 4 historical rows, 3 foreground turns,
+3 concurrent transactions adding 6 rows and a restart before drain.
+The enabled run acknowledged all 13 exact queue/receipt identities
+within the 35-second observation and exited zero. All three writer
+transactions in each mode overlapped measured foreground windows.
+Enabled/disabled polling p50/p95 were 51.6/53.9 and 51.7/51.9 ms.
+The model answer transport was 4 ms at p50 and p95 in both modes,
+with zero observed gate wait or curl errors. Archive p95 was 1/0 ms.
+Three samples per mode exercise the instrumented path; the transport
+values describe file IPC and do not measure HTTP or installed models.
+
+Source trace for the large-backlog fairness issue: the native
+conversation commit supplies a durable event ID immediately. The
+foreground formation offer records a separate cue/turn pair and does
+not publish a consolidation receipt. A pinned turn-feed range retains
+its examined cursor across scheduler visits. Queue work claiming also
+uses an ID-ordered bounded round. Future fairness changes must account
+for admission and acknowledgment, retain the exact owner binding, and
+keep the historical cursor truthful across restart and older readers.
+No claim that the 4096-row workload has drained or Phase F is complete.

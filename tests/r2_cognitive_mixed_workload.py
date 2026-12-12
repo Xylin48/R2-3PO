@@ -14,6 +14,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sqlite3
 import statistics
 import subprocess
@@ -105,6 +106,43 @@ def foreground_trace(marker: str) -> int:
     return sum(len(m["content"].encode("utf-8")) for m in matches[0]["messages"])
 
 
+MODEL_TIMING = re.compile(
+    r"^\[R2 Ollama Timing\] stage=(\S+) inference=foreground gate_ms=(\d+) transport_ms=(\d+) curl=(\d+)$",
+    re.MULTILINE,
+)
+ARCHIVE_TIMING = re.compile(
+    r"^\[R2 Turn Timing\] life_log_event=(\d+) archive_ms=(\d+) generated_reply=1$",
+    re.MULTILINE,
+)
+
+
+def measured_turn(log: str) -> tuple[int, int, list[tuple[str, int, int, int]]]:
+    archives = ARCHIVE_TIMING.findall(log)
+    assert len(archives) == 1, archives
+    event_id, archive_ms = map(int, archives[0])
+    model = [(stage, int(gate), int(transport), int(status))
+             for stage, gate, transport, status in MODEL_TIMING.findall(log)]
+    assert sum(stage == "conversation-answer" and status == 0
+               for stage, _, _, status in model) == 1, model
+    return event_id, archive_ms, model
+
+
+def summarize_native_timing(turns: dict) -> dict:
+    stages: dict[str, list[tuple[int, int, int]]] = {}
+    for _, _, model in turns.values():
+        for stage, gate, transport, status in model:
+            stages.setdefault(stage, []).append((gate, transport, status))
+    return {
+        "archive": latency([timing[1] for timing in turns.values()]),
+        "model_stages": {
+            stage: {"gate": latency([gate for gate, _, _ in values]),
+                    "transport": latency([transport for _, transport, _ in values]),
+                    "curl_errors": sum(status != 0 for _, _, status in values)}
+            for stage, values in sorted(stages.items())
+        },
+    }
+
+
 def timed_append(workspace: Path, first: int, count: int) -> tuple[set[int], float, float]:
     started = time.monotonic()
     ids = append_corpus(workspace, "appended", first, count)
@@ -144,6 +182,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
     samples, prompt_bytes, checkpoints = [], [], []
     appended_original = {}
+    native_turns = {}
     foreground_windows, write_windows = [], []
     writes: deque[Future[tuple[set[int], float, float]]] = deque()
     restart = None
@@ -160,7 +199,9 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
             for i in range(args.turns):
                 marker = f"Mixed foreground turn {i:08d}."
                 assert process.stdin is not None
-                before = log_path.read_text(errors="replace").count("R2-3PO: " + fixture.REPLY)
+                visible_reply = "R2-3PO: " + fixture.REPLY
+                prior_log = log_path.read_text(errors="replace")
+                before = prior_log.count(visible_reply)
                 sent = time.monotonic()
                 process.stdin.write("talk " + marker + "\n")
                 process.stdin.flush()
@@ -169,10 +210,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                     # transaction is offered for each turn in either mode.
                     writes.append(writer.submit(timed_append, workspace, i * args.batch, args.batch))
                 await_condition(process, log_path, lambda: log_path.read_text(errors="replace").count(
-                    "R2-3PO: " + fixture.REPLY) > before)
+                    visible_reply) > before)
                 answered = time.monotonic()
                 foreground_windows.append((sent, answered))
                 samples.append((answered - sent) * 1000)
+                new_log = log_path.read_text(errors="replace")[len(prior_log):]
+                native_turns[marker] = measured_turn(new_log.split(visible_reply, 1)[0])
                 prompt_bytes.append(foreground_trace(marker))
                 if (i + 1) % args.batch == 0 or i + 1 == args.turns:
                     if args.concurrent_writes:
@@ -202,6 +245,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
             actual = recorded()
             assert {v[-2] for _, v in actual} == expected and all(v[-1] == fixture.REPLY for _, v in actual)
             cohorts["foreground"] = {k for k, _ in actual}
+            assert all(native_turns[row[-2]][0] == key for key, row in actual)
+            native_timing = summarize_native_timing(native_turns)
             before_drain = progress(workspace, cohorts) if enabled else None
             if args.restart_before_drain:
                 restart_resources = resources(process.pid, workspace)
@@ -255,6 +300,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     overlapping = sum(any(start < reply and finish > sent for sent, reply in foreground_windows)
                       for start, finish in write_windows)
     return {"enabled": enabled, "startup_ms": startup_ms, "latency": latency(samples),
+            "native_timing": native_timing,
             "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
                               "transactions_overlapping_foreground": overlapping},
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
