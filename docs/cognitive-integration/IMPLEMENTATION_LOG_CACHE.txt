@@ -4526,3 +4526,73 @@ supported existing owner's independent verified outcomes are compared;
 do not infer skill from activity duration or create synthetic success
 claims. The direct Git checkout / full native and HTTP acceptance
 blocker remains unresolved. No main merge or physical deployment.
+
+### Audit 592 | 2026-12-12 | P5 Phase F | Explicit deferral and bounded cue fairness
+
+1701b85 and dd6b17b close stale authorization after optional extended
+metadata is omitted from the serialized model input, including a
+previously available synthesis page. Preserve the ordinary no-op
+response without interpreting it as an assessment or traversal result.
+
+6404c01 and cdf9af0 add explicit extended_review kind defer, with a
+separate derived-workspace ci_extended_deferred_v1 ledger. Its receipt,
+slot, exact native identity/revision/digest and review checkpoint are
+bound in the same transaction as the reasoning decision. A deferral
+advances the ordered pass without creating an assessment, a gap or
+an adoption. The original assessment ordinal semantics remain intact.
+A changed review basis reopens the affected traversal; historical
+deferrals remain records of the prior basis. The mixed fixture exercises
+two deferrals, one actual oversized gap, later assessments, reopen,
+transaction rollback and rejection of unauthorized choices. Stable-
+basis deferred-root revisit scheduling remains open. The additive table
+does not change native owner schema or the existing assessment wire
+format. Legacy workspace absence is handled; full older-binary
+compatibility and rollback behavior have not been exercised.
+
+99a13ae, ed5906b, d76b50f and a686c4f reserve early bounded provider
+opportunities for distinct current, interpreted and antecedent cues
+instead of letting a long preceding message exhaust the search cap.
+The original entire search plan is retained after the bounded prefix;
+the current user text, planner fallback and provider caps are unchanged.
+The offline CI-19 fixture now supplies a long preceding unrelated turn
+and checks actual planner dialogue and newly interpreted retrieval.
+
+1eac63f adds independent old-ordinal, native-ID, synthesis predecessor
+and page-boundary corruption fixtures without changing the final tail,
+plus completed eligible non-adoption and disputed/uncertain multi-
+mirror cases. ddecea94 verifies every counted current-basis deferral
+against its independent source receipt and checkpoint rather than
+only its tail. 9668501 and 8fa66ea explicitly reject incomplete
+dispositions at manifest completion and synthesis hashing boundaries.
+40ff128 adds regression assertions for damage to an older deferral
+receipt and a copied otherwise-complete manifest with a deferral.
+
+Actual isolated execution, strict GCC C11 -Wall -Wextra -Werror with
+ASan/UBSan and leak detection enabled:
+- Transferred 1701b85 serializer/parser functions (3925/ad551575 and
+  2330/9e71407b length/FNV-1a) passed six authorization cases. Repeated
+  using cdf9af0 functions (4049/e19ff003 and 2556/a61176e9), including
+  explicit deferral and omitted-metadata rejection. The harness uses
+  minimal surrounding types and ASCII fixtures, not full model inference.
+- Transferred cdf9af0 ledger reader and append functions
+  (4463/50ce3f3a and 3228/4a131286), actual schema and native key
+  helpers passed on disposable on-disk SQLite: legacy absence, wrong
+  source digest, injected transaction rollback, reopen, interleaved
+  disposition counts, invalid tail fields and changed/returned review
+  basis. Repeated with ddecea94 reader (4421/7ef4c348); an older receipt
+  observation changed while the latest receipt stayed intact was also
+  rejected. Surrounding session/assessment fixtures are isolated;
+  no full scheduler execution is implied.
+- Transferred prioritized cue/merge functions (3366/5308cba1) and the
+  existing extraction/scoring helpers passed five focused cases:
+  long current/preceding inputs, duplicates, novel interpreted cue,
+  unavailable planner fallback, and an oversized token.
+
+A direct Git checkout still fails DNS resolution. Production compile,
+the committed native/HTTP fixtures including all six extended semantic
+runs, cross-version rollback, full audit/manifest guards and end-to-end
+retrieval remain unexecuted here. The new deferral lookup validates all
+current-basis rows; its scaling and a bounded stable-basis retry policy
+need further work. Cue-order changes are heuristic; no production
+accuracy or latency improvement is claimed. P5 remains open. No main
+merge, physical deployment, startup identity or model-role change.
