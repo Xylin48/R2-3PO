@@ -3967,3 +3967,37 @@ one active scan, repair after reopen, and migration of a populated old
 bookmark. SQLite used the sparse pending index for the existence check,
 reverse tail lookup and tuple seek with 50,000 repaired rows and four
 pending rows. The query plan needed no temporary sort.
+
+### Audit 578 | 2026-12-11 | P5 Phase F | Mixed gaps, rollback and foreground overlap
+
+At 70bcdf9 all 44 standard native fixtures, all 44 ASan/UBSan native
+fixtures, and the full production scripted conversation fixture passed.
+Leak inspection was disabled in the instrumented run.
+
+A file-backed full-scheduler workload enrolled 2,000 native turns
+with 128 open gaps, including 12 over-budget rows. Sixteen independent
+turns arrived during repair. The fixture injected an unavailable
+source and an index checkpoint failure after queue admission, then
+resumed the same jobs after reopen. It finished with 2,016 unique
+episodes, 2,016 exact jobs and 128 repaired gaps after 39,954 scheduler
+calls. The unchanged window produced zero queue writes. The ASan/UBSan
+run took 66.97 seconds at a peak of 497,668 KiB.
+
+A production version switch confirmed f474482 could open the migrated
+index and advance the original fields of a populated bookmark. The
+current executable then revisited the corrected oversized turn at its
+original ID and wrote one receipt. The older executable reopened the
+stores and accepted another turn. The originally complete later turn
+and the unresolved second gap retained their identities.
+
+A separate production executable kept four oversized native payloads
+and acknowledged four later complete turns during 30 scripted
+foreground replies. The measured input-to-reply p50/p95 were
+435.6/806.2 ms. A native owner-only comparison isolated a further
+foreground cost: one search across four nonmatching 8 MiB fields
+averaged 96.07 ms, versus 0.23/0.26 ms with small fields before and
+after. The archive bytes were not part of the question. This is a
+local workload measurement of recall, with no model timing implied.
+
+Workbook coverage includes III CI-07/16/17/21, IV A09/A10/A27/A28 and
+V33/V39/V40.
