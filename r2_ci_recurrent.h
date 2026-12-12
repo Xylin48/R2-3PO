@@ -259,6 +259,15 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
         return 0;
     }
     if(lane==R2_CI_RECURRENT_CONCEPT) {
+        /* Discovery offers continuations to the one selected-thread
+         * owner. While that owner is occupied, consuming a page would
+         * silently discard other opportunities. Keep the high-water
+         * mark and fault-narrowing state intact; the source lane and
+         * every other maintenance lane still advance as usual. */
+        if(r->selection.thread) {
+            out->status=R2_CI_RECURRENT_IDLE;
+            return 0;
+        }
         R2CIRecurrentCursor scan=r->concepts;
         if(!scan.through && (r2_ci_scalar(work,"SELECT coalesce(max(thread),0) FROM main.ci_concept_checkpoint;",&scan.through) || scan.through<0)) {
             out->status=R2_CI_RECURRENT_BLOCKED;return 0;
