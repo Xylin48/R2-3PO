@@ -898,6 +898,41 @@ static int run(int eligible)
         prepare(&s,src,&t,&sel,&in);
         r2_ci_reasoning_input_release(&in);
 
+        /* A different valid catalog member can pass a membership-only
+           check while skipping a real earlier root. Preserve the count
+           and the independently recorded slot identity in this probe. */
+        R2CIConceptReview clean=sel.review;
+        int64_t old_ref=scalar(s.work,"SELECT ref FROM ci_extended_deferred_v1 WHERE ordinal=12;");
+        int native=25;
+        char statement[640];
+        for(;native<ROOTS;native++) {
+            assert(snprintf(statement,sizeof(statement),"SELECT count(*) FROM ci_concept_reasoning_source "
+                "WHERE receipt=(SELECT receipt FROM ci_extended_deferred_v1 WHERE ordinal=12) AND native_id=%d;",native)>0);
+            if(!scalar(s.work,statement)) break;
+        }
+        assert(native<ROOTS);
+        assert(snprintf(statement,sizeof(statement),"SELECT id FROM ci_ref WHERE owner=2 AND native_id=%d;",native)>0);
+        int64_t new_ref=scalar(s.index,statement);
+        assert(new_ref>old_ref);
+        assert(snprintf(statement,sizeof(statement),"UPDATE ci_extended_deferred_v1 SET ref=%" PRId64 ",native_id=%d WHERE ordinal=12;"
+            "UPDATE ci_concept_reasoning_source SET native_id=%d WHERE (receipt,slot)="
+            "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=12);",new_ref,native,native)>0);
+        sql(s.work,statement);
+        R2CIExtendedAttention corrupted={0};
+        assert(r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted)==1 &&
+            corrupted.progress.deferred==12 && corrupted.progress.done==12 &&
+            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !sel.thread);
+        assert(snprintf(statement,sizeof(statement),"UPDATE ci_extended_deferred_v1 SET ref=%" PRId64 ",native_id=23 WHERE ordinal=12;"
+            "UPDATE ci_concept_reasoning_source SET native_id=23 WHERE (receipt,slot)="
+            "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=12);",old_ref)>0);
+        sql(s.work,statement);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==25);
+        r2_ci_reasoning_input_release(&in);
+
         /* An older assessment lies outside the existing tail checks. */
         sql(s.work,"UPDATE ci_extended_assessment SET native_id=3000 WHERE ordinal=1;");
         assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
@@ -937,6 +972,22 @@ static int run(int eligible)
         sql(s.work,"UPDATE ci_extended_root_cursor_v1 SET checked=1 WHERE lane=2;");
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR);
         sql(s.work,"UPDATE ci_extended_root_cursor_v1 SET checked=12 WHERE lane=2;");
+        sql(s.work,"DELETE FROM ci_extended_rank_cursor_v1;"
+            "CREATE TEMP TRIGGER distort_rank_cursor AFTER INSERT ON ci_extended_rank_cursor_v1 "
+            "BEGIN UPDATE ci_extended_assessment SET note='Unexpected rank edit.' WHERE ordinal=1; END;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_rank_cursor_v1;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected rank edit.';"));
+        sql(s.work,"DROP TRIGGER temp.distort_rank_cursor;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            scalar(s.work,"SELECT roots FROM ci_extended_rank_cursor_v1;")<=R2_CI_INVENTORY_PAGE_MAX);
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        b=&s.recurrent.maintenance;
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==25 &&
+            scalar(s.work,"SELECT roots FROM ci_extended_rank_cursor_v1;")==24);
+        r2_ci_reasoning_input_release(&in);
         sql(s.index,"INSERT INTO ci_extended_audit_epoch(scope,serial) VALUES(0,1) "
             "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;");
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
