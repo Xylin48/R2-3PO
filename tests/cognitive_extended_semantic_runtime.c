@@ -900,10 +900,18 @@ static int run(int eligible)
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
         r2_ci_reasoning_input_release(&in);
-        sql(s.work,"DELETE FROM ci_extended_root_cursor_v1;");
+        sql(s.work,"DELETE FROM ci_extended_root_cursor_v1; DELETE FROM ci_extended_progress_cache_v1;");
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
             !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;")==8 &&
-            !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1 WHERE lane=2;"));
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1 WHERE lane=2;") &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_progress_cache_v1;")==1 &&
+            scalar(s.work,"SELECT version FROM ci_extended_progress_cache_v1;")==t.version);
+        /* The aggregate is validated, not authorization to select.
+           Its exact proof must already be available while the bounded
+           canonical membership visits remain incomplete. */
+        R2CIConceptContinuation continuation={0};
+        assert(r2_ci_concept_continuation(b,s.work,s.queue,s.index,t.id,&continuation)==R2_CI_CONCEPT_OK);
+        compare_cold_progress(&s,&t,&continuation.current);
         r2_ci_scheduler_close(&s);
         assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
         b=&s.recurrent.maintenance;
