@@ -507,29 +507,35 @@ def recall_archived_vision_without_live_input(binary: Path, workspace: Path, url
              "qwen3-vl:4b-instruct-q4_K_M", "Describe the test frame.", description),
         ).lastrowid
 
-    prompt = "What did you see when I showed you the Kestrelglass?"
-    start = len(LocalOllama.requests)
-    output = conversation(binary, workspace, url, (prompt,), context)
-    requests = LocalOllama.requests[start:]
-    answers = [request for request in requests
-               if CONVERSATION_OPENING in request["messages"][0]["content"]
-               and request["messages"][-1] == {"role": "user", "content": prompt}]
-    assert len(answers) == 1 and answers[0]["model"] == "llama3.1:8b", answers
-    messages = answers[0]["messages"]
-    heading = "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):"
-    historical = [message for message in messages
-                  if message["role"] == "system" and description in message["content"]]
-    assert len(historical) == 1 and heading in historical[0]["content"], (output[-7000:], messages)
-    assert "2026-02-01 15:30:00" in historical[0]["content"]
-    assert "source=camera:fixture-eyes" in historical[0]["content"]
-    assert all(not item.get("images") for item in messages), messages
-    assert not any("qwen3-vl" in request.get("model", "") for request in requests), requests
-    assert "camera_frame=1" not in output and "camera_observation=1" not in output, output
+    # Exercise the populated compact window first, before another recall can
+    # make the same subject part of the immediately preceding exchange.
+    # Reuse the native row rather than inserting a second observation.
+    contexts = (2048, context) if context != 2048 else (2048,)
+    for requested_context in contexts:
+        prompt = "What did you see when I showed you the Kestrelglass?"
+        start = len(LocalOllama.requests)
+        output = conversation(binary, workspace, url, (prompt,), requested_context)
+        requests = LocalOllama.requests[start:]
+        answers = [request for request in requests
+                   if CONVERSATION_OPENING in request["messages"][0]["content"]
+                   and request["messages"][-1] == {"role": "user", "content": prompt}]
+        assert len(answers) == 1 and answers[0]["model"] == "llama3.1:8b", answers
+        assert answers[0]["options"]["num_ctx"] == requested_context, answers
+        messages = answers[0]["messages"]
+        heading = "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):"
+        historical = [message for message in messages
+                      if message["role"] == "system" and description in message["content"]]
+        assert len(historical) == 1 and heading in historical[0]["content"], (output[-7000:], messages)
+        assert "2026-02-01 15:30:00" in historical[0]["content"]
+        assert "source=camera:fixture-eyes" in historical[0]["content"]
+        assert all(not item.get("images") for item in messages), messages
+        assert not any("qwen3-vl" in request.get("model", "") for request in requests), requests
+        assert "camera_frame=1" not in output and "camera_observation=1" not in output, output
     with closing(sqlite3.connect(memory)) as db:
         assert db.execute(
             "SELECT id,description FROM r2_visual_experiences WHERE image_path=?", (str(archive),),
         ).fetchall() == [(visual_id, description)]
-    print("PASS: an exact archived camera observation reached the answer as historical evidence only.")
+    print(f"PASS: an exact archived camera observation reached the answer as historical evidence only at {contexts} tokens.")
 
 
 def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> None:
