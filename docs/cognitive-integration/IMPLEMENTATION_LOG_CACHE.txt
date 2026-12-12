@@ -4828,3 +4828,64 @@ not establish independent canonical validation of all historical gap
 and deferred rows on each read, live-model acceptance, or rollback
 of the new retry state across different production executables.
 P5 remains open. No physical deployment or main merge.
+
+### Audit 597 | 2026-12-12 | P5 Phase F | Historical deferral integrity
+
+01ef8a9 adds an independent SHA-256 seal for each newly written explicit
+deferral in ci_extended_deferral_seal_v1. It binds the canonical review,
+target and journal generations, pass fence, root and original reasoning
+receipt/slot, native generation, exact revision, ordinal and rationale.
+The deferral and seal share the original checkpoint transaction. Exact
+readback around seal insertion rejects a trigger that changes the
+deferral at save. The seal has replacement, update and delete guards.
+During reconsideration, the verified prior rationale is still attributed
+to the original decision and never counted as evidence or a new root.
+
+Older deferrals keep their exact source and receipt attribution. They
+remain readable with seal status unset. No seal is manufactured for
+historical rows and the old schema's logical rows are preserved. The
+hash detects independent row corruption when the prior is read. It is
+not a signature against coordinated rewriting of an entire SQLite
+database. Whole-prefix historical catalog membership verification
+remains open. Current gap/deferral aggregate checks are still distinct
+from provenance verification.
+
+Strict enabled production build passed. At 01ef8a9 the full native
+suite passed 44/44. Targeted runs 3, 6 and 7 passed ASan/UBSan with
+leak inspection disabled. The added tests cover before-retrieval and
+post-retrieval rationale corruption, unchanged checkpoint on rejection,
+legacy absence, trigger-distorted seal writes, rollback and sidecar
+update/delete/replacement rejection. The stale-note save now reports
+an integrity error for a sealed mismatch rather than a valid refreshed
+prior with a different note.
+
+Cumulative validation measurement used the actual production gap and
+deferral readers on in-memory, minimally populated SQLite schemas and
+unchanged original indexes. Repeated validation at 32, 128, 512 and
+2,048 rows averaged 0.206, 0.517, 1.657 and 8.149 ms for gaps, and
+0.417, 0.886, 2.723 and 14.379 ms for deferrals. Revalidating once after
+each synthetic append through 2,048 rows accumulated about 7.4 s and
+10.8 s respectively. This excludes disk, model work, schema migration,
+and native owner callbacks. Per-unit limits and index probes do not
+bound cumulative traversal cost. Next scaling slice should retain a
+verified prefix tied to exact thread/review/fence and mutation epochs,
+advancing on a checked append. Earlier row or receipt mutations and
+replacements must invalidate that prefix. Reuse must survive restart
+without silently blessing legacy or incomplete rows.
+
+Cross-version reader test on three disposable snapshots of run 6:
+just authorized, one second-pass assessment, and complete second
+pass after synthesis. Alternated native reader executables built
+against the pre-retry 7cce732 headers and 01ef8a9 headers on each
+snapshot. The old reader saw the unchanged 51 assessed and two
+deferred first-pass roots before the second pass began. Once the
+second pass had assessments, the old reader rejected overlapping
+dispositions and could neither export nor offer an extended manifest.
+The current reader reopened after the old reader and retained the
+correct 0/1/53 second-pass assessment counts. The final manifest
+export passed after rebuilding the audit cursor on the SQLite backup's
+new schema cookie. All three stores passed foreign-key checks. This
+is evidence for scoped native readers using actual derived stores,
+not whole production executable rollback or live model acceptance.
+
+P5 remains open. No physical deployment or main merge.
