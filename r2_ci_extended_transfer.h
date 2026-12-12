@@ -141,11 +141,14 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
     if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int64_t snapshot_epoch=0,verified_position=0;int verified=0;
     R2CIExtendedFrame frame={0};R2CIExtendedManifestCursor cursor={0};
-    int current=!r2_ci_stage_epoch(index,dest->header.digest,&snapshot_epoch) &&
-        snapshot_epoch==stage && !r2_ci_stage_verified_cursor(index,dest,&verified_position,&cursor,&verified) &&
-        verified && verified_position==dest->position;
+    int status=r2_ci_stage_epoch(index,dest->header.digest,&snapshot_epoch);
+    if(!status && snapshot_epoch==stage)
+        status=r2_ci_stage_verified_cursor(index,dest,&verified_position,&cursor,&verified);
+    int current=!status && snapshot_epoch==stage && verified && verified_position==dest->position;
     int read_frame=current?r2_ci_stage_read(index,dest->header.digest,fresh->position+1,&frame):0;
-    if(r2_ci_finish(index,read_frame>=0)) return -1;
+    /* Missing/invalidated verification is retryable; corrupt verification
+       or an unreadable epoch remains an actual error. */
+    if(r2_ci_finish(index,!status && read_frame>=0)) return -1;
     if(!current) {*fresh=(R2CIExtendedFreshness){0};return 0;}
     if(read_frame!=1) return -1;
     if(frame.kind==R2_CI_MANIFEST_SOURCE) {
