@@ -658,24 +658,29 @@ static int run(int eligible)
         assert(!parse(&in,defer,&d));
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         t=saved;r2_ci_reasoning_input_release(&in);
-        for(int native=5;native<=ROOTS;native++) {
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==5 && in.extended.progress.deferred==2);
+        assert(!parse(&in,defer,&d));
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;r2_ci_reasoning_input_release(&in);
+        for(int native=6;native<=ROOTS;native++) {
             prepare(&s,src,&t,&sel,&in);
             assert(in.extended.next.key.id==native && in.extended_slot==1 &&
-                in.extended.progress.deferred==2 && in.extended.progress.gaps==1 &&
-                in.extended.progress.done==native-4);
+                in.extended.progress.deferred==3 && in.extended.progress.gaps==1 &&
+                in.extended.progress.done==native-5);
             assert(!parse(&in,assessment,&d));
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
             t=saved;r2_ci_reasoning_input_release(&in);
         }
         prepare(&s,src,&t,&sel,&in);
         R2CIExtendedAudit incomplete={0};
-        assert(!in.extended.next.ref && in.extended.progress.deferred==2 &&
-            in.extended.progress.gaps==1 && in.extended.progress.done==ROOTS-3 &&
+        assert(!in.extended.next.ref && in.extended.progress.deferred==3 &&
+            in.extended.progress.gaps==1 && in.extended.progress.done==ROOTS-4 &&
             !in.extended_synthesis_available && !in.extended_adopt_allowed &&
             !in.adopt_allowed && !in.cumulative_adopt_allowed && parse(&in,synthesis,&d)<0 &&
             r2_ci_extended_audit_begin(b,s.work,s.queue,s.index,t.id,t.version,&incomplete)==R2_CI_EXT_AUDIT_INCOMPLETE);
-        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==2 &&
-            scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS-3 &&
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==3 &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS-4 &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==1 &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;") &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1;") &&
@@ -689,6 +694,17 @@ static int run(int eligible)
         R2CIExtendedProgress damaged={0};
         assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
         sql(s.work,"ROLLBACK;");
+        /* Swap the first two ordinals, retaining the count, all receipts,
+           and the exact final row. The predecessor order must still fail. */
+        sql(s.work,"BEGIN; UPDATE ci_extended_deferred_v1 SET ordinal=4 WHERE ordinal=1;"
+            "UPDATE ci_extended_deferred_v1 SET ordinal=1 WHERE ordinal=2;"
+            "UPDATE ci_extended_deferred_v1 SET ordinal=2 WHERE ordinal=4;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==1 &&
+            damaged.deferred==3);
+        sql(s.work,"ROLLBACK;");
         /* A genuinely changed observation creates a new review basis.
            Historical deferrals are retained, not turned into assessments. */
         sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected report' WHERE event_id=1;");
@@ -700,7 +716,7 @@ static int run(int eligible)
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==1 && !in.extended.progress.deferred &&
             !in.extended.progress.gaps && !in.extended.progress.done &&
-            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==2);
+            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==3);
         r2_ci_reasoning_input_release(&in);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
