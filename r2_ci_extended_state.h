@@ -256,6 +256,10 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
         "AND typeof(d.note)='text' AND length(CAST(d.note AS BLOB)) BETWEEN 1 AND 192 AND instr(d.note,char(0))=0 "
         "AND (d.ordinal=1 OR (prev.ref<d.ref AND prev.version<d.version AND prev.receipt<d.receipt)) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=d.thread AND a.start_version=?7 "
+        "AND (a.ref=d.ref OR (a.generation=d.generation AND a.native_id=d.native_id))) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_gap g WHERE g.thread=d.thread AND g.review=d.review "
+        "AND g.fence=d.fence AND g.ref=d.ref) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis a WHERE a.receipt=d.receipt) "
@@ -273,6 +277,7 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,p->session.candidate);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,p->session.target.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,p->session.journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,p->session.start);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t count=0,last=0,last_version=0;
     if(rc==SQLITE_ROW) {
