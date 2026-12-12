@@ -884,6 +884,39 @@ static int run(int eligible)
         assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
         r2_ci_reasoning_input_release(&in);
 
+        /* Warm aggregate reads retain the read-only contract and the
+           exact cache is invalidated even by a receipt-only mutation. */
+        R2CIExtendedProgress cached=sel.extended.progress;
+        int64_t writes=sqlite3_total_changes64(s.work);
+        sql(s.work,"BEGIN;");
+        assert(r2_ci_extended_progress_cache_read_tx(s.work,t.version,&cached)==1 &&
+            r2_ci_extended_progress_same(&cached,&sel.extended.progress));
+        R2CIExtendedProgress readback={0};
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&readback)==1 &&
+            r2_ci_extended_progress_same(&cached,&readback));
+        sql(s.work,"COMMIT;");
+        assert(sqlite3_total_changes64(s.work)==writes);
+        sql(s.work,"BEGIN; UPDATE ci_concept_reasoning_source SET observation=observation+1 WHERE (receipt,slot)="
+            "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=1);");
+        assert(r2_ci_extended_progress_cache_read_tx(s.work,t.version,&cached)==0 &&
+            r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&readback)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN; UPDATE ci_extended_progress_cache_v1 SET proof=zeroblob(32);");
+        assert(r2_ci_extended_progress_cache_read_tx(s.work,t.version,&cached)==-1 &&
+            r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&readback)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN;");
+        assert(r2_ci_extended_progress_cache_read_tx(s.work,t.version,&cached)==1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"DELETE FROM ci_extended_progress_cache_v1;"
+            "CREATE TEMP TRIGGER distort_progress_cache AFTER INSERT ON ci_extended_progress_cache_v1 "
+            "BEGIN UPDATE ci_extended_assessment SET note='Unexpected cache edit.' WHERE ordinal=1; END;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_progress_cache_v1;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected cache edit.';"));
+        sql(s.work,"DROP TRIGGER temp.distort_progress_cache;");
+        prepare(&s,src,&t,&sel,&in);
+        r2_ci_reasoning_input_release(&in);
         /* Corrupt an early deferral and its receipt consistently. The
            existing aggregate still counts it; canonical membership must not. */
         sql(s.work,"UPDATE ci_extended_deferred_v1 SET native_id=3000 WHERE ordinal=1;"
