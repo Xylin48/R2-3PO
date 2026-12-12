@@ -220,6 +220,23 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         unsigned char digest[32];
         assert(!r2_ci_extended_manifest_complete(&malformed,&cursor) &&
             r2_ci_extended_synthesis_hash(&malformed.assessment,&cursor.page,digest)==-1);
+        R2CIExtendedWire wire={.limit=sizeof(wire.bytes)};
+        assert(r2_ci_wire_header(&wire,&malformed)==-1);
+        malformed=stage.header;malformed.assessment.done--;
+        wire=(R2CIExtendedWire){.limit=sizeof(wire.bytes)};
+        assert(r2_ci_wire_header(&wire,&malformed)==-1);
+        malformed=stage.header;malformed.assessment.gaps=1;
+        wire=(R2CIExtendedWire){.limit=sizeof(wire.bytes)};
+        assert(r2_ci_wire_header(&wire,&malformed)==-1);
+        malformed=stage.header;
+        wire=(R2CIExtendedWire){.limit=sizeof(wire.bytes)};
+        assert(!r2_ci_wire_header(&wire,&malformed));
+        R2CIExtendedManifest decoded={0};
+        wire.limit=wire.at;wire.at=0;wire.reading=1;
+        assert(!r2_ci_wire_header(&wire,&decoded) && wire.at==wire.limit &&
+            !decoded.assessment.deferred && !decoded.assessment.gaps &&
+            !r2_ci_extended_manifest_header_hash(&decoded,digest) &&
+            !memcmp(digest,stage.header.digest,32));
         assert(!in.extended_adopt_allowed && !in.adopt_allowed && !in.cumulative_adopt_allowed &&
             !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;") &&
             !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
