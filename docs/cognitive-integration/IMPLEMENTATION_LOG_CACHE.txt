@@ -4957,3 +4957,50 @@ physical-host benchmarks remain open. Direct Git networking and
 loopback socket creation are unavailable in this sandbox. The scoped
 old/new native reader exchange from audit 597 and current compiled
 builds do not close those gates. No changes to main or deployment.
+
+
+### Audit 600 | 2026-12-12 | P5 Phase F | Retry history integrity
+
+945851c verifies the exact deferral rationales in the completed first
+pass before accepting an explicit retry. Each sealed row is rehashed
+against its original receipt. Legacy deferrals remain attributable
+through the existing receipt and checkpoint checks and are not assigned
+retroactive seals. The stream reuses one indexed seal query. This check
+runs at explicit authorization, not on each ordinary append.
+
+The save pins the thread's workspace audit epoch across the seal check
+and the checkpoint transaction. Deferrals, seals, the independently
+stored inputs and receipt replacement now advance that epoch through
+additive triggers. Native-key replacement also invalidates existing
+catalog audits when SQLite suppresses the displaced row's delete
+trigger. No original receipt is rewritten by initialization.
+
+Reproduced a successful retry at 4d6459a when a marker trigger changed
+the first deferral without changing the counts. The final native tests
+reject changed notes before authorization, same-count changes and
+replacement during authorization, changed prior reasoning and changed
+input slots. The changes roll back the marker, reasoning and epoch.
+A committed deferral edit keeps its new epoch across reopening.
+A disposable native-key replacement also advanced the index identity
+epoch and rolled it back with the replaced row.
+
+Strict production builds passed with cognitive integration disabled
+and enabled. The final native suite passed 44/44 with a 420-second
+per-fixture timeout. An earlier run with the default 120-second timeout
+reached 43/44 and timed out in the extended fixture. The final source's
+mixed and all-deferred retry cases also passed ASan/UBSan with leak
+inspection disabled. The associative retrieval, context cache,
+shared context and structured Life Log smoke checks passed.
+
+An isolated in-memory probe using the actual seal verifier measured
+0.231, 0.827, 3.009 and 11.680 ms across 30 sweeps at 32, 128, 512
+and 2,048 sealed rows. Early, middle and last-row note edits were
+rejected. The probe omits inventory, native sources and disk I/O.
+
+A separate production selection probe committed an observational gap
+with a mismatched catalog key after its original write. Its workspace
+epoch advanced, but the aggregate-only traversal still offered root 4
+after counting a gap pointing to unused native ID 3000. That case
+requires canonical membership validation of the existing gap prefix.
+Whole-prefix deferred catalog validation and accumulated progress
+scan scaling remain open. No main merge or physical deployment.
