@@ -234,8 +234,23 @@ static inline int r2_ci_extended_retry_read_tx(sqlite3 *work,const R2CIExtendedS
     if(!installed) return 0;
     out->supported=1;out->basis_fence=basis_fence;
     if(basis_fence==version) return 0;
+    /* A newly upgraded workspace has no retry receipts. Avoid requiring
+       optional disposition tables merely to discover that no retry exists. */
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_extended_retry_v1 WHERE thread=?1 AND review=?2 "
+        "AND basis_fence=?3 AND version<=?4;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,basis_fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,version);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!found) return 0;
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,
         "SELECT a.version,a.receipt,a.prior_start,a.prior_done,a.prior_deferred,"
         "r.thread=a.thread AND r.version=a.version AND r.wait=0 AND r.polarity=0 AND r.status=0 "
         "AND c.candidate=?5 AND c.target=?6 AND c.journal=?7 AND c.digest=a.review "
@@ -257,7 +272,7 @@ static inline int r2_ci_extended_retry_read_tx(sqlite3 *work,const R2CIExtendedS
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,s->target.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,s->journal.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;
+    found=rc==SQLITE_ROW;
     R2CIExtendedRetry a={.supported=1,.basis_fence=basis_fence};
     if(found) {
         a.version=sqlite3_column_int64(st,0);a.receipt=sqlite3_column_int64(st,1);
