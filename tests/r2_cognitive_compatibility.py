@@ -103,6 +103,48 @@ def store_snapshot(workspace: Path) -> dict[str, tuple]:
     return stores
 
 
+def durable_history(workspace: Path) -> dict[str, set[tuple]]:
+    """Retain immutable operation identities and terminal acknowledgments.
+    Pending jobs may legitimately progress; their original inputs may not
+    be replaced. This small acceptance fixture is not a runtime scan."""
+    tables = {
+        "queue": {
+            "job_inputs": "SELECT id,generation,owner,native_id,revision,digest,observation,method FROM ci_job",
+            "terminal_jobs": "SELECT id,state,episode FROM ci_job WHERE state IN (4,5)",
+        },
+        "index": {
+            "turn_receipts": "SELECT generation,owner,native_id,revision,digest,method,episode FROM ci_turn_receipt",
+            "turn_anchors": (
+                "SELECT t.generation,t.owner,t.native_id,t.revision,t.digest,t.method,t.episode,"
+                "e.anchor_ref,r.generation,r.owner,r.native_id,m.role FROM ci_turn_receipt t "
+                "JOIN ci_episode e ON e.id=t.episode AND e.kind='conversation_turn' "
+                "JOIN ci_ref r ON r.id=e.anchor_ref JOIN ci_member m ON m.episode_id=e.id "
+                "AND m.ref_id=e.anchor_ref AND m.role=1"
+            ),
+        },
+    }
+    history: dict[str, set[tuple]] = {}
+    for owner, queries in tables.items():
+        path = workspace / f"cognitive-{owner}.db"
+        if not path.exists():
+            continue
+        with closing(ro(path)) as db, db:
+            db.execute("BEGIN")
+            for name, sql in queries.items():
+                history[name] = set(db.execute(sql).fetchall())
+    if "turn_receipts" in history:
+        assert history["turn_receipts"] == {row[:7] for row in history["turn_anchors"]}
+        for row in history["turn_anchors"]:
+            assert row[:3] == row[8:11] and row[11] == 1
+    return history
+
+
+def preserve_history(previous: dict[str, set[tuple]], current: dict[str, set[tuple]], stage: str) -> None:
+    for name, rows in previous.items():
+        if not rows <= current.get(name, set()):
+            raise AssertionError(f"{stage}: durable {name} lost or changed")
+
+
 def store_bytes(workspace: Path) -> dict[str, str]:
     # After normal shutdown, a disabled executable must not modify the
     # already existing derived files. Include any surviving WAL/SHM.
@@ -233,6 +275,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None
     old_rows: dict[int, tuple] = {}
     identity = None
     old_stores: dict[str, tuple] = {}
+    old_history: dict[str, set[tuple]] = {}
     server, thread = fixture.serve()
     url = f"http://127.0.0.1:{server.server_port}"
     try:
@@ -259,9 +302,12 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None
                 assert set(stores) == set(OWNERS)
                 assert stores["queue"][2] == stores["index"][1], name
             assert all(stores.get(owner) == token for owner, token in old_stores.items()), name
+            history = durable_history(workspace)
+            preserve_history(old_history, history, name)
+            old_history = history
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
                   f"generation={generation.hex() if generation else 'unenrolled'} "
-                  f"derived_stores={len(stores)}", flush=True)
+                  f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))}", flush=True)
             old_rows, old_stores = rows, stores
     finally:
         server.shutdown()
