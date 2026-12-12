@@ -449,12 +449,23 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
          * not start a second operation or rewind the consumed visit. */
         out->knowledge_state=R2_CI_KINTENT_PENDING;
         int extended_first=s->extended_turn;
+        int64_t knowledge_after=s->knowledge_after,knowledge_through=s->knowledge_through;
+        int64_t extended_after=s->extended_after,extended_through=s->extended_through;
+        R2CIKnowledgeSweep sweep=s->knowledge_sweep;
+        R2CIExtendedFreshness fresh=s->extended_freshness;
         int rc=extended_first?r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out):
             r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out);
         if(!rc && !out->intent_id)
             rc=extended_first?r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out):
                 r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out);
-        if(rc!=R2_CI_INTENT_YIELDED) {
+        if(rc==R2_CI_INTENT_YIELDED) {
+            /* The first kind may have reached the end of an empty
+             * round before the second yielded. Neither attempted a
+             * receipt, so preserve both disposable positions. */
+            s->knowledge_after=knowledge_after;s->knowledge_through=knowledge_through;
+            s->extended_after=extended_after;s->extended_through=extended_through;
+            s->knowledge_sweep=sweep;s->extended_freshness=fresh;
+        } else {
             s->intent_lane=4;s->extended_turn=!extended_first;
         }
         return rc;

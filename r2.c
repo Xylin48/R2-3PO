@@ -17828,7 +17828,8 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         int parsed = root ? r2_ci_reasoning_parse(&input, root, &decision) : -1;
         if (!parsed && !r2_cognitive_scheduler_yield(NULL) &&
             r2_ci_reasoning_input_current(&r->maintenance, runtime->work, runtime->queue,
-                runtime->index, s, &input, r2_ci_owner_reader, NULL) == 1) {
+                runtime->index, s, &input, r2_ci_owner_reader, NULL) == 1 &&
+            !r2_cognitive_scheduler_yield(NULL)) {
             R2CIConceptResult rc = r2_ci_reasoning_save(&r->maintenance,
                 runtime->work, runtime->queue, runtime->index, s, &decision,
                 r2_ci_owner_reader, NULL, &saved);
@@ -17860,8 +17861,11 @@ static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
     if (!runtime->reasoning_enabled ||
         (*attempted && (now < *last_attempt || now - *last_attempt < interval)) ||
         r2_cognitive_scheduler_yield(NULL)) return 0;
+    int64_t before_after = runtime->formation_after, before_through = runtime->formation_through;
     R2CIFormationInput input = {0};
-    R2CIFormationNext next = r2_ci_scheduler_formation_next(runtime, r2_ci_owner_reader, NULL, &input);
+    R2CIFormationNext next = r2_ci_scheduler_formation_next_mode(runtime, r2_ci_owner_reader, NULL,
+        r2_cognitive_scheduler_yield, NULL, &input);
+    if (next == R2_CI_FORM_NEXT_YIELDED) return 1;
     if (next == R2_CI_FORM_NEXT_IDLE) return 0;
     if (next == R2_CI_FORM_NEXT_ERROR) {
         fprintf(stderr, "[R2 Cognitive] Formation opportunity could not be processed; durable state retained.\n");
@@ -17881,9 +17885,16 @@ static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
         "{\"proposal\":{\"predicate\":\"...\",\"scope\":\"...\",\"prior_quote\":\"...\",\"current_quote\":\"...\"}}.";
     char *data = r2_ci_formation_json(&input);
     int predict = 512;
-    if (!data || r2_cognitive_scheduler_yield(NULL) ||
-        r2_fit_complete_input(strlen(system) + (data ? strlen(data) : 0),
+    if (!data || r2_fit_complete_input(strlen(system) + (data ? strlen(data) : 0),
             r2_ollama_context_tokens(), &predict) != 0) {
+        free(data);return 1;
+    }
+    if (r2_cognitive_scheduler_yield(NULL)) {
+        /* Preparation may refresh native observations; those remain
+         * committed. No model attempt or offer decision occurred, so
+         * only the disposable formation scan position is restored. */
+        runtime->formation_after = before_after;
+        runtime->formation_through = before_through;
         free(data);return 1;
     }
     *last_attempt = now;*attempted = 1;
