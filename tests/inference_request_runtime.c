@@ -4154,6 +4154,35 @@ static void check_long_reply_leaves_room_for_search_concepts(void)
     free(plan);
 }
 
+static void check_bounded_associative_cue_fairness(void)
+{
+    const char *query="Pinehinge hidden fastener aluminum steel wood carpenter brass cabinet hardware?";
+    const char *prior="Ternwick compass drawer spring mechanism holder mounting plate latch screw pin.";
+    const char *older="Aldercoil spool recording tape rubber wheel retaining clip.";
+    const char *concepts="pinehinge cinnabarlatch fastening device";
+    char *plan=r2_associative_search_text(query,(R2AssociativeExchange){prior,"I saw a meteorite."},
+        (R2AssociativeExchange){older,"I remember that."},concepts);
+    assert(plan && strstr(plan,query) && strstr(plan,prior) && strstr(plan,older) &&
+           strstr(plan,concepts) && strstr(plan,"I saw a meteorite."));
+    const char *keywords[MAX_MEMORY_KEYWORDS];
+    size_t count=extract_memory_keywords(plan,keywords);
+    assert(count>=R2_TURN_HISTORY_SEARCHES);
+    /* A duplicate planner cue consumes no extra opportunity. */
+    const char *expected[]={"pinehinge","hidden","cinnabarlatch","ternwick","fastening","aldercoil"};
+    for(size_t i=0;i<sizeof(expected)/sizeof(expected[0]);i++)
+        assert(!strcmp(keywords[i],expected[i]));
+    int reply_subject=0;
+    for(size_t i=0;i<R2_TURN_HISTORY_SEARCHES;i++)
+        if(!strcmp(keywords[i],"meteorite")) reply_subject=1;
+    assert(reply_subject);
+    free(plan);
+    /* The unavailable-planner path retains the original unabridged text. */
+    plan=r2_associative_search_text(query,(R2AssociativeExchange){prior,NULL},
+        (R2AssociativeExchange){0},NULL);
+    assert(plan && !strncmp(plan,query,strlen(query)) && strstr(plan,prior));
+    free(plan);
+}
+
 static int followup_subject_searches;
 static int record_followup_subject_search(const char *word, int limit,
     int (*visit)(void *, int64_t, const char *, size_t), void *context)
@@ -4231,8 +4260,7 @@ static void check_associative_planner_retains_previous_exchange(void)
     pthread_mutex_unlock(&conversation_turn_lock);
     reject_history_copy = NULL;
     assert(plan && perform_count == before + 1);
-    assert(!strncmp(plan, query, strlen(query)) &&
-           strstr(plan, first) && strstr(plan, reply));
+    assert(strstr(plan, query) && strstr(plan, first) && strstr(plan, reply));
     char *success_search = strdup(plan);
     assert(success_search);
     const char *success_keywords[MAX_MEMORY_KEYWORDS];
@@ -5247,6 +5275,7 @@ int main(void)
     check_bounded_memory_reuses_complete_selected_rows();
     check_literal_retrieval_cues_precede_generated_cues();
     check_long_reply_leaves_room_for_search_concepts();
+    check_bounded_associative_cue_fairness();
     check_individual_life_log_overlap();
     check_archived_dialogue_overlap_serialization();
     check_short_turn_uses_conversation_meaning();
