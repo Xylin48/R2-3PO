@@ -684,6 +684,13 @@ static int run(int eligible)
             scalar(s.work,"SELECT prior_deferred FROM ci_extended_retry_v1;")==first_deferred &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==first_done &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==first_deferred);
+        assert((sqlite3_exec(s.work,"UPDATE ci_extended_retry_v1 SET prior_done=prior_done;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+        assert((sqlite3_exec(s.work,"DELETE FROM ci_extended_retry_v1;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+        assert((sqlite3_exec(s.work,"INSERT OR REPLACE INTO ci_extended_retry_v1 SELECT * FROM ci_extended_retry_v1;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+        sql(s.work,"BEGIN; UPDATE ci_concept_reasoning SET wait=1 WHERE id=(SELECT receipt FROM ci_extended_retry_v1);");
+        R2CIExtendedProgress damaged={0};
+        assert(r2_ci_extended_progress_tx(s.work,t.id,retry_version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&t)==R2_CI_CONCEPT_RETRY);
         t=saved;r2_ci_reasoning_input_release(&in);
         r2_ci_scheduler_close(&s);
