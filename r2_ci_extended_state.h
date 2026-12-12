@@ -65,6 +65,8 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "(observation IS NOT NULL AND revision IS NOT NULL AND digest IS NOT NULL "
         "AND observation>=revision AND revision>=0 AND length(digest)=32)),"
         "PRIMARY KEY(thread,review,fence,ref));"
+        "CREATE INDEX IF NOT EXISTS main.ci_extended_gap_ordinal_v1 ON ci_extended_gap(thread,review,fence,ordinal);"
+        "CREATE INDEX IF NOT EXISTS main.ci_extended_gap_native_v1 ON ci_extended_gap(thread,review,fence,generation,native_id);"
         /* A supplied root can be explicitly deferred without an assessment.
            Preserve the older assessment/gap schemas and ordinal meanings. */
         "CREATE TABLE IF NOT EXISTS main.ci_extended_deferred_v1("
@@ -205,24 +207,42 @@ static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R
     if(!found) return 0;
     if(r2_ci_extended_gap_fence_tx(work,&p->session,version,&p->gap_fence)) return -1;
     st=NULL;
+    /* Gaps may share a checkpoint version because no reasoning receipt
+       is created. Require contiguous, strictly ordered root references
+       and nondecreasing versions, not strictly increasing versions. */
     rc=sqlite3_prepare_v2(work,
-        "SELECT ref,ordinal,version FROM main.ci_extended_gap WHERE thread=?1 AND fence=?2 AND review=?3 "
-        "ORDER BY ref DESC LIMIT 1;",-1,&st,NULL);
+        "SELECT count(*),count(DISTINCT g.ordinal),coalesce(max(g.ordinal),0),coalesce(max(g.ref),0),"
+        "coalesce(sum(CASE WHEN g.ref>0 AND g.ordinal>0 AND g.version>=g.fence AND g.version<=?4 "
+        "AND (g.ordinal=1 OR (prev.ref<g.ref AND prev.version<=g.version)) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_gap other WHERE other.thread=g.thread "
+        "AND other.review=g.review AND other.fence=g.fence AND other.generation=g.generation "
+        "AND other.native_id=g.native_id AND other.ref<>g.ref) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=g.thread "
+        "AND a.start_version=?5 AND a.ref=g.ref) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=g.thread "
+        "AND a.start_version=?5 AND a.generation=g.generation AND a.native_id=g.native_id) "
+        "THEN 1 ELSE 0 END),0) FROM main.ci_extended_gap g "
+        "LEFT JOIN main.ci_extended_gap prev ON prev.thread=g.thread AND prev.review=g.review "
+        "AND prev.fence=g.fence AND prev.ordinal=g.ordinal-1 "
+        "WHERE g.thread=?1 AND g.fence=?2 AND g.review=?3;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,p->gap_fence);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p->session.start);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t count=0,last=0;
     if(rc==SQLITE_ROW) {
-        int64_t ref=sqlite3_column_int64(st,0),ordinal=sqlite3_column_int64(st,1);
-        if(ref<=0 || ordinal<=0 || ordinal>p->session.total-p->done ||
-            sqlite3_column_int64(st,2)>version) rc=SQLITE_ERROR;
-        else {
-            p->gaps=ordinal;
-            if(ref>p->traversed_after) p->traversed_after=ref;
-            rc=sqlite3_step(st);
-        }
+        count=sqlite3_column_int64(st,0);last=sqlite3_column_int64(st,3);
+        int ok=count>=0 && count==sqlite3_column_int64(st,1) &&
+            count==sqlite3_column_int64(st,2) && count==sqlite3_column_int64(st,4) &&
+            count<=p->session.total-p->done && (count?last>0:!last);
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    p->gaps=count;
+    if(last>p->traversed_after) p->traversed_after=last;
+    return 0;
 }
 
 /* A deferral is an attributed model choice, not a source gap or a vote.
@@ -261,6 +281,8 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
         "AND a.generation=d.generation AND a.native_id=d.native_id) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_gap g WHERE g.thread=d.thread AND g.review=d.review "
         "AND g.fence=d.fence AND g.ref=d.ref) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_gap g WHERE g.thread=d.thread AND g.review=d.review "
+        "AND g.fence=d.fence AND g.generation=d.generation AND g.native_id=d.native_id) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis a WHERE a.receipt=d.receipt) "
