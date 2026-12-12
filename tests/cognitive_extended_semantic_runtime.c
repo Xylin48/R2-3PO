@@ -430,6 +430,17 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==-1 &&
         !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_source_v1;"));
     sql(s->index,"DROP TRIGGER temp.fail_observation;");
+    int64_t recursive=scalar(s->index,"PRAGMA recursive_triggers;");
+    sql(s->index,"PRAGMA recursive_triggers=OFF;"
+        "CREATE TEMP TRIGGER substitute_observation BEFORE INSERT ON main.ci_extended_delivery_source_v1 "
+        "BEGIN INSERT INTO ci_extended_delivery_source_v1 VALUES(new.manifest,new.position,new.observation+1,new.revision,new.digest); "
+        "SELECT RAISE(IGNORE); END;");
+    assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==-1 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_source_v1;") &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_epoch_v1;") &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    sql(s->index,"DROP TRIGGER temp.substitute_observation;");
+    if(recursive) sql(s->index,"PRAGMA recursive_triggers=ON;");
     assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
         fresh.position==1 && scalar(s->index,"SELECT serial FROM ci_extended_delivery_epoch_v1;")==1);
     int64_t first_observation=scalar(s->index,"SELECT observation FROM ci_extended_delivery_source_v1;");
@@ -449,6 +460,19 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
         fresh.position==1 && fresh.sources==1);
 
+    /* Terminal proof substitution or a post-write epoch change must
+       roll back the entire destination result publication. */
+    sql(s->index,"CREATE TEMP TRIGGER distort_delivery_epoch AFTER INSERT ON main.ci_extended_delivery_proof_v1 "
+        "BEGIN UPDATE ci_extended_delivery_epoch_v1 SET serial=serial+1 WHERE manifest=new.manifest; END;");
+    int64_t failed_after=0,failed_receipt=0;int publication=0;
+    for(int i=0;i<staged.position+5 && publication>=0;i++)
+        publication=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&failed_after,&failed_receipt,&fresh,reader,src,&state);
+    assert(publication==-1 && !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;") &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_proof_v1;") &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    sql(s->index,"DROP TRIGGER temp.distort_delivery_epoch;");
+    fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+
     /* Source ack fails after a successful destination commit. The next
      * delivery must recognize that result before touching native owners. */
     sql(s->work,"CREATE TEMP TRIGGER fail_ack BEFORE UPDATE ON main.ci_extended_decision_v1 "
@@ -462,6 +486,13 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     verify_delivery(s->index,&pending,destination.header.sources);
     assert(sqlite3_exec(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
     assert(sqlite3_exec(s->index,"DELETE FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    sql(s->index,"PRAGMA recursive_triggers=OFF;");
+    assert(sqlite3_exec(s->index,"INSERT OR REPLACE INTO ci_extended_delivery_proof_v1 "
+        "SELECT manifest,serial,sources,zeroblob(32),proof FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(sqlite3_exec(s->index,"REPLACE INTO ci_extended_delivery_proof_v1 "
+        "SELECT manifest,serial,sources,chain,proof FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    if(recursive) sql(s->index,"PRAGMA recursive_triggers=ON;");
+    verify_delivery(s->index,&pending,destination.header.sources);
     assert(!scalar(s->index,"SELECT count(*) FROM pragma_foreign_key_check;"));
     r2_ci_scheduler_close(s);
     assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
