@@ -295,12 +295,141 @@ static inline int r2_ci_extended_retry_append_tx(sqlite3 *work,const R2CIThread 
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,p.deferred);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
-    R2CIExtendedProgress saved={0};
+    /* The marker must not mutate the first pass, even via an insert
+       trigger. The previous checkpoint cannot see the new marker. */
+    R2CIExtendedProgress before={0},saved={0};
+    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&before)!=1 ||
+        !r2_ci_extended_progress_same(&p,&before)) return -1;
     return r2_ci_extended_progress_tx(work,t->id,t->version,review,&saved)==1 &&
         saved.retry.version==t->version && saved.retry.basis_fence==basis &&
         saved.retry.prior_start==(p.done?p.session.start:0) &&
         saved.retry.prior_done==p.done && saved.retry.prior_deferred==p.deferred &&
         saved.session.start==t->version+1 && !saved.done && !saved.gaps && !saved.deferred &&
         !saved.traversed_after?0:-1;
+}
+/* A retry reconsiders the actual previous disposition, not a fresh
+ * invented history. The immutable earlier receipt remains authoritative
+ * about what the model chose, never about the truth of the source. */
+#define R2_CI_EXTENDED_PRIOR_DEFER 5
+typedef struct {
+    int kind;
+    int64_t receipt,version,observation,revision;
+    char note[R2_CI_EXTENDED_NOTE+1];
+} R2CIExtendedPrior;
+
+static inline int r2_ci_extended_prior_same(const R2CIExtendedPrior *a,const R2CIExtendedPrior *b)
+{
+    return a->kind==b->kind && a->receipt==b->receipt && a->version==b->version &&
+        a->observation==b->observation && a->revision==b->revision &&
+        !memcmp(a->note,b->note,sizeof(a->note));
+}
+
+/* Exactly one previous disposition must correspond to this root and
+ * its current source revision. No cross-store reads inside the workspace
+ * transaction. A new native revision invalidates the retry basis. */
+static inline int r2_ci_extended_prior_read_tx(sqlite3 *work,const R2CIExtendedProgress *p,
+    const R2CIConceptReview *review,const R2CIInventoryItem *item,const R2CIRevision *source,
+    R2CIExtendedPrior *out)
+{
+    *out=(R2CIExtendedPrior){0};
+    if(!work || sqlite3_get_autocommit(work) || !p || !review || !item || !source ||
+        !p->retry.version || item->ref<=0 || !r2_ci_extended_session_matches(&p->session,review) ||
+        !r2_evidence_key_equal(&item->key,&source->key) || source->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+        source->status!=R2_CI_RESOLVED || source->known!=R2_CI_REV_PRESENT ||
+        source->revision<=0 || source->observation<source->revision) return -1;
+    const R2CIExtendedRetry *retry=&p->retry;
+    R2CIExtendedPrior prior={0};
+    sqlite3_stmt *st=NULL;
+    int rc=SQLITE_OK;
+    if(retry->prior_start) {
+        R2CIExtendedSession old={0};
+        if(r2_ci_extended_session_read_at_tx(work,p->session.thread,retry->prior_start,&old)!=1 ||
+            !r2_ci_extended_session_matches(&old,review)) return -1;
+        rc=sqlite3_prepare_v2(work,
+            "SELECT ordinal FROM main.ci_extended_assessment WHERE thread=?1 AND start_version=?2 AND ref=?3;",
+            -1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,old.thread);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,old.start);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,item->ref);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int found=rc==SQLITE_ROW;
+        int64_t ordinal=0;
+        if(found) {
+            ordinal=sqlite3_column_int64(st,0);
+            rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && ordinal>0 && ordinal<=retry->prior_done?
+                sqlite3_step(st):SQLITE_ERROR;
+        }
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+        st=NULL;
+        if(found) {
+            R2CIExtendedAssessment a={0};
+            if(r2_ci_extended_assessment_read_tx(work,&old,ordinal,&a)!=1 || a.ref!=item->ref ||
+                a.version>=retry->version || a.receipt>=retry->receipt ||
+                !r2_ci_revision_matches(&a.source,source) || a.source.observation>source->observation) return -1;
+            prior.kind=a.kind;prior.receipt=a.receipt;prior.version=a.version;
+            prior.observation=a.source.observation;prior.revision=a.source.revision;
+            memcpy(prior.note,a.note,strlen(a.note)+1);
+        }
+    }
+    rc=sqlite3_prepare_v2(work,
+        "SELECT d.ordinal,d.receipt,d.version,d.observation,d.revision,d.note,"
+        "r.thread=d.thread AND r.version=d.version AND r.polarity=0 AND r.status=0 "
+        "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
+        "AND x.revision=d.revision AND x.digest=d.digest "
+        "AND c.candidate=?5 AND c.target=?6 AND c.journal=?7 AND c.digest=d.review "
+        "AND d.generation=?8 AND d.native_id=?9 AND d.revision=?10 AND d.digest=?11 "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_synthesis a WHERE a.receipt=d.receipt) "
+        "FROM main.ci_extended_deferred_v1 d LEFT JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
+        "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=d.receipt AND x.slot=d.slot "
+        "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=d.thread AND c.version=d.version "
+        "WHERE d.thread=?1 AND d.review=?2 AND d.fence=?3 AND d.ref=?4;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,retry->basis_fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,item->ref);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p->session.candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,p->session.target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,p->session.journal.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,8,source->key.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,9,source->key.id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,10,source->revision);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,11,source->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        int64_t ordinal=sqlite3_column_int64(st,0),receipt=sqlite3_column_int64(st,1),
+            version=sqlite3_column_int64(st,2),observation=sqlite3_column_int64(st,3),
+            revision=sqlite3_column_int64(st,4);
+        const char *note=sqlite3_column_type(st,5)==SQLITE_TEXT?(const char *)sqlite3_column_text(st,5):NULL;
+        int bytes=sqlite3_column_bytes(st,5);
+        int ok=!prior.kind && ordinal>0 && ordinal<=retry->prior_deferred &&
+            receipt>0 && receipt<retry->receipt && version>retry->basis_fence && version<retry->version &&
+            revision==source->revision && observation>=revision && observation<=source->observation &&
+            sqlite3_column_type(st,6)==SQLITE_INTEGER && sqlite3_column_int(st,6)==1 &&
+            note && bytes>0 && bytes<=R2_CI_EXTENDED_NOTE && !memchr(note,0,(size_t)bytes) && r2_input_is_utf8(note);
+        for(int i=0;ok && i<5;i++) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
+        if(ok) {
+            prior.kind=R2_CI_EXTENDED_PRIOR_DEFER;prior.receipt=receipt;prior.version=version;
+            prior.observation=observation;prior.revision=revision;
+            memcpy(prior.note,note,(size_t)bytes);
+        }
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !prior.kind) return -1;
+    *out=prior;return 1;
+}
+
+static inline int r2_ci_extended_prior_read(sqlite3 *work,const R2CIExtendedProgress *p,
+    const R2CIConceptReview *review,const R2CIInventoryItem *item,const R2CIRevision *source,
+    R2CIExtendedPrior *out)
+{
+    *out=(R2CIExtendedPrior){0};
+    if(!work || !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_extended_prior_read_tx(work,p,review,item,source,out);
+    if(r2_ci_finish(work,n==1)) {*out=(R2CIExtendedPrior){0};return -1;}
+    return n;
 }
 #endif
