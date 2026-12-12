@@ -168,15 +168,21 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
     const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh)
 {
     R2CIExtendedStage actual={0};R2CIExtendedManifestCursor cursor={0};
-    int64_t position=0,epoch=0,identity=0;int verified=0;
+    if(!index || sqlite3_get_autocommit(index) || !p || !dest || !fresh) return -1;
+    int64_t position=0,epoch=0,identity=0,delivery=0;int verified=0;
     int64_t candidate=dest->header.assessment.session.candidate;
     if(fresh->receipt!=p->receipt || fresh->position!=dest->position ||
         memcmp(fresh->operation,p->operation,32) ||
         r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
         r2_ci_stage_load(index,p->offer.manifest,&actual)!=1 || !actual.sealed ||
-        memcmp(actual.seal,p->offer.seal,32) ||
-        r2_ci_stage_verified_cursor(index,&actual,&position,&cursor,&verified) || !verified) return -1;
-    if(epoch!=fresh->candidate_epoch || identity!=fresh->identity_epoch) return 0;
+        actual.position!=dest->position || memcmp(actual.seal,p->offer.seal,32) ||
+        r2_ci_stage_verified_cursor(index,&actual,&position,&cursor,&verified) || !verified ||
+        r2_ci_extended_observation_epoch(index,p->offer.manifest,&delivery)) return -1;
+    /* An actual intervening mutation invalidates the disposable sweep,
+       not the accepted decision. Avoid starting result insertion when
+       the existing observed boundary is already stale. */
+    if(epoch!=fresh->candidate_epoch || identity!=fresh->identity_epoch ||
+        delivery!=fresh->delivery_epoch) return 0;
     R2CIConceptReview review={0};R2CIAdoption adoption={0};
     int n=r2_ci_concept_review_tx(index,candidate,&review);
     if(n<0) return -1;
