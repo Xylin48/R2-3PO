@@ -481,22 +481,26 @@ static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R
 /* A new row can invalidate earlier opposite dispositions even though
  * their own bytes did not change. Separate indexed ref and native-key
  * probes retain the original aggregate's exclusion in both directions. */
-static inline int r2_ci_extended_deferred_conflict_tx(sqlite3 *work,const R2CIExtendedProgress *p,
-    int64_t fence,const R2CIInventoryItem *item)
+static inline int r2_ci_extended_disposition_conflict_tx(sqlite3 *work,const R2CIExtendedProgress *p,
+    int64_t fence,const R2CIInventoryItem *item,int deferred,int64_t receipt)
 {
     if(!item || item->ref<=0 || item->key.owner!=R2_EVIDENCE_LIFE_LOG ||
         !r2_evidence_key_valid(&item->key)) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,
+    const char *query=deferred?
         "SELECT EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 AND ref=?4) "
-        "OR EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 AND generation=?5 AND native_id=?6);",
-        -1,&st,NULL);
+        "OR EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 AND generation=?5 AND native_id=?6) "
+        "OR (?7>0 AND EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 WHERE receipt=?7));":
+        "SELECT EXISTS(SELECT 1 FROM main.ci_extended_gap WHERE thread=?1 AND review=?2 AND fence=?3 AND ref=?4) "
+        "OR EXISTS(SELECT 1 FROM main.ci_extended_gap WHERE thread=?1 AND review=?2 AND fence=?3 AND generation=?5 AND native_id=?6);";
+    int rc=sqlite3_prepare_v2(work,query,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,fence);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,item->ref);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,item->key.generation.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,item->key.id);
+    if(rc==SQLITE_OK && deferred) rc=sqlite3_bind_int64(st,7,receipt);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=-1;
     if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {

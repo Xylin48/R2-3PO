@@ -110,8 +110,8 @@ static inline int r2_ci_extended_progress_cache_read_tx(sqlite3 *work,int64_t ve
     return match;
 }
 
-/* Called only immediately after the actual progress reader has
- * validated this exact snapshot in the current write transaction. */
+/* Called only after the cold reader or checked append has validated
+ * this exact snapshot in the current write transaction. */
 static inline int r2_ci_extended_progress_cache_publish_tx(sqlite3 *work,int64_t version,
     const R2CIExtendedProgress *p)
 {
