@@ -6327,3 +6327,15 @@ the older executable's rollback scan. These four cases preserved the
 exact conversations, native diary links, file bytes, receipts and
 store histories. Record a full sanitizer matrix result only after
 the remaining transitions complete. P5 Phase F remains open.
+
+Audit 620 sanitizer completion:
+The ASan/UBSan executable --native-owners run finished with exit zero.
+It passed all eight transitions, including rollback and re-upgrade,
+with 16 exact native conversations, stable native/derived identities
+and 15 matching destination receipts at its final boundary. The
+original legacy diary, eight added reflection-linked diaries and
+eight exact file writes survived. All enabled transition markers
+were consolidated. Leak inspection was disabled and this run used
+the same supplemental file-IPC transport. Real HTTP verification,
+mixed semantic reconsideration/adoption, and timely destination
+publication for newer turns under a sustained backlog remain open.
