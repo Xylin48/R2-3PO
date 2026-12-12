@@ -194,15 +194,37 @@ static inline int r2_ci_scheduler_candidate_visit(sqlite3 *index,R2CIRecurrentCu
     return found;
 }
 
-static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t *id)
+/* Internal result shared by intent dispatch and interruptible units. */
+enum { R2_CI_INTENT_YIELDED=-2 };
+
+static inline int r2_ci_scheduler_candidate_visit_mode(sqlite3 *index,R2CIRecurrentCursor *cursor,
+    int64_t *id,R2CIYield yield,void *yield_ctx)
+{
+    R2CIRecurrentCursor before=*cursor;
+    *id=0;
+    if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
+    int rc=r2_ci_scheduler_candidate_visit(index,cursor,id);
+    if(rc>=0 && yield && yield(yield_ctx)) {
+        *cursor=before;*id=0;
+        return R2_CI_INTENT_YIELDED;
+    }
+    return rc;
+}
+
+static inline int r2_ci_scheduler_candidate_next_mode(R2CISchedulerRuntime *s,
+    R2CIYield yield,void *yield_ctx,int64_t *id)
 {
     *id=0;
+    R2CIRecurrentCursor before=s->candidates;
     int64_t candidate=0;
-    int rc=r2_ci_scheduler_candidate_visit(s->index,&s->candidates,&candidate);
+    int rc=r2_ci_scheduler_candidate_visit_mode(s->index,&s->candidates,&candidate,yield,yield_ctx);
     if(rc!=1) return rc;
     R2CIConceptReview v={0};
     rc=r2_ci_concept_review(s->index,candidate,&v);
     if(rc<0) return -1;
+    if(yield && yield(yield_ctx)) {
+        s->candidates=before;return R2_CI_INTENT_YIELDED;
+    }
     if(!rc) return 0;
     R2CIThread t={0};
     R2CIConceptResult result=r2_ci_concept_thread_begin(&s->recurrent.maintenance,s->work,s->queue,s->index,&v,&t);
@@ -210,8 +232,10 @@ static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t
     if(result!=R2_CI_CONCEPT_OK) return -1;
     *id=t.id;return 1;
 }
-/* Internal result shared by intent dispatch and its interruptible history unit. */
-enum { R2_CI_INTENT_YIELDED=-2 };
+static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t *id)
+{
+    return r2_ci_scheduler_candidate_next_mode(s,NULL,NULL,id);
+}
 
 /* Visit one candidate per history opportunity. A long history cannot
  * monopolize the scheduler. Its own cursor survives round-robin visits
@@ -255,19 +279,32 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
 /* One candidate per opportunity, independently of history reduction.
  * Catalog construction performs no native callback; the separate sweep
  * performs at most one owner probe and exact source read per unit. */
-static inline int r2_ci_scheduler_inventory_next(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
-    int64_t now,R2CISchedulerReport *out)
+static inline int r2_ci_scheduler_inventory_next_mode(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
+    int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     int64_t id=0;
-    int visit=r2_ci_scheduler_candidate_visit(s->index,&s->inventory_candidates,&id);
+    R2CIRecurrentCursor before=s->inventory_candidates;
+    out->intent_id=0;
+    int visit=r2_ci_scheduler_candidate_visit_mode(s->index,&s->inventory_candidates,&id,yield,yield_ctx);
     if(visit!=1) return visit;
     out->inventory_sweep=r2_ci_inventory_native_step(s->index,id,now,read,source,&out->native_inventory);
     int n=out->inventory_sweep==R2_CI_INV_SWEEP_ERROR?-1:
         out->inventory_sweep==R2_CI_INV_SWEEP_PROGRESS?1:0;
-    if(out->inventory_sweep==R2_CI_INV_SWEEP_NEED_CATALOG)
+    if(out->inventory_sweep==R2_CI_INV_SWEEP_NEED_CATALOG) {
+        /* NEED_CATALOG is a read-only outcome: no native cursor or
+         * owner observation was advanced. Yield before catalog work. */
+        if(yield && yield(yield_ctx)) {
+            s->inventory_candidates=before;return R2_CI_INTENT_YIELDED;
+        }
         n=r2_ci_inventory_step(s->index,id,&out->inventory);
+    }
     if(n==1) out->intent_id=id;
     return n;
+}
+static inline int r2_ci_scheduler_inventory_next(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
+    int64_t now,R2CISchedulerReport *out)
+{
+    return r2_ci_scheduler_inventory_next_mode(s,read,source,now,NULL,NULL,out);
 }
 /* Select only the receipt identity before parsing or delivering its
  * contents. The finite bound comes from the monotonic reasoning receipt
@@ -432,8 +469,10 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         return rc;
     }
     if(s->intent_lane==1) {
-        out->intent_lane=2;s->intent_lane=2;
-        return r2_ci_scheduler_candidate_next(s,&out->intent_id);
+        out->intent_lane=2;
+        int rc=r2_ci_scheduler_candidate_next_mode(s,yield,yield_ctx,&out->intent_id);
+        if(rc!=R2_CI_INTENT_YIELDED) s->intent_lane=2;
+        return rc;
     }
     if(s->intent_lane==2) {
         out->intent_lane=3;
@@ -478,8 +517,10 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         out->intent_id=out->comparisons.candidate;
         return rc;
     }
-    out->intent_lane=6;s->intent_lane=0;
-    return r2_ci_scheduler_inventory_next(s,read,source,now,out);
+    out->intent_lane=6;
+    int rc=r2_ci_scheduler_inventory_next_mode(s,read,source,now,yield,yield_ctx,out);
+    if(rc!=R2_CI_INTENT_YIELDED) s->intent_lane=0;
+    return rc;
 }
 
 /* One formation opportunity per call. Reconcile a committed result
@@ -566,6 +607,10 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     if(!s->recurrent.turn_scan && !s->ticks_until_feed) {
         R2EvidenceBounds b={0};
         out->bounds_status=bounds(source,&b);
+        if(yield && yield(yield_ctx)) {
+            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+            return out->status;
+        }
         s->ticks_until_feed=feed_interval;
         if(out->bounds_status) {out->status=R2_CI_SCHED_FEED_BLOCKED;return out->status;}
         out->feed=r2_ci_turn_feed_attach(&s->recurrent,s->work,s->queue,s->index,&b);
@@ -580,6 +625,11 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         if(pending) {
             R2EvidenceBounds b={0};
             out->bounds_status=bounds(source,&b);
+            if(yield && yield(yield_ctx)) {
+                s->ticks_until_gap=0;
+                *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+                return out->status;
+            }
             if(out->bounds_status) {
                 out->status=R2_CI_SCHED_FEED_BLOCKED;
                 return out->status;
