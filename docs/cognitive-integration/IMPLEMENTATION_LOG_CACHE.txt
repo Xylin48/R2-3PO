@@ -4182,3 +4182,31 @@ concurrent appends and 128 historical repairs. Every bounds outage
 left the index write count and cursor untouched. The run finished with
 2,016 distinct native episodes and 2,016 exact jobs across 40,195
 scheduler calls. A 2,304-call unchanged window produced no queue writes.
+
+### Audit 584 | 2026-12-12 | P5 Phase F | Verify the source-bound repair build
+
+At 98acbea all 44 standard native fixtures and the production
+scripted HTTP conversation suite passed with cognitive integration
+enabled, including 12 exact exchanges across restart at 2048, 4096,
+8192 and 16384 context tokens. The strict legacy build is byte-for-byte
+identical to the 75dae63 legacy build. The full disabled-mode production
+suite passed against 75dae63.
+
+The actual f474482/98acbea/f474482 executable rollback sequence
+passed on one disposable workspace. Initial backfill kept the large
+gap and acknowledged a later complete conversation. The older
+executable updated the migrated visit row, 98acbea repaired the
+original ID with one receipt, and the older executable accepted
+another conversation after reopening the repaired stores.
+
+Existing native inference-request, context-record and recall/reflection
+fixtures also passed. These exercise production serialization, failed
+required context reads, complete native evidence boundaries and linked
+recall across restart. The production conversation suite exercised the
+HTTP transport with scripted responses. Controlled topology comparison
+and live model, GPU and device acceptance remain open under III
+G8/G9. No deployment or default activation was performed.
+
+The full 98acbea instrumented run passed all 44 native fixtures under
+ASan/UBSan. It used a 360-second per-fixture allowance and disabled
+leak inspection in the restricted test environment.
