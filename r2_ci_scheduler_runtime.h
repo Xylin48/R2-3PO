@@ -318,13 +318,31 @@ static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit k
     return found;
 }
 
-static inline int r2_ci_scheduler_classification_next(R2CISchedulerRuntime *s,R2CISourceReader read,
-    void *source,R2CISchedulerReport *out)
+/* A receipt lookup consumes only a disposable scan position. If a
+ * foreground request arrives before processing the chosen receipt,
+ * restore that position; never rewind after a durable unit begins. */
+static inline int r2_ci_scheduler_receipt_visit_mode(sqlite3 *work,R2CIPendingVisit kind,
+    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt,
+    R2CIYield yield,void *yield_ctx)
+{
+    int64_t saved_after=*after,saved_through=*through;
+    *receipt=0;
+    if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
+    int n=r2_ci_scheduler_receipt_visit(work,kind,workspace,after,through,receipt);
+    if(n>=0 && yield && yield(yield_ctx)) {
+        *after=saved_after;*through=saved_through;*receipt=0;
+        return R2_CI_INTENT_YIELDED;
+    }
+    return n;
+}
+
+static inline int r2_ci_scheduler_classification_next_mode(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     out->intent_id=0;
     int64_t selected=0;
-    int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_CLASSIFICATION,NULL,
-        &s->pending_after,&s->pending_through,&selected);
+    int n=r2_ci_scheduler_receipt_visit_mode(s->work,R2_CI_VISIT_CLASSIFICATION,NULL,
+        &s->pending_after,&s->pending_through,&selected,yield,yield_ctx);
     if(n!=1) return n;
     out->intent_id=selected;
     R2CIReasoningReceipt r={0};
@@ -337,13 +355,19 @@ static inline int r2_ci_scheduler_classification_next(R2CISchedulerRuntime *s,R2
     return n;
 }
 
-static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISourceReader read,
+static inline int r2_ci_scheduler_classification_next(R2CISchedulerRuntime *s,R2CISourceReader read,
     void *source,R2CISchedulerReport *out)
+{
+    return r2_ci_scheduler_classification_next_mode(s,read,source,NULL,NULL,out);
+}
+
+static inline int r2_ci_scheduler_knowledge_next_mode(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     out->intent_id=0;out->knowledge_state=R2_CI_KINTENT_PENDING;
     int64_t selected=0,receipt=0;
-    int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_KNOWLEDGE,NULL,
-        &s->knowledge_after,&s->knowledge_through,&selected);
+    int n=r2_ci_scheduler_receipt_visit_mode(s->work,R2_CI_VISIT_KNOWLEDGE,NULL,
+        &s->knowledge_after,&s->knowledge_through,&selected,yield,yield_ctx);
     if(n!=1) {
         if(!n) s->knowledge_sweep=(R2CIKnowledgeSweep){0};
         return n;
@@ -364,13 +388,19 @@ static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISou
     return n;
 }
 
-static inline int r2_ci_scheduler_extended_next(R2CISchedulerRuntime *s,R2CISourceReader read,
+static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISourceReader read,
     void *source,R2CISchedulerReport *out)
+{
+    return r2_ci_scheduler_knowledge_next_mode(s,read,source,NULL,NULL,out);
+}
+
+static inline int r2_ci_scheduler_extended_next_mode(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     out->intent_id=0;out->knowledge_state=R2_CI_KINTENT_PENDING;
     int64_t selected=0,receipt=0;
-    int n=r2_ci_scheduler_receipt_visit(s->work,R2_CI_VISIT_EXTENDED,&s->recurrent.maintenance.workspace,
-        &s->extended_after,&s->extended_through,&selected);
+    int n=r2_ci_scheduler_receipt_visit_mode(s->work,R2_CI_VISIT_EXTENDED,&s->recurrent.maintenance.workspace,
+        &s->extended_after,&s->extended_through,&selected,yield,yield_ctx);
     if(n!=1) return n;
     out->intent_id=selected;
     int64_t local_after=selected-1;
@@ -385,13 +415,21 @@ static inline int r2_ci_scheduler_extended_next(R2CISchedulerRuntime *s,R2CISour
     return n;
 }
 
+static inline int r2_ci_scheduler_extended_next(R2CISchedulerRuntime *s,R2CISourceReader read,
+    void *source,R2CISchedulerReport *out)
+{
+    return r2_ci_scheduler_extended_next_mode(s,read,source,NULL,NULL,out);
+}
+
 static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
     if(!s->intent_lane) {
-        out->intent_lane=1;s->intent_lane=1;
-        return r2_ci_scheduler_classification_next(s,read,source,out);
+        out->intent_lane=1;
+        int rc=r2_ci_scheduler_classification_next_mode(s,read,source,yield,yield_ctx,out);
+        if(rc!=R2_CI_INTENT_YIELDED) s->intent_lane=1;
+        return rc;
     }
     if(s->intent_lane==1) {
         out->intent_lane=2;s->intent_lane=2;
@@ -404,19 +442,21 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         return rc;
     }
     if(s->intent_lane==3) {
-        out->intent_lane=4;s->intent_lane=4;
-        /* Share the existing lane. Give an in-flight direct/cumulative
-         * sweep a regular opportunity even under an extended backlog. */
+        out->intent_lane=4;
+        /* One shared opportunity may fall back to the other kind only
+         * when the first had no selected receipt. An extended native
+         * outage returns zero even though a receipt was examined. Do
+         * not start a second operation or rewind the consumed visit. */
         out->knowledge_state=R2_CI_KINTENT_PENDING;
         int extended_first=s->extended_turn;
-        s->extended_turn=!s->extended_turn;
-        if(extended_first) {
-            int n=r2_ci_scheduler_extended_next(s,read,source,out);
-            if(n) return n;
+        int rc=extended_first?r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out):
+            r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out);
+        if(!rc && !out->intent_id)
+            rc=extended_first?r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out):
+                r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out);
+        if(rc!=R2_CI_INTENT_YIELDED) {
+            s->intent_lane=4;s->extended_turn=!extended_first;
         }
-        int rc=r2_ci_scheduler_knowledge_next(s,read,source,out);
-        if(!rc && !extended_first)
-            rc=r2_ci_scheduler_extended_next(s,read,source,out);
         return rc;
     }
     if(s->intent_lane==4) {
@@ -435,17 +475,18 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
  * No inference runs inside this interface or a SQLite transaction. */
 typedef enum {
     R2_CI_FORM_NEXT_ERROR=-1,R2_CI_FORM_NEXT_IDLE=0,
-    R2_CI_FORM_NEXT_PROGRESS,R2_CI_FORM_NEXT_INPUT
+    R2_CI_FORM_NEXT_PROGRESS,R2_CI_FORM_NEXT_INPUT,R2_CI_FORM_NEXT_YIELDED
 } R2CIFormationNext;
-static inline R2CIFormationNext r2_ci_scheduler_formation_next(
-    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIFormationInput *out)
+static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
+    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
 {
     if(!out) return R2_CI_FORM_NEXT_ERROR;
     *out=(R2CIFormationInput){0};
     if(!s || !s->ready || !s->reasoning_enabled || !read) return R2_CI_FORM_NEXT_ERROR;
     int64_t selected=0;
-    int n=r2_ci_scheduler_receipt_visit(s->queue,R2_CI_VISIT_FORMATION,NULL,
-        &s->formation_after,&s->formation_through,&selected);
+    int n=r2_ci_scheduler_receipt_visit_mode(s->queue,R2_CI_VISIT_FORMATION,NULL,
+        &s->formation_after,&s->formation_through,&selected,yield,yield_ctx);
+    if(n==R2_CI_INTENT_YIELDED) return R2_CI_FORM_NEXT_YIELDED;
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
     if(!n) return R2_CI_FORM_NEXT_IDLE;
     R2CIFormationOffer offer={0};
@@ -468,6 +509,11 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next(
         if(r2_ci_formation_offer_finish(s->queue,&offer,state,0)) return R2_CI_FORM_NEXT_ERROR;
     }
     return R2_CI_FORM_NEXT_PROGRESS;
+}
+static inline R2CIFormationNext r2_ci_scheduler_formation_next(
+    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIFormationInput *out)
+{
+    return r2_ci_scheduler_formation_next_mode(s,read,source,NULL,NULL,out);
 }
 /* Return 0 acknowledged, 1 changed input, -1 error (including a
  * committed index decision whose queue acknowledgment failed).
