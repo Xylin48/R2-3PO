@@ -287,7 +287,7 @@ typedef struct {
     const R2CIConceptSources *sources;
     const R2CIConceptSelection *selection;
     const R2CICumulativePlan *cumulative;
-    int64_t retry_epoch;
+    int64_t extended_epoch;
 } R2CIReasoningAppendContext;
 /* The expanded decision is still the original knowledge intent. Attach
  * its complete manifest in the same workspace checkpoint transaction;
@@ -317,6 +317,35 @@ static inline int r2_ci_reasoning_manifest_append_tx(sqlite3 *work,const R2CIThr
     int64_t id=0;
     return r2_ci_manifest_store_put_tx(work,&o,&id) || id<=0?-1:0;
 }
+/* The selected disposition is only one part of the actual inference.
+ * Check the ordinary receipt and every supplied slot after all writes,
+ * including any triggers that ran before the disposition referenced it. */
+static inline int r2_ci_reasoning_extended_receipt_check_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIReasoningDecision *d)
+{
+    if(r2_ci_reasoning_slots_check_tx(work,t,d->considered,d->considered_count)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT 1 FROM main.ci_concept_reasoning WHERE thread=?1 "
+        "AND version=?2 AND wait=?3 AND note=?4 AND polarity=0 AND status=0;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,t->version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,d->wait);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,4,d->note,-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int exact=rc==SQLITE_ROW && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && exact?0:-1;
+}
+
+/* A fresh assessment creates its session once, a deferral appends its
+ * independent seal, and a synthesis page has one audit-tracked row.
+ * Ordinary receipt/slot/checkpoint writes do not modify old history. */
+static inline int r2_ci_reasoning_extended_epoch_delta(const R2CIThread *t,const R2CIReasoningDecision *d)
+{
+    if(d->extended_slot) return 1+(d->extended.progress.session.start==t->version);
+    if(d->extended_deferred_slot) return 2;
+    if(d->extended_synthesis_note[0]) return 1;
+    return 0;
+}
 static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *t,
     const R2CIConceptReview *review,void *context)
 {
@@ -325,8 +354,11 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         r2_ci_extended_gap_work_current(work,t->id,&a->selection->gap_cursor)!=1 ||
         (a->selection->extended.progress.session.start &&
          (r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_DEFERRED,&a->selection->root_cursor[0],0)!=1 ||
-          r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_ASSESSED,&a->selection->root_cursor[1],0)!=1)) ||
-        r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
+          r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_ASSESSED,&a->selection->root_cursor[1],0)!=1))) return -1;
+    int guard=a->selection->extended.progress.session.start!=0;
+    int64_t epoch=0;
+    if(guard && (r2_ci_audit_epoch(work,t->id,&epoch) || epoch!=a->extended_epoch)) return -1;
+    if(r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
     if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
     if(!a->cumulative || r2_ci_cumulative_append_tx(work,t,review,a->selection,a->cumulative,
@@ -381,12 +413,13 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
             r2_ci_concept_rotation_gap_append_tx(work,t->id,t->version,i,s->rotation_roots[i],
                 row->id,s->rotation_epoch,s->rotation_through,&row->lineage.root.key,a->decision->gaps[i])) return -1;
     }
-    if(d->extended_retry) {
-        int64_t epoch=0;
-        if(r2_ci_extended_retry_append_tx(work,t,review,&d->extended) ||
-            r2_ci_reasoning_slots_check_tx(work,t,d->considered,d->considered_count) ||
-            r2_ci_audit_epoch(work,t->id,&epoch) || epoch!=a->retry_epoch) return -1;
+    if(d->extended_retry && r2_ci_extended_retry_append_tx(work,t,review,&d->extended)) return -1;
+    if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0] ||
+        d->extended_retry || d->extended_adopt) {
+        if(!guard || r2_ci_reasoning_extended_receipt_check_tx(work,t,d)) return -1;
     }
+    if(guard && (r2_ci_audit_epoch(work,t->id,&epoch) || epoch<a->extended_epoch ||
+        epoch-a->extended_epoch!=r2_ci_reasoning_extended_epoch_delta(t,d))) return -1;
     /* All earlier canonical members must survive this transaction.
        An explicit assessment or deferral adds exactly one lane row. */
     if(a->selection->extended.progress.session.start &&
@@ -530,8 +563,9 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(n!=1 || memcmp(fresh.seal,d->extended_offer.seal,32) ||
             memcmp(fresh.manifest,d->extended_offer.manifest,32)) return R2_CI_CONCEPT_RETRY;
     }
-    int64_t retry_epoch=0;
-    if(d->extended_retry && r2_ci_audit_epoch(work,selection->thread,&retry_epoch)) return R2_CI_CONCEPT_ERROR;
+    int64_t extended_epoch=0;
+    if(selection->extended.progress.session.start &&
+        r2_ci_audit_epoch(work,selection->thread,&extended_epoch)) return R2_CI_CONCEPT_ERROR;
     if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0] || d->extended_retry) {
         R2CIExtendedAttention extended={0};
         int n=r2_ci_extended_attention(work,index,selection->thread,selection->version,&current,&extended);
@@ -542,7 +576,7 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
             if(!r2_ci_extended_retry_allowed(&extended)) return R2_CI_CONCEPT_RETRY;
             if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_ERROR;
             int64_t epoch=0;
-            int valid=!r2_ci_audit_epoch(work,selection->thread,&epoch) && epoch==retry_epoch &&
+            int valid=!r2_ci_audit_epoch(work,selection->thread,&epoch) && epoch==extended_epoch &&
                 !r2_ci_extended_retry_deferrals_tx(work,&extended.progress);
             if(r2_ci_finish(work,valid)) return R2_CI_CONCEPT_ERROR;
         }
@@ -575,7 +609,7 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         else if(t.count<R2_CI_THREAD_DEPS) t.deps[t.count++]=*v;
     }
     R2CIReasoningAppendContext append={.decision=d,.sources=&selection->refresh.sources,
-        .selection=selection,.cumulative=&cumulative,.retry_epoch=retry_epoch};
+        .selection=selection,.cumulative=&cumulative,.extended_epoch=extended_epoch};
     R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append_scoped,&append);
     if(result==R2_CI_CONCEPT_OK) *out=t;
     return result;
