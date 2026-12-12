@@ -52,8 +52,8 @@ def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
     with closing(ro(workspace / "cognitive-queue.db")) as queue:
         queue.execute("BEGIN")
         token, target = queue.execute("SELECT token,target FROM ci_queue_meta WHERE id=1").fetchone()
-        jobs = set(queue.execute("SELECT native_id,revision,digest,episode FROM ci_job "
-                                 "WHERE generation=? AND owner=2 AND method=1 AND state=5", (generation,)))
+        jobs = queue.execute("SELECT native_id,revision,digest,episode,state FROM ci_job "
+                             "WHERE generation=? AND owner=2 AND method=1", (generation,)).fetchall()
         states = dict(queue.execute("SELECT state,count(*) FROM ci_job GROUP BY state"))
     with closing(ro(workspace / "cognitive-index.db")) as index:
         index.execute("BEGIN")
@@ -67,9 +67,13 @@ def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
         cursor = index.execute("SELECT s.after_id,s.through_id FROM ci_turn_feed f "
                                "JOIN ci_turn_scan s ON s.id=f.scan_id "
                                "WHERE f.queue=? AND s.generation=?", (token, generation)).fetchone()
-    done = {row[0] for row in jobs & receipts}
+    admitted = {row[0] for row in jobs}
+    published = {row[0] for row in receipts}
+    acknowledged = {job[:4] for job in jobs if job[4] == 5}
+    done = {row[0] for row in acknowledged & receipts}
     return {"feed": cursor, "job_states": states,
-            "cohorts": {name: {"total": len(ids), "acknowledged": len(ids & done),
+            "cohorts": {name: {"total": len(ids), "admitted": len(ids & admitted),
+                              "published": len(ids & published), "acknowledged": len(ids & done),
                               "remaining": len(ids - done)} for name, ids in cohorts.items()}}
 
 

@@ -6256,3 +6256,50 @@ elapsed times ranged from 16.1 to 126.3 seconds. This covers the
 existing semantic case bodies under sanitizers, while the one-process
 sanitizer run and leak checking have separate limits. No code or
 assertions in the verified semantic fixture were changed.
+
+
+### Audit 620 | 2026-12-12 | P5 Phase F | Executable transitions and mixed cohort accounting
+
+With the corrected production reflection cadence and a 600-second
+per-case legacy observation budget, the two unsanitized executable
+compatibility runs (standard and --native-owners) each exited zero.
+Both used exact baseline d6c9e13 and current code tree bb04eef9, with
+the real R2 core and a supplemental scripted file-IPC transport.
+All eight transitions preserved native conversations, original
+generation, derived store identities and durable history. Every
+enabled transition consolidated its own new marker. The conversation
+matrix ended with eight exact native turns and eight receipts.
+The native-owner matrix ended with sixteen native turns and fifteen
+receipts at its final observed boundary. The original legacy diary
+and eight additional exact reflection-linked diaries and exact files
+survived. Each file operation passed its exact model-side write
+receipt check. These runs did not seed accepted extended operation
+rows inside the executable; the native component matrix covers
+that separately. Loopback HTTP still requires a socket-capable runner.
+
+Repeated the source-tree 342c619 workload with --history 96 --turns 12
+--batch 2 --drain-seconds 60 --concurrent-writes --restart-before-drain
+--repeat 2. All twelve native write transactions in each trial/mode
+overlapped observed foreground windows. Native rows, store identities
+and history survived restart. The two enabled trials respectively
+advanced the feed to 152/174 and 159/174 and acknowledged 65/96 and
+71/96 historical rows, leaving all 24 appended and all 12 foreground
+rows without matching acknowledgments in both windows. Enabled
+polling p50/p95 was 51.2/52.8 ms and 50.4/52.4 ms. Enabled normal
+restart took 106.2 ms and 52.2 ms, CPU after restart was 1.03 s and
+1.08 s, and RSS was 24616 and 24788 KiB. Both enabled runs retained
+backlog and the benchmark exited 2 as designed. These are file-IPC
+fixture timings and do not establish a hardware or HTTP speedup.
+
+The cohort report now separately counts native IDs with an admitted
+queue job, an independently published destination receipt, and an
+exact matching acknowledgment. Tested against actual disposable
+executable compatibility databases and their SQLite backups.
+A copied case distinguished complete (1/1/1), published and pending
+acknowledgment (1/1/0), admitted without a receipt (1/0/0), and
+untouched (0/0/0). No production tables or scheduling behavior
+changed in this instrumentation.
+Re-ran the 4/3/6 executable restart smoke after this instrumentation
+change. Exited zero and verified all three stage counts agreed for
+all 13 original IDs across the historical, appended and foreground
+cohorts. No synthetic stage was sufficient for acknowledgment.
