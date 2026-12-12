@@ -8,6 +8,7 @@
  * This step confers no delivery-time freshness or learned-result status. */
 typedef struct {
     int64_t receipt,thread,version;
+    R2EvidenceGeneration workspace;
     R2CIExtendedOffer offer;
     unsigned char operation[32];
     char note[R2_CI_THREAD_NOTE+1];
@@ -39,6 +40,7 @@ static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CIC
     R2CIExtendedPending *p,R2CIExtendedStage *s)
 {
     if(after<0 || through<after) return -1;
+    *p=(R2CIExtendedPending){.workspace=binding->workspace};
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT d.receipt,d.manifest,d.seal,d.operation,d.note,r.thread,r.version,"
         "r.note=d.note AND r.polarity=0 AND r.status=0,c.candidate,c.target,c.journal,c.digest "
@@ -76,7 +78,8 @@ static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CIC
     if(!found) return 0;
     unsigned char digest[32];
     R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
-    if(r2_ci_stage_verified_cursor(work,s,&pos,&cursor,&verified) || !verified ||
+    if(r2_ci_stage_extent(work,s) ||
+        r2_ci_stage_verified_cursor(work,s,&pos,&cursor,&verified) || !verified ||
         r2_ci_extended_pending_sources_tx(work,p->receipt,p->sources,&p->count) ||
         r2_ci_extended_operation_hash(&binding->workspace,p->receipt,p->version,s->seal,p->note,p->sources,p->count,digest) ||
         memcmp(digest,p->operation,32)) return -1;
@@ -99,7 +102,7 @@ static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtended
 {
     if(!work || !p || (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
         !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=!r2_ci_extended_decision_exact_tx(work,p->receipt,&p->offer,p->note,p->operation,1);
+    int ok=!r2_ci_extended_decision_exact_tx(work,p->receipt,&p->workspace,&p->offer,p->note,p->operation,1);
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
         "WHERE receipt=?1 AND state=1 AND operation=?2;",-1,&st,NULL):SQLITE_ERROR;
@@ -108,7 +111,7 @@ static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtended
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
-        !r2_ci_extended_decision_exact_tx(work,p->receipt,&p->offer,p->note,p->operation,state);
+        !r2_ci_extended_decision_exact_tx(work,p->receipt,&p->workspace,&p->offer,p->note,p->operation,state);
     return r2_ci_finish(work,ok)?-1:1;
 }
 
@@ -133,8 +136,18 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
         memcpy(fresh->chain,p->operation,32);
     }
     if(fresh->position>=dest->position) return 0;
-    R2CIExtendedFrame frame={0};
-    if(r2_ci_stage_read(index,dest->header.digest,fresh->position+1,&frame)!=1) return -1;
+    /* Pin the verified stage and the selected frame in a read snapshot.
+       Do not retain that transaction across native owner I/O. */
+    if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t snapshot_epoch=0,verified_position=0;int verified=0;
+    R2CIExtendedFrame frame={0};R2CIExtendedManifestCursor cursor={0};
+    int current=!r2_ci_stage_epoch(index,dest->header.digest,&snapshot_epoch) &&
+        snapshot_epoch==stage && !r2_ci_stage_verified_cursor(index,dest,&verified_position,&cursor,&verified) &&
+        verified && verified_position==dest->position;
+    int read_frame=current?r2_ci_stage_read(index,dest->header.digest,fresh->position+1,&frame):0;
+    if(r2_ci_finish(index,read_frame>=0)) return -1;
+    if(!current) {*fresh=(R2CIExtendedFreshness){0};return 0;}
+    if(read_frame!=1) return -1;
     if(frame.kind==R2_CI_MANIFEST_SOURCE) {
         R2CIRevision now={0};
         int n=r2_ci_knowledge_manifest_source_observe(index,&frame.data.source.observed,read,source,&now);

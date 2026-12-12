@@ -38,20 +38,22 @@ static inline int r2_ci_extended_decision_init(sqlite3 *work)
  * successful SQLite step alone does not prove a trigger preserved the
  * original decision. Callers own the surrounding write transaction. */
 static inline int r2_ci_extended_decision_exact_tx(sqlite3 *work,int64_t receipt,
-    const R2CIExtendedOffer *offer,const char *note,const unsigned char operation[32],int state)
+    const R2EvidenceGeneration *workspace,const R2CIExtendedOffer *offer,const char *note,
+    const unsigned char operation[32],int state)
 {
-    if(!work || !offer || !note || !operation || receipt<=0 || state<1 || state>3 ||
+    if(!work || !workspace || !offer || !note || !operation || receipt<=0 || state<1 || state>3 ||
         sqlite3_get_autocommit(work)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT 1 FROM main.ci_extended_decision_v1 WHERE receipt=?1 "
         "AND manifest=?2 AND seal=?3 AND typeof(note)='text' AND note=?4 AND operation=?5 "
-        "AND typeof(state)='integer' AND state=?6;",-1,&st,NULL);
+        "AND typeof(state)='integer' AND state=?6 AND workspace=?7;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,offer->manifest,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,offer->seal,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,4,note,-1,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,operation,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,6,state);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,workspace->bytes,16,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int exact=rc==SQLITE_ROW;
     if(exact) rc=sqlite3_step(st);
@@ -130,6 +132,6 @@ static inline int r2_ci_extended_decision_append_tx(sqlite3 *work,const R2CIThre
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,digest,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
-        !r2_ci_extended_decision_exact_tx(work,receipt,offer,note,digest,1)?0:-1;
+        !r2_ci_extended_decision_exact_tx(work,receipt,&s.header.workspace,offer,note,digest,1)?0:-1;
 }
 #endif
