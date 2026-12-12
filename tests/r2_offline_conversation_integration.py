@@ -430,7 +430,8 @@ def cognitive_fixture_enabled() -> bool:
     return os.environ.get("R2_TEST_COGNITIVE") == "1"
 
 
-def compile_core(base: Path) -> Path:
+def compile_core(base: Path, *, source_root: Path = REPO,
+                 accelerate_reflection: bool = True) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
     binary = base / "r2-offline-conversation"
@@ -441,8 +442,9 @@ def compile_core(base: Path) -> Path:
         f'-DR2_WORKSPACE="{workspace}"',
         f'-DR2_DIARY_DATABASE="{home / "r2_memory.db"}"',
         f'-DR2_DIARY_DIR="{workspace / "R2_Diary"}"',
-        "-DTHINK_INTERVAL=4",
     ]
+    if accelerate_reflection:
+        macros.append("-DTHINK_INTERVAL=4")
     # Opt in to both sanitizers for the same real compiled-core integration
     # path. The regular run remains unchanged to preserve baseline coverage.
     sanitizer_flags = (
@@ -453,10 +455,10 @@ def compile_core(base: Path) -> Path:
     cognitive_libs = ["-lcrypto"] if cognitive_flags else []
     subprocess.run(
         ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *cognitive_flags,
-         *sanitizer_flags, "-I", str(REPO), *macros,
-         *(str(REPO / source) for source in SOURCES),
+         *sanitizer_flags, "-I", str(source_root), *macros,
+         *(str(source_root / source) for source in SOURCES),
          "-o", str(binary), *LIBS, *cognitive_libs],
-        cwd=REPO, check=True, timeout=120,
+        cwd=source_root, check=True, timeout=120,
     )
     return binary
 

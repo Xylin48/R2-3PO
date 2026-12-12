@@ -7,6 +7,8 @@ All writes target disposable workspaces. No live R2 installation is used.
 from __future__ import annotations
 
 import argparse
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 import json
 import math
@@ -19,7 +21,8 @@ import tempfile
 import time
 
 import r2_offline_conversation_integration as fixture
-from r2_cognitive_compatibility import await_condition, native_snapshot, ro, store_snapshot
+from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
+                                      preserve_history, ro, store_snapshot)
 
 
 def append_corpus(workspace: Path, cohort: str, first: int, count: int) -> set[int]:
@@ -102,6 +105,33 @@ def foreground_trace(marker: str) -> int:
     return sum(len(m["content"].encode("utf-8")) for m in matches[0]["messages"])
 
 
+def timed_append(workspace: Path, first: int, count: int) -> tuple[set[int], float, float]:
+    started = time.monotonic()
+    ids = append_corpus(workspace, "appended", first, count)
+    return ids, started, time.monotonic()
+
+
+def collect_appends(futures: deque[Future[tuple[set[int], float, float]]],
+                    cohorts: dict[str, set[int]], writes: list[tuple[float, float]],
+                    wait: bool = False) -> set[int]:
+    new_ids = set()
+    while futures and (wait or futures[0].done()):
+        ids, started, finished = futures.popleft().result()
+        assert not new_ids.intersection(ids) and not cohorts["appended"].intersection(ids)
+        new_ids.update(ids)
+        writes.append((started, finished))
+    cohorts["appended"].update(new_ids)
+    return new_ids
+
+
+def stop_trial(process: subprocess.Popen) -> None:
+    assert process.stdin is not None and process.poll() is None
+    process.stdin.write("exit\n")
+    process.stdin.flush()
+    assert process.wait(timeout=30) == 0
+    process.stdin.close()
+
+
 def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     workspace = base / "workspace"
     os.environ["R2_TEST_COGNITIVE"] = "0"
@@ -114,10 +144,13 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
     samples, prompt_bytes, checkpoints = [], [], []
     appended_original = {}
+    foreground_windows, write_windows = [], []
+    writes: deque[Future[tuple[set[int], float, float]]] = deque()
+    restart = None
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
     log_path = base / "trial.log"
-    with log_path.open("w") as log:
+    with log_path.open("w") as log, ThreadPoolExecutor(max_workers=1) as writer:
         started = time.monotonic()
         process = subprocess.Popen([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, args.context),
                                    stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True)
@@ -131,19 +164,34 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                 sent = time.monotonic()
                 process.stdin.write("talk " + marker + "\n")
                 process.stdin.flush()
+                if args.concurrent_writes:
+                    # Keep the writer independent of the foreground wait. One
+                    # transaction is offered for each turn in either mode.
+                    writes.append(writer.submit(timed_append, workspace, i * args.batch, args.batch))
                 await_condition(process, log_path, lambda: log_path.read_text(errors="replace").count(
                     "R2-3PO: " + fixture.REPLY) > before)
-                samples.append((time.monotonic() - sent) * 1000)
+                answered = time.monotonic()
+                foreground_windows.append((sent, answered))
+                samples.append((answered - sent) * 1000)
                 prompt_bytes.append(foreground_trace(marker))
-                # Interleave an independent native transaction with the running core.
                 if (i + 1) % args.batch == 0 or i + 1 == args.turns:
-                    new_ids = append_corpus(workspace, "appended", i * args.batch, args.batch)
-                    cohorts["appended"].update(new_ids)
+                    if args.concurrent_writes:
+                        new_ids = collect_appends(writes, cohorts, write_windows)
+                    else:
+                        # Retain the original interleaved comparison.
+                        new_ids, started, finished = timed_append(workspace, i * args.batch, args.batch)
+                        cohorts["appended"].update(new_ids)
+                        write_windows.append((started, finished))
                     current, _ = native_snapshot(workspace)
                     appended_original.update({k: current[k] for k in new_ids})
                     cohorts["foreground"] = {k for k, v in current.items() if v[-2].startswith("Mixed foreground turn ")}
                     checkpoints.append({"turn": i + 1, "resources": resources(process.pid, workspace),
                                         "progress": progress(workspace, cohorts) if enabled else None})
+            if args.concurrent_writes:
+                new_ids = collect_appends(writes, cohorts, write_windows, wait=True)
+                current, _ = native_snapshot(workspace)
+                appended_original.update({key: current[key] for key in new_ids})
+                assert len(cohorts["appended"]) == args.turns * args.batch
             expected = {f"Mixed foreground turn {i:08d}." for i in range(args.turns)}
             def recorded():
                 current, _ = native_snapshot(workspace)
@@ -155,6 +203,29 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
             assert {v[-2] for _, v in actual} == expected and all(v[-1] == fixture.REPLY for _, v in actual)
             cohorts["foreground"] = {k for k, _ in actual}
             before_drain = progress(workspace, cohorts) if enabled else None
+            if args.restart_before_drain:
+                restart_resources = resources(process.pid, workspace)
+                stop_trial(process)
+                assert "[R2-3PO shut down.]" in log_path.read_text(errors="replace")
+                old_stores = store_snapshot(workspace)
+                old_history = durable_history(workspace)
+                old_rows, old_generation = native_snapshot(workspace)
+                log_path = base / "restart.log"
+                started = time.monotonic()
+                with log_path.open("w") as restart_log:
+                    process = subprocess.Popen(
+                        [str(binary)], cwd=workspace,
+                        env=fixture.runtime_environment(workspace, url, args.context),
+                        stdin=subprocess.PIPE, stdout=restart_log, stderr=subprocess.STDOUT, text=True)
+                await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
+                restart_ms = (time.monotonic() - started) * 1000
+                new_rows, new_generation = native_snapshot(workspace)
+                assert new_generation == old_generation
+                assert all(new_rows.get(key) == value for key, value in old_rows.items())
+                assert store_snapshot(workspace) == old_stores
+                preserve_history(old_history, durable_history(workspace), "mixed-workload/restart")
+                restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
+                           "progress": progress(workspace, cohorts) if enabled else None}
             deadline = time.monotonic() + args.drain_seconds
             if enabled:
                 while process.poll() is None and time.monotonic() < deadline:
@@ -162,9 +233,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                         break
                     time.sleep(.25)
             final_resources = resources(process.pid, workspace)
-            process.stdin.write("exit\n")
-            process.stdin.flush()
-            assert process.wait(timeout=30) == 0
+            stop_trial(process)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -183,9 +252,14 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     stores = store_snapshot(workspace)
     assert bool(stores) == enabled
     final = progress(workspace, cohorts) if enabled else None
+    overlapping = sum(any(start < reply and finish > sent for sent, reply in foreground_windows)
+                      for start, finish in write_windows)
     return {"enabled": enabled, "startup_ms": startup_ms, "latency": latency(samples),
+            "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
+                              "transactions_overlapping_foreground": overlapping},
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
-            "checkpoints": checkpoints, "before_drain": before_drain, "final_progress": final,
+            "checkpoints": checkpoints, "before_drain": before_drain,
+            "restart": restart, "final_progress": final,
             "resources": final_resources,
             "drained": all(c["remaining"] == 0 for c in final["cohorts"].values()) if final else None}
 
@@ -197,8 +271,13 @@ def main() -> int:
     parser.add_argument("--batch", type=int, default=4)
     parser.add_argument("--context", type=int, default=8192)
     parser.add_argument("--drain-seconds", type=float, default=60)
+    parser.add_argument("--concurrent-writes", action="store_true",
+                        help="Offer a separate native write transaction during each foreground turn")
+    parser.add_argument("--repeat", type=int, default=1, help="Number of isolated trials per mode")
+    parser.add_argument("--restart-before-drain", action="store_true",
+                        help="Restart the executable between the foreground workload and backlog drain")
     args = parser.parse_args()
-    if min(args.history, args.turns, args.batch, args.context) <= 0 or args.drain_seconds < 0:
+    if min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or args.drain_seconds < 0:
         parser.error("positive workload sizes and nonnegative drain time required")
     with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
         root = Path(tmp)
@@ -206,21 +285,26 @@ def main() -> int:
         try:
             url = f"http://127.0.0.1:{server.server_port}"
             results = []
-            for enabled in (False, True):
-                base = root / ("enabled" if enabled else "disabled")
-                base.mkdir()
-                os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
-                binary = fixture.compile_core(base)
-                result = trial(base, binary, url, enabled, args)
-                results.append(result)
-            print(json.dumps({"scope": "partial V40, scripted model, polling latency, one trial per mode",
+            for repetition in range(1, args.repeat + 1):
+                modes = (False, True) if repetition % 2 else (True, False)
+                for enabled in modes:
+                    base = root / str(repetition) / ("enabled" if enabled else "disabled")
+                    base.mkdir(parents=True)
+                    os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
+                    binary = fixture.compile_core(base, accelerate_reflection=False)
+                    result = trial(base, binary, url, enabled, args)
+                    results.append({"trial": repetition, **result})
+            print(json.dumps({"scope": "partial V40, scripted model, polling latency",
                               "configuration": vars(args), "results": results}, indent=2))
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
     # A bounded observation period without full drain is explicitly incomplete.
-    return 0 if results[-1]["drained"] else 2
+    if args.concurrent_writes and any(not result["native_writer"]["transactions_overlapping_foreground"]
+                                      for result in results):
+        return 2
+    return 0 if all(result["drained"] for result in results if result["enabled"]) else 2
 
 
 if __name__ == "__main__":

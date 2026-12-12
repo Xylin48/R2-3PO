@@ -51,14 +51,18 @@ def archive(revision: str, dest: Path) -> str:
 
 
 def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool) -> Path:
-    # The existing fixture compiler pins *all* production native paths
-    # to base/workspace. Compile four binaries before creating any data.
+    # Use the same fixture compiler for both exact source revisions.
+    # Retain production reflection cadence so waiting for the old
+    # one-unit scheduler does not continually add accelerated diary work.
     env = os.environ.copy()
     env.update(R2_TEST_COGNITIVE=str(int(enabled)), R2_TEST_SANITIZERS=str(int(sanitize)))
     subprocess.run([sys.executable, "-c",
                     "import sys; from pathlib import Path; "
-                    "import r2_offline_conversation_integration as f; f.compile_core(Path(sys.argv[1]))",
-                    str(base)], cwd=source / "tests", env=env, check=True, timeout=180)
+                    "import r2_offline_conversation_integration as f; "
+                    "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
+                    "accelerate_reflection=False)",
+                    str(base), str(source)], cwd=Path(fixture.__file__).parent, env=env,
+                   check=True, timeout=180)
     binary = base / name
     (base / "r2-offline-conversation").rename(binary)
     (base / "workspace").rmdir()  # refuse to remove nonempty stores
@@ -512,8 +516,9 @@ def main() -> int:
     parser.add_argument("--sanitize", action="store_true")
     parser.add_argument("--native-owners", action="store_true",
                         help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
-    parser.add_argument("--progress-timeout", type=int, default=180,
-                        help="Seconds allowed for each newly persisted turn to be consolidated")
+    parser.add_argument("--progress-timeout", type=int, default=600,
+                        help="Seconds allowed for each newly persisted turn to be consolidated "
+                             "by the legacy one-unit scheduler")
     args = parser.parse_args()
     if args.progress_timeout <= 0:
         parser.error("progress timeout must be positive")
