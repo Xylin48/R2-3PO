@@ -209,6 +209,72 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
     return r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal,&saved)==1 &&
         !memcmp(a.chain,saved.chain,32)?0:-1;
 }
+typedef struct {
+    int64_t fence,ref,ordinal,version,receipt,slot;
+} R2CIExtendedDeferral;
+
+static inline int r2_ci_extended_deferral_hash(const R2CIExtendedSession *session,
+    const R2CIExtendedDeferral *row,const R2CIRevision *source,const char *note,unsigned char seal[32])
+{
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+    if(!ctx) return -1;
+    const char domain[]="R2-CI-extended-deferral-v1";
+    const int64_t numbers[]={session->thread,row->fence,row->ref,row->ordinal,row->version,
+        row->receipt,row->slot,source->key.id,source->observation,source->revision};
+    unsigned int bytes=0;
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        r2_ci_concept_hash_bytes(ctx,domain,sizeof(domain)-1) &&
+        r2_ci_concept_hash_bytes(ctx,session->target.bytes,16) &&
+        r2_ci_concept_hash_bytes(ctx,session->journal.bytes,16) &&
+        r2_ci_concept_hash_bytes(ctx,session->review,32) &&
+        r2_ci_concept_hash_bytes(ctx,source->key.generation.bytes,16) &&
+        r2_ci_concept_hash_bytes(ctx,source->digest,32);
+    for(size_t i=0;ok && i<sizeof(numbers)/sizeof(numbers[0]);i++)
+        ok=r2_ci_digest_u64(ctx,(uint64_t)numbers[i]);
+    ok=ok && r2_ci_concept_hash_bytes(ctx,note,strlen(note)) &&
+        EVP_DigestFinal_ex(ctx,seal,&bytes)==1 && bytes==32;
+    EVP_MD_CTX_free(ctx);
+    return ok?0:-1;
+}
+
+/* Legacy rows retain their original attribution. A present seal must
+ * match the original rationale and exact receipt bindings. */
+static inline int r2_ci_extended_deferral_seal_tx(sqlite3 *work,int64_t receipt,
+    const unsigned char expected[32])
+{
+    int64_t present=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' "
+        "AND name='ci_extended_deferral_seal_v1';",&present)) return -1;
+    if(!present) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT seal FROM main.ci_extended_deferral_seal_v1 WHERE receipt=?1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) {
+        unsigned char seal[32];
+        rc=!r2_ci_extended_blob(st,0,seal,32) && !memcmp(seal,expected,32)?
+            sqlite3_step(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
+static inline int r2_ci_extended_deferral_seal_insert_tx(sqlite3 *work,const R2CIExtendedSession *session,
+    const R2CIExtendedDeferral *row,const R2CIRevision *source,const char *note)
+{
+    unsigned char seal[32];
+    if(r2_ci_extended_deferral_hash(session,row,source,note,seal)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_extended_deferral_seal_v1(receipt,seal) VALUES(?1,?2);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,row->receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,seal,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
+        r2_ci_extended_deferral_seal_tx(work,row->receipt,seal)==1?0:-1;
+}
+
 /* Append a distinct, explicit deferral with the same atomic reasoning
  * receipt and checkpoint as an assessment. The old semantic chain remains
  * untouched. A later review basis starts a new traversal; no automatic
@@ -230,30 +296,46 @@ static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThre
         p.done+p.gaps+p.deferred>=p.session.total || expected->next.ref<=p.traversed_after) return -1;
     int64_t fence=p.deferred_fence;
     if(!p.deferred && r2_ci_extended_pass_fence_tx(work,&p,t->version-1,&fence)) return -1;
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,
+    R2CIExtendedDeferral row={.fence=fence,.ref=expected->next.ref,.ordinal=p.deferred+1,
+        .version=t->version,.slot=(int64_t)slot};
+    const char *insert=
         "INSERT INTO main.ci_extended_deferred_v1(thread,fence,review,ref,ordinal,version,receipt,slot,"
         "generation,native_id,observation,revision,digest,note) "
         "SELECT ?1,?2,?3,?4,?5,?6,r.id,?7,?8,?9,?10,?11,?12,?13 "
         "FROM main.ci_concept_reasoning r JOIN main.ci_concept_reasoning_source x ON x.receipt=r.id AND x.slot=?7 "
         "WHERE r.thread=?1 AND r.version=?6 AND r.polarity=0 AND r.status=0 "
-        "AND x.generation=?8 AND x.native_id=?9 AND x.observation=?10 AND x.revision=?11 AND x.digest=?12;",
-        -1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,fence);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p.session.review,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,expected->next.ref);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p.deferred+1);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,t->version);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,(int64_t)slot);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,8,source->key.generation.bytes,16,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,9,source->key.id);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,10,source->observation);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,11,source->revision);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,12,source->digest,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,13,note,-1,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
+        "AND x.generation=?8 AND x.native_id=?9 AND x.observation=?10 AND x.revision=?11 AND x.digest=?12;";
+    const char *readback=
+        "SELECT receipt FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND fence=?2 AND review=?3 AND ref=?4 "
+        "AND ordinal=?5 AND version=?6 AND slot=?7 AND generation=?8 AND native_id=?9 "
+        "AND observation=?10 AND revision=?11 AND digest=?12 AND note=?13;";
+    /* Read back on either side of seal insertion. A trigger on either
+       table must not change the original deferral being sealed. */
+    for(int step=0;step<3;step++) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(work,step?readback:insert,-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,row.fence);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p.session.review,32,SQLITE_TRANSIENT);
+        const int64_t position[]={row.ref,row.ordinal,row.version,row.slot};
+        for(int i=0;rc==SQLITE_OK && i<4;i++) rc=sqlite3_bind_int64(st,i+4,position[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,8,source->key.generation.bytes,16,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,9,source->key.id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,10,source->observation);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,11,source->revision);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,12,source->digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,13,note,-1,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int ok=0;
+        if(!step) ok=rc==SQLITE_DONE && sqlite3_changes(work)==1;
+        else if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+            int64_t receipt=sqlite3_column_int64(st,0);
+            if(step==1) row.receipt=receipt;
+            ok=receipt>0 && receipt==row.receipt && sqlite3_step(st)==SQLITE_DONE;
+        }
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+        if(step==1 && r2_ci_extended_deferral_seal_insert_tx(work,&p.session,&row,source,note)) return -1;
+    }
     R2CIExtendedProgress saved={0};
     return r2_ci_extended_progress_tx(work,t->id,t->version,review,&saved)==1 &&
         saved.done==p.done && saved.gaps==p.gaps && saved.deferred==p.deferred+1 &&
@@ -313,14 +395,14 @@ static inline int r2_ci_extended_retry_append_tx(sqlite3 *work,const R2CIThread 
  * about what the model chose, never about the truth of the source. */
 #define R2_CI_EXTENDED_PRIOR_DEFER 5
 typedef struct {
-    int kind;
+    int kind,sealed;
     int64_t receipt,version,observation,revision;
     char note[R2_CI_EXTENDED_NOTE+1];
 } R2CIExtendedPrior;
 
 static inline int r2_ci_extended_prior_same(const R2CIExtendedPrior *a,const R2CIExtendedPrior *b)
 {
-    return a->kind==b->kind && a->receipt==b->receipt && a->version==b->version &&
+    return a->kind==b->kind && a->sealed==b->sealed && a->receipt==b->receipt && a->version==b->version &&
         a->observation==b->observation && a->revision==b->revision &&
         !memcmp(a->note,b->note,sizeof(a->note));
 }
@@ -381,13 +463,13 @@ static inline int r2_ci_extended_prior_read_tx(sqlite3 *work,const R2CIExtendedP
                  adjacent.ref<=a.ref || adjacent.version<=a.version || adjacent.receipt<=a.receipt ||
                  adjacent.version>=retry->version || adjacent.receipt>=retry->receipt ||
                  memcmp(a.chain,adjacent.prior,32))) return -1;
-            prior.kind=a.kind;prior.receipt=a.receipt;prior.version=a.version;
+            prior.kind=a.kind;prior.sealed=1;prior.receipt=a.receipt;prior.version=a.version;
             prior.observation=a.source.observation;prior.revision=a.source.revision;
             memcpy(prior.note,a.note,strlen(a.note)+1);
         }
     }
     rc=sqlite3_prepare_v2(work,
-        "SELECT d.ordinal,d.receipt,d.version,d.observation,d.revision,d.note,"
+        "SELECT d.ordinal,d.receipt,d.version,d.observation,d.revision,d.slot,d.note,"
         "r.thread=d.thread AND r.version=d.version AND r.polarity=0 AND r.status=0 "
         "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
         "AND x.revision=d.revision AND x.digest=d.digest "
@@ -418,18 +500,28 @@ static inline int r2_ci_extended_prior_read_tx(sqlite3 *work,const R2CIExtendedP
         int64_t ordinal=sqlite3_column_int64(st,0),receipt=sqlite3_column_int64(st,1),
             version=sqlite3_column_int64(st,2),observation=sqlite3_column_int64(st,3),
             revision=sqlite3_column_int64(st,4);
-        const char *note=sqlite3_column_type(st,5)==SQLITE_TEXT?(const char *)sqlite3_column_text(st,5):NULL;
-        int bytes=sqlite3_column_bytes(st,5);
+        int64_t slot=sqlite3_column_int64(st,5);
+        const char *note=sqlite3_column_type(st,6)==SQLITE_TEXT?(const char *)sqlite3_column_text(st,6):NULL;
+        int bytes=sqlite3_column_bytes(st,6);
         int ok=!prior.kind && ordinal>0 && ordinal<=retry->prior_deferred &&
             receipt>0 && receipt<retry->receipt && version>retry->basis_fence && version<retry->version &&
             revision==source->revision && observation>=revision && observation<=source->observation &&
-            sqlite3_column_type(st,6)==SQLITE_INTEGER && sqlite3_column_int(st,6)==1 &&
+            slot>=1 && slot<=3 && sqlite3_column_type(st,7)==SQLITE_INTEGER && sqlite3_column_int(st,7)==1 &&
             note && bytes>0 && bytes<=R2_CI_EXTENDED_NOTE && !memchr(note,0,(size_t)bytes) && r2_input_is_utf8(note);
-        for(int i=0;ok && i<5;i++) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
+        for(int i=0;ok && i<6;i++) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
         if(ok) {
             prior.kind=R2_CI_EXTENDED_PRIOR_DEFER;prior.receipt=receipt;prior.version=version;
             prior.observation=observation;prior.revision=revision;
             memcpy(prior.note,note,(size_t)bytes);
+            const R2CIExtendedDeferral row={.fence=retry->basis_fence,.ref=item->ref,.ordinal=ordinal,
+                .version=version,.receipt=receipt,.slot=slot};
+            R2CIRevision original=*source;original.observation=observation;
+            unsigned char seal[32];
+            ok=!r2_ci_extended_deferral_hash(&p->session,&row,&original,prior.note,seal);
+            if(ok) {
+                prior.sealed=r2_ci_extended_deferral_seal_tx(work,receipt,seal);
+                ok=prior.sealed>=0;
+            }
         }
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }

@@ -697,6 +697,10 @@ static int run(int eligible)
         assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
         b=&s.recurrent.maintenance;
         int second_deferred=eligible==7?1:0;
+        sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='Changed before retrieval.' WHERE native_id=1;");
+        assert(prepare_result(&s,src,&t,&sel,&in)==-1 && !in.json && !in.count &&
+            r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+        sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='First-pass deferral rationale.' WHERE native_id=1;");
         for(int native=1;native<=ROOTS;native++) {
             prepare(&s,src,&t,&sel,&in);
             int old_deferred=eligible==7 || native==1 || native==3;
@@ -705,6 +709,7 @@ static int run(int eligible)
                 in.extended.progress.retry.prior_start==old_start &&
                 !memcmp(review_digest,in.extended.progress.session.review,32) &&
                 in.extended_prior.kind==(old_deferred?R2_CI_EXTENDED_PRIOR_DEFER:R2_CI_ASSESS_SUPPORT) &&
+                in.extended_prior.sealed &&
                 in.extended_prior.receipt<in.extended.progress.retry.receipt &&
                 strstr(in.json,"\"review_pass\":2") && strstr(in.json,"\"prior_disposition\"") &&
                 strstr(in.json,old_deferred?"First-pass deferral rationale.":"Scoped interpretation of the supplied preference.") &&
@@ -713,8 +718,18 @@ static int run(int eligible)
             if(native==1) {
                 assert(!in.extended.progress.done && !in.extended.progress.gaps && !in.extended.progress.deferred &&
                     in.extended.progress.session.start==retry_version+1);
+                /* A pre-upgrade ledger still has the original receipt
+                   and rationale, with no seal attributed retroactively. */
+                R2CIExtendedPrior legacy={0};
+                sql(s.work,"BEGIN; DROP TABLE ci_extended_deferral_seal_v1;");
+                assert(r2_ci_extended_prior_read_tx(s.work,&in.extended.progress,&sel.review,&in.extended.next,
+                    &in.items[0].receipt,&legacy)==1 && legacy.kind==R2_CI_EXTENDED_PRIOR_DEFER &&
+                    !legacy.sealed && legacy.receipt==in.extended_prior.receipt &&
+                    !strcmp(legacy.note,in.extended_prior.note));
+                sql(s.work,"ROLLBACK;");
                 sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='Changed historical rationale.' WHERE native_id=1;");
-                assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_RETRY);
+                assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+                    r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
                 sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='First-pass deferral rationale.' WHERE native_id=1;");
             }
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
@@ -798,7 +813,20 @@ static int run(int eligible)
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
             r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
         sql(s.work,"DROP TRIGGER fail_deferral;");
+        sql(s.work,"CREATE TRIGGER distort_deferral_seal AFTER INSERT ON ci_extended_deferral_seal_v1 "
+            "BEGIN UPDATE ci_extended_deferred_v1 SET note='Changed at seal insertion.' WHERE receipt=new.receipt; END;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_deferral_seal_v1;") &&
+            scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
+            r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+        sql(s.work,"DROP TRIGGER distort_deferral_seal;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferral_seal_v1;")==1);
+        assert((sqlite3_exec(s.work,"UPDATE ci_extended_deferral_seal_v1 SET seal=seal;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+        assert((sqlite3_exec(s.work,"DELETE FROM ci_extended_deferral_seal_v1;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
+        assert((sqlite3_exec(s.work,"INSERT OR REPLACE INTO ci_extended_deferral_seal_v1 "
+            "SELECT * FROM ci_extended_deferral_seal_v1;",NULL,NULL,NULL)&255)==SQLITE_CONSTRAINT);
         assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1 d JOIN ci_concept_reasoning_source x "
             "ON d.receipt=x.receipt AND d.slot=x.slot AND d.generation=x.generation AND d.native_id=x.native_id "
             "AND d.observation=x.observation AND d.revision=x.revision AND d.digest=x.digest WHERE d.native_id=1;")==1 &&

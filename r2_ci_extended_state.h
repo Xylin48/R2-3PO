@@ -89,6 +89,19 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "UNIQUE(thread,review,fence,generation,native_id),"
         "FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version),"
         "FOREIGN KEY(receipt,slot) REFERENCES ci_concept_reasoning_source(receipt,slot));"
+        /* Older deferrals have only receipt attribution. Seal new
+           deferrals at creation without rewriting those historical rows. */
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_deferral_seal_v1("
+        "receipt INTEGER PRIMARY KEY REFERENCES ci_extended_deferred_v1(receipt),"
+        "seal BLOB NOT NULL CHECK(typeof(seal)='blob' AND length(seal)=32));"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_deferral_seal_immutable_u "
+        "BEFORE UPDATE ON ci_extended_deferral_seal_v1 BEGIN SELECT RAISE(ABORT,'immutable deferral seal'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_deferral_seal_immutable_d "
+        "BEFORE DELETE ON ci_extended_deferral_seal_v1 BEGIN SELECT RAISE(ABORT,'immutable deferral seal'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_deferral_seal_immutable_i "
+        "BEFORE INSERT ON ci_extended_deferral_seal_v1 "
+        "WHEN EXISTS(SELECT 1 FROM ci_extended_deferral_seal_v1 WHERE receipt=new.receipt) "
+        "BEGIN SELECT RAISE(ABORT,'immutable deferral seal'); END;"
         /* An explicitly authorized second ordered pass has its own fence.
            Keep old sessions and deferrals. One retry per canonical basis. */
         "CREATE TABLE IF NOT EXISTS main.ci_extended_retry_v1("
