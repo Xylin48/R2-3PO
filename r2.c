@@ -7438,6 +7438,7 @@ typedef struct {
     R2HistorySelection *selection;
     int selected;
     int limit;
+    int append_failed;
 } R2BoundedAssociation;
 
 static int r2_history_append_bounded_row(void *context, int64_t id,
@@ -7453,30 +7454,42 @@ static int r2_history_append_bounded_row(void *context, int64_t id,
         return 0; /* The extra row is a probe, not selected evidence. */
     }
     ++bounded->selected;
-    return r2_history_append_unique_row(bounded->selection, id, row, length);
+    int rc = r2_history_append_unique_row(bounded->selection, id, row, length);
+    if (rc != 0) bounded->append_failed = 1;
+    return rc;
 }
 
-/* Search/row counts bound selection while the visitor receives complete rows.
- * Discard all accumulated rows if a provider or allocation fails. A provider
- * may report omitted malformed records while returning intact rows. */
+/* A failed provider cue may have emitted rows before its final error.
+ * Keep only completed cue snapshots; independent later cues still run.
+ * Allocation failure remains fatal, and a wholly unavailable source
+ * cannot masquerade as a successful empty search. */
 static int r2_collect_associated_rows(
     const char *const keywords[], size_t keyword_count,
     R2AssociationSearchFn search_fn, R2HistorySelection *selection)
 {
     if (!search_fn) { errno = EINVAL; return -1; }
-    int searches = 0;
+    int searches = 0, completed = 0;
     size_t i = 0;
     for (; i < keyword_count && searches < R2_ASSOCIATION_CUE_LIMIT; ++i) {
         if (!keywords[i][0] || r2_keyword_is_low_signal(keywords[i])) continue;
         ++searches;
-        R2BoundedAssociation bounded = {selection, 0, R2_ASSOCIATION_ROWS_PER_CUE};
+        R2BoundedAssociation bounded = {selection, 0, R2_ASSOCIATION_ROWS_PER_CUE, 0};
+        size_t before_count = selection->count, before_length = selection->length;
         /* At most two records per earlier cue are already retained.
            Allow those IDs to recur without spending the new cue's slots.
            Even the final cue requests at most 13 rows (diary cap: 20). */
         int probe_limit = (int)selection->count + R2_ASSOCIATION_ROWS_PER_CUE + 1;
         int rc = search_fn(keywords[i], probe_limit,
                            r2_history_append_bounded_row, &bounded);
-        if (rc < 0) return -1;
+        if (bounded.append_failed) return -1;
+        if (rc < 0) {
+            selection->count = before_count;
+            selection->length = before_length;
+            if (selection->text) selection->text[before_length] = '\0';
+            selection->incomplete = 1;
+            continue;
+        }
+        ++completed;
         if (rc > 0) selection->incomplete = 1;
     }
     for (; i < keyword_count; ++i) {
@@ -7485,7 +7498,7 @@ static int r2_collect_associated_rows(
             break;
         }
     }
-    return 0;
+    return searches && !completed ? -1 : 0;
 }
 
 static char *r2_collect_associated_records(
@@ -7572,7 +7585,7 @@ static int r2_collect_visual_messages(Message *rows, size_t *count, size_t capac
         free(selection.text);
         selection.text = NULL;
         selection.length = 0;
-        R2BoundedAssociation bounded = {&selection, 0, R2_ASSOCIATION_RECENT_VISUAL_LIMIT};
+        R2BoundedAssociation bounded = {&selection, 0, R2_ASSOCIATION_RECENT_VISUAL_LIMIT, 0};
         /* Topic matches may also lead the recent stream. Skip their IDs
            while retaining up to three additional recent experiences. */
         int probe_limit = (int)first + R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1;
