@@ -209,6 +209,10 @@ class LocalOllama(BaseHTTPRequestHandler):
         elif ("internal associative-memory retrieval planner" in system and current_index >= 0
                 and "rhodonite" in user_messages[current_index]):
             reply = "rhodonite\nmineral"
+        elif ("internal associative-memory retrieval planner" in system and current_index >= 0
+                and any(cue in user_messages[current_index] for cue in ("Ternwick", "Aldercoil"))):
+            reply = "\n".join(cue.lower() for cue in ("Ternwick", "Aldercoil")
+                              if cue in user_messages[current_index])
         elif "autonomous needs controller" in system:
             if any(f"Fridge food: {FRIDGE_FOOD}" in message for message in user_messages):
                 reply = f"[WORLD] fridge_eat|{FRIDGE_FOOD}"
@@ -492,6 +496,51 @@ def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url
                     if item["role"] in ("user", "assistant")]
         assert dialogue[-3:] == expected, (policy, dialogue)
     print("PASS: a short follow-up after restart reached retrieval and the answer with its exact antecedent.")
+
+
+def uninterrupted_mixed_topic_continuity(binary: Path, workspace: Path, url: str) -> None:
+    # A single process must retain the correction and both distinct topics.
+    # The scripted endpoint verifies what the model receives, not what a
+    # real model would infer from the competing observations.
+    turns = (
+        "The Ternwick compass was stored in the blue drawer.",
+        "The Aldercoil spool belongs beside the wooden clamp.",
+        "Correction: the Ternwick compass is in the red drawer, not the blue drawer.",
+        "Where did I say the Aldercoil spool belongs?",
+        "Which drawer did I correct the Ternwick compass to?",
+        "What did I originally tell you about the Ternwick compass?",
+    )
+    context = 8192
+    start = len(LocalOllama.requests)
+    conversation(binary, workspace, url, turns, context)
+    requests = LocalOllama.requests[start:]
+    for index, prompt in enumerate(turns):
+        matches = [request for request in requests
+                   if CONVERSATION_OPENING in request["messages"][0]["content"]
+                   and request["messages"][-1] == {"role": "user", "content": prompt}]
+        assert len(matches) == 1, (prompt, matches)
+        answer = matches[0]
+        assert answer["options"]["num_ctx"] == context, answer
+        messages = answer["messages"]
+        dialogue = [(message["role"], message["content"]) for message in messages
+                    if message["role"] in ("user", "assistant")]
+        if index:
+            assert dialogue[-3:] == [("user", turns[index - 1]),
+                                     ("assistant", REPLY), ("user", prompt)], (prompt, dialogue)
+        evidence = "\n".join(message["content"] for message in messages[:-1])
+        if index == 3:
+            assert turns[1] in evidence, (prompt, evidence)
+        elif index >= 4:
+            assert turns[0] in evidence and turns[2] in evidence, (prompt, evidence)
+    memory = workspace / "R2" / "r2_memory.db"
+    with closing(sqlite3.connect(memory)) as db:
+        placeholders = ",".join("?" for _ in turns)
+        rows = db.execute(
+            "SELECT user_text,assistant_text FROM r2_log_conversations "
+            f"WHERE user_text IN ({placeholders}) ORDER BY event_id", turns,
+        ).fetchall()
+    assert rows == [(prompt, REPLY) for prompt in turns], rows
+    print("PASS: uninterrupted mixed-topic turns preserved original and corrected evidence and exact dialogue.")
 
 
 def recall_archived_vision_without_live_input(binary: Path, workspace: Path, url: str, context: int = 8192) -> None:
@@ -2374,6 +2423,7 @@ def main() -> int:
             legacy_memory_only_startup(binary, workspace, url)
             preserve_immediate_followup_after_restart(binary, workspace, url)
             recall_archived_vision_without_live_input(binary, workspace, url)
+            uninterrupted_mixed_topic_continuity(binary, workspace, url)
             if cognitive_fixture_enabled():
                 preserve_older_cognitive_cue(binary, workspace, url)
             autonomously_recall_past_event(binary, workspace, url)
