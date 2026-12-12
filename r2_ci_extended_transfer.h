@@ -91,7 +91,7 @@ static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordin
 
 typedef struct {
     int64_t receipt,position;
-    int64_t candidate_epoch,identity_epoch,delivery_epoch,sources;
+    int64_t candidate_epoch,identity_epoch,delivery_epoch,stage_epoch,sources;
     unsigned char operation[32],chain[32];
 } R2CIExtendedFreshness;
 
@@ -115,13 +115,15 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
     R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state)
 {
     int64_t candidate=dest->header.assessment.session.candidate;
-    int64_t epoch=0,identity=0,delivery=0;
+    int64_t epoch=0,identity=0,delivery=0,stage=0;
     if(r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
-        r2_ci_extended_observation_epoch(index,dest->header.digest,&delivery)) return -1;
+        r2_ci_extended_observation_epoch(index,dest->header.digest,&delivery) ||
+        r2_ci_stage_epoch(index,dest->header.digest,&stage)) return -1;
     if(fresh->receipt!=p->receipt || memcmp(fresh->operation,p->operation,32) ||
-        fresh->candidate_epoch!=epoch || fresh->identity_epoch!=identity || fresh->delivery_epoch!=delivery) {
+        fresh->candidate_epoch!=epoch || fresh->identity_epoch!=identity || fresh->delivery_epoch!=delivery ||
+        fresh->stage_epoch!=stage) {
         *fresh=(R2CIExtendedFreshness){.receipt=p->receipt,.candidate_epoch=epoch,.identity_epoch=identity,
-            .delivery_epoch=delivery};
+            .delivery_epoch=delivery,.stage_epoch=stage};
         memcpy(fresh->operation,p->operation,32);
         memcpy(fresh->chain,p->operation,32);
     }
@@ -132,6 +134,15 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
         R2CIRevision now={0};
         int n=r2_ci_knowledge_manifest_source_observe(index,&frame.data.source.observed,read,source,&now);
         if(n<0 || n==2) return n<0?-1:0;
+        /* The native callback runs outside the staging transaction.
+           A changed manifest invalidates even a negative observation;
+           it cannot retire an accepted operation on the wrong frame. */
+        int64_t current_stage=0;
+        if(r2_ci_stage_epoch(index,dest->header.digest,&current_stage)) return -1;
+        if(current_stage!=stage) {
+            *fresh=(R2CIExtendedFreshness){0};
+            return 0;
+        }
         if(!n) {
             *state=R2_CI_KINTENT_OBSOLETE;
             *fresh=(R2CIExtendedFreshness){0};
@@ -169,7 +180,7 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
 {
     R2CIExtendedStage actual={0};R2CIExtendedManifestCursor cursor={0};
     if(!index || sqlite3_get_autocommit(index) || !p || !dest || !fresh) return -1;
-    int64_t position=0,epoch=0,identity=0,delivery=0;int verified=0;
+    int64_t position=0,epoch=0,identity=0,delivery=0,stage=0;int verified=0;
     int64_t candidate=dest->header.assessment.session.candidate;
     if(fresh->receipt!=p->receipt || fresh->position!=dest->position ||
         memcmp(fresh->operation,p->operation,32) ||
@@ -177,12 +188,13 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
         r2_ci_stage_load(index,p->offer.manifest,&actual)!=1 || !actual.sealed ||
         actual.position!=dest->position || memcmp(actual.seal,p->offer.seal,32) ||
         r2_ci_stage_verified_cursor(index,&actual,&position,&cursor,&verified) || !verified ||
-        r2_ci_extended_observation_epoch(index,p->offer.manifest,&delivery)) return -1;
+        r2_ci_extended_observation_epoch(index,p->offer.manifest,&delivery) ||
+        r2_ci_stage_epoch(index,p->offer.manifest,&stage)) return -1;
     /* An actual intervening mutation invalidates the disposable sweep,
        not the accepted decision. Avoid starting result insertion when
        the existing observed boundary is already stale. */
     if(epoch!=fresh->candidate_epoch || identity!=fresh->identity_epoch ||
-        delivery!=fresh->delivery_epoch) return 0;
+        delivery!=fresh->delivery_epoch || stage!=fresh->stage_epoch) return 0;
     R2CIConceptReview review={0};R2CIAdoption adoption={0};
     int n=r2_ci_concept_review_tx(index,candidate,&review);
     if(n<0) return -1;
@@ -207,6 +219,16 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
         r2_ci_extended_result_insert_tx(index,&actual,&r) ||
         r2_ci_extended_delivery_proof_tx(index,r.manifest,r.operation,fresh->chain,fresh->delivery_epoch,fresh->sources) ||
         r2_ci_extended_result_replay_tx(index,p,&actual)!=1) return -1;
+    /* The final writes must not invalidate the observed boundary
+       through a trigger, even if result readback itself is valid. */
+    int64_t after_epoch=0,after_identity=0,after_stage=0,after_delivery=0;
+    R2CIConceptReview after_review={0};
+    if(r2_ci_audit_epoch(index,candidate,&after_epoch) || after_epoch!=epoch ||
+        r2_ci_audit_epoch(index,0,&after_identity) || after_identity!=identity ||
+        r2_ci_stage_epoch(index,r.manifest,&after_stage) || after_stage!=stage ||
+        r2_ci_extended_observation_epoch(index,r.manifest,&after_delivery) || after_delivery!=delivery ||
+        r2_ci_concept_review_tx(index,candidate,&after_review)!=1 ||
+        !r2_ci_extended_manifest_eligible(&actual.header,&cursor,&after_review)) return -1;
     return 1;
 }
 
