@@ -5064,3 +5064,96 @@ cases. The associative retrieval, context cache, shared context and
 structured Life Log smoke checks passed. Loopback socket creation
 returned EPERM, so the offline HTTP model fixture remains open.
 No main merge or physical deployment.
+
+
+### Audit 602 | 2026-12-12 | P5 Phase F | Canonical disposition coverage and aggregate reuse
+
+Continued from d6c9e13 (audit 601), not the earlier return handoff.
+Audit 601's production builds and 44/44 native fixture results belong
+to that baseline, not the changes below.
+
+b01667c adds independent assessed and deferred membership proofs with
+durable, thread/lane-scoped mutation epochs and keyset cursors. Each
+page checks at most eight members against the exact selected catalog
+and native key. a1644af limits lane invalidation to membership fields,
+retains the independent rationale/receipt audit epoch, and rolls back
+cursor-side historical mutations. Scope includes the review, inventory
+and relevant pass, schema cookies and index identity/catalog epochs.
+498d54b adds an interleaved 24-disposition native regression (run 9)
+covering restart, replacement, checksum damage and cursor rollback.
+
+f72228b adds ordinal/predecessor and tail validation to the disposition
+page reader, and an independent bounded catalog-rank proof. Membership
+alone is not sufficient: substituting another valid later root can
+skip an earlier root without changing the disposition count. The
+union of disjoint verified dispositions must account for exactly the
+Life Log rank through the traversal tail. Mirror rows are visited but
+do not increase that rank. ef2bfff adds valid-root substitution and
+rank cursor restart/rollback regression cases. 878356d changes the
+membership scope domain so weaker earlier cursors cannot be reused.
+
+3d77190 retains an exact validated aggregate snapshot, scoped to the
+thread, version, assessment state/chain, retry state, pass fence, schema
+and broad workspace mutation epoch. Unchanged reads avoid rescanning
+gap/deferral history. A miss still runs the original readers; matching
+scope with damaged proof is rejected. Publication validates readback
+and epoch stability in the existing write transaction. Cache entries
+do not replace membership, receipt, seal, or synthesis proofs.
+b4376cc adds native cache hit/invalidation and rollback regressions.
+
+6af0692 checks exact ordinary receipt and all supplied slots after
+extended writes, and pins the expected historical mutation delta.
+A same-count edit to an older rationale is not an authorized append.
+b068782 adds corresponding trigger corruption regressions, including
+changes to a slot before the disposition references its receipt.
+79b4b96 rechecks both disposition membership epochs within the gap
+write transaction, rather than relying solely on prior selection.
+
+Executed verification in this session:
+- Isolated C/SQLite root verification harness using the final header
+  blob 93202847a6dcb474be36e22a177c3db38091666d. Strict warnings,
+  ASan/UBSan and leak detection passed. 24 alternating inserts and 48
+  verification visits; independent lane epochs, restart, key mutation,
+  same-count replacement, checksum damage, cross-lane cursor trigger
+  rollback, identity invalidation, note-only independence, cross-thread
+  replacement rollback. Minimal schemas and fixture surrounding readers.
+- Isolated C/SQLite rank harness with exact header blob
+  79c38920bb6a64989854878b0af4419c913bc7ec passed the same sanitizer
+  configuration. Incremental roots/mirrors, valid-root substitution,
+  restart, checksum damage, transactional rollback, index identity,
+  shorter pass and invalid target. 8,191 mirrors and one root were
+  processed in 1,024 bounded catalog pages, counting exactly one root.
+- Isolated C/SQLite aggregate cache harness using header blob
+  affb72d691689a8d47cbc11068011a537b1c2c01, original deferral aggregate
+  predicate and fixture surrounding types/fence reader. Strict warnings
+  and ASan/UBSan/leak detection passed. Legacy absence, cold publication,
+  restart, read-only warm hit, scope/epoch/receipt/chain/fence/schema
+  invalidation, checksum/count corruption and write rollback. Synthetic
+  2,048-row CPU means: full deferral aggregate 6.766460 ms (100 reads),
+  unchanged cache read 0.467539 ms (1,000 reads). This is not production
+  traversal, disk, scheduler or inference performance.
+- Minimal SQLite trigger simulation of the production audit macros
+  confirmed ordinary receipt/slot/checkpoint append delta 0, first
+  assessment 2, subsequent assessment 1, deferral plus seal 2,
+  synthesis 1. Ordinary receipt writes without a disposition remained
+  at zero. Historical rationale mutation added two unexpected increments;
+  rollback restored the previous epoch. Pre-link slot/receipt changes
+  were detectable by exact SQL comparison despite unchanged epoch.
+  This does not execute the production callback or retry/adopt writers.
+
+All new native run 9 assertions are written, not executed here.
+Direct Git checkout still fails DNS. Full new production compile,
+44-fixture suite and native scheduler integration are unverified.
+Do not carry forward audit 601's test verdict as audit 602's verdict.
+Whole executable rollback with new cursor/cache state, HTTP/live model
+acceptance, sustained scheduler fairness and physical-host benchmarks
+remain open. Aggregate reuse eliminates repeated identical reads, not
+the full original scan following each genuine append. Cumulative
+append cost remains a distinct optimization task. Next: reconstruct
+the production tree, run both builds and all fixtures (including run 9),
+correct any integrated failures, then pursue incremental aggregate
+advancement under checked append and exact invalidation. Preserve
+historical attribution, rollback and original source ownership.
+
+P5 remains open. No main merge, physical deployment, Alternate Self
+Lab or Living Colors integration.
