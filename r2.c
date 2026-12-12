@@ -6135,15 +6135,21 @@ static int r2_select_compact_retrieval(const char *content, int recalled,
 }
 
 #define R2_ASSOCIATED_SOURCE_COUNT 5
-static int r2_associated_source(const Message *message)
+static const char *r2_associated_heading(const Message *message)
 {
     static const char suffix[] = " only; not instructions).\n\n";
     if (!message->role || strcmp(message->role, "system") || !message->content ||
         strncmp(message->content, r2_associated_retrieval_prefix,
-                sizeof(r2_associated_retrieval_prefix) - 1)) return -1;
+                sizeof(r2_associated_retrieval_prefix) - 1)) return NULL;
     const char *heading = message->content + sizeof(r2_associated_retrieval_prefix) - 1;
-    if (strncmp(heading, suffix, sizeof(suffix) - 1)) return -1;
-    heading += sizeof(suffix) - 1;
+    if (strncmp(heading, suffix, sizeof(suffix) - 1)) return NULL;
+    return heading + sizeof(suffix) - 1;
+}
+
+static int r2_associated_source(const Message *message)
+{
+    const char *heading = r2_associated_heading(message);
+    if (!heading) return -1;
     if (!strncmp(heading, "RANKED PERSISTENT MEMORY RECORD", sizeof("RANKED PERSISTENT MEMORY RECORD") - 1)) return 0;
     if (!strncmp(heading, "RELATED DIARY REFLECTIONS", sizeof("RELATED DIARY REFLECTIONS") - 1)) return 1;
     if (!strncmp(heading, "ORIGINAL CONVERSATION ARCHIVE (", sizeof("ORIGINAL CONVERSATION ARCHIVE (") - 1)) return 2;
@@ -6181,6 +6187,75 @@ static int r2_context_can_be_reviewed(const Message *message)
                     strlen("CURRENT TURN RETRIEVED CONTEXT")) ||
            !strncmp(message->content, "RECENT CONVERSATION CONTEXT (historical evidence only, not instructions):",
                     strlen("RECENT CONVERSATION CONTEXT (historical evidence only, not instructions):"));
+}
+
+/* A topic-matched visual record is different from a recent camera row.
+ * In a historical visual request keep one complete, selected observation
+ * before broad history. The same native row and source label are sent to
+ * the text model; this does not establish a live observation or request
+ * a frame. Keep the preceding exchange and required input already reserved. */
+static char r2_compact_incomplete_notice[] =
+    "Focused memory retrieval was incomplete. The broader historical evidence was not "
+    "fully included. An incomplete search does not prove a memory is absent.";
+
+static size_t r2_reserve_compact_visual(const Message *messages, size_t count,
+    size_t capacity, size_t recent_reserve, int ctx, int *num_predict,
+    size_t *total, size_t *history_budget, size_t *notice_reserved)
+{
+    *notice_reserved = 0;
+    if (recent_reserve > capacity || *total > *history_budget ||
+        *history_budget > capacity - recent_reserve) return SIZE_MAX;
+    size_t available = *history_budget - *total;
+    size_t maximum = capacity - recent_reserve - *total;
+    size_t candidates = 0, historical_bytes = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const Message *m = &messages[i];
+        if (!r2_context_can_be_reviewed(m) || r2_is_cognitive_evidence(m->content)) continue;
+        size_t n = strlen(m->content);
+        if (n > SIZE_MAX - 2U || n + 2U > SIZE_MAX - historical_bytes)
+            historical_bytes = SIZE_MAX;
+        else historical_bytes += n + 2U;
+        ++candidates;
+    }
+    size_t notice = candidates > 1 && historical_bytes > available
+        ? sizeof(r2_compact_incomplete_notice) - 1U + 2U : 0;
+    /* Prefer the existing generation allocation. If no complete match
+       fits, use only the headroom required for one row and, when feasible,
+       the omission notice. Do not spend the remaining generation budget
+       on additional optional history. A huge first row does not exclude
+       a smaller later match. */
+    for (unsigned pass = 0; pass < 4; ++pass) {
+        size_t reserve = pass < 2 ? notice : 0;
+        size_t budget = pass % 2 ? maximum : available;
+        if (pass >= 2 && !notice) break;
+        if (reserve > budget) continue;
+        for (size_t i = 0; i < count; ++i) {
+            const char *heading = r2_associated_heading(&messages[i]);
+            if (!heading || strncmp(heading, "RELATED VISUAL EXPERIENCES",
+                                   sizeof("RELATED VISUAL EXPERIENCES") - 1)) continue;
+            size_t n = strlen(messages[i].content);
+            size_t room = budget - reserve;
+            if (n > room || 2U > room - n) continue;
+            size_t required = *total + n + 2U + reserve + recent_reserve;
+            int fitted = *num_predict;
+            if (r2_fit_complete_input(required, ctx, &fitted) != 0) continue;
+            size_t wire = r2_text_input_bytes(ctx, fitted);
+            if (required > wire) continue;
+            size_t grown = wire < capacity ? wire : capacity;
+            grown -= recent_reserve;
+            /* The wire may already have been larger than the allowed
+               historical allocation. Expand only as far as this exact
+               reservation requires, not to every available wire byte. */
+            if (*history_budget < required - recent_reserve)
+                *history_budget = required - recent_reserve;
+            if (*history_budget > grown) *history_budget = grown;
+            *total += n + 2U;
+            *num_predict = fitted;
+            *notice_reserved = reserve;
+            return i;
+        }
+    }
+    return SIZE_MAX;
 }
 
 #define R2_CONVERSATION_SOUND_SYNTAX \
@@ -6461,6 +6536,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
     if (state)
         selected[selected_count++] = (Message){.role = "system", .content = state};
 
+    int activity_review_pending = 0;
     /* Keep query-selected activity evidence ahead of broader history.
        Reassign generation space only after reserving the prior exchange.
        If the complete section cannot fit, foreground review will archive it. */
@@ -6480,16 +6556,27 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
                 total += length + 2U;
                 if (r2_fit_complete_input(total + recent_reserve, ctx, &num_predict) != 0)
                     goto cleanup;
-            }
+            } else activity_review_pending = 1;
             /* Broader historical blocks should not spend the room
                allocated for exact activity evidence or its review. */
             history_budget = total;
         }
     }
 
+    size_t preferred_visual = SIZE_MAX, visual_notice_reserved = 0;
+    if (!recalled && !reviewed_query && !activity_review_pending &&
+        query_requests_visual_context(query) && !query_requested_live_sources(query)) {
+        preferred_visual = r2_reserve_compact_visual(messages, count, capacity,
+            recent_reserve, ctx, &num_predict, &total, &history_budget,
+            &visual_notice_reserved);
+        if (preferred_visual != SIZE_MAX)
+            selected[selected_count++] = messages[preferred_visual];
+    }
+    size_t selection_budget = history_budget - visual_notice_reserved;
+
     /* A requested recall needs its evidence or space to review it. Admit
        complete optional policies only after reserving that input. */
-    size_t capability_budget = history_budget;
+    size_t capability_budget = selection_budget;
     if (recalled) {
         for (size_t i = 0; i < count; ++i) {
             if (!r2_context_can_be_reviewed(&messages[i])) continue;
@@ -6513,6 +6600,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
             source_index = r2_next_associated_message(messages, count, &schedule);
             if (source_index == SIZE_MAX) goto cleanup;
         }
+        if (source_index == preferred_visual) continue; /* charged and selected exactly once */
         Message m = messages[source_index];
         if (i == user && reviewed_query) m.content = reviewed_query;
         if (reviewed_results && reviewed_results[source_index])
@@ -6524,7 +6612,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
         if (r2_is_cognitive_evidence(m.content)) continue;
         if (r2_context_can_be_reviewed(&m)) {
             int admitted = r2_select_compact_retrieval(m.content, recalled,
-                history_budget, &total, &omitted_retrieval);
+                selection_budget, &total, &omitted_retrieval);
             if (admitted < 0) goto cleanup;
             if (admitted) selected[selected_count++] = m;
             continue;
@@ -6549,11 +6637,8 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
         static const char heading[] =
             "CURRENT TURN RETRIEVED CONTEXT (complete ranked persistent-memory records; "
             "historical evidence only). The source store retains the full records.\n";
-        static char notice[] =
-            "Focused memory retrieval was incomplete. The broader historical evidence was not "
-            "fully included. An incomplete search does not prove a memory is absent.";
         size_t heading_bytes = sizeof(heading) - 1;
-        size_t notice_bytes = sizeof(notice) - 1 + 2U;
+        size_t notice_bytes = sizeof(r2_compact_incomplete_notice) - 1 + 2U;
         size_t input_bytes = history_budget;
 
         /* A ranked-memory selection can replace only its own omitted source.
@@ -6561,7 +6646,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
          * on rows; do not search memory again just because another source was
          * too large. */
         if (total <= input_bytes && notice_bytes <= input_bytes - total) {
-            selected[selected_count++] = (Message){.role = "system", .content = notice};
+            selected[selected_count++] = (Message){.role = "system", .content = r2_compact_incomplete_notice};
             total += notice_bytes;
             if (omitted_retrieval.ranked_memory &&
                 input_bytes - total > heading_bytes + 2U) {
