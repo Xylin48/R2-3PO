@@ -76,7 +76,7 @@ static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGene
     if(!found) return 0;
     int64_t position=0;int verified=0;
     unsigned char hash[32];
-    if(r2_ci_stage_load(db,r.manifest,stage)!=1 || !stage->sealed ||
+    if(r2_ci_stage_load(db,r.manifest,stage)!=1 || !stage->sealed || r2_ci_stage_extent(db,stage) ||
         r2_ci_stage_verified_cursor(db,stage,&position,cursor,&verified) || !verified ||
         !r2_input_is_utf8(r.note) || memcmp(generation.bytes,stage->header.workspace.bytes,16) ||
         stage->header.assessment.session.candidate!=candidate || stage->header.assessment.session.thread!=r.thread ||

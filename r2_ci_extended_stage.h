@@ -91,20 +91,31 @@ static inline int r2_ci_stage_load(sqlite3 *db,const unsigned char id[32],R2CIEx
 /* Initialize once, allowing exact replay without overwriting an existing row. */
 static inline int r2_ci_stage_begin(sqlite3 *db,const R2CIExtendedManifest *header)
 {
+    if(!db || !header) return -1;
     R2CIExtendedManifest m=*header;
     R2CIExtendedManifestCursor initial={0};
     R2CIExtendedWire w={.limit=sizeof(w.bytes)};
     if(r2_ci_extended_manifest_cursor_init(&m,&initial) || r2_ci_wire_header(&w,&m) ||
-        !sqlite3_get_autocommit(db)) return -1;
+        !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t before=0,after=0;
+    int ok=!r2_ci_stage_epoch(db,m.digest,&before);
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_extended_manifest_v1(id,header) VALUES(?1,?2) "
-        "ON CONFLICT(id) DO NOTHING;",-1,&st,NULL);
+    int rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_extended_manifest_v1(id,header) VALUES(?1,?2) "
+        "ON CONFLICT(id) DO NOTHING;",-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m.digest,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,w.bytes,(int)w.at,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    int added=sqlite3_changes(db);
     R2CIExtendedStage s={0};
-    return r2_ci_stage_load(db,m.digest,&s)==1?0:-1;
+    R2CIExtendedWire exact={.limit=sizeof(exact.bytes)};
+    ok=ok && (added==0 || added==1) && r2_ci_stage_load(db,m.digest,&s)==1 &&
+        (!added || (!s.position && !s.sealed)) &&
+        !r2_ci_wire_header(&exact,&s.header) && exact.at==w.at &&
+        !memcmp(exact.bytes,w.bytes,w.at) &&
+        !r2_ci_stage_epoch(db,m.digest,&after) && after>=before && after-before==added;
+    return r2_ci_finish(db,ok);
 }
 
 /* Validate the SQL identity independently against the exchanged record. */
