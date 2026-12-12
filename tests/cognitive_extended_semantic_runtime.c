@@ -732,6 +732,22 @@ static int run(int eligible)
             "(SELECT ref FROM ci_extended_gap WHERE native_id=3) WHERE ordinal=1;");
         assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
         sql(s.work,"ROLLBACK;");
+        /* The observational ledger has no reasoning receipt, and may
+           contain consecutive gaps at the same checkpoint. It still
+           must not reuse an assessed or deferred native identity. */
+        sql(s.work,"BEGIN; UPDATE ci_extended_gap SET native_id=2 WHERE native_id=3;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN; UPDATE ci_extended_gap SET native_id=1 WHERE native_id=3;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN; UPDATE ci_extended_gap SET ordinal=2;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==1 &&
+            damaged.gaps==1 && damaged.deferred==3);
+        sql(s.work,"ROLLBACK;");
         /* A genuinely changed observation creates a new review basis.
            Historical deferrals are retained, not turned into assessments. */
         sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected report' WHERE event_id=1;");
