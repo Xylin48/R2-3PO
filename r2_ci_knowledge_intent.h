@@ -47,17 +47,14 @@ static inline int r2_ci_knowledge_intent_init(sqlite3 *work)
     return r2_ci_finish(work,ok);
 }
 
-/* Called after the original reasoning and its source rows are inserted,
- * inside the existing workspace transaction. No independent save. */
-static inline int r2_ci_knowledge_intent_append_tx(sqlite3 *work,const R2CIThread *t,
-    const R2CIKnowledgeIntent *d,const R2CIRevision *considered,size_t count)
+/* Confirm the exact originally supplied input slots after the workspace
+ * write. A trigger can otherwise rewrite an individual source receipt
+ * while preserving the slot count and checkpoint. */
+static inline int r2_ci_reasoning_slots_check_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIRevision *considered,size_t count)
 {
     if(!work || sqlite3_get_autocommit(work) || !t || t->id<=0 || t->version<=0 ||
-        !r2_ci_knowledge_intent_valid(d,count)) return -1;
-    if(d->kind==R2_CI_KNOWLEDGE_NONE) return 0;
-    if(!considered) return -1;
-    /* Confirm the actual persisted input slots, not only their count.
-       This also catches a source write rewritten by a database trigger. */
+        !considered || !count || count>3) return -1;
     sqlite3_stmt *st=NULL;
     int checked=sqlite3_prepare_v2(work,
         "SELECT s.slot,s.generation,s.native_id,s.observation,s.revision,s.digest "
@@ -79,8 +76,19 @@ static inline int r2_ci_knowledge_intent_append_tx(sqlite3 *work,const R2CIThrea
             sqlite3_column_int64(st,4)!=r->revision) {checked=SQLITE_ERROR;break;}
         n++;
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || checked!=SQLITE_DONE || n!=count) return -1;
-    st=NULL;
+    return sqlite3_finalize(st)==SQLITE_OK && checked==SQLITE_DONE && n==count?0:-1;
+}
+
+/* Called after the original reasoning and its source rows are inserted,
+ * inside the existing workspace transaction. No independent save. */
+static inline int r2_ci_knowledge_intent_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIKnowledgeIntent *d,const R2CIRevision *considered,size_t count)
+{
+    if(!work || sqlite3_get_autocommit(work) || !t || t->id<=0 || t->version<=0 ||
+        !r2_ci_knowledge_intent_valid(d,count)) return -1;
+    if(d->kind==R2_CI_KNOWLEDGE_NONE) return 0;
+    if(r2_ci_reasoning_slots_check_tx(work,t,considered,count)) return -1;
+    sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "INSERT INTO main.ci_concept_knowledge_intent(receipt,kind,state,subject_slot,subject_offset,subject_length,object_slot,object_offset,object_length) "
         "SELECT r.id,?3,1,?4,?5,?6,?7,?8,?9 FROM main.ci_concept_reasoning r "

@@ -682,6 +682,19 @@ static int run(int eligible)
             scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==first_deferred &&
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning);
         sql(s.work,"DROP TRIGGER distort_retry;");
+        for(size_t slot=1;slot<=d.considered_count;slot++) {
+            char trigger[320];
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_retry_source AFTER INSERT ON ci_extended_retry_v1 "
+                "BEGIN UPDATE ci_concept_reasoning_source SET observation=observation+1 "
+                "WHERE receipt=new.receipt AND slot=%zu; END;",slot);
+            assert(n>0 && (size_t)n<sizeof(trigger));
+            sql(s.work,trigger);
+            assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+                !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
+                scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
+                r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+            sql(s.work,"DROP TRIGGER distort_retry_source;");
+        }
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         int64_t retry_version=saved.version;
         assert(scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;")==1 &&

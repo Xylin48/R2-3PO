@@ -328,7 +328,6 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         &a->decision->synthesis,a->decision->synthesis_note)) return -1;
     if(r2_ci_reasoning_manifest_append_tx(work,t,review,a)) return -1;
     const R2CIReasoningDecision *d=a->decision;
-    if(d->extended_retry && r2_ci_extended_retry_append_tx(work,t,review,&d->extended)) return -1;
     if(d->extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot)) {
         size_t slot=d->extended_slot?d->extended_slot:d->extended_deferred_slot;
         R2CIExtendedPrior prior={0};
@@ -355,12 +354,11 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
                 &cue->key,slot,slot?&a->decision->considered[slot-1]:NULL,a->decision->comparison_gap)) return -1;
         }
     } else if(a->decision->comparison_gap) return -1;
-    if(!s->rotation_epoch) return 0;
-    if(!s->rotation_requested || !review->review.whole_history.complete ||
+    if(s->rotation_epoch && (!s->rotation_requested || !review->review.whole_history.complete ||
         review->candidate!=s->candidate ||
         review->review.whole_history.epoch!=s->rotation_epoch ||
-        review->review.whole_history.through!=s->rotation_through) return -1;
-    for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
+        review->review.whole_history.through!=s->rotation_through)) return -1;
+    for(size_t i=0;s->rotation_epoch && i<R2_CI_HISTORY_FOCUS_MAX;i++) {
         const R2CIHistoryRow *row=&s->focus_rows[i];
         if(!row->id && !s->rotation_roots[i]) continue;
         if(row->id<=0 || row->id!=s->focus_ids[i] || s->rotation_roots[i]<=0) return -1;
@@ -376,6 +374,8 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
             r2_ci_concept_rotation_gap_append_tx(work,t->id,t->version,i,s->rotation_roots[i],
                 row->id,s->rotation_epoch,s->rotation_through,&row->lineage.root.key,a->decision->gaps[i])) return -1;
     }
+    if(d->extended_retry && (r2_ci_extended_retry_append_tx(work,t,review,&d->extended) ||
+        r2_ci_reasoning_slots_check_tx(work,t,d->considered,d->considered_count))) return -1;
     return 0;
 }
 
