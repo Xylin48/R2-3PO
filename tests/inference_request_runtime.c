@@ -2916,8 +2916,62 @@ static void check_associated_cue_failure_isolation(void)
            selection.count == 0 && selection.length == 0 && selection.incomplete);
     r2_history_release(&selection);
     const char *allocation[] = {"first", "allocfail", "later"};
-    assert(r2_collect_associated_rows(allocation, 3, failed_association_cue, &selection) == -1);
+    assert(r2_collect_associated_rows(allocation, 3, failed_association_cue, &selection) ==
+           R2_ASSOCIATION_MATERIALIZATION_ERROR);
     r2_history_release(&selection);
+}
+
+static int visual_fixture_recent_failed, visual_fixture_recent_calls;
+static int visual_fixture_recent(int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+{
+    ++visual_fixture_recent_calls;
+    assert(limit>=4 && limit<=5);
+    assert(visit(context,1,"native recent one\n",18)==0);
+    assert(visit(context,2,"native recent two\n",18)==0);
+    return visual_fixture_recent_failed ? -1 : 0;
+}
+
+static void check_visual_stream_failure_isolation(void)
+{
+    Message rows[4]={0};
+    size_t count=0;
+    int incomplete=0,unsearched=0;
+    const char *topic[]={"first"},*broken[]={"broken"},*fatal[]={"allocfail"};
+    visual_fixture_recent_calls=0;
+    visual_fixture_recent_failed=1;
+    assert(!r2_collect_visual_messages_from(rows,&count,4,topic,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched));
+    assert(count==1 && incomplete && !unsearched && visual_fixture_recent_calls==1);
+    assert(strstr(rows[0].content,"RELATED VISUAL EXPERIENCES") &&
+           strstr(rows[0].content,"first\n") && !strstr(rows[0].content,"native recent"));
+    r2_free_associated_messages(rows,count);count=0;
+
+    visual_fixture_recent_failed=0;
+    assert(!r2_collect_visual_messages_from(rows,&count,4,broken,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched));
+    assert(count==2 && incomplete && visual_fixture_recent_calls==2);
+    assert(strstr(rows[0].content,"PRIOR VISUAL EXPERIENCES") &&
+           strstr(rows[0].content,"native recent one") &&
+           strstr(rows[1].content,"native recent two") &&
+           !strstr(rows[0].content,"uncommitted"));
+    r2_free_associated_messages(rows,count);count=0;
+
+    /* A healthy recent stream deduplicates an already emitted topic ID. */
+    assert(!r2_collect_visual_messages_from(rows,&count,4,topic,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched));
+    assert(count==2 && !incomplete && visual_fixture_recent_calls==3 &&
+           strstr(rows[1].content,"native recent two") &&
+           !strstr(rows[1].content,"native recent one"));
+    r2_free_associated_messages(rows,count);count=0;
+
+    visual_fixture_recent_failed=1;
+    assert(r2_collect_visual_messages_from(rows,&count,4,broken,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched)<0 &&
+        !count && incomplete && visual_fixture_recent_calls==4);
+    assert(r2_collect_visual_messages_from(rows,&count,4,fatal,1,1,
+        failed_association_cue,visual_fixture_recent,&incomplete,&unsearched)==
+        R2_ASSOCIATION_MATERIALIZATION_ERROR && !count && visual_fixture_recent_calls==4);
 }
 
 static void check_associated_source_schedule(void)
@@ -5183,6 +5237,7 @@ int main(void)
     check_compact_historical_visual_reservation();
     check_associated_duplicate_slots();
     check_associated_cue_failure_isolation();
+    check_visual_stream_failure_isolation();
     check_associated_source_schedule();
     check_ranked_memory_spans_and_schedule();
     check_context_cache_write_overlap();
