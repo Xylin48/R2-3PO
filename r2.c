@@ -8101,13 +8101,16 @@ static int r2_history_append_unique_records(R2HistorySelection *history,
 {
     if (!history || !batch || !batch->text || (batch->count && !batch->records)) return -1;
     size_t text_length = strlen(batch->text);
+    size_t initial_count = history->count, initial_length = history->length;
+    size_t initial_duplicate_offset = history->duplicate_offset;
+    size_t initial_duplicate_length = history->duplicate_length;
     for (size_t i = 0; i < batch->count; ++i) {
         R2LogRecordSpan record = batch->records[i];
         if (record.offset > text_length || record.length > text_length - record.offset ||
-            record.event_id <= 0) return -1;
+            record.event_id <= 0) goto failed;
         size_t append_offset = history->length;
         if (r2_history_append_unique_row(history, record.event_id,
-                batch->text + record.offset, record.length) != 0) return -1;
+                batch->text + record.offset, record.length) != 0) goto failed;
         if (record.event_id != history->recent_conversation_id ||
             !history->recent_reply || !history->recent_user ||
             append_offset == history->length || !record.details_length ||
@@ -8135,6 +8138,15 @@ static int r2_history_append_unique_records(R2HistorySelection *history,
         history->duplicate_length = header + user_length + sizeof(reply_header) - 1 + strlen(reply);
     }
     return 0;
+failed:
+    /* A batch is one owner snapshot. Do not retain a prefix from a failed
+       materialization, or an overlap offset into the discarded bytes. */
+    history->count = initial_count;
+    history->length = initial_length;
+    history->duplicate_offset = initial_duplicate_offset;
+    history->duplicate_length = initial_duplicate_length;
+    if (history->text) history->text[initial_length] = '\0';
+    return -1;
 }
 
 static int r2_history_keyword_searchable(const char *word)
@@ -8162,8 +8174,9 @@ static void r2_history_observe_cue(void *context, size_t ordinal,
 #endif
 
 typedef enum {
+    R2_HISTORY_CUE_ERROR = -3,
     R2_HISTORY_CUE_CHANGED = -2,
-    R2_HISTORY_CUE_ERROR = -1,
+    R2_HISTORY_CUE_UNAVAILABLE = -1,
     R2_HISTORY_CUE_COMPLETE = 0,
     R2_HISTORY_CUE_INCOMPLETE
 } R2HistoryCueResult;
@@ -8184,22 +8197,16 @@ static R2HistoryCueResult r2_collect_life_history_cue(const char *keyword, int i
             selection->ids, selection->count, &found,
             cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
             cognitive ? r2_history_observe_cue : NULL, observed);
-    if (rc == 0 && found.count) {
-        if (!selection->count)
-            selection->cognitive_generation = generation;
-        else if (memcmp(selection->cognitive_generation.bytes, generation.bytes,
-                        sizeof(generation.bytes))) {
-            /* An unknown generation still permits legacy text retrieval.
-               Withhold scoped relations from a mixed selection. */
-            int changed = r2_evidence_generation_valid(&selection->cognitive_generation) &&
-                          r2_evidence_generation_valid(&generation);
-            selection->cognitive_generation = (R2EvidenceGeneration){0};
-            memset(selection->cognitive_cues, 0, sizeof(selection->cognitive_cues));
-            if (changed) {
-                r2_log_release_records(&found);
-                return R2_HISTORY_CUE_CHANGED;
-            }
-        }
+    if (rc == 0 && found.count && first &&
+        memcmp(selection->cognitive_generation.bytes, generation.bytes, sizeof(generation.bytes)) &&
+        r2_evidence_generation_valid(&selection->cognitive_generation) &&
+        r2_evidence_generation_valid(&generation)) {
+        /* A known owner replacement terminates this selection. Earlier
+           text remains historical, but no scoped relation may cross it. */
+        selection->cognitive_generation = (R2EvidenceGeneration){0};
+        memset(selection->cognitive_cues, 0, sizeof(selection->cognitive_cues));
+        r2_log_release_records(&found);
+        return R2_HISTORY_CUE_CHANGED;
     }
 #else
     (void)observe_cues;
@@ -8207,11 +8214,24 @@ static R2HistoryCueResult r2_collect_life_history_cue(const char *keyword, int i
     int rc = r2_log_search_additional_records(keyword, 3, include_operational,
         selection->ids, selection->count, &found);
 #endif
-    if (rc != 0 || r2_history_append_unique_records(selection, &found) != 0) {
+    if (rc != 0) {
+        r2_log_release_records(&found);
+        return R2_HISTORY_CUE_UNAVAILABLE;
+    }
+    if (r2_history_append_unique_records(selection, &found) != 0) {
         r2_log_release_records(&found);
         return R2_HISTORY_CUE_ERROR;
     }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    /* Publish generation metadata only with successfully materialized rows.
+       Unknown provenance permits legacy text, not scoped relations. */
+    if (found.count) {
+        if (!first) selection->cognitive_generation = generation;
+        else if (memcmp(selection->cognitive_generation.bytes, generation.bytes, sizeof(generation.bytes))) {
+            selection->cognitive_generation = (R2EvidenceGeneration){0};
+            memset(selection->cognitive_cues, 0, sizeof(selection->cognitive_cues));
+        }
+    }
     if (r2_evidence_generation_valid(&selection->cognitive_generation))
         for (size_t j=0;j<observe_limit && j<found.count && first+j<selection->count;j++) {
             R2CITurnCueReceipt *v = &observed[j];
@@ -8240,7 +8260,11 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
         R2HistoryCueResult result =
             r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 0, selection);
         if (result != R2_HISTORY_CUE_COMPLETE) selection->incomplete = 1;
-        if (result < 0) break;
+        /* A failed source query is incomplete, not a reason to skip
+           independent cues. A changed owner or failed materialization
+           cannot safely extend this selection. */
+        if (result == R2_HISTORY_CUE_UNAVAILABLE) continue;
+        if (result < 0) { ++i; break; }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         /* Preserve recent matches while giving older native evidence a
            bounded route back into an exact-key concept lookup. Reserve
@@ -8251,8 +8275,12 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
             --earlier_remaining;
             /* A supplemental failure leaves the already incomplete cue
                intact. A conflicting generation ends the entire selection. */
-            if (r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 1, selection) ==
-                R2_HISTORY_CUE_CHANGED) break;
+            R2HistoryCueResult supplemental = r2_collect_life_history_cue(
+                keywords[i], include_operational, observe_cues, 1, selection);
+            if (supplemental == R2_HISTORY_CUE_CHANGED || supplemental == R2_HISTORY_CUE_ERROR) {
+                ++i;
+                break;
+            }
         }
 #endif
     }
