@@ -251,6 +251,8 @@ static inline int r2_ci_concept_selection_record_gap(
     int64_t epoch=0;
     int ok=!r2_ci_audit_epoch(work,s->thread,&epoch) &&
         r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor)==1 &&
+        r2_ci_extended_root_work_current(work,s->thread,R2_CI_ROOT_DEFERRED,&s->root_cursor[0],0)==1 &&
+        r2_ci_extended_root_work_current(work,s->thread,R2_CI_ROOT_ASSESSED,&s->root_cursor[1],0)==1 &&
         r2_ci_thread_load_tx(work,s->thread,&t)==1 && t.version==s->version &&
         r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&p)==1 &&
         r2_ci_extended_progress_same(&p,&s->extended.progress) &&
