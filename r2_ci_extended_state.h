@@ -117,17 +117,22 @@ static inline int r2_ci_extended_session_matches(const R2CIExtendedSession *s,co
         !memcmp(s->target.bytes,r->target.bytes,16) && !memcmp(s->journal.bytes,r->journal.bytes,16) &&
         !memcmp(s->review,r->digest,32) && !memcmp(s->inventory,r->inventory.digest,32);
 }
-static inline int r2_ci_extended_session_read_tx(sqlite3 *work,int64_t thread,R2CIExtendedSession *out)
+/* Exact historical sessions are independently readable. A later pass
+ * never overwrites an earlier assessment chain. start=0 selects latest. */
+static inline int r2_ci_extended_session_read_at_tx(sqlite3 *work,int64_t thread,int64_t start,
+    R2CIExtendedSession *out)
 {
     *out=(R2CIExtendedSession){0};
-    if(!work || sqlite3_get_autocommit(work) || thread<=0) return -1;
+    if(!work || sqlite3_get_autocommit(work) || thread<=0 || start<0) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "SELECT s.start_version,s.candidate,s.epoch,s.total,s.target,s.journal,s.review,s.inventory,s.seed,"
         "c.candidate,c.target,c.journal,c.digest FROM main.ci_extended_session s "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=s.thread AND c.version=s.start_version "
-        "WHERE s.thread=?1 ORDER BY s.start_version DESC LIMIT 1;",-1,&st,NULL);
+        "WHERE s.thread=?1 AND s.start_version BETWEEN ?2 AND ?3 ORDER BY s.start_version DESC LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,start?start:1);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,start?start:INT64_MAX);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;R2CIExtendedSession s={.thread=thread};
     if(found) {
@@ -146,8 +151,13 @@ static inline int r2_ci_extended_session_read_tx(sqlite3 *work,int64_t thread,R2
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(found && start && s.start!=start) return 0;
     if(found) *out=s;
     return found;
+}
+static inline int r2_ci_extended_session_read_tx(sqlite3 *work,int64_t thread,R2CIExtendedSession *out)
+{
+    return r2_ci_extended_session_read_at_tx(work,thread,0,out);
 }
 /* Check the persisted review lineage, including an intervening review
  * that changed and then returned to the session digest. The checkpoint
