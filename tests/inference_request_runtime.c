@@ -2782,7 +2782,7 @@ static void check_compact_historical_visual_reservation(void)
     assert(capacity<=r2_text_input_bytes(2048,R2_TEXT_MIN_GENERATION));
     size_t total=fixed,budget=fixed,notice_reserved=0;
     int prediction=512;
-    assert(r2_reserve_compact_visual(turn,count,capacity,recent,2048,&prediction,
+    assert(r2_reserve_compact_visual(turn,count,query,capacity,recent,2048,&prediction,
         &total,&budget,&notice_reserved)==3 && total==fixed+row &&
         budget==capacity-recent && notice_reserved==notice);
     assert(prediction>=R2_TEXT_MIN_GENERATION && r2_text_input_bytes(2048,prediction)>=capacity);
@@ -2806,12 +2806,39 @@ static void check_compact_historical_visual_reservation(void)
     /* Recent-only material is not a topic match; unfit matches do not
        cause expansion of the generation allocation. */
     total=fixed;budget=fixed;prediction=512;notice_reserved=99;
-    assert(r2_reserve_compact_visual(turn,count,fixed+recent+row-1,recent,
+    assert(r2_reserve_compact_visual(turn,count,query,fixed+recent+row-1,recent,
         2048,&prediction,&total,&budget,&notice_reserved)==SIZE_MAX &&
         total==fixed && budget==fixed && prediction==512 && !notice_reserved);
     total=fixed;budget=fixed;prediction=512;
-    assert(r2_reserve_compact_visual(&turn[4],1,capacity,recent,2048,&prediction,
+    assert(r2_reserve_compact_visual(&turn[4],1,query,capacity,recent,2048,&prediction,
         &total,&budget,&notice_reserved)==SIZE_MAX && prediction==512 && !notice_reserved);
+    /* An earlier topic row matches only a generic request verb and a
+       subject appearing in its filename, not in the observation itself.
+       Even when that row fits the initial allocation, use headroom for
+       the exact subject from a later complete native description. */
+    const char *unrelated =
+        "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\n"
+        "[2026-02-02 12:00:00] source=camera:test model=qwen image=Kestrelglass.jpg\n"
+        "I showed a blue box.\n\n";
+    Message competing[] = {
+        {.role="system", .content=r2_wrap_retrieved_context(unrelated,1,NULL)},
+        turn[3]
+    };
+    assert(competing[0].content);
+    size_t first_bytes=strlen(competing[0].content)+2U;
+    /* Ensure the actual first-pass budget fits the unrelated row. */
+    total=fixed;budget=fixed+first_bytes+notice;prediction=512;notice_reserved=0;
+    size_t both_capacity=budget+recent+row;
+    assert(both_capacity<=r2_text_input_bytes(2048,R2_TEXT_MIN_GENERATION));
+    assert(r2_reserve_compact_visual(competing,2,query,both_capacity,recent,
+        2048,&prediction,&total,&budget,&notice_reserved)==1 &&
+        total==fixed+row && notice_reserved==notice);
+    /* No direct subject match: retain the native semantic/topic order. */
+    total=fixed;budget=fixed+first_bytes+notice;prediction=512;
+    assert(r2_reserve_compact_visual(competing,2,"What was in that?",both_capacity,recent,
+        2048,&prediction,&total,&budget,&notice_reserved)==0 &&
+        total==fixed+first_bytes);
+    free(competing[0].content);
     for(size_t i=1;i<=4;i++) free(turn[i].content);
     free(record);free(broad);free(large);
     assert(setenv("R2_OLLAMA_NUM_CTX","8192",1)==0);
