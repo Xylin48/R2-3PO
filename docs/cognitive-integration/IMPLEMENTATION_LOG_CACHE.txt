@@ -4596,3 +4596,35 @@ current-basis rows; its scaling and a bounded stable-basis retry policy
 need further work. Cue-order changes are heuristic; no production
 accuracy or latency improvement is claimed. P5 remains open. No main
 merge, physical deployment, startup identity or model-role change.
+
+### Audit 593 | 2026-12-12 | P5 Phase F | Deferral ordering and disposition exclusivity
+
+c0411ea validates each deferred ordinal against its indexed predecessor:
+reference, checkpoint version and receipt must strictly increase. Count,
+maximum ordinal and a valid final row were insufficient to detect a
+permutation of earlier rows. 674341f extends the mixed native fixture to
+three deferrals, swaps the first two ordinals without altering the tail,
+and checks both rejection and restoration after rollback.
+
+445fe62 and c9b48e6 reject deferred references overlapping a gap in the
+same review/fence or an assessment in the current assessment session.
+Assessment native identity is checked independently of its catalog
+reference. Separate indexed lookups preserve the existing schema and
+avoid an OR-based scan across the assessment session. d38292e adds
+native fixture corruption cases for both reference collisions.
+
+Actual verification: disposable in-memory SQLite tests of the new
+predecessor and exclusion predicates passed valid ordering, old ordinal
+swap (unchanged aggregate maxima), assessed ref, gap ref, assessed
+native identity, historical scope exclusion and rollback restoration.
+EXPLAIN QUERY PLAN on minimal matching unique indexes confirms indexed
+scope/predecessor/assessment-ref/assessment-native/gap-ref lookups.
+These are isolated SQL predicate tests, not execution of the full
+production C reader or committed native fixture. The direct Git
+checkout was retried and still fails github.com DNS resolution.
+No production compile, HTTP acceptance or physical runtime testing.
+Per-call full deferral validation remains proportional to ledger size;
+the indexed probes do not resolve cumulative traversal scaling.
+Stable-basis deferred-root revisit scheduling remains open, as does
+complete cross-ledger canonical identity verification against the index.
+No main merge, deployment, owner schema or model-role changes.
