@@ -920,9 +920,9 @@ static int run(int eligible)
             !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1;"));
         /* A damaged partial proof must fail closed rather than silently
            promoting a prefix into an aggregate. */
-        sql(s.work,"BEGIN; UPDATE ci_extended_progress_rebuild_v1 SET proof=zeroblob(32);");
         R2CIConceptContinuation partial={0};
         assert(r2_ci_concept_continuation(b,s.work,s.queue,s.index,t.id,&partial)==R2_CI_CONCEPT_OK);
+        sql(s.work,"BEGIN; UPDATE ci_extended_progress_rebuild_v1 SET proof=zeroblob(32);");
         R2CIExtendedProgress damaged={0};
         assert(r2_ci_extended_progress_prepare_tx(s.work,t.id,t.version,&partial.current,&damaged)==-1 &&
             !damaged.done && !damaged.deferred);
