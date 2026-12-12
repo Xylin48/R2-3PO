@@ -194,11 +194,14 @@ def matrix(base: Path, binaries: dict[str, Path]) -> None:
             if attached:
                 assert generation is not None
             identity = generation
+            # Compare before the test itself opens any derived stores;
+            # read-only SQLite inspection can affect ephemeral WAL/SHM.
+            if not attached:
+                assert store_bytes(workspace) == before, name
             stores = store_snapshot(workspace)
             if attached:
                 assert set(stores) == set(OWNERS)
-            else:
-                assert store_bytes(workspace) == before, name
+                assert stores["queue"][2] == stores["index"][1], name
             assert all(stores.get(owner) == token for owner, token in old_stores.items()), name
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
                   f"generation={generation.hex() if generation else 'unenrolled'} "
@@ -223,6 +226,8 @@ def main() -> int:
         if old_sha == new_sha:
             parser.error("baseline and candidate must differ")
         print(f"V38/V39 baseline={old_sha} candidate={new_sha}", flush=True)
+        print(f"LOOPBACK fixture={hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest()}",
+              flush=True)
         binaries = {}
         for label, source in (("old", old), ("new", new)):
             for mode, enabled in (("off", False), ("on", True)):
