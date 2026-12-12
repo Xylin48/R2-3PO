@@ -145,7 +145,7 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
         memcpy(fresh->chain,chain,32);
         fresh->delivery_epoch++;
         fresh->sources++;
-    }
+    } else if(r2_ci_extended_observation_absent_tx(index,dest->header.digest,fresh->position+1)) return -1;
     fresh->position++;
     return 1;
 }
@@ -196,7 +196,9 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
     memcpy(r.manifest,p->offer.manifest,32);memcpy(r.seal,p->offer.seal,32);
     memcpy(r.operation,p->operation,32);memcpy(r.note,p->note,sizeof(r.note));
     memcpy(r.sources,p->sources,sizeof(r.sources));
-    if(fresh->sources!=actual.header.sources || r2_ci_extended_result_insert_tx(index,&actual,&r) ||
+    if(fresh->sources!=actual.header.sources ||
+        r2_ci_extended_observation_extent_tx(index,r.manifest,actual.position) ||
+        r2_ci_extended_result_insert_tx(index,&actual,&r) ||
         r2_ci_extended_delivery_proof_tx(index,r.manifest,r.operation,fresh->chain,fresh->delivery_epoch,fresh->sources) ||
         r2_ci_extended_result_replay_tx(index,p,&actual)!=1) return -1;
     return 1;

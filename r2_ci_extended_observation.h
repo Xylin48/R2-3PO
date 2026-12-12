@@ -32,6 +32,16 @@ static inline int r2_ci_extended_observation_init(sqlite3 *db)
         R2_CI_OBSERVATION_GUARD("old") "END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_d AFTER DELETE ON ci_extended_delivery_source_v1 BEGIN "
         R2_CI_OBSERVATION_FROZEN("old") R2_CI_OBSERVATION_GUARD("old") "END;"
+        /* Frame kind 1 is the existing source-frame wire/schema
+           identity; synthesis pages are not native observations. */
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_source_i BEFORE INSERT ON ci_extended_delivery_source_v1 "
+        "WHEN NOT EXISTS(SELECT 1 FROM ci_extended_frame_v1 WHERE manifest=new.manifest "
+        "AND position=new.position AND kind=1) "
+        "BEGIN SELECT RAISE(ABORT,'delivery observation requires source frame'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_source_u BEFORE UPDATE ON ci_extended_delivery_source_v1 "
+        "WHEN NOT EXISTS(SELECT 1 FROM ci_extended_frame_v1 WHERE manifest=new.manifest "
+        "AND position=new.position AND kind=1) "
+        "BEGIN SELECT RAISE(ABORT,'delivery observation requires source frame'); END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_key BEFORE UPDATE OF manifest,position "
         "ON ci_extended_delivery_source_v1 BEGIN SELECT RAISE(ABORT,'immutable delivery source identity'); END;"
         /* REPLACE may bypass the ordinary delete trigger when
@@ -62,6 +72,39 @@ static inline int r2_ci_extended_observation_epoch(sqlite3 *db,const unsigned ch
         rc=*out>0 && sqlite3_column_type(st,0)==SQLITE_INTEGER?sqlite3_step(st):SQLITE_ERROR;
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
+/* A legacy/damaged store may already contain an observation on a
+ * non-source frame. Check this exact position during the ordinary
+ * freshness sweep, rather than scanning the ledger at publication. */
+static inline int r2_ci_extended_observation_absent_tx(sqlite3 *db,const unsigned char id[32],int64_t position)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT 1 FROM main.ci_extended_delivery_source_v1 "
+        "WHERE manifest=?1 AND position=?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,id,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,position);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+
+/* Separate indexed range probes also reject legacy orphan positions
+ * outside the verified frame extent, even with foreign keys disabled.
+ * Together with exact source readback and non-source absence, these
+ * establish complete delivery membership without a final full scan. */
+static inline int r2_ci_extended_observation_extent_tx(sqlite3 *db,const unsigned char id[32],int64_t through)
+{
+    if(through<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT EXISTS(SELECT 1 FROM main.ci_extended_delivery_source_v1 "
+        "WHERE manifest=?1 AND position<1) OR EXISTS(SELECT 1 FROM main.ci_extended_delivery_source_v1 "
+        "WHERE manifest=?1 AND position>?2);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,id,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+        sqlite3_column_int(st,0)==0 && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 
 /* Verify the actual stored observation, not just its epoch increment.
