@@ -38,8 +38,8 @@ int main(void)
         "CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY,journal_kind TEXT,indexed_utc TEXT);"
         "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
         "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
-        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0),"
-        "(2,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0),"
+        "INSERT INTO r2_log_events VALUES(1,'2026-02-01T12:00:00Z','2026-02-01 07:00:00 -0500',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0),"
+        "(2,'2026-02-02T12:00:00Z','2026-02-02 07:00:00 -0500',2,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0),"
         "(3,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0);"
         "INSERT INTO r2_log_pending_conversations VALUES(1,'hello','reply'),(2,'hello','reply');"
         "INSERT INTO r2_sensory_journal VALUES(1,'conversation','a'),(2,'conversation','a');");
@@ -82,6 +82,7 @@ int main(void)
     get(source,R2_EVIDENCE_LIFE_LOG,2,&t);
     assert(r2_ci_ingest_turn(index,&t,NULL,&second)==0 && second!=id);
     r2_evidence_scoped_release(&t);
+    sql(source,"INSERT INTO r2_log_conversations VALUES(101,2,'hello','reply'); DELETE FROM r2_log_pending_conversations WHERE event_id=2;");
     get(source,R2_EVIDENCE_LIFE_LOG,3,&t);
     assert(r2_ci_ingest_turn(index,&t,NULL,&again)==-1 && !again);
     r2_evidence_scoped_release(&t);
@@ -101,7 +102,16 @@ int main(void)
     R2CIResolvedTurn resolved={0};
     assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);
     assert(resolved.anchor_status==R2_CI_RESOLVED && resolved.sensory_status==R2_CI_RESOLVED);
-    assert(!memcmp(resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_USER].bytes,"hello",5));
+    assert(resolved.anchor.page.records->id==1 &&
+        r2_ci_field_text(&resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_UTC],"2026-02-01T12:00:00Z") &&
+        r2_ci_field_text(&resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_USER],"hello") &&
+        r2_ci_field_text(&resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_REPLY],"reply"));
+    r2_ci_resolved_turn_release(&resolved);
+    assert(r2_ci_resolve_turn(index,second,source_reader,source,&resolved)==1 &&
+        resolved.anchor_status==R2_CI_RESOLVED && resolved.anchor.page.records->id==2 &&
+        r2_ci_field_text(&resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_UTC],"2026-02-02T12:00:00Z") &&
+        r2_ci_field_text(&resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_USER],"hello") &&
+        r2_ci_field_text(&resolved.anchor.page.records->fields[R2_EVIDENCE_LOG_ARCHIVE_REPLY],"reply"));
     r2_ci_resolved_turn_release(&resolved);
     sql(source,"UPDATE r2_log_conversations SET user_text='corrected' WHERE event_id=1;");
     assert(r2_ci_resolve_turn(index,id,source_reader,source,&resolved)==1);

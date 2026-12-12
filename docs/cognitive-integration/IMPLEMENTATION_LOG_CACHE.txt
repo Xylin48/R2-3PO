@@ -4210,3 +4210,56 @@ G8/G9. No deployment or default activation was performed.
 The full 98acbea instrumented run passed all 44 native fixtures under
 ASan/UBSan. It used a 360-second per-fixture allowance and disabled
 leak inspection in the restricted test environment.
+
+### Audit 585 | 2026-12-12 | P5 Phase F | Closeout evidence and visual provenance
+
+Traced the foreground archived-visual path from
+`Visual.c:visual_query` through `r2.c:r2_collect_visual_messages`
+to the production answer request. Separately traced native episode
+ingest through `r2_ci_resolve_turn` on a reopened index. This work
+adds fixture assertions and the Volume III/IV/V acceptance
+cross-reference in the return handoff.
+
+CI-09 ran at L4 in both cognitive modes. After an initial production
+start initialized the native schema, the fixture seeded one archived
+camera description with an exact date and source, restarted the
+production core, and queried the subject. Its one foreground
+Llama text request contained the exact historical description and
+attribution. The fixture recorded no live frame, live observation flag
+or Qwen request, and the archive retained the original ID and text.
+The endpoint supplied scripted HTTP responses.
+
+For CI-03, the strengthened native episode fixture ingested two
+byte-identical conversations with distinct native IDs and UTC dates.
+Both moved from pending to archive. After reopening the index, exact
+owner resolution preserved both IDs, timestamps, inputs and replies.
+The focused GCC ASan/UBSan fixture exited 0 with leak inspection
+disabled. An initial fixture assertion expected archive fields while
+the second record was still pending. The final fixture explicitly
+moves that record through the existing pending-to-archive transition.
+A time-filtered foreground query remains open.
+
+The handoff maps all case IDs to available evidence or remaining
+assertions. P5 stays open for the explicitly listed software cases.
+Live model, GPU and device tests and the controlled Phase G topology
+comparison remain open.
+
+The isolated 2048-token CI-09 runs passed in both modes. At the
+same context size late in the full opted-in suite, after the
+large-history and 34 MiB persistent-memory fixtures, the answer
+request kept the exact prompt and an incomplete-retrieval notice
+while omitting the camera history. The compact path in `r2.c`
+admits optional historical sections as complete units within its
+assigned budget. This run demonstrates a compact-context omission
+with competing evidence. Per-section budget instrumentation and
+the desired admission order remain follow-up under CI-02. The
+populated-workspace CI-09 regression uses 8192 tokens so the
+provenance assertion has room for the historical section.
+
+Final verification on the closeout test revision was 44/44 native
+fixtures with `python3 tests/run_cognitive_runtime.py --timeout 300`.
+Both full `R2_TEST_COGNITIVE=0/1 python3 -u tests/r2_offline_conversation_integration.py`
+runs exited 0 with the archived-vision assertion at 8192 tokens.
+The updated acceptance cross-reference accounts for all 23 CI cases,
+30 Volume IV cases and 40 Volume V cases, including partial and open
+cases. The production source is unchanged from the verified checkpoint.
