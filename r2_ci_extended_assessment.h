@@ -102,7 +102,7 @@ static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExte
     if(found) *out=a;
     return found;
 }
-static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_t version,
+static inline int r2_ci_extended_progress_base_tx(sqlite3 *work,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedProgress *out)
 {
     *out=(R2CIExtendedProgress){0};
@@ -119,6 +119,16 @@ static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_
             prior.ref>=a.ref || prior.version>=a.version || prior.receipt>=a.receipt || memcmp(prior.chain,a.prior,32)) return -1;
         p.done=a.ordinal;p.after=a.ref;p.last_receipt=a.receipt;p.last_version=a.version;memcpy(p.chain,a.chain,32);
     }
+    *out=p;return 1;
+}
+
+static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{
+    *out=(R2CIExtendedProgress){0};
+    R2CIExtendedProgress p={0};
+    int n=r2_ci_extended_progress_base_tx(work,thread,version,review,&p);
+    if(n!=1) return n;
     int cached=r2_ci_extended_progress_cache_read_tx(work,version,&p);
     if(cached<0 || (!cached && (r2_ci_extended_gap_progress_tx(work,version,&p) ||
         r2_ci_extended_deferred_progress_tx(work,version,&p)))) return -1;
@@ -152,6 +162,36 @@ static inline int r2_ci_extended_progress_cache_refresh(sqlite3 *work,int64_t ve
         (void)r2_ci_finish(work,0);return failed?-1:0;
     }
     return r2_ci_finish(work,1)?-1:1;
+}
+/* Gap insertion leaves the checkpoint and assessment chain unchanged.
+ * The old full aggregate was validated in this same write transaction.
+ * Exactly one audit increment, unchanged base/fence, a valid suffix
+ * and the reverse deferral collision probe establish the new aggregate. */
+static inline int r2_ci_extended_gap_advance_tx(sqlite3 *work,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
+    const R2CIInventoryItem *item,int64_t fence,int64_t epoch)
+{
+    if(!work || sqlite3_get_autocommit(work) || !prior || !item ||
+        epoch<0 || item->ref<=prior->traversed_after ||
+        prior->done<0 || prior->done>prior->session.total ||
+        prior->gaps<0 || prior->gaps>prior->session.total-prior->done ||
+        prior->deferred<0 || prior->deferred>=prior->session.total-prior->done-prior->gaps) return -1;
+    int64_t after=0,actual_fence=0;
+    R2CIExtendedProgress p={0};
+    if(r2_ci_audit_epoch(work,prior->session.thread,&after) || after<=epoch || after-epoch!=1 ||
+        r2_ci_extended_progress_base_tx(work,prior->session.thread,version,review,&p)!=1 ||
+        r2_ci_extended_pass_fence_tx(work,&p,version,&actual_fence) || actual_fence!=fence ||
+        (prior->gaps && prior->gap_fence!=fence) ||
+        (prior->deferred && prior->deferred_fence!=fence)) return -1;
+    p.gaps=prior->gaps;p.gap_fence=prior->gap_fence;
+    p.deferred=prior->deferred;p.deferred_after=prior->deferred_after;
+    p.deferred_fence=prior->deferred_fence;p.traversed_after=prior->traversed_after;
+    if(!r2_ci_extended_progress_same(&p,prior)) return -1;
+    p.gap_fence=fence;
+    if(r2_ci_extended_gap_scan_tx(work,version,&p,1) ||
+        p.gaps!=prior->gaps+1 || p.traversed_after!=item->ref ||
+        r2_ci_extended_deferred_conflict_tx(work,&p,fence,item)!=0) return -1;
+    return r2_ci_extended_progress_cache_publish_tx(work,version,&p);
 }
 static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,const R2CIExtendedAttention *b)
 {

@@ -260,17 +260,8 @@ static inline int r2_ci_concept_selection_record_gap(
     int64_t fence=p.gap_fence;
     if(ok && !p.gaps) ok=!r2_ci_extended_pass_fence_tx(work,&p,s->version,&fence);
     if(ok) ok=!r2_ci_concept_gap_insert_tx(work,s,&p,observed,fence,reason);
-    if(ok) {
-        /* No thread checkpoint is advanced by a gap. Read the new
-           traversal in this transaction before allowing commit. */
-        R2CIExtendedProgress saved={0};
-        int64_t after=0;
-        p.gaps++;p.gap_fence=fence;p.traversed_after=s->extended.next.ref;
-        ok=r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&saved)==1 &&
-            r2_ci_extended_progress_same(&p,&saved) &&
-            !r2_ci_audit_epoch(work,s->thread,&after) && after>epoch && after-epoch==1 &&
-            !r2_ci_extended_progress_cache_publish_tx(work,s->version,&saved);
-    }
+    if(ok) ok=!r2_ci_extended_gap_advance_tx(work,s->version,&current,&p,
+        &s->extended.next,fence,epoch);
     return r2_ci_finish(work,ok)?-1:0;
 }
 

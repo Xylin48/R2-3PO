@@ -405,6 +405,56 @@ static inline int r2_ci_extended_pass_fence_tx(sqlite3 *work,const R2CIExtendedP
     return r2_ci_extended_gap_fence_tx(work,&p->session,version,out);
 }
 
+/* A checked append can validate one new ordinal rather than all prior
+ * rows. The caller must independently pin the old aggregate and mutation
+ * epoch. The same predicates serve cold and incremental reads. */
+static inline int r2_ci_extended_gap_scan_tx(sqlite3 *work,int64_t version,
+    R2CIExtendedProgress *p,int append)
+{
+    int64_t prefix=append?p->gaps:0;
+    if(prefix<0 || p->done<0 || p->done>p->session.total ||
+        prefix>p->session.total-p->done || (append && prefix==p->session.total-p->done)) return -1;
+    /* Gaps may share a checkpoint version because no reasoning receipt
+       is created. Require contiguous, strictly ordered root references
+       and nondecreasing versions, not strictly increasing versions. */
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT count(*),count(DISTINCT g.ordinal),coalesce(max(g.ordinal),0),coalesce(max(g.ref),0),"
+        "coalesce(sum(CASE WHEN g.ref>0 AND g.ordinal>0 AND g.version>=g.fence AND g.version<=?4 "
+        "AND (g.ordinal=1 OR (prev.ref<g.ref AND prev.version<=g.version)) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_gap other WHERE other.thread=g.thread "
+        "AND other.review=g.review AND other.fence=g.fence AND other.generation=g.generation "
+        "AND other.native_id=g.native_id AND other.ref<>g.ref) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=g.thread "
+        "AND a.start_version=?5 AND a.ref=g.ref) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=g.thread "
+        "AND a.start_version=?5 AND a.generation=g.generation AND a.native_id=g.native_id) "
+        "THEN 1 ELSE 0 END),0) FROM main.ci_extended_gap g "
+        "LEFT JOIN main.ci_extended_gap prev ON prev.thread=g.thread AND prev.review=g.review "
+        "AND prev.fence=g.fence AND prev.ordinal=g.ordinal-1 "
+        "WHERE g.thread=?1 AND g.fence=?2 AND g.review=?3 AND g.ordinal>=?6;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,p->gap_fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p->session.start);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,append?prefix+1:INT64_MIN);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t count=0,last=0;
+    if(rc==SQLITE_ROW) {
+        count=sqlite3_column_int64(st,0);last=sqlite3_column_int64(st,3);
+        int ok=count>=0 && count<=p->session.total-p->done-prefix &&
+            (!append || count==1) && count==sqlite3_column_int64(st,1) &&
+            prefix+count==sqlite3_column_int64(st,2) && count==sqlite3_column_int64(st,4) &&
+            (count?last>0:!last);
+        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    p->gaps=prefix+count;
+    if(last>p->traversed_after) p->traversed_after=last;
+    return 0;
+}
+
 static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
 {
     p->traversed_after=p->after;
@@ -421,43 +471,35 @@ static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R
     if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
     if(!found) return 0;
     if(r2_ci_extended_pass_fence_tx(work,p,version,&p->gap_fence)) return -1;
-    st=NULL;
-    /* Gaps may share a checkpoint version because no reasoning receipt
-       is created. Require contiguous, strictly ordered root references
-       and nondecreasing versions, not strictly increasing versions. */
-    rc=sqlite3_prepare_v2(work,
-        "SELECT count(*),count(DISTINCT g.ordinal),coalesce(max(g.ordinal),0),coalesce(max(g.ref),0),"
-        "coalesce(sum(CASE WHEN g.ref>0 AND g.ordinal>0 AND g.version>=g.fence AND g.version<=?4 "
-        "AND (g.ordinal=1 OR (prev.ref<g.ref AND prev.version<=g.version)) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_gap other WHERE other.thread=g.thread "
-        "AND other.review=g.review AND other.fence=g.fence AND other.generation=g.generation "
-        "AND other.native_id=g.native_id AND other.ref<>g.ref) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=g.thread "
-        "AND a.start_version=?5 AND a.ref=g.ref) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.thread=g.thread "
-        "AND a.start_version=?5 AND a.generation=g.generation AND a.native_id=g.native_id) "
-        "THEN 1 ELSE 0 END),0) FROM main.ci_extended_gap g "
-        "LEFT JOIN main.ci_extended_gap prev ON prev.thread=g.thread AND prev.review=g.review "
-        "AND prev.fence=g.fence AND prev.ordinal=g.ordinal-1 "
-        "WHERE g.thread=?1 AND g.fence=?2 AND g.review=?3;",-1,&st,NULL);
+    return r2_ci_extended_gap_scan_tx(work,version,p,0);
+}
+
+/* A new row can invalidate earlier opposite dispositions even though
+ * their own bytes did not change. Separate indexed ref and native-key
+ * probes retain the original aggregate's exclusion in both directions. */
+static inline int r2_ci_extended_deferred_conflict_tx(sqlite3 *work,const R2CIExtendedProgress *p,
+    int64_t fence,const R2CIInventoryItem *item)
+{
+    if(!item || item->ref<=0 || item->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+        !r2_evidence_key_valid(&item->key)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 AND ref=?4) "
+        "OR EXISTS(SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 AND generation=?5 AND native_id=?6);",
+        -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,p->gap_fence);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p->session.review,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,version);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p->session.start);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,item->ref);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,item->key.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,item->key.id);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int64_t count=0,last=0;
-    if(rc==SQLITE_ROW) {
-        count=sqlite3_column_int64(st,0);last=sqlite3_column_int64(st,3);
-        int ok=count>=0 && count==sqlite3_column_int64(st,1) &&
-            count==sqlite3_column_int64(st,2) && count==sqlite3_column_int64(st,4) &&
-            count<=p->session.total-p->done && (count?last>0:!last);
-        rc=ok?sqlite3_step(st):SQLITE_ERROR;
+    int found=-1;
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        found=sqlite3_column_int(st,0);
+        rc=sqlite3_step(st);
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    p->gaps=count;
-    if(last>p->traversed_after) p->traversed_after=last;
-    return 0;
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && (found==0 || found==1)?found:-1;
 }
 
 /* A deferral is an attributed model choice, not a source gap or a vote.
