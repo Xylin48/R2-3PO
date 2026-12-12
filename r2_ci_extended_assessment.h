@@ -1,6 +1,6 @@
 #ifndef R2_CI_EXTENDED_ASSESSMENT_H
 #define R2_CI_EXTENDED_ASSESSMENT_H
-#include "r2_ci_extended_progress_cache.h"
+#include "r2_ci_extended_rebuild.h"
 #include "r2_input.h"
 
 #define R2_CI_EXTENDED_NOTE 192
@@ -132,6 +132,23 @@ static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_
     int cached=r2_ci_extended_progress_cache_read_tx(work,version,&p);
     if(cached<0 || (!cached && (r2_ci_extended_gap_progress_tx(work,version,&p) ||
         r2_ci_extended_deferred_progress_tx(work,version,&p)))) return -1;
+    *out=p;return 1;
+}
+/* Selection-time cold validation is a durable, bounded operation.
+ * Do not expose a partially rebuilt aggregate to any caller. */
+static inline int r2_ci_extended_progress_prepare_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{
+    *out=(R2CIExtendedProgress){0};
+    R2CIExtendedProgress p={0};
+    int n=r2_ci_extended_progress_base_tx(work,thread,version,review,&p);
+    if(n!=1) return n;
+    int cached=r2_ci_extended_progress_cache_read_tx(work,version,&p);
+    if(cached<0) return -1;
+    if(!cached) {
+        n=r2_ci_extended_rebuild_step_tx(work,version,&p);
+        if(n!=1) return n;
+    }
     *out=p;return 1;
 }
 static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,const R2CIExtendedProgress *b)
@@ -340,8 +357,9 @@ static inline int r2_ci_extended_attention_mode(sqlite3 *work,sqlite3 *index,int
     if(!work || !index || !review || !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index)) return -1;
     if(!review->inventory.complete) return 0;
     if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2CIExtendedAttention a={0};int n=r2_ci_extended_progress_tx(work,thread,version,review,&a.progress);
-    if(n==1 && publish_cache && r2_ci_extended_progress_cache_publish_tx(work,version,&a.progress)) n=-1;
+    R2CIExtendedAttention a={0};
+    int n=publish_cache?r2_ci_extended_progress_prepare_tx(work,thread,version,review,&a.progress):
+        r2_ci_extended_progress_tx(work,thread,version,review,&a.progress);
     if(r2_ci_finish(work,n>=0)) return -1;
     if(n!=1) return n;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;

@@ -53,6 +53,9 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
        membership visit may return RETRY. Ordinary attention readers
        retain their original read-only contract. */
     int extended=r2_ci_extended_attention_mode(work,index,thread,version,&v.current,1,&out->extended);
+    if(extended==R2_CI_EXT_PROGRESS_PENDING) {
+        *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_RETRY;
+    }
     if(extended==1) {
         int verified=r2_ci_extended_gap_verify_step(work,index,&out->extended.progress,
             &v.current.inventory,&out->gap_cursor);
