@@ -108,6 +108,10 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_extended_retry_immutable_d BEFORE DELETE ON ci_extended_retry_v1 "
         "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_retry_immutable_i BEFORE INSERT ON ci_extended_retry_v1 "
+        "WHEN EXISTS(SELECT 1 FROM ci_extended_retry_v1 WHERE thread=new.thread AND review=new.review AND basis_fence=new.basis_fence) "
+        "OR EXISTS(SELECT 1 FROM ci_extended_retry_v1 WHERE receipt=new.receipt) "
+        "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
         "CREATE INDEX IF NOT EXISTS main.ci_concept_checkpoint_review_v1 ON ci_concept_checkpoint(thread,digest,version);",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(work,ok);
