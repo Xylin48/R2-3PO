@@ -846,6 +846,109 @@ static int run(int eligible)
         puts("Native bounded same-basis reconsideration fixture passed.");
         return 0;
     }
+    if(eligible==9) {
+        const char *defer="{\"wait\":false,\"note\":\"Defer root.\",\"classification\":null,"
+            "\"extended_review\":{\"slot\":1,\"kind\":\"defer\",\"note\":\"Preserve this open interpretation.\"}}";
+        /* Interleave two disposition ledgers. Each append must extend
+           only its own verified prefix, without rescanning the other. */
+        for(int native=1;native<=24;native++) {
+            prepare(&s,src,&t,&sel,&in);
+            assert(in.extended.next.key.id==native &&
+                sel.root_cursor[0].checked==native/2 &&
+                sel.root_cursor[1].checked==(native-1)/2);
+            assert(!parse(&in,native%2?defer:assessment,&d));
+            int64_t before[2]={0};
+            assert(!r2_ci_extended_root_epoch(s.work,t.id,R2_CI_ROOT_DEFERRED,&before[0]) &&
+                !r2_ci_extended_root_epoch(s.work,t.id,R2_CI_ROOT_ASSESSED,&before[1]));
+            assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+            int64_t after[2]={0};
+            assert(!r2_ci_extended_root_epoch(s.work,t.id,R2_CI_ROOT_DEFERRED,&after[0]) &&
+                !r2_ci_extended_root_epoch(s.work,t.id,R2_CI_ROOT_ASSESSED,&after[1]) &&
+                after[0]-before[0]==(native%2!=0) && after[1]-before[1]==(native%2==0));
+            t=saved;r2_ci_reasoning_input_release(&in);
+        }
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
+        r2_ci_reasoning_input_release(&in);
+        sql(s.work,"DELETE FROM ci_extended_root_cursor_v1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;")==8 &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1 WHERE lane=2;"));
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        b=&s.recurrent.maintenance;
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;")==12 &&
+            scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=2;")==8);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
+        r2_ci_reasoning_input_release(&in);
+
+        /* Corrupt an early deferral and its receipt consistently. The
+           existing aggregate still counts it; canonical membership must not. */
+        sql(s.work,"UPDATE ci_extended_deferred_v1 SET native_id=3000 WHERE ordinal=1;"
+            "UPDATE ci_concept_reasoning_source SET native_id=3000 WHERE (receipt,slot)="
+            "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=1);");
+        assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !sel.thread);
+        sql(s.work,"UPDATE ci_extended_deferred_v1 SET native_id=1 WHERE ordinal=1;"
+            "UPDATE ci_concept_reasoning_source SET native_id=1 WHERE (receipt,slot)="
+            "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=1);");
+        prepare(&s,src,&t,&sel,&in);
+        r2_ci_reasoning_input_release(&in);
+
+        /* An older assessment lies outside the existing tail checks. */
+        sql(s.work,"UPDATE ci_extended_assessment SET native_id=3000 WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !sel.thread);
+        sql(s.work,"UPDATE ci_extended_assessment SET native_id=2 WHERE ordinal=1;");
+        prepare(&s,src,&t,&sel,&in);
+        r2_ci_reasoning_input_release(&in);
+
+        /* Same-count replacement with recursive triggers disabled must
+           invalidate the old cursor, not masquerade as an append. */
+        sql(s.work,"PRAGMA recursive_triggers=OFF; INSERT OR REPLACE INTO ci_extended_assessment "
+            "SELECT thread,start_version,ordinal,ref,receipt,slot,version,generation,3000,observation,revision,digest,kind,note,prior,chain "
+            "FROM ci_extended_assessment WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR);
+        sql(s.work,"UPDATE ci_extended_assessment SET native_id=2 WHERE ordinal=1;");
+        prepare(&s,src,&t,&sel,&in);
+        assert(!parse(&in,defer,&d));
+        sql(s.work,"CREATE TEMP TRIGGER distort_old_assessment AFTER INSERT ON ci_extended_deferred_v1 "
+            "BEGIN UPDATE ci_extended_assessment SET native_id=3000 WHERE ordinal=1; END;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE ordinal=1 AND native_id=2;")==1 &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==12);
+        sql(s.work,"DROP TRIGGER temp.distort_old_assessment;");
+        r2_ci_reasoning_input_release(&in);
+
+        sql(s.work,"DELETE FROM ci_extended_root_cursor_v1;"
+            "CREATE TEMP TRIGGER distort_root_cursor AFTER INSERT ON ci_extended_root_cursor_v1 "
+            "BEGIN UPDATE ci_extended_assessment SET note='Unexpected historical edit.' WHERE ordinal=1; END;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1;") &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected historical edit.';")==0);
+        sql(s.work,"DROP TRIGGER temp.distort_root_cursor;");
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
+        r2_ci_reasoning_input_release(&in);
+        sql(s.work,"UPDATE ci_extended_root_cursor_v1 SET checked=1 WHERE lane=2;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR);
+        sql(s.work,"UPDATE ci_extended_root_cursor_v1 SET checked=12 WHERE lane=2;");
+        sql(s.index,"INSERT INTO ci_extended_audit_epoch(scope,serial) VALUES(0,1) "
+            "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;")==8);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
+        r2_ci_reasoning_input_release(&in);
+        r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
+        unlink(work);unlink(queue);unlink(index);rmdir(dir);
+        puts("Canonical assessed and deferred prefixes survived restart and rejected historical identity changes.");
+        return 0;
+    }
     if(eligible==8) {
         for(int i=1;i<=2;i++) {
             prepare(&s,src,&t,&sel,&in);
@@ -1552,7 +1655,7 @@ static int run(int eligible)
 
 int main(void)
 {
-    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8));
+    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
 }
