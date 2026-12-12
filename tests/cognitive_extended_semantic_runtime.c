@@ -12,6 +12,36 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+/* Mutate only the destination binding after a native source read. The
+ * foreground connection is separate and must observe the new token in
+ * its final read snapshot, even when every evidence row is unchanged. */
+typedef struct {
+    sqlite3 *source,*writer;
+    const char *statement;
+    R2EvidenceGeneration replacement;
+    int fired;
+} TurnBindingRace;
+static void set_turn_binding(sqlite3 *db,const char *statement,const R2EvidenceGeneration *value)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_get_autocommit(db) &&
+        sqlite3_prepare_v2(db,statement,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,value->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 &&
+        sqlite3_finalize(st)==SQLITE_OK);
+}
+static int turn_binding_reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    TurnBindingRace *race=context;
+    int rc=reader(race->source,owner,after,through,limit,out);
+    if(!rc && !race->fired) {
+        set_turn_binding(race->writer,race->statement,&race->replacement);
+        race->fired=1;
+    }
+    return rc;
+}
+
 /* Simulate a durable legacy formation receipt, not a new observation or
  * inference. A null proposal still records the compared source pair. */
 static void formation(sqlite3 *db,R2EvidenceGeneration queue,int64_t offer,
@@ -362,7 +392,34 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_turn_concept_context(foreground,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
         context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_CURRENT &&
         context.cue.id==historical && context.verified==context.sources);
+    const char *binding_statements[]={
+        "UPDATE main.ci_consolidation_meta SET token=?1 WHERE id=1;",
+        "UPDATE main.ci_change_meta SET token=?1 WHERE id=1;"
+    };
+    const R2EvidenceGeneration *original_tokens[]={&b->target,&b->journal};
+    for(size_t i=0;i<2;i++) {
+        TurnBindingRace race={.source=src,.writer=s->index,.statement=binding_statements[i],
+            .replacement=*original_tokens[i]};
+        race.replacement.bytes[0]^=0x80;
+        if(!r2_evidence_generation_valid(&race.replacement)) race.replacement.bytes[1]=1;
+        /* The observed variant does not call the native reader before
+           its initial index snapshot. The race occurs during freshness
+           checking, not initial identity validation. */
+        assert(r2_ci_turn_concept_context_observed(foreground,&b->target,&b->journal,&g,
+            selected,3,observed,turn_binding_reader,&race,&context)==-1 &&
+            race.fired && !context.adoption.id && !context.synthesis[0] &&
+            sqlite3_get_autocommit(foreground));
+        set_turn_binding(s->index,race.statement,original_tokens[i]);
+        assert(r2_ci_turn_concept_context_observed(foreground,&b->target,&b->journal,&g,
+            selected,3,observed,reader,src,&context)==1 &&
+            context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_CURRENT &&
+            context.verified==context.sources);
+    }
     assert(sqlite3_total_changes(foreground)==0 && !sqlite3_close(foreground));
+    assert(sqlite3_total_changes(src)==native_writes &&
+        scalar(s->index,"SELECT count(*) FROM ci_source_revision;")==source_rows &&
+        scalar(s->index,"SELECT count(*) FROM ci_change;")==journal_rows);
+    index_writes=sqlite3_total_changes(s->index); /* only deliberate token mutations */
     /* An unobserved native correction invalidates the historical cue
        at the foreground boundary, even before the background sees it. */
     char *edit=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET user_text='corrected historical report' WHERE event_id=%lld;",
