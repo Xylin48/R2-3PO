@@ -321,6 +321,12 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         scalar(s->work,"SELECT count(*) FROM ci_concept_reasoning;")==before &&
         !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;"));
     sql(s->work,"DROP TRIGGER temp.fail_decision;");
+    sql(s->work,"CREATE TEMP TRIGGER distort_decision AFTER INSERT ON main.ci_extended_decision_v1 "
+        "BEGIN UPDATE ci_extended_decision_v1 SET workspace=randomblob(16) WHERE receipt=new.receipt; END;");
+    assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+        scalar(s->work,"SELECT count(*) FROM ci_concept_reasoning;")==before &&
+        !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;"));
+    sql(s->work,"DROP TRIGGER temp.distort_decision;");
     assert(r2_ci_scheduler_thread_pending(s,t.id)==0);
     assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     assert(scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 d JOIN ci_concept_reasoning r "
@@ -499,6 +505,23 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
     sql(s->index,"ROLLBACK;");
     assert(scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    /* Reverification of identical stage bytes does not authorize a
+       stale delivery sweep. Even a new stage epoch with the same seal
+       requires a fresh observed boundary. */
+    fresh=(R2CIExtendedFreshness){0};
+    for(int64_t unit=0;unit<destination.position;unit++)
+        assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+            state==R2_CI_KINTENT_PENDING);
+    sql(s->index,"UPDATE ci_extended_frame_v1 SET payload=payload WHERE position=1;");
+    for(int64_t unit=0;unit<destination.position;unit++)
+        assert(r2_ci_stage_verify_durable(s->index,manifest)==1);
+    assert(!r2_ci_stage_verify_durable(s->index,manifest));
+    sql(s->index,"BEGIN IMMEDIATE;");
+    publication_writes=sqlite3_total_changes64(s->index);
+    assert(r2_ci_extended_publish_tx(s->index,&pending,&destination,&fresh)==0 &&
+        sqlite3_total_changes64(s->index)==publication_writes &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+    sql(s->index,"ROLLBACK;");
     fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
 
     /* Terminal proof substitution or a post-write epoch change must
@@ -513,6 +536,16 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
     sql(s->index,"DROP TRIGGER temp.distort_delivery_epoch;");
     fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+    sql(s->index,"CREATE TEMP TRIGGER distort_stage_epoch AFTER INSERT ON main.ci_extended_result_v1 "
+        "BEGIN UPDATE ci_extended_stage_epoch_v1 SET serial=serial+1 WHERE manifest=new.manifest; END;");
+    failed_after=0;failed_receipt=0;publication=0;
+    for(int i=0;i<staged.position+5 && publication>=0;i++)
+        publication=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&failed_after,&failed_receipt,&fresh,reader,src,&state);
+    assert(publication==-1 && !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;") &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_proof_v1;") &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    sql(s->index,"DROP TRIGGER temp.distort_stage_epoch;");
+    fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
 
     /* Source ack fails after a successful destination commit. The next
      * delivery must recognize that result before touching native owners. */
@@ -524,6 +557,15 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(last==-1 && scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
     assert(r2_ci_scheduler_thread_pending(s,t.id)==1);
+    sql(s->work,"DROP TRIGGER temp.fail_ack;"
+        "CREATE TEMP TRIGGER distort_ack AFTER UPDATE OF state ON main.ci_extended_decision_v1 "
+        "BEGIN UPDATE ci_extended_decision_v1 SET note='substituted note' WHERE receipt=new.receipt; END;");
+    after=0;fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+    assert(r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,NULL,&state)==-1 &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
+        !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE note='substituted note';") &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1);
+    sql(s->work,"DROP TRIGGER temp.distort_ack;");
     verify_delivery(s->index,&pending,destination.header.sources);
     assert(sqlite3_exec(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
     assert(sqlite3_exec(s->index,"DELETE FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
