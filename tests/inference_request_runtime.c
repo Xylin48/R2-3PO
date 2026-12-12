@@ -3176,6 +3176,47 @@ static void check_context_cache_write_overlap(void)
     context_cache_invalidate();
 }
 
+static void check_context_cache_transaction_fence(void)
+{
+    const char *key = "memory transaction fixture";
+    uint64_t before, during_first, during_both, during_last, after;
+    context_cache_invalidate();
+    assert(!context_cache_get(key, 10, &before, NULL, NULL, SIZE_MAX));
+    context_cache_store(key, 10, "original", before, 0, NULL);
+    char *borrowed = context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX);
+    assert(borrowed && !strcmp(borrowed, "original"));
+
+    context_cache_begin_write();
+    assert(!context_cache_get(key, 10, &during_first, NULL, NULL, SIZE_MAX) &&
+           during_first != before);
+    context_cache_store(key, 10, "old SQLite snapshot", during_first, 0, NULL);
+    assert(!context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX));
+    context_cache_begin_write();
+    assert(!context_cache_get(key, 10, &during_both, NULL, NULL, SIZE_MAX) &&
+           during_both != during_first);
+    context_cache_end_write();
+    assert(!context_cache_get(key, 10, &during_last, NULL, NULL, SIZE_MAX) &&
+           during_last != during_both);
+    context_cache_store(key, 10, "snapshot between two commits", during_last, 0, NULL);
+    assert(!context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX));
+    context_cache_end_write();
+    assert(!context_cache_get(key, 10, &after, NULL, NULL, SIZE_MAX) &&
+           after != during_last);
+    const uint64_t obsolete[] = {before, during_first, during_both, during_last};
+    for (size_t i = 0; i < sizeof(obsolete) / sizeof(obsolete[0]); ++i) {
+        context_cache_store(key, 10, "obsolete", obsolete[i], 0, NULL);
+        assert(!context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX));
+    }
+    context_cache_store(key, 10, "current committed evidence", after, 0, NULL);
+    char *cached = context_cache_get(key, 10, NULL, NULL, NULL, SIZE_MAX);
+    assert(cached && !strcmp(cached, "current committed evidence"));
+    /* Invalidation cannot revoke an independently owned earlier snapshot. */
+    assert(!strcmp(borrowed, "original"));
+    free(cached);
+    free(borrowed);
+    context_cache_invalidate();
+}
+
 static void check_first_answer_with_unavailable_source(void)
 {
     const char *query = "Do you remember the azurite fixture?";
@@ -5109,6 +5150,7 @@ int main(void)
     check_associated_source_schedule();
     check_ranked_memory_spans_and_schedule();
     check_context_cache_write_overlap();
+    check_context_cache_transaction_fence();
     check_first_answer_with_unavailable_source();
     check_broad_recall_receives_recent_experiences();
     check_bounded_memory_reuses_complete_selected_rows();
