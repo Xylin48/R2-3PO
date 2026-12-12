@@ -3,7 +3,7 @@
 #include "r2_ci_concept_comparison_cursor.h"
 #include "r2_ci_concept_refresh.h"
 #include "r2_ci_extended_assessment.h"
-#include "r2_ci_extended_gap_verify.h"
+#include "r2_ci_extended_root_verify.h"
 
 /* One caller-selected continuation from the existing concept page.
  * Disposable preparation state, not a second cognitive thread or a
@@ -15,7 +15,7 @@ typedef struct {
     R2CIConceptRefresh refresh;
     R2CIConceptReview review;
     R2CIExtendedAttention extended;
-    R2CIExtendedGapCursor gap_cursor;
+    R2CIExtendedGapCursor gap_cursor,root_cursor[2];
     R2CIConceptRefreshResult result;
 } R2CIConceptSelection;
 
@@ -44,6 +44,14 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
     if(extended==1 && out->extended.progress.gaps) {
         int verified=r2_ci_extended_gap_verify_step(work,index,&out->extended.progress,
             &v.current.inventory,&out->gap_cursor);
+        if(verified!=1) {
+            *out=(R2CIConceptSelection){0};
+            return verified<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
+    if(extended==1) for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
+        int verified=r2_ci_extended_root_verify_step(work,index,&out->extended.progress,
+            &v.current.inventory,lane,&out->root_cursor[lane-1]);
         if(verified!=1) {
             *out=(R2CIConceptSelection){0};
             return verified<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
@@ -82,6 +90,14 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
         if(fresh<0 || r2_ci_extended_gap_scope(work,index,&s->extended.progress,scope))
             return R2_CI_CONCEPT_REFRESH_ERROR;
         if(!fresh || memcmp(scope,s->gap_cursor.scope,32)) return R2_CI_CONCEPT_REFRESH_RETRY;
+    }
+    if(s->extended.progress.session.start) for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
+        unsigned char scope[32];
+        const R2CIExtendedGapCursor *c=&s->root_cursor[lane-1];
+        int fresh=r2_ci_extended_root_work_current(work,s->thread,lane,c,0);
+        if(fresh<0 || r2_ci_extended_root_scope(work,index,&s->extended.progress,lane,scope))
+            return R2_CI_CONCEPT_REFRESH_ERROR;
+        if(!fresh || memcmp(scope,c->scope,32)) return R2_CI_CONCEPT_REFRESH_RETRY;
     }
     return R2_CI_CONCEPT_REFRESH_PROGRESS;
 }

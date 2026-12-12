@@ -88,6 +88,27 @@ static inline int r2_ci_audit_index_init(sqlite3 *index)
     return r2_ci_finish(index,ok);
 }
 
+/* Canonical membership is independent of receipt and rationale checks.
+ * Separate lane epochs avoid invalidating a checked assessment prefix
+ * whenever a deferral or an ordinary reasoning receipt is appended. */
+#define R2_CI_ROOT_EPOCH_BUMP(KEY,LANE) \
+    "INSERT INTO ci_extended_root_epoch_v1(thread,lane,serial) VALUES(" KEY "," LANE ",1) " \
+    "ON CONFLICT(thread,lane) DO UPDATE SET serial=serial+1;"
+#define R2_CI_ROOT_EPOCH_REPLACE(TABLE,LANE) \
+    "INSERT INTO ci_extended_root_epoch_v1(thread,lane,serial) SELECT thread," LANE ",1 FROM " TABLE \
+    " WHERE receipt=new.receipt AND thread<>new.thread ON CONFLICT(thread,lane) DO UPDATE SET serial=serial+1;"
+#define R2_CI_ROOT_EPOCH_RECORD(TABLE,LANE) \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_i AFTER INSERT ON " TABLE \
+    " BEGIN " R2_CI_ROOT_EPOCH_BUMP("new.thread",LANE) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_u AFTER UPDATE ON " TABLE \
+    " BEGIN " R2_CI_ROOT_EPOCH_BUMP("old.thread",LANE) R2_CI_ROOT_EPOCH_BUMP("new.thread",LANE) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_d AFTER DELETE ON " TABLE \
+    " BEGIN " R2_CI_ROOT_EPOCH_BUMP("old.thread",LANE) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_replace_i BEFORE INSERT ON " TABLE \
+    " BEGIN " R2_CI_ROOT_EPOCH_REPLACE(TABLE,LANE) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_root_epoch_replace_u BEFORE UPDATE OF receipt ON " TABLE \
+    " WHEN new.receipt<>old.receipt BEGIN " R2_CI_ROOT_EPOCH_REPLACE(TABLE,LANE) " END;"
+
 static inline int r2_ci_audit_workspace_init(sqlite3 *work)
 {
     if(!work || !sqlite3_get_autocommit(work) ||
@@ -146,6 +167,17 @@ static inline int r2_ci_audit_workspace_init(sqlite3 *work)
         "assessed INTEGER NOT NULL CHECK(assessed BETWEEN 0 AND visited),"
         "through_count INTEGER NOT NULL CHECK(through_count BETWEEN 0 AND assessed),"
         "progress BLOB NOT NULL CHECK(typeof(progress)='blob' AND length(progress)=32));"
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_root_epoch_v1("
+        "thread INTEGER NOT NULL,lane INTEGER NOT NULL CHECK(lane IN(1,2)),"
+        "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0),"
+        "PRIMARY KEY(thread,lane)) WITHOUT ROWID;"
+        R2_CI_ROOT_EPOCH_RECORD("ci_extended_deferred_v1","1")
+        R2_CI_ROOT_EPOCH_RECORD("ci_extended_assessment","2")
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_root_cursor_v1("
+        "thread INTEGER NOT NULL REFERENCES ci_thread(id),lane INTEGER NOT NULL CHECK(lane IN(1,2)),"
+        "scope BLOB NOT NULL CHECK(length(scope)=32),epoch INTEGER NOT NULL CHECK(epoch>=0),"
+        "observed INTEGER NOT NULL CHECK(observed>0),checked INTEGER NOT NULL CHECK(checked BETWEEN 1 AND observed),"
+        "proof BLOB NOT NULL CHECK(typeof(proof)='blob' AND length(proof)=32),PRIMARY KEY(thread,lane)) WITHOUT ROWID;"
         "CREATE TABLE IF NOT EXISTS main.ci_extended_gap_cursor_v1("
         "thread INTEGER PRIMARY KEY REFERENCES ci_thread(id),"
         "scope BLOB NOT NULL CHECK(typeof(scope)='blob' AND length(scope)=32),"
@@ -170,6 +202,9 @@ static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *out>=0?0:-1;
 }
+#undef R2_CI_ROOT_EPOCH_RECORD
+#undef R2_CI_ROOT_EPOCH_REPLACE
+#undef R2_CI_ROOT_EPOCH_BUMP
 #undef R2_CI_AUDIT_BUMP
 #undef R2_CI_AUDIT_RECORD
 #undef R2_CI_AUDIT_RECEIPT

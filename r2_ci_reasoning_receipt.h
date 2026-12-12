@@ -323,6 +323,9 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     const R2CIReasoningAppendContext *a=context;
     if(!a || !a->decision || !a->sources || !a->selection ||
         r2_ci_extended_gap_work_current(work,t->id,&a->selection->gap_cursor)!=1 ||
+        (a->selection->extended.progress.session.start &&
+         (r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_DEFERRED,&a->selection->root_cursor[0],0)!=1 ||
+          r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_ASSESSED,&a->selection->root_cursor[1],0)!=1)) ||
         r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
     if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
@@ -384,6 +387,13 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
             r2_ci_reasoning_slots_check_tx(work,t,d->considered,d->considered_count) ||
             r2_ci_audit_epoch(work,t->id,&epoch) || epoch!=a->retry_epoch) return -1;
     }
+    /* All earlier canonical members must survive this transaction.
+       An explicit assessment or deferral adds exactly one lane row. */
+    if(a->selection->extended.progress.session.start &&
+        (r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_DEFERRED,&a->selection->root_cursor[0],
+            d->extended_deferred_slot!=0)!=1 ||
+         r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_ASSESSED,&a->selection->root_cursor[1],
+            d->extended_slot!=0)!=1)) return -1;
     return 0;
 }
 
