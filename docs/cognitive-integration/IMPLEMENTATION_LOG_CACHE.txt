@@ -3830,3 +3830,21 @@ and both batches advanced the feed from 1 to 3 of 4,135. There were
 24 samples per mode. Disabled p50/p95 were 65.7/134.8 ms and enabled
 p50/p95 were 80.0/117.9 ms. The test used scripted loopback replies
 and overlapped other verification work during part of the run.
+
+At 2470a0f both strict production builds and the full opted-in
+conversation fixture passed with both older-cue checks. Sixteen
+executable starts alternated between an exclusive optional-index
+lock held through the first reply and normal attachment. The first
+exact turn persisted on each start and the available starts carried
+the same 53-root adoption receipt over production HTTP.
+
+An independent current / 0571537 / current executable sequence
+reopened the same native and derived stores. Each process carried
+the same native cue and adoption receipt in its actual answer
+request. All three accepted turns retained distinct native IDs and
+the original source rows and manifest retained their exact values.
+The model endpoint supplied scripted responses. Live model and
+physical-device acceptance remain open.
+
+Workbook coverage includes III CI-07/15/16/21, IV A15/A16/A26/A27,
+and V36/V38/V39.
