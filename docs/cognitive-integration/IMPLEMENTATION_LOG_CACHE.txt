@@ -4781,3 +4781,50 @@ cross-ledger canonical index identity, prior deferral integrity,
 full-ledger cumulative scaling, and scheduler fairness under the
 existing Phase F workbook; retain historical receipts and avoid
 automatic retry or adoption. Continue on this branch.
+
+### Audit 596 | 2026-12-12 | P5 Phase F | Native verification and gap provenance
+
+Reconstructed the build, tests and cognitive documents from the GitHub
+tree at 71c11f1. Verified all 341 selected blobs and the six supplemental
+files by Git blob hash. Direct Git still reports github.com DNS failure.
+Used GCC 15.2.0 and isolated stores, without running against R2's live
+workspace. Strict production builds passed with COGNITIVE=0 and =1.
+The standalone committed extended semantic fixture passed all eight
+runs, including 6 and 7. The associative retrieval and context cache
+Python smoke checks passed.
+
+c9505ed fixes an incomplete transactional readback in
+r2_ci_concept_selection_record_gap. Aggregate checks already protected
+the observed pass order, cursor and counts, but an AFTER INSERT
+distortion of an otherwise unused native ID could keep all those values
+unchanged and commit a gap for a different source. A focused fixture
+reproduced that acceptance on 71c11f1. The change checks every field
+of the exact inserted gap after triggers, including the key, reason,
+owner observation/generation and nullable exact revision receipt.
+It then checks traversal progress as before. A mismatch rolls back
+without advancing the checkpoint. No schema change.
+
+At c9505ed, the full native suite passed 44/44, including new active
+source key/reason/owner-generation/digest distortion cases and the
+existing explicit deferral, missing/oversized gaps, rollback, restart,
+synthesis and reconsideration cases. The enabled production rebuild
+passed. The focused gap regression passed GCC address and undefined
+behavior sanitizers with leak inspection disabled. LeakSanitizer
+failed to inspect threads in this sandbox, so it is unverified.
+TCP socket creation returns EPERM here. The production HTTP fixture
+could not exercise the offline endpoint.
+
+Independent checkpoint fence rerun, using the production C function,
+SQLite 3.46.1 and an exact MAX(version) reference query: 14,190
+comparisons matched across empty, dense and sparse timelines with
+and without the additive index. On one in-memory 100,000-checkpoint
+mostly stable corpus with a single different early digest, 50
+interleaved trials averaged 34.344 ms original versus 0.113 ms hybrid.
+This corpus and elapsed time differ from audit 595 and do not
+measure cumulative disposition traversal or physical-host behavior.
+
+The exact write check protects the new gap receipt. This audit does
+not establish independent canonical validation of all historical gap
+and deferred rows on each read, live-model acceptance, or rollback
+of the new retry state across different production executables.
+P5 remains open. No physical deployment or main merge.
