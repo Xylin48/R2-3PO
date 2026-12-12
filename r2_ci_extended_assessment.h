@@ -329,14 +329,19 @@ static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,c
     return r2_ci_extended_progress_same(&a->progress,&b->progress) && a->next.ref==b->next.ref &&
         a->next.roles==b->next.roles && (!a->next.ref || r2_evidence_key_equal(&a->next.key,&b->next.key));
 }
-static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
-    const R2CIConceptReview *review,R2CIExtendedAttention *out)
+/* Selection may publish the aggregate in the exact workspace
+ * snapshot that established it. A cache hit stays read-only. On a
+ * cold miss, the deferred transaction upgrades only for the derived
+ * cache write; failure to upgrade cannot publish a stale proof. */
+static inline int r2_ci_extended_attention_mode(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int publish_cache,R2CIExtendedAttention *out)
 {
     *out=(R2CIExtendedAttention){0};
     if(!work || !index || !review || !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index)) return -1;
     if(!review->inventory.complete) return 0;
     if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedAttention a={0};int n=r2_ci_extended_progress_tx(work,thread,version,review,&a.progress);
+    if(n==1 && publish_cache && r2_ci_extended_progress_cache_publish_tx(work,version,&a.progress)) n=-1;
     if(r2_ci_finish(work,n>=0)) return -1;
     if(n!=1) return n;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
@@ -350,6 +355,11 @@ static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t 
     if(r2_ci_finish(index,n>=0)) return -1;
     if(n==1) *out=a;
     return n;
+}
+static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedAttention *out)
+{
+    return r2_ci_extended_attention_mode(work,index,thread,version,review,0,out);
 }
 /* Append the exact next root on the checkpoint that actually supplied
  * its utterance. The caller checks catalog membership before entering
