@@ -5004,3 +5004,63 @@ after counting a gap pointing to unused native ID 3000. That case
 requires canonical membership validation of the existing gap prefix.
 Whole-prefix deferred catalog validation and accumulated progress
 scan scaling remain open. No main merge or physical deployment.
+
+
+### Audit 601 | 2026-12-12 | P5 Phase F | Canonical historical gaps
+
+221d990 closes the reproduced selection path where a committed gap
+could retain its ordinal and ref while pointing to a different native
+key. Selection now checks the exact ref, Life Log owner, generation
+and native ID against the selected catalog before using the gap prefix.
+A wrong member blocks that selection. The existing aggregate traversal
+and its distinction between a gap and semantic coverage remain in force.
+
+One visit checks up to eight gap rows using the existing ordinal index.
+The workspace stores a checked count scoped to the thread, review,
+pass fence and inventory digest/epoch, workspace and index schema
+cookies, and candidate and reference mutation epochs. It resumes
+across process reopen and reuses a completed prefix across a single
+verified gap append. Changed rows, same-count replacement and a changed
+catalog identity require another verification. A partially verified
+selection revisits through the existing recurrent concept selector.
+Selection pins the current epochs during refresh and rechecks the
+workspace epoch when starting a reasoning or gap write. A cursor
+write and a new gap write each roll back if their triggers alter an
+older gap in the same transaction. No native payload is read by
+this proof, and earlier gap reasons and observations are retained.
+
+The new native case uses twelve actual oversized conversation
+roots and checks incremental completion after each append, an
+eight-row first visit after deleting the cursor, successful resume
+after reopening, invalidation after a committed early native-key
+edit and replacement, stale in-flight selection, cursor checksum
+damage, an index identity epoch change with identical catalog, and
+atomic rollback of side effects from cursor and gap insert triggers.
+The selected next root remains native ID 15 after successful
+verification. ASan/UBSan passed the new case with leak inspection
+disabled.
+
+A separate fixture drove the actual workspace page reader through
+8,192 synthetic rows in 1,024 exact pages. SQLite VM steps were
+119 on the first page, 111 on the last, and at most 119 per page.
+This measures only the page query. The existing progress aggregates
+still do cumulative work before selection, and canonical validation
+of the full deferred and assessed membership remains open.
+
+Alternated pre-change and new native scheduler readers on a SQLite
+backup of an audit 600 workspace, queue and index carrying one
+committed historical gap. All four opens selected the same thread,
+version and next native ID, and each passed all three foreign-key
+checks. The first new reader installed and verified the cursor,
+which persisted through the following old and new readers. This is
+a scoped reader exercise. Production executable rollback, long-duration
+scheduler fairness and physical-host and live-model acceptance still
+require separate verification.
+
+Both strict production build modes passed. The disabled binaries at
+945851c and 221d990 matched byte for byte. The 420-second-timeout
+native suite passed 44/44, including all nine extended semantic
+cases. The associative retrieval, context cache, shared context and
+structured Life Log smoke checks passed. Loopback socket creation
+returned EPERM, so the offline HTTP model fixture remains open.
+No main merge or physical deployment.
