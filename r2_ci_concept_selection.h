@@ -161,7 +161,7 @@ static inline int r2_ci_concept_selection_record_gap(
     int ok=r2_ci_thread_load_tx(work,s->thread,&t)==1 && t.version==s->version &&
         r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&p)==1 &&
         r2_ci_extended_progress_same(&p,&s->extended.progress) &&
-        s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done;
+        s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done-p.deferred;
     int64_t fence=p.gap_fence;
     if(ok && !p.gaps) ok=!r2_ci_extended_gap_fence_tx(work,&p.session,s->version,&fence);
     if(ok) {

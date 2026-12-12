@@ -139,13 +139,14 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
         v->extended_slot=0;v->extended_adopt_allowed=0;
         return 0;
     }
-    int synthesis_phase=!v->extended.next.ref && !p->gaps && p->done==p->session.total;
+    int synthesis_phase=!v->extended.next.ref && !p->gaps && !p->deferred && p->done==p->session.total;
     if(!v->extended.next.ref) v->extended_slot=0;
     if(!synthesis_phase || v->extended_synthesis.count) v->extended_adopt_allowed=0;
     struct json_object *stage=json_object_new_object();
     int ok=stage &&
         !r2_ci_reasoning_json_add(stage,"unresolved_roots",json_object_new_int64(p->gaps)) &&
-        !r2_ci_reasoning_json_add(stage,"visited_roots",json_object_new_int64(p->done+p->gaps)) &&
+        !r2_ci_reasoning_json_add(stage,"deferred_roots",json_object_new_int64(p->deferred)) &&
+        !r2_ci_reasoning_json_add(stage,"visited_roots",json_object_new_int64(p->done+p->gaps+p->deferred)) &&
         !r2_ci_reasoning_json_add(stage,"explicitly_assessed",json_object_new_int64(p->done)) &&
         !r2_ci_reasoning_json_add(stage,"distinct_native_roots",json_object_new_int64(p->session.total)) &&
         !r2_ci_reasoning_json_add(stage,"scope",json_object_new_string(
@@ -442,7 +443,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         r2_ci_synthesis_plan(work,s,&v.cumulative,&v.synthesis)<0) return -1;
     int extended=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&v.extended);
     if(extended<0 || !r2_ci_extended_attention_same(&v.extended,&s->extended)) return -1;
-    if(extended==1 && !v.extended.next.ref && !v.extended.progress.gaps &&
+    if(extended==1 && !v.extended.next.ref && !v.extended.progress.gaps && !v.extended.progress.deferred &&
         r2_ci_extended_synthesis_plan(work,&v.extended.progress,s->version,&v.extended_synthesis)!=1) return -1;
     for(size_t i=0;i<v.total;i++) {
         const R2CIConceptObservation *o=&s->refresh.observations[i];
@@ -689,12 +690,17 @@ static inline int r2_ci_reasoning_parse_extended(const R2CIReasoningInput *in,st
         int length=json_object_get_string_len(note),bytes=json_object_get_string_len(kind);
         if(!label || !text || length<=0 || length>R2_CI_EXTENDED_NOTE || memchr(text,0,(size_t)length) ||
             !r2_input_is_utf8(text)) return -1;
-        for(int k=R2_CI_ASSESS_SUPPORT;k<=R2_CI_ASSESS_UNCERTAIN;k++) {
-            const char *known=r2_ci_assessment_label((R2CIAssessmentKind)k);
-            if((size_t)bytes==strlen(known) && !memcmp(label,known,(size_t)bytes)) d->extended_assessment.kind=(R2CIAssessmentKind)k;
+        if(bytes==5 && !memcmp(label,"defer",5)) {
+            d->extended_deferred_slot=in->extended_slot;
+            memcpy(d->extended_deferred_note,text,(size_t)length);
+        } else {
+            for(int k=R2_CI_ASSESS_SUPPORT;k<=R2_CI_ASSESS_UNCERTAIN;k++) {
+                const char *known=r2_ci_assessment_label((R2CIAssessmentKind)k);
+                if((size_t)bytes==strlen(known) && !memcmp(label,known,(size_t)bytes)) d->extended_assessment.kind=(R2CIAssessmentKind)k;
+            }
+            if(!d->extended_assessment.kind) return -1;
+            d->extended_slot=in->extended_slot;memcpy(d->extended_assessment.note,text,(size_t)length);
         }
-        if(!d->extended_assessment.kind) return -1;
-        d->extended_slot=in->extended_slot;memcpy(d->extended_assessment.note,text,(size_t)length);
     }
     if(synthesis && !json_object_is_type(synthesis,json_type_null)) {
         struct json_object *note=NULL;
@@ -793,7 +799,7 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
         int n=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&current);
         if(n<0) return -1;
         if(n!=1 || !r2_ci_extended_attention_same(&current,&in->extended)) return 0;
-        if(!current.next.ref && !current.progress.gaps) {
+        if(!current.next.ref && !current.progress.gaps && !current.progress.deferred) {
             R2CIExtendedSynthesisPlan plan={0};
             n=r2_ci_extended_synthesis_plan(work,&current.progress,s->version,&plan);
             if(n<0) return -1;

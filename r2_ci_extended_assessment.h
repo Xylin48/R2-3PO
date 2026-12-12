@@ -119,7 +119,8 @@ static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_
             prior.ref>=a.ref || prior.version>=a.version || prior.receipt>=a.receipt || memcmp(prior.chain,a.prior,32)) return -1;
         p.done=a.ordinal;p.after=a.ref;p.last_receipt=a.receipt;p.last_version=a.version;memcpy(p.chain,a.chain,32);
     }
-    if(r2_ci_extended_gap_progress_tx(work,version,&p)) return -1;
+    if(r2_ci_extended_gap_progress_tx(work,version,&p) ||
+        r2_ci_extended_deferred_progress_tx(work,version,&p)) return -1;
     *out=p;return 1;
 }
 static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,const R2CIExtendedProgress *b)
@@ -127,6 +128,7 @@ static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,con
     return a && b && a->session.thread==b->session.thread && a->session.start==b->session.start &&
         !memcmp(a->session.seed,b->session.seed,32) && a->done==b->done && a->after==b->after &&
         a->gaps==b->gaps && a->gap_fence==b->gap_fence && a->traversed_after==b->traversed_after &&
+        a->deferred==b->deferred && a->deferred_after==b->deferred_after && a->deferred_fence==b->deferred_fence &&
         a->last_receipt==b->last_receipt && a->last_version==b->last_version && !memcmp(a->chain,b->chain,32);
 }
 static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,const R2CIExtendedAttention *b)
@@ -150,7 +152,7 @@ static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t 
     if(n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)) n=0;
     if(n==1) {
         int found=r2_ci_extended_root_next_tx(index,&current,a.progress.traversed_after,&a.next);
-        if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps<a.progress.session.total)) n=-1;
+        if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps+a.progress.deferred<a.progress.session.total)) n=-1;
     }
     if(r2_ci_finish(index,n>=0)) return -1;
     if(n==1) *out=a;
@@ -170,7 +172,7 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
         !r2_ci_extended_session_matches(&expected->progress.session,review)) return -1;
     R2CIExtendedProgress p={0};
     if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
-        !r2_ci_extended_progress_same(&p,&expected->progress) || p.done>=p.session.total ||
+        !r2_ci_extended_progress_same(&p,&expected->progress) || p.done+p.gaps+p.deferred>=p.session.total ||
         expected->next.ref<=p.traversed_after) return -1;
     if(p.session.start==t->version && r2_ci_extended_session_write_tx(work,&p.session)) return -1;
     if(strlen(note)>R2_CI_EXTENDED_NOTE) return -1;
@@ -206,5 +208,55 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
     R2CIExtendedAssessment saved={0};
     return r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal,&saved)==1 &&
         !memcmp(a.chain,saved.chain,32)?0:-1;
+}
+/* Append a distinct, explicit deferral with the same atomic reasoning
+ * receipt and checkpoint as an assessment. The old semantic chain remains
+ * untouched. A later review basis starts a new traversal; no automatic
+ * interpretation is fabricated to make this session complete. */
+static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
+    size_t slot,const char *note)
+{
+    if(!work || sqlite3_get_autocommit(work) || !t || !review || !expected || !source || !note ||
+        !*note || strlen(note)>R2_CI_EXTENDED_NOTE || !r2_input_is_utf8(note) ||
+        slot<1 || slot>3 || !expected->next.ref || t->version<=1 ||
+        t->id!=expected->progress.session.thread || !r2_evidence_key_equal(&source->key,&expected->next.key) ||
+        source->key.owner!=R2_EVIDENCE_LIFE_LOG || source->status!=R2_CI_RESOLVED ||
+        source->known!=R2_CI_REV_PRESENT || source->revision<=0 || source->observation<source->revision ||
+        !r2_ci_extended_session_matches(&expected->progress.session,review)) return -1;
+    R2CIExtendedProgress p={0};
+    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
+        !r2_ci_extended_progress_same(&p,&expected->progress) ||
+        p.done+p.gaps+p.deferred>=p.session.total || expected->next.ref<=p.traversed_after) return -1;
+    int64_t fence=p.deferred_fence;
+    if(!p.deferred && r2_ci_extended_gap_fence_tx(work,&p.session,t->version-1,&fence)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "INSERT INTO main.ci_extended_deferred_v1(thread,fence,review,ref,ordinal,version,receipt,slot,"
+        "generation,native_id,observation,revision,digest,note) "
+        "SELECT ?1,?2,?3,?4,?5,?6,r.id,?7,?8,?9,?10,?11,?12,?13 "
+        "FROM main.ci_concept_reasoning r JOIN main.ci_concept_reasoning_source x ON x.receipt=r.id AND x.slot=?7 "
+        "WHERE r.thread=?1 AND r.version=?6 AND r.polarity=0 AND r.status=0 "
+        "AND x.generation=?8 AND x.native_id=?9 AND x.observation=?10 AND x.revision=?11 AND x.digest=?12;",
+        -1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,t->id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p.session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,expected->next.ref);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p.deferred+1);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,t->version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,(int64_t)slot);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,8,source->key.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,9,source->key.id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,10,source->observation);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,11,source->revision);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,12,source->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,13,note,-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
+    R2CIExtendedProgress saved={0};
+    return r2_ci_extended_progress_tx(work,t->id,t->version,review,&saved)==1 &&
+        saved.done==p.done && saved.gaps==p.gaps && saved.deferred==p.deferred+1 &&
+        saved.traversed_after==expected->next.ref?0:-1;
 }
 #endif

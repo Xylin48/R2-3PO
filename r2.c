@@ -17777,6 +17777,7 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         "When cumulative_synthesis is complete and its adoption_available is true, you may instead choose knowledge:{\"kind\":\"adopt_cumulative\"}, with classification null. "
         "Accept only a revisable working relation consistent with the complete synthesis, current utterances, scope and source dependence. State your reason in the ordinary note. Omit the choice if you remain uncertain. "
         "When extended_semantic_review has target_available true, you may instead add extended_review:{\"slot\":1,\"kind\":\"support\",\"note\":\"brief reason\"}, using its exact assessment_slot and the same four kinds and 192-byte limit. "
+        "Alternatively use kind defer with the actual supplied slot and a brief reason when you choose not to assess it now. A deferral is not an interpretation or a source gap; it leaves review incomplete while allowing later roots. "
         "When it has next_rationales, you may instead add extended_synthesis:{\"note\":\"integrated interpretation\"} with the same 512-byte limit, integrating every supplied rationale with previous_synthesis. "
         "Use classification null for either optional extended choice; neither authorizes adoption. Do not assess an unavailable or unsupplied root. "
         "When extended_semantic_review includes adoption_seal, you may choose knowledge:{\"kind\":\"adopt_extended\",\"seal\":\"exact adoption_seal\"} with classification null. "

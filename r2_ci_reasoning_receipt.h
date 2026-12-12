@@ -59,8 +59,9 @@ typedef struct {
     R2CIAssessment assessments[R2_CI_CUMULATIVE_SLOTS];
     R2CIExtendedAttention extended;
     R2CIExtendedSynthesisPlan extended_synthesis;
-    size_t extended_slot;
+    size_t extended_slot,extended_deferred_slot;
     R2CIAssessment extended_assessment;
+    char extended_deferred_note[R2_CI_EXTENDED_NOTE+1];
     char extended_synthesis_note[R2_CI_EXTENDED_SYNTH_NOTE+1];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
     size_t considered_count;
@@ -136,7 +137,7 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
         d->comparison_gap!=R2_CI_ATTENTION_NO_TEXT) ||
         (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
     if(d->extended_adopt && (d->extended_adopt!=1 || d->polarity || d->knowledge.kind || d->cumulative.start ||
-        d->extended_slot || d->extended_assessment.kind || d->extended_synthesis_note[0] ||
+        d->extended_slot || d->extended_deferred_slot || d->extended_assessment.kind || d->extended_synthesis_note[0] ||
         !d->extended.progress.session.start || d->extended.progress.gaps || d->extended.next.ref ||
         d->extended.progress.done!=d->extended.progress.session.total || d->extended_synthesis.count ||
         d->extended_synthesis.last.through!=d->extended.progress.done)) return 0;
@@ -155,11 +156,19 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
             a->kind<R2_CI_ASSESS_SUPPORT || a->kind>R2_CI_ASSESS_UNCERTAIN ||
             !a->note[0] || !memchr(a->note,0,sizeof(a->note)) || !r2_input_is_utf8(a->note)) return 0;
     }
-    if(d->extended_slot || d->extended_assessment.kind || d->extended_synthesis_note[0]) {
+    if(d->extended_slot || d->extended_deferred_slot || d->extended_assessment.kind || d->extended_synthesis_note[0]) {
         if(d->polarity || d->knowledge.kind || d->synthesis_note[0] || d->cumulative.start ||
             !d->extended.progress.session.start) return 0;
         for(size_t i=0;i<R2_CI_CUMULATIVE_SLOTS;i++) if(d->assessments[i].kind) return 0;
-        if(d->extended_slot) {
+        if(d->extended_deferred_slot) {
+            if(d->extended_slot || d->extended_assessment.kind || d->extended_assessment.note[0] ||
+                d->extended_synthesis_note[0] || d->extended_deferred_slot>d->considered_count ||
+                !d->extended.next.ref || !r2_evidence_key_equal(&d->extended.next.key,
+                    &d->considered[d->extended_deferred_slot-1].key) ||
+                d->extended.progress.done+d->extended.progress.gaps+d->extended.progress.deferred>=d->extended.progress.session.total ||
+                !d->extended_deferred_note[0] || !memchr(d->extended_deferred_note,0,sizeof(d->extended_deferred_note)) ||
+                !r2_input_is_utf8(d->extended_deferred_note)) return 0;
+        } else if(d->extended_slot) {
             const R2CIAssessment *a=&d->extended_assessment;
             if(d->extended_slot>d->considered_count || d->extended_synthesis_note[0] ||
                 !d->extended.next.ref || d->extended.progress.done>=d->extended.progress.session.total ||
@@ -172,6 +181,7 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
             !r2_input_is_utf8(d->extended_synthesis_note) ||
             !d->extended_synthesis.count || d->extended_synthesis.count>R2_CI_EXTENDED_SYNTH_PAGE) return 0;
     } else if(d->extended_assessment.note[0]) return 0;
+    if(!d->extended_deferred_slot && d->extended_deferred_note[0]) return 0;
     int matched=!d->polarity;
     for(size_t i=0;i<d->considered_count;i++) {
         const R2CIRevision *v=&d->considered[i];
@@ -308,6 +318,8 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         d->note,d->considered,d->considered_count)) return -1;
     if(d->extended_slot && r2_ci_extended_assessment_append_tx(work,t,review,&d->extended,
         &d->considered[d->extended_slot-1],d->extended_slot,d->extended_assessment.kind,d->extended_assessment.note)) return -1;
+    if(d->extended_deferred_slot && r2_ci_extended_deferred_append_tx(work,t,review,&d->extended,
+        &d->considered[d->extended_deferred_slot-1],d->extended_deferred_slot,d->extended_deferred_note)) return -1;
     if(d->extended_synthesis_note[0] && r2_ci_extended_synthesis_append_tx(work,t,review,&d->extended.progress,
         &d->extended_synthesis,d->extended_synthesis_note)) return -1;
     if(s->comparison_selected.id) {
@@ -478,7 +490,7 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(n!=1 || memcmp(fresh.seal,d->extended_offer.seal,32) ||
             memcmp(fresh.manifest,d->extended_offer.manifest,32)) return R2_CI_CONCEPT_RETRY;
     }
-    if(d->extended_slot || d->extended_synthesis_note[0]) {
+    if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0]) {
         R2CIExtendedAttention extended={0};
         int n=r2_ci_extended_attention(work,index,selection->thread,selection->version,&current,&extended);
         if(n<0) return R2_CI_CONCEPT_ERROR;
