@@ -4263,3 +4263,40 @@ runs exited 0 with the archived-vision assertion at 8192 tokens.
 The updated acceptance cross-reference accounts for all 23 CI cases,
 30 Volume IV cases and 40 Volume V cases, including partial and open
 cases. The production source is unchanged from the verified checkpoint.
+
+### Audit 586 | 2026-12-12 | P5 Phase F | Pending acceptance fixture extensions
+
+Repository inspection confirmed the branch had advanced past the return
+handoff to 113418e, which includes the compact historical visual
+reservation boundary fixture. Subsequent fixture-only changes:
+
+- 1643a29: exercise the populated 2048-token visual recall first, then
+  the existing wide-context recall using the same archived native row.
+- d9496a5: add six uninterrupted mixed-topic turns and check exact
+  antecedents, original and corrected evidence, and native turn order.
+- f7edc3d: exercise A12-A14 together using two workspace connections,
+  a retired activation, newer foreground evidence, a rejected stale
+  checkpoint, restart, and an exact read from the original native owner.
+- bfa7d65: use actual newline delimiters in the synthetic visual record.
+- 44a091b: exercise CI-19 with a novel ambiguous question, a scripted
+  semantic cue, independently seeded native evidence, and an incomplete
+  Life Log cue. Require the exact question and explicit coverage notice.
+
+These changes were inspected and committed through the repository
+connector. They have NOT been compiled or executed in this session.
+The local environment has no checkout and a direct Git remote probe
+failed DNS resolution. No native, sanitizer, or production HTTP pass
+is claimed for these changes. The prior verified production checkpoint
+remains unchanged; the visual reservation production change subsequent
+to that checkpoint also requires its executable verification.
+
+CI-18 source inspection confirms the semantic planner still runs before
+direct owner retrieval on each new foreground turn. The current
+associative plan cache is scoped to an individual turn, not a verified
+cross-turn integrated-association fast path. It would be incorrect to
+claim the repeated-question efficiency criterion is met. Keep the
+planner and direct-source fallback until a controlled experiment
+establishes sufficient evidence and an actual reduction in work.
+
+No production code, schemas, startup identity, routing, or deployment
+was changed in this fixture-only slice. P5 remains open.
