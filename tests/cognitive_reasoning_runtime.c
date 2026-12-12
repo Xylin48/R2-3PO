@@ -73,6 +73,13 @@ static void pending_rounds(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3
     assert(second>first);
     R2CISchedulerRuntime s={.work=work,.queue=queue,.index=idx,.recurrent=*r};
     R2CISchedulerReport out={0};
+    int work_writes=sqlite3_total_changes(work),index_writes=sqlite3_total_changes(idx);
+    for(int check=1;check<=2;check++) {
+        int stop=check;
+        assert(r2_ci_scheduler_classification_next_mode(&s,reader,src,yield_after_first_source,&stop,&out)==R2_CI_INTENT_YIELDED &&
+            !out.intent_id && !s.pending_after && !s.pending_through &&
+            sqlite3_total_changes(work)==work_writes && sqlite3_total_changes(idx)==index_writes);
+    }
     /* Malformed payload is still a real pending identity. It fails
        validation without starving the next intact operation. */
     sql(work,"UPDATE ci_concept_reasoning SET note=zeroblob(1) WHERE id=(SELECT min(id) FROM ci_concept_reasoning WHERE status=1);");

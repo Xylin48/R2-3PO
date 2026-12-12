@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
+static int yield_on_receipt_check(void *ctx){return --*(int *)ctx==0;}
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
@@ -39,6 +40,13 @@ int main(void)
     assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,1,2,&offer) && offer>0);
     assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,1,2,&replay) && replay==offer);
     R2CIFormationInput in={0};R2CIFormationDecision d={0};R2CIFormationResult result={0};
+    int formation_writes=sqlite3_total_changes(s.queue),index_writes=sqlite3_total_changes(s.index);
+    for(int check=1;check<=2;check++) {
+        int stop=check;
+        assert(r2_ci_scheduler_formation_next_mode(&s,reader,src,yield_on_receipt_check,&stop,&in)==R2_CI_FORM_NEXT_YIELDED &&
+            !in.offer.id && !s.formation_after && !s.formation_through &&
+            sqlite3_total_changes(s.queue)==formation_writes && sqlite3_total_changes(s.index)==index_writes);
+    }
     assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==offer);
     char *json=r2_ci_formation_json(&in);
     assert(json && strstr(json,"green apples") && strstr(json,"ripe fruit") && !strstr(json,"assistant speculation"));free(json);

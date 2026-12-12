@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <unistd.h>
 
+static int yield_on_receipt_check(void *ctx){return --*(int *)ctx==0;}
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
@@ -96,6 +97,13 @@ int main(void)
     assert(r2_ci_knowledge_pending_read_range(s.work,&b->workspace,pending.receipt-1,pending.receipt,&bounded)==1 &&
         bounded.receipt==pending.receipt);
     R2CISchedulerReport report={0};
+    int knowledge_writes=sqlite3_total_changes(s.work),index_writes=sqlite3_total_changes(s.index);
+    for(int check=1;check<=2;check++) {
+        int stop=check;
+        assert(r2_ci_scheduler_knowledge_next_mode(&s,reader,src,yield_on_receipt_check,&stop,&report)==R2_CI_INTENT_YIELDED &&
+            !report.intent_id && !s.knowledge_after && !s.knowledge_through &&
+            sqlite3_total_changes(s.work)==knowledge_writes && sqlite3_total_changes(s.index)==index_writes);
+    }
     sql(s.index,"CREATE TRIGGER fail_result_source BEFORE INSERT ON ci_knowledge_result_source BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_scheduler_knowledge_next(&s,reader,src,&report)==-1 &&
         report.intent_id==pending.receipt && s.knowledge_after==pending.receipt);

@@ -8,6 +8,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <unistd.h>
+static int yield_on_receipt_check(void *ctx){return --*(int *)ctx==0;}
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
@@ -348,6 +349,33 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
        the selected identity but advances its visit round; no result or
        source receipt is changed. */
     R2CISchedulerReport failed={0};
+    int work_writes=sqlite3_total_changes(s->work),index_writes=sqlite3_total_changes(s->index);
+    for(int check=1;check<=2;check++) {
+        int stop=check;
+        assert(r2_ci_scheduler_extended_next_mode(s,reader,src,yield_on_receipt_check,&stop,&failed)==R2_CI_INTENT_YIELDED &&
+            !failed.intent_id && !s->extended_after && !s->extended_through &&
+            sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+    }
+    /* When an empty direct-delivery round falls through to extended
+       delivery, a late yield restores both positions, including any
+       disposable sweep cleared by the first empty lookup. */
+    unsigned saved_lane=s->intent_lane;int saved_turn=s->extended_turn;
+    int64_t saved_after=s->knowledge_after,saved_through=s->knowledge_through;
+    R2CIKnowledgeSweep saved_sweep=s->knowledge_sweep;
+    s->intent_lane=3;s->extended_turn=0;
+    s->knowledge_after=s->knowledge_through=pending.receipt;
+    s->knowledge_sweep=(R2CIKnowledgeSweep){.receipt=pending.receipt,.next=1};
+    for(int check=1;check<=5;check++) {
+        int stop=check;
+        assert(r2_ci_scheduler_intent(s,reader,src,0,yield_on_receipt_check,&stop,&failed)==R2_CI_INTENT_YIELDED &&
+            s->intent_lane==3 && !s->extended_turn &&
+            s->knowledge_after==pending.receipt && s->knowledge_through==pending.receipt &&
+            s->knowledge_sweep.receipt==pending.receipt && s->knowledge_sweep.next==1 &&
+            !s->extended_after && !s->extended_through &&
+            sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+    }
+    s->intent_lane=saved_lane;s->extended_turn=saved_turn;
+    s->knowledge_after=saved_after;s->knowledge_through=saved_through;s->knowledge_sweep=saved_sweep;
     sql(s->index,"CREATE TEMP TRIGGER fail_stage BEFORE INSERT ON main.ci_extended_manifest_v1 "
         "BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_scheduler_extended_next(s,reader,src,&failed)==-1 &&
