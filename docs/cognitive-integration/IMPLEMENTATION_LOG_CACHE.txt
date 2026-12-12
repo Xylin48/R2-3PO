@@ -4628,3 +4628,62 @@ the indexed probes do not resolve cumulative traversal scaling.
 Stable-basis deferred-root revisit scheduling remains open, as does
 complete cross-ledger canonical identity verification against the index.
 No main merge, deployment, owner schema or model-role changes.
+
+### Audit 594 | 2026-12-12 | P5 Phase F | Wire completeness and gap integrity
+
+5e38c85 and f343e94 reject an incomplete, gapped or explicitly deferred
+manifest at v1 wire encoding itself. Valid manifest encoding is unchanged.
+The previous header hash and synthesis checks did not make this lower
+transport boundary independently safe.
+
+1be5025 validates the complete current gap ledger rather than relying
+on its tail ordinal. A gap can share a version with another gap because
+it does not advance the checkpoint. Ref order is strict, version order
+nondecreasing, ordinals contiguous and native identities distinct.
+Current-session assessment collisions and deferred native collisions
+are rejected. Two additive nonunique indexes support the gap ordinal
+and native identity probes; old table layout and stored rows remain
+unchanged. 877b86b exercises gap ordinal and native identity corruption.
+42cb440 and f9ab17b add same-transaction progress readback after gap
+insert and an AFTER INSERT distortion rollback fixture.
+
+Actual isolated verification in this session:
+- GCC C11 -Wall -Wextra -Werror with ASan/UBSan: exact transferred
+  wire-header function (1160/1335f6f5 length/FNV-1a), with minimal
+  surrounding types and ASCII text, passed complete round trip and
+  rejection of deferred, gapped and incomplete headers.
+- In-memory SQLite with minimal matching columns and unique/nonunique
+  indexes: exact gap aggregate SQL (992/849ca609) and current deferral
+  aggregate SQL (2114/e825b7c3) passed a valid mixed ledger with same-
+  checkpoint gaps, 12 corruption mutations, rollback restoration,
+  and exclusion of an unrelated historical assessment session.
+  EXPLAIN QUERY PLAN shows indexed predecessor and collision probes
+  and a temporary B-tree for the gap DISTINCT ordinal count.
+- A separate gap-insert SQL scenario exercised an AFTER INSERT
+  distortion and rollback, then a clean insert/readback. This is not
+  execution of the production C transaction function.
+- Clarification of audit 593: the isolated predicate verification
+  described there was actually performed during this audit, against
+  the newer combined queries, not in the preceding turn. Do not
+  treat the earlier audit as independent execution evidence.
+
+Stable-basis reconsideration design decision (not implemented):
+a completed ordered assessment chain cannot accept a lower-ref
+assessment appended after its tail. Neither removing deferrals nor
+inventing a changed review digest is valid. A subsequent bounded
+pass must have an explicit durable pass identity/fence tied to the
+same canonical review and genuine model decision, preserve previous
+assessment and deferral receipts, and either perform a new ordered
+pass or introduce a separately verified selection/assembly mechanism.
+A cooldown/attempt budget must persist across restart. No repeated
+automatic reset, no implicit interpretation, no synthesis/adoption
+before complete independent proof, and no stale old-binary adoption.
+Inspect the scheduler and review-checkpoint ownership before wiring
+this contract. Existing traversal work is not silently discarded.
+
+Full ledger scans remain a scaling concern; indexed probes do not
+prove production latency improvements. A direct Git checkout was
+retried in this audit and still fails DNS resolution. Full native
+compile, committed semantic fixture, HTTP, older-binary rollback
+and end-to-end acceptance remain unexecuted. P5 remains open.
+No main merge, physical deployment, owner schema or model-role change.
