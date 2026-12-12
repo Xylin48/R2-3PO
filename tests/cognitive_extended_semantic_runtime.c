@@ -690,9 +690,15 @@ static int run(int eligible)
         assert(parse(&in,"{\"wait\":false,\"note\":\"Wrong type.\",\"classification\":null,\"extended_retry\":1}",&rejected)<0);
         assert(parse(&in,"{\"wait\":false,\"note\":\"Not a retry.\",\"classification\":null,\"extended_retry\":false}",&rejected)<0);
         assert(!parse(&in,"{\"wait\":false,\"note\":\"No new choice.\",\"classification\":null}",&d) && !d.extended_retry);
+        int64_t idle_epoch=0,after_idle=0;
+        assert(!r2_ci_audit_epoch(s.work,t.id,&idle_epoch));
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;"));
-        t=saved;r2_ci_reasoning_input_release(&in);
+        t=saved;compare_cold_progress(&s,&t,&sel.review);
+        assert(!r2_ci_audit_epoch(s.work,t.id,&after_idle) && idle_epoch==after_idle &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==first_deferred &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==first_done);
+        r2_ci_reasoning_input_release(&in);
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended_retry_available && !parse(&in,retry,&d) && d.extended_retry);
         int64_t reasoning=scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;");
