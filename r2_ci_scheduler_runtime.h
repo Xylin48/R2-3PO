@@ -13,6 +13,15 @@
  * Paths and quotas are deployment choices, not native owner paths.
  * Opening the extension does not enroll native databases. */
 typedef int (*R2CIBoundsReader)(void *context,R2EvidenceBounds *out);
+/* Bounded, disposable in-flight freshness cursors. No source text,
+ * transaction, new worker or durable inference state lives here.
+ * Waiters are discovered by the existing finite receipt round. */
+enum { R2_CI_EXTENDED_FLIGHTS=4 };
+typedef struct {
+    R2CIExtendedFreshness slot[R2_CI_EXTENDED_FLIGHTS];
+    unsigned next;
+    int discover_first;
+} R2CIExtendedFlights;
 typedef struct {
     sqlite3 *work,*queue,*index;
     R2CIRecurrent recurrent;
@@ -25,7 +34,7 @@ typedef struct {
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t extended_after,extended_through;
     int extended_turn;
-    R2CIExtendedFreshness extended_freshness;
+    R2CIExtendedFlights extended_flights;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -315,11 +324,13 @@ typedef enum {
     R2_CI_VISIT_CLASSIFICATION=1,R2_CI_VISIT_KNOWLEDGE,R2_CI_VISIT_EXTENDED,R2_CI_VISIT_FORMATION
 } R2CIPendingVisit;
 
-static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit kind,
-    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt)
+static inline int r2_ci_scheduler_receipt_visit_excluding(sqlite3 *work,R2CIPendingVisit kind,
+    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt,
+    const R2CIExtendedFlights *flights)
 {
     *receipt=0;
-    if(!work || !sqlite3_get_autocommit(work) || *after<0 || *through<*after) return -1;
+    if(!work || !sqlite3_get_autocommit(work) || *after<0 || *through<*after ||
+        (flights && kind!=R2_CI_VISIT_EXTENDED)) return -1;
     const char *query=NULL;
     switch(kind) {
     case R2_CI_VISIT_CLASSIFICATION:
@@ -328,7 +339,8 @@ static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit k
         query="SELECT receipt FROM main.ci_concept_knowledge_intent WHERE state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
     case R2_CI_VISIT_EXTENDED:
         if(!r2_evidence_generation_valid(workspace)) return -1;
-        query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
+        query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 "
+            "AND receipt NOT IN(?4,?5,?6,?7) ORDER BY receipt LIMIT 1;";break;
     case R2_CI_VISIT_FORMATION:
         query="SELECT id FROM main.ci_formation_offer WHERE state=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT 1;";break;
     default:return -1;
@@ -343,7 +355,11 @@ static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit k
     int rc=sqlite3_prepare_v2(work,query,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,*after);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,bound);
-    if(rc==SQLITE_OK && kind==R2_CI_VISIT_EXTENDED) rc=sqlite3_bind_blob(st,3,workspace->bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK && kind==R2_CI_VISIT_EXTENDED) {
+        rc=sqlite3_bind_blob(st,3,workspace->bytes,16,SQLITE_TRANSIENT);
+        for(unsigned i=0;rc==SQLITE_OK && i<R2_CI_EXTENDED_FLIGHTS;i++)
+            rc=sqlite3_bind_int64(st,4+(int)i,flights?flights->slot[i].receipt:0);
+    }
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;int64_t id=0;
     if(found) {
@@ -355,22 +371,35 @@ static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit k
     return found;
 }
 
+static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit kind,
+    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt)
+{
+    return r2_ci_scheduler_receipt_visit_excluding(work,kind,workspace,after,through,receipt,NULL);
+}
+
 /* A receipt lookup consumes only a disposable scan position. If a
  * foreground request arrives before processing the chosen receipt,
  * restore that position; never rewind after a durable unit begins. */
-static inline int r2_ci_scheduler_receipt_visit_mode(sqlite3 *work,R2CIPendingVisit kind,
+static inline int r2_ci_scheduler_receipt_visit_mode_excluding(sqlite3 *work,R2CIPendingVisit kind,
     const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt,
-    R2CIYield yield,void *yield_ctx)
+    R2CIYield yield,void *yield_ctx,const R2CIExtendedFlights *flights)
 {
     int64_t saved_after=*after,saved_through=*through;
     *receipt=0;
     if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
-    int n=r2_ci_scheduler_receipt_visit(work,kind,workspace,after,through,receipt);
+    int n=r2_ci_scheduler_receipt_visit_excluding(work,kind,workspace,after,through,receipt,flights);
     if(n>=0 && yield && yield(yield_ctx)) {
         *after=saved_after;*through=saved_through;*receipt=0;
         return R2_CI_INTENT_YIELDED;
     }
     return n;
+}
+
+static inline int r2_ci_scheduler_receipt_visit_mode(sqlite3 *work,R2CIPendingVisit kind,
+    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt,
+    R2CIYield yield,void *yield_ctx)
+{
+    return r2_ci_scheduler_receipt_visit_mode_excluding(work,kind,workspace,after,through,receipt,yield,yield_ctx,NULL);
 }
 
 static inline int r2_ci_scheduler_classification_next_mode(R2CISchedulerRuntime *s,R2CISourceReader read,
@@ -431,24 +460,73 @@ static inline int r2_ci_scheduler_knowledge_next(R2CISchedulerRuntime *s,R2CISou
     return r2_ci_scheduler_knowledge_next_mode(s,read,source,NULL,NULL,out);
 }
 
+/* Progressing freshness sweeps use independent slots. A blocked,
+ * completed, missing or reset sweep releases its slot; its durable
+ * intent is unchanged except by the original transfer operation.
+ * Waiting receipts never borrow or evict a progressing proof. */
+static inline int r2_ci_scheduler_extended_flight_valid(const R2CIExtendedFlights *f)
+{
+    if(f->next>=R2_CI_EXTENDED_FLIGHTS || (f->discover_first!=0 && f->discover_first!=1)) return 0;
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
+        const R2CIExtendedFreshness *a=&f->slot[i];
+        if(a->receipt<0 || (a->receipt? a->position<=0:a->position!=0)) return 0;
+        if(a->receipt) for(unsigned j=0;j<i;j++) if(f->slot[j].receipt==a->receipt) return 0;
+    }
+    return 1;
+}
+static inline int r2_ci_scheduler_extended_flight_step(R2CISchedulerRuntime *s,int64_t selected,
+    unsigned slot,R2CISourceReader read,void *source,R2CISchedulerReport *out)
+{
+    if(selected<=0 || slot>=R2_CI_EXTENDED_FLIGHTS) return -1;
+    R2CIExtendedFreshness *saved=&s->extended_flights.slot[slot];
+    if(saved->receipt && saved->receipt!=selected) return -1;
+    R2CIExtendedFreshness fresh=*saved;
+    int64_t local_after=selected-1,receipt=0;
+    out->intent_id=selected;
+    int n=r2_ci_extended_transfer_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        &local_after,selected,&receipt,&fresh,read,source,&out->knowledge_state);
+    if(n==1 && receipt!=selected) n=-1;
+    if(n==1 && local_after==selected-1 && out->knowledge_state==R2_CI_KINTENT_PENDING &&
+        fresh.receipt==selected && fresh.position>saved->position)
+        *saved=fresh;
+    else *saved=(R2CIExtendedFreshness){0};
+    return n;
+}
+
 static inline int r2_ci_scheduler_extended_next_mode(R2CISchedulerRuntime *s,R2CISourceReader read,
     void *source,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     out->intent_id=0;out->knowledge_state=R2_CI_KINTENT_PENDING;
-    int64_t selected=0,receipt=0;
-    int n=r2_ci_scheduler_receipt_visit_mode(s->work,R2_CI_VISIT_EXTENDED,&s->recurrent.maintenance.workspace,
-        &s->extended_after,&s->extended_through,&selected,yield,yield_ctx);
-    if(n!=1) return n;
-    out->intent_id=selected;
-    int64_t local_after=selected-1;
-    R2CIExtendedFreshness before=s->extended_freshness;
-    n=r2_ci_extended_transfer_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
-        &local_after,selected,&receipt,&s->extended_freshness,read,source,&out->knowledge_state);
-    if(n==1 && receipt!=selected) n=-1;
-    if(n<0) s->extended_freshness=(R2CIExtendedFreshness){0};
-    else if(n==1 && local_after==selected-1 && s->extended_freshness.receipt==selected &&
-        (before.receipt!=selected || s->extended_freshness.position>before.position))
-        s->extended_after=selected-1;
+    R2CIExtendedFlights *f=&s->extended_flights;
+    if(!r2_ci_scheduler_extended_flight_valid(f)) return -1;
+    unsigned active=R2_CI_EXTENDED_FLIGHTS,free_slot=R2_CI_EXTENDED_FLIGHTS;
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
+        unsigned k=(f->next+i)%R2_CI_EXTENDED_FLIGHTS;
+        if(f->slot[k].receipt) {
+            if(active==R2_CI_EXTENDED_FLIGHTS) active=k;
+        } else if(free_slot==R2_CI_EXTENDED_FLIGHTS) free_slot=k;
+    }
+    int64_t before_after=s->extended_after,before_through=s->extended_through;
+    if(free_slot<R2_CI_EXTENDED_FLIGHTS && (active==R2_CI_EXTENDED_FLIGHTS || f->discover_first)) {
+        int64_t selected=0;
+        int n=r2_ci_scheduler_receipt_visit_mode_excluding(s->work,R2_CI_VISIT_EXTENDED,
+            &s->recurrent.maintenance.workspace,&s->extended_after,&s->extended_through,
+            &selected,yield,yield_ctx,f);
+        if(n<0) return n;
+        if(n==1) {
+            f->discover_first=0;
+            return r2_ci_scheduler_extended_flight_step(s,selected,free_slot,read,source,out);
+        }
+        if(active==R2_CI_EXTENDED_FLIGHTS) return 0;
+    }
+    if(active==R2_CI_EXTENDED_FLIGHTS) return -1;
+    if(yield && yield(yield_ctx)) {
+        /* An empty discovery fallback has not attempted a receipt. */
+        s->extended_after=before_after;s->extended_through=before_through;
+        return R2_CI_INTENT_YIELDED;
+    }
+    int n=r2_ci_scheduler_extended_flight_step(s,f->slot[active].receipt,active,read,source,out);
+    f->next=(active+1)%R2_CI_EXTENDED_FLIGHTS;f->discover_first=1;
     return n;
 }
 
@@ -491,7 +569,7 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         int64_t knowledge_after=s->knowledge_after,knowledge_through=s->knowledge_through;
         int64_t extended_after=s->extended_after,extended_through=s->extended_through;
         R2CIKnowledgeSweep sweep=s->knowledge_sweep;
-        R2CIExtendedFreshness fresh=s->extended_freshness;
+        R2CIExtendedFlights flights=s->extended_flights;
         int rc=extended_first?r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out):
             r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out);
         if(!rc && !out->intent_id)
@@ -503,7 +581,7 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
              * receipt, so preserve both disposable positions. */
             s->knowledge_after=knowledge_after;s->knowledge_through=knowledge_through;
             s->extended_after=extended_after;s->extended_through=extended_through;
-            s->knowledge_sweep=sweep;s->extended_freshness=fresh;
+            s->knowledge_sweep=sweep;s->extended_flights=flights;
         } else {
             s->intent_lane=4;s->extended_turn=!extended_first;
         }
