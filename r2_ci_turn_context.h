@@ -135,9 +135,10 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     int ok=!r2_ci_consolidation_token(index,&t) && !r2_ci_delivery_token(index,&j) &&
         !memcmp(t.bytes,target->bytes,16) && !memcmp(j.bytes,journal->bytes,16);
     R2CIKnowledgeItem items[R2_CI_CONTEXT_CANDIDATES]={0};size_t n=0;
-    for(size_t i=0;ok && i<nk;i++)
-        ok=!r2_ci_knowledge_collect_key(index,R2_CI_KNOWLEDGE_HYPOTHESIS,&keys[i],0,INT64_MAX,
-            R2_CI_CONTEXT_CANDIDATES,UINT64_C(1)<<i,items,&n);
+    uint64_t bits[R2_CI_CONTEXT_CUES]={0};
+    for(size_t i=0;i<nk;i++) bits[i]=UINT64_C(1)<<i;
+    if(ok) ok=!r2_ci_knowledge_collect_many(index,R2_CI_KNOWLEDGE_HYPOTHESIS,keys,bits,nk,
+        0,INT64_MAX,R2_CI_CONTEXT_CANDIDATES,items,&n);
     R2CIConceptSources s={0};R2CIConceptReview review={0};R2CIAdoption adoption={0};
     R2CIRevision receipts[R2_CI_CONTEXT_SOURCES]={0};
     size_t cue_positions[R2_CI_CONTEXT_CUES]={0},checks=0;
