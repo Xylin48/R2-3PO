@@ -47,6 +47,17 @@ int main(void)
             !in.offer.id && !s.formation_after && !s.formation_through &&
             sqlite3_total_changes(s.queue)==formation_writes && sqlite3_total_changes(s.index)==index_writes);
     }
+    /* Native observations may already have committed when foreground
+       work arrives between sources. They survive, but the incomplete
+       request-local input and disposable receipt position do not. */
+    for(int check=3;check<=5;check++) {
+        int stop=check;
+        assert(r2_ci_scheduler_formation_next_mode(&s,reader,src,yield_on_receipt_check,&stop,&in)==R2_CI_FORM_NEXT_YIELDED &&
+            !in.offer.id && !in.lengths[0] && !in.lengths[1] && !s.formation_after && !s.formation_through &&
+            sqlite3_total_changes(s.queue)==formation_writes &&
+            scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING &&
+            !scalar(s.index,"SELECT count(*) FROM ci_formation_result;"));
+    }
     assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==offer);
     char *json=r2_ci_formation_json(&in);
     assert(json && strstr(json,"green apples") && strstr(json,"ripe fruit") && !strstr(json,"assistant speculation"));free(json);
