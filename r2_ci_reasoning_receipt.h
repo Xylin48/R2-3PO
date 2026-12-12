@@ -3,6 +3,7 @@
 #include "r2_ci_knowledge_result.h"
 #include "r2_ci_cumulative_manifest_store.h"
 #include "r2_ci_extended_decision.h"
+#include "r2_ci_audit_epoch.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 
@@ -286,6 +287,7 @@ typedef struct {
     const R2CIConceptSources *sources;
     const R2CIConceptSelection *selection;
     const R2CICumulativePlan *cumulative;
+    int64_t retry_epoch;
 } R2CIReasoningAppendContext;
 /* The expanded decision is still the original knowledge intent. Attach
  * its complete manifest in the same workspace checkpoint transaction;
@@ -374,8 +376,12 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
             r2_ci_concept_rotation_gap_append_tx(work,t->id,t->version,i,s->rotation_roots[i],
                 row->id,s->rotation_epoch,s->rotation_through,&row->lineage.root.key,a->decision->gaps[i])) return -1;
     }
-    if(d->extended_retry && (r2_ci_extended_retry_append_tx(work,t,review,&d->extended) ||
-        r2_ci_reasoning_slots_check_tx(work,t,d->considered,d->considered_count))) return -1;
+    if(d->extended_retry) {
+        int64_t epoch=0;
+        if(r2_ci_extended_retry_append_tx(work,t,review,&d->extended) ||
+            r2_ci_reasoning_slots_check_tx(work,t,d->considered,d->considered_count) ||
+            r2_ci_audit_epoch(work,t->id,&epoch) || epoch!=a->retry_epoch) return -1;
+    }
     return 0;
 }
 
@@ -512,13 +518,22 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(n!=1 || memcmp(fresh.seal,d->extended_offer.seal,32) ||
             memcmp(fresh.manifest,d->extended_offer.manifest,32)) return R2_CI_CONCEPT_RETRY;
     }
+    int64_t retry_epoch=0;
+    if(d->extended_retry && r2_ci_audit_epoch(work,selection->thread,&retry_epoch)) return R2_CI_CONCEPT_ERROR;
     if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0] || d->extended_retry) {
         R2CIExtendedAttention extended={0};
         int n=r2_ci_extended_attention(work,index,selection->thread,selection->version,&current,&extended);
         if(n<0) return R2_CI_CONCEPT_ERROR;
         if(n!=1 || !r2_ci_extended_attention_same(&extended,&selection->extended) ||
             !r2_ci_extended_attention_same(&extended,&d->extended)) return R2_CI_CONCEPT_RETRY;
-        if(d->extended_retry && !r2_ci_extended_retry_allowed(&extended)) return R2_CI_CONCEPT_RETRY;
+        if(d->extended_retry) {
+            if(!r2_ci_extended_retry_allowed(&extended)) return R2_CI_CONCEPT_RETRY;
+            if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_ERROR;
+            int64_t epoch=0;
+            int valid=!r2_ci_audit_epoch(work,selection->thread,&epoch) && epoch==retry_epoch &&
+                !r2_ci_extended_retry_deferrals_tx(work,&extended.progress);
+            if(r2_ci_finish(work,valid)) return R2_CI_CONCEPT_ERROR;
+        }
         if(extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot)) {
             size_t slot=d->extended_slot?d->extended_slot:d->extended_deferred_slot;
             R2CIExtendedPrior prior={0};
@@ -548,7 +563,7 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         else if(t.count<R2_CI_THREAD_DEPS) t.deps[t.count++]=*v;
     }
     R2CIReasoningAppendContext append={.decision=d,.sources=&selection->refresh.sources,
-        .selection=selection,.cumulative=&cumulative};
+        .selection=selection,.cumulative=&cumulative,.retry_epoch=retry_epoch};
     R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append_scoped,&append);
     if(result==R2_CI_CONCEPT_OK) *out=t;
     return result;

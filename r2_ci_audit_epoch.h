@@ -27,6 +27,36 @@
     " BEGIN " R2_CI_AUDIT_RECEIPT("old.receipt") R2_CI_AUDIT_RECEIPT("new.receipt") " END;" \
     "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_d AFTER DELETE ON " TABLE \
     " BEGIN " R2_CI_AUDIT_RECEIPT("old.receipt") " END;"
+/* Install separately from the older receipt triggers so upgrades
+ * acquire deferral tracking without recreating existing triggers. */
+#define R2_CI_AUDIT_DEFERRED(ROW) \
+    "INSERT INTO ci_extended_audit_epoch(scope,serial) SELECT thread,1 " \
+    "FROM ci_extended_deferred_v1 WHERE receipt=" ROW " " \
+    "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;"
+#define R2_CI_AUDIT_DEFERRED_INPUT(TABLE,KEY) \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_deferred_audit_i AFTER INSERT ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_DEFERRED("new." KEY) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_deferred_audit_u AFTER UPDATE ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_DEFERRED("old." KEY) R2_CI_AUDIT_DEFERRED("new." KEY) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_deferred_audit_d AFTER DELETE ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_DEFERRED("old." KEY) " END;"
+/* Replacement may displace a receipt owned by another thread.
+ * Check the occupied receipt before SQLite resolves unique conflicts. */
+#define R2_CI_AUDIT_RECEIPT_REPLACE(TABLE) \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_replace_i BEFORE INSERT ON " TABLE \
+    " BEGIN " R2_CI_AUDIT_RECEIPT_OWNER(TABLE) " END;" \
+    "CREATE TRIGGER IF NOT EXISTS main." TABLE "_audit_replace_u BEFORE UPDATE OF receipt ON " TABLE \
+    " WHEN new.receipt<>old.receipt BEGIN " R2_CI_AUDIT_RECEIPT_OWNER(TABLE) " END;"
+#define R2_CI_AUDIT_RECEIPT_OWNER(TABLE) \
+    "INSERT INTO ci_extended_audit_epoch(scope,serial) SELECT thread,1 FROM " TABLE \
+    " WHERE receipt=new.receipt AND thread<>new.thread ON CONFLICT(scope) DO UPDATE SET serial=serial+1;"
+#define R2_CI_AUDIT_REASONING_VERSION \
+    "INSERT INTO ci_extended_audit_epoch(scope,serial) SELECT new.thread,1 WHERE EXISTS(" \
+    "SELECT 1 FROM ci_concept_reasoning r WHERE r.thread=new.thread AND r.version=new.version AND (" \
+    "EXISTS(SELECT 1 FROM ci_extended_assessment a WHERE a.receipt=r.id) OR " \
+    "EXISTS(SELECT 1 FROM ci_extended_synthesis s WHERE s.receipt=r.id) OR " \
+    "EXISTS(SELECT 1 FROM ci_extended_deferred_v1 d WHERE d.receipt=r.id))) " \
+    "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;"
 #define R2_CI_AUDIT_EPOCH_TABLE \
     "CREATE TABLE IF NOT EXISTS main.ci_extended_audit_epoch(" \
     "scope INTEGER PRIMARY KEY CHECK(scope>=0)," \
@@ -40,6 +70,12 @@ static inline int r2_ci_audit_index_init(sqlite3 *index)
         R2_CI_AUDIT_RECORD("ci_inventory_source","candidate")
         "CREATE TRIGGER IF NOT EXISTS main.ci_ref_audit_i AFTER INSERT ON ci_ref "
         "WHEN EXISTS(SELECT 1 FROM ci_inventory_source WHERE source=new.id) "
+        "BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
+        /* REPLACE can remove a different ID via the native key without
+           running its delete trigger when recursive triggers are off. */
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ref_audit_replace_i BEFORE INSERT ON ci_ref "
+        "WHEN EXISTS(SELECT 1 FROM ci_ref r JOIN ci_inventory_source s ON s.source=r.id "
+        "WHERE r.generation=new.generation AND r.owner=new.owner AND r.native_id=new.native_id) "
         "BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_ref_audit_u AFTER UPDATE OF id,generation,owner,native_id ON ci_ref "
         "BEGIN " R2_CI_AUDIT_BUMP("0") " END;"
@@ -81,6 +117,24 @@ static inline int r2_ci_audit_workspace_init(sqlite3 *work)
         R2_CI_AUDIT_RECEIPT_TABLE("ci_concept_knowledge_intent")
         R2_CI_AUDIT_RECEIPT_TABLE("ci_cumulative_assessment")
         R2_CI_AUDIT_RECEIPT_TABLE("ci_cumulative_synthesis")
+        R2_CI_AUDIT_RECORD("ci_extended_deferred_v1","thread")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_concept_reasoning","id")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_concept_reasoning_source","receipt")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_concept_knowledge_intent","receipt")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_cumulative_assessment","receipt")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_cumulative_synthesis","receipt")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_extended_assessment","receipt")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_extended_synthesis","receipt")
+        R2_CI_AUDIT_DEFERRED_INPUT("ci_extended_deferral_seal_v1","receipt")
+        R2_CI_AUDIT_RECEIPT_REPLACE("ci_extended_assessment")
+        R2_CI_AUDIT_RECEIPT_REPLACE("ci_extended_synthesis")
+        R2_CI_AUDIT_RECEIPT_REPLACE("ci_extended_deferred_v1")
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_reasoning_audit_replace_i "
+        "BEFORE INSERT ON ci_concept_reasoning BEGIN " R2_CI_AUDIT_REASONING_VERSION " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_concept_reasoning_audit_replace_u "
+        "BEFORE UPDATE OF thread,version ON ci_concept_reasoning "
+        "WHEN new.thread<>old.thread OR new.version<>old.version "
+        "BEGIN " R2_CI_AUDIT_REASONING_VERSION " END;"
         "CREATE TABLE IF NOT EXISTS main.ci_extended_audit_cursor("
         "thread INTEGER PRIMARY KEY REFERENCES ci_thread(id),"
         "seed BLOB NOT NULL CHECK(length(seed)=32),"
@@ -114,4 +168,9 @@ static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
 #undef R2_CI_AUDIT_RECEIPT
 #undef R2_CI_AUDIT_RECEIPT_TABLE
 #undef R2_CI_AUDIT_EPOCH_TABLE
+#undef R2_CI_AUDIT_DEFERRED
+#undef R2_CI_AUDIT_DEFERRED_INPUT
+#undef R2_CI_AUDIT_REASONING_VERSION
+#undef R2_CI_AUDIT_RECEIPT_REPLACE
+#undef R2_CI_AUDIT_RECEIPT_OWNER
 #endif

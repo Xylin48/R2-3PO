@@ -669,6 +669,16 @@ static int run(int eligible)
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended_retry_available && !parse(&in,retry,&d) && d.extended_retry);
         int64_t reasoning=scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;");
+        sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='Changed before authorization.' WHERE ordinal=1;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
+            scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning);
+        sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='First-pass deferral rationale.' WHERE ordinal=1;");
+        /* A historical database may carry original receipts without
+           seals. The same verification leaves them attributable. */
+        sql(s.work,"BEGIN; DROP TABLE ci_extended_deferral_seal_v1;");
+        assert(!r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress));
+        sql(s.work,"ROLLBACK;");
         sql(s.work,"CREATE TRIGGER fail_retry BEFORE INSERT ON ci_extended_retry_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
@@ -682,6 +692,31 @@ static int run(int eligible)
             scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==first_deferred &&
             scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning);
         sql(s.work,"DROP TRIGGER distort_retry;");
+        int64_t prior_epoch=0;
+        assert(!r2_ci_audit_epoch(s.work,t.id,&prior_epoch) && prior_epoch>0);
+        const char *prior_mutations[]={
+            "UPDATE ci_extended_deferred_v1 SET note='Distorted prior rationale.' WHERE thread=new.thread AND ordinal=1;",
+            "INSERT OR REPLACE INTO ci_extended_deferred_v1 SELECT thread,fence,review,ref,ordinal,version,receipt,slot,"
+            "generation,native_id,observation,revision,digest,'Replacement prior rationale.' "
+            "FROM ci_extended_deferred_v1 WHERE thread=new.thread AND ordinal=1;",
+            "UPDATE ci_concept_reasoning SET wait=1 WHERE id=(SELECT receipt FROM ci_extended_deferred_v1 "
+            "WHERE thread=new.thread AND ordinal=1);"
+        };
+        for(size_t i=0;i<sizeof(prior_mutations)/sizeof(prior_mutations[0]);i++) {
+            char trigger[640];
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_retry_prior AFTER INSERT ON ci_extended_retry_v1 "
+                "BEGIN %s END;",prior_mutations[i]);
+            assert(n>0 && (size_t)n<sizeof(trigger));
+            sql(s.work,trigger);
+            assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR &&
+                !scalar(s.work,"SELECT count(*) FROM ci_extended_retry_v1;") &&
+                scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
+                scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1 WHERE note='First-pass deferral rationale.';")==first_deferred &&
+                r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+            int64_t after_rollback=0;
+            assert(!r2_ci_audit_epoch(s.work,t.id,&after_rollback) && after_rollback==prior_epoch);
+            sql(s.work,"DROP TRIGGER distort_retry_prior;");
+        }
         for(size_t slot=1;slot<=d.considered_count;slot++) {
             char trigger[320];
             int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_retry_source AFTER INSERT ON ci_extended_retry_v1 "
@@ -716,7 +751,13 @@ static int run(int eligible)
         assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
         b=&s.recurrent.maintenance;
         int second_deferred=eligible==7?1:0;
+        int64_t original_epoch=0,changed_epoch=0;
+        assert(!r2_ci_audit_epoch(s.work,t.id,&original_epoch) && original_epoch==prior_epoch);
         sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='Changed before retrieval.' WHERE native_id=1;");
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        b=&s.recurrent.maintenance;
+        assert(!r2_ci_audit_epoch(s.work,t.id,&changed_epoch) && changed_epoch>original_epoch);
         assert(prepare_result(&s,src,&t,&sel,&in)==-1 && !in.json && !in.count &&
             r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
         sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='First-pass deferral rationale.' WHERE native_id=1;");
@@ -1142,6 +1183,18 @@ static int run(int eligible)
     assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
         R2_CI_EXT_AUDIT_PROGRESS && advanced);
     assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==1);
+    /* Exercise native-key REPLACE with delete triggers disabled. The
+       catalog still points to the displaced ID until rollback. */
+    int64_t original_identity=0,replaced_identity=0;
+    assert(!r2_ci_audit_epoch(s.index,0,&original_identity));
+    int64_t foreign_keys=scalar(s.index,"PRAGMA foreign_keys;");
+    sql(s.index,"PRAGMA foreign_keys=OFF; PRAGMA recursive_triggers=OFF; BEGIN; "
+        "INSERT OR REPLACE INTO ci_ref(generation,owner,native_id) "
+        "SELECT generation,owner,native_id FROM ci_ref WHERE id=(SELECT min(source) FROM ci_inventory_source);");
+    assert(!r2_ci_audit_epoch(s.index,0,&replaced_identity) && replaced_identity>original_identity);
+    sql(s.index,"ROLLBACK;");
+    if(foreign_keys) sql(s.index,"PRAGMA foreign_keys=ON;");
+    assert(!r2_ci_audit_epoch(s.index,0,&replaced_identity) && replaced_identity==original_identity);
     r2_ci_scheduler_close(&s);
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
         !r2_ci_scheduler_enable_reasoning(&s));
