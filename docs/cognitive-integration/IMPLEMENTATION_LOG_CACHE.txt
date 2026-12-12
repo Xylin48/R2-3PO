@@ -3909,3 +3909,31 @@ writers, outages, corrections, restart and the new oversized cases,
 retained all 2,000 original episode identities and completed its initial
 backlog in 36,513 scheduler calls. Instrumented execution took 69.05
 seconds at 617,752 KiB peak RSS.
+
+At a6e7396 all 44 native fixtures also passed under ASan/UBSan with
+leak checks disabled. The full production conversation fixture passed
+over real loopback HTTP with scripted replies. The linked Life Log and
+writable legacy schema fixtures passed under the same sanitizers.
+A separate scheduler run injected an over-budget report from a different
+generation. It preserved both the prior cursor and the empty gap set.
+
+The production version-switch fixture used d978ddf and a6e7396 on the
+same disposable stores. With the initial startup range completed,
+the current executable preserved the 8 MiB source row, recorded one
+gap and acknowledged the later original conversation. After a
+synthetic correction and a restart, it published one receipt for
+the original ID. The previous executable then reopened the stores
+and saved another native conversation. Both original conversation
+IDs and texts survived, and all four stores passed SQLite integrity
+and foreign-key checks.
+
+The first disposable executable probe timed out while still traversing
+pre-existing startup IDs. Completing that setup range before adding
+the exercise rows isolated the intended append workload. A focused
+fixture initially attempted the new scenario on a scheduler that the
+preceding worker-exit case had closed. It now explicitly reopens that
+scheduler before the workload.
+
+Workbook coverage includes III CI-15/17/21, IV A09/A10/A27/A28 and
+V33/V39/V40. Live model inference and physical-device acceptance
+remain open.
