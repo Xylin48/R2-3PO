@@ -26,6 +26,7 @@ import r2_offline_conversation_integration as fixture
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc"
 CONTEXT = 8192
+LEGACY_DIARY = (1, "Compatibility fixture original diary evidence.", "2024-01-01 15:00:00")
 OWNERS = {
     "workspace": "SELECT store FROM ci_workspace_meta WHERE id=1",
     "queue": "SELECT token,target FROM ci_queue_meta WHERE id=1",
@@ -291,8 +292,77 @@ def turn_processed(workspace: Path, marker: str) -> bool:
         raise
 
 
+def seed_legacy_diary(workspace: Path) -> None:
+    home = workspace / "R2"
+    home.mkdir()
+    with closing(sqlite3.connect(home / "r2_memory.db")) as db, db:
+        db.execute("CREATE TABLE diary_entries(id INTEGER PRIMARY KEY, entry TEXT, created_at TEXT)")
+        db.execute("INSERT INTO diary_entries VALUES(?,?,?)", LEGACY_DIARY)
+
+
+def native_owner_history(workspace: Path) -> dict[str, set[tuple]]:
+    """Retain original native diary/action identities, not pending flags."""
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        return {
+            "native_diaries": set(db.execute("SELECT id,entry,created_at FROM diary_entries")),
+            "native_diary_links": set(db.execute(
+                "SELECT diary_entry_id,log_event_id,relationship FROM r2_diary_entry_links "
+                "WHERE log_event_id>0")),
+            "native_reflections": set(db.execute(
+                "SELECT l.diary_entry_id,e.id,e.category,e.event_type,e.source "
+                "FROM r2_sensory_journal_reflection_links l JOIN r2_log_events e ON e.id=l.event_id")),
+            "native_writes": set(db.execute(
+                "SELECT id,category,event_type,source,summary,details FROM r2_log_events "
+                "WHERE event_type='write_succeeded'")),
+        }
+
+
+def native_owner_case(name: str) -> tuple[str, str, str, str]:
+    return (
+        "Compatibility fixture write original content " + name,
+        f"compatibility-{name}.txt",
+        f"Original native action content for {name}.\n",
+        "Compatibility fixture reflection on the original evidence " + name + ".",
+    )
+
+
+def owner_write_processed(workspace: Path, case: tuple[str, str, str, str]) -> bool:
+    request, filename, content, _ = case
+    path = workspace / filename
+    if not path.is_file() or path.read_bytes() != content.encode("utf-8"):
+        return False
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        rows = db.execute("SELECT assistant_text FROM r2_log_conversations WHERE user_text=?",
+                          (request,)).fetchall()
+        writes = db.execute(
+            "SELECT id FROM r2_log_events WHERE event_type='write_succeeded' "
+            "AND summary LIKE ?", (f"%/{filename} (success)",)).fetchall()
+        assert len(rows) <= 1 and len(writes) <= 1
+        return rows == [(fixture.REPLY,)] and len(writes) == 1
+
+
+def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> bool:
+    entry = case[3]
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        diaries = db.execute("SELECT id FROM diary_entries WHERE entry=?", (entry,)).fetchall()
+        assert len(diaries) <= 1
+        links = db.execute(
+            "SELECT e.id FROM diary_entries d "
+            "JOIN r2_sensory_journal_reflection_links l ON l.diary_entry_id=d.id "
+            "JOIN r2_log_events e ON e.id=l.event_id "
+            "WHERE d.entry=? AND e.event_type='reflection_completed'", (entry,)).fetchall()
+        assert len(links) <= 1
+        return len(diaries) == 1 and len(links) == 1
+
+
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
-             expect_attached: bool, log: Path, progress_timeout: int) -> None:
+             expect_attached: bool, log: Path, progress_timeout: int,
+             owner_case: tuple[str, str, str, str] | None = None) -> None:
     os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
     env = fixture.runtime_environment(workspace, url, CONTEXT)
     with log.open("w", encoding="utf-8") as output:
@@ -306,6 +376,15 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
             if expect_attached:
                 await_condition(process, log, lambda: turn_processed(workspace, marker), progress_timeout)
+            if owner_case:
+                process.stdin.write("talk " + owner_case[0] + "\n")
+                process.stdin.flush()
+                await_condition(process, log, lambda: owner_write_processed(workspace, owner_case), progress_timeout)
+                process.stdin.write("diary\n")
+                process.stdin.flush()
+                await_condition(process, log, lambda: owner_diary_processed(workspace, owner_case)
+                                and "Diary operation completed." in log.read_text(errors="replace"),
+                                progress_timeout)
             process.stdin.write("exit\n")
             process.stdin.flush()
             assert process.wait(timeout=30) == 0
@@ -313,6 +392,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             if process.poll() is None:
                 process.kill()
                 process.wait()
+            if process.stdin is not None:
+                process.stdin.close()
     text = log.read_text(errors="replace")
     assert "[R2-3PO shut down.]" in text, text[-12000:]
     assert ("Recurrent storage coordinator attached" in text) == expect_attached
@@ -320,9 +401,15 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
     assert "Derived store preparation failed" not in text
 
 
-def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None:
+def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
+           native_owners: bool = False) -> None:
     workspace = base / "workspace"
     workspace.mkdir()
+    owner_history: dict[str, set[tuple]] = {}
+    owner_cases: list[tuple[str, str, str, str]] = []
+    if native_owners:
+        seed_legacy_diary(workspace)
+        owner_history = {"native_diaries": {LEGACY_DIARY}}
     # Also pass opt-in environment to a compile-disabled executable:
     # runtime flags must not secretly enable unavailable code.
     cases = (
@@ -345,8 +432,17 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None
         for name, build_name, opted_in, attached in cases:
             before = store_bytes(workspace)
             marker = "Compatibility fixture original native report " + name
-            run_case(binaries[build_name], workspace, url, marker, opted_in, attached,
-                     base / (name + ".log"), progress_timeout)
+            owner_case = native_owner_case(name) if native_owners else None
+            if owner_case:
+                request, filename, content, entry = owner_case
+                fixture.LocalOllama.compatibility_writes = {request: (filename, content)}
+                fixture.LocalOllama.compatibility_diary_entry = entry
+            try:
+                run_case(binaries[build_name], workspace, url, marker, opted_in, attached,
+                         base / (name + ".log"), progress_timeout, owner_case)
+            finally:
+                fixture.LocalOllama.compatibility_writes = {}
+                fixture.LocalOllama.compatibility_diary_entry = None
             rows, generation = native_snapshot(workspace)
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
             matching = [key for key, value in rows.items() if value[-2] == marker]
@@ -368,6 +464,14 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None
             history = durable_history(workspace)
             preserve_history(old_history, history, name)
             old_history = history
+            if owner_case:
+                owner_cases.append(owner_case)
+                current_owners = native_owner_history(workspace)
+                preserve_history(owner_history, current_owners, name + "/native-owners")
+                for completed in owner_cases:
+                    assert owner_write_processed(workspace, completed), name
+                    assert owner_diary_processed(workspace, completed), name
+                owner_history = current_owners
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
                   f"generation={generation.hex() if generation else 'unenrolled'} "
                   f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))} "
@@ -385,6 +489,8 @@ def main() -> int:
     parser.add_argument("--baseline", default=BASELINE)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--native-owners", action="store_true",
+                        help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
     parser.add_argument("--progress-timeout", type=int, default=180,
                         help="Seconds allowed for each newly persisted turn to be consolidated")
     args = parser.parse_args()
@@ -404,9 +510,11 @@ def main() -> int:
             for mode, enabled in (("off", False), ("on", True)):
                 name = label + "-" + mode
                 binaries[name] = build(source, base, name, enabled, args.sanitize)
-        matrix(base, binaries, args.progress_timeout)
+        matrix(base, binaries, args.progress_timeout, args.native_owners)
     print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
           "every enabled transition consolidated its new turn.")
+    if args.native_owners:
+        print("PASS: original legacy diary plus eight explicit linked diaries and exact native writes survived all transitions.")
     return 0
 
 

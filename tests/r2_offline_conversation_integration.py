@@ -133,6 +133,10 @@ IMAGINE_RESULT = "In this hypothetical scene, quartzlight illuminates snow besid
 class LocalOllama(BaseHTTPRequestHandler):
     reflection_recall = False
     reflection_no_action = False
+    # Optional compatibility matrix cases. Empty/None preserves the
+    # ordinary offline fixture's original deterministic behavior.
+    compatibility_writes: dict[str, tuple[str, str]] = {}
+    compatibility_diary_entry: str | None = None
     requests: list[dict] = []
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
@@ -189,6 +193,10 @@ class LocalOllama(BaseHTTPRequestHandler):
                      f"{FOLLOWUP_FILE_CONTENT}[END WRITE]")
         if current_index >= 0 and user_messages[current_index] == LEARNING_RESTART_REQUEST:
             reply = SELF_REPORT_REPLY
+        if foreground and current_index >= 0 and user_messages[current_index] in self.compatibility_writes:
+            filename, content = self.compatibility_writes[user_messages[current_index]]
+            reply = (REPLY if has_tool_result else
+                     f"I will write the compatibility fixture.\n[WRITE] {filename}\n{content}[END WRITE]")
         if current_index >= 0 and user_messages[current_index] == WRITE_REQUEST:
             reply = (REPLY + "\n[DELETE] hidden-sentinel.txt"
                       "\n[DIARY]\nFOLLOWUP_PRIVATE_CONTROL_SENTINEL\n[END DIARY]"
@@ -278,7 +286,7 @@ class LocalOllama(BaseHTTPRequestHandler):
                     return
                 reply = "NONE"
         elif "private autonomous reflection process" in system:
-            reply = MANUAL_DIARY_ENTRY
+            reply = self.compatibility_diary_entry or MANUAL_DIARY_ENTRY
         elif "The diary entry is written separately." in system:
             if self.reflection_recall:
                 reply = f"[RECALL] {REFLECTION_RECALL_CUE}"

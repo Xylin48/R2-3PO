@@ -6015,3 +6015,31 @@ Audit 613 follow-up, actually executed in the local container:
   actual Git archive or native component binaries were used in this
   synthetic run. Audit 612/613 full native component and executable
   gates remain outstanding.
+
+
+### Audit 614 | 2026-12-12 | P5 Phase F | Native diary/action executable compatibility coverage
+
+Continued from 6dbcea8 (audit 613). Added optional --native-owners to
+the existing V38/V39 executable matrix. Its eight old/new,
+compile-disabled/runtime-disabled transitions now can seed a genuine
+legacy diary schema before the initial start, issue one distinct
+ordinary scripted foreground file write and explicit diary command
+per transition, wait for exact original file bytes, one persisted
+conversation and successful action event, one exact diary with its
+native reflection-completion link, and normal shutdown. After each
+transition it preserves all prior native diary rows, stable link and
+reflection identities, successful write event details, exact files
+and prior conversation/derived history, with SQLite integrity and
+foreign-key checks. Pending projection flags are not required to stay
+frozen. The default loopback model behavior and conversation-only
+matrix remain unchanged unless the new option is selected. The
+optional fixture uses ordinary harmless files in a disposable
+workspace and a scripted model, not installed models or hardware.
+The new executable coverage is authored, not executed natively here.
+
+Next include python tests/r2_cognitive_compatibility.py --native-owners
+alongside the original matrix and the seeded native component gate;
+run each against the actual baseline and candidate before closing
+V38/V39. The existing production code is unchanged in this audit.
+P5 remains open. No main merge, physical deployment, Alternate Self
+Lab or Living Colors integration.
