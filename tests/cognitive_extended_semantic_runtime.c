@@ -103,6 +103,27 @@ static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
         t->id,t->version,result);
     assert(result==1);
 }
+/* Differential check: the exact aggregate cache must match a cold
+ * read of both ledgers and the independent assessment tail. */
+static void compare_cold_progress(R2CISchedulerRuntime *s,const R2CIThread *t,const R2CIConceptReview *review)
+{
+    R2CIExtendedProgress cold={0},warm={0};
+    int64_t writes=sqlite3_total_changes64(s->work);
+    sql(s->work,"BEGIN;");
+    assert(r2_ci_extended_progress_base_tx(s->work,t->id,t->version,review,&cold)==1 &&
+        !r2_ci_extended_gap_progress_tx(s->work,t->version,&cold) &&
+        !r2_ci_extended_deferred_progress_tx(s->work,t->version,&cold) &&
+        r2_ci_extended_progress_tx(s->work,t->id,t->version,review,&warm)==1 &&
+        r2_ci_extended_progress_same(&cold,&warm));
+    if(cold.gaps || cold.deferred) {
+        R2CIExtendedProgress cached={0};
+        assert(r2_ci_extended_progress_base_tx(s->work,t->id,t->version,review,&cached)==1 &&
+            r2_ci_extended_progress_cache_read_tx(s->work,t->version,&cached)==1 &&
+            r2_ci_extended_progress_same(&cold,&cached));
+    }
+    sql(s->work,"COMMIT;");
+    assert(sqlite3_total_changes64(s->work)==writes);
+}
 static R2CIExtendedAuditResult audit_run(R2CISchedulerRuntime *s,R2CIExtendedAudit *audit)
 {
     for(int unit=0;unit<100;unit++) {
@@ -649,7 +670,8 @@ static int run(int eligible)
             if(!deferred && !old_start) old_start=in.extended.progress.session.start;
             assert(!parse(&in,deferred?defer:assessment,&d));
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
-            t=saved;r2_ci_reasoning_input_release(&in);
+            t=saved;compare_cold_progress(&s,&t,&sel.review);
+            r2_ci_reasoning_input_release(&in);
         }
         prepare(&s,src,&t,&sel,&in);
         assert(!in.extended.next.ref && in.extended.progress.done==first_done &&
@@ -798,7 +820,8 @@ static int run(int eligible)
                 sql(s.work,"UPDATE ci_extended_deferred_v1 SET note='First-pass deferral rationale.' WHERE native_id=1;");
             }
             assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
-            t=saved;r2_ci_reasoning_input_release(&in);
+            t=saved;compare_cold_progress(&s,&t,&sel.review);
+            r2_ci_reasoning_input_release(&in);
         }
         prepare(&s,src,&t,&sel,&in);
         assert(!in.extended.next.ref && in.extended.progress.done==ROOTS-second_deferred &&
@@ -865,7 +888,8 @@ static int run(int eligible)
             assert(!r2_ci_extended_root_epoch(s.work,t.id,R2_CI_ROOT_DEFERRED,&after[0]) &&
                 !r2_ci_extended_root_epoch(s.work,t.id,R2_CI_ROOT_ASSESSED,&after[1]) &&
                 after[0]-before[0]==(native%2!=0) && after[1]-before[1]==(native%2==0));
-            t=saved;r2_ci_reasoning_input_release(&in);
+            t=saved;compare_cold_progress(&s,&t,&sel.review);
+            r2_ci_reasoning_input_release(&in);
         }
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
@@ -1074,6 +1098,7 @@ static int run(int eligible)
             }
             assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED);
             assert(scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==i+1);
+            compare_cold_progress(&s,&t,&sel.review);
             if(i) assert(scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==i);
         }
         /* Every checked append after the first page should finish on its
