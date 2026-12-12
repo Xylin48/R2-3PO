@@ -97,14 +97,19 @@ typedef struct {
 
 static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
 {
+    if(!work || !p || (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
+        !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=!r2_ci_extended_decision_exact_tx(work,p->receipt,&p->offer,p->note,p->operation,1);
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
-        "WHERE receipt=?1 AND state=1 AND operation=?2;",-1,&st,NULL);
+    int rc=ok?sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
+        "WHERE receipt=?1 AND state=1 AND operation=?2;",-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->receipt);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->operation,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1?1:-1;
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
+        !r2_ci_extended_decision_exact_tx(work,p->receipt,&p->offer,p->note,p->operation,state);
+    return r2_ci_finish(work,ok)?-1:1;
 }
 
 /* Read one native dependency after destination verification. A recoverable

@@ -110,6 +110,6 @@ static inline int r2_ci_extended_result_insert_tx(sqlite3 *db,const R2CIExtended
     if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,9,r.note,-1,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,10,slots.bytes,(int)slots.at,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1?0:-1;
 }
 #endif
