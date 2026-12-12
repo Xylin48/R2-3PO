@@ -49,6 +49,73 @@ static int64_t hypothesis(sqlite3 *idx,sqlite3 *src,R2EvidenceKey a,R2EvidenceKe
 {
     int64_t id=0;assert(!r2_ci_candidate_create(idx,&a,&b,"proposed_relation",scope,reader,src,&id) && id>0);return id;
 }
+typedef struct {size_t statements,schema_probes;} DiscoveryTrace;
+static int discovery_trace(unsigned event,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    DiscoveryTrace *trace=context;
+    if(event==SQLITE_TRACE_STMT) {
+        trace->statements++;
+        const char *query=sqlite3_sql(statement);
+        if(query && strstr(query,"name='ci_candidate_cue'")) trace->schema_probes++;
+    }
+    return 0;
+}
+/* Compare the same bound and cue identities using single-key and batched
+ * discovery. Include duplicate native keys, absent IDs, another generation
+ * and the high cue bit. Results must not depend on SQL traversal order. */
+static void check_discovery_batch(sqlite3 *idx,R2EvidenceKey a,R2EvidenceKey b,
+    R2EvidenceKey c,R2EvidenceKey mirror,int64_t first)
+{
+    R2EvidenceKey missing=a,replaced=a;
+    missing.id=INT64_MAX;
+    replaced.generation.bytes[0]^=0x80;
+    if(!r2_evidence_generation_valid(&replaced.generation)) replaced.generation.bytes[1]=1;
+    const R2EvidenceKey choices[]={a,b,c,mirror,missing,replaced};
+    R2EvidenceKey keys[R2_CI_WORKSPACE_MAX];
+    uint64_t bits[R2_CI_WORKSPACE_MAX];
+    for(size_t i=0;i<R2_CI_WORKSPACE_MAX;i++) {
+        keys[i]=choices[i%(sizeof(choices)/sizeof(choices[0]))];
+        bits[i]=UINT64_C(1)<<i;
+    }
+    const size_t counts[]={1,12,R2_CI_WORKSPACE_MAX};
+    const size_t caps[]={1,2,4,8};
+    const int64_t cursors[]={0,first};
+    int writes=sqlite3_total_changes(idx);
+    sql(idx,"BEGIN;");
+    for(int kind=R2_CI_KNOWLEDGE_HYPOTHESIS;kind<=R2_CI_KNOWLEDGE_ASSOCIATION;kind++)
+        for(size_t i=0;i<sizeof(counts)/sizeof(counts[0]);i++)
+            for(size_t j=0;j<sizeof(caps)/sizeof(caps[0]);j++)
+                for(size_t k=0;k<sizeof(cursors)/sizeof(cursors[0]);k++) {
+                    R2CIKnowledgeItem single[8]={0},batch[8]={0};
+                    size_t sn=0,bn=0;
+                    DiscoveryTrace before={0},after={0};
+                    assert(sqlite3_trace_v2(idx,SQLITE_TRACE_STMT,discovery_trace,&before)==SQLITE_OK);
+                    for(size_t cue=0;cue<counts[i];cue++)
+                        assert(!r2_ci_knowledge_collect_key(idx,kind,&keys[cue],
+                            cursors[k],INT64_MAX,caps[j],bits[cue],single,&sn));
+                    assert(sqlite3_trace_v2(idx,SQLITE_TRACE_STMT,discovery_trace,&after)==SQLITE_OK);
+                    assert(!r2_ci_knowledge_collect_many(idx,kind,keys,bits,counts[i],
+                        cursors[k],INT64_MAX,caps[j],batch,&bn));
+                    assert(sqlite3_trace_v2(idx,0,NULL,NULL)==SQLITE_OK);
+                    assert(sn==bn && bn<=caps[j]);
+                    for(size_t item=0;item<sn;item++)
+                        assert(single[item].id==batch[item].id && single[item].matched==batch[item].matched);
+                    if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) {
+                        assert(before.schema_probes==counts[i] && after.schema_probes==1);
+                        assert(before.statements-after.statements==counts[i]-1);
+                    } else assert(!before.schema_probes && !after.schema_probes &&
+                        before.statements==after.statements);
+                }
+    R2CIKnowledgeItem empty[1]={0};size_t n=0;
+    assert(!r2_ci_knowledge_collect_many(idx,R2_CI_KNOWLEDGE_HYPOTHESIS,
+        NULL,NULL,0,0,INT64_MAX,1,empty,&n) && !n);
+    keys[1].id=0;
+    assert(r2_ci_knowledge_collect_many(idx,R2_CI_KNOWLEDGE_HYPOTHESIS,
+        keys,bits,2,0,INT64_MAX,1,empty,&n)==-1 && !n);
+    sql(idx,"COMMIT;");
+    assert(sqlite3_total_changes(idx)==writes && sqlite3_get_autocommit(idx));
+}
 /* Repeatable native-store pressure regression. No timing threshold:
  * actual robot performance depends on hardware and source-owner load. */
 static void pressure_open(const char *dir,const char *name,sqlite3 **db)
@@ -183,6 +250,7 @@ int main(void)
     assert(!relation_reader(src,2,&bundle) && !r2_ci_ingest_relation_bundle(idx,&bundle,&edge2));
     r2_evidence_relation_bundle_release(&bundle);
     R2CIAssociation assoc={0};assert(r2_ci_assoc_refresh(idx,edge,relation_reader,src,&assoc)==R2_CI_ASSOC_READY);
+    check_discovery_batch(idx,a,b,c,mirror,first);
     R2CIKnowledgePage p={0};int sw=sqlite3_total_changes(src),iw=sqlite3_total_changes(idx),ww=sqlite3_total_changes(work);
     assert(!r2_ci_knowledge_page(work,idx,R2_CI_KNOWLEDGE_HYPOTHESIS,0,INT64_MAX,1,&p));
     assert(p.count==1 && p.has_more && p.next_after==first && p.items[0].matched==3 && p.items[0].current==3);
