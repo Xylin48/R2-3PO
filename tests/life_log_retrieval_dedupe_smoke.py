@@ -18,11 +18,11 @@ assert "r2_history_append_unique_row(history, record.event_id," in helper
 assert "history->ids[i] == id" in dedupe
 assert "record.offset" in helper and "record.length" in helper
 assert "max_chars" not in helper and "found[i] == '\\n'" not in helper
-collector_start = helper.index("static void r2_collect_life_history(")
+collector_start = helper.index("static int r2_collect_life_history_cue(")
 collector_end = helper.index("static size_t r2_activity_cues(", collector_start)
 collector = helper[collector_start:collector_end]
 assert "r2_collect_life_history(keywords, keyword_count, history_search_limit," in builder
-assert "r2_log_search_additional_records(keywords[i], 3, include_operational," in collector
+assert "r2_log_search_additional_records(keyword, 3, include_operational," in collector
 assert "selection->ids, selection->count, &found" in collector
 assert "r2_log_search_additional_records" in header
 assert "if (!previously_selected) ++selected_events;" in log

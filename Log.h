@@ -458,6 +458,11 @@ int r2_log_search_additional_records_observed(const char *query, int limit, int 
     const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
     struct R2EvidenceGeneration *generation, size_t observe_limit,
     R2LogCueObserver observe, void *context);
+/* One earliest additional direct match, without expanding its links.
+ * Shares the exact generation/record snapshot contract above. */
+int r2_log_search_earlier_record_observed(const char *query, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    struct R2EvidenceGeneration *generation, R2LogCueObserver observe, void *context);
 /* Recent captured observations and recorded activity outcomes independent of search terms. */
 int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch);
 void r2_log_release_records(R2LogRecordBatch *batch);

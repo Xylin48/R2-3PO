@@ -4588,7 +4588,7 @@ static void log_observe_selected_cue(sqlite3 *connection, const R2LogRecordBatch
 
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                           LogQueryKind kind, const int64_t *selected_ids, size_t selected_count,
-                          R2EvidenceGeneration *generation, size_t observe_limit,
+                          int earlier, R2EvidenceGeneration *generation, size_t observe_limit,
                           R2LogCueObserver observe, void *context)
 {
     sqlite3_stmt *statement = NULL;
@@ -4641,16 +4641,18 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "OR (category='sensory' AND event_type IN ('visual_experience','speech_transcribed')) "
         "ORDER BY id DESC LIMIT ?;";
 
-    const char *sql_search =
-        "SELECT id, utc_time, local_time, category, event_type, summary, "
-        "details, source, memory_saved FROM r2_log_events "
-        "WHERE (?3=0 OR (" LOG_CONVERSATIONAL_EVENT("") ")) AND ("
-        "instr(lower(summary),lower(?1))>0 OR instr(lower(details),lower(?1))>0 "
-        "OR instr(lower(event_type),lower(?1))>0 OR instr(lower(category),lower(?1))>0 "
-        "OR instr(lower(source),lower(?1))>0 "
-        "OR EXISTS (SELECT 1 FROM r2_log_conversations c WHERE c.event_id=r2_log_events.id "
+#define LOG_TOPIC_SEARCH \
+        "SELECT id, utc_time, local_time, category, event_type, summary, " \
+        "details, source, memory_saved FROM r2_log_events " \
+        "WHERE (?3=0 OR (" LOG_CONVERSATIONAL_EVENT("") ")) AND (" \
+        "instr(lower(summary),lower(?1))>0 OR instr(lower(details),lower(?1))>0 " \
+        "OR instr(lower(event_type),lower(?1))>0 OR instr(lower(category),lower(?1))>0 " \
+        "OR instr(lower(source),lower(?1))>0 " \
+        "OR EXISTS (SELECT 1 FROM r2_log_conversations c WHERE c.event_id=r2_log_events.id " \
         "AND (instr(lower(c.user_text),lower(?1))>0 OR instr(lower(c.assistant_text),lower(?1))>0))) "
-        "ORDER BY id DESC LIMIT ?2;";
+    const char *sql_search = earlier ? LOG_TOPIC_SEARCH "ORDER BY id ASC LIMIT ?2;" :
+        LOG_TOPIC_SEARCH "ORDER BY id DESC LIMIT ?2;";
+#undef LOG_TOPIC_SEARCH
 
     const char *sql = query ? sql_search : sql_recent;
     if (kind == LOG_QUERY_RECENT_EXPERIENCES) sql = sql_recent_experiences;
@@ -4680,7 +4682,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         return NULL;
     }
 
-    if (query) {
+    if (query && !earlier) {
         const char *sql_links =
             "SELECT l.relationship, l.notes, e.id, e.category, e.event_type, "
             "e.summary, e.details, e.source, e.utc_time, e.local_time, "
@@ -4917,7 +4919,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
 
 char *r2_log_recent(int limit)
 {
-    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, NULL, 0, NULL, NULL);
+    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, 0, NULL, 0, NULL, NULL);
 }
 
 char *r2_log_search(const char *query, int limit)
@@ -4925,7 +4927,7 @@ char *r2_log_search(const char *query, int limit)
     if (!valid_text(query))
         return r2_log_recent(limit);
 
-    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, NULL, 0, NULL, NULL);
+    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, 0, NULL, 0, NULL, NULL);
 }
 
 static int search_record_batch(const char *query, int limit, R2LogRecordBatch *batch,
@@ -4933,7 +4935,7 @@ static int search_record_batch(const char *query, int limit, R2LogRecordBatch *b
 {
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
-    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0, NULL, 0, NULL, NULL);
+    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0, 0, NULL, 0, NULL, NULL);
     if (!batch->text) { r2_log_release_records(batch); return -1; }
     return 0;
 }
@@ -4948,8 +4950,8 @@ int r2_log_search_conversation_records(const char *query, int limit, R2LogRecord
     return search_record_batch(query, limit, batch, LOG_QUERY_CONVERSATIONAL);
 }
 
-int r2_log_search_additional_records_observed(const char *query, int limit, int include_operational,
-    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+static int search_additional_records_observed(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch, int earlier,
     R2EvidenceGeneration *generation, size_t observe_limit,
     R2LogCueObserver observe, void *context)
 {
@@ -4962,13 +4964,30 @@ int r2_log_search_additional_records_observed(const char *query, int limit, int 
     }
     batch->text = query_events(query, limit, batch,
         include_operational ? LOG_QUERY_OPERATIONAL : LOG_QUERY_CONVERSATIONAL,
-        selected_ids, selected_count, generation, observe_limit, observe, context);
+        selected_ids, selected_count, earlier, generation, observe_limit, observe, context);
     if (!batch->text) {
         if (generation) *generation = (R2EvidenceGeneration){0};
         r2_log_release_records(batch);
         return -1;
     }
     return 0;
+}
+
+int r2_log_search_additional_records_observed(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    R2EvidenceGeneration *generation, size_t observe_limit,
+    R2LogCueObserver observe, void *context)
+{
+    return search_additional_records_observed(query,limit,include_operational,selected_ids,selected_count,
+        batch,0,generation,observe_limit,observe,context);
+}
+
+int r2_log_search_earlier_record_observed(const char *query, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    R2EvidenceGeneration *generation, R2LogCueObserver observe, void *context)
+{
+    return search_additional_records_observed(query,1,include_operational,selected_ids,selected_count,
+        batch,1,generation,1,observe,context);
 }
 
 int r2_log_search_additional_records_scoped(const char *query, int limit, int include_operational,

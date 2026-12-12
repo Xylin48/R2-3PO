@@ -494,6 +494,34 @@ def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url
     print("PASS: a short follow-up after restart reached retrieval and the answer with its exact antecedent.")
 
 
+def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> None:
+    memory = workspace / "R2" / "r2_memory.db"
+    original = "The samovarzz was put behind the copper pot."
+    prompt = "Samovarzz?"
+    with closing(sqlite3.connect(memory)) as db, db:
+        history = (original, *(f"Samovarzz mention {n}." for n in range(1, 25)))
+        for text in history:
+            reply = "Recorded here."
+            details = f"USER SAID:\n{text}\nR2 REPLIED:\n{reply}"
+            event = db.execute(
+                "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
+                "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
+                "'cognitive history fixture',?,'r2_talk');", (details,),
+            ).lastrowid
+            db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?);",
+                       (event, text, reply))
+
+    start = len(LocalOllama.requests)
+    conversation(binary, workspace, url, (prompt,), 8192)
+    answers = [request for request in LocalOllama.requests[start:]
+               if CONVERSATION_OPENING in request["messages"][0]["content"]
+               and request["messages"][-1] == {"role": "user", "content": prompt}]
+    assert len(answers) == 1, answers
+    context = answers[0]["messages"][0]["content"]
+    assert original in context and history[-2] in context, context
+    print("PASS: an older native cue and recent matching conversations reached the same first answer request.")
+
+
 def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
     for context in (8192, 4096):
         start = len(LocalOllama.requests)
@@ -2282,6 +2310,8 @@ def main() -> int:
             oversized_startup_memory(binary, workspace, url)
             legacy_memory_only_startup(binary, workspace, url)
             preserve_immediate_followup_after_restart(binary, workspace, url)
+            if cognitive_fixture_enabled():
+                preserve_older_cognitive_cue(binary, workspace, url)
             autonomously_recall_past_event(binary, workspace, url)
         finally:
             server.shutdown()

@@ -3763,3 +3763,41 @@ with a freely chosen state tag. No prompt wording was altered in
 this workload.
 
 Workbook coverage includes III section 08 and IV A15/A25/A26.
+
+### Audit 573 | 2026-12-11 | P5 Phase F | Older evidence under repeated cues
+
+The 16-start production pressure test of 1bbb144 exposed a second
+foreground issue. By startup 10 the index was attached and its adoption
+manifest still intact. Repeated queries had filled the Life Log's
+per-keyword recent-result slots and the bounded cue list with later
+matches. The original native event never entered the exact-key concept
+lookup. SQLite and the learning receipt had both survived.
+
+An incomplete observed Life Log cue can now supplement its recent
+results with one earliest additional direct match. The existing native
+owner renders the row and the observer takes its generation and
+fingerprint in the same SQLite read snapshot. The foreground has at
+most two supplemental searches within its existing cue receipt budget.
+The supplemental lookup excludes already selected native IDs and skips
+relationship expansion. Existing public queries retain their original
+search order, and the optional search requires an enrolled native
+generation. No schema or model change is required.
+
+The direct Life Log fixture checks temporal selection, exclusion,
+and exact observation of the original native ID. The production HTTP
+fixture seeds an original native utterance and 24 later matches. Its
+first answer request contains the original and a recent match on
+the current code. The same check on 1bbb144 reproduced the omission
+of the original while retaining the recent evidence. Both strict
+production builds passed. The first refinement also completed all
+16 alternately locked/available executable starts with exact native
+turns and the original 53-root adoption carried on available starts.
+
+The full scripted conversation suite passed on 1bbb144, including
+ordered readiness in service mode. The native vision request fixture
+passed with synthetic transport and encoder, including archive
+persistence and cancellation. The separate legacy media service
+fixture reached core readiness but could not open its Unix socket
+in this environment. It did not reach its VCR assertions.
+
+This extends workbook III section 08 and CI-07 and IV A15/A16.

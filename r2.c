@@ -8063,68 +8063,90 @@ static void r2_history_observe_cue(void *context, size_t ordinal,
 }
 #endif
 
+static int r2_collect_life_history_cue(const char *keyword, int include_operational,
+                                       int observe_cues, int earlier, R2HistorySelection *selection)
+{
+    R2LogRecordBatch found = {0};
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    R2EvidenceGeneration generation = {0};
+    R2CITurnCueReceipt observed[R2_CI_CONTEXT_CUES] = {0};
+    size_t first = selection->count;
+    size_t observe_limit = first < R2_CI_CONTEXT_CUES ? R2_CI_CONTEXT_CUES-first : 0;
+    int cognitive = observe_cues && atomic_load(&cognitive_context_ready);
+    int rc = earlier ? r2_log_search_earlier_record_observed(keyword, include_operational,
+        selection->ids, selection->count, &found, &generation, r2_history_observe_cue, observed) :
+        r2_log_search_additional_records_observed(keyword, 3, include_operational,
+            selection->ids, selection->count, &found,
+            cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
+            cognitive ? r2_history_observe_cue : NULL, observed);
+    if (rc == 0 && found.count) {
+        if (!selection->count)
+            selection->cognitive_generation = generation;
+        else if (memcmp(selection->cognitive_generation.bytes, generation.bytes,
+                        sizeof(generation.bytes))) {
+            /* An unknown generation still permits legacy text retrieval.
+               Withhold scoped relations from a mixed selection. */
+            int changed = r2_evidence_generation_valid(&selection->cognitive_generation) &&
+                          r2_evidence_generation_valid(&generation);
+            selection->cognitive_generation = (R2EvidenceGeneration){0};
+            memset(selection->cognitive_cues, 0, sizeof(selection->cognitive_cues));
+            if (changed) {
+                r2_log_release_records(&found);
+                return -1;
+            }
+        }
+    }
+#else
+    (void)observe_cues;
+    (void)earlier;
+    int rc = r2_log_search_additional_records(keyword, 3, include_operational,
+        selection->ids, selection->count, &found);
+#endif
+    if (rc != 0 || r2_history_append_unique_records(selection, &found) != 0) {
+        r2_log_release_records(&found);
+        return -1;
+    }
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    if (r2_evidence_generation_valid(&selection->cognitive_generation))
+        for (size_t j=0;j<observe_limit && j<found.count && first+j<selection->count;j++) {
+            R2CITurnCueReceipt *v = &observed[j];
+            if (r2_evidence_key_valid(&v->key) && v->key.id == selection->ids[first+j] &&
+                !memcmp(v->key.generation.bytes, selection->cognitive_generation.bytes, 16))
+                selection->cognitive_cues[first+j] = *v;
+        }
+#endif
+    int incomplete = found.incomplete;
+    r2_log_release_records(&found);
+    return incomplete;
+}
+
 static void r2_collect_life_history(const char *const *keywords, size_t count,
                                     int search_limit, int include_operational,
                                     int observe_cues, R2HistorySelection *selection)
 {
-#ifndef R2_ENABLE_COGNITIVE_INTEGRATION
-    (void)observe_cues;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    int earlier_remaining = 2;
 #endif
     int searches = 0;
     size_t i = 0;
     for (; i < count && searches < search_limit; ++i) {
         if (!r2_history_keyword_searchable(keywords[i])) continue;
-        R2LogRecordBatch found = {0};
         ++searches;
+        int rc = r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 0, selection);
+        if (rc) selection->incomplete = 1;
+        if (rc < 0) break;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-        R2EvidenceGeneration generation = {0};
-        R2CITurnCueReceipt observed[R2_CI_CONTEXT_CUES]={0};
-        size_t first=selection->count;
-        size_t observe_limit=first<R2_CI_CONTEXT_CUES?R2_CI_CONTEXT_CUES-first:0;
-        int cognitive=observe_cues && atomic_load(&cognitive_context_ready);
-        int rc = r2_log_search_additional_records_observed(keywords[i], 3, include_operational,
-            selection->ids, selection->count, &found,
-            cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
-            cognitive ? r2_history_observe_cue : NULL, observed);
-        if (rc == 0 && found.count) {
-            if (!selection->count)
-                selection->cognitive_generation = generation;
-            else if (memcmp(selection->cognitive_generation.bytes, generation.bytes,
-                            sizeof(generation.bytes))) {
-                /* Never combine two known lineages. If either identity
-                   is unavailable, preserve legacy text retrieval but do
-                   not derive a scoped relation from the mixed selection. */
-                int changed = r2_evidence_generation_valid(&selection->cognitive_generation) &&
-                              r2_evidence_generation_valid(&generation);
-                selection->cognitive_generation = (R2EvidenceGeneration){0};
-                memset(selection->cognitive_cues,0,sizeof(selection->cognitive_cues));
-                if (changed) {
-                    r2_log_release_records(&found);
-                    selection->incomplete = 1;
-                    break;
-                }
-            }
+        /* Preserve recent matches while giving older native evidence a
+           bounded route back into an exact-key concept lookup. Reserve
+           up to two supplemental direct matches for incomplete cues. */
+        if (rc && earlier_remaining && observe_cues &&
+            r2_evidence_generation_valid(&selection->cognitive_generation) &&
+            selection->count < R2_CI_CONTEXT_CUES) {
+            --earlier_remaining;
+            if (r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 1, selection) < 0)
+                break;
         }
-#else
-        int rc = r2_log_search_additional_records(keywords[i], 3, include_operational,
-            selection->ids, selection->count, &found);
 #endif
-        if (rc != 0 || r2_history_append_unique_records(selection, &found) != 0) {
-            r2_log_release_records(&found);
-            selection->incomplete = 1;
-            break;
-        }
-#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-        if (r2_evidence_generation_valid(&selection->cognitive_generation))
-            for (size_t j=0;j<observe_limit && j<found.count && first+j<selection->count;j++) {
-                R2CITurnCueReceipt *v=&observed[j];
-                if (r2_evidence_key_valid(&v->key) && v->key.id==selection->ids[first+j] &&
-                    !memcmp(v->key.generation.bytes,selection->cognitive_generation.bytes,16))
-                    selection->cognitive_cues[first+j]=*v;
-            }
-#endif
-        if (found.incomplete) selection->incomplete = 1;
-        r2_log_release_records(&found);
     }
     for (; i < count; ++i) {
         if (r2_history_keyword_searchable(keywords[i])) {

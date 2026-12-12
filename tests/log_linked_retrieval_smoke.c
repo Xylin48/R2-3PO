@@ -109,6 +109,13 @@ static int additional_retrieval_ok(void)
         !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
     r2_log_release_records(&scoped_batch);
     cues=(ObservedCues){0};
+    ok = ok && r2_log_search_earlier_record_observed("ADDITIONAL-CUE-BASE",0,
+        ids+2,3,&scoped_batch,&observed,capture_cue,&cues)==0 &&
+        scoped_batch.count==1 && scoped_batch.incomplete && cues.calls==1 &&
+        cues.ids[0]==ids[0] && scoped_batch.records[0].event_id==ids[0] &&
+        !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
+    r2_log_release_records(&scoped_batch);
+    cues=(ObservedCues){0};
     ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-CUE-BASE",3,0,
         ids+3,2,&scoped_batch,NULL,2,capture_cue,&cues)==0 && scoped_batch.count==3 && !cues.calls;
     r2_log_release_records(&scoped_batch);
