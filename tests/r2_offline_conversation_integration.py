@@ -213,6 +213,9 @@ class LocalOllama(BaseHTTPRequestHandler):
                 and any(cue in user_messages[current_index] for cue in ("Ternwick", "Aldercoil"))):
             reply = "\n".join(cue.lower() for cue in ("Ternwick", "Aldercoil")
                               if cue in user_messages[current_index])
+        elif ("internal associative-memory retrieval planner" in system and current_index >= 0
+                and user_messages[current_index] == "Pinehinge? Hidden fastener?"):
+            reply = "cinnabarlatch"
         elif "autonomous needs controller" in system:
             if any(f"Fridge food: {FRIDGE_FOOD}" in message for message in user_messages):
                 reply = f"[WORLD] fridge_eat|{FRIDGE_FOOD}"
@@ -541,6 +544,43 @@ def uninterrupted_mixed_topic_continuity(binary: Path, workspace: Path, url: str
         ).fetchall()
     assert rows == [(prompt, REPLY) for prompt in turns], rows
     print("PASS: uninterrupted mixed-topic turns preserved original and corrected evidence and exact dialogue.")
+
+
+def novel_ambiguous_direct_retrieval(binary: Path, workspace: Path, url: str) -> None:
+    # CI-19: a semantic cue not present in the exact question resolves a
+    # native conversation despite another cue's malformed archived details.
+    # No adopted relation or concept for these subjects is preseeded.
+    original = "The Cinnabarlatch was placed under the ash board."
+    damaged = "An earlier Pinehinge observation."
+    prompt = "Pinehinge? Hidden fastener?"
+    memory = workspace / "R2" / "r2_memory.db"
+    with closing(sqlite3.connect(memory)) as db, db:
+        for utterance in (original, damaged):
+            reply = "Recorded here."
+            details = f"USER SAID:\n{utterance}\nR2 REPLIED:\n{reply}"
+            if utterance == damaged:
+                details += "\0trailing bytes"
+            event = db.execute(
+                "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
+                "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
+                "'novel retrieval fixture',?,'r2_talk');", (details,),
+            ).lastrowid
+            db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?);",
+                       (event, utterance, reply))
+    start = len(LocalOllama.requests)
+    conversation(binary, workspace, url, (prompt,), 8192)
+    requests = [request for request in LocalOllama.requests[start:]
+                if request["messages"][-1] == {"role": "user", "content": prompt}]
+    planners = [request for request in requests
+                if "internal associative-memory retrieval planner" in request["messages"][0]["content"]]
+    answers = [request for request in requests
+               if CONVERSATION_OPENING in request["messages"][0]["content"]]
+    assert len(planners) == len(answers) == 1, requests
+    answer = answers[0]["messages"][0]["content"]
+    assert original in answer and damaged not in answer, answer
+    assert "could not be read fully:" in answer and "Life Log" in answer, answer
+    assert "An incomplete search does not prove a memory is absent." in answer, answer
+    print("PASS: a novel ambiguous question retained exact input, semantic cues, direct evidence and incomplete coverage.")
 
 
 def recall_archived_vision_without_live_input(binary: Path, workspace: Path, url: str, context: int = 8192) -> None:
@@ -2424,6 +2464,7 @@ def main() -> int:
             preserve_immediate_followup_after_restart(binary, workspace, url)
             recall_archived_vision_without_live_input(binary, workspace, url)
             uninterrupted_mixed_topic_continuity(binary, workspace, url)
+            novel_ambiguous_direct_retrieval(binary, workspace, url)
             if cognitive_fixture_enabled():
                 preserve_older_cognitive_cue(binary, workspace, url)
             autonomously_recall_past_event(binary, workspace, url)
