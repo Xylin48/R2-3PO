@@ -418,7 +418,7 @@ static inline int r2_ci_extended_gap_scan_tx(sqlite3 *work,int64_t version,
        is created. Require contiguous, strictly ordered root references
        and nondecreasing versions, not strictly increasing versions. */
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,
+    const char query[]=
         "SELECT count(*),count(DISTINCT g.ordinal),coalesce(max(g.ordinal),0),coalesce(max(g.ref),0),"
         "coalesce(sum(CASE WHEN g.ref>0 AND g.ordinal>0 AND g.version>=g.fence AND g.version<=?4 "
         "AND (g.ordinal=1 OR (prev.ref<g.ref AND prev.version<=g.version)) "
@@ -432,13 +432,17 @@ static inline int r2_ci_extended_gap_scan_tx(sqlite3 *work,int64_t version,
         "THEN 1 ELSE 0 END),0) FROM main.ci_extended_gap g "
         "LEFT JOIN main.ci_extended_gap prev ON prev.thread=g.thread AND prev.review=g.review "
         "AND prev.fence=g.fence AND prev.ordinal=g.ordinal-1 "
-        "WHERE g.thread=?1 AND g.fence=?2 AND g.review=?3 AND g.ordinal>=?6;",-1,&st,NULL);
+        "WHERE g.thread=?1 AND g.fence=?2 AND g.review=?3";
+    char *sql=sqlite3_mprintf("%s%s",query,append?" AND g.ordinal>=?6;":";");
+    if(!sql) return -1;
+    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
+    sqlite3_free(sql);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,p->gap_fence);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p->session.review,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,version);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p->session.start);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,append?prefix+1:INT64_MIN);
+    if(rc==SQLITE_OK && append) rc=sqlite3_bind_int64(st,6,prefix+1);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t count=0,last=0;
     if(rc==SQLITE_ROW) {
@@ -502,30 +506,19 @@ static inline int r2_ci_extended_deferred_conflict_tx(sqlite3 *work,const R2CIEx
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && (found==0 || found==1)?found:-1;
 }
 
-/* A deferral is an attributed model choice, not a source gap or a vote.
- * Scope it to the same review fence as observational gaps, including
- * before the first semantic assessment. Legacy workspaces have no table.
- * Check every counted receipt against its independently recorded input
- * slot and checkpoint. Count distinct rows, not retries or a stored ordinal.
- * The ordinal index also permits a predecessor lookup for each row: a
- * valid tail alone cannot establish the order of earlier deferrals. */
-static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
+/* The cold and one-row deferral scans use the same attribution,
+ * predecessor and cross-ledger predicates. The checked prefix must
+ * already have been validated under the caller's write transaction. */
+static inline int r2_ci_extended_deferred_scan_tx(sqlite3 *work,int64_t version,
+    R2CIExtendedProgress *p,int append)
 {
-    int64_t present=0;
-    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_deferred_v1';",&present)) return -1;
-    if(!present) return 0;
+    int64_t prefix=append?p->deferred:0;
+    if(p->done<0 || p->done>p->session.total || p->gaps<0 ||
+        p->gaps>p->session.total-p->done || prefix<0 ||
+        prefix>p->session.total-p->done-p->gaps ||
+        (append && prefix==p->session.total-p->done-p->gaps)) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,
-        "SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 LIMIT 1;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;
-    if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
-    if(!found) return 0;
-    if(r2_ci_extended_pass_fence_tx(work,p,version,&p->deferred_fence)) return -1;
-    st=NULL;
-    rc=sqlite3_prepare_v2(work,
+    const char query[]=
         "SELECT count(*),coalesce(max(d.ordinal),0),coalesce(max(d.ref),0),coalesce(max(d.version),0),"
         "coalesce(sum(CASE WHEN r.thread=d.thread AND r.version=d.version AND r.polarity=0 AND r.status=0 "
         "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
@@ -550,7 +543,11 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
         "AND prev.fence=d.fence AND prev.ordinal=d.ordinal-1 "
         "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=d.receipt AND x.slot=d.slot "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=d.thread AND c.version=d.version "
-        "WHERE d.thread=?1 AND d.review=?2 AND d.fence=?3;",-1,&st,NULL);
+        "WHERE d.thread=?1 AND d.review=?2 AND d.fence=?3";
+    char *sql=sqlite3_mprintf("%s%s",query,append?" AND d.ordinal>=?8;":";");
+    if(!sql) return -1;
+    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
+    sqlite3_free(sql);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,p->deferred_fence);
@@ -558,13 +555,15 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,p->session.target.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,p->session.journal.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,p->session.start);
+    if(rc==SQLITE_OK && append) rc=sqlite3_bind_int64(st,8,prefix+1);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t count=0,last=0,last_version=0;
     if(rc==SQLITE_ROW) {
         count=sqlite3_column_int64(st,0);
         last=sqlite3_column_int64(st,2);last_version=sqlite3_column_int64(st,3);
-        int ok=count>=0 && count==sqlite3_column_int64(st,1) &&
-            count==sqlite3_column_int64(st,4) && count<=p->session.total-p->done-p->gaps &&
+        int ok=count>=0 && count<=p->session.total-p->done-p->gaps-prefix &&
+            (!append || count==1) && prefix+count==sqlite3_column_int64(st,1) &&
+            count==sqlite3_column_int64(st,4) &&
             (count?last>0 && last_version>p->deferred_fence && last_version<=version:!last && !last_version);
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
@@ -577,17 +576,41 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,p->deferred_fence);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,count);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,prefix+count);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW && sqlite3_column_int64(st,0)==last &&
         sqlite3_column_int64(st,1)==last_version) rc=sqlite3_step(st);
     else rc=SQLITE_ERROR;
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    p->deferred=count;p->deferred_after=last;
+    p->deferred=prefix+count;p->deferred_after=last;
     if(last>p->traversed_after) p->traversed_after=last;
     return 0;
 }
 
+/* A deferral is an attributed model choice, not a source gap or a vote.
+ * Scope it to the same review fence as observational gaps, including
+ * before the first semantic assessment. Legacy workspaces have no table.
+ * Check every counted receipt against its independently recorded input
+ * slot and checkpoint. Count distinct rows, not retries or a stored ordinal.
+ * The ordinal index also permits a predecessor lookup for each row: a
+ * valid tail alone cannot establish the order of earlier deferrals. */
+static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
+{
+    int64_t present=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_deferred_v1';",&present)) return -1;
+    if(!present) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
+    if(!found) return 0;
+    if(r2_ci_extended_pass_fence_tx(work,p,version,&p->deferred_fence)) return -1;
+    return r2_ci_extended_deferred_scan_tx(work,version,p,0);
+}
 /* No previous session is resurrected after its observed basis changes.
  * Ordinary non-assessment checkpoints can intervene on the same basis.
  * A new session is only written on the first explicit assessment. */
