@@ -163,7 +163,7 @@ static inline int r2_ci_concept_selection_record_gap(
         r2_ci_extended_progress_same(&p,&s->extended.progress) &&
         s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done-p.deferred;
     int64_t fence=p.gap_fence;
-    if(ok && !p.gaps) ok=!r2_ci_extended_gap_fence_tx(work,&p.session,s->version,&fence);
+    if(ok && !p.gaps) ok=!r2_ci_extended_pass_fence_tx(work,&p.session,s->version,&fence);
     if(ok) {
         sqlite3_stmt *st=NULL;
         int rc=sqlite3_prepare_v2(work,
