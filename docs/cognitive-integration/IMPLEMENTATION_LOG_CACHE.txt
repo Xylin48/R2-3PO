@@ -5987,3 +5987,31 @@ Actually executed before this commit: exact audit 612 Python driver
 changed driver and native assertions still require execution. No new
 complete native build or executable compatibility verdict. P5 remains
 open. No main merge, deployment, Alternate Self Lab or Living Colors.
+
+Audit 613 follow-up, actually executed in the local container:
+- Exact committed transfer header section from R2CIExtendedPending
+  through r2_ci_extended_pending_finish (8444 bytes, FNV-1a c1f7a392)
+  was transferred into a C/SQLite harness with the existing exact
+  decision-row readback and transaction-finish functions. Surrounding
+  stage layout, key validation and operation hash use deliberately
+  small fixture types/helpers, not the production manifest encoding.
+  GCC C11 -Wall -Wextra -Werror, ASan, UBSan and leak detection exited
+  zero. Five fractional/BLOB storage substitutions failed. Four
+  acknowledgment-trigger mutations (slot observation, verification,
+  checkpoint target, decision note) rolled back. Stale source input
+  rejected both terminal transitions until restored; exact applied
+  and obsolete transitions and duplicate acknowledgment rejection
+  passed. This is actual component SQL/transaction logic verification,
+  not a full native header closure or executable test.
+- Exact final Python pending compatibility runner (8037 ASCII bytes,
+  FNV-1a a716e90c) passed compilation. Its actual cases/snapshot/
+  destination_progress functions exercised five scenarios using
+  synthetic SQLite subprocess fixtures and the exact audit 611
+  extended_history function. All five accepted valid transitions;
+  separate synthetic faults (no progress, changed original native
+  conversation, removed delivery proof) were rejected. The first
+  invocation printed all expected checks but hit the container time
+  limit; a second invocation with a larger budget exited zero. No
+  actual Git archive or native component binaries were used in this
+  synthetic run. Audit 612/613 full native component and executable
+  gates remain outstanding.
