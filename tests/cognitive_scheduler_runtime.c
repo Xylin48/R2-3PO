@@ -43,6 +43,93 @@ static int scheduler_bounds(void *ctx,R2EvidenceBounds *out)
 {return bounds(((SchedulerSource *)ctx)->db,out);}
 static int yield_now(void *ctx){return *(int *)ctx;}
 static int yield_on_check(void *ctx){return --*(int *)ctx==0;}
+/* Drive the actual production discovery-to-selection wrapper. A held
+ * selection may span many discovery rounds (native refresh and model
+ * cooldown); none of those rounds may silently consume another thread. */
+static void concept_rounds(R2CISchedulerRuntime *s,sqlite3 *src)
+{
+    R2CIRecurrent saved=s->recurrent;
+    unsigned old_feed=s->ticks_until_feed,old_gap=s->ticks_until_gap,old_intent=s->ticks_until_intent;
+    int enabled=s->reasoning_enabled;
+    assert(!saved.selection.thread && !r2_ci_scheduler_enable_reasoning(s));
+    s->ticks_until_feed=s->ticks_until_gap=s->ticks_until_intent=1000;
+    s->recurrent.concepts=(R2CIRecurrentCursor){0};
+    int64_t ids[3]={
+        scalar(s->work,"SELECT min(thread) FROM ci_concept_checkpoint;"),
+        scalar(s->work,"SELECT thread FROM ci_concept_checkpoint GROUP BY thread ORDER BY thread LIMIT 1 OFFSET 1;"),
+        scalar(s->work,"SELECT max(thread) FROM ci_concept_checkpoint;")};
+    assert(ids[0]>0 && ids[0]<ids[1] && ids[1]<ids[2] &&
+        scalar(s->work,"SELECT count(DISTINCT thread) FROM ci_concept_checkpoint;")==3);
+    R2CISchedulerReport report={0};
+    for(int visit=0;visit<9;visit++) {
+        s->recurrent.next=R2_CI_RECURRENT_CONCEPT;
+        R2CIRecurrentCursor before=s->recurrent.concepts;
+        unsigned feed=s->ticks_until_feed,gap=s->ticks_until_gap,intent=s->ticks_until_intent;
+        unsigned narrow=s->recurrent.narrow_discovery,incomplete=s->recurrent.incomplete_discovery;
+        int work_writes=sqlite3_total_changes(s->work),index_writes=sqlite3_total_changes(s->index);
+        /* Checks 1-3 occur in the base scheduler/recurrent step.
+           Checks 4 and 5 exercise the two late foreground boundaries. */
+        for(int at=4;at<=5;at++) {
+            int stop=at;
+            assert(r2_ci_scheduler_step_select(s,bounds,read_source,src,100,30,2,
+                yield_on_check,&stop,&report)==R2_CI_SCHED_YIELDED &&
+                !report.selection_thread && !report.step.lane && !s->recurrent.selection.thread &&
+                s->recurrent.next==R2_CI_RECURRENT_CONCEPT &&
+                s->recurrent.concepts.after==before.after && s->recurrent.concepts.through==before.through &&
+                s->recurrent.narrow_discovery==narrow && s->recurrent.incomplete_discovery==incomplete &&
+                s->ticks_until_feed==feed && s->ticks_until_gap==gap && s->ticks_until_intent==intent &&
+                sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+        }
+        assert(r2_ci_scheduler_step_select(s,bounds,read_source,src,100,30,2,NULL,NULL,&report)==R2_CI_SCHED_UNIT &&
+            report.selection_thread==ids[visit%3] && report.selection_result==R2_CI_CONCEPT_REFRESH_PROGRESS &&
+            s->recurrent.selection.thread==ids[visit%3]);
+        R2CIRecurrentCursor held=s->recurrent.concepts;
+        for(int hold=0;hold<12;hold++) {
+            s->recurrent.next=R2_CI_RECURRENT_CONCEPT;
+            assert(r2_ci_scheduler_step_select(s,bounds,read_source,src,100,30,2,NULL,NULL,&report)==R2_CI_SCHED_IDLE &&
+                report.step.lane==R2_CI_RECURRENT_CONCEPT && !report.selection_thread &&
+                !report.step.page.concepts.count && s->recurrent.selection.thread==ids[visit%3] &&
+                s->recurrent.concepts.after==held.after && s->recurrent.concepts.through==held.through);
+            if(s->recurrent.selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+                assert(s->recurrent.next==R2_CI_RECURRENT_CONCEPT_SOURCE &&
+                    r2_ci_scheduler_step_select(s,bounds,read_source,src,100,30,2,NULL,NULL,&report)==R2_CI_SCHED_UNIT &&
+                    report.step.lane==R2_CI_RECURRENT_CONCEPT_SOURCE &&
+                    report.step.status==R2_CI_RECURRENT_PROGRESS);
+            } else assert(s->recurrent.next==R2_CI_RECURRENT_MAINTENANCE);
+        }
+        assert(s->recurrent.selection.result==R2_CI_CONCEPT_REFRESH_COMPLETE);
+        r2_ci_recurrent_release_concept(&s->recurrent);
+    }
+    s->recurrent=saved;s->reasoning_enabled=enabled;
+    s->ticks_until_feed=old_feed;s->ticks_until_gap=old_gap;s->ticks_until_intent=old_intent;
+}
+static int optional_formation_calls,optional_reasoning_calls,optional_formation_ready,optional_reasoning_ready;
+static int optional_formation(R2CISchedulerRuntime *s,uint64_t now,uint64_t *last,int *attempted)
+{
+    (void)s;(void)now;(void)last;(void)attempted;
+    optional_formation_calls++;return optional_formation_ready;
+}
+static int optional_reasoning(R2CISchedulerRuntime *s,uint64_t now,uint64_t *last,int *attempted)
+{
+    (void)s;(void)now;(void)last;(void)attempted;
+    optional_reasoning_calls++;return optional_reasoning_ready;
+}
+static void optional_rounds(R2CISchedulerRuntime *s)
+{
+    int first=1,attempted=0;uint64_t last=0;
+    optional_formation_ready=optional_reasoning_ready=1;
+    for(int i=0;i<1000;i++)
+        assert(r2_ci_scheduler_optional_tick(s,(uint64_t)i,&last,&attempted,&first,
+            optional_formation,optional_reasoning)==1);
+    assert(optional_formation_calls==500 && optional_reasoning_calls==500 && !attempted && !last && first);
+    optional_formation_ready=0;
+    assert(r2_ci_scheduler_optional_tick(s,1001,&last,&attempted,&first,optional_formation,optional_reasoning)==1 &&
+        optional_formation_calls==501 && optional_reasoning_calls==501 && first);
+    optional_reasoning_ready=0;
+    assert(!r2_ci_scheduler_optional_tick(s,1002,&last,&attempted,&first,optional_formation,optional_reasoning) &&
+        optional_formation_calls==502 && optional_reasoning_calls==502 && first);
+}
+
 static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration generation)
 {
     R2EvidenceKey key={generation,R2_EVIDENCE_LIFE_LOG,1};
@@ -94,6 +181,8 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
     assert(r2_ci_scheduler_candidate_next(s,&visited)==1 && visited>0);
     sql(s->index,"UPDATE ci_candidate SET scope='rotating' WHERE predicate='first';");
     assert(r2_ci_scheduler_candidate_next(s,&visited)==1 && visited>0);
+    optional_rounds(s);
+    concept_rounds(s,src);
 
     for(int id=3;id<=35;id++) {
         R2EvidenceKey root={generation,R2_EVIDENCE_LIFE_LOG,id};
