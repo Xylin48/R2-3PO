@@ -88,6 +88,16 @@ static inline int r2_ci_turn_context_receipt_tx(sqlite3 *index,const R2EvidenceK
     *position=(*checks)++;return 0;
 }
 
+/* The original index identity must survive both index snapshots. Native
+ * owner callbacks execute between them, outside the index transaction. */
+static inline int r2_ci_turn_context_binding_tx(sqlite3 *index,
+    const R2EvidenceGeneration *target,const R2EvidenceGeneration *journal)
+{
+    R2EvidenceGeneration t={0},j={0};
+    return !r2_ci_consolidation_token(index,&t) && !r2_ci_delivery_token(index,&j) &&
+        !memcmp(t.bytes,target->bytes,16) && !memcmp(j.bytes,journal->bytes,16);
+}
+
 /* 1 selected, 0 no bounded usable review, -1 index error. Snapshot
  * classification and observed native receipts, release the index
  * transaction, then re-read actual sources without modifying registry.
@@ -131,9 +141,7 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     }
     if(!nk) return 0;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2EvidenceGeneration t={0},j={0};
-    int ok=!r2_ci_consolidation_token(index,&t) && !r2_ci_delivery_token(index,&j) &&
-        !memcmp(t.bytes,target->bytes,16) && !memcmp(j.bytes,journal->bytes,16);
+    int ok=r2_ci_turn_context_binding_tx(index,target,journal);
     R2CIKnowledgeItem items[R2_CI_CONTEXT_CANDIDATES]={0};size_t n=0;
     uint64_t bits[R2_CI_CONTEXT_CUES]={0};
     for(size_t i=0;i<nk;i++) bits[i]=UINT64_C(1)<<i;
@@ -222,6 +230,12 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     if(cue_position==SIZE_MAX) return 0;
     v.cue=receipts[cue_position].key;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    /* A competing index rebind is a global failure, even if every
+       candidate, classification and source receipt happens to match. */
+    if(!r2_ci_turn_context_binding_tx(index,target,journal)) {
+        (void)r2_ci_finish(index,0);
+        return -1;
+    }
     R2CIConceptReview after={0};R2CIAdoption adopted={0};
     int found=r2_ci_concept_review_tx(index,review.candidate,&after);
     int matched=found==1 && r2_ci_concept_same(&review,&after);
