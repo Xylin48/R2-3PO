@@ -6240,3 +6240,19 @@ uses an ID-ordered bounded round. Future fairness changes must account
 for admission and acknowledgment, retain the exact owner binding, and
 keep the historical cursor truthful across restart and older readers.
 No claim that the 4096-row workload has drained or Phase F is complete.
+
+
+### Audit 619 | 2026-12-12 | P5 Phase F | Isolated sanitizer completion
+
+The monolithic ASan/UBSan native suite passed 43/44 fixtures; the
+extended semantic executable ran into its combined 420-second limit.
+Built a disposable driver that includes the exact unchanged
+tests/cognitive_extended_semantic_runtime.c, renames its main and
+dispatches its existing run(case) function in a separate process for
+each case. GCC C11 strict warnings, ASan and UBSan were enabled, with
+LeakSanitizer disabled because its sandbox initialization fails.
+All eleven cases 0–10 exited zero in isolated stores. Individual
+elapsed times ranged from 16.1 to 126.3 seconds. This covers the
+existing semantic case bodies under sanitizers, while the one-process
+sanitizer run and leak checking have separate limits. No code or
+assertions in the verified semantic fixture were changed.
