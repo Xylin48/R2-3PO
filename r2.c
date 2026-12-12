@@ -7534,11 +7534,17 @@ static int r2_history_append_bounded_row(void *context, int64_t id,
  * Keep only completed cue snapshots; independent later cues still run.
  * Allocation failure remains fatal, and a wholly unavailable source
  * cannot masquerade as a successful empty search. */
-static int r2_collect_associated_rows(
+typedef enum {
+    R2_ASSOCIATION_MATERIALIZATION_ERROR = -2,
+    R2_ASSOCIATION_UNAVAILABLE = -1,
+    R2_ASSOCIATION_OK = 0
+} R2AssociationResult;
+
+static R2AssociationResult r2_collect_associated_rows(
     const char *const keywords[], size_t keyword_count,
     R2AssociationSearchFn search_fn, R2HistorySelection *selection)
 {
-    if (!search_fn) { errno = EINVAL; return -1; }
+    if (!search_fn) { errno = EINVAL; return R2_ASSOCIATION_MATERIALIZATION_ERROR; }
     int searches = 0, completed = 0;
     size_t i = 0;
     for (; i < keyword_count && searches < R2_ASSOCIATION_CUE_LIMIT; ++i) {
@@ -7552,7 +7558,7 @@ static int r2_collect_associated_rows(
         int probe_limit = (int)selection->count + R2_ASSOCIATION_ROWS_PER_CUE + 1;
         int rc = search_fn(keywords[i], probe_limit,
                            r2_history_append_bounded_row, &bounded);
-        if (bounded.append_failed) return -1;
+        if (bounded.append_failed) return R2_ASSOCIATION_MATERIALIZATION_ERROR;
         if (rc < 0) {
             selection->count = before_count;
             selection->length = before_length;
@@ -7569,7 +7575,7 @@ static int r2_collect_associated_rows(
             break;
         }
     }
-    return searches && !completed ? -1 : 0;
+    return searches && !completed ? R2_ASSOCIATION_UNAVAILABLE : R2_ASSOCIATION_OK;
 }
 
 static char *r2_collect_associated_records(
@@ -7638,32 +7644,41 @@ static int r2_collect_diary_messages(const char *const keywords[], size_t keywor
     return rc;
 }
 
-static int r2_collect_visual_messages(Message *rows, size_t *count, size_t capacity,
+typedef int (*R2AssociationRecentFn)(int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context);
+
+/* Topic and recent history are independent native searches. A failed
+ * stream cannot invalidate a successfully completed stream or present its
+ * own tentative records as complete. Neither stream represents live sight. */
+static int r2_collect_visual_messages_from(Message *rows, size_t *count, size_t capacity,
     const char *const keywords[], size_t keyword_count, int include_recent,
+    R2AssociationSearchFn search, R2AssociationRecentFn recent,
     int *incomplete, int *unsearched_cues)
 {
     R2HistorySelection selection = {0};
     if (incomplete) *incomplete = 0;
     if (unsearched_cues) *unsearched_cues = 0;
-    int rc = r2_collect_associated_rows(keywords, keyword_count, r2_visual_visit_search, &selection);
-    if (rc == 0)
+    R2AssociationResult topic_rc = r2_collect_associated_rows(keywords, keyword_count, search, &selection);
+    int rc = topic_rc;
+    if (topic_rc == R2_ASSOCIATION_OK)
         rc = r2_history_append_messages(&selection, 0,
             "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\n",
             rows, count, capacity);
-    if (rc == 0 && include_recent) {
-        /* Keep the earlier IDs and lengths but begin a new byte segment. */
+    if (include_recent && recent && (rc == 0 || topic_rc == R2_ASSOCIATION_UNAVAILABLE)) {
+        /* Keep completed topic IDs, but begin an independent byte segment.
+           An unavailable topic search has already rolled back its rows. */
         size_t first = selection.count;
         free(selection.text);
         selection.text = NULL;
         selection.length = 0;
         R2BoundedAssociation bounded = {&selection, 0, R2_ASSOCIATION_RECENT_VISUAL_LIMIT, 0};
-        /* Topic matches may also lead the recent stream. Skip their IDs
-           while retaining up to three additional recent experiences. */
         int probe_limit = (int)first + R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1;
-        int recent_rc = r2_visual_visit_recent(probe_limit,
-                                               r2_history_append_bounded_row, &bounded);
-        if (recent_rc < 0) {
-            rc = recent_rc;
+        int recent_rc = recent(probe_limit, r2_history_append_bounded_row, &bounded);
+        if (recent_rc < 0 || bounded.append_failed) {
+            selection.incomplete = 1;
+            /* Prior topic messages already own their complete bytes.
+               Never append a partially returned recent stream. */
+            rc = !bounded.append_failed && first ? 0 : -1;
         } else {
             if (recent_rc > 0) selection.incomplete = 1;
             rc = r2_history_append_messages(&selection, first,
@@ -7671,10 +7686,18 @@ static int r2_collect_visual_messages(Message *rows, size_t *count, size_t capac
                 rows, count, capacity);
         }
     }
-    if (rc == 0 && incomplete) *incomplete = selection.incomplete;
-    if (rc == 0 && unsearched_cues) *unsearched_cues = selection.unsearched_cues;
+    if (incomplete) *incomplete = selection.incomplete;
+    if (unsearched_cues) *unsearched_cues = selection.unsearched_cues;
     r2_history_release(&selection);
     return rc;
+}
+
+static int r2_collect_visual_messages(Message *rows, size_t *count, size_t capacity,
+    const char *const keywords[], size_t keyword_count, int include_recent,
+    int *incomplete, int *unsearched_cues)
+{
+    return r2_collect_visual_messages_from(rows, count, capacity, keywords, keyword_count,
+        include_recent, r2_visual_visit_search, r2_visual_visit_recent, incomplete, unsearched_cues);
 }
 
 static size_t r2_original_archive_match_score(const char *line,
@@ -8802,7 +8825,7 @@ static char *chat_with_relevant_memories(
         if (r2_format_recent_experiences(recent_experiences, &recent_count, recent_ids) != 0)
             life_history.incomplete = 1;
         history_unavailable = life_history.incomplete;
-    }
+    } else if (query && *query) history_unavailable = 1;
 
     /* Diary reflections and visual experience descriptions are separate
        stores, so search them directly instead of assuming every experience
@@ -8830,7 +8853,7 @@ static char *chat_with_relevant_memories(
             visual_requested || r2_eyes_status() > 0,
             &visual_incomplete, &visual_cues_unsearched);
         visual_unavailable = visual_rc != 0 || visual_incomplete;
-    }
+    } else if (visual_requested || keyword_count) visual_unavailable = 1;
 
     /* Search-plan coverage is historical retrieval metadata, not a required
        instruction. Keep it with optional evidence so it cannot displace a
