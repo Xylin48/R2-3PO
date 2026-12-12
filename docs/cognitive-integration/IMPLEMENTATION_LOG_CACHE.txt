@@ -5726,3 +5726,101 @@ mixed foreground/new-experience/historical processing measurements.
 Real model, hardware and Phase G gates remain open. No main merge,
 physical deployment, Alternate Self Lab or Living Colors integration.
 P5 remains open.
+
+
+### Audit 608 | 2026-12-12 | P5 Phase F | Cross-store acknowledgement and actual progress acceptance
+
+Continued from 9494285 (audit 607). Seven implementation/fixture
+commits through 7b9661f precede this log. Audit 601 remains the last
+reported complete native production and 44-fixture run.
+
+ae37a76 carries the per-manifest staging mutation epoch throughout
+each disposable extended freshness sweep. Changed stage identity
+invalidates prior traversal even if the manifest's seal is unchanged.
+Native observation returns are checked against that stage boundary
+before consuming a source or marking its decision obsolete. The final
+index transaction checks the observed staging, delivery, candidate and
+identity epochs both before and after result publication, together
+with the actual post-write eligible review. No new durable cursor or
+wire field. 8ecb98c adds exact accepted decision readback on creation
+and acknowledgement; source acknowledgement is a separate atomic
+transaction and requires the original manifest, seal, note, operation
+and state. The destination result write checks its top-level row
+count. a350bd4 also binds decision readback to the exact original
+workspace token and checks the source stage extent. The freshness
+frame and verified cursor are read in one index snapshot, released
+before native owner I/O. 2ec65e7 distinguishes an invalidated/missing
+verification (retryable) from unreadable or corrupt proof (error).
+The source decision stays pending if acknowledgement fails after a
+successful destination commit. Original result replay remains the
+recovery path; it does not require native rereading. a366c77 adds
+native semantic assertions for decision token substitution, a stage
+mutation followed by identical-byte reverification, a post-result
+stage epoch change, and acknowledgement note substitution. Native
+assertions are authored and committed, not executed in this environment.
+
+20a820e strengthens the executable compatibility runner. Previously,
+the presence of any ci_turn_feed row could satisfy the progress
+condition on upgrade or rollback. Every enabled transition now waits
+for its own exact persisted conversation (including native generation,
+original marker, and scripted reply), the matching queue target and
+token, the feed's actual examined watermark, an acknowledged queue
+job and the destination receipt for the same generation, owner, native
+ID, revision, digest, method and episode. The destination anchor and
+native member must agree in one read snapshot. The runner repeats the
+check after shutdown. Progress timeout is a configurable test budget,
+not a production latency requirement. 7b9661f additionally retains
+all prior queue job input identities, terminal superseded/acknowledged
+jobs, turn receipts and destination anchors across all eight runtime
+transitions. Pending jobs may legitimately advance without changing
+their original identity. These history comparisons are deliberately
+small acceptance-fixture scans, not new production scheduler scans.
+No claim that all pending extended adoption variants are seeded by
+this runner.
+
+Actually executed:
+- Direct git ls-remote still failed github.com DNS resolution.
+  No complete repository checkout or native production build obtained.
+- Exact final transfer function section from pending_finish through
+  publication (9597 bytes, FNV-1a 991ed70b) and exact decision readback
+  helper (1369 bytes, FNV-1a 643d4603) transferred into the previous
+  SQLite observation/publication harness. Included actual stage epoch
+  and extent readers from the earlier verified staging extraction.
+  GCC C11 -Wall -Wextra -Werror, ASan, UBSan and leak detection passed.
+  Re-ran mixed source/synthesis observations, outage, extra observation
+  and orphan extent, stale candidate/identity/delivery boundaries,
+  proof rollback and result replay. Added missing versus corrupt stage
+  verification, native callback stage mutation before a negative
+  observation (no obsolete acknowledgement), stale completed sweep
+  with changed stage epoch, publication-trigger stage epoch mutation
+  with full rollback, acknowledged result with failed substituted-note
+  acknowledgement, wrong workspace and exact subsequent acknowledgement.
+  The source/destination SQLite rows and acknowledgement SQL are
+  real in the harness; native/stage/review/result callbacks and
+  surrounding structures are small fixtures. This is not whole-
+  application acceptance. Exact final harness process exited zero.
+- Final compatibility runner Git blob
+  049fc3b9fc08c556d952f5a03260e3c9dc11441f (16739 bytes) matched
+  the local copy and passed Python compilation. A two-commit temporary
+  synthetic Git repository exercised the actual runner's archive,
+  four synthetic build, eight transition and read-only receipt checks.
+  Eight distinct native conversation rows, four exact acknowledged
+  consolidation receipts, original queue identities and three stable
+  derived store tokens survived the final synthetic sequence.
+  Separate fixture tests rejected a missing marker, stale feed
+  watermark, wrong generation, digest, native anchor, member role,
+  pending job and wrong target binding. History checks rejected a
+  rewritten queue observation, terminal state regression and removed
+  historical receipt, while accepting legitimate pending-job progress.
+  These are synthetic runner verification results, not R2 native
+  executable results.
+
+Remaining acceptance: obtain an actual branch checkout, run strict
+enabled/disabled production builds and all native fixtures, correct
+integrated defects, run the strengthened V38/V39 executable matrix
+against audit 601 and current HEAD, and specifically exercise retained
+pending extended decisions/receipts across revision changes. Then
+complete V40 and Phase G sustained mixed-load/resource measurements.
+Physical host/model verification remains explicitly separate. No
+main merge, deployment, Alternate Self Lab or Living Colors work.
+P5 remains open.
