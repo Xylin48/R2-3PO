@@ -66,8 +66,9 @@ static inline int r2_ci_wire_header(R2CIExtendedWire *w,R2CIExtendedManifest *m)
     R2_W_BYTES(s->target.bytes);R2_W_BYTES(s->journal.bytes);
     R2_W_BYTES(s->review);R2_W_BYTES(s->inventory);R2_W_BYTES(s->seed);
     R2_W_NUMBER(p->done);R2_W_NUMBER(p->after);R2_W_NUMBER(p->last_receipt);R2_W_NUMBER(p->last_version);
-    /* Traversal bookkeeping is local. Only gap-free complete assessments export. */
-    if(!w->reading && p->gaps) return -1;
+    /* Traversal bookkeeping is local. Neither gaps nor explicit
+       deferrals may disappear across the version-one wire boundary. */
+    if(!w->reading && (p->gaps || p->deferred || p->done!=s->total)) return -1;
     R2_W_BYTES(p->chain);R2_W_NUMBER(m->sources);
     R2_W_NUMBER(m->classified_through);R2_W_NUMBER(m->cue_through);
     R2_W_NUMBER(m->subject);R2_W_NUMBER(m->object);R2_W_NUMBER(m->synthesis_receipt);
