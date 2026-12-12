@@ -103,7 +103,12 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "CHECK(prior_start=0 OR prior_start>basis_fence),"
         "PRIMARY KEY(thread,review,basis_fence),"
         "FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version),"
-        "FOREIGN KEY(receipt) REFERENCES ci_concept_reasoning(id));",
+        "FOREIGN KEY(receipt) REFERENCES ci_concept_reasoning(id));"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_retry_immutable_u BEFORE UPDATE ON ci_extended_retry_v1 "
+        "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_retry_immutable_d BEFORE DELETE ON ci_extended_retry_v1 "
+        "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
+        "CREATE INDEX IF NOT EXISTS main.ci_concept_checkpoint_review_v1 ON ci_concept_checkpoint(thread,digest,version);",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(work,ok);
 }
@@ -207,16 +212,48 @@ static inline int r2_ci_extended_intervening_review_tx(sqlite3 *work,
 static inline int r2_ci_extended_gap_fence_tx(sqlite3 *work,const R2CIExtendedSession *s,
     int64_t version,int64_t *out)
 {
+    if(!work || !s || !out || version<0) return -1;
+    *out=0;
+    /* Most changed reviews have a recent fence. Bound that backward
+       seek; for a long stable run, exclude the current digest using a
+       covering range index. Legacy stores retain the original query. */
+    int64_t lower=version>64?version-64:0;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "SELECT version FROM main.ci_concept_checkpoint WHERE thread=?1 AND version<=?2 "
-        "AND digest<>?3 ORDER BY version DESC LIMIT 1;",-1,&st,NULL);
+        "AND version>?4 AND digest<>?3 ORDER BY version DESC LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,version);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,lower);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    *out=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
-    if(rc==SQLITE_ROW) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        *out=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && *out>lower && *out<=version?
+            sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(*out || !lower) return 0;
+    int64_t indexed=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='index' "
+        "AND name='ci_concept_checkpoint_review_v1' AND tbl_name='ci_concept_checkpoint';",&indexed)) return -1;
+    const char *sql=indexed?
+        "SELECT max(v) FROM (SELECT max(version) AS v FROM main.ci_concept_checkpoint "
+        "INDEXED BY ci_concept_checkpoint_review_v1 WHERE thread=?1 AND digest<?3 AND version<=?2 "
+        "UNION ALL SELECT max(version) AS v FROM main.ci_concept_checkpoint "
+        "INDEXED BY ci_concept_checkpoint_review_v1 WHERE thread=?1 AND digest>?3 AND version<=?2);":
+        "SELECT max(version) FROM main.ci_concept_checkpoint WHERE thread=?1 AND version<=?2 AND digest<>?3;";
+    st=NULL;rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,lower);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,s->review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW) {
+        int type=sqlite3_column_type(st,0);
+        *out=sqlite3_column_int64(st,0);
+        rc=(type==SQLITE_NULL || (type==SQLITE_INTEGER && *out>0 && *out<=lower))?
+            sqlite3_step(st):SQLITE_ERROR;
+    }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
@@ -253,6 +290,7 @@ static inline int r2_ci_extended_retry_read_tx(sqlite3 *work,const R2CIExtendedS
     rc=sqlite3_prepare_v2(work,
         "SELECT a.version,a.receipt,a.prior_start,a.prior_done,a.prior_deferred,"
         "r.thread=a.thread AND r.version=a.version AND r.wait=0 AND r.polarity=0 AND r.status=0 "
+        "AND typeof(r.note)='text' AND length(CAST(r.note AS BLOB)) BETWEEN 1 AND 1024 AND instr(r.note,char(0))=0 "
         "AND c.candidate=?5 AND c.target=?6 AND c.journal=?7 AND c.digest=a.review "
         "AND EXISTS(SELECT 1 FROM main.ci_concept_reasoning_source x WHERE x.receipt=a.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment b WHERE b.receipt=a.receipt) "
@@ -287,7 +325,19 @@ static inline int r2_ci_extended_retry_read_tx(sqlite3 *work,const R2CIExtendedS
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    if(found) *out=a;
+    if(found) {
+        int64_t decisions=0;
+        if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' "
+            "AND name='ci_extended_decision_v1';",&decisions)) return -1;
+        if(decisions) {
+            st=NULL;rc=sqlite3_prepare_v2(work,
+                "SELECT 1 FROM main.ci_extended_decision_v1 WHERE receipt=?1;",-1,&st,NULL);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,a.receipt);
+            if(rc==SQLITE_OK) rc=sqlite3_step(st);
+            if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+        }
+        *out=a;
+    }
     return found;
 }
 
