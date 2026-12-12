@@ -5480,3 +5480,139 @@ native call. Real-host/model and Phase G evaluation remain open.
 
 No main merge, deployment, Living Colors or Alternate Self Lab
 integration. P5 remains open.
+
+
+### Audit 606 | 2026-12-12 | P5 Phase F | Fair concurrent delivery and exact delivery membership
+
+Continued from 6427297 (audit 605). Nine implementation/fixture
+commits through 6f3ef10 precede this log. Audit 601 remains the last
+reported full production build and 44/44 native fixture baseline.
+No newer whole-application test verdict is implied.
+
+c578553 replaces the single sticky extended freshness cursor with
+four bounded, disposable in-flight cursors. Discovery uses the
+existing finite high-water receipt round and excludes active receipt
+identities through the pending index. An available slot alternates
+discovery with a round-robin progressing sweep; a full cohort rotates
+its active slots without eviction. One opportunity still examines at
+most one receipt. A finished, missing, blocked, failed or nonadvancing
+reset sweep releases its slot so later pending decisions may enter.
+Durable pending state, staged manifests and committed observations
+remain owned by their original stores; only disposable freshness
+progress may be lost on a blocked/reset visit or process restart.
+No additional model worker, source-text retention, store or schema
+for these cursors. Four slots is a provisional bounded resource choice,
+not a universal optimal concurrency or maximum-latency claim. Waiting
+receipts may still wait for a slot to complete/release; liveness under
+continuous relevant evidence mutation is not claimed. The ordinary
+knowledge/classification/formation lanes retain their existing order
+and shared model cooldown. Foreground yield restores the entire
+disposable flight set and discovery position before any attempted
+receipt; no committed evidence is rewound.
+
+cdfdd1c adds native semantic case 10: two disjoint actual formation,
+assessment, synthesis, audit and explicit adoption paths (53 and
+44 roots), bounded verified staging, concurrent freshness visits,
+foreground interruption, restart with pending intent, shorter
+operation completing before the longer one, and independent proof
+readback for both. This is an authored fixture, not an executed
+native result in this session.
+
+105ed5a adds exact observation and proof write readback, expected
+top-level row count and post-proof epoch check. The terminal proof
+insert guard rejects replacement of an occupied manifest before
+SQLite resolves uniqueness conflicts, including recursive triggers
+OFF. 54069b6 adds native regression assertions for hidden observation
+substitution, rollback of destination publication after proof epoch
+mutation, and immutable REPLACE behavior.
+
+b7fe7d9 binds new observation writes to actual source frames, never
+synthesis pages. A prior damaged store could contain extra rows even
+though the latest valid sweep counted the correct number of source
+frames. Non-source intervals are checked during the normal freshness
+traversal. Separate indexed lower/upper extent probes reject orphan
+positions outside the verified stage. 1f8420c extends the exact
+readback/absence predicates to the entire interval ending at each
+integer frame position, rejecting legacy fractional keys that might
+otherwise fall between two visits. 93093bb installs the stronger
+frame/type guards under additive v2 trigger names and exercises a
+legacy non-source row through actual native transfer (fixture only).
+No existing valid proof or observation is rewritten at initialization.
+The new traversal verifies pending publication; it does not
+retroactively rerun a complete native sweep over already published
+legacy proofs.
+
+51424a2 rechecks the terminal delivery epoch and verified frame
+extent before result insertion. A stale completed sweep declines
+publication with pending work intact; the original proof write
+still rechecks the epoch afterward. 6f3ef10 adds the corresponding
+native no-result/no-write assertion.
+
+Actually executed in this session:
+- Direct git ls-remote failed DNS resolution for github.com. No
+  complete native production tree was retrieved.
+- Exact final scheduler receipt/dispatch section (16364 bytes,
+  FNV-1a bc8f6bf0) transferred to the prior isolated delivery harness.
+  GCC C11 -Wall -Wextra -Werror with fixture-only suppressions for
+  unused functions and compact misleading-indentation formatting,
+  ASan/UBSan and leak detection passed. Re-ran 3661 previously
+  exercised interruption assertions and 1200 mixed opportunities
+  (480 knowledge, 480 blocked extended, 240 empty).
+  Added 13 in-workspace pending decisions with variable lengths,
+  including one appended during an active round, plus one foreign
+  workspace receipt. 375 transfer visits, 125 foreground yields,
+  peak four active freshness cursors; 12 completed, one obsolete,
+  foreign receipt ignored. Injected a reset, outage, error and
+  receipt mismatch; unrelated active positions remained intact.
+  Invalid duplicate active IDs and out-of-range rotation index
+  rejected. These are exact production scheduler control functions
+  over real SQLite keyset selection with fixture transfer callbacks,
+  not real model/manifest/native owner throughput.
+- Exact final observation header Git blob
+  70c74305f2eaf36907813caa3ee597f82f76f140 (15345 bytes) compiled
+  with GCC C11 -Wall -Wextra -Werror, ASan/UBSan and leak detection
+  using fixture parent schemas and digest helpers. Legacy absence,
+  additive initialization, invalid arguments, observation substitution
+  and same-net-epoch distortion rollback, exact source interval
+  verification, synthesis/zero/orphan/fractional ordinal corruption,
+  invalid numeric types, terminal proof substitution/epoch rollback,
+  immutable update/delete/replace with recursive triggers both OFF
+  and ON, correct proof replay and file reopen passed.
+- Exact freshness/result-replay/publication section (5818 bytes,
+  FNV-1a 3a6512b9) compiled with the same strict sanitizer flags and
+  the exact observation header. Mixed source and synthesis traversal,
+  temporary source outage, legacy extra non-source row, stale
+  candidate/identity/delivery epochs with no result insertion,
+  orphan extent rejection, incomplete/changed review, destination
+  proof rollback and exact replay passed. Fixture stage, result
+  insertion and owner callbacks; not the full production adoption
+  path. All processes exited zero.
+- Component upgrade/rollback sequence used the exact audit 605
+  observation header blob a6534c1258e99f64012746adf563841b603dfd5f
+  (8547 bytes) and exact final header above in separate sanitized
+  executables, common minimal parent schemas. Old created one
+  pending observation; new initialized without row writes, retained
+  that exact row and published; old reopened upgraded schema, read
+  new proof and wrote a second valid operation; new reopened both
+  with four exact observations and two proofs intact. Foreign-key
+  checks passed at each boundary. This establishes component-level
+  compatibility only, not executable-wide V39.
+- Python SQLite synthetic WITHOUT ROWID observation index test
+  with exact new source/absence/extent SQL: 4096 rows used 31/19/35
+  VM steps; 100000 rows used 24/12/29 steps, respectively, at
+  tested end intervals. EXPLAIN QUERY PLAN showed primary-key
+  range searches in all three, including both extent subqueries.
+  No full-ledger scan or timing claim; B-tree I/O, row writes,
+  hashing and full scheduler work are excluded.
+
+All native assertions newly added in this audit are unexecuted.
+Full enabled/disabled builds and current 44 runtime fixtures,
+including new native case 10, require a usable repository checkout.
+Do not confuse successful component migration with actual old/new
+executable rollback. Continue with integrated compile/fix/test,
+sustained realistic mixed foreground, new-experience and historical
+delivery measurements, and outstanding V39/V40 and Phase G gates.
+The four-slot cap is a provisional engineering choice; evaluate it
+against actual pending lengths and outages before treating it as
+a deployment policy. No main merge, physical deployment, Alternate
+Self Lab or Living Colors integration. P5 remains open.
