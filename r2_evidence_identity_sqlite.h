@@ -71,9 +71,9 @@ static inline int r2_evidence_generation_ensure(sqlite3 *db,
 
 /* Pin the generation and source rows to the same SQLite main snapshot.
  * Caller owns the connection and its lifecycle lock, if any. */
-static inline int r2_evidence_read_scoped_sqlite(sqlite3 *db,
+static inline int r2_evidence_read_scoped_detail_sqlite(sqlite3 *db,
     R2EvidenceOwner owner, int64_t after, int64_t through, size_t limit,
-    R2EvidenceScopedPage *out)
+    int report_limit, R2EvidenceScopedPage *out)
 {
     if (!out) return -1;
     *out = (R2EvidenceScopedPage){0};
@@ -83,16 +83,27 @@ static inline int r2_evidence_read_scoped_sqlite(sqlite3 *db,
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL) != SQLITE_OK) return -1;
     R2EvidenceGeneration generation = {0};
     int status = r2_evidence_generation_read(db,&generation);
-    if (status == 1 && r2_evidence_read_snapshot_sqlite(db,owner,after,
-                                  through,limit,&out->page) != 0) status = -1;
-    if (status >= 0 && sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL) == SQLITE_OK) {
+    if (status == 1) {
+        int read = r2_evidence_read_snapshot_budget_detail_sqlite(db,owner,after,through,limit,
+            R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET,&out->page,report_limit ? &out->oversized : NULL);
+        if (read) status = out->oversized.id > 0 ? R2_EVIDENCE_PAYLOAD_TOO_LARGE : -1;
+    }
+    if ((status >= 0 || status == R2_EVIDENCE_PAYLOAD_TOO_LARGE) &&
+        sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL) == SQLITE_OK) {
         if (status == 0) return 1;
         out->generation = generation;
-        return 0;
+        return status == 1 ? 0 : status;
     }
     if (!sqlite3_get_autocommit(db)) (void)sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL);
     r2_evidence_scoped_release(out);
     return -1;
+}
+
+static inline int r2_evidence_read_scoped_sqlite(sqlite3 *db,
+    R2EvidenceOwner owner, int64_t after, int64_t through, size_t limit,
+    R2EvidenceScopedPage *out)
+{
+    return r2_evidence_read_scoped_detail_sqlite(db,owner,after,through,limit,0,out);
 }
 
 /* All constituent reads are pinned to the same generation and snapshot.

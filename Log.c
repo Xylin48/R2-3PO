@@ -5066,6 +5066,16 @@ int r2_log_evidence_scoped_page(int64_t after, int64_t through,
     return rc;
 }
 
+int r2_log_evidence_scoped_page_with_limit(int64_t after, int64_t through,
+                                          size_t limit, R2EvidenceScopedPage *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc = r2_evidence_read_scoped_detail_sqlite(log_initialized ? log_db : NULL,
+        R2_EVIDENCE_LIFE_LOG,after,through,limit,1,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
 int r2_log_evidence_page(int64_t after_id, int64_t through_id,
                          size_t limit, R2EvidencePage *page)
 {

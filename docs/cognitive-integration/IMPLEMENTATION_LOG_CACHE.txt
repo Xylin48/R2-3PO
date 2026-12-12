@@ -3872,3 +3872,40 @@ observer IDs, the all-malformed notice, and strict raw string behavior.
 The focused executable fixture reproduced the loss on d978ddf. The patched
 production HTTP request carried both healthy primary rows and the
 independent topic, with incomplete coverage visible. Replies were scripted.
+
+The full opted-in production conversation suite and all 44 standard
+native fixtures passed at c0f08f9.
+
+### Audit 576 | 2026-12-11 | P5 Phase F | Oversized native rows during backfill
+
+Reproduced a scheduler stall with three original conversations. The
+second row exceeded the owner adapter's 8 MiB allocation budget. The
+coordinator attempted the source 67 times, retained scan position 1,
+and could neither discover the third native ID nor record a durable gap.
+The ordinary adapter returned the same generic unavailability for an
+over-budget row and an unreadable SQLite snapshot.
+
+The opt-in Life Log adapter now returns a budget outcome with the exact
+native ID and event-type decision from its committed source snapshot.
+The scanner checks the generation, range and empty payload, then uses
+its existing durable checkpoint transaction. A conversation receives
+the existing gap record and remains eligible for exact repair. A native
+event whose type falls outside conversation consolidation advances as
+ordinary nonconversation discovery. Exact lookups treat the budget
+outcome as unavailable. The legacy page API retains its original
+failure contract. No schema migration is required.
+
+The scheduler fixture confirms that an oversized conversation and an
+oversized diagnostic can sit ahead of an independent turn. It checks
+the original byte count, one pending gap, no job for either oversized
+row, and acknowledgment of the later turn. After an explicit synthetic
+source correction and restart, the original conversation receives one
+receipt through the gap lane, with the same append boundary.
+
+Both strict builds and the 44 standard native fixtures passed. The
+focused scheduler fixture and a 2,000-turn fault workload passed under
+ASan/UBSan with leak checks disabled. The workload exercised competing
+writers, outages, corrections, restart and the new oversized cases,
+retained all 2,000 original episode identities and completed its initial
+backlog in 36,513 scheduler calls. Instrumented execution took 69.05
+seconds at 617,752 KiB peak RSS.

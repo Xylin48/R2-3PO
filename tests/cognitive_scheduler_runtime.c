@@ -12,7 +12,7 @@
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t v=-1;assert(!r2_ci_scalar(db,s,&v));return v;}
 static int read_source(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
-{return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+{return r2_evidence_read_scoped_detail_sqlite(ctx,owner,after,through,limit,1,out);}
 static int bounds(void *ctx,R2EvidenceBounds *out)
 {return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
 typedef struct {sqlite3 *db;int fail_history,unavailable,fail_exact,exact_outages,edited_outage;} SchedulerSource;
@@ -272,6 +272,53 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     assert(r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&remaining)==1 && remaining.native==3001 &&
         sqlite3_total_changes(s->index)==index_writes);
 }
+static void repair_oversized_turn(R2CISchedulerRuntime *s,sqlite3 *src,
+    const char *work,const char *queue,const char *index,const size_t quota[5],
+    const R2EvidenceGeneration *generation)
+{
+    sql(src,"INSERT INTO r2_log_events VALUES"
+        "(4001,'a','a',4001,1,'conversation','conversation_turn','oversized original',"
+            "hex(zeroblob(4194304)),'r2_talk',NULL,0),"
+        "(4002,'a','a',4002,1,'system','oversized_diagnostic','irrelevant payload',"
+            "hex(zeroblob(4194304)),'fixture',NULL,0),"
+        "(4003,'a','a',4003,1,'conversation','conversation_turn','later turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES"
+        "(4001,'original over budget','reply'),(4003,'later independent turn','reply');");
+
+    R2EvidenceScopedPage observed={0};
+    assert(r2_evidence_read_scoped_sqlite(src,R2_EVIDENCE_LIFE_LOG,4000,4003,1,&observed)==-1 &&
+        !observed.page.count && !observed.oversized.id && !r2_evidence_generation_valid(&observed.generation));
+    assert(read_source(src,R2_EVIDENCE_LIFE_LOG,4000,4003,1,&observed)==R2_EVIDENCE_PAYLOAD_TOO_LARGE &&
+        !observed.page.count && !observed.page.records && observed.oversized.id==4001 &&
+        observed.oversized.conversation_turn && !memcmp(observed.generation.bytes,generation->bytes,16));
+    r2_evidence_scoped_release(&observed);
+
+    for(int i=0;i<500 && !scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=4003 AND state=5;");i++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,8,2,NULL,NULL,&report)>=0);
+    }
+    assert(scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=4001 AND repaired_job IS NULL;")==1 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=4002;") &&
+        !scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id IN (4001,4002);") &&
+        scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=4003 AND state=5;")==1 &&
+        scalar(src,"SELECT length(details) FROM r2_log_events WHERE id=4001;")==8388608);
+    int64_t feed=scalar(s->index,"SELECT scan_id FROM ci_turn_feed;");
+    R2CITurnScan cursor={0};
+    assert(r2_ci_turn_scan_read(s->index,feed,&cursor)==1 && cursor.done && cursor.after==4003 && cursor.through==4003);
+
+    sql(src,"UPDATE r2_log_events SET details='complete original available' WHERE id=4001;");
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work,queue,index,quota)==R2_CI_PREPARE_OK);
+    for(int i=0;i<500 && !scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=4001 AND state=5;");i++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,8,2,NULL,NULL,&report)>=0);
+    }
+    assert(scalar(s->index,"SELECT scan_id FROM ci_turn_feed;")==feed &&
+        scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=4001 AND repaired_job>0;")==1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_turn_receipt WHERE native_id IN (4001,4003);")==2 &&
+        scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id IN (4001,4003) AND state=5;")==2);
+}
+
 int main(void)
 {
     char dir[]="/tmp/r2-ci-scheduler-XXXXXX";assert(mkdtemp(dir));
@@ -531,6 +578,8 @@ int main(void)
     candidate_rounds(&s,src,generation);
     repair_historical_gap(&s,src,work,queue,index,q);
     recover_owned_claim(&s,src,generation,dir,work,queue,index,q);
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK);
+    repair_oversized_turn(&s,src,work,queue,index,q,&generation);
     r2_ci_scheduler_close(&s);r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
     puts("Native cognitive scheduler lifecycle fixture passed.");return 0;

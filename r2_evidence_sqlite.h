@@ -8,7 +8,6 @@
 /* Limit adapter-owned text/blob allocations, including terminators.
  * SQLite internal working memory and fixed record arrays are separate. */
 #define R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET (8u * 1024u * 1024u)
-#define R2_EVIDENCE_PAYLOAD_TOO_LARGE (-2)
 
 /* Private implementation shared by the existing owner connections.
  * Caller holds the owner's lock for prepare through finalize. */
@@ -53,10 +52,11 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
 /* Internal: caller owns the statement or an explicitly opened read transaction.
  * Return -2 if the first complete record cannot fit, -1 for other errors.
  * A later oversized row is deferred to the next page, never truncated. */
-static inline int r2_evidence_read_snapshot_budget_sqlite(sqlite3 *connection,
+static inline int r2_evidence_read_snapshot_budget_detail_sqlite(sqlite3 *connection,
     R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
-    size_t limit, size_t payload_budget, R2EvidencePage *page)
+    size_t limit, size_t payload_budget, R2EvidencePage *page, R2EvidencePayloadLimit *oversized)
 {
+    if (oversized) *oversized = (R2EvidencePayloadLimit){0};
     if (!page) return -1;
     *page = (R2EvidencePage){0};
     if (!connection || after_id < 0 || through_id < after_id ||
@@ -154,9 +154,23 @@ static inline int r2_evidence_read_snapshot_budget_sqlite(sqlite3 *connection,
             *record = (R2EvidenceRecord){0};
             --page->count;
             if (!page->count) {
+                R2EvidencePayloadLimit rejected = {0};
+                if (oversized && owner == R2_EVIDENCE_LIFE_LOG) {
+                    int column = R2_EVIDENCE_LOG_TYPE + 1;
+                    int type = sqlite3_column_type(st, column);
+                    const unsigned char *kind = type == SQLITE_TEXT ? sqlite3_column_text(st, column) : NULL;
+                    if (type == SQLITE_TEXT && !kind) goto fail;
+                    static const char turn[] = "conversation_turn";
+                    rejected.id = id;
+                    rejected.conversation_turn = kind &&
+                        sqlite3_column_bytes(st, column) == (int)sizeof(turn) - 1 &&
+                        !memcmp(kind, turn, sizeof(turn) - 1);
+                }
                 int finished = sqlite3_finalize(st);
                 r2_evidence_release(page);
-                return finished == SQLITE_OK ? R2_EVIDENCE_PAYLOAD_TOO_LARGE : -1;
+                if (finished != SQLITE_OK) return -1;
+                if (oversized) *oversized = rejected;
+                return R2_EVIDENCE_PAYLOAD_TOO_LARGE;
             }
             page->has_more = 1;
             rc = SQLITE_DONE;
@@ -175,6 +189,14 @@ fail:
     sqlite3_finalize(st);
     r2_evidence_release(page);
     return -1;
+}
+
+static inline int r2_evidence_read_snapshot_budget_sqlite(sqlite3 *connection,
+    R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
+    size_t limit, size_t payload_budget, R2EvidencePage *page)
+{
+    return r2_evidence_read_snapshot_budget_detail_sqlite(connection,owner,after_id,through_id,
+        limit,payload_budget,page,NULL);
 }
 
 /* Existing owner APIs retain 0/-1 status and complete-record semantics.

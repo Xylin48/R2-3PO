@@ -14,7 +14,8 @@ typedef enum {
 } R2CIResolution;
 
 /* Reader must implement the scoped-page contract. Returned page is owned
- * by the caller. Each call has its own source snapshot. */
+ * by the caller. An over-budget Life Log result can carry native identity
+ * for the scanner, while ordinary lookups treat it as unavailable. */
 typedef int (*R2CISourceReader)(void *context,R2EvidenceOwner owner,
     int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out);
 
@@ -25,7 +26,7 @@ static inline int r2_ci_owner_reader(void *context,R2EvidenceOwner owner,
     (void)context;
     switch (owner) {
         case R2_EVIDENCE_MEMORY: return r2_memory_evidence_scoped_page(after,through,limit,out);
-        case R2_EVIDENCE_LIFE_LOG: return r2_log_evidence_scoped_page(after,through,limit,out);
+        case R2_EVIDENCE_LIFE_LOG: return r2_log_evidence_scoped_page_with_limit(after,through,limit,out);
         case R2_EVIDENCE_DIARY: return r2_diary_evidence_scoped_page(after,through,limit,out);
         case R2_EVIDENCE_VISUAL: return r2_visual_evidence_scoped_page(after,through,limit,out);
         case R2_EVIDENCE_SENSORY_INDEX: return r2_sj_evidence_scoped_page(after,through,limit,out);

@@ -94,6 +94,12 @@ enum {
 _Static_assert((int)R2_EVIDENCE_ACTIVITY_FIELDS <= (int)R2_EVIDENCE_MAX_FIELDS,
                "activity snapshot exceeds record capacity");
 #define R2_EVIDENCE_MAX_PAGE 64
+#define R2_EVIDENCE_PAYLOAD_TOO_LARGE (-2)
+
+typedef struct {
+    int64_t id;
+    int conversation_turn;
+} R2EvidencePayloadLimit;
 
 typedef struct R2EvidenceRecord {
     R2EvidenceOwner owner;

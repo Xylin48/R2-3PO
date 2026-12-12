@@ -207,10 +207,13 @@ static inline int r2_evidence_native_refs(const R2EvidenceRecord *r,
 
 /* Generation and rows were captured from one committed source snapshot.
  * Return codes: 0 success (including empty page), 1 unenrolled source,
- * -1 unavailable or invalid. No implicit enrollment during reads. */
+ * -1 unavailable or invalid. The opt-in Life Log reader can report an
+ * identified over-budget row with an empty page and -2. */
 typedef struct {
     R2EvidenceGeneration generation;
     R2EvidencePage page;
+    /* Set only by the opt-in Life Log budget report. It owns no payload. */
+    R2EvidencePayloadLimit oversized;
 } R2EvidenceScopedPage;
 
 static inline void r2_evidence_scoped_release(R2EvidenceScopedPage *p)
@@ -232,6 +235,10 @@ int r2_memory_evidence_scoped_page(int64_t after, int64_t through,
                                   size_t limit, R2EvidenceScopedPage *out);
 int r2_log_evidence_scoped_page(int64_t after, int64_t through,
                                size_t limit, R2EvidenceScopedPage *out);
+/* The historical scanner can inspect a committed row identity when its
+ * payload exceeds the adapter's per-page allocation limit. */
+int r2_log_evidence_scoped_page_with_limit(int64_t after, int64_t through,
+                                          size_t limit, R2EvidenceScopedPage *out);
 int r2_diary_evidence_scoped_page(int64_t after, int64_t through,
                                  size_t limit, R2EvidenceScopedPage *out);
 int r2_visual_evidence_scoped_page(int64_t after, int64_t through,

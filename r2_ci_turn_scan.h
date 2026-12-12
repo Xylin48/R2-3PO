@@ -208,13 +208,21 @@ static inline int r2_ci_turn_scan_step_mode(sqlite3 *db,int64_t scan,const R2Evi
     if (s.done) return 1;
     R2EvidenceScopedPage p={0};
     int rc=read(context,R2_EVIDENCE_LIFE_LOG,s.after,s.through,1,&p);
-    int ok=rc==0 && !memcmp(p.generation.bytes,s.generation.bytes,R2_EVIDENCE_GENERATION_BYTES);
+    int same_generation=!memcmp(p.generation.bytes,s.generation.bytes,R2_EVIDENCE_GENERATION_BYTES);
+    int ok=0;
     int64_t next=s.after,gap=0;
     int done=0;
-    if (ok && !p.page.count) {
+    if (same_generation && rc==R2_EVIDENCE_PAYLOAD_TOO_LARGE && !p.page.count && !p.page.records &&
+        !p.page.has_more && !p.page.next_after_id && p.oversized.id>s.after &&
+        p.oversized.id<=s.through && (p.oversized.conversation_turn==0 || p.oversized.conversation_turn==1)) {
+        /* The owner observed exactly this ID without a complete payload.
+           Retain conversation gaps for a later exact read. */
+        next=p.oversized.id;done=next==s.through;ok=1;
+        if (p.oversized.conversation_turn) gap=next;
+    } else if (same_generation && rc==0 && !p.page.count) {
         ok=!p.page.has_more && p.page.next_after_id==s.after;
         next=s.through;done=1;
-    } else if (ok && p.page.count==1 && p.page.records) {
+    } else if (same_generation && rc==0 && p.page.count==1 && p.page.records) {
         const R2EvidenceRecord *r=p.page.records;
         ok=r2_evidence_record_valid(r) && r->owner==R2_EVIDENCE_LIFE_LOG && r->id>s.after && r->id<=s.through && p.page.next_after_id==r->id && (!p.page.has_more || r->id<s.through);
         if (ok) {
