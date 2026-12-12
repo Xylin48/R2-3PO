@@ -120,19 +120,74 @@ def await_condition(process, log: Path, predicate, timeout: int = 45) -> None:
                          + log.read_text(errors="replace")[-12000:])
 
 
-def feed_exists(workspace: Path) -> bool:
-    path = workspace / "cognitive-index.db"
-    if not path.is_file():
+def turn_processed(workspace: Path, marker: str) -> bool:
+    """Require the new native turn, its own feed watermark, and exact
+    queue/destination receipts. An old feed row is not progress."""
+    native = workspace / "R2" / "r2_memory.db"
+    queue = workspace / "cognitive-queue.db"
+    index = workspace / "cognitive-index.db"
+    if not all(path.is_file() for path in (native, queue, index)):
         return False
     try:
-        with closing(ro(path)) as db:
-            return bool(db.execute("SELECT count(*) FROM ci_turn_feed").fetchone()[0])
-    except sqlite3.OperationalError:
-        return False  # initialization still in progress
+        with closing(ro(native)) as db:
+            rows = db.execute(
+                "SELECT c.event_id,i.generation FROM r2_log_conversations c "
+                "CROSS JOIN r2_ci_store_identity i WHERE i.id=1 "
+                "AND c.user_text=? AND c.assistant_text=?", (marker, fixture.REPLY)
+            ).fetchall()
+        if not rows:
+            return False  # the foreground result may precede its durable write
+        assert len(rows) == 1
+        native_id, generation = rows[0]
+        assert native_id > 0 and isinstance(generation, bytes) and len(generation) == 16
+        with closing(ro(queue)) as db:
+            token, target = db.execute("SELECT token,target FROM ci_queue_meta WHERE id=1").fetchone()
+            jobs = db.execute(
+                "SELECT revision,digest,episode FROM ci_job "
+                "WHERE generation=? AND owner=2 AND native_id=? AND method=1 AND state=5",
+                (generation, native_id),
+            ).fetchall()
+        if not jobs:
+            return False
+        with closing(ro(index)) as db, db:
+            # Use one index snapshot, not independent observations of a
+            # changing feed pointer and destination receipt.
+            db.execute("BEGIN")
+            bound = db.execute("SELECT token FROM ci_consolidation_meta WHERE id=1").fetchone()
+            if bound != (target,):
+                raise AssertionError("Queue target identity changed")
+            cursor = db.execute(
+                "SELECT s.generation,s.after_id,s.through_id FROM ci_turn_feed f "
+                "JOIN ci_turn_scan s ON s.id=f.scan_id "
+                "JOIN ci_turn_scan_queue q ON q.scan_id=s.id AND q.queue=f.queue "
+                "WHERE f.queue=?", (token,)
+            ).fetchone()
+            if not cursor or cursor[0] != generation or not native_id <= cursor[1] <= cursor[2]:
+                return False
+            for revision, digest, episode in jobs:
+                assert revision > 0 and len(digest) == 32 and episode > 0
+                if db.execute(
+                    "SELECT 1 FROM ci_turn_receipt t JOIN ci_episode e ON e.id=t.episode "
+                    "JOIN ci_ref r ON r.id=e.anchor_ref "
+                    "JOIN ci_member m ON m.episode_id=e.id AND m.ref_id=r.id AND m.role=1 "
+                    "WHERE t.generation=? AND t.owner=2 AND t.native_id=? "
+                    "AND t.revision=? AND t.digest=? AND t.method=1 AND t.episode=? "
+                    "AND e.kind='conversation_turn' AND r.generation=t.generation "
+                    "AND r.owner=t.owner AND r.native_id=t.native_id",
+                    (generation, native_id, revision, digest, episode),
+                ).fetchone():
+                    return True
+        return False
+    except sqlite3.OperationalError as error:
+        # Initialization or a transient lock may delay the read; any
+        # other SQL error (including an unexpected column) is a failure.
+        if "no such table" in str(error) or "locked" in str(error):
+            return False
+        raise
 
 
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
-             expect_attached: bool, log: Path) -> None:
+             expect_attached: bool, log: Path, progress_timeout: int) -> None:
     os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
     env = fixture.runtime_environment(workspace, url, CONTEXT)
     with log.open("w", encoding="utf-8") as output:
@@ -145,7 +200,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             process.stdin.flush()
             await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
             if expect_attached:
-                await_condition(process, log, lambda: feed_exists(workspace))
+                await_condition(process, log, lambda: turn_processed(workspace, marker), progress_timeout)
             process.stdin.write("exit\n")
             process.stdin.flush()
             assert process.wait(timeout=30) == 0
@@ -160,7 +215,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
     assert "Derived store preparation failed" not in text
 
 
-def matrix(base: Path, binaries: dict[str, Path]) -> None:
+def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int) -> None:
     workspace = base / "workspace"
     workspace.mkdir()
     # Also pass opt-in environment to a compile-disabled executable:
@@ -184,7 +239,8 @@ def matrix(base: Path, binaries: dict[str, Path]) -> None:
         for name, build_name, opted_in, attached in cases:
             before = store_bytes(workspace)
             marker = "Compatibility fixture original native report " + name
-            run_case(binaries[build_name], workspace, url, marker, opted_in, attached, base / (name + ".log"))
+            run_case(binaries[build_name], workspace, url, marker, opted_in, attached,
+                     base / (name + ".log"), progress_timeout)
             rows, generation = native_snapshot(workspace)
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
             matching = [key for key, value in rows.items() if value[-2] == marker]
@@ -192,7 +248,7 @@ def matrix(base: Path, binaries: dict[str, Path]) -> None:
             if identity is not None:
                 assert generation == identity, name
             if attached:
-                assert generation is not None
+                assert generation is not None and turn_processed(workspace, marker), name
             identity = generation
             # Compare before the test itself opens any derived stores;
             # read-only SQLite inspection can affect ephemeral WAL/SHM.
@@ -218,7 +274,11 @@ def main() -> int:
     parser.add_argument("--baseline", default=BASELINE)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--progress-timeout", type=int, default=180,
+                        help="Seconds allowed for each newly persisted turn to be consolidated")
     args = parser.parse_args()
+    if args.progress_timeout <= 0:
+        parser.error("progress timeout must be positive")
     with tempfile.TemporaryDirectory(prefix="r2-cognitive-compatibility-") as tmp:
         base = Path(tmp)
         old, new = base / "old", base / "new"
@@ -233,8 +293,9 @@ def main() -> int:
             for mode, enabled in (("off", False), ("on", True)):
                 name = label + "-" + mode
                 binaries[name] = build(source, base, name, enabled, args.sanitize)
-        matrix(base, binaries)
-    print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities.")
+        matrix(base, binaries, args.progress_timeout)
+    print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
+          "every enabled transition consolidated its new turn.")
     return 0
 
 
