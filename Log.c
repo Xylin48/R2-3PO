@@ -230,6 +230,42 @@ static void log_evidence_text_valid(sqlite3_context *context, int argc, sqlite3_
                        r2_input_is_utf8(value));
 }
 
+/* SQLite folds ASCII case for these literal topic searches.
+ * Non-ASCII bytes go to the normal SQL comparison. */
+static int log_text_has_ascii_byte(const unsigned char *text, size_t length, unsigned char byte)
+{
+    if (byte >= 0x80 || memchr(text, byte, length)) return 1;
+    if (byte >= 'A' && byte <= 'Z') return memchr(text, byte + ('a' - 'A'), length) != NULL;
+    if (byte >= 'a' && byte <= 'z') return memchr(text, byte - ('a' - 'A'), length) != NULL;
+    return 0;
+}
+
+/* A first or last byte missing from every possible match makes a folded
+ * copy unnecessary. Positive candidates still use SQLite's exact search. */
+static void log_text_candidate(sqlite3_context *context, int argc, sqlite3_value **args)
+{
+    (void)argc;
+    if (sqlite3_value_type(args[0]) == SQLITE_NULL || sqlite3_value_type(args[1]) == SQLITE_NULL)
+        return;
+    const unsigned char *text = sqlite3_value_text(args[0]);
+    const unsigned char *term = sqlite3_value_text(args[1]);
+    if (!text || !term) {
+        sqlite3_result_error_nomem(context);
+        return;
+    }
+    int length = sqlite3_value_bytes(args[0]);
+    int term_length = sqlite3_value_bytes(args[1]);
+    if (!term_length || term_length > length) {
+        sqlite3_result_int(context, !term_length);
+        return;
+    }
+
+    size_t last = (size_t)term_length - 1;
+    size_t positions = (size_t)length - last;
+    sqlite3_result_int(context, log_text_has_ascii_byte(text + last, positions, term[last]) &&
+                                (!last || log_text_has_ascii_byte(text, positions, term[0])));
+}
+
 static int log_scope_word_byte(unsigned char byte)
 {
     return isalnum(byte) || byte == '_' || byte >= 0x80;
@@ -998,6 +1034,8 @@ int r2_log_init(void)
         SQLITE_UTF8 | SQLITE_DETERMINISTIC, NULL, log_evidence_text_valid, NULL, NULL, NULL) == SQLITE_OK &&
         sqlite3_create_function_v2(log_db, "r2_scope_mentioned", 2,
             SQLITE_UTF8 | SQLITE_DETERMINISTIC, NULL, log_scope_mentioned, NULL, NULL, NULL) == SQLITE_OK &&
+        sqlite3_create_function_v2(log_db, "r2_text_candidate", 2,
+            SQLITE_UTF8 | SQLITE_DETERMINISTIC, NULL, log_text_candidate, NULL, NULL, NULL) == SQLITE_OK &&
         sqlite3_busy_timeout(log_db, 5000) == SQLITE_OK &&
         exec_sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;") == 0 &&
         exec_sql("BEGIN IMMEDIATE;") == 0;
@@ -4667,11 +4705,13 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         "SELECT id, utc_time, local_time, category, event_type, summary, " \
         "details, source, memory_saved FROM r2_log_events " \
         "WHERE (?3=0 OR (" LOG_CONVERSATIONAL_EVENT("") ")) AND (" \
-        "instr(lower(summary),lower(?1))>0 OR instr(lower(details),lower(?1))>0 " \
+        "instr(lower(summary),lower(?1))>0 OR " \
+        "CASE WHEN r2_text_candidate(details,?1) THEN instr(lower(details),lower(?1))>0 ELSE 0 END " \
         "OR instr(lower(event_type),lower(?1))>0 OR instr(lower(category),lower(?1))>0 " \
         "OR instr(lower(source),lower(?1))>0 " \
         "OR EXISTS (SELECT 1 FROM r2_log_conversations c WHERE c.event_id=r2_log_events.id " \
-        "AND (instr(lower(c.user_text),lower(?1))>0 OR instr(lower(c.assistant_text),lower(?1))>0))) "
+        "AND (CASE WHEN r2_text_candidate(c.user_text,?1) THEN instr(lower(c.user_text),lower(?1))>0 ELSE 0 END " \
+        "OR CASE WHEN r2_text_candidate(c.assistant_text,?1) THEN instr(lower(c.assistant_text),lower(?1))>0 ELSE 0 END))) "
     const char *sql_search = earlier ? LOG_TOPIC_SEARCH "ORDER BY id ASC LIMIT ?2;" :
         LOG_TOPIC_SEARCH "ORDER BY id DESC LIMIT ?2;";
 #undef LOG_TOPIC_SEARCH

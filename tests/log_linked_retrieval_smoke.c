@@ -482,6 +482,27 @@ int main(void)
         exact_ok = exact_ok && r2_log_search_records("STRUCTURED-ROW damaged", 2, &records) == 0 &&
             records.incomplete && !records.count && strstr(records.text, "No complete Life Log records");
         r2_log_release_records(&records);
+
+        int64_t literal = r2_log_event(R2_LOG_MEMORY, "literal_match", "Archived phrase",
+            "MiXeD%_NeEdLe and SCOPE ÄMARK", "link-smoke");
+        int64_t decoy = r2_log_event(R2_LOG_MEMORY, "literal_decoy", "Archived phrase",
+            "MiXeDXXNeEdLe and SCOPE ämark", "link-smoke");
+        exact_ok = exact_ok && literal>0 && decoy>literal &&
+            r2_log_search_records("mixed%_needle", 4, &records)==0 &&
+            !records.incomplete && records.count==1 && records.records[0].event_id==literal;
+        r2_log_release_records(&records);
+        exact_ok = exact_ok && r2_log_search_records("Ämark", 4, &records)==0 &&
+            !records.incomplete && records.count==1 && records.records[0].event_id==literal;
+        r2_log_release_records(&records);
+
+        legacy = NULL;
+        exact_ok = exact_ok && sqlite3_open(R2_DIARY_DATABASE,&legacy)==SQLITE_OK &&
+            sqlite3_exec(legacy,"UPDATE r2_log_events SET details='hidden'||char(0)||'CuE aFtEr NuL' "
+                "WHERE event_type='literal_match';",NULL,NULL,NULL)==SQLITE_OK;
+        if(legacy) sqlite3_close(legacy);
+        exact_ok = exact_ok && r2_log_search_records("cue after nul", 4, &records)==0 &&
+            records.incomplete && !records.count;
+        r2_log_release_records(&records);
     }
     if (!exact_ok)
         fprintf(stderr, "Life Log returned shortened text for an unrepresentable record.\n");

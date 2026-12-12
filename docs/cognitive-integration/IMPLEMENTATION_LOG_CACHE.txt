@@ -4001,3 +4001,24 @@ local workload measurement of recall, with no model timing implied.
 
 Workbook coverage includes III CI-07/16/17/21, IV A09/A10/A27/A28 and
 V33/V39/V40.
+
+### Audit 579 | 2026-12-11 | P5 Phase F | Avoid folding impossible large-text matches
+
+The owner-only comparison in Audit 578 traced the copying cost to the
+topic query's repeated lowercasing of full event details and archived
+dialogue before substring comparison. The Life Log now checks whether
+the first and last literal bytes could occur in valid match positions
+before SQLite creates a folded copy of those fields. Any candidate
+still uses the original SQLite literal comparison. Non-ASCII
+boundaries remain eligible for that comparison. Native bytes,
+selection order, rendering and ownership are preserved.
+
+The same 15-query comparison across 32 MiB of nonmatching native
+details averaged 27.92 ms after the change, versus 96.07 ms before.
+The two small-field runs remained below 1 ms. Both strict builds
+passed. Thirteen differential queries returned the same native IDs
+in the same order as the old SQL. The fixture covered mixed ASCII
+case, non-ASCII case distinctions and literal percent/underscore
+characters. The linked owner and legacy migration fixtures passed
+under ASan/UBSan with leak checks disabled, including the refusal
+to render a matching row whose legacy text contains an embedded NUL.
