@@ -581,6 +581,23 @@ static int run(int eligible)
         assert(parse(&in,assessment,&d)<0);
         assert(!parse(&in,synthesis,&d));
         if(i==0) {
+            /* An available page in a copied plan is not authorization
+               after the final serializer omits it for budget reasons. */
+            R2CIReasoningInput crowded=in;
+            struct json_object *root=json_object_new_object(),*omitted=NULL;
+            char padding[R2_CI_REASON_JSON_BYTES-90];
+            memset(padding,'x',sizeof(padding)-1);padding[sizeof(padding)-1]=0;
+            assert(root && !r2_ci_reasoning_json_add(root,"prior_context",json_object_new_string(padding)));
+            R2CIReasoningDecision rejected={0};
+            int64_t before=scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;");
+            assert(!r2_ci_reasoning_extended_json(root,&crowded) &&
+                !crowded.extended_synthesis_available && !crowded.extended_adopt_allowed &&
+                !json_object_object_get_ex(root,"extended_semantic_review",&omitted) &&
+                parse(&crowded,synthesis,&rejected)<0);
+            assert(scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==before &&
+                !scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;") &&
+                !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;"));
+            json_object_put(root);
             sql(s.work,"UPDATE ci_extended_assessment SET note='changed rationale' WHERE ordinal=1;");
             assert(r2_ci_reasoning_input_current(b,s.work,s.queue,s.index,&sel,&in,reader,src)==-1);
             sql(s.work,"UPDATE ci_extended_assessment SET note='Scoped interpretation of the supplied preference.' WHERE ordinal=1;");
