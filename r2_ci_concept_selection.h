@@ -189,6 +189,14 @@ static inline int r2_ci_concept_selection_record_gap(
         }
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
+        if(ok) {
+            /* No thread checkpoint is advanced by a gap. Read the new
+               traversal in this transaction before allowing commit. */
+            R2CIExtendedProgress saved={0};
+            p.gaps++;p.gap_fence=fence;p.traversed_after=s->extended.next.ref;
+            ok=r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&saved)==1 &&
+                r2_ci_extended_progress_same(&p,&saved);
+        }
     }
     return r2_ci_finish(work,ok)?-1:0;
 }
