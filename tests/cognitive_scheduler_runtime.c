@@ -152,6 +152,29 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
         assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&stop,
             &report)==R2_CI_SCHED_YIELDED && s->intent_lane==lane && !s->ticks_until_intent);
     }
+    /* Candidate admission and inventory catalog discovery are read
+       only until the selected unit is actually started. */
+    for(unsigned lane=1;lane<=5;lane+=4) {
+        s->intent_lane=lane;
+        R2CIRecurrentCursor before=lane==1?s->candidates:s->inventory_candidates;
+        for(int check=3;check<=4;check++) {
+            int stop=check;R2CISchedulerReport report={0};
+            assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&stop,&report)==
+                R2_CI_SCHED_YIELDED && s->intent_lane==lane && !s->ticks_until_intent);
+            R2CIRecurrentCursor after=lane==1?s->candidates:s->inventory_candidates;
+            assert(after.after==before.after && after.through==before.through &&
+                sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+        }
+    }
+    /* A read-only empty gap probe must not consume its timer when an
+       immediately following intent yields before processing. */
+    s->intent_lane=1;s->ticks_until_gap=0;
+    if(!r2_ci_turn_gap_pending(s->index)) {
+        int stop=4;R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&stop,&report)==
+            R2_CI_SCHED_YIELDED && !s->ticks_until_gap && s->intent_lane==1 && !s->ticks_until_intent);
+    }
+    s->ticks_until_gap=1;
     s->intent_lane=2;
     int history_stop=3;
     R2CISchedulerReport yielded={0};
@@ -345,6 +368,11 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     s->ticks_until_feed=1;
     s->ticks_until_gap=0;
     R2CISchedulerReport blocked_bounds={0};
+    int gap_stop=2,gap_index_writes=sqlite3_total_changes(s->index),gap_queue_writes=sqlite3_total_changes(s->queue);
+    assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&gap_stop,&blocked_bounds)==
+        R2_CI_SCHED_YIELDED && !s->ticks_until_gap && s->ticks_until_feed==1 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;") &&
+        sqlite3_total_changes(s->index)==gap_index_writes && sqlite3_total_changes(s->queue)==gap_queue_writes);
     assert(r2_ci_scheduler_step(s,unavailable_bounds,read_source,src,100,3,2,NULL,NULL,&blocked_bounds)==
         R2_CI_SCHED_FEED_BLOCKED && blocked_bounds.bounds_status<0 &&
         !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;"));
@@ -497,6 +525,10 @@ int main(void)
     SchedulerSource source={.db=src};
 #define STEP() r2_ci_scheduler_step(&s,scheduler_bounds,scheduler_read,&source,100,3,2,yield_now,&stop,&report)
     assert(STEP()==R2_CI_SCHED_YIELDED && !s.ticks_until_feed && !s.recurrent.turn_scan);
+    int feed_stop=2,feed_index_writes=sqlite3_total_changes(s.index),feed_queue_writes=sqlite3_total_changes(s.queue);
+    assert(r2_ci_scheduler_step(&s,scheduler_bounds,scheduler_read,&source,100,3,2,yield_on_check,&feed_stop,&report)==
+        R2_CI_SCHED_YIELDED && !s.ticks_until_feed && !s.recurrent.turn_scan &&
+        sqlite3_total_changes(s.index)==feed_index_writes && sqlite3_total_changes(s.queue)==feed_queue_writes);
     stop=0;assert(STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH && s.recurrent.turn_scan>0);
     int64_t scan=s.recurrent.turn_scan;
     int source_changes=sqlite3_total_changes(src),seen=0;

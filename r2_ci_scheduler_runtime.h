@@ -618,10 +618,12 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             R2_CI_SCHED_UNIT:R2_CI_SCHED_FEED_BLOCKED;
         return out->status;
     }
+    int idle_gap_probe=0;
     if(!s->ticks_until_gap) {
         s->ticks_until_gap=feed_interval;
         int pending=r2_ci_turn_gap_pending(s->index);
         if(pending<0) return out->status;
+        idle_gap_probe=!pending;
         if(pending) {
             R2EvidenceBounds b={0};
             out->bounds_status=bounds(source,&b);
@@ -653,6 +655,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
            temporarily unavailable. Do not replace recurrent maintenance. */
         int rc=r2_ci_scheduler_intent(s,read,source,now,yield,yield_ctx,out);
         if(rc==R2_CI_INTENT_YIELDED) {
+            if(idle_gap_probe) s->ticks_until_gap=0;
             *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
             return out->status;
         }
@@ -665,8 +668,10 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     size_t page_limit=s->reasoning_enabled && s->recurrent.next==R2_CI_RECURRENT_CONCEPT?1:limit;
     if(r2_ci_recurrent_step(&s->recurrent,s->work,s->queue,s->index,read,source,now,
         page_limit,yield,yield_ctx,&out->step)) return out->status;
-    if(out->step.status==R2_CI_RECURRENT_YIELDED) out->status=R2_CI_SCHED_YIELDED;
-    else {
+    if(out->step.status==R2_CI_RECURRENT_YIELDED) {
+        if(idle_gap_probe) s->ticks_until_gap=0;
+        out->status=R2_CI_SCHED_YIELDED;
+    } else {
         if(s->ticks_until_feed) s->ticks_until_feed--;
         if(s->ticks_until_gap) s->ticks_until_gap--;
         if(s->ticks_until_intent) s->ticks_until_intent--;
