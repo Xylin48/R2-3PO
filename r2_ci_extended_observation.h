@@ -34,13 +34,13 @@ static inline int r2_ci_extended_observation_init(sqlite3 *db)
         R2_CI_OBSERVATION_FROZEN("old") R2_CI_OBSERVATION_GUARD("old") "END;"
         /* Frame kind 1 is the existing source-frame wire/schema
            identity; synthesis pages are not native observations. */
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_source_i BEFORE INSERT ON ci_extended_delivery_source_v1 "
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_frame_i_v2 BEFORE INSERT ON ci_extended_delivery_source_v1 "
         "WHEN typeof(new.position)<>'integer' OR new.position<=0 OR "
         "typeof(new.observation)<>'integer' OR typeof(new.revision)<>'integer' OR "
         "NOT EXISTS(SELECT 1 FROM ci_extended_frame_v1 WHERE manifest=new.manifest "
         "AND position=new.position AND kind=1) "
         "BEGIN SELECT RAISE(ABORT,'delivery observation requires source frame'); END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_source_u BEFORE UPDATE ON ci_extended_delivery_source_v1 "
+        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_frame_u_v2 BEFORE UPDATE ON ci_extended_delivery_source_v1 "
         "WHEN typeof(new.position)<>'integer' OR new.position<=0 OR "
         "typeof(new.observation)<>'integer' OR typeof(new.revision)<>'integer' OR "
         "NOT EXISTS(SELECT 1 FROM ci_extended_frame_v1 WHERE manifest=new.manifest "

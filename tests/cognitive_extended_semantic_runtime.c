@@ -460,6 +460,30 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
         fresh.position==1 && fresh.sources==1);
 
+    /* New writes cannot attach a native observation to a synthesis
+       frame. Simulate a legacy extra row by temporarily removing
+       that additive guard, then re-open its schema and prove the
+       actual freshness traversal rejects the damaged interval. */
+    assert(sqlite3_exec(s->index,"INSERT INTO ci_extended_delivery_source_v1 "
+        "SELECT manifest,position,1,1,zeroblob(32) FROM ci_extended_frame_v1 WHERE kind=2 LIMIT 1;",
+        NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    sql(s->index,"DROP TRIGGER ci_ext_delivery_frame_i_v2;"
+        "INSERT INTO ci_extended_delivery_source_v1 "
+        "SELECT manifest,position,1,1,zeroblob(32) FROM ci_extended_frame_v1 WHERE kind=2 LIMIT 1;");
+    assert(!r2_ci_extended_observation_init(s->index));
+    fresh=(R2CIExtendedFreshness){0};
+    int64_t damaged_after=0,damaged_receipt=0;int damaged_delivery=0;
+    for(int i=0;i<staged.position+5 && damaged_delivery>=0;i++)
+        damaged_delivery=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&damaged_after,&damaged_receipt,&fresh,reader,src,&state);
+    assert(damaged_delivery==-1 && !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;") &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_source_v1 o "
+            "JOIN ci_extended_frame_v1 f USING(manifest,position) WHERE f.kind=2;")==1);
+    /* Only the corruption injected by this fixture is removed. */
+    sql(s->index,"DELETE FROM ci_extended_delivery_source_v1 WHERE position="
+        "(SELECT min(position) FROM ci_extended_frame_v1 WHERE kind=2);");
+    fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+
     /* Terminal proof substitution or a post-write epoch change must
        roll back the entire destination result publication. */
     sql(s->index,"CREATE TEMP TRIGGER distort_delivery_epoch AFTER INSERT ON main.ci_extended_delivery_proof_v1 "
