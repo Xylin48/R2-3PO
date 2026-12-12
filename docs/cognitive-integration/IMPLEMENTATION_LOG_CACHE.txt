@@ -5256,3 +5256,128 @@ query step counts with whole-system bounded work.
 
 No main merge, physical deployment, Alternate Self Lab or Living
 Colors integration. P5 remains open.
+
+
+### Audit 604 | 2026-12-12 | P5 Phase F | Fair scheduler selection and bounded cold aggregate rebuild
+
+Continued from 5d203f6 (audit 603). Twelve implementation and fixture
+commits through 95fdfe4 precede this log. Audit 601 remains the last
+complete native build/test baseline. It is not a verdict on audit 604.
+
+763d16f preserves the concept discovery cursor while the single selected
+continuation remains occupied by source refresh or inference cooldown.
+The recurrent concept lane still allows its selected source lane and
+subsequent maintenance opportunities to proceed. 27446f6 extracts the
+production selection wrapper: a foreground yield between discovery and
+selection (including after the pending-receipt predicate) restores the
+disposable visit cursor, discovery flags, next lane and tick counters.
+It does not roll back an attempted selection or any durable work.
+Missing or pending-delivery threads do not monopolize discovery. No new
+worker or parallel inference owner was introduced.
+
+088627f rotates optional formation/reasoning priority after a consumed
+preparation unit, not merely after a model attempt. The shared model
+cooldown and ordinary maintenance interleave remain in the original
+callers. 4e24379 adds native tests for repeated held selections, late
+foreground interruption and preparation-only priority rotation. These
+are fixture changes, not native execution results.
+
+8ebffec resolves pending inference ownership through indexed pending
+classification, knowledge and extended-decision branches rather than a
+scan of every historical receipt for a thread. The additive extended
+decision partial index covers receipt WHERE state=1. The predicate still
+recognizes a pending receipt with a different workspace token and ignores
+an orphan without its owning reasoning receipt, as the original join did.
+Its cost depends on the pending backlog; no universal constant-time
+claim is made.
+
+ef8a6cf and f92759a establish separate aggregate versus canonical
+membership preparation and publish a validated aggregate from the same
+workspace snapshot. fe949b4 factors the original cold and append
+attribution predicates into shared exact bounded ordinal-range readers.
+e16031f introduces an additive disposable rebuild cursor, scoped by
+thread, checkpoint version, current aggregate scope, broad mutation
+epoch and checksum. Each visit validates at most eight gap rows and,
+once the gap phase is complete, at most eight deferral rows, with one
+lookahead per lane. A partial cursor is never an aggregate or an
+inference selection. Its next visit returns RETRY; the selection owner
+does not occupy the sole inference continuation while rebuilding.
+Completion clears the partial cursor and publishes the exact aggregate
+in the same workspace transaction. Ordinary read-only progress and
+attention readers retain their independent full-scan fallback. Legacy
+stores without the new table retain the previous cold contract.
+13ce791 avoids even the fence search for all-assessed reviews with no
+gap/deferral history. b8fa12e and 95fdfe4 update native fixture cases
+8-9 to distinguish aggregate rebuild RETRY from canonical membership
+RETRY, reopen during both stages, reject damaged partial proof, and
+check cache publication rollback. None of those native cases was run
+in this environment.
+
+Actually executed:
+- Exact copied scheduler step (3510 bytes, FNV-1a 467049a3), recurrent
+  transition and concept/source branch (3098 bytes, 8d4e4e5e), and
+  optional/selection wrapper (3612 bytes, 46f20f6c) compiled against
+  fixture SQLite candidate and native callback implementations with
+  strict GCC warnings, ASan, UBSan and leak detection. 300 successful
+  selections divided 100/100/100 across three threads, 1500 simulated
+  interruptions at five yield points, 900 source refreshes and 3000
+  occupied concept visits. All attached simulated recurrent lanes were
+  visited. 10000 preparation-only units split 5000/5000; when both
+  model lanes were ready, 56/56 attempts under a simulated shared
+  nine-tick cooldown. Pending/missing/partial outcomes, disabled
+  reasoning discovery and tick restoration were exercised. These are
+  extracted scheduler control paths with fixture callbacks, not native
+  model, owner-reader or sustained production scheduler measurements.
+- Old and new exact pending predicate SQL matched in 450 mutation and
+  lookup comparisons, including foreign-workspace and orphan receipts.
+  With 100000 synthetic historical receipts and 20 threads, an
+  unblocked 5000-receipt thread changed from 113767 to 72 SQLite VM
+  steps. Query plans used the classification, knowledge pending and
+  extended partial indexes. The copied new pending function (1250
+  bytes, FNV-1a 6a417a12) also passed sanitizer/leak tests with fixture
+  schemas and release/rollback/argument cases.
+- Same-snapshot attention mode before the bounded rebuild (1837 bytes,
+  FNV-1a 863ec178) passed one cold read and 200 warm reads with no
+  warm cache writes, trigger rollback, actual competing WAL writer
+  snapshot-upgrade failure, stale catalog rejection and reopen.
+  Fixture owner/session/inventory callbacks, not the full application.
+- Final rebuild header copied from Git blob
+  48fc5c95cc8b5e9a30887f91bd4bf47ef2d23a0e (12991 bytes);
+  gap and deferral scan sections 6686/fb8f325b and 7399/a3ea98f5;
+  aggregate cache blob a9d98f3f70dfa495eee480095c324edd157195c4;
+  prepare function 693/f733d7a3 and attention function 1834/c46c3cf1.
+  GCC C11 -Wall -Wextra -Werror -Wno-unused-function (fixture unused
+  helpers), ASan/UBSan and leak detection passed mixed 35-gap and
+  39-deferral exact cold equality, two reopens, warm read-only,
+  zero-row historical fence, epoch/scope invalidation, checksum and
+  phase damage, boundary duplicate and zero ordinal, later receipt
+  corruption, cursor insert/delete trigger rollback and legacy absence.
+  Fixture session/tail/catalog readers and epoch triggers. Initial
+  harness-only misleading-indentation warning was corrected before
+  the successful sanitizer execution.
+- A separate sanitized large-ledger test with the same exact range
+  and lane functions validated 4096 gaps (512 pages) and 2048
+  deferrals (256 pages). Gap probe+validation pages used 1069-1082
+  SQLite VM steps; deferral pages 2093-2105. Total page query steps
+  1088253 versus 901939 for the independent full cold reader; final
+  progress matched exactly. This is a peak-work versus total-work
+  tradeoff, not a reduction in total rebuild work. Counts exclude
+  durable cursor hashing/publication, scheduler and native source
+  work; pass-fence discovery, index verification and other work can
+  still have different costs.
+
+Direct git ls-remote failed DNS resolution, and alternative archive
+retrieval did not make a production source tree available. No complete
+native compile, native regression suite, live model/HTTP, physical
+latency, or full executable compatibility run this audit. New fixture
+assertions must be executed rather than treated as passing by inspection.
+Next: reconstruct or obtain the exact branch in a usable build
+environment, execute enabled and disabled builds and all runtime
+fixtures, correct integrated failures. Then measure sustained foreground
+yield, new-experience incorporation, historical reconsideration and
+delivery fairness under realistic mixed load, including pending-backlog
+and cold-rebuild mutation patterns. Keep the original semantic,
+provenance and owner-authority requirements throughout.
+
+P5 remains open. No main merge, physical deployment, Alternate Self
+Lab or Living Colors integration.
