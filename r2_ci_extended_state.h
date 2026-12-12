@@ -228,8 +228,8 @@ static inline int r2_ci_extended_gap_progress_tx(sqlite3 *work,int64_t version,R
 /* A deferral is an attributed model choice, not a source gap or a vote.
  * Scope it to the same review fence as observational gaps, including
  * before the first semantic assessment. Legacy workspaces have no table.
- * Check the newest receipt against the independently recorded input slot
- * and checkpoint. Count distinct rows, not retries or a stored ordinal. */
+ * Check every counted receipt against its independently recorded input
+ * slot and checkpoint. Count distinct rows, not retries or a stored ordinal. */
 static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
 {
     int64_t present=0;
@@ -247,18 +247,34 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     if(r2_ci_extended_gap_fence_tx(work,&p->session,version,&p->deferred_fence)) return -1;
     st=NULL;
     rc=sqlite3_prepare_v2(work,
-        "SELECT count(*),coalesce(max(ordinal),0),coalesce(max(ref),0),coalesce(max(version),0) "
-        "FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3;",-1,&st,NULL);
+        "SELECT count(*),coalesce(max(d.ordinal),0),coalesce(max(d.ref),0),coalesce(max(d.version),0),"
+        "coalesce(sum(CASE WHEN r.thread=d.thread AND r.version=d.version AND r.polarity=0 AND r.status=0 "
+        "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
+        "AND x.revision=d.revision AND x.digest=d.digest AND c.candidate=?4 AND c.target=?5 AND c.journal=?6 AND c.digest=d.review "
+        "AND typeof(d.note)='text' AND length(CAST(d.note AS BLOB)) BETWEEN 1 AND 192 AND instr(d.note,char(0))=0 "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis a WHERE a.receipt=d.receipt) "
+        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_synthesis a WHERE a.receipt=d.receipt) "
+        "THEN 1 ELSE 0 END),0) "
+        "FROM main.ci_extended_deferred_v1 d LEFT JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
+        "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=d.receipt AND x.slot=d.slot "
+        "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=d.thread AND c.version=d.version "
+        "WHERE d.thread=?1 AND d.review=?2 AND d.fence=?3;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,p->deferred_fence);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,p->session.candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,p->session.target.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,p->session.journal.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t count=0,last=0,last_version=0;
     if(rc==SQLITE_ROW) {
         count=sqlite3_column_int64(st,0);
         last=sqlite3_column_int64(st,2);last_version=sqlite3_column_int64(st,3);
         int ok=count>=0 && count==sqlite3_column_int64(st,1) &&
-            count<=p->session.total-p->done-p->gaps &&
+            count==sqlite3_column_int64(st,4) && count<=p->session.total-p->done-p->gaps &&
             (count?last>0 && last_version>p->deferred_fence && last_version<=version:!last && !last_version);
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
@@ -266,31 +282,15 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     if(!count) {p->deferred_fence=0;return 0;}
     st=NULL;
     rc=sqlite3_prepare_v2(work,
-        "SELECT d.ref,d.version,d.ordinal,"
-        "r.thread=d.thread AND r.version=d.version AND r.polarity=0 AND r.status=0 "
-        "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
-        "AND x.revision=d.revision AND x.digest=d.digest AND c.candidate=?5 AND c.target=?6 AND c.journal=?7 AND c.digest=d.review "
-        "AND typeof(d.note)=\'text\' AND length(CAST(d.note AS BLOB)) BETWEEN 1 AND 192 AND instr(d.note,char(0))=0 "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.receipt=d.receipt) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=d.receipt) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_synthesis a WHERE a.receipt=d.receipt) "
-        "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_synthesis a WHERE a.receipt=d.receipt) "
-        "FROM main.ci_extended_deferred_v1 d LEFT JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
-        "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=d.receipt AND x.slot=d.slot "
-        "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=d.thread AND c.version=d.version "
-        "WHERE d.thread=?1 AND d.review=?2 AND d.fence=?3 AND d.ordinal=?4;",-1,&st,NULL);
+        "SELECT ref,version FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 AND ordinal=?4;",
+        -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,p->deferred_fence);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,count);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,p->session.candidate);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,p->session.target.bytes,16,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,p->session.journal.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW && sqlite3_column_int64(st,0)==last &&
-        sqlite3_column_int64(st,1)==last_version && sqlite3_column_int64(st,2)==count &&
-        sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int(st,3)==1) rc=sqlite3_step(st);
+        sqlite3_column_int64(st,1)==last_version) rc=sqlite3_step(st);
     else rc=SQLITE_ERROR;
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     p->deferred=count;p->deferred_after=last;
