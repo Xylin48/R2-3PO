@@ -2830,7 +2830,7 @@ static void check_associated_duplicate_slots(void)
 
     /* Visual recent pass: topic duplicates do not use new-row slots,
        including duplicates encountered after the quota is filled. */
-    R2BoundedAssociation bounded = {&selection, 0, 3};
+    R2BoundedAssociation bounded = {&selection, 0, 3, 0};
     assert(r2_history_append_bounded_row(&bounded, 4, "row\n", 4) == 0);
     assert(r2_history_append_bounded_row(&bounded, 5, "row\n", 4) == 0);
     assert(r2_history_append_bounded_row(&bounded, 6, "row\n", 4) == 0);
@@ -2839,6 +2839,48 @@ static void check_associated_duplicate_slots(void)
     assert(bounded.selected == 3 && selection.count == 7 && !selection.incomplete);
     assert(r2_history_append_bounded_row(&bounded, 8, "row\n", 4) == 0);
     assert(selection.count == 7 && selection.incomplete);
+    r2_history_release(&selection);
+}
+
+static int failed_association_cue(const char *word, int limit,
+    int (*visit)(void *, int64_t, const char *, size_t), void *context)
+{
+    if (!strcmp(word, "first")) {
+        assert(limit == 3);
+        assert(visit(context, 1, "first\n", 6) == 0);
+    } else if (!strcmp(word, "broken")) {
+        assert(visit(context, 1, "duplicate\n", 10) == 0);
+        assert(visit(context, 2, "uncommitted\n", 12) == 0);
+        return -1;
+    } else if (!strcmp(word, "later")) {
+        assert(visit(context, 2, "verified\n", 9) == 0);
+        assert(visit(context, 3, "later\n", 6) == 0);
+    } else if (!strcmp(word, "allocfail")) {
+        assert(visit(context, 9, "x", SIZE_MAX) == -1);
+        return -1;
+    }
+    return 0;
+}
+
+static void check_associated_cue_failure_isolation(void)
+{
+    R2HistorySelection selection = {0};
+    const char *words[] = {"first", "broken", "later"};
+    assert(r2_collect_associated_rows(words, 3, failed_association_cue, &selection) == 0);
+    assert(selection.incomplete && selection.count == 3 &&
+           selection.ids[0] == 1 && selection.ids[1] == 2 && selection.ids[2] == 3);
+    assert(selection.length == 21 && !strcmp(selection.text, "first\nverified\nlater\n"));
+    r2_history_release(&selection);
+    const char *broken[] = {"broken"};
+    assert(r2_collect_associated_rows(broken, 1, failed_association_cue, &selection) == -1 &&
+           selection.count == 0 && selection.length == 0 && selection.incomplete);
+    r2_history_release(&selection);
+    const char *empty[] = {"broken", "empty"};
+    assert(r2_collect_associated_rows(empty, 2, failed_association_cue, &selection) == 0 &&
+           selection.count == 0 && selection.length == 0 && selection.incomplete);
+    r2_history_release(&selection);
+    const char *allocation[] = {"first", "allocfail", "later"};
+    assert(r2_collect_associated_rows(allocation, 3, failed_association_cue, &selection) == -1);
     r2_history_release(&selection);
 }
 
@@ -5028,6 +5070,7 @@ int main(void)
     check_associated_record_allocation();
     check_compact_historical_visual_reservation();
     check_associated_duplicate_slots();
+    check_associated_cue_failure_isolation();
     check_associated_source_schedule();
     check_ranked_memory_spans_and_schedule();
     check_context_cache_write_overlap();
