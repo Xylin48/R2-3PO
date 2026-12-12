@@ -1,6 +1,6 @@
 #ifndef R2_CI_EXTENDED_ASSESSMENT_H
 #define R2_CI_EXTENDED_ASSESSMENT_H
-#include "r2_ci_extended_state.h"
+#include "r2_ci_extended_progress_cache.h"
 #include "r2_input.h"
 
 #define R2_CI_EXTENDED_NOTE 192
@@ -119,8 +119,9 @@ static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_
             prior.ref>=a.ref || prior.version>=a.version || prior.receipt>=a.receipt || memcmp(prior.chain,a.prior,32)) return -1;
         p.done=a.ordinal;p.after=a.ref;p.last_receipt=a.receipt;p.last_version=a.version;memcpy(p.chain,a.chain,32);
     }
-    if(r2_ci_extended_gap_progress_tx(work,version,&p) ||
-        r2_ci_extended_deferred_progress_tx(work,version,&p)) return -1;
+    int cached=r2_ci_extended_progress_cache_read_tx(work,version,&p);
+    if(cached<0 || (!cached && (r2_ci_extended_gap_progress_tx(work,version,&p) ||
+        r2_ci_extended_deferred_progress_tx(work,version,&p)))) return -1;
     *out=p;return 1;
 }
 static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,const R2CIExtendedProgress *b)
@@ -130,6 +131,27 @@ static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,con
         a->gaps==b->gaps && a->gap_fence==b->gap_fence && a->traversed_after==b->traversed_after &&
         a->deferred==b->deferred && a->deferred_after==b->deferred_after && a->deferred_fence==b->deferred_fence &&
         a->last_receipt==b->last_receipt && a->last_version==b->last_version && !memcmp(a->chain,b->chain,32);
+}
+/* Legacy or invalidated proof is rebuilt only on a selection visit.
+ * Warm reads keep their original read-only transaction contract. */
+static inline int r2_ci_extended_progress_cache_refresh(sqlite3 *work,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *expected)
+{
+    if(!expected->gaps && !expected->deferred) return 1;
+    R2CIExtendedProgress cached=*expected;
+    if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_extended_progress_cache_read_tx(work,version,&cached);
+    if(r2_ci_finish(work,n>=0)) return -1;
+    if(n) return r2_ci_extended_progress_same(expected,&cached)?1:0;
+    if(sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIExtendedProgress current={0};
+    n=r2_ci_extended_progress_tx(work,expected->session.thread,version,review,&current);
+    int same=n==1 && r2_ci_extended_progress_same(expected,&current);
+    int failed=n<0 || (same && r2_ci_extended_progress_cache_publish_tx(work,version,&current));
+    if(failed || !same) {
+        (void)r2_ci_finish(work,0);return failed?-1:0;
+    }
+    return r2_ci_finish(work,1)?-1:1;
 }
 static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,const R2CIExtendedAttention *b)
 {
@@ -206,8 +228,16 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
     R2CIExtendedAssessment saved={0};
-    return r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal,&saved)==1 &&
-        !memcmp(a.chain,saved.chain,32)?0:-1;
+    if(r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal,&saved)!=1 ||
+        memcmp(a.chain,saved.chain,32)) return -1;
+    if(p.gaps || p.deferred) {
+        R2CIExtendedProgress current={0};
+        if(r2_ci_extended_progress_tx(work,t->id,t->version,review,&current)!=1 ||
+            current.done!=p.done+1 || current.gaps!=p.gaps || current.deferred!=p.deferred ||
+            current.traversed_after!=a.ref ||
+            r2_ci_extended_progress_cache_publish_tx(work,t->version,&current)) return -1;
+    }
+    return 0;
 }
 typedef struct {
     int64_t fence,ref,ordinal,version,receipt,slot;
@@ -353,7 +383,8 @@ static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThre
     R2CIExtendedProgress saved={0};
     return r2_ci_extended_progress_tx(work,t->id,t->version,review,&saved)==1 &&
         saved.done==p.done && saved.gaps==p.gaps && saved.deferred==p.deferred+1 &&
-        saved.traversed_after==expected->next.ref?0:-1;
+        saved.traversed_after==expected->next.ref &&
+        !r2_ci_extended_progress_cache_publish_tx(work,t->version,&saved)?0:-1;
 }
 /* A second pass is a bounded, explicit choice. Observation gaps still
  * require changed evidence; a retry does not make them disappear. */

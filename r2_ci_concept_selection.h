@@ -64,6 +64,13 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
             return rank<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
         }
     }
+    if(extended==1) {
+        int cached=r2_ci_extended_progress_cache_refresh(work,version,&v.current,&out->extended.progress);
+        if(cached!=1) {
+            *out=(R2CIConceptSelection){0};
+            return cached<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
     if(extended<0 || (extended==1 && out->extended.next.ref &&
         r2_ci_concept_refresh_extend(&out->refresh,&v.current.inventory,out->extended.progress.traversed_after,&out->extended.next))) {
         *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
@@ -259,7 +266,8 @@ static inline int r2_ci_concept_selection_record_gap(
         p.gaps++;p.gap_fence=fence;p.traversed_after=s->extended.next.ref;
         ok=r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&saved)==1 &&
             r2_ci_extended_progress_same(&p,&saved) &&
-            !r2_ci_audit_epoch(work,s->thread,&after) && after>epoch && after-epoch==1;
+            !r2_ci_audit_epoch(work,s->thread,&after) && after>epoch && after-epoch==1 &&
+            !r2_ci_extended_progress_cache_publish_tx(work,s->version,&saved);
     }
     return r2_ci_finish(work,ok)?-1:0;
 }
