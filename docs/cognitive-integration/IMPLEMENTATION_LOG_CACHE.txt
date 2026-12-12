@@ -6075,3 +6075,132 @@ or Living Colors integration. P5 remains open.
 - Added tests/r2_cognitive_mixed_workload.py, a partial V40 workload using the actual compile_core and scripted loopback fixture. Default per mode: 4096 historical rows, 32 foreground turns, interleaved independent native append transactions of four rows, context 8192, up to 60 seconds of post-workload drain observation. Report p50/p95/max polling latency, actual input content bytes, startup, sampled process CPU/RSS/HWM and SQLite-file sizes, feed cursor and job states. Track historical/appended/foreground cohorts separately; count completion only from intersecting acknowledged job and exact destination receipt identities with matching native generation, store binding, episode and anchor. Preserve original native rows and exact foreground replies; integrity/foreign-key checks after shutdown. An unfinished drain returns 2, not a claimed success.
 - Local source SHA-256 39e34dc72be78006f999bead6a37008cdacc5af8abcd97ca361ea47d6bfbec38, FNV-1a bc11c6a2, 12216 bytes. Python compilation passed. Synthetic SQLite helper test appended 3 historical + 1 new rows; a mismatched receipt digest and non-acknowledged job were excluded despite fully advanced cursor; wrong destination token rejected. Latency percentile helper and Linux resource sampling executed. No production trial was run here.
 - Limits: one trial per mode, 50 ms observation polling, interleaved rather than simultaneous external writes, no extended semantic reconsideration cohort, no native restart during measurement, no actual LLM token counts, no complete P5/V40 performance claim. Run the actual native build and full workload on a usable checkout; repeat for variance. P5 Phase F remains open. No Phase G, Alternate Self Lab, Living Colors, merge or deployment.
+
+
+### Audit 617 | 2026-12-12 | P5 Phase F | Native verification and bounded historical backfill
+
+Established the remote branch tip at 1a0625f (Audit 616 code at
+643a2f0). The existing local checkout was older, diverged and dirty.
+Preserved it and reconstructed exact Git objects and trees for 1a0625f
+and d6c9e13 in isolation from the cached ancestor and GitHub connector
+blobs. Verified all file hashes and modes against recursive Git trees,
+verified both commit object IDs and ran git fsck. The resulting source
+snapshots support the unmodified git-archive path in the test runner.
+Direct Git still returned a GitHub DNS resolution error. Available native
+libraries were PulseAudio, SQLite, OpenSSL, json-c and libcurl.
+
+Verification on the exact starting tree:
+- Both strict production Makefile targets compiled. The tested commands
+  were make COGNITIVE=0 TARGET=r2 and make COGNITIVE=1 TARGET=r2-cognitive.
+- The default native runtime suite passed 43/44; the extended semantic
+  fixture exceeded the 120-second test timeout. Running the same suite
+  with --timeout 420 passed all 44 native fixtures.
+- The exact d6c9e13/1a0625f pending-operation native matrix passed all
+  five cases: accepted, partial copy, independently verified, and
+  published-but-unacknowledged in both old/new acknowledgment directions.
+  A separate ASan/UBSan run passed all five with LeakSanitizer disabled
+  via LSAN_OPTIONS=detect_leaks=0. LeakSanitizer otherwise failed during
+  runtime initialization under the sandbox. One ASan/UBSan 420-second
+  full-suite attempt passed 43/44; extended semantic hit the deadline.
+- The four unsanitized rollback binaries built. AF_INET socket creation
+  returned EPERM, so the ordinary HTTP full-executable and V40 fixtures
+  could not run. A supplemental local fixture ran the real executables
+  and the existing scripted model handler, via file IPC at the libcurl
+  transport boundary. This exercised production prompt, action, diary,
+  scheduler and database logic without exercising HTTP itself.
+- Under file IPC, the starting-tree compatibility runner preserved the
+  exact original legacy-disabled turn, and the native-owner variant also
+  completed its exact write and linked diary. Both then exhausted the
+  180-second budget while the old executable was still advancing its
+  historical scan toward the legacy-enrolled turn. The old run showed
+  approximately one native row per ten wall-clock seconds. In addition,
+  the harness's accelerated four-second reflection interval was producing
+  frequent native diary events unrelated to the compatibility workload.
+
+Fix at 0196ec3 (verified source tree bb04eef9):
+- Traced native Log bounds -> durable turn-feed admission -> recurrent
+  source lane -> exact owner read -> revision-bound job -> durable scan
+  cursor -> ordinary maintenance/acknowledgment. The source lane admits
+  one original row per recurrent rotation. The application previously
+  slept one second before each single scheduler unit, including unrelated
+  lanes. The same cursors, bounds and queue/receipt checks remain in use.
+- During an active historical feed, the existing application worker may
+  run up to 32 deterministic units per idle tick, with a 20 ms budget
+  checked between units. Ordinary lane order and per-unit foreground
+  yield remain in force. A blocked, yielded, inactive or completed scan
+  exits the slice. One existing transaction may outlast the soft budget.
+  Optional model work and the production reflection interval keep their
+  existing cadence. No changes to schemas, new workers or database owners.
+- The executable compatibility runner now compiles both exact historical
+  source trees using the same test harness with the native reflection
+  interval, and its configurable per-turn observation budget defaults
+  to 600 seconds to accommodate the legacy scheduler.
+- V40 can now offer independent native write transactions during each
+  foreground turn, count overlap between measured wall-clock windows,
+  repeat isolated trials in alternating mode order and restart before
+  the drain interval. Restart compares exact native rows and generation,
+  derived-store identities, operation history and terminal receipts.
+  Foreground timings are still polling-observed; write/turn overlap
+  does not imply concurrent SQLite write locks. Established interleaved
+  workload remains the default. The benchmark uses the native reflection
+  cadence so it does not introduce acceleration unrelated to the trial.
+
+Supplemental production measurements:
+- Before the scheduler fix, 24 historical + 8 concurrent append + 4
+  foreground rows and a normal restart advanced the scan to 3/78 and
+  acknowledged 0/36 within a 35-second drain observation. All four
+  append transactions overlapped observed foreground windows.
+- With the bounded slice and the same small scripted comparison, the
+  scan reached 58/78 and acknowledged 20/36 within a 45-second drain
+  observation, including all exact destination checks. Eight new native
+  append rows and four foreground rows persisted and survived restart.
+  Four of four append transactions overlapped foreground windows. The
+  enabled polling p50/p95 were 51.8/52.8 ms in the patched run (four
+  samples). This pair used different observation windows and the
+  accelerated reflection fixture before that was corrected; it is
+  evidence of useful progress, not a controlled speedup claim.
+- The changed source also passed both strict production builds and the
+  modified Python drivers passed compilation. Disabled source paths
+  have no scheduler implementation change.
+
+P5 Phase F remains open. The true loopback V38/V39 and V40 runs require
+a socket-capable environment. Full ASan/UBSan semantic verification,
+larger repeated measurements, native semantic reconsideration and
+extended adoption under a simultaneous mixed workload, and full
+application-level recurrent acceptance remain separate open checks.
+No Phase G, merge, physical deployment or deferred integration work.
+
+Audit 617 measurement follow-up:
+- On the exact 0196ec3 source tree with the native 900-second reflection
+  cadence, the small V40 restart case again acknowledged 20/36 turns
+  within its 45-second drain. The scan reached 60/78, four concurrent
+  transactions overlapped the four foreground windows, and the
+  enabled process restarted in 155.8 ms. Enabled p50/p95 polling
+  latency was 79.6/102.6 ms; disabled was 52.2/57.2 ms (four each).
+  Stable native rows, generation, derived identities and receipts
+  passed restart checks. The benchmark deliberately exited 2 because
+  only the historical cohort showed acknowledgment within the window.
+- A larger exploratory file-IPC trial (4096 historical, 32 foreground,
+  32 interleaved writes, 60-second drain) with the earlier accelerated
+  reflection test setting preserved every original/native row but
+  advanced only to 53/4187 and acknowledged 17 historical rows.
+  The foreground and appended cohorts remained pending. This exposes
+  a distinct fairness question after the slice improvement: the
+  production scan still has one pinned historical cursor; new native
+  turns do not bypass its outstanding prefix on the consolidation path.
+  The exact native turn still persists immediately, and the separate
+  formation path does not substitute for an acknowledged turn episode.
+  Measure the native-cadence large trial before designing any change to
+  admission order. Do not advance its historical watermark past rows
+  the owner has not examined.
+- The native-cadence 4096/32/32 trial on the same tree reached
+  scan 123/4187 and acknowledged 52 historical rows within 60 seconds.
+  Both newer cohorts retained all 32 native records each, with zero
+  acknowledgments in that window. It exited 2 with 4044 historical,
+  32 appended and 32 foreground rows awaiting matching receipts.
+  Enabled/disabled polling p50/p95 were 102.0/203.7 and 153.9/252.0 ms
+  respectively (32 samples each, one trial, no latency speedup verdict).
+  Enabled/disabled median input sizes were 21136/21112 bytes,
+  sampled CPU 2.86/1.58 sec, RSS 27664/22792 KiB, and SQLite footprints
+  6507024/5314704 bytes. Native-cadence startup was 103.8/102.1 ms.
+  Measurements use local file IPC with scripted responses.
