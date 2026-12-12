@@ -59,6 +59,8 @@ typedef struct {
     R2CIAssessment assessments[R2_CI_CUMULATIVE_SLOTS];
     R2CIExtendedAttention extended;
     R2CIExtendedSynthesisPlan extended_synthesis;
+    R2CIExtendedPrior extended_prior;
+    int extended_retry;
     size_t extended_slot,extended_deferred_slot;
     R2CIAssessment extended_assessment;
     char extended_deferred_note[R2_CI_EXTENDED_NOTE+1];
@@ -141,6 +143,15 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
         !d->extended.progress.session.start || d->extended.progress.gaps || d->extended.progress.deferred || d->extended.next.ref ||
         d->extended.progress.done!=d->extended.progress.session.total || d->extended_synthesis.count ||
         d->extended_synthesis.last.through!=d->extended.progress.done)) return 0;
+    if(d->extended_retry) {
+        if(d->extended_retry!=1 || d->wait || d->polarity || d->knowledge.kind ||
+            d->cumulative.start || d->cumulative_adopt || d->extended_adopt ||
+            d->synthesis_note[0] || d->extended_slot || d->extended_deferred_slot ||
+            d->extended_assessment.kind || d->extended_assessment.note[0] ||
+            d->extended_deferred_note[0] || d->extended_synthesis_note[0] ||
+            d->extended_prior.kind || !r2_ci_extended_retry_allowed(&d->extended)) return 0;
+        for(size_t i=0;i<R2_CI_CUMULATIVE_SLOTS;i++) if(d->assessments[i].kind) return 0;
+    }
     if((d->cumulative_adopt!=0 && d->cumulative_adopt!=1) ||
         (d->cumulative_adopt && (d->knowledge.kind!=R2_CI_KNOWLEDGE_ADOPT ||
          !d->cumulative.start || d->cumulative.done!=d->cumulative.total || !d->synthesis.start ||
@@ -183,6 +194,8 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
             !d->extended_synthesis.count || d->extended_synthesis.count>R2_CI_EXTENDED_SYNTH_PAGE) return 0;
     } else if(d->extended_assessment.note[0]) return 0;
     if(!d->extended_deferred_slot && d->extended_deferred_note[0]) return 0;
+    if((d->extended_slot || d->extended_deferred_slot) &&
+        (!!d->extended.progress.retry.version!=!!d->extended_prior.kind)) return 0;
     int matched=!d->polarity;
     for(size_t i=0;i<d->considered_count;i++) {
         const R2CIRevision *v=&d->considered[i];
@@ -315,6 +328,14 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
         &a->decision->synthesis,a->decision->synthesis_note)) return -1;
     if(r2_ci_reasoning_manifest_append_tx(work,t,review,a)) return -1;
     const R2CIReasoningDecision *d=a->decision;
+    if(d->extended_retry && r2_ci_extended_retry_append_tx(work,t,review,&d->extended)) return -1;
+    if(d->extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot)) {
+        size_t slot=d->extended_slot?d->extended_slot:d->extended_deferred_slot;
+        R2CIExtendedPrior prior={0};
+        if(r2_ci_extended_prior_read_tx(work,&d->extended.progress,review,&d->extended.next,
+            &d->considered[slot-1],&prior)!=1 ||
+            !r2_ci_extended_prior_same(&prior,&d->extended_prior)) return -1;
+    }
     if(d->extended_adopt && r2_ci_extended_decision_append_tx(work,t,review,&d->extended_offer,
         d->note,d->considered,d->considered_count)) return -1;
     if(d->extended_slot && r2_ci_extended_assessment_append_tx(work,t,review,&d->extended,
@@ -491,12 +512,20 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
         if(n!=1 || memcmp(fresh.seal,d->extended_offer.seal,32) ||
             memcmp(fresh.manifest,d->extended_offer.manifest,32)) return R2_CI_CONCEPT_RETRY;
     }
-    if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0]) {
+    if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0] || d->extended_retry) {
         R2CIExtendedAttention extended={0};
         int n=r2_ci_extended_attention(work,index,selection->thread,selection->version,&current,&extended);
         if(n<0) return R2_CI_CONCEPT_ERROR;
         if(n!=1 || !r2_ci_extended_attention_same(&extended,&selection->extended) ||
             !r2_ci_extended_attention_same(&extended,&d->extended)) return R2_CI_CONCEPT_RETRY;
+        if(d->extended_retry && !r2_ci_extended_retry_allowed(&extended)) return R2_CI_CONCEPT_RETRY;
+        if(extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot)) {
+            size_t slot=d->extended_slot?d->extended_slot:d->extended_deferred_slot;
+            R2CIExtendedPrior prior={0};
+            if(r2_ci_extended_prior_read(work,&extended.progress,&current,&extended.next,
+                &d->considered[slot-1],&prior)!=1) return R2_CI_CONCEPT_ERROR;
+            if(!r2_ci_extended_prior_same(&prior,&d->extended_prior)) return R2_CI_CONCEPT_RETRY;
+        }
         if(d->extended_synthesis_note[0]) {
             R2CIExtendedSynthesisPlan plan={0};
             n=r2_ci_extended_synthesis_plan(work,&extended.progress,selection->version,&plan);

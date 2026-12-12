@@ -26,8 +26,9 @@ typedef struct {
     int synthesis_available,cumulative_adopt_allowed;
     R2CIExtendedAttention extended;
     R2CIExtendedSynthesisPlan extended_synthesis;
+    R2CIExtendedPrior extended_prior;
     size_t extended_slot;
-    int extended_synthesis_available,extended_adopt_allowed;
+    int extended_synthesis_available,extended_adopt_allowed,extended_retry_available;
     R2CIExtendedOffer extended_offer;
     unsigned char manifest_digest[32];
     R2CIAttentionGap gaps[R2_CI_HISTORY_FOCUS_MAX],comparison_gap;
@@ -134,12 +135,13 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
     const R2CIExtendedProgress *p=&v->extended.progress;
     /* Availability belongs to the final serialized view, not a prior
        successful serialization of the same input or its copied plan. */
-    v->extended_synthesis_available=0;
+    v->extended_synthesis_available=0;v->extended_retry_available=0;
     if(!p->session.start) {
         v->extended_slot=0;v->extended_adopt_allowed=0;
         return 0;
     }
     int synthesis_phase=!v->extended.next.ref && !p->gaps && !p->deferred && p->done==p->session.total;
+    int retry_available=r2_ci_extended_retry_allowed(&v->extended);
     if(!v->extended.next.ref) v->extended_slot=0;
     if(!synthesis_phase || v->extended_synthesis.count) v->extended_adopt_allowed=0;
     struct json_object *stage=json_object_new_object();
@@ -149,12 +151,28 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
         !r2_ci_reasoning_json_add(stage,"visited_roots",json_object_new_int64(p->done+p->gaps+p->deferred)) &&
         !r2_ci_reasoning_json_add(stage,"explicitly_assessed",json_object_new_int64(p->done)) &&
         !r2_ci_reasoning_json_add(stage,"distinct_native_roots",json_object_new_int64(p->session.total)) &&
+        !r2_ci_reasoning_json_add(stage,"retry_available",json_object_new_boolean(retry_available)) &&
+        !r2_ci_reasoning_json_add(stage,"review_pass",json_object_new_int(p->retry.version?2:1)) &&
         !r2_ci_reasoning_json_add(stage,"scope",json_object_new_string(
             "ordered historical interpretations; mirrors are dependencies, not votes"));
     if(ok && v->extended.next.ref) {
         ok=!r2_ci_reasoning_json_add(stage,"assessment_slot",json_object_new_int((int)v->extended_slot)) &&
             !r2_ci_reasoning_json_add(stage,"target_available",json_object_new_boolean(v->extended_slot!=0)) &&
             !r2_ci_reasoning_json_add(stage,"next_native_event",json_object_new_int64(v->extended.next.key.id));
+        if(ok && p->retry.version && v->extended_slot) {
+            const R2CIExtendedPrior *prior=&v->extended_prior;
+            const char *label=prior->kind==R2_CI_EXTENDED_PRIOR_DEFER?"defer":
+                prior->kind>=R2_CI_ASSESS_SUPPORT && prior->kind<=R2_CI_ASSESS_UNCERTAIN?
+                r2_ci_assessment_label((R2CIAssessmentKind)prior->kind):NULL;
+            struct json_object *old=json_object_new_object();
+            ok=old && label && prior->receipt>0 && prior->revision>0 &&
+                !r2_ci_reasoning_json_add(old,"kind",json_object_new_string(label)) &&
+                !r2_ci_reasoning_json_add(old,"reasoning_receipt",json_object_new_int64(prior->receipt)) &&
+                !r2_ci_reasoning_json_add(old,"source_revision",json_object_new_int64(prior->revision)) &&
+                !r2_ci_reasoning_json_add(old,"note",json_object_new_string(prior->note));
+            if(ok) {ok=!r2_ci_reasoning_json_add(stage,"prior_disposition",old);old=NULL;}
+            if(old) json_object_put(old);
+        }
     } else if(ok && synthesis_phase) {
         const R2CIExtendedSynthesisPlan *s=&v->extended_synthesis;
         struct json_object *page=json_object_new_array();
@@ -187,7 +205,10 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
     if(!text) return -1;
     if(strlen(text)>R2_CI_REASON_JSON_BYTES) {
         json_object_object_del(root,"extended_semantic_review");v->extended_slot=0;v->extended_adopt_allowed=0;
-    } else v->extended_synthesis_available=synthesis_phase && v->extended_synthesis.count!=0;
+    } else {
+        v->extended_synthesis_available=synthesis_phase && v->extended_synthesis.count!=0;
+        v->extended_retry_available=retry_available;
+    }
     return 0;
 }
 static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
@@ -549,6 +570,9 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         if(roles&R2_CI_CONCEPT_SUBJECT) v.endpoint_slots[0]=i+1;
         if(roles&R2_CI_CONCEPT_OBJECT) v.endpoint_slots[1]=i+1;
     }
+    if(v.extended.progress.retry.version && v.extended_slot &&
+        r2_ci_extended_prior_read(work,&v.extended.progress,&v.review,&v.extended.next,
+            &considered[v.extended_slot-1],&v.extended_prior)!=1) goto fail;
     v.reaffirm_allowed=!s->refresh.sources.history_before && !s->refresh.sources.comparison_pending &&
         !s->refresh.sources.comparison_older && v.endpoint_slots[0] && v.endpoint_slots[1] &&
         v.endpoint_slots[0]!=v.endpoint_slots[1] && r2_ci_meta_basis_state(&s->review.review)!=R2_CI_ORIGIN_CURRENT;
@@ -722,16 +746,24 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!in || !in->count || in->count>R2_CI_REASON_INPUT_MAX || !obj ||
         !json_object_is_type(obj,json_type_object) ||
         (json_object_object_length(obj)!=3 && json_object_object_length(obj)!=4)) return -1;
-    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL,*review=NULL,*synthesis=NULL,*extended_review=NULL,*extended_synthesis=NULL;
+    struct json_object *wait=NULL,*note=NULL,*classification=NULL,*knowledge=NULL,*review=NULL,*synthesis=NULL,
+        *extended_review=NULL,*extended_synthesis=NULL,*extended_retry=NULL;
+    int has_retry=json_object_object_get_ex(obj,"extended_retry",&extended_retry);
     if(json_object_object_length(obj)==4 && !json_object_object_get_ex(obj,"knowledge",&knowledge) &&
         !json_object_object_get_ex(obj,"review",&review) && !json_object_object_get_ex(obj,"synthesis",&synthesis) &&
         !json_object_object_get_ex(obj,"extended_review",&extended_review) &&
-        !json_object_object_get_ex(obj,"extended_synthesis",&extended_synthesis)) return -1;
+        !json_object_object_get_ex(obj,"extended_synthesis",&extended_synthesis) && !has_retry) return -1;
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
     R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.cumulative=in->cumulative,
-        .synthesis=in->synthesis,.extended=in->extended,.extended_synthesis=in->extended_synthesis,.considered_count=in->count};
+        .synthesis=in->synthesis,.extended=in->extended,.extended_synthesis=in->extended_synthesis,
+        .extended_prior=in->extended_prior,.considered_count=in->count};
+    if(has_retry) {
+        if(!in->extended_retry_available || !json_object_is_type(extended_retry,json_type_boolean) ||
+            !json_object_get_boolean(extended_retry)) return -1;
+        v.extended_retry=1;
+    }
     memcpy(v.gaps,in->gaps,sizeof(v.gaps));v.comparison_gap=in->comparison_gap;
     for(size_t i=0;i<in->count;i++) v.considered[i]=in->items[i].receipt;
     const char *text=json_object_get_string(note);int n=json_object_get_string_len(note);
@@ -799,6 +831,13 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
         int n=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&current);
         if(n<0) return -1;
         if(n!=1 || !r2_ci_extended_attention_same(&current,&in->extended)) return 0;
+        if(current.progress.retry.version && in->extended_slot) {
+            R2CIExtendedPrior prior={0};
+            if(in->extended_slot>in->count ||
+                r2_ci_extended_prior_read(work,&current.progress,&s->review,&current.next,
+                    &in->items[in->extended_slot-1].receipt,&prior)!=1) return -1;
+            if(!r2_ci_extended_prior_same(&prior,&in->extended_prior)) return 0;
+        }
         if(!current.next.ref && !current.progress.gaps && !current.progress.deferred) {
             R2CIExtendedSynthesisPlan plan={0};
             n=r2_ci_extended_synthesis_plan(work,&current.progress,s->version,&plan);
