@@ -468,7 +468,9 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         } else {
             s->intent_lane=4;s->extended_turn=!extended_first;
         }
-        return rc;
+        /* A recoverable outage examined a receipt and consumed its
+         * opportunity, even though no destination progress was made. */
+        return !rc && out->intent_id?1:rc;
     }
     if(s->intent_lane==4) {
         out->intent_lane=5;s->intent_lane=5;

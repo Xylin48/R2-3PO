@@ -349,12 +349,12 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
        the selected identity but advances its visit round; no result or
        source receipt is changed. */
     R2CISchedulerReport failed={0};
-    int work_writes=sqlite3_total_changes(s->work),index_writes=sqlite3_total_changes(s->index);
+    int work_writes=sqlite3_total_changes(s->work),yield_index_writes=sqlite3_total_changes(s->index);
     for(int check=1;check<=2;check++) {
         int stop=check;
         assert(r2_ci_scheduler_extended_next_mode(s,reader,src,yield_on_receipt_check,&stop,&failed)==R2_CI_INTENT_YIELDED &&
             !failed.intent_id && !s->extended_after && !s->extended_through &&
-            sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+            sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==yield_index_writes);
     }
     /* When an empty direct-delivery round falls through to extended
        delivery, a late yield restores both positions, including any
@@ -372,7 +372,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
             s->knowledge_after==pending.receipt && s->knowledge_through==pending.receipt &&
             s->knowledge_sweep.receipt==pending.receipt && s->knowledge_sweep.next==1 &&
             !s->extended_after && !s->extended_through &&
-            sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+            sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==yield_index_writes);
     }
     s->intent_lane=saved_lane;s->extended_turn=saved_turn;
     s->knowledge_after=saved_after;s->knowledge_through=saved_through;s->knowledge_sweep=saved_sweep;
