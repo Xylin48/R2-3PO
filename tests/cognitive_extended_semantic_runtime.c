@@ -484,6 +484,23 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         "(SELECT min(position) FROM ci_extended_frame_v1 WHERE kind=2);");
     fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
 
+    /* A completed disposable sweep is not authority after a delivery
+       observation changes. The final transaction must decline before
+       any result row is inserted, leaving the accepted operation pending. */
+    for(int64_t unit=0;unit<destination.position;unit++)
+        assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==1 &&
+            state==R2_CI_KINTENT_PENDING);
+    assert(fresh.position==destination.position && fresh.sources==destination.header.sources);
+    sql(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1 "
+        "WHERE position=(SELECT min(position) FROM ci_extended_delivery_source_v1); BEGIN IMMEDIATE;");
+    int64_t publication_writes=sqlite3_total_changes64(s->index);
+    assert(r2_ci_extended_publish_tx(s->index,&pending,&destination,&fresh)==0 &&
+        sqlite3_total_changes64(s->index)==publication_writes &&
+        !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+    sql(s->index,"ROLLBACK;");
+    assert(scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+
     /* Terminal proof substitution or a post-write epoch change must
        roll back the entire destination result publication. */
     sql(s->index,"CREATE TEMP TRIGGER distort_delivery_epoch AFTER INSERT ON main.ci_extended_delivery_proof_v1 "
