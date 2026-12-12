@@ -4497,3 +4497,32 @@ execution remains blocked by DNS resolution.
 No automatic adoption, source change, migration, model-routing change
 or deployment. The A14/CI-17 boundary gains targeted verification;
 the full production and combined acceptance cases remain open.
+
+### Audit 591 | 2026-12-12 | P5 Phase F | Regression guard alignment and final isolated rerun
+
+61459e8 updates the associative retrieval smoke guard to locate the typed
+result collector and assert independent visual provider wiring, rollback
+of incomplete cue materialization, and fallback from unavailable topic
+history. 1df2782 and a3d1d77 update the cache smoke guard to distinguish
+shutdown invalidation from actual write fencing and check both native
+owner function definitions (not forward declarations). The 15 relevant
+association source predicates were checked against the committed remote
+source, and both native write fence orderings were inspected there. The
+complete Python smoke scripts have not been run from a checkout.
+
+A final local ASan/UBSan/leak-detection rerun of all six current isolated
+binaries succeeded: cache-fence, visual-reserve, visual-stream,
+knowledge-reuse-production-cap-asan, knowledge-reuse-full-cues and
+turn-binding. Both discovery comparisons retained all 960 exact ID/mask
+results, and the measured preparation reduction remained unchanged.
+These binaries are focused extracted-function harnesses; this is not a
+full production compile or full repository test result.
+
+CI-20 boundary reviewed: existing activity and activity-bundle fixtures
+preserve distinct native session IDs, verified checkpoints, interruption
+and closure. These facts do not establish procedural competence or
+measured improvement. Retain that acceptance case as open until a
+supported existing owner's independent verified outcomes are compared;
+do not infer skill from activity duration or create synthetic success
+claims. The direct Git checkout / full native and HTTP acceptance
+blocker remains unresolved. No main merge or physical deployment.
