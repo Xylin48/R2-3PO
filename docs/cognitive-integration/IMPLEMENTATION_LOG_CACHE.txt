@@ -3801,3 +3801,32 @@ fixture reached core readiness but could not open its Unix socket
 in this environment. It did not reach its VCR assertions.
 
 This extends workbook III section 08 and CI-07 and IV A15/A16.
+
+### Audit 574 | 2026-12-11 | P5 Phase F | Supplemental cue failure isolation
+
+On e07a599, isolated a malformed older Life Log record with an embedded
+NUL followed by several healthy matches. The supplemental query refused
+that row as intended, but the foreground treated the failure like a
+failed primary query and stopped before searching another healthy
+topic in the same user message.
+
+The per-cue result now distinguishes a confirmed native generation
+change from an ordinary query failure. A supplemental failure leaves
+the first topic's bounded coverage marked incomplete and permits the
+next primary cue. A confirmed generation change still ends the mixed
+selection. The real HTTP fixture reproduced the healthy cue omission
+on e07a599. The current executable carried both healthy cues in the
+answer request and left the malformed record out of it.
+
+On e07a599 the complete scripted conversation suite, writable legacy
+Life Log migration, linked native retrieval and 44 ASan/UBSan native
+fixtures passed. The linked owner fixture also passed with sanitizers.
+Leak checks were disabled in this environment.
+
+The 4,096-turn comparison used a specific cue whose oldest match was
+near native position 3,000, followed by repeated mentions. The last
+answer request in both enabled batches contained the older evidence,
+and both batches advanced the feed from 1 to 3 of 4,135. There were
+24 samples per mode. Disabled p50/p95 were 65.7/134.8 ms and enabled
+p50/p95 were 80.0/117.9 ms. The test used scripted loopback replies
+and overlapped other verification work during part of the run.

@@ -8063,8 +8063,15 @@ static void r2_history_observe_cue(void *context, size_t ordinal,
 }
 #endif
 
-static int r2_collect_life_history_cue(const char *keyword, int include_operational,
-                                       int observe_cues, int earlier, R2HistorySelection *selection)
+typedef enum {
+    R2_HISTORY_CUE_CHANGED = -2,
+    R2_HISTORY_CUE_ERROR = -1,
+    R2_HISTORY_CUE_COMPLETE = 0,
+    R2_HISTORY_CUE_INCOMPLETE
+} R2HistoryCueResult;
+
+static R2HistoryCueResult r2_collect_life_history_cue(const char *keyword, int include_operational,
+    int observe_cues, int earlier, R2HistorySelection *selection)
 {
     R2LogRecordBatch found = {0};
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
@@ -8092,7 +8099,7 @@ static int r2_collect_life_history_cue(const char *keyword, int include_operatio
             memset(selection->cognitive_cues, 0, sizeof(selection->cognitive_cues));
             if (changed) {
                 r2_log_release_records(&found);
-                return -1;
+                return R2_HISTORY_CUE_CHANGED;
             }
         }
     }
@@ -8104,7 +8111,7 @@ static int r2_collect_life_history_cue(const char *keyword, int include_operatio
 #endif
     if (rc != 0 || r2_history_append_unique_records(selection, &found) != 0) {
         r2_log_release_records(&found);
-        return -1;
+        return R2_HISTORY_CUE_ERROR;
     }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     if (r2_evidence_generation_valid(&selection->cognitive_generation))
@@ -8115,9 +8122,9 @@ static int r2_collect_life_history_cue(const char *keyword, int include_operatio
                 selection->cognitive_cues[first+j] = *v;
         }
 #endif
-    int incomplete = found.incomplete;
+    R2HistoryCueResult result = found.incomplete ? R2_HISTORY_CUE_INCOMPLETE : R2_HISTORY_CUE_COMPLETE;
     r2_log_release_records(&found);
-    return incomplete;
+    return result;
 }
 
 static void r2_collect_life_history(const char *const *keywords, size_t count,
@@ -8132,19 +8139,22 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
     for (; i < count && searches < search_limit; ++i) {
         if (!r2_history_keyword_searchable(keywords[i])) continue;
         ++searches;
-        int rc = r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 0, selection);
-        if (rc) selection->incomplete = 1;
-        if (rc < 0) break;
+        R2HistoryCueResult result =
+            r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 0, selection);
+        if (result != R2_HISTORY_CUE_COMPLETE) selection->incomplete = 1;
+        if (result < 0) break;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         /* Preserve recent matches while giving older native evidence a
            bounded route back into an exact-key concept lookup. Reserve
            up to two supplemental direct matches for incomplete cues. */
-        if (rc && earlier_remaining && observe_cues &&
+        if (result == R2_HISTORY_CUE_INCOMPLETE && earlier_remaining && observe_cues &&
             r2_evidence_generation_valid(&selection->cognitive_generation) &&
             selection->count < R2_CI_CONTEXT_CUES) {
             --earlier_remaining;
-            if (r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 1, selection) < 0)
-                break;
+            /* A supplemental failure leaves the already incomplete cue
+               intact. A conflicting generation ends the entire selection. */
+            if (r2_collect_life_history_cue(keywords[i], include_operational, observe_cues, 1, selection) ==
+                R2_HISTORY_CUE_CHANGED) break;
         }
 #endif
     }

@@ -497,12 +497,17 @@ def preserve_immediate_followup_after_restart(binary: Path, workspace: Path, url
 def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> None:
     memory = workspace / "R2" / "r2_memory.db"
     original = "The samovarzz was put behind the copper pot."
-    prompt = "Samovarzz?"
+    recent = tuple(f"Samovarzz mention {n}." for n in range(1, 25))
+    invalid = "Old brasswicket observation."
+    independent = "Obsidianrail went under the silver grille."
+    history = (original, *recent, invalid, *(f"Brasswicket mention {n}." for n in range(1, 7)),
+               independent, "An unrelated latest turn.")
     with closing(sqlite3.connect(memory)) as db, db:
-        history = (original, *(f"Samovarzz mention {n}." for n in range(1, 25)))
         for text in history:
             reply = "Recorded here."
             details = f"USER SAID:\n{text}\nR2 REPLIED:\n{reply}"
+            if text == invalid:
+                details += "\0trailing bytes"
             event = db.execute(
                 "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
                 "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
@@ -511,15 +516,21 @@ def preserve_older_cognitive_cue(binary: Path, workspace: Path, url: str) -> Non
             db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?);",
                        (event, text, reply))
 
-    start = len(LocalOllama.requests)
-    conversation(binary, workspace, url, (prompt,), 8192)
-    answers = [request for request in LocalOllama.requests[start:]
-               if CONVERSATION_OPENING in request["messages"][0]["content"]
-               and request["messages"][-1] == {"role": "user", "content": prompt}]
-    assert len(answers) == 1, answers
-    context = answers[0]["messages"][0]["content"]
-    assert original in context and history[-2] in context, context
+    def answer_context(prompt: str) -> str:
+        start = len(LocalOllama.requests)
+        conversation(binary, workspace, url, (prompt,), 8192)
+        answers = [request for request in LocalOllama.requests[start:]
+                   if CONVERSATION_OPENING in request["messages"][0]["content"]
+                   and request["messages"][-1] == {"role": "user", "content": prompt}]
+        assert len(answers) == 1, answers
+        return answers[0]["messages"][0]["content"]
+
+    context = answer_context("Samovarzz?")
+    assert original in context and recent[-1] in context, context
     print("PASS: an older native cue and recent matching conversations reached the same first answer request.")
+    context = answer_context("Brasswicket? Obsidianrail?")
+    assert independent in context and "Brasswicket mention 6." in context and invalid not in context, context
+    print("PASS: a failed optional older match left healthy direct cues available to the answer request.")
 
 
 def send_reported_greeting(binary: Path, workspace: Path, url: str) -> None:
