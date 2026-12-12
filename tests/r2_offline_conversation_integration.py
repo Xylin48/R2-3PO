@@ -130,6 +130,14 @@ IMAGINE_NOTE = "Imagine quartzlight and snow with a green door."
 IMAGINE_RESULT = "In this hypothetical scene, quartzlight illuminates snow beside a green door."
 
 
+def compatibility_write_result_matches(result: str, filename: str, content: str) -> bool:
+    """Require the current complete action receipt, not any prior tool output."""
+    return (result.startswith("[R2_INTERNAL_TOOL_RESULT]\n")
+            and "REAL WRITE RESULT:\n" in result
+            and f"/{filename}\n" in result
+            and f"Bytes: {len(content.encode('utf-8'))}\n" in result)
+
+
 class LocalOllama(BaseHTTPRequestHandler):
     reflection_recall = False
     reflection_no_action = False
@@ -195,6 +203,10 @@ class LocalOllama(BaseHTTPRequestHandler):
             reply = SELF_REPORT_REPLY
         if foreground and current_index >= 0 and user_messages[current_index] in self.compatibility_writes:
             filename, content = self.compatibility_writes[user_messages[current_index]]
+            if has_tool_result and not any(compatibility_write_result_matches(result, filename, content)
+                                           for result in action_results):
+                self.send_error(400, "Wrong compatibility write receipt")
+                return
             reply = (REPLY if has_tool_result else
                      f"I will write the compatibility fixture.\n[WRITE] {filename}\n{content}[END WRITE]")
         if current_index >= 0 and user_messages[current_index] == WRITE_REQUEST:

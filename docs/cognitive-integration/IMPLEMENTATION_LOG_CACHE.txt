@@ -6043,3 +6043,28 @@ run each against the actual baseline and candidate before closing
 V38/V39. The existing production code is unchanged in this audit.
 P5 remains open. No main merge, physical deployment, Alternate Self
 Lab or Living Colors integration.
+
+
+### Audit 615 | 2026-12-12 | P5 Phase F | Exact model-side native write receipt
+
+Continued from a895ae6 (audit 614). The optional owner matrix now
+requires the current tagged REAL WRITE RESULT, exact requested file
+name and exact byte count in the model's post-action tool message.
+Its independent request trace asserts one initial foreground action
+proposal and exactly one follow-up with that receipt. A generic reply
+after an unrelated/stale tool result or an extra retry cannot satisfy
+this case. Existing fixture defaults remain unchanged; this is test
+coverage only, with no production or database schema change.
+
+Audit 614 follow-up actually executed: exact committed native-owner
+helper/run_case section (5590 ASCII bytes, FNV-1a 7cd696ea) passed
+Python compilation and ran against eight synthetic SQLite subprocess
+transitions with the exact original legacy diary, eight linked new
+diaries and eight distinct written files. Wrong file bytes, missing
+reflection linkage, duplicate write event and changed legacy diary
+were independently rejected. The synthetic process supplies the
+expected rows instead of real R2; this verifies the runner's checks,
+not the production diary/action implementation. Audit 615 additions
+still require execution and the real eight-binary-transition matrix
+remains open. No main merge, physical deployment, Alternate Self Lab
+or Living Colors integration. P5 remains open.

@@ -345,6 +345,26 @@ def owner_write_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
         return rows == [(fixture.REPLY,)] and len(writes) == 1
 
 
+def owner_model_trace(case: tuple[str, str, str, str]) -> None:
+    """One foreground proposal and one answer with the exact current write result."""
+    request, filename, content, _ = case
+    with fixture.LocalOllama.lock:
+        requests = tuple(fixture.LocalOllama.requests)
+    phases: list[list[str]] = []
+    for payload in requests:
+        messages = payload["messages"]
+        if not messages or not messages[0]["content"].startswith(fixture.CONVERSATION_POLICIES):
+            continue
+        current = max((i for i, message in enumerate(messages) if message["role"] == "user"), default=-1)
+        if current < 0 or messages[current]["content"] != request:
+            continue
+        phases.append([message["content"] for message in messages[current + 1:]
+                       if message["role"] == "tool"])
+    assert len(phases) == 2 and not phases[0], (request, phases)
+    assert len(phases[1]) == 1 and fixture.compatibility_write_result_matches(
+        phases[1][0], filename, content), (request, phases)
+
+
 def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> bool:
     entry = case[3]
     with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
@@ -465,6 +485,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             preserve_history(old_history, history, name)
             old_history = history
             if owner_case:
+                owner_model_trace(owner_case)
                 owner_cases.append(owner_case)
                 current_owners = native_owner_history(workspace)
                 preserve_history(owner_history, current_owners, name + "/native-owners")
