@@ -33,7 +33,7 @@ static inline int r2_ci_extended_root_scope(sqlite3 *work,sqlite3 *index,
         r2_ci_audit_epoch(index,0,&fields[6]) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[7]) ||
         r2_ci_scalar(index,"PRAGMA main.schema_version;",&fields[8])) return -1;
-    return r2_ci_extended_gap_hash("R2-CI-root-membership-v1",s->review,s->inventory,fields,
+    return r2_ci_extended_gap_hash("R2-CI-root-membership-v2",s->review,s->inventory,fields,
         sizeof(fields)/sizeof(fields[0]),out);
 }
 
