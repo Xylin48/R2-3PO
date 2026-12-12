@@ -45,7 +45,7 @@ for start, end in (
     ("static int save_memory(", "STARTUP MEMORY LOADER"),
     ("static void preserve_evidence_memory(", "static void run_post_turn_job("),
 ):
-    first = core.index(start)
+    first = core.rindex(start)  # Definition, not a forward declaration.
     body = core[first:core.index(end, first)]
     write = "db_exec(\"BEGIN IMMEDIATE;\")" if "save_memory(" in start else "r2_log_save_learning("
     require(0 <= body.find("context_cache_begin_write();") < body.find(write)
