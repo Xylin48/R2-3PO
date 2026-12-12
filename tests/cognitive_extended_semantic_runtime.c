@@ -214,6 +214,12 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
             r2_ci_stage_load(s->work,e.header.digest,&stage)==1 && stage.sealed &&
             !r2_ci_stage_verified_cursor(s->work,&stage,&position,&cursor,&verified) && verified &&
             cursor.roots==roots && cursor.visited==roots+2 && cursor.support==roots-2 && cursor.disputed);
+        assert(r2_ci_extended_manifest_complete(&stage.header,&cursor));
+        R2CIExtendedManifest malformed=stage.header;
+        malformed.assessment.deferred=1;
+        unsigned char digest[32];
+        assert(!r2_ci_extended_manifest_complete(&malformed,&cursor) &&
+            r2_ci_extended_synthesis_hash(&malformed.assessment,&cursor.page,digest)==-1);
         assert(!in.extended_adopt_allowed && !in.adopt_allowed && !in.cumulative_adopt_allowed &&
             !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1;") &&
             !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
@@ -676,6 +682,13 @@ static int run(int eligible)
             !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;") &&
             sqlite3_total_changes(src)==native_writes);
         r2_ci_reasoning_input_release(&in);
+        /* A damaged older receipt must invalidate the deferred count even
+           when the latest deferral and its source remain untouched. */
+        sql(s.work,"BEGIN; UPDATE ci_concept_reasoning_source SET observation=observation+1 "
+            "WHERE (receipt,slot)=(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=1);");
+        R2CIExtendedProgress damaged={0};
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
         /* A genuinely changed observation creates a new review basis.
            Historical deferrals are retained, not turned into assessments. */
         sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected report' WHERE event_id=1;");
