@@ -5381,3 +5381,102 @@ provenance and owner-authority requirements throughout.
 
 P5 remains open. No main merge, physical deployment, Alternate Self
 Lab or Living Colors integration.
+
+
+### Audit 605 | 2026-12-12 | P5 Phase F | Foreground handoff and delivery fairness
+
+Continued from bc0d9ee (audit 604). Nine implementation/fixture
+commits through 07cac1b precede this log. Audit 601 remains the last
+reported complete production build and 44-fixture native baseline,
+not a verdict on the newer branch.
+
+28dbf42 introduces interruptible receipt discovery for classification,
+direct/cumulative knowledge delivery, extended delivery and formation.
+Before processing a chosen receipt, a foreground yield restores its
+disposable after/through position. A completed or failed actual unit
+does not rewind. The shared knowledge lane falls back to the other
+kind only when the first has not examined a receipt. Extended native
+unavailability can return zero after examining a receipt; it must
+not trigger another delivery in the same opportunity.
+47c24c2 restores both delivery positions and their disposable sweep
+states if the first lookup was empty and the fallback yields. The
+production formation caller retains a prepared but unattempted offer
+when foreground work arrives during serialization/fitting. Accepted
+native observations remain committed. The reasoning caller checks
+foreground state again after its current-input validation, before
+entering the save operation. No change to original startup identity,
+model split, native action ownership or the shared inference cooldown.
+325708a adds native receipt-boundary interruption cases for all four
+receipt kinds, including an empty first delivery lookup. 390906b
+reports a selected blocked delivery as a consumed scheduler unit,
+and corrects duplicate local fixture variable names discovered by
+source inspection.
+
+9556d49 introduces equivalent interruptible candidate admission and
+inventory selection. It rechecks foreground state after candidate
+review and after read-only NEED_CATALOG discovery, before the durable
+operation. Feed and historical gap repair check foreground state
+after the owner bounds read and before durable feed attachment or
+gap cursor advancement. Existing non-interruptible API signatures
+remain wrappers. deda09c restores a read-only empty gap-probe timer
+when a following intent or recurrent operation yields, rather than
+consuming cadence on a discarded opportunity. It does not rewind
+a durable historical gap visit. 628704a extends the native scheduler
+fixture to cover the late review and catalog boundaries.
+
+f9e9f31 adds an interruptible formation preparation mode. It checks
+foreground state before each of the two native sources and after
+both are read. A partially built input remains request-local and is
+not exposed to the model. Previously committed source observations
+are not rolled back; the original pending offer and its disposable
+round position are preserved. The ordinary formation API remains
+unchanged. 07cac1b adds native cases for yield before the first source,
+between sources and after the second. No schema or wire change.
+
+Actual isolated execution in this session:
+- Direct git ls-remote against github.com failed DNS resolution.
+  The exact source sections were transferred to a local C harness,
+  matched by byte length and FNV-1a against the current GitHub branch.
+  Initial delivery/formation dispatch: 12553/a7e345d4; final dispatch
+  12964/b55f0fe8; candidate visit/admission 2618/243937ed; inventory
+  dispatch 1536/cc8a60f7; scheduler step 4039/051c6ca4; formation
+  preparation 1600/dda9ab4c.
+- GCC C11 with -Wall -Wextra -Werror, fixture-only suppressions for
+  unused functions and compact misleading-indentation formatting,
+  ASan, UBSan and leak detection passed the final local harness.
+  3661 interruption assertions; 1200 mixed shared-delivery opportunities
+  with 480 knowledge visits, 480 blocked extended visits and 240 empty
+  opportunities. Every opportunity examined at most one receipt.
+  Tests used real SQLite indexed receipt and candidate selections in
+  a minimal in-memory schema. Covered all receipt kinds, high-water
+  boundaries, empty-first fallback and both orderings, restoration of
+  partial sweeps, sticky progressing sweeps, error isolation, blocked
+  delivery, appended candidate during a round, late admission and
+  catalog discovery, feed/gap bounds yield, empty gap timer restoration,
+  formation interruption before/between/after sources, and replay
+  without a native read. The fixture formation reader intentionally
+  wrote one observation row per source; already committed rows
+  survived interruption while the partial input stayed empty.
+- Native fixture changes are committed but unexecuted. These isolated
+  tests run exact scheduler control and preparation functions against
+  fixture surrounding owner/receipt readers, delivery operations,
+  catalog builders and scheduler types. They do not establish real
+  owner I/O, native result publication, model cancellation latency,
+  or sustained production fairness. No full compile in this environment.
+
+Remaining P5/V40 gates: execute strict enabled and disabled builds
+and every native fixture against the current source, correct any
+integrated failure, measure mixed-load scheduler/foreground latency
+and pending-backlog behavior, complete the old/new executable
+migration/rollback matrix and the remaining workbook acceptance
+records. A progressing extended freshness sweep still owns its
+single disposable freshness cursor until completion or a blocked
+visit; this audit improves fairness between delivery kinds, not
+preemption of arbitrary individual long freshness sweeps. The
+decision to preserve the single owner and avoid adding a new worker
+is deliberate. Foreground yields remain cooperative boundaries,
+not interruption inside an atomic SQLite commit or a blocking
+native call. Real-host/model and Phase G evaluation remain open.
+
+No main merge, deployment, Living Colors or Alternate Self Lab
+integration. P5 remains open.
