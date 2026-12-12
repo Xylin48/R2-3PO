@@ -5917,3 +5917,42 @@ rollback restored the original snapshots after each mutation. This
 verifies the actual new reader and its history contract against small
 synthetic schemas; it does not seed pending operations in real R2
 executables or establish the V38/V39 acceptance gate.
+
+
+### Audit 612 | 2026-12-12 | P5 Phase F | Seeded cross-revision pending operation fixture
+
+Continued from 42fb1fa (audit 611). Refactored the existing native
+semantic fixture's synthetic owner setup for reuse and added a
+seed-only mode which creates an accepted extended adoption through
+its actual formation, assessment, synthesis, review and decision
+functions. It retains one operation at acceptance, a two-frame
+partial destination, independently verified destination, or committed
+result with an unacknowledged source decision. The last boundary uses
+a temporary failing acknowledgment trigger, removed before closing.
+The original eleven native semantic runs retain their existing paths.
+
+Added tests/r2_cognitive_pending_compatibility.c and its Python driver.
+The same small driver is built against immutable baseline and candidate
+header revisions, while the seeder is built from candidate sources.
+Five disposable cases exercise old/new component transitions, both
+acknowledgment directions with a native callback that must not run,
+exact result readback, accepted evidence and owner identity preservation.
+The fixture uses synthetic persistent native owner rows, not a full R2
+production executable; it is supplemental to the V38/V39 matrix.
+The new native fixture and full matrix remain unexecuted here.
+
+Actually re-executed in the local container before this commit: the
+SQLite affinity/legacy delivery experiments (REAL 7.5 -> integer 7,
+BLOB text coercion, indexed source-ledger existence probe, transactional
+restoration of deleted metadata and trigger), plus the exact audit 611
+extended_history Python function (3885 bytes, FNV-1a f41af6e6). The
+latter accepted pending-to-applied with matching result and rejected
+all six recorded mutations individually; rollback restored each
+snapshot. These are synthetic SQL/Python checks only, not native tests.
+
+Next run python tests/r2_cognitive_pending_compatibility.py against
+baseline d6c9e13 and candidate HEAD in a usable checkout, then repeat
+with --sanitize and execute the complete production/native matrix.
+The seed modes and native driver are new code and require compilation.
+P5 remains open. No main merge, physical deployment, Alternate Self Lab
+or Living Colors integration.

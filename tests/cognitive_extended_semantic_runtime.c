@@ -182,7 +182,7 @@ static void verify_delivery(sqlite3 *index,const R2CIExtendedPending *pending,in
 
 /* Eligible extended history uses a model-fixture formation with quoted
  * endpoints and actual classified native roots, including a full reduction. */
-static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)
+static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path,int seed_boundary)
 {
     R2CICoordinator *b=&s->recurrent.maintenance;
     int64_t offer=0;
@@ -351,6 +351,42 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         exact.receipt==pending.receipt && !memcmp(exact.operation,pending.operation,32));
     sql(s->work,"COMMIT;");
     memcpy(manifest,pending.offer.manifest,32);
+    /* A dedicated cross-revision component fixture retains this real
+       accepted operation at a chosen durable transaction boundary.
+       Native inputs are the same synthetic owner records as above. */
+    if(seed_boundary) {
+        assert(seed_boundary>=1 && seed_boundary<=4);
+        if(seed_boundary==1) return;
+        R2CIExtendedFreshness flight={0};
+        R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+        if(seed_boundary==4)
+            sql(s->work,"CREATE TEMP TRIGGER compat_fail_ack BEFORE UPDATE ON main.ci_extended_decision_v1 "
+                "BEGIN SELECT RAISE(ABORT,'compatibility fixture retains acknowledgment'); END;");
+        int stopped=0;
+        for(int64_t unit=0;unit<staged.position*4+16;unit++) {
+            int64_t after=0,receipt=0;
+            int n=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&flight,reader,src,&state);
+            if(seed_boundary==4 && n==-1) {
+                assert(scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
+                    scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+                stopped=1;
+                break;
+            }
+            assert(n>=0 && state==R2_CI_KINTENT_PENDING);
+            R2CIExtendedStage destination={0};
+            assert(r2_ci_stage_load(s->index,manifest,&destination)==1);
+            if((seed_boundary==2 && destination.position==2 && !destination.sealed) ||
+                (seed_boundary==3 && destination.sealed &&
+                 scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")==1)) {
+                assert(!scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+                stopped=1;
+                break;
+            }
+        }
+        assert(stopped && scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+        if(seed_boundary==4) sql(s->work,"DROP TRIGGER temp.compat_fail_ack;");
+        return;
+    }
     /* Fractional source identities must not be truncated into the
        original operation digest. Roll back only the injected damage. */
     const char *fractional_sources[]={
@@ -921,6 +957,55 @@ static void concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceG
     verify_delivery(s->index,&p[1],staged[1].header.sources);
 }
 
+/* Shared native owner fixture, with no live R2 paths. */
+static void fixture_native_inputs(sqlite3 *src,int roots)
+{
+    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY,journal_kind TEXT,indexed_utc TEXT);"
+        "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
+        "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
+        "INSERT INTO r2_sensory_journal VALUES(3,'conversation','a');");
+    for(int i=1;i<=roots;i++) {
+        char statement[512];
+        assert(snprintf(statement,sizeof(statement),
+            "INSERT INTO r2_log_events VALUES(%d,'a','a',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+            "INSERT INTO r2_log_pending_conversations VALUES(%d,'reported preference %d','assistant interpretation');",i,i,i,i)>0);
+        sql(src,statement);
+    }
+}
+
+static int seed_compatibility(const char *dir,int boundary)
+{
+    char work[4096],queue[4096],index[4096],native[4096];
+    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=4);
+    const char *names[]={"work","queue","index","native.db"};
+    char *paths[]={work,queue,index,native};
+    for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++) {
+        int n=snprintf(paths[i],sizeof(work),"%s/%s",dir,names[i]);
+        assert(n>0 && (size_t)n<sizeof(work) && access(paths[i],F_OK)!=0);
+    }
+    sqlite3 *src=NULL;
+    assert(sqlite3_open_v2(native,&src,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE,NULL)==SQLITE_OK);
+    fixture_native_inputs(src,53);
+    R2EvidenceGeneration g={0};
+    assert(!r2_evidence_generation_ensure(src,&g));
+    size_t quotas[5]={2,2,2,2,2};
+    R2CISchedulerRuntime s={0};
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(&s));
+    R2CIRegistryOwner owner={0};
+    assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
+    assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
+    explicit_choice(&s,src,g,53,0,work,boundary);
+    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==1);
+    r2_ci_scheduler_close(&s);
+    assert(sqlite3_close(src)==SQLITE_OK);
+    printf("Seeded pending extended compatibility boundary %d\n",boundary);
+    return 0;
+}
+
 static int run(int eligible)
 {
     enum {ROOTS=53,PAGES=(ROOTS+1)/2};
@@ -929,20 +1014,7 @@ static int run(int eligible)
     assert(snprintf(work,sizeof(work),"%s/work",dir)>0 && snprintf(queue,sizeof(queue),"%s/queue",dir)>0 &&
         snprintf(index,sizeof(index),"%s/index",dir)>0);
     assert(!sqlite3_open(":memory:",&src));
-    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
-        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
-        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
-        "CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY,journal_kind TEXT,indexed_utc TEXT);"
-        "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
-        "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
-        "INSERT INTO r2_sensory_journal VALUES(3,'conversation','a');");
-    for(int i=1;i<=(eligible==10?2*ROOTS:ROOTS);i++) {
-        char statement[512];
-        assert(snprintf(statement,sizeof(statement),
-            "INSERT INTO r2_log_events VALUES(%d,'a','a',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
-            "INSERT INTO r2_log_pending_conversations VALUES(%d,'reported preference %d','assistant interpretation');",i,i,i,i)>0);
-        sql(src,statement);
-    }
+    fixture_native_inputs(src,eligible==10?2*ROOTS:ROOTS);
     R2EvidenceGeneration g={0};assert(!r2_evidence_generation_ensure(src,&g));
     size_t quotas[5]={2,2,2,2,2};R2CISchedulerRuntime s={0};
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
@@ -956,7 +1028,7 @@ static int run(int eligible)
         return 0;
     }
     if(eligible>=1 && eligible<=5 && eligible!=3) {
-        explicit_choice(&s,src,g,ROOTS,eligible==2?1:eligible==4?2:eligible==5?3:0,work);
+        explicit_choice(&s,src,g,ROOTS,eligible==2?1:eligible==4?2:eligible==5?3:0,work,0);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         return 0;
@@ -2254,8 +2326,12 @@ static int run(int eligible)
     puts("Native extended semantic review fixture passed.");return 0;
 }
 
-int main(void)
+int main(int argc,char **argv)
 {
+    if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
+        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='4')
+        return seed_compatibility(argv[2],argv[3][0]-'0');
+    if(argc!=1) return 2;
     assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
