@@ -6225,8 +6225,24 @@ static char r2_compact_incomplete_notice[] =
     "Focused memory retrieval was incomplete. The broader historical evidence was not "
     "fully included. An incomplete search does not prove a memory is absent.";
 
+static size_t r2_original_archive_match_score(const char *line,
+    const char *const keywords[], size_t keyword_count);
+
+/* Use direct request terms only to rank already retrieved native visual
+ * descriptions. Request verbs are not evidence of the subject. File paths,
+ * model names and retrieval headings must not masquerade as observations. */
+static size_t r2_compact_visual_subject_score(const char *heading,
+    const char *const keywords[], size_t keyword_count)
+{
+    const char *row = strchr(heading, '\n');
+    if (!row || row[1] != '[') return 0;
+    const char *description = strchr(row + 1, '\n');
+    return description ? r2_original_archive_match_score(description + 1,
+        keywords, keyword_count) : 0;
+}
+
 static size_t r2_reserve_compact_visual(const Message *messages, size_t count,
-    size_t capacity, size_t recent_reserve, int ctx, int *num_predict,
+    const char *query, size_t capacity, size_t recent_reserve, int ctx, int *num_predict,
     size_t *total, size_t *history_budget, size_t *notice_reserved)
 {
     *notice_reserved = 0;
@@ -6246,15 +6262,34 @@ static size_t r2_reserve_compact_visual(const Message *messages, size_t count,
     }
     size_t notice = candidates > 1 && historical_bytes > available
         ? sizeof(r2_compact_incomplete_notice) - 1U + 2U : 0;
-    /* Prefer the existing generation allocation. If no complete match
-       fits, use only the headroom required for one row and, when feasible,
-       the omission notice. Do not spend the remaining generation budget
-       on additional optional history. A huge first row does not exclude
-       a smaller later match. */
+    /* Prefer direct subject matches among complete, admissible rows.
+       Within an equal score preserve source order and the existing
+       generation allocation. Keep the omission notice when a row fits
+       alongside it. Planner-only matches remain eligible when direct
+       words do not distinguish the historical observations. */
+    char *literal = query ? strdup(query) : NULL;
+    const char *keywords[MAX_MEMORY_KEYWORDS];
+    size_t keyword_count = extract_memory_keywords(literal, keywords);
+    static const char *const request_verbs[] = {
+        "see", "saw", "seen", "show", "showed", "shown", "showing",
+        "look", "looked", "looking"
+    };
+    size_t subject_count = 0;
+    for (size_t i = 0; i < keyword_count; ++i) {
+        int generic = 0;
+        for (size_t j = 0; j < sizeof(request_verbs) / sizeof(request_verbs[0]); ++j)
+            if (!strcmp(keywords[i], request_verbs[j])) generic = 1;
+        if (!generic) keywords[subject_count++] = keywords[i];
+    }
+    size_t selected = SIZE_MAX, selected_score = 0;
+    size_t selected_bytes = 0, selected_reserve = 0, selected_budget = 0;
+    int selected_predict = *num_predict;
     for (unsigned pass = 0; pass < 4; ++pass) {
         size_t reserve = pass < 2 ? notice : 0;
         size_t budget = pass % 2 ? maximum : available;
-        if (pass >= 2 && !notice) break;
+        /* Exhaust both budgets with the notice before considering a
+           reservation that omits it. With no notice, only two passes. */
+        if (pass >= 2 && (!notice || selected != SIZE_MAX)) break;
         if (reserve > budget) continue;
         for (size_t i = 0; i < count; ++i) {
             const char *heading = r2_associated_heading(&messages[i]);
@@ -6263,6 +6298,8 @@ static size_t r2_reserve_compact_visual(const Message *messages, size_t count,
             size_t n = strlen(messages[i].content);
             size_t room = budget - reserve;
             if (n > room || 2U > room - n) continue;
+            size_t score = r2_compact_visual_subject_score(heading, keywords, subject_count);
+            if (selected != SIZE_MAX && score <= selected_score) continue;
             size_t required = *total + n + 2U + reserve + recent_reserve;
             int fitted = *num_predict;
             if (r2_fit_complete_input(required, ctx, &fitted) != 0) continue;
@@ -6270,19 +6307,26 @@ static size_t r2_reserve_compact_visual(const Message *messages, size_t count,
             if (required > wire) continue;
             size_t grown = wire < capacity ? wire : capacity;
             grown -= recent_reserve;
-            /* The wire may already have been larger than the allowed
-               historical allocation. Expand only as far as this exact
-               reservation requires, not to every available wire byte. */
-            if (*history_budget < required - recent_reserve)
-                *history_budget = required - recent_reserve;
-            if (*history_budget > grown) *history_budget = grown;
-            *total += n + 2U;
-            *num_predict = fitted;
-            *notice_reserved = reserve;
-            return i;
+            size_t chosen_budget = *history_budget;
+            if (chosen_budget < required - recent_reserve)
+                chosen_budget = required - recent_reserve;
+            if (chosen_budget > grown) chosen_budget = grown;
+            selected = i;
+            selected_score = score;
+            selected_bytes = n + 2U;
+            selected_reserve = reserve;
+            selected_budget = chosen_budget;
+            selected_predict = fitted;
         }
     }
-    return SIZE_MAX;
+    free(literal);
+    if (selected != SIZE_MAX) {
+        *history_budget = selected_budget;
+        *total += selected_bytes;
+        *num_predict = selected_predict;
+        *notice_reserved = selected_reserve;
+    }
+    return selected;
 }
 
 #define R2_CONVERSATION_SOUND_SYNTAX \
@@ -6593,7 +6637,7 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
     size_t preferred_visual = SIZE_MAX, visual_notice_reserved = 0;
     if (!recalled && !reviewed_query && !activity_review_pending &&
         query_requests_visual_context(query) && !query_requested_live_sources(query)) {
-        preferred_visual = r2_reserve_compact_visual(messages, count, capacity,
+        preferred_visual = r2_reserve_compact_visual(messages, count, query, capacity,
             recent_reserve, ctx, &num_predict, &total, &history_budget,
             &visual_notice_reserved);
         if (preferred_visual != SIZE_MAX)
