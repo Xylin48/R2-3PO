@@ -4465,3 +4465,35 @@ the familiar-question production acceptance using supported integrated
 associations remains open. Semantic planning and direct retrieval
 fallback remain unchanged. No change to model roles, startup identity,
 native schema, main branch or physical deployment. P5 remains open.
+
+### Audit 590 | 2026-12-12 | P5 Phase F | Foreground index identity after native verification
+
+a59015c closes a missing second-snapshot binding check in
+r2_ci_turn_concept_context_observed. Its first index read checked the
+consolidation and change-journal tokens; the final read checked the
+review, adoption and verified native revisions, but did not recheck
+both tokens after callbacks outside the index transaction. The final
+snapshot now uses the same identity check as the initial snapshot.
+A changed or unreadable binding rolls back the read and returns no
+foreground concept result, rather than publishing metadata from a
+different derived-store identity.
+
+127a357 adds a native extended-adoption race fixture using a read-only
+foreground connection and separate index writer. It mutates each
+token during the observed-variant native callback, requires an empty
+result and clean transaction boundary, restores the original token
+and verifies the same adoption and unchanged source/journal rows.
+
+Actual isolated execution: strict GCC C11 with ASan/UBSan and leak
+detection enabled, disposable WAL database, separate read-only and
+write connections. The transferred binding helper (348 bytes,
+FNV-1a 6d060bf2), scalar/schema helpers and token-reader logic rejected
+both changed tokens and an invalid token, then accepted the original
+binding after restoration. Original evidence remained intact; zero
+reader writes. This exercises the binding check itself, not the entire
+extended-adoption fixture or full inference path. Full-checkout
+execution remains blocked by DNS resolution.
+
+No automatic adoption, source change, migration, model-routing change
+or deployment. The A14/CI-17 boundary gains targeted verification;
+the full production and combined acceptance cases remain open.
