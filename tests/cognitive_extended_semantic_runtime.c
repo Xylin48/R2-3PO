@@ -705,6 +705,16 @@ static int run(int eligible)
         assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==1 &&
             damaged.deferred==3);
         sql(s.work,"ROLLBACK;");
+        /* A root cannot count twice across disposition ledgers, even
+           when its corrupted ref remains in the correct ordinal range. */
+        sql(s.work,"BEGIN; UPDATE ci_extended_deferred_v1 SET ref="
+            "(SELECT ref FROM ci_extended_assessment WHERE native_id=2) WHERE ordinal=1;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
+        sql(s.work,"BEGIN; UPDATE ci_extended_deferred_v1 SET ref="
+            "(SELECT ref FROM ci_extended_gap WHERE native_id=3) WHERE ordinal=1;");
+        assert(r2_ci_extended_progress_tx(s.work,t.id,t.version,&sel.review,&damaged)==-1);
+        sql(s.work,"ROLLBACK;");
         /* A genuinely changed observation creates a new review basis.
            Historical deferrals are retained, not turned into assessments. */
         sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected report' WHERE event_id=1;");
