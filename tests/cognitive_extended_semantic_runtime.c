@@ -95,6 +95,18 @@ static int prepare_result(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread 
     }
     return r2_ci_reasoning_input(b,s->work,s->queue,s->index,selection,reader,src,NULL,NULL,in);
 }
+/* Fail closed throughout a bounded rebuild, not merely on its final visit. */
+static void expect_selection_error(R2CISchedulerRuntime *s,const R2CIThread *t,R2CIConceptSelection *sel)
+{
+    for(int page=0;page<32;page++) {
+        R2CIConceptRefreshResult result=r2_ci_concept_selection_begin(&s->recurrent.maintenance,
+            s->work,s->queue,s->index,t->id,t->version,sel);
+        assert(!sel->thread);
+        if(result==R2_CI_CONCEPT_REFRESH_ERROR) return;
+        assert(result==R2_CI_CONCEPT_REFRESH_RETRY);
+    }
+    assert(0);
+}
 static void prepare(R2CISchedulerRuntime *s,sqlite3 *src,const R2CIThread *t,
     R2CIConceptSelection *selection,R2CIReasoningInput *in)
 {
@@ -902,7 +914,25 @@ static int run(int eligible)
         r2_ci_reasoning_input_release(&in);
         sql(s.work,"DELETE FROM ci_extended_root_cursor_v1; DELETE FROM ci_extended_progress_cache_v1;");
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
-            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;")==8 &&
+            !sel.thread && scalar(s.work,"SELECT phase FROM ci_extended_progress_rebuild_v1;")==2 &&
+            scalar(s.work,"SELECT deferred FROM ci_extended_progress_rebuild_v1;")==8 &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_progress_cache_v1;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1;"));
+        /* A damaged partial proof must fail closed rather than silently
+           promoting a prefix into an aggregate. */
+        sql(s.work,"BEGIN; UPDATE ci_extended_progress_rebuild_v1 SET proof=zeroblob(32);");
+        R2CIConceptContinuation partial={0};
+        assert(r2_ci_concept_continuation(b,s.work,s.queue,s.index,t.id,&partial)==R2_CI_CONCEPT_OK);
+        R2CIExtendedProgress damaged={0};
+        assert(r2_ci_extended_progress_prepare_tx(s.work,t.id,t.version,&partial.current,&damaged)==-1 &&
+            !damaged.done && !damaged.deferred);
+        sql(s.work,"ROLLBACK;");
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        b=&s.recurrent.maintenance;
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && !scalar(s.work,"SELECT count(*) FROM ci_extended_progress_rebuild_v1;") &&
+            scalar(s.work,"SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;")==8 &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1 WHERE lane=2;") &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_progress_cache_v1;")==1 &&
             scalar(s.work,"SELECT version FROM ci_extended_progress_cache_v1;")==t.version);
@@ -949,8 +979,11 @@ static int run(int eligible)
         sql(s.work,"DELETE FROM ci_extended_progress_cache_v1;"
             "CREATE TEMP TRIGGER distort_progress_cache AFTER INSERT ON ci_extended_progress_cache_v1 "
             "BEGIN UPDATE ci_extended_assessment SET note='Unexpected cache edit.' WHERE ordinal=1; END;");
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !scalar(s.work,"SELECT count(*) FROM ci_extended_progress_cache_v1;") &&
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT deferred FROM ci_extended_progress_rebuild_v1;")==8);
+        expect_selection_error(&s,&t,&sel);
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_progress_cache_v1;") &&
+            scalar(s.work,"SELECT deferred FROM ci_extended_progress_rebuild_v1;")==8 &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected cache edit.';"));
         sql(s.work,"DROP TRIGGER temp.distort_progress_cache;");
         prepare(&s,src,&t,&sel,&in);
@@ -961,8 +994,7 @@ static int run(int eligible)
             "UPDATE ci_concept_reasoning_source SET native_id=3000 WHERE (receipt,slot)="
             "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=1);");
         assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !sel.thread);
+        expect_selection_error(&s,&t,&sel);
         sql(s.work,"UPDATE ci_extended_deferred_v1 SET native_id=1 WHERE ordinal=1;"
             "UPDATE ci_concept_reasoning_source SET native_id=1 WHERE (receipt,slot)="
             "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=1);");
@@ -994,8 +1026,7 @@ static int run(int eligible)
             corrupted.progress.deferred==12 && corrupted.progress.done==12 &&
             corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !sel.thread);
+        expect_selection_error(&s,&t,&sel);
         assert(snprintf(statement,sizeof(statement),"UPDATE ci_extended_deferred_v1 SET ref=%" PRId64 ",native_id=23 WHERE ordinal=12;"
             "UPDATE ci_concept_reasoning_source SET native_id=23 WHERE (receipt,slot)="
             "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=12);",old_ref)>0);
@@ -1007,8 +1038,7 @@ static int run(int eligible)
         /* An older assessment lies outside the existing tail checks. */
         sql(s.work,"UPDATE ci_extended_assessment SET native_id=3000 WHERE ordinal=1;");
         assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !sel.thread);
+        expect_selection_error(&s,&t,&sel);
         sql(s.work,"UPDATE ci_extended_assessment SET native_id=2 WHERE ordinal=1;");
         prepare(&s,src,&t,&sel,&in);
         r2_ci_reasoning_input_release(&in);
@@ -1018,7 +1048,7 @@ static int run(int eligible)
         sql(s.work,"PRAGMA recursive_triggers=OFF; INSERT OR REPLACE INTO ci_extended_assessment "
             "SELECT thread,start_version,ordinal,ref,receipt,slot,version,generation,3000,observation,revision,digest,kind,note,prior,chain "
             "FROM ci_extended_assessment WHERE ordinal=1;");
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR);
+        expect_selection_error(&s,&t,&sel);
         sql(s.work,"UPDATE ci_extended_assessment SET native_id=2 WHERE ordinal=1;");
         prepare(&s,src,&t,&sel,&in);
         assert(!parse(&in,defer,&d));
@@ -1056,21 +1086,21 @@ static int run(int eligible)
         sql(s.work,"DELETE FROM ci_extended_root_cursor_v1;"
             "CREATE TEMP TRIGGER distort_root_cursor AFTER INSERT ON ci_extended_root_cursor_v1 "
             "BEGIN UPDATE ci_extended_assessment SET note='Unexpected historical edit.' WHERE ordinal=1; END;");
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1;") &&
+        expect_selection_error(&s,&t,&sel);
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_root_cursor_v1;") &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected historical edit.';")==0);
         sql(s.work,"DROP TRIGGER temp.distort_root_cursor;");
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
         r2_ci_reasoning_input_release(&in);
         sql(s.work,"UPDATE ci_extended_root_cursor_v1 SET checked=1 WHERE lane=2;");
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR);
+        expect_selection_error(&s,&t,&sel);
         sql(s.work,"UPDATE ci_extended_root_cursor_v1 SET checked=12 WHERE lane=2;");
         sql(s.work,"DELETE FROM ci_extended_rank_cursor_v1;"
             "CREATE TEMP TRIGGER distort_rank_cursor AFTER INSERT ON ci_extended_rank_cursor_v1 "
             "BEGIN UPDATE ci_extended_assessment SET note='Unexpected rank edit.' WHERE ordinal=1; END;");
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !scalar(s.work,"SELECT count(*) FROM ci_extended_rank_cursor_v1;") &&
+        expect_selection_error(&s,&t,&sel);
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_rank_cursor_v1;") &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment WHERE note='Unexpected rank edit.';"));
         sql(s.work,"DROP TRIGGER temp.distort_rank_cursor;");
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
@@ -1139,9 +1169,11 @@ static int run(int eligible)
 
         sql(s.work,"UPDATE ci_extended_gap SET native_id=3000 WHERE ordinal=1;");
         assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==12);
+        expect_selection_error(&s,&t,&sel);
+        assert(scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==12);
         sql(s.work,"UPDATE ci_extended_gap SET native_id=3 WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT gaps FROM ci_extended_progress_rebuild_v1;")==8);
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
             !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==8);
         prepare(&s,src,&t,&sel,&in);
@@ -1151,8 +1183,8 @@ static int run(int eligible)
         sql(s.work,"PRAGMA recursive_triggers=OFF; INSERT OR REPLACE INTO ci_extended_gap "
             "SELECT thread,fence,review,ref,ordinal,version,generation,3000,reason,owner_observation,"
             "owner_generation,observation,revision,digest FROM ci_extended_gap WHERE ordinal=1;");
-        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
-            !sel.thread && scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==12);
+        expect_selection_error(&s,&t,&sel);
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==12);
         sql(s.work,"UPDATE ci_extended_gap SET native_id=3 WHERE ordinal=1;");
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
         prepare(&s,src,&t,&sel,&in);
@@ -1193,6 +1225,8 @@ static int run(int eligible)
            though it does not change the canonical identity. */
         sql(s.work,"UPDATE ci_extended_gap SET reason=CASE reason WHEN 7 THEN 8 ELSE 7 END WHERE ordinal=1;");
         assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT gaps FROM ci_extended_progress_rebuild_v1;")==8);
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
             scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==8);
         prepare(&s,src,&t,&sel,&in);
