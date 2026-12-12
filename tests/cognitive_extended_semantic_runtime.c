@@ -1156,6 +1156,33 @@ static int run(int eligible)
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==15 && sel.gap_cursor.checked==12 &&
             !in.extended_retry_available && !in.extended_synthesis_available);
+        int64_t gap_epoch=sel.gap_cursor.epoch;
+        assert(!parse(&in,assessment,&d));
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;compare_cold_progress(&s,&t,&sel.review);
+        r2_ci_reasoning_input_release(&in);
+        /* One visit, not a hidden multi-page loop. An unrelated
+           assessment must preserve all twelve checked gap members. */
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_PROGRESS &&
+            sel.gap_cursor.checked==12 && sel.gap_cursor.epoch==gap_epoch);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==16);
+        const char *defer_after_gap="{\"wait\":false,\"note\":\"Consider later.\",\"classification\":null,"
+            "\"extended_review\":{\"slot\":1,\"kind\":\"defer\",\"note\":\"Preserve uncertainty.\"}}";
+        assert(!parse(&in,defer_after_gap,&d));
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;compare_cold_progress(&s,&t,&sel.review);
+        r2_ci_reasoning_input_release(&in);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_PROGRESS &&
+            sel.gap_cursor.checked==12 && sel.gap_cursor.epoch==gap_epoch);
+        /* A gap observation change still invalidates selection even
+           though it does not change the canonical identity. */
+        sql(s.work,"UPDATE ci_extended_gap SET reason=CASE reason WHEN 7 THEN 8 ELSE 7 END WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==8);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==17 && sel.gap_cursor.checked==12 && sel.gap_cursor.epoch>gap_epoch);
         r2_ci_reasoning_input_release(&in);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
