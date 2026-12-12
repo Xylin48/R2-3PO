@@ -49,6 +49,17 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
         *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
     }
     int extended=r2_ci_extended_attention(work,index,thread,version,&v.current,&out->extended);
+    /* Aggregate attribution is independent of canonical membership.
+       Save its validated snapshot before a bounded membership visit
+       may yield RETRY. The next page must not repeat the full cold
+       aggregate scan. Nothing is offered until all proofs complete. */
+    if(extended==1) {
+        int cached=r2_ci_extended_progress_cache_refresh(work,version,&v.current,&out->extended.progress);
+        if(cached!=1) {
+            *out=(R2CIConceptSelection){0};
+            return cached<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
     if(extended==1) {
         int verified=r2_ci_extended_gap_verify_step(work,index,&out->extended.progress,
             &v.current.inventory,&out->gap_cursor);
@@ -70,13 +81,6 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
         if(rank!=1) {
             *out=(R2CIConceptSelection){0};
             return rank<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
-        }
-    }
-    if(extended==1) {
-        int cached=r2_ci_extended_progress_cache_refresh(work,version,&v.current,&out->extended.progress);
-        if(cached!=1) {
-            *out=(R2CIConceptSelection){0};
-            return cached<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
         }
     }
     if(extended==1) {

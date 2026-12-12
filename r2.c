@@ -17990,26 +17990,14 @@ static void *post_turn_scheduler(void *opaque)
             resume_post_turn_learning();
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         if (cognitive.ready && !r2_cognitive_scheduler_yield(NULL)) {
-            /* Every optional preparation/inference unit is followed by
-               ordinary maintenance. Alternate model priority after an
-               actual attempt, not after each one-second clock tick.
-               Preserve a completed selection during the shared cooldown;
-               its native receipts are checked again before inference. */
+            /* Every used optional unit is followed by ordinary maintenance.
+               Rotate preparation as well as inference: a long deterministic
+               audit must not monopolize formation, or vice versa. The two
+               callers retain the shared model-attempt cooldown. */
             if (!cognitive_maintenance_due) {
-                int first = formation_first;
-                int was_attempted = cognitive_attempted;
-                uint64_t before = last_cognitive_attempt;
-                int used = first ?
-                    r2_cognitive_formation_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted) :
-                    r2_cognitive_reasoning_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted);
-                if (!used) {
-                    first = !first;
-                    used = first ?
-                        r2_cognitive_formation_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted) :
-                        r2_cognitive_reasoning_tick(&cognitive, now, &last_cognitive_attempt, &cognitive_attempted);
-                }
-                if (cognitive_attempted && (!was_attempted || before != last_cognitive_attempt))
-                    formation_first = !first;
+                int used = r2_ci_scheduler_optional_tick(&cognitive, now,
+                    &last_cognitive_attempt, &cognitive_attempted, &formation_first,
+                    r2_cognitive_formation_tick, r2_cognitive_reasoning_tick);
                 if (used) {cognitive_maintenance_due = 1;continue;}
             }
             time_t wall = time(NULL);

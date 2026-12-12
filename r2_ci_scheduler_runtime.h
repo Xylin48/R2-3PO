@@ -558,6 +558,28 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     }
     return out->status;
 }
+/* A model attempt is not the only consumed cognitive opportunity.
+ * Formation preparation and deterministic historical verification can
+ * each take arbitrarily many visits before inference becomes available.
+ * Rotate after every used optional unit, retaining the shared inference
+ * interval in the two callers and the ordinary maintenance interleave. */
+typedef int (*R2CIOptionalTick)(R2CISchedulerRuntime *,uint64_t,uint64_t *,int *);
+static inline int r2_ci_scheduler_optional_tick(R2CISchedulerRuntime *s,uint64_t now,
+    uint64_t *last_attempt,int *attempted,int *formation_first,
+    R2CIOptionalTick formation,R2CIOptionalTick reasoning)
+{
+    if(!s || !last_attempt || !attempted || !formation_first || !formation || !reasoning ||
+        (*formation_first!=0 && *formation_first!=1)) return 0;
+    int first=*formation_first;
+    int used=first?formation(s,now,last_attempt,attempted):reasoning(s,now,last_attempt,attempted);
+    if(!used) {
+        first=!first;
+        used=first?formation(s,now,last_attempt,attempted):reasoning(s,now,last_attempt,attempted);
+    }
+    if(used) *formation_first=!first;
+    return used;
+}
+
 /* Production consumes a one-candidate discovery page as part of the
  * same cooperative opportunity. A foreground request arriving between
  * discovery and the actual selection must not silently consume that
