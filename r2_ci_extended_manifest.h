@@ -44,7 +44,7 @@ static inline int r2_ci_extended_manifest_header_hash(const R2CIExtendedManifest
     const R2CIExtendedProgress *p=&m->assessment;
     unsigned char seed[32];
     if(!r2_evidence_generation_valid(&m->workspace) || r2_ci_extended_session_hash(&p->session,seed) ||
-        memcmp(seed,p->session.seed,32) || p->done!=p->session.total || p->gaps || p->after<=0 ||
+        memcmp(seed,p->session.seed,32) || p->done!=p->session.total || p->gaps || p->deferred || p->after<=0 ||
         p->last_receipt<=0 || p->last_version<p->session.start || m->sources<p->done ||
         m->classified_through<0 || m->cue_through<0 || m->subject<=0 || m->object<=0 ||
         m->synthesis_receipt<=p->last_receipt || m->synthesis_version<=p->last_version ||

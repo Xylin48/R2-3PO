@@ -235,9 +235,18 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
     int64_t present=0;
     if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_deferred_v1';",&present)) return -1;
     if(!present) return 0;
-    if(r2_ci_extended_gap_fence_tx(work,&p->session,version,&p->deferred_fence)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(sqlite3_finalize(st)!=SQLITE_OK || (!found && rc!=SQLITE_DONE)) return -1;
+    if(!found) return 0;
+    if(r2_ci_extended_gap_fence_tx(work,&p->session,version,&p->deferred_fence)) return -1;
+    st=NULL;
+    rc=sqlite3_prepare_v2(work,
         "SELECT count(*),coalesce(max(ordinal),0),coalesce(max(ref),0),coalesce(max(version),0) "
         "FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
@@ -261,6 +270,7 @@ static inline int r2_ci_extended_deferred_progress_tx(sqlite3 *work,int64_t vers
         "r.thread=d.thread AND r.version=d.version AND r.polarity=0 AND r.status=0 "
         "AND x.generation=d.generation AND x.native_id=d.native_id AND x.observation=d.observation "
         "AND x.revision=d.revision AND x.digest=d.digest AND c.candidate=?5 AND c.target=?6 AND c.journal=?7 AND c.digest=d.review "
+        "AND typeof(d.note)=\'text\' AND length(CAST(d.note AS BLOB)) BETWEEN 1 AND 192 AND instr(d.note,char(0))=0 "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_extended_assessment a WHERE a.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_concept_knowledge_intent k WHERE k.receipt=d.receipt) "
         "AND NOT EXISTS(SELECT 1 FROM main.ci_cumulative_assessment a WHERE a.receipt=d.receipt) "

@@ -138,7 +138,7 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
         (d->comparison_gap && d->scope.comparison_cue<=0)) return 0;
     if(d->extended_adopt && (d->extended_adopt!=1 || d->polarity || d->knowledge.kind || d->cumulative.start ||
         d->extended_slot || d->extended_deferred_slot || d->extended_assessment.kind || d->extended_synthesis_note[0] ||
-        !d->extended.progress.session.start || d->extended.progress.gaps || d->extended.next.ref ||
+        !d->extended.progress.session.start || d->extended.progress.gaps || d->extended.progress.deferred || d->extended.next.ref ||
         d->extended.progress.done!=d->extended.progress.session.total || d->extended_synthesis.count ||
         d->extended_synthesis.last.through!=d->extended.progress.done)) return 0;
     if((d->cumulative_adopt!=0 && d->cumulative_adopt!=1) ||
@@ -176,7 +176,8 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
                 a->kind<R2_CI_ASSESS_SUPPORT || a->kind>R2_CI_ASSESS_UNCERTAIN ||
                 !a->note[0] || !memchr(a->note,0,sizeof(a->note)) || !r2_input_is_utf8(a->note)) return 0;
         } else if(d->extended_assessment.kind || d->extended_assessment.note[0] ||
-            d->extended.next.ref || d->extended.progress.done!=d->extended.progress.session.total ||
+            d->extended.next.ref || d->extended.progress.gaps || d->extended.progress.deferred ||
+            d->extended.progress.done!=d->extended.progress.session.total ||
             !d->extended_synthesis_note[0] || !memchr(d->extended_synthesis_note,0,sizeof(d->extended_synthesis_note)) ||
             !r2_input_is_utf8(d->extended_synthesis_note) ||
             !d->extended_synthesis.count || d->extended_synthesis.count>R2_CI_EXTENDED_SYNTH_PAGE) return 0;

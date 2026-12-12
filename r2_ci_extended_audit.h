@@ -69,7 +69,7 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin(
     a.catalog=v.current.inventory;
     if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_EXT_AUDIT_ERROR;
     int n=r2_ci_extended_progress_tx(work,thread,version,&v.current,&a.expected);
-    if(n==1 && a.expected.done==a.expected.session.total && !a.expected.gaps) {
+    if(n==1 && a.expected.done==a.expected.session.total && !a.expected.gaps && !a.expected.deferred) {
         n=r2_ci_extended_synthesis_read_tx(work,&a.expected,0,&a.tail);
         if(n==1 && (a.tail.through!=a.expected.done || a.tail.version>version)) n=0;
     } else if(n==1) n=0;

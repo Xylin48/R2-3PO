@@ -149,7 +149,7 @@ static inline int r2_ci_extended_synthesis_plan_tx(sqlite3 *work,const R2CIExten
 {
     *out=(R2CIExtendedSynthesisPlan){0};
     if(!work || sqlite3_get_autocommit(work) || !p || version<=0) return -1;
-    if(!p->session.start || p->done!=p->session.total) return 0;
+    if(!p->session.start || p->gaps || p->deferred || p->done!=p->session.total) return 0;
     R2CIExtendedSynthesisPlan v={0};
     int n=r2_ci_extended_synthesis_read_tx(work,p,0,&v.last);
     if(n<0) return -1;

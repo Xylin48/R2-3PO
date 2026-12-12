@@ -471,6 +471,11 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
 
 }
 
+static int fixture_yield(void *unused)
+{
+    (void)unused;return 1;
+}
+
 static int run(int eligible)
 {
     enum {ROOTS=53,PAGES=(ROOTS+1)/2};
@@ -499,12 +504,14 @@ static int run(int eligible)
     R2CIRegistryOwner owner={0};
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
-    if(eligible) {
+    if(eligible && eligible!=3) {
         explicit_choice(&s,src,g,ROOTS,eligible==2,work);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         return 0;
     }
+    if(eligible==3)
+        sql(src,"UPDATE r2_log_pending_conversations SET user_text=printf('%.*c',4096,'x') WHERE event_id=3;");
     R2EvidenceKey a={g,R2_EVIDENCE_LIFE_LOG,1},z={g,R2_EVIDENCE_LIFE_LOG,2};
     int64_t candidate=0;
     assert(!r2_ci_candidate_create(s.index,&a,&z,"reported preference","fixture",reader,src,&candidate));
@@ -544,6 +551,106 @@ static int run(int eligible)
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     t=saved;r2_ci_reasoning_input_release(&in);
     assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_session;"));
+    if(eligible==3) {
+        const char *defer="{\"wait\":false,\"note\":\"Leave this root open.\",\"classification\":null,"
+            "\"extended_review\":{\"slot\":1,\"kind\":\"defer\",\"note\":\"I choose to consider later roots before interpreting this.\"}}";
+        int native_writes=sqlite3_total_changes(src);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==1 && in.extended_slot==1 && !in.extended.progress.deferred);
+        /* Foreground yield and invalid/omitted JSON do not advance either ledger. */
+        R2CIReasoningInput yielded={0};
+        assert(r2_ci_reasoning_input(b,s.work,s.queue,s.index,&sel,reader,src,fixture_yield,NULL,&yielded)==R2_CI_REASON_YIELDED &&
+            !yielded.json && !yielded.count);
+        R2CIReasoningDecision rejected={0};
+        assert(parse(&in,"{\"wait\":false,\"note\":\"Invalid choice.\",\"classification\":null,"
+            "\"extended_review\":{\"slot\":2,\"kind\":\"defer\",\"note\":\"Wrong root.\"}}",&rejected)<0);
+        R2CIReasoningInput crowded=in;
+        struct json_object *root=json_object_new_object(),*omitted=NULL;
+        char padding[R2_CI_REASON_JSON_BYTES-90];
+        memset(padding,'x',sizeof(padding)-1);padding[sizeof(padding)-1]=0;
+        assert(root && !r2_ci_reasoning_json_add(root,"prior_context",json_object_new_string(padding)));
+        assert(!r2_ci_reasoning_extended_json(root,&crowded) && !crowded.extended_slot &&
+            !json_object_object_get_ex(root,"extended_semantic_review",&omitted) && parse(&crowded,defer,&rejected)<0);
+        json_object_put(root);
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;"));
+        assert(!parse(&in,defer,&d) && d.extended_deferred_slot==1 && !d.extended_slot && !d.extended_assessment.kind);
+        int64_t reasoning=scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;");
+        sql(s.work,"CREATE TRIGGER fail_deferral BEFORE INSERT ON ci_extended_deferred_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_ERROR);
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;") &&
+            scalar(s.work,"SELECT count(*) FROM ci_concept_reasoning;")==reasoning &&
+            r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+        sql(s.work,"DROP TRIGGER fail_deferral;");
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1 d JOIN ci_concept_reasoning_source x "
+            "ON d.receipt=x.receipt AND d.slot=x.slot AND d.generation=x.generation AND d.native_id=x.native_id "
+            "AND d.observation=x.observation AND d.revision=x.revision AND d.digest=x.digest WHERE d.native_id=1;")==1 &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_session;"));
+        t=saved;r2_ci_reasoning_input_release(&in);
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        b=&s.recurrent.maintenance;
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==2 && in.extended.progress.deferred==1 &&
+            !in.extended.progress.gaps && !in.extended.progress.done &&
+            strstr(in.json,"\"deferred_roots\":1") && strstr(in.json,"\"explicitly_assessed\":0"));
+        assert(!parse(&in,assessment,&d));
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;r2_ci_reasoning_input_release(&in);
+        assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=3 AND reason=7;")==1);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==4 && in.extended.progress.deferred==1 &&
+            in.extended.progress.gaps==1 && in.extended.progress.done==1);
+        assert(!parse(&in,defer,&d));
+        assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;r2_ci_reasoning_input_release(&in);
+        for(int native=5;native<=ROOTS;native++) {
+            prepare(&s,src,&t,&sel,&in);
+            assert(in.extended.next.key.id==native && in.extended_slot==1 &&
+                in.extended.progress.deferred==2 && in.extended.progress.gaps==1 &&
+                in.extended.progress.done==native-4);
+            assert(!parse(&in,assessment,&d));
+            assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+            t=saved;r2_ci_reasoning_input_release(&in);
+        }
+        prepare(&s,src,&t,&sel,&in);
+        R2CIExtendedAudit incomplete={0};
+        assert(!in.extended.next.ref && in.extended.progress.deferred==2 &&
+            in.extended.progress.gaps==1 && in.extended.progress.done==ROOTS-3 &&
+            !in.extended_synthesis_available && !in.extended_adopt_allowed &&
+            !in.adopt_allowed && !in.cumulative_adopt_allowed && parse(&in,synthesis,&d)<0 &&
+            r2_ci_extended_audit_begin(b,s.work,s.queue,s.index,t.id,t.version,&incomplete)==R2_CI_EXT_AUDIT_INCOMPLETE);
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==2 &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS-3 &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==1 &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1;") &&
+            !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;") &&
+            sqlite3_total_changes(src)==native_writes);
+        r2_ci_reasoning_input_release(&in);
+        /* A genuinely changed observation creates a new review basis.
+           Historical deferrals are retained, not turned into assessments. */
+        sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected report' WHERE event_id=1;");
+        R2EvidenceKey changed={g,R2_EVIDENCE_LIFE_LOG,1};
+        R2CIRevision fresh={0};R2EvidenceScopedPage page={0};
+        assert(!r2_ci_revision_refresh(s.index,&changed,reader,src,&fresh,&page));
+        r2_evidence_scoped_release(&page);
+        v=catalog(s.index,candidate);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==1 && !in.extended.progress.deferred &&
+            !in.extended.progress.gaps && !in.extended.progress.done &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_deferred_v1;")==2);
+        r2_ci_reasoning_input_release(&in);
+        r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
+        unlink(work);unlink(queue);unlink(index);rmdir(dir);
+        puts("Native explicit deferral, later-root fairness and revised-basis fixture passed.");
+        return 0;
+    }
     int64_t start=0,prior_ref=0;
     for(int i=0;i<ROOTS;i++) {
         prepare(&s,src,&t,&sel,&in);
@@ -942,7 +1049,7 @@ static int run(int eligible)
 
 int main(void)
 {
-    assert(!run(1) && !run(2) && !run(0));
+    assert(!run(1) && !run(2) && !run(0) && !run(3));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
 }
