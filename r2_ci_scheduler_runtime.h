@@ -48,6 +48,8 @@ typedef struct {
     R2CIInventoryState inventory;
     R2CIInventoryNativeState native_inventory;
     R2CIInventorySweepResult inventory_sweep;
+    int64_t selection_thread; /* nonzero only when a concept offer was attempted */
+    R2CIConceptRefreshResult selection_result;
 } R2CISchedulerReport;
 
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
@@ -554,6 +556,51 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         if(s->ticks_until_intent) s->ticks_until_intent--;
         out->status=out->step.status==R2_CI_RECURRENT_IDLE?R2_CI_SCHED_IDLE:R2_CI_SCHED_UNIT;
     }
+    return out->status;
+}
+/* Production consumes a one-candidate discovery page as part of the
+ * same cooperative opportunity. A foreground request arriving between
+ * discovery and the actual selection must not silently consume that
+ * candidate. Concept discovery is read-only; restore exactly its
+ * disposable scheduler position and tick counters before yielding.
+ * A completed selection attempt (including a partial durable proof)
+ * is a real unit and must never be rewound. */
+static inline R2CISchedulerStatus r2_ci_scheduler_step_select(R2CISchedulerRuntime *s,
+    R2CIBoundsReader bounds,R2CISourceReader read,void *source,int64_t now,
+    unsigned feed_interval,size_t limit,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
+{
+    if(!s || !out) return R2_CI_SCHED_ERROR;
+    R2CIRecurrentCursor before=s->recurrent.concepts;
+    R2CIRecurrentLane lane=s->recurrent.next;
+    unsigned narrow=s->recurrent.narrow_discovery,incomplete=s->recurrent.incomplete_discovery;
+    unsigned feed=s->ticks_until_feed,gap=s->ticks_until_gap,intent=s->ticks_until_intent;
+    R2CISchedulerStatus status=r2_ci_scheduler_step(s,bounds,read,source,now,feed_interval,
+        limit,yield,yield_ctx,out);
+    if(status!=R2_CI_SCHED_UNIT || !s->reasoning_enabled || s->recurrent.selection.thread ||
+        out->step.lane!=R2_CI_RECURRENT_CONCEPT || out->step.status!=R2_CI_RECURRENT_PROGRESS)
+        return status;
+    if(out->step.page.concepts.count!=1) {
+        out->status=R2_CI_SCHED_ERROR;return out->status;
+    }
+    const R2CIConceptCue *cue=&out->step.page.concepts.items[0];
+    if(yield && yield(yield_ctx)) goto interrupted;
+    if(cue->candidate_missing) return status;
+    int pending=r2_ci_scheduler_thread_pending(s,cue->thread);
+    if(yield && yield(yield_ctx)) goto interrupted;
+    if(pending<0) {
+        out->selection_thread=cue->thread;out->selection_result=R2_CI_CONCEPT_REFRESH_ERROR;
+        return status;
+    }
+    if(pending) return status;
+    out->selection_thread=cue->thread;
+    out->selection_result=r2_ci_recurrent_select_concept(&s->recurrent,s->work,s->queue,s->index,
+        cue->thread,cue->version);
+    return status;
+interrupted:
+    s->recurrent.concepts=before;s->recurrent.next=lane;
+    s->recurrent.narrow_discovery=narrow;s->recurrent.incomplete_discovery=incomplete;
+    s->ticks_until_feed=feed;s->ticks_until_gap=gap;s->ticks_until_intent=intent;
+    *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
     return out->status;
 }
 #endif

@@ -17725,28 +17725,6 @@ static int r2_cognitive_scheduler_bounds(void *opaque, R2EvidenceBounds *out)
     return r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, out);
 }
 
-/* Selection is preparation, not a decision that a thought is true. Every
- * page is visited by the existing recurrent cursor. At most one selected
- * thread is in flight; no second model or foreground-history mutation. */
-static void r2_cognitive_select_concept(R2CISchedulerRuntime *runtime,
-                                       const R2CISchedulerReport *report)
-{
-    if (!runtime->reasoning_enabled || runtime->recurrent.selection.thread ||
-        report->step.lane != R2_CI_RECURRENT_CONCEPT ||
-        report->step.status != R2_CI_RECURRENT_PROGRESS ||
-        r2_cognitive_scheduler_yield(NULL)) return;
-    const R2CIConceptPage *p = &report->step.page.concepts;
-    for (size_t i = 0; i < p->count; ++i) {
-        const R2CIConceptCue *cue = &p->items[i];
-        if (cue->candidate_missing || r2_ci_scheduler_thread_pending(runtime, cue->thread) != 0) continue;
-        R2CIConceptRefreshResult rc = r2_ci_recurrent_select_concept(&runtime->recurrent,
-            runtime->work, runtime->queue, runtime->index, cue->thread, cue->version);
-        if (rc == R2_CI_CONCEPT_REFRESH_PROGRESS) return;
-        if (rc == R2_CI_CONCEPT_REFRESH_ERROR)
-            fprintf(stderr, "[R2 Cognitive] Concept selection failed for thread %" PRId64 ".\n", cue->thread);
-    }
-}
-
 /* Consume a completed selected refresh as a separate idle scheduler unit.
  * Only an initial, changed or explicitly suspended thought needs model
  * reconsideration. Stable waiting work receives native refresh without
@@ -18037,7 +18015,7 @@ static void *post_turn_scheduler(void *opaque)
             time_t wall = time(NULL);
             if (wall != (time_t)-1) {
                 R2CISchedulerReport report = {0};
-                R2CISchedulerStatus result = r2_ci_scheduler_step(&cognitive,
+                R2CISchedulerStatus result = r2_ci_scheduler_step_select(&cognitive,
                     r2_cognitive_scheduler_bounds, r2_ci_owner_reader, NULL,
                     (int64_t)wall, 30, 2, r2_cognitive_scheduler_yield, NULL, &report);
                 /* Report state transitions rather than emit one warning per second. */
@@ -18072,8 +18050,9 @@ static void *post_turn_scheduler(void *opaque)
                     last_cognitive_failed_id = failed_id;
                     last_cognitive_delivery_fault = delivery_fault;
                 }
-                if (result == R2_CI_SCHED_UNIT)
-                    r2_cognitive_select_concept(&cognitive, &report);
+                if (report.selection_thread && report.selection_result == R2_CI_CONCEPT_REFRESH_ERROR)
+                    fprintf(stderr, "[R2 Cognitive] Concept selection failed for thread %" PRId64 ".\n",
+                        report.selection_thread);
             }
         }
 #endif
