@@ -4160,10 +4160,10 @@ static void check_bounded_associative_cue_fairness(void)
     const char *prior="Ternwick compass drawer spring mechanism holder mounting plate latch screw pin.";
     const char *older="Aldercoil spool recording tape rubber wheel retaining clip.";
     const char *concepts="pinehinge cinnabarlatch fastening device";
-    char *plan=r2_associative_search_text(query,(R2AssociativeExchange){prior,"I saw a meteorite."},
+    char *plan=r2_associative_search_text(query,(R2AssociativeExchange){prior,"Meteorite."},
         (R2AssociativeExchange){older,"I remember that."},concepts);
     assert(plan && strstr(plan,query) && strstr(plan,prior) && strstr(plan,older) &&
-           strstr(plan,concepts) && strstr(plan,"I saw a meteorite."));
+           strstr(plan,concepts) && strstr(plan,"Meteorite."));
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t count=extract_memory_keywords(plan,keywords);
     assert(count>=R2_TURN_HISTORY_SEARCHES);
