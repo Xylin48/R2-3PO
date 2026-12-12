@@ -816,6 +816,21 @@ static int run(int eligible)
         assert(!parse(&in,assessment,&d));
         assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         t=saved;r2_ci_reasoning_input_release(&in);
+        const char *gap_changes[]={
+            "native_id=native_id+1000", "reason=8", "owner_generation=zeroblob(16)", "digest=zeroblob(32)"
+        };
+        for(size_t i=0;i<sizeof(gap_changes)/sizeof(gap_changes[0]);i++) {
+            char trigger[512];
+            int n=snprintf(trigger,sizeof(trigger),"CREATE TRIGGER distort_gap_provenance AFTER INSERT ON ci_extended_gap "
+                "BEGIN UPDATE ci_extended_gap SET %s WHERE thread=new.thread AND fence=new.fence "
+                "AND review=new.review AND ref=new.ref; END;",gap_changes[i]);
+            assert(n>0 && (size_t)n<sizeof(trigger));
+            sql(s.work,trigger);
+            assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
+                !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;") &&
+                r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+            sql(s.work,"DROP TRIGGER distort_gap_provenance;");
+        }
         assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED &&
             scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=3 AND reason=7;")==1);
         prepare(&s,src,&t,&sel,&in);

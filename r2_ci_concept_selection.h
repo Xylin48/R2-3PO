@@ -137,6 +137,49 @@ static inline R2CIExtendedGapReason r2_ci_extended_resolution_gap(R2CIResolution
     }
 }
 
+static inline int r2_ci_concept_gap_insert_tx(sqlite3 *work,const R2CIConceptSelection *s,
+    const R2CIExtendedProgress *p,const R2CIConceptObservation *observed,int64_t fence,
+    R2CIExtendedGapReason reason)
+{
+    /* Aggregate traversal checks cannot detect a change to the
+       new row's identity or observation. Read the exact row back after
+       the insert and its triggers, using the same expected values. */
+    const char *statements[]={
+        "INSERT INTO main.ci_extended_gap(thread,fence,review,ref,ordinal,version,generation,native_id,"
+        "reason,owner_observation,owner_generation,observation,revision,digest) "
+        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14);",
+        "SELECT 1 FROM main.ci_extended_gap WHERE thread=?1 AND fence=?2 AND review=?3 AND ref=?4 "
+        "AND ordinal=?5 AND version=?6 AND generation=?7 AND native_id=?8 AND reason=?9 "
+        "AND owner_observation=?10 AND owner_generation=?11 "
+        "AND observation IS ?12 AND revision IS ?13 AND digest IS ?14;"
+    };
+    const R2EvidenceKey *key=&s->extended.next.key;
+    const int64_t head[]={s->thread,fence};
+    const int64_t root[]={s->extended.next.ref,p->gaps+1,s->version};
+    const int64_t observation[]={key->id,reason,observed->owner.observation};
+    for(size_t step=0;step<sizeof(statements)/sizeof(statements[0]);step++) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(work,statements[step],-1,&st,NULL);
+        for(int i=0;rc==SQLITE_OK && i<2;i++) rc=sqlite3_bind_int64(st,i+1,head[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p->session.review,32,SQLITE_TRANSIENT);
+        for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+4,root[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,key->generation.bytes,16,SQLITE_TRANSIENT);
+        for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+8,observation[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,11,observed->owner.last_generation.bytes,16,SQLITE_TRANSIENT);
+        if(observed->exact_observation) {
+            const R2CIRevision *r=&observed->receipt;
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,12,r->observation);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,13,r->revision);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,14,r->digest,32,SQLITE_TRANSIENT);
+        }
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int ok=step?rc==SQLITE_ROW && sqlite3_step(st)==SQLITE_DONE:
+            rc==SQLITE_DONE && sqlite3_changes(work)==1;
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    }
+    return 0;
+}
+
 /* An observed gap advances traversal without creating a reasoning receipt
  * or updating the thread note/version. The caller owns the derived stores. */
 static inline int r2_ci_concept_selection_record_gap(
@@ -164,39 +207,14 @@ static inline int r2_ci_concept_selection_record_gap(
         s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done-p.deferred;
     int64_t fence=p.gap_fence;
     if(ok && !p.gaps) ok=!r2_ci_extended_pass_fence_tx(work,&p,s->version,&fence);
+    if(ok) ok=!r2_ci_concept_gap_insert_tx(work,s,&p,observed,fence,reason);
     if(ok) {
-        sqlite3_stmt *st=NULL;
-        int rc=sqlite3_prepare_v2(work,
-            "INSERT INTO main.ci_extended_gap(thread,fence,review,ref,ordinal,version,generation,native_id,"
-            "reason,owner_observation,owner_generation,observation,revision,digest) "
-            "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14);",
-            -1,&st,NULL);
-        const R2EvidenceKey *key=&s->extended.next.key;
-        const int64_t head[]={s->thread,fence};
-        const int64_t root[]={s->extended.next.ref,p.gaps+1,s->version};
-        const int64_t observation[]={key->id,reason,observed->owner.observation};
-        for(int i=0;rc==SQLITE_OK && i<2;i++) rc=sqlite3_bind_int64(st,i+1,head[i]);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,p.session.review,32,SQLITE_TRANSIENT);
-        for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+4,root[i]);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,7,key->generation.bytes,16,SQLITE_TRANSIENT);
-        for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+8,observation[i]);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,11,observed->owner.last_generation.bytes,16,SQLITE_TRANSIENT);
-        if(observed->exact_observation) {
-            const R2CIRevision *r=&observed->receipt;
-            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,12,r->observation);
-            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,13,r->revision);
-            if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,14,r->digest,32,SQLITE_TRANSIENT);
-        }
-        if(rc==SQLITE_OK) rc=sqlite3_step(st);
-        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
-        if(ok) {
-            /* No thread checkpoint is advanced by a gap. Read the new
-               traversal in this transaction before allowing commit. */
-            R2CIExtendedProgress saved={0};
-            p.gaps++;p.gap_fence=fence;p.traversed_after=s->extended.next.ref;
-            ok=r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&saved)==1 &&
-                r2_ci_extended_progress_same(&p,&saved);
-        }
+        /* No thread checkpoint is advanced by a gap. Read the new
+           traversal in this transaction before allowing commit. */
+        R2CIExtendedProgress saved={0};
+        p.gaps++;p.gap_fence=fence;p.traversed_after=s->extended.next.ref;
+        ok=r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&saved)==1 &&
+            r2_ci_extended_progress_same(&p,&saved);
     }
     return r2_ci_finish(work,ok)?-1:0;
 }
