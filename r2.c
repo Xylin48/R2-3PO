@@ -17761,7 +17761,6 @@ static void *post_turn_scheduler(void *opaque)
                     formation_first = !first;
                 if (used) {cognitive_maintenance_due = 1;continue;}
             }
-            cognitive_maintenance_due = 0;
             time_t wall = time(NULL);
             if (wall != (time_t)-1) {
                 R2CISchedulerReport report = {0};
@@ -17792,6 +17791,7 @@ static void *post_turn_scheduler(void *opaque)
                         kind, failed_id, report.step.fault.before, (int)delivery_fault.stage,
                         delivery_fault.event, delivery_fault.thread);
                 if (result != R2_CI_SCHED_YIELDED) {
+                    cognitive_maintenance_due = 0;
                     last_cognitive_issue = issue;
                     last_cognitive_lane = lane;
                     last_cognitive_kind = kind;

@@ -4033,3 +4033,41 @@ separate synthetic workloads do not measure live-model performance.
 
 Workbook coverage includes III CI-16/CI-17/CI-21, IV A15/A28 and
 V38/V40. Live model and physical-device acceptance remain open.
+
+### Audit 580 | 2026-12-11 | P5 Phase F | Retain a scheduler opportunity when foreground intervenes
+
+Traced post_turn_scheduler, r2_ci_scheduler_step, intent dispatch,
+history candidate selection and r2_ci_history_scan_step. Foreground
+could become busy after the scheduler's entry check. An intent helper
+could then skip its actual unit yet rotate the intent lane and restart
+its four-opportunity wait. The history helper also advanced its
+disposable candidate cursor before an interruptible source visit.
+The outer production loop cleared that same maintenance obligation
+before it learned the inner scheduler had yielded.
+
+Intent dispatch now checks foreground priority before changing lanes.
+A history yield restores the selected candidate's previous visit cursor
+and does not start another cooldown. The production loop retains its
+due maintenance opportunity until the scheduler makes an attempt.
+Ordinary failures still rotate. A partial history owner observation
+can remain recorded, but a yielded history page does not advance its
+durable coverage. There is no change to disk schemas or model cadence.
+
+The expanded native scheduler fixture reproduced the lost visit on
+1985984, then passed after the change. It interrupts the initial
+dispatch check for each of the six intent lanes and also interrupts
+history after picking a candidate. It verifies no work/index writes
+on those paths and the same candidate on the first uninterrupted call.
+
+Both strict production builds passed. A file-backed scheduler stress
+run combined 13,830 injected foreground interruptions with a native
+source outage, failed gap checkpoint, restart, and concurrent append
+and repair work. It finished with 2,016 exact jobs and original
+episodes, 128 repaired gaps, and no queue writes over 2,304 unchanged
+work units. All six intent lanes received 1,159–1,161 opportunities
+in 53,784 scheduler calls. ASan/UBSan passed with leak checks disabled
+in 64.73 seconds at 500,880 KiB RSS. Seven targeted context, recall
+and conversation smoke checks also passed.
+
+Workbook coverage includes III CI-16/CI-17/CI-21, IV A09/A10/A27/A28
+and V33/V39/V40. Live-model and physical-device acceptance remain open.

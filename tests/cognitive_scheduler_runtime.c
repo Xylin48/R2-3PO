@@ -42,6 +42,7 @@ static int scheduler_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t 
 static int scheduler_bounds(void *ctx,R2EvidenceBounds *out)
 {return bounds(((SchedulerSource *)ctx)->db,out);}
 static int yield_now(void *ctx){return *(int *)ctx;}
+static int yield_on_check(void *ctx){return --*(int *)ctx==0;}
 static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration generation)
 {
     R2EvidenceKey key={generation,R2_EVIDENCE_LIFE_LOG,1};
@@ -50,6 +51,33 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
     assert(!r2_ci_candidate_create(s->index,&key,&other,"first","rotating",read_source,src,&first));
     assert(!r2_ci_candidate_create(s->index,&key,&other,"second","rotating",read_source,src,&second));
     assert(first<second);
+    int reasoning_enabled=s->reasoning_enabled;
+    assert(!r2_ci_scheduler_enable_reasoning(s));
+    unsigned old_feed=s->ticks_until_feed,old_gap=s->ticks_until_gap;
+    unsigned old_intent=s->ticks_until_intent,old_lane=s->intent_lane;
+    s->ticks_until_feed=s->ticks_until_gap=1;
+    s->ticks_until_intent=0;
+    int work_writes=sqlite3_total_changes(s->work),index_writes=sqlite3_total_changes(s->index);
+    for(unsigned lane=0;lane<6;lane++) {
+        s->intent_lane=lane;
+        int stop=2;
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&stop,
+            &report)==R2_CI_SCHED_YIELDED && s->intent_lane==lane && !s->ticks_until_intent);
+    }
+    s->intent_lane=2;
+    int history_stop=3;
+    R2CISchedulerReport yielded={0};
+    assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&history_stop,
+        &yielded)==R2_CI_SCHED_YIELDED && !s->history_candidates.after &&
+        !s->history_candidates.through && s->intent_lane==2 && !s->ticks_until_intent);
+    assert(sqlite3_total_changes(s->work)==work_writes && sqlite3_total_changes(s->index)==index_writes);
+    assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&yielded)>=R2_CI_SCHED_IDLE &&
+        yielded.intent_id==first && s->intent_lane==3 && s->ticks_until_intent==4);
+    s->reasoning_enabled=reasoning_enabled;
+    s->history_candidates=(R2CIRecurrentCursor){0};
+    s->ticks_until_feed=old_feed;s->ticks_until_gap=old_gap;
+    s->ticks_until_intent=old_intent;s->intent_lane=old_lane;
     R2CIRecurrentCursor round={0};
     assert(r2_ci_scheduler_candidate_visit(s->index,&round,&visited)==1 && visited==first && round.through==second);
     assert(!r2_ci_candidate_create(s->index,&key,&other,"new","rotating",read_source,src,&newer) && newer>second);

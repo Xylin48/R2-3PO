@@ -181,6 +181,9 @@ static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t
     if(result!=R2_CI_CONCEPT_OK) return -1;
     *id=t.id;return 1;
 }
+/* Internal result shared by intent dispatch and its interruptible history unit. */
+enum { R2_CI_INTENT_YIELDED=-2 };
+
 /* Visit one candidate per history opportunity. A long history cannot
  * monopolize the scheduler. Its own cursor survives round-robin visits
  * and restarts. Completed histories are revisited after a provisional
@@ -190,6 +193,7 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
     int64_t id=0;
+    R2CIRecurrentCursor before=s->history_candidates;
     int visit=r2_ci_scheduler_candidate_visit(s->index,&s->history_candidates,&id);
     if(visit!=1) return visit;
     out->intent_id=id;
@@ -207,13 +211,17 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
     out->history_result=r2_ci_history_scan_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
         id,now,repeat,read,source,yield,yield_ctx,&out->history);
     if(out->history_result==R2_CI_HISTORY_ERROR) return -1;
-    if(out->history_result==R2_CI_HISTORY_IDLE && n==1 && complete==0) {
-        if(yield && yield(yield_ctx)) return 0;
+    int reduce=out->history_result==R2_CI_HISTORY_IDLE && n==1 && complete==0;
+    if(out->history_result==R2_CI_HISTORY_YIELDED || (reduce && yield && yield(yield_ctx))) {
+        s->history_candidates=before;
+        return R2_CI_INTENT_YIELDED;
+    }
+    if(reduce) {
         out->reduction_result=r2_ci_history_reduce_step(s->index,id,&out->reduction);
         if(out->reduction_result==R2_CI_REDUCE_ERROR) return -1;
         return out->reduction_result!=R2_CI_REDUCE_IDLE;
     }
-    return out->history_result!=R2_CI_HISTORY_IDLE && out->history_result!=R2_CI_HISTORY_YIELDED;
+    return out->history_result!=R2_CI_HISTORY_IDLE;
 }
 /* One candidate per opportunity, independently of history reduction.
  * Catalog construction performs no native callback; the separate sweep
@@ -351,6 +359,7 @@ static inline int r2_ci_scheduler_extended_next(R2CISchedulerRuntime *s,R2CISour
 static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
+    if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
     if(!s->intent_lane) {
         out->intent_lane=1;s->intent_lane=1;
         return r2_ci_scheduler_classification_next(s,read,source,out);
@@ -360,12 +369,13 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         return r2_ci_scheduler_candidate_next(s,&out->intent_id);
     }
     if(s->intent_lane==2) {
-        out->intent_lane=3;s->intent_lane=3;
-        return r2_ci_scheduler_history_next(s,read,source,now,yield,yield_ctx,out);
+        out->intent_lane=3;
+        int rc=r2_ci_scheduler_history_next(s,read,source,now,yield,yield_ctx,out);
+        if(rc!=R2_CI_INTENT_YIELDED) s->intent_lane=3;
+        return rc;
     }
     if(s->intent_lane==3) {
         out->intent_lane=4;s->intent_lane=4;
-        if(yield && yield(yield_ctx)) return 0;
         /* Share the existing lane. Give an in-flight direct/cumulative
          * sweep a regular opportunity even under an extended backlog. */
         out->knowledge_state=R2_CI_KINTENT_PENDING;
@@ -382,13 +392,11 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
     }
     if(s->intent_lane==4) {
         out->intent_lane=5;s->intent_lane=5;
-        if(yield && yield(yield_ctx)) return 0;
         int rc=r2_ci_cue_reconcile_step(s->index,&out->comparisons);
         out->intent_id=out->comparisons.candidate;
         return rc;
     }
     out->intent_lane=6;s->intent_lane=0;
-    if(yield && yield(yield_ctx)) return 0;
     return r2_ci_scheduler_inventory_next(s,read,source,now,out);
 }
 
@@ -494,8 +502,12 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     if(s->reasoning_enabled && !s->ticks_until_intent) {
         /* Rotate delivery and initial admission, even if a source is
            temporarily unavailable. Do not replace recurrent maintenance. */
-        s->ticks_until_intent=4;
         int rc=r2_ci_scheduler_intent(s,read,source,now,yield,yield_ctx,out);
+        if(rc==R2_CI_INTENT_YIELDED) {
+            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+            return out->status;
+        }
+        s->ticks_until_intent=4;
         if(rc>=0) out->status=rc?R2_CI_SCHED_UNIT:R2_CI_SCHED_IDLE;
         return out->status;
     }
