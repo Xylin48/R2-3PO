@@ -119,7 +119,7 @@ require(
     and "r2_diary_visit_search" in core and "r2_visual_visit_search" in core,
     "the same associations also search the separate diary and visual experience stores",
 )
-association_start = core.find("static int r2_collect_associated_rows(")
+association_start = core.find("static R2AssociationResult r2_collect_associated_rows(")
 association_end = core.find("static pthread_mutex_t r2_associative_query_cache_lock", association_start)
 association_search = core[association_start:association_end] if association_start >= 0 and association_end > association_start else ""
 require(
@@ -128,11 +128,15 @@ require(
     and "#define R2_ASSOCIATION_RECENT_VISUAL_LIMIT 3" in core
     and "searches < R2_ASSOCIATION_CUE_LIMIT" in association_search
     and "r2_collect_associated_rows(keywords, keyword_count, r2_diary_visit_search" in association_search
-    and "r2_collect_associated_rows(keywords, keyword_count, r2_visual_visit_search" in association_search
+    and "r2_collect_associated_rows(keywords, keyword_count, search" in association_search
+    and "include_recent, r2_visual_visit_search, r2_visual_visit_recent," in association_search
     and "int probe_limit = (int)selection->count + R2_ASSOCIATION_ROWS_PER_CUE + 1;" in association_search
     and "search_fn(keywords[i], probe_limit," in association_search
     and "int probe_limit = (int)first + R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1;" in association_search
-    and "r2_visual_visit_recent(probe_limit," in association_search
+    and "recent(probe_limit, r2_history_append_bounded_row, &bounded)" in association_search
+    and "selection->count = before_count;" in association_search
+    and "selection->length = before_length;" in association_search
+    and "topic_rc == R2_ASSOCIATION_UNAVAILABLE" in association_search
     and "bounded->selection->incomplete = 1" in core
     and "r2_history_append_messages(&selection" in association_search
     and "diary_unavailable = diary_rc != 0 || diary_incomplete;" in builder
