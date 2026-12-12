@@ -3937,3 +3937,33 @@ scheduler before the workload.
 Workbook coverage includes III CI-15/17/21, IV A09/A10/A27/A28 and
 V33/V39/V40. Live model inference and physical-device acceptance
 remain open.
+
+### Audit 577 | 2026-12-11 | P5 Phase F | Bound repair rounds during active discovery
+
+Reproduced a fairness problem on f474482. Repair persisted its place
+and froze the final scan ID. While that scan was still running,
+discovery added later gaps under the same ID. Repair visited those
+new gaps before wrapping to an older turn whose source had become
+complete. A restart preserved the same moving boundary.
+
+Repair now freezes the exact (scan ID, native ID) of the last pending
+gap. Each visit seeks within that tuple range and commits the bookmark
+in the existing index transaction. A gap discovered later in the
+same scan enters the next round. The bound applies to repair traversal;
+the native scan's source range and queue admission path retain their
+own existing checkpoints.
+
+The existing bookmark gains one nullable column within the same index
+file. A populated prior-format bookmark resumes with its saved visit
+position and samples an actual pending tail. If older code has moved
+the position, the new reader validates that the retained bound belongs
+to the recorded scan and still covers the visit before reusing it.
+Older SQL can continue updating its original columns.
+
+Both strict production builds passed. The focused file-backed fixture
+failed at the deferred older turn on f474482 and passed under ASan/UBSan
+after the change, with leak checks disabled. It covered growth within
+one active scan, repair after reopen, and migration of a populated old
+bookmark. SQLite used the sparse pending index for the existence check,
+reverse tail lookup and tuple seek with 50,000 repaired rows and four
+pending rows. The query plan needed no temporary sort.

@@ -60,11 +60,44 @@ int main(void)
     }
     assert(!r.turn_scan && r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_IDLE);
     assert(scalar(queue,"SELECT count(*) FROM ci_job;")==3 && scalar(idx,"SELECT count(*) FROM ci_turn_scan;")==3);
-    sql(src,"DELETE FROM r2_log_events WHERE id=5;");
+    /* Discovery is still filling this range. A newly discovered gap in
+       the same scan belongs to the next repair round. */
+    sql(src,"INSERT INTO r2_log_events VALUES"
+        "(6,'a','a',6,1,'conversation','conversation_turn','first gap',NULL,'r2_talk',NULL,0),"
+        "(7,'a','a',7,1,'conversation','conversation_turn','next gap',NULL,'r2_talk',NULL,0),"
+        "(8,'a','a',8,1,'conversation','conversation_turn','later complete',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(8,'eight','reply');");
+    b=bounds(src);
+    assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_ATTACH);
+    scan=r.turn_scan;
+    assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src));
+    R2CITurnGapCursor gap={0};
+    assert(r2_ci_turn_gap_next(idx,&r.maintenance,&gap)==1 && gap.native==6);
+    sql(src,"INSERT INTO r2_log_pending_conversations VALUES(6,'six restored','reply');");
+    assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src));
+    assert(!sqlite3_close(idx) && !sqlite3_open(path,&idx));
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,q)==R2_CI_PREPARE_OK);
+    assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_ATTACH && r.turn_scan==scan);
+    assert(r2_ci_turn_gap_next(idx,&r.maintenance,&gap)==1 && gap.native==6);
+    assert(!r2_ci_turn_gap_repair(queue,idx,&r.maintenance,&gap,&b,reader,src));
+    assert(scalar(idx,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=6 AND repaired_job>0;")==1);
+    assert(r2_ci_turn_gap_next(idx,&r.maintenance,&gap)==1 && gap.native==7);
+    assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==1);
+    r.turn_scan=0;
+
+    /* A populated bookmark from the previous schema remains resumable. */
+    sql(idx,"ALTER TABLE ci_turn_gap_progress DROP COLUMN through_native;");
+    assert(!sqlite3_close(idx) && !sqlite3_open(path,&idx));
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,q)==R2_CI_PREPARE_OK);
+    assert(scalar(idx,"SELECT native_id FROM ci_turn_gap_progress;")==7 &&
+        scalar(idx,"SELECT through_native IS NULL FROM ci_turn_gap_progress;")==1);
+    assert(r2_ci_turn_gap_next(idx,&r.maintenance,&gap)==1 && gap.native==7 && gap.through_native==7);
+
+    sql(src,"DELETE FROM r2_log_events WHERE id=8;");
     b=bounds(src);assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_REWOUND && !r.turn_scan);
     sql(src,"UPDATE r2_ci_store_identity SET generation=randomblob(16);");
     b=bounds(src);assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_SOURCE_CHANGED && !r.turn_scan);
-    assert(scalar(idx,"SELECT scan_id FROM ci_turn_feed;")==scan && scalar(idx,"SELECT count(*) FROM ci_turn_scan;")==3);
+    assert(scalar(idx,"SELECT scan_id FROM ci_turn_feed;")==scan && scalar(idx,"SELECT count(*) FROM ci_turn_scan;")==4);
     assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
     puts("Cognitive persistent turn feed fixture passed.");return 0;
 }

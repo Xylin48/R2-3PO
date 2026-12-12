@@ -22,6 +22,13 @@ static inline int r2_ci_turn_feed_init(sqlite3 *index)
         "scan_id INTEGER NOT NULL CHECK(scan_id>0),"
         "native_id INTEGER NOT NULL CHECK(native_id>0),"
         "through_scan INTEGER NOT NULL CHECK(through_scan>=scan_id));",NULL,NULL,NULL)==SQLITE_OK;
+    int64_t column=0;
+    if(ok) ok=!r2_ci_scalar(index,
+        "SELECT count(*) FROM pragma_table_info('ci_turn_gap_progress','main') WHERE name='through_native';",&column) &&
+        (column==1 || (!column && sqlite3_exec(index,
+            "ALTER TABLE main.ci_turn_gap_progress ADD COLUMN through_native INTEGER "
+            "CHECK(through_native IS NULL OR (typeof(through_native)='integer' AND through_native>0));",
+            NULL,NULL,NULL)==SQLITE_OK));
     return r2_ci_finish(index,ok);
 }
 /* Internal lookup also works inside the feed admission transaction. */
@@ -126,40 +133,67 @@ static inline R2CIFeedResult r2_ci_turn_feed_attach(R2CIRecurrent *r,sqlite3 *wo
 /* Keep visit progress separately from both the original scan and
  * repair receipts. A durable visit still leaves unresolved gaps eligible
  * for the next bounded round. */
-typedef struct { int64_t scan,native,through_scan; } R2CITurnGapCursor;
+typedef struct { int64_t scan,native,through_scan,through_native; } R2CITurnGapCursor;
 
 static inline int r2_ci_turn_gap_progress_tx(sqlite3 *index,const R2EvidenceGeneration *queue,
     R2CITurnGapCursor *cursor)
 {
     *cursor=(R2CITurnGapCursor){0};
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(index,"SELECT scan_id,native_id,through_scan "
-        "FROM main.ci_turn_gap_progress WHERE queue=?1;",-1,&st,NULL);
+    /* Old executables can move this bookmark without writing the native
+       bound. Only reuse a bound that still identifies a gap in that scan. */
+    int rc=sqlite3_prepare_v2(index,"SELECT p.scan_id,p.native_id,p.through_scan,"
+        "CASE WHEN EXISTS(SELECT 1 FROM main.ci_turn_scan_gap g WHERE g.scan_id=p.through_scan "
+        "AND g.native_id=p.through_native) THEN p.through_native END "
+        "FROM main.ci_turn_gap_progress p WHERE p.queue=?1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,queue->bytes,16,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW) {
         cursor->scan=sqlite3_column_int64(st,0);
         cursor->native=sqlite3_column_int64(st,1);
         cursor->through_scan=sqlite3_column_int64(st,2);
+        cursor->through_native=sqlite3_column_int64(st,3);
+        if(cursor->scan==cursor->through_scan && cursor->through_native<cursor->native)
+            cursor->through_native=0;
         rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER &&
             sqlite3_column_type(st,2)==SQLITE_INTEGER && cursor->scan>0 && cursor->native>0 &&
             cursor->through_scan>=cursor->scan?sqlite3_step(st):SQLITE_ERROR;
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
+/* Freeze the actual pending tail. An active append scan can create more
+ * gap rows with the same scan ID during this repair round. */
+static inline int r2_ci_turn_gap_bound_tx(sqlite3 *index,R2CITurnGapCursor *cursor)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,"SELECT scan_id,native_id FROM main.ci_turn_scan_gap "
+        "WHERE repaired_job IS NULL ORDER BY scan_id DESC,native_id DESC LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) {
+        cursor->through_scan=sqlite3_column_int64(st,0);
+        cursor->through_native=sqlite3_column_int64(st,1);
+        rc=cursor->through_scan>0 && cursor->through_native>0?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    return found;
+}
+
 static inline int r2_ci_turn_gap_find_tx(sqlite3 *index,const R2EvidenceGeneration *queue,
     R2CITurnGapCursor *cursor,int *owned)
 {
     *owned=0;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(index,"SELECT g.scan_id,g.native_id,coalesce(q.queue=?4,0) "
+    int rc=sqlite3_prepare_v2(index,"SELECT g.scan_id,g.native_id,coalesce(q.queue=?5,0) "
         "FROM main.ci_turn_scan_gap g LEFT JOIN main.ci_turn_scan_queue q ON q.scan_id=g.scan_id "
-        "WHERE g.repaired_job IS NULL AND (g.scan_id,g.native_id)>(?1,?2) AND g.scan_id<=?3 "
+        "WHERE g.repaired_job IS NULL AND (g.scan_id,g.native_id)>(?1,?2) "
+        "AND (g.scan_id,g.native_id)<=(?3,?4) "
         "ORDER BY g.scan_id,g.native_id LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,cursor->scan);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,cursor->native);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,cursor->through_scan);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,4,queue->bytes,16,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,cursor->through_native);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,queue->bytes,16,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) {
@@ -176,20 +210,24 @@ static inline int r2_ci_turn_gap_checkpoint_tx(sqlite3 *index,const R2EvidenceGe
     const R2CITurnGapCursor *cursor)
 {
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(index,"INSERT INTO main.ci_turn_gap_progress(queue,scan_id,native_id,through_scan) "
-        "VALUES(?1,?2,?3,?4) ON CONFLICT(queue) DO UPDATE SET "
-        "scan_id=excluded.scan_id,native_id=excluded.native_id,through_scan=excluded.through_scan "
-        "WHERE (scan_id,native_id,through_scan)<>(excluded.scan_id,excluded.native_id,excluded.through_scan);",
+    int rc=sqlite3_prepare_v2(index,"INSERT INTO main.ci_turn_gap_progress(queue,scan_id,native_id,through_scan,through_native) "
+        "VALUES(?1,?2,?3,?4,?5) ON CONFLICT(queue) DO UPDATE SET "
+        "scan_id=excluded.scan_id,native_id=excluded.native_id,through_scan=excluded.through_scan,"
+        "through_native=excluded.through_native "
+        "WHERE (scan_id,native_id,through_scan,through_native) IS NOT "
+        "(excluded.scan_id,excluded.native_id,excluded.through_scan,excluded.through_native);",
         -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,queue->bytes,16,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,cursor->scan);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,cursor->native);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,cursor->through_scan);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,cursor->through_native);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     R2CITurnGapCursor saved={0};
     return !r2_ci_turn_gap_progress_tx(index,queue,&saved) && saved.scan==cursor->scan &&
-        saved.native==cursor->native && saved.through_scan==cursor->through_scan?0:-1;
+        saved.native==cursor->native && saved.through_scan==cursor->through_scan &&
+        saved.through_native==cursor->through_native?0:-1;
 }
 
 /* Commit only the indexed visit position here. The native read and
@@ -198,10 +236,10 @@ static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owne
     R2CITurnGapCursor *out)
 {
     *out=(R2CITurnGapCursor){0};
-    int64_t through=0,feed=0;
-    if(r2_ci_scalar(index,"SELECT coalesce(max(scan_id),0) FROM main.ci_turn_scan_gap "
-        "WHERE repaired_job IS NULL;",&through)) return -1;
-    if(!through) return 0;
+    int64_t pending=0,feed=0;
+    if(r2_ci_scalar(index,"SELECT EXISTS(SELECT 1 FROM main.ci_turn_scan_gap "
+        "WHERE repaired_job IS NULL);",&pending)) return -1;
+    if(!pending) return 0;
     if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
         return -1;
     int selected=r2_ci_target_bound(index,&owner->target)?
@@ -210,10 +248,12 @@ static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owne
     R2CITurnGapCursor cursor={0};
     int owned=0,found=-1;
     if(!r2_ci_turn_gap_progress_tx(index,&owner->queue,&cursor)) {
-        found=cursor.through_scan?r2_ci_turn_gap_find_tx(index,&owner->queue,&cursor,&owned):0;
-        if(!found) {
-            cursor=(R2CITurnGapCursor){.through_scan=through};
-            found=r2_ci_turn_gap_find_tx(index,&owner->queue,&cursor,&owned);
+        int bound=cursor.through_native?1:r2_ci_turn_gap_bound_tx(index,&cursor);
+        found=bound==1?r2_ci_turn_gap_find_tx(index,&owner->queue,&cursor,&owned):bound;
+        if(!found && bound==1 && cursor.scan) {
+            cursor=(R2CITurnGapCursor){0};
+            bound=r2_ci_turn_gap_bound_tx(index,&cursor);
+            found=bound==1?r2_ci_turn_gap_find_tx(index,&owner->queue,&cursor,&owned):bound;
         }
     }
     int64_t current_feed=0;
