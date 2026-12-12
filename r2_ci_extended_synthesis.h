@@ -45,7 +45,7 @@ static inline int r2_ci_extended_synthesis_init(sqlite3 *work)
 static inline int r2_ci_extended_synthesis_hash(const R2CIExtendedProgress *p,
     const R2CIExtendedSynthesis *v,unsigned char out[32])
 {
-    if(!p || !v || !out || p->done!=p->session.total || v->receipt<=p->last_receipt ||
+    if(!p || !v || !out || p->gaps || p->deferred || p->done!=p->session.total || v->receipt<=p->last_receipt ||
         v->version<=p->last_version || v->from<0 || v->from>=p->done ||
         v->through<=v->from || v->through>p->done ||
         v->through-v->from!=(p->done-v->from<2?p->done-v->from:2) ||
