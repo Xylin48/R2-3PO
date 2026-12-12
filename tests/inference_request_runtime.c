@@ -2747,21 +2747,21 @@ static void check_compact_historical_visual_reservation(void)
     const char *previous = "We were just discussing the brass clock.";
     const char *previous_reply = "I remember the clock discussion.";
     const char *source = "CURRENT USER INPUT: typed keyboard text. Use exact input.";
-    const char *description = "[2026-02-01 15:30:00] source=camera:fixture-eyes\\n"
-        "A violet Kestrelglass lens sat beside the brass clamp.\\n";
+    const char *description = "[2026-02-01 15:30:00] source=camera:fixture-eyes\n"
+        "A violet Kestrelglass lens sat beside the brass clamp.\n";
     char *record = NULL;
-    assert(asprintf(&record, "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\\n%s",
+    assert(asprintf(&record, "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\n%s",
         description) > 0);
     /* An early source, a giant matched observation, and a recent-only
        observation must not consume the selected complete match. */
-    char *broad = text(1000, 'd', "RELATED DIARY REFLECTIONS:\\nUnrelated diary fixture.");
-    char *large = text(30000, 'v', "RELATED VISUAL EXPERIENCES:\\nOVERSIZED_VISUAL_FIXTURE");
+    char *broad = text(1000, 'd', "RELATED DIARY REFLECTIONS:\nUnrelated diary fixture.");
+    char *large = text(30000, 'v', "RELATED VISUAL EXPERIENCES:\nOVERSIZED_VISUAL_FIXTURE");
     Message turn[] = {
         {.role="system", .content=(char *)source},
         {.role="system", .content=r2_wrap_retrieved_context(broad, 1, NULL)},
         {.role="system", .content=r2_wrap_retrieved_context(large, 1, NULL)},
         {.role="system", .content=r2_wrap_retrieved_context(record, 1, NULL)},
-        {.role="system", .content=r2_wrap_retrieved_context("PRIOR VISUAL EXPERIENCES:\\nRECENT_ONLY_VISUAL_FIXTURE", 1, NULL)},
+        {.role="system", .content=r2_wrap_retrieved_context("PRIOR VISUAL EXPERIENCES:\nRECENT_ONLY_VISUAL_FIXTURE", 1, NULL)},
         {.role="user", .content=(char *)previous},
         {.role="assistant", .content=(char *)previous_reply},
         {.role="user", .content=(char *)query},
