@@ -351,6 +351,25 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         exact.receipt==pending.receipt && !memcmp(exact.operation,pending.operation,32));
     sql(s->work,"COMMIT;");
     memcpy(manifest,pending.offer.manifest,32);
+    /* Fractional source identities must not be truncated into the
+       original operation digest. Roll back only the injected damage. */
+    const char *fractional_sources[]={
+        "UPDATE ci_concept_reasoning_source SET slot=slot+0.25 WHERE slot=1 AND receipt=(SELECT receipt FROM ci_extended_decision_v1);",
+        "UPDATE ci_concept_reasoning_source SET native_id=native_id+0.25 WHERE slot=1 AND receipt=(SELECT receipt FROM ci_extended_decision_v1);",
+        "UPDATE ci_concept_reasoning_source SET observation=observation+0.25 WHERE slot=1 AND receipt=(SELECT receipt FROM ci_extended_decision_v1);",
+        "UPDATE ci_concept_reasoning_source SET revision=revision+0.25,observation=observation+0.25 WHERE slot=1 AND receipt=(SELECT receipt FROM ci_extended_decision_v1);"
+    };
+    for(size_t i=0;i<sizeof(fractional_sources)/sizeof(fractional_sources[0]);i++) {
+        sql(s->work,"BEGIN;");
+        sql(s->work,fractional_sources[i]);
+        assert(sqlite3_changes(s->work)==1);
+        assert(r2_ci_extended_pending_read_tx(s->work,b,0,&exact,&bounded)==-1);
+        sql(s->work,"ROLLBACK;");
+    }
+    sql(s->work,"BEGIN;");
+    assert(r2_ci_extended_pending_read_tx(s->work,b,0,&exact,&bounded)==1 &&
+        !memcmp(exact.operation,pending.operation,32));
+    sql(s->work,"COMMIT;");
     /* Fault before the first destination stage. The scheduler reports
        the selected identity but advances its visit round; no result or
        source receipt is changed. */
@@ -557,6 +576,25 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(last==-1 && scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
     assert(r2_ci_scheduler_thread_pending(s,t.id)==1);
+    /* A corrupt destination version or text storage class cannot
+       acknowledge the pending source even when its coercion hashes
+       identically. Test within an index readback transaction. */
+    const char *corrupt_results[]={
+        "UPDATE ci_extended_result_v1 SET version=version+0.25;",
+        "UPDATE ci_extended_result_v1 SET thread=thread+0.25;",
+        "UPDATE ci_extended_result_v1 SET note=CAST(note AS BLOB);"
+    };
+    for(size_t i=0;i<sizeof(corrupt_results)/sizeof(corrupt_results[0]);i++) {
+        sql(s->index,"BEGIN;");
+        sql(s->index,corrupt_results[i]);
+        assert(sqlite3_changes(s->index)==1 &&
+            r2_ci_extended_result_replay_tx(s->index,&pending,&destination)==-1);
+        sql(s->index,"ROLLBACK;");
+    }
+    sql(s->index,"BEGIN;");
+    assert(r2_ci_extended_result_replay_tx(s->index,&pending,&destination)==1);
+    sql(s->index,"COMMIT;");
+    assert(scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
     sql(s->work,"DROP TRIGGER temp.fail_ack;"
         "CREATE TEMP TRIGGER distort_ack AFTER UPDATE OF state ON main.ci_extended_decision_v1 "
         "BEGIN UPDATE ci_extended_decision_v1 SET note='substituted note' WHERE receipt=new.receipt; END;");

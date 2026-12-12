@@ -5824,3 +5824,30 @@ complete V40 and Phase G sustained mixed-load/resource measurements.
 Physical host/model verification remains explicitly separate. No
 main merge, deployment, Alternate Self Lab or Living Colors work.
 P5 remains open.
+
+
+### Audit 609 | 2026-12-12 | P5 Phase F | Exact SQLite storage classes at adoption boundaries
+
+Continued from 39e4d2d (audit 608). Direct source inspection found
+that the extended result reader and pending source-slot reader used
+sqlite3_column_int64 on affinity-only INTEGER columns. Fractional
+stored versions, thread IDs or source slots/revisions could truncate
+to their original values before operation-hash verification. BLOB
+notes could also be converted to text. The readers now require the
+original INTEGER/TEXT storage classes before coercion. No schema,
+wire format, owner identity or original evidence is changed. Existing
+valid old-writer records retain their original representation.
+
+Extended native semantic assertions inject fractional slot/native ID/
+observation/revision and destination version/thread, plus BLOB note
+substitution, within disposable transactions. They require rejection,
+then rollback of injected damage, exact replay and retained pending
+source identity. These new assertions have not been executed natively.
+Actually executed: Python SQLite affinity experiment confirmed that
+7.5 and 1.5 remain REAL in INTEGER-affinity columns and cast to 7 and
+1; a BLOB in a TEXT-affinity column casts to the original text. This
+is reproduction of the storage/coercion issue, not a production test.
+
+P5 remains open. No new native build or executable compatibility
+verdict. Audit 608 acceptance sequence remains outstanding. No main
+merge, physical deployment, Alternate Self Lab or Living Colors work.

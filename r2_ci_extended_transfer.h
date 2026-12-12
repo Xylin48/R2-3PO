@@ -25,7 +25,10 @@ static inline int r2_ci_extended_pending_sources_tx(sqlite3 *work,int64_t receip
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt);
     *count=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
-        if(*count==3 || sqlite3_column_int64(st,0)!=(int64_t)*count+1) {rc=SQLITE_ERROR;break;}
+        if(*count==3 || sqlite3_column_type(st,0)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,2)!=SQLITE_INTEGER || sqlite3_column_type(st,3)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,4)!=SQLITE_INTEGER ||
+            sqlite3_column_int64(st,0)!=(int64_t)*count+1) {rc=SQLITE_ERROR;break;}
         R2CIRevision *r=&sources[(*count)++];
         r->key.owner=R2_EVIDENCE_LIFE_LOG;
         r->key.id=sqlite3_column_int64(st,2);r->observation=sqlite3_column_int64(st,3);
@@ -53,12 +56,15 @@ static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CIC
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) {
+        int types=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,4)==SQLITE_TEXT &&
+            sqlite3_column_type(st,5)==SQLITE_INTEGER && sqlite3_column_type(st,6)==SQLITE_INTEGER &&
+            sqlite3_column_type(st,8)==SQLITE_INTEGER;
         p->receipt=sqlite3_column_int64(st,0);p->thread=sqlite3_column_int64(st,5);
         p->version=sqlite3_column_int64(st,6);
         const unsigned char *note=sqlite3_column_text(st,4);
         int n=sqlite3_column_bytes(st,4);
         unsigned char target[16],journal[16],review[32];
-        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && p->receipt>after && p->receipt<=through &&
+        int ok=types && p->receipt>after && p->receipt<=through &&
             note && n>0 && (size_t)n<sizeof(p->note) && !memchr(note,0,(size_t)n) &&
             sqlite3_column_int(st,7)==1 && !r2_ci_extended_blob(st,1,p->offer.manifest,32) &&
             !r2_ci_extended_blob(st,2,p->offer.seal,32) && !r2_ci_extended_blob(st,3,p->operation,32) &&

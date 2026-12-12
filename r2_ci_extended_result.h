@@ -58,12 +58,19 @@ static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGene
     R2CIExtendedResultReceipt r={0};R2EvidenceGeneration generation={0};
     int64_t id=0;
     if(found) {
+        /* INTEGER/TEXT affinity does not enforce a stored type. Check
+           before coercion, or a fractional identity can hash as its
+           truncated original and authorize an invalid result replay. */
+        int types=sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+            sqlite3_column_type(st,1)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+            sqlite3_column_type(st,4)==SQLITE_INTEGER && sqlite3_column_type(st,5)==SQLITE_INTEGER &&
+            sqlite3_column_type(st,9)==SQLITE_TEXT;
         id=sqlite3_column_int64(st,0);r.receipt=sqlite3_column_int64(st,3);
         r.thread=sqlite3_column_int64(st,4);r.version=sqlite3_column_int64(st,5);
         const unsigned char *note=sqlite3_column_text(st,9);
         int n=sqlite3_column_bytes(st,9);
         R2CIExtendedWire slots={0};
-        int ok=id>0 && sqlite3_column_int64(st,1)==candidate && note && n>0 &&
+        int ok=types && id>0 && sqlite3_column_int64(st,1)==candidate && note && n>0 &&
             (size_t)n<sizeof(r.note) && !memchr(note,0,(size_t)n) &&
             !r2_ci_extended_blob(st,2,generation.bytes,16) &&
             !r2_ci_extended_blob(st,6,r.manifest,32) && !r2_ci_extended_blob(st,7,r.seal,32) &&
