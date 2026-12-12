@@ -4376,3 +4376,92 @@ been executed on this revision. The isolated cache exercise provides
 targeted evidence for A12/A14, not complete A12-A14 acceptance.
 CI-18 remains open; no planner bypass was added without a controlled
 end-to-end comparison. No deployment or changes to main.
+
+### Audit 589 | 2026-12-12 | P5 Phase F | Memory transaction fence, visual evidence and bounded discovery cost
+
+Starting checkpoint 82e92e6.
+
+A12/A14: 9b9c9fd fences RAM cache lookup and publication across both
+native memory transaction paths (save_memory and Life Log learning).
+The old invalidation ran only after commit, leaving a post-commit
+stale-hit window. Begin invalidates and advances the generation; end
+advances it again. Overlapping writers are counted and no cache mutex
+is held across SQLite work. No owner writes or source reads were moved.
+e77633c adds a deterministic overlapping-writer regression.
+
+CI-02/CI-09: 2233fac ranks already selected, complete historical visual
+descriptions by exact current subject terms, excluding request verbs
+and metadata/filenames. It retains the native order for equal scores,
+prior exchange, omission notice and minimum generation allowance.
+08589b4 and 7c5fb9e extend the existing compact reservation fixture with
+a misleading earlier row and a larger exact subject that needs the
+existing headroom. No live capture or vision-model request is implied.
+
+CI-18: evaluated two ways to reduce indexed discovery work. The bounded
+UNION alternative returned the same IDs in 648 comparisons (with and
+without the optional comparison-cue table), but added temporary sorts
+and increased elapsed time. Rejected it, with no production change.
+e1859f7 instead reuses each existing bounded SQL statement across cues
+within one caller-owned read snapshot. The per-branch cap, smallest
+distinct IDs, matched cue bits, source-generation keys and final native
+revision/receipt checks are unchanged. a400137 wires the same batch
+interface into foreground concept retrieval; e1859f7 wires workspace
+discovery. No persistent statement, cache or new schema. cb2940b adds
+native equivalence tests including duplicate/missing/replaced keys,
+the 64th cue bit and the reduced schema-probe count. f79202e adds a
+standalone reproducible benchmark using the production header.
+
+CI-19: 8604b4b separates fatal associated-row materialization from a
+wholly unavailable topic stream. A completed visual topic stream
+survives failure of the independent recent-history stream, and a
+healthy recent stream can be read when every topic query fails. No
+partial failed stream is appended. Preserve the incomplete indication
+and report uninitialized Life Log and relevant visual stores instead
+of silently implying coverage. bd842c4 adds fault-isolation fixtures.
+
+Actual executable evidence in this environment (not full production):
+- Strict GCC C11, -Wall -Wextra -Werror, ASan/UBSan, leak detection
+  enabled. The copied RAM cache block matches remote length 7034,
+  FNV-1a f97670b0. Overlapping writer generations, the post-commit
+  interval and rollback passed on two real WAL SQLite connections
+  with the Git-blob-verified native memory evidence adapter.
+  Earlier eviction/expiry/reopen cases passed again.
+- Compact visual selector block (6237 bytes, FNV-1a 252ee498), fitting
+  and exact-match helpers transferred into an isolated C harness:
+  six cases passed, including exact subject, misleading filename,
+  absent direct subject, partial word, no-fit, and recent-only source.
+- Visual stream collector, materializer and associated collector blocks
+  matched their remote lengths/FNV-1a (2487/e46bf6ca, 1327/d75b73aa,
+  3112/1d4dead1). Five stream-failure cases and four existing cue
+  boundary cases passed.
+- The measured discovery functions match committed length/FNV-1a
+  886/607b6a5b and 1916/de984283. The isolated C benchmark uses the
+  relevant index columns/covering indexes, 4,000 refs, 15,000 candidate
+  rows, 60,000 evidence rows, comparison cues and 4,000 directed
+  relation mappings. It compares the previous per-key algorithm and
+  committed batched functions with identical cue arrays and source
+  generation keys. 960 exact ID and mask comparisons passed at the
+  actual production page caps (1, 4 and 9), with the comparison table
+  present and absent. The strict instrumented rerun also passed.
+  A second instrumented run at all 64 workspace cues passed 960
+  comparisons, including the highest bit. Zero index writes in each
+  measured read transaction.
+- In the non-sanitized 12-cue, cap-4 experiment, 1,200 batches reduced
+  hypothesis prepares from 86,400 to 7,200; elapsed 771.9-789.0 ms to
+  142.7-144.4 ms. Association prepares 43,200 to 3,600; elapsed
+  344.2-351.9 ms to 66.0-75.5 ms. Optional-table-absent hypotheses
+  72,000 to 6,000 prepares; 627.2-669.9 ms to 118.8-121.4 ms.
+  Timings are isolated in-memory SQLite measurements, not real R2
+  answer latency. The committed full-header benchmark still needs
+  to run in a checkout.
+
+The source transfer remains manual: git ls-remote could not resolve
+github.com. Neither production build nor the complete repository
+native/HTTP suite has been run on these commits. The isolated harnesses
+use the real relevant function bodies with minimal surrounding type
+definitions/callbacks and a disposable SQLite corpus. CI-18 has
+measured evidence of reduced statement preparation and schema probes;
+the familiar-question production acceptance using supported integrated
+associations remains open. Semantic planning and direct retrieval
+fallback remain unchanged. No change to model roles, startup identity,
+native schema, main branch or physical deployment. P5 remains open.
