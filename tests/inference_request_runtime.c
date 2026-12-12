@@ -2820,25 +2820,34 @@ static void check_compact_historical_visual_reservation(void)
         "RELATED VISUAL EXPERIENCES (historical descriptions, not current vision):\n"
         "[2026-02-02 12:00:00] source=camera:test model=qwen image=Kestrelglass.jpg\n"
         "I showed a blue box.\n\n";
+    char *longer = NULL;
+    assert(asprintf(&longer,"%s%s",record,
+        "The lens was resting on a piece of folded cloth beside a wooden handle, "
+        "with a small round label attached to the edge of the container. "
+        "The violet surface reflected a narrow band of light.\n\n") > 0);
     Message competing[] = {
         {.role="system", .content=r2_wrap_retrieved_context(unrelated,1,NULL)},
-        turn[3]
+        {.role="system", .content=r2_wrap_retrieved_context(longer,1,NULL)}
     };
-    assert(competing[0].content);
+    assert(competing[0].content && competing[1].content);
     size_t first_bytes=strlen(competing[0].content)+2U;
-    /* Ensure the actual first-pass budget fits the unrelated row. */
+    size_t subject_bytes=strlen(competing[1].content)+2U;
+    /* Only the unrelated row fits the original allocation. */
+    assert(subject_bytes>first_bytes);
     total=fixed;budget=fixed+first_bytes+notice;prediction=512;notice_reserved=0;
-    size_t both_capacity=budget+recent+row;
+    size_t both_capacity=fixed+recent+subject_bytes+notice;
     assert(both_capacity<=r2_text_input_bytes(2048,R2_TEXT_MIN_GENERATION));
     assert(r2_reserve_compact_visual(competing,2,query,both_capacity,recent,
         2048,&prediction,&total,&budget,&notice_reserved)==1 &&
-        total==fixed+row && notice_reserved==notice);
+        total==fixed+subject_bytes && budget==both_capacity-recent && notice_reserved==notice);
     /* No direct subject match: retain the native semantic/topic order. */
     total=fixed;budget=fixed+first_bytes+notice;prediction=512;
     assert(r2_reserve_compact_visual(competing,2,"What was in that?",both_capacity,recent,
         2048,&prediction,&total,&budget,&notice_reserved)==0 &&
         total==fixed+first_bytes);
     free(competing[0].content);
+    free(competing[1].content);
+    free(longer);
     for(size_t i=1;i<=4;i++) free(turn[i].content);
     free(record);free(broad);free(large);
     assert(setenv("R2_OLLAMA_NUM_CTX","8192",1)==0);
