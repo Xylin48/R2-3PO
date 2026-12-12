@@ -312,6 +312,7 @@ static pthread_mutex_t context_cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static R2ContextCacheEntry context_cache[R2_CONTEXT_CACHE_ENTRIES];
 static unsigned long long context_cache_clock = 0;
 static uint64_t context_cache_generation = 0;
+static size_t context_cache_writers = 0;
 
 static int context_cache_is_expired(struct timespec now, struct timespec then)
 {
@@ -343,6 +344,27 @@ static void context_cache_invalidate(void)
     pthread_mutex_unlock(&context_cache_lock);
 }
 
+/* Fence both native memory transaction paths before their first write.
+ * Do not hold the cache lock during SQLite work. Readers can still obtain
+ * an owner snapshot; no cache entry may be reused or published across
+ * the interval, including a rollback or overlapping writer. */
+static void context_cache_begin_write(void)
+{
+    pthread_mutex_lock(&context_cache_lock);
+    ++context_cache_writers;
+    ++context_cache_generation;
+    context_cache_clear_locked();
+    pthread_mutex_unlock(&context_cache_lock);
+}
+
+static void context_cache_end_write(void)
+{
+    pthread_mutex_lock(&context_cache_lock);
+    --context_cache_writers;
+    ++context_cache_generation;
+    pthread_mutex_unlock(&context_cache_lock);
+}
+
 static char *context_cache_get(const char *query, int limit, uint64_t *generation,
                                int *bounded, R2MemorySpans *spans, size_t record_ceiling)
 {
@@ -358,6 +380,10 @@ static char *context_cache_get(const char *query, int limit, uint64_t *generatio
     char *copy = NULL;
     pthread_mutex_lock(&context_cache_lock);
     if (generation) *generation = context_cache_generation;
+    if (context_cache_writers) {
+        pthread_mutex_unlock(&context_cache_lock);
+        return NULL;
+    }
     for (size_t i = 0; i < R2_CONTEXT_CACHE_ENTRIES; ++i) {
         R2ContextCacheEntry *entry = &context_cache[i];
         if (!entry->query)
@@ -408,8 +434,8 @@ static void context_cache_store(const char *query, int limit, const char *value,
     }
 
     pthread_mutex_lock(&context_cache_lock);
-    /* A query can finish just before a concurrent write clears the cache. */
-    if (generation != context_cache_generation) {
+    /* An owner snapshot may predate or overlap a concurrent transaction. */
+    if (context_cache_writers || generation != context_cache_generation) {
         pthread_mutex_unlock(&context_cache_lock);
         free(query_copy);
         free(value_copy);
@@ -2039,6 +2065,7 @@ static int write_memory(sqlite3 *connection, const char *memory, const char *cat
 static int save_memory(const char *memory, const char *category)
 {
     int result = -1;
+    context_cache_begin_write();
     pthread_mutex_lock(&db_lock);
     if (db && db_exec("BEGIN IMMEDIATE;") == 0) {
         if (write_memory(db, memory, category) == 0 && db_exec("COMMIT;") == 0)
@@ -2047,7 +2074,7 @@ static int save_memory(const char *memory, const char *category)
             (void)db_exec("ROLLBACK;");
     }
     pthread_mutex_unlock(&db_lock);
-    if (result == 0) context_cache_invalidate();
+    context_cache_end_write();
     return result;
 }
 
@@ -17274,10 +17301,11 @@ static void preserve_evidence_memory(const char *user, const char *reply,
                 /* Foreground priority governs inference. A result already
                    accepted by the parser still owns its durable memory write. */
                 if (*memory && !shutting_down) {
-                    if (r2_log_save_learning(db, memory, category,
-                                             source_event_id, write_memory) == 0) {
-                        context_cache_invalidate();
-                    } else {
+                    context_cache_begin_write();
+                    int saved = r2_log_save_learning(db, memory, category,
+                                                     source_event_id, write_memory);
+                    context_cache_end_write();
+                    if (saved != 0) {
                         char *details = NULL;
                         if (asprintf(&details,
                                      "source_event_id=%lld; category=%s; proposed_memory=%s",
