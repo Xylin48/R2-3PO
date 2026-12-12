@@ -132,7 +132,16 @@ static inline const char *r2_ci_assessment_label(R2CIAssessmentKind kind)
 static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIReasoningInput *v)
 {
     const R2CIExtendedProgress *p=&v->extended.progress;
-    if(!p->session.start) return 0;
+    /* Availability belongs to the final serialized view, not a prior
+       successful serialization of the same input or its copied plan. */
+    v->extended_synthesis_available=0;
+    if(!p->session.start) {
+        v->extended_slot=0;v->extended_adopt_allowed=0;
+        return 0;
+    }
+    int synthesis_phase=!v->extended.next.ref && !p->gaps && p->done==p->session.total;
+    if(!v->extended.next.ref) v->extended_slot=0;
+    if(!synthesis_phase || v->extended_synthesis.count) v->extended_adopt_allowed=0;
     struct json_object *stage=json_object_new_object();
     int ok=stage &&
         !r2_ci_reasoning_json_add(stage,"unresolved_roots",json_object_new_int64(p->gaps)) &&
@@ -145,7 +154,7 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
         ok=!r2_ci_reasoning_json_add(stage,"assessment_slot",json_object_new_int((int)v->extended_slot)) &&
             !r2_ci_reasoning_json_add(stage,"target_available",json_object_new_boolean(v->extended_slot!=0)) &&
             !r2_ci_reasoning_json_add(stage,"next_native_event",json_object_new_int64(v->extended.next.key.id));
-    } else if(ok && p->done==p->session.total) {
+    } else if(ok && synthesis_phase) {
         const R2CIExtendedSynthesisPlan *s=&v->extended_synthesis;
         struct json_object *page=json_object_new_array();
         ok=page && !r2_ci_reasoning_json_add(stage,"integrated_rationales",json_object_new_int64(s->last.through)) &&
@@ -177,11 +186,14 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
     if(!text) return -1;
     if(strlen(text)>R2_CI_REASON_JSON_BYTES) {
         json_object_object_del(root,"extended_semantic_review");v->extended_slot=0;v->extended_adopt_allowed=0;
-    } else v->extended_synthesis_available=v->extended_synthesis.count!=0;
+    } else v->extended_synthesis_available=synthesis_phase && v->extended_synthesis.count!=0;
     return 0;
 }
 static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
 {
+    v->synthesis_available=0;
+    v->extended_synthesis_available=0;
+    if(!v->synthesis.start) v->cumulative_adopt_allowed=0;
     struct json_object *root=json_object_new_object(),*rows=json_object_new_array();
     const R2CIConceptSources *sources=&s->refresh.sources;
     const R2CIMetaReview *m=&s->review.review;
