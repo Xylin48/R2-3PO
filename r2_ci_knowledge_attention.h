@@ -46,12 +46,11 @@ static inline void r2_ci_knowledge_insert(R2CIKnowledgeItem *items,size_t *n,
     for(size_t j=*n-1;j>i;j--) items[j]=items[j-1];
     items[i]=(R2CIKnowledgeItem){.id=id,.matched=bit};
 }
-static inline int r2_ci_knowledge_collect(sqlite3 *index,const char *sql,
+static inline int r2_ci_knowledge_collect_statement(sqlite3_stmt *st,
     const R2EvidenceKey *key,int64_t after,int64_t through,size_t cap,uint64_t bit,
     R2CIKnowledgeItem *items,size_t *n)
 {
-    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(index,sql,-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+    int rc=r2_ci_bind_key(st,key);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,after);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,through);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,(int64_t)cap);
@@ -61,41 +60,66 @@ static inline int r2_ci_knowledge_collect(sqlite3 *index,const char *sql,
         if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through || ++rows>cap) {rc=SQLITE_ERROR;break;}
         prev=id;r2_ci_knowledge_insert(items,n,cap,id,bit);
     }
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+    int reset=sqlite3_reset(st),clear=sqlite3_clear_bindings(st);
+    return reset==SQLITE_OK && clear==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+static inline int r2_ci_knowledge_collect(sqlite3 *index,const char *sql,
+    const R2EvidenceKey *key,int64_t after,int64_t through,size_t cap,uint64_t bit,
+    R2CIKnowledgeItem *items,size_t *n)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(index,sql,-1,&st,NULL);
+    int ok=rc==SQLITE_OK && !r2_ci_knowledge_collect_statement(st,key,after,through,cap,bit,items,n);
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 #define R2_CI_KNOWLEDGE_REF "(SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3)"
 #define R2_CI_KNOWLEDGE_QUERY(table,ref,id) "SELECT DISTINCT " id " FROM main." table " WHERE " ref "=" R2_CI_KNOWLEDGE_REF " AND " id ">?4 AND " id "<=?5 ORDER BY " id " LIMIT ?6;"
 
-/* Reuse the same exact-key discovery for request-local and persistent
- * workspace cues. Caller owns the registry snapshot and bounded array. */
-static inline int r2_ci_knowledge_collect_key(sqlite3 *index,R2CIKnowledgeKind kind,
-    const R2EvidenceKey *key,int64_t after,int64_t through,size_t cap,uint64_t bit,
-    R2CIKnowledgeItem *items,size_t *n)
+/* Reuse the existing bounded index probes within one caller-owned snapshot.
+ * Prepare each branch once rather than once per cue. No statements, result
+ * rows, or native receipts survive the transaction. Query-major traversal
+ * preserves the same smallest cap IDs and all matching bits: an evicted ID
+ * already has cap smaller distinct IDs and can never reenter that prefix. */
+static inline int r2_ci_knowledge_collect_many(sqlite3 *index,R2CIKnowledgeKind kind,
+    const R2EvidenceKey *keys,const uint64_t *bits,size_t count,int64_t after,int64_t through,
+    size_t cap,R2CIKnowledgeItem *items,size_t *n)
 {
-    if(!index || !r2_evidence_key_valid(key) || kind<1 || kind>2 ||
+    if(!index || kind<1 || kind>2 || count>64 || (count && (!keys || !bits)) ||
         after<0 || through<after || !cap || cap>R2_CI_THREAD_PAGE_MAX+1 ||
-        !items || !n || *n>cap || !bit) return -1;
+        !items || !n || *n>cap) return -1;
+    if(!count) return 0;
+    for(size_t i=0;i<count;i++) if(!r2_evidence_key_valid(&keys[i]) || !bits[i]) return -1;
     static const char *const hypotheses[]={
         R2_CI_KNOWLEDGE_QUERY("ci_candidate","subject","id"),
         R2_CI_KNOWLEDGE_QUERY("ci_candidate","object","id"),
         R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","evidence","candidate"),
-        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","root","candidate")};
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate_evidence","root","candidate"),
+        R2_CI_KNOWLEDGE_QUERY("ci_candidate_cue","source","candidate")};
     static const char *const associations[]={
         "SELECT edge_ref FROM main.ci_relation WHERE edge_ref=" R2_CI_KNOWLEDGE_REF " AND edge_ref>?4 AND edge_ref<=?5 LIMIT ?6;",
         R2_CI_KNOWLEDGE_QUERY("ci_relation","from_ref","edge_ref"),
         R2_CI_KNOWLEDGE_QUERY("ci_relation","to_ref","edge_ref")};
     const char *const *queries=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?hypotheses:associations;
-    size_t queries_n=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?4:3;
-    for(size_t j=0;j<queries_n;j++)
-        if(r2_ci_knowledge_collect(index,queries[j],key,after,through,cap,bit,items,n)) return -1;
+    size_t queries_n=3;
     if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) {
         int present=r2_ci_candidate_cues_present(index);
         if(present<0) return -1;
-        if(present && r2_ci_knowledge_collect(index,
-            R2_CI_KNOWLEDGE_QUERY("ci_candidate_cue","source","candidate"),
-            key,after,through,cap,bit,items,n)) return -1;
+        queries_n=present?5:4;
+    }
+    for(size_t j=0;j<queries_n;j++) {
+        sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(index,queries[j],-1,&st,NULL);
+        int ok=rc==SQLITE_OK;
+        for(size_t i=0;ok && i<count;i++)
+            ok=!r2_ci_knowledge_collect_statement(st,&keys[i],after,through,cap,bits[i],items,n);
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     }
     return 0;
+}
+/* Retain the single-key interface for existing callers. */
+static inline int r2_ci_knowledge_collect_key(sqlite3 *index,R2CIKnowledgeKind kind,
+    const R2EvidenceKey *key,int64_t after,int64_t through,size_t cap,uint64_t bit,
+    R2CIKnowledgeItem *items,size_t *n)
+{
+    return r2_ci_knowledge_collect_many(index,kind,key,&bit,1,after,through,cap,items,n);
 }
 
 /* Two sequential snapshots, no cross-store locks. An observed-current
@@ -126,6 +150,8 @@ static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
     int ok=r2_ci_consolidation_token(index,&p.target)==0 && !r2_ci_delivery_token(index,&journal) &&
         !memcmp(delivery.target.bytes,p.target.bytes,16) && !memcmp(delivery.journal.bytes,journal.bytes,16);
     uint64_t current=0;
+    R2EvidenceKey keys[R2_CI_WORKSPACE_MAX]={0};
+    uint64_t bits[R2_CI_WORKSPACE_MAX]={0};
     for(size_t i=0;ok && i<w.count;i++) {
         const R2CIActivation *a=&w.items[i];
         if(a->state!=R2_CI_ACTIVE) continue;
@@ -133,8 +159,11 @@ static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
         R2CIResolution observed=r2_ci_registry_dependency_tx(index,&a->receipt);
         p.cues[p.cue_count++]=(R2CIAttentionCue){.activation=a->id,.priority=a->priority,.observed=observed};
         if(observed==R2_CI_RESOLVED) current|=bit;
-        ok=!r2_ci_knowledge_collect_key(index,kind,&a->receipt.key,after,through,limit+1,bit,candidates,&n);
+        keys[p.cue_count-1]=a->receipt.key;
+        bits[p.cue_count-1]=bit;
     }
+    if(ok) ok=!r2_ci_knowledge_collect_many(index,kind,keys,bits,p.cue_count,
+        after,through,limit+1,candidates,&n);
     p.has_more=n>limit;p.count=p.has_more?limit:n;
     R2CIPageFault local={0};
     for(size_t i=0;ok && i<p.count;i++) {
