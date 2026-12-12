@@ -145,7 +145,14 @@ static inline int r2_ci_audit_workspace_init(sqlite3 *work)
         "visited INTEGER NOT NULL CHECK(visited>0),"
         "assessed INTEGER NOT NULL CHECK(assessed BETWEEN 0 AND visited),"
         "through_count INTEGER NOT NULL CHECK(through_count BETWEEN 0 AND assessed),"
-        "progress BLOB NOT NULL CHECK(typeof(progress)='blob' AND length(progress)=32));",
+        "progress BLOB NOT NULL CHECK(typeof(progress)='blob' AND length(progress)=32));"
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_gap_cursor_v1("
+        "thread INTEGER PRIMARY KEY REFERENCES ci_thread(id),"
+        "scope BLOB NOT NULL CHECK(typeof(scope)='blob' AND length(scope)=32),"
+        "epoch INTEGER NOT NULL CHECK(epoch>=0),"
+        "observed INTEGER NOT NULL CHECK(observed>0),"
+        "checked INTEGER NOT NULL CHECK(checked BETWEEN 1 AND observed),"
+        "proof BLOB NOT NULL CHECK(typeof(proof)='blob' AND length(proof)=32));",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(work,ok);
 }

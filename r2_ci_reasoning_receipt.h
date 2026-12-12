@@ -321,10 +321,12 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     const R2CIConceptReview *review,void *context)
 {
     const R2CIReasoningAppendContext *a=context;
-    if(!a || !a->decision || !a->sources || r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
+    if(!a || !a->decision || !a->sources || !a->selection ||
+        r2_ci_extended_gap_work_current(work,t->id,&a->selection->gap_cursor)!=1 ||
+        r2_ci_reasoning_append(work,t,review,(void *)a->decision)) return -1;
     const R2CIConceptSources *s=a->sources;
     if(r2_ci_knowledge_intent_append_tx(work,t,&a->decision->knowledge,a->decision->considered,a->decision->considered_count)) return -1;
-    if(!a->selection || !a->cumulative || r2_ci_cumulative_append_tx(work,t,review,a->selection,a->cumulative,
+    if(!a->cumulative || r2_ci_cumulative_append_tx(work,t,review,a->selection,a->cumulative,
         a->decision->considered,a->decision->considered_count,a->decision->assessments)) return -1;
     if(r2_ci_synthesis_append_tx(work,t,review,a->selection,a->cumulative,
         &a->decision->synthesis,a->decision->synthesis_note)) return -1;

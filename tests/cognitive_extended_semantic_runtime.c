@@ -582,8 +582,10 @@ static int run(int eligible)
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         return 0;
     }
-    if(eligible==3)
-        sql(src,"UPDATE r2_log_pending_conversations SET user_text=printf('%.*c',4096,'x') WHERE event_id=3;");
+    if(eligible==3 || eligible==8)
+        sql(src,eligible==3?
+            "UPDATE r2_log_pending_conversations SET user_text=printf('%.*c',4096,'x') WHERE event_id=3;":
+            "UPDATE r2_log_pending_conversations SET user_text=printf('%.*c',4096,'x') WHERE event_id BETWEEN 3 AND 14;");
     R2EvidenceKey a={g,R2_EVIDENCE_LIFE_LOG,1},z={g,R2_EVIDENCE_LIFE_LOG,2};
     int64_t candidate=0;
     assert(!r2_ci_candidate_create(s.index,&a,&z,"reported preference","fixture",reader,src,&candidate));
@@ -839,6 +841,87 @@ static int run(int eligible)
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         puts("Native bounded same-basis reconsideration fixture passed.");
+        return 0;
+    }
+    if(eligible==8) {
+        for(int i=1;i<=2;i++) {
+            prepare(&s,src,&t,&sel,&in);
+            assert(in.extended.next.key.id==i && !parse(&in,assessment,&d));
+            assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+            t=saved;r2_ci_reasoning_input_release(&in);
+        }
+        for(int i=0;i<12;i++) {
+            if(i==1) {
+                sql(s.work,"CREATE TEMP TRIGGER distort_old_gap AFTER INSERT ON ci_extended_gap "
+                    "BEGIN UPDATE ci_extended_gap SET native_id=3000 WHERE ordinal=1; END;");
+                assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
+                    scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=3;")==1 &&
+                    scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==1);
+                sql(s.work,"DROP TRIGGER temp.distort_old_gap;");
+            }
+            assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED);
+            assert(scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==i+1);
+            if(i) assert(scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==i);
+        }
+        /* Every checked append after the first page should finish on its
+           first visit, even when there are more than eight total rows. */
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==15 && sel.gap_cursor.checked==12);
+        r2_ci_reasoning_input_release(&in);
+
+        sql(s.work,"DELETE FROM ci_extended_gap_cursor_v1;");
+        sql(s.work,"CREATE TEMP TRIGGER distort_gap_cursor AFTER INSERT ON ci_extended_gap_cursor_v1 "
+            "BEGIN UPDATE ci_extended_gap SET native_id=3000 WHERE ordinal=1; END;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !sel.thread && !scalar(s.work,"SELECT count(*) FROM ci_extended_gap_cursor_v1;") &&
+            scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=3;")==1);
+        sql(s.work,"DROP TRIGGER temp.distort_gap_cursor;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==8);
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        b=&s.recurrent.maintenance;
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==15 && sel.gap_cursor.checked==12);
+        r2_ci_reasoning_input_release(&in);
+
+        sql(s.work,"UPDATE ci_extended_gap SET native_id=3000 WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_current(b,s.work,s.queue,s.index,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==12);
+        sql(s.work,"UPDATE ci_extended_gap SET native_id=3 WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==8);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==15 && sel.gap_cursor.checked==12);
+        r2_ci_reasoning_input_release(&in);
+
+        sql(s.work,"PRAGMA recursive_triggers=OFF; INSERT OR REPLACE INTO ci_extended_gap "
+            "SELECT thread,fence,review,ref,ordinal,version,generation,3000,reason,owner_observation,"
+            "owner_generation,observation,revision,digest FROM ci_extended_gap WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR &&
+            !sel.thread && scalar(s.work,"SELECT count(*) FROM ci_extended_gap;")==12);
+        sql(s.work,"UPDATE ci_extended_gap SET native_id=3 WHERE ordinal=1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
+        prepare(&s,src,&t,&sel,&in);
+        r2_ci_reasoning_input_release(&in);
+
+        sql(s.work,"UPDATE ci_extended_gap_cursor_v1 SET checked=1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_ERROR);
+        sql(s.work,"UPDATE ci_extended_gap_cursor_v1 SET checked=12;");
+        /* Isolate invalidation by the canonical identity epoch while
+           leaving the catalog contents and review digest identical. */
+        sql(s.index,"INSERT INTO ci_extended_audit_epoch(scope,serial) VALUES(0,1) "
+            "ON CONFLICT(scope) DO UPDATE SET serial=serial+1;");
+        assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY &&
+            !sel.thread && scalar(s.work,"SELECT checked FROM ci_extended_gap_cursor_v1;")==8);
+        prepare(&s,src,&t,&sel,&in);
+        assert(in.extended.next.key.id==15 && sel.gap_cursor.checked==12 &&
+            !in.extended_retry_available && !in.extended_synthesis_available);
+        r2_ci_reasoning_input_release(&in);
+        r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
+        unlink(work);unlink(queue);unlink(index);rmdir(dir);
+        puts("Canonical historical gap prefix survived restart and rejected changed membership.");
         return 0;
     }
     if(eligible==3) {
@@ -1466,7 +1549,7 @@ static int run(int eligible)
 
 int main(void)
 {
-    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7));
+    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
 }

@@ -3,6 +3,7 @@
 #include "r2_ci_concept_comparison_cursor.h"
 #include "r2_ci_concept_refresh.h"
 #include "r2_ci_extended_assessment.h"
+#include "r2_ci_extended_gap_verify.h"
 
 /* One caller-selected continuation from the existing concept page.
  * Disposable preparation state, not a second cognitive thread or a
@@ -14,6 +15,7 @@ typedef struct {
     R2CIConceptRefresh refresh;
     R2CIConceptReview review;
     R2CIExtendedAttention extended;
+    R2CIExtendedGapCursor gap_cursor;
     R2CIConceptRefreshResult result;
 } R2CIConceptSelection;
 
@@ -39,6 +41,14 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
     R2CIConceptRefreshResult result=r2_ci_concept_refresh_begin_attention(index,v.saved.candidate,after,comparison_after,&out->refresh);
     if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
     int extended=r2_ci_extended_attention(work,index,thread,version,&v.current,&out->extended);
+    if(extended==1 && out->extended.progress.gaps) {
+        int verified=r2_ci_extended_gap_verify_step(work,index,&out->extended.progress,
+            &v.current.inventory,&out->gap_cursor);
+        if(verified!=1) {
+            *out=(R2CIConceptSelection){0};
+            return verified<0?R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
     if(extended<0 || (extended==1 && out->extended.next.ref &&
         r2_ci_concept_refresh_extend(&out->refresh,&v.current.inventory,out->extended.progress.traversed_after,&out->extended.next))) {
         *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
@@ -66,6 +76,13 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
         return R2_CI_CONCEPT_REFRESH_RETRY;
     if(memcmp(t.store.bytes,s->workspace.bytes,16) || memcmp(t.target.bytes,binding->target.bytes,16))
         return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(s->gap_cursor.checked) {
+        unsigned char scope[32];
+        int fresh=r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor);
+        if(fresh<0 || r2_ci_extended_gap_scope(work,index,&s->extended.progress,scope))
+            return R2_CI_CONCEPT_REFRESH_ERROR;
+        if(!fresh || memcmp(scope,s->gap_cursor.scope,32)) return R2_CI_CONCEPT_REFRESH_RETRY;
+    }
     return R2_CI_CONCEPT_REFRESH_PROGRESS;
 }
 
@@ -201,7 +218,10 @@ static inline int r2_ci_concept_selection_record_gap(
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedProgress p={0};
     R2CIThread t={0};
-    int ok=r2_ci_thread_load_tx(work,s->thread,&t)==1 && t.version==s->version &&
+    int64_t epoch=0;
+    int ok=!r2_ci_audit_epoch(work,s->thread,&epoch) &&
+        r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor)==1 &&
+        r2_ci_thread_load_tx(work,s->thread,&t)==1 && t.version==s->version &&
         r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&p)==1 &&
         r2_ci_extended_progress_same(&p,&s->extended.progress) &&
         s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done-p.deferred;
@@ -212,9 +232,11 @@ static inline int r2_ci_concept_selection_record_gap(
         /* No thread checkpoint is advanced by a gap. Read the new
            traversal in this transaction before allowing commit. */
         R2CIExtendedProgress saved={0};
+        int64_t after=0;
         p.gaps++;p.gap_fence=fence;p.traversed_after=s->extended.next.ref;
         ok=r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&saved)==1 &&
-            r2_ci_extended_progress_same(&p,&saved);
+            r2_ci_extended_progress_same(&p,&saved) &&
+            !r2_ci_audit_epoch(work,s->thread,&after) && after>epoch && after-epoch==1;
     }
     return r2_ci_finish(work,ok)?-1:0;
 }
