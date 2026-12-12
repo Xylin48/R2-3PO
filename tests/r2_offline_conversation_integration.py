@@ -131,11 +131,17 @@ IMAGINE_RESULT = "In this hypothetical scene, quartzlight illuminates snow besid
 
 
 def compatibility_write_result_matches(result: str, filename: str, content: str) -> bool:
-    """Require the current complete action receipt, not any prior tool output."""
-    return (result.startswith("[R2_INTERNAL_TOOL_RESULT]\n")
-            and "REAL WRITE RESULT:\n" in result
-            and f"/{filename}\n" in result
-            and f"Bytes: {len(content.encode('utf-8'))}\n" in result)
+    """Require all receipt fields to belong to one current action result."""
+    if not result.startswith("[R2_INTERNAL_TOOL_RESULT]\n"):
+        return False
+    lines = result.splitlines()
+    return any(
+        lines[i] == "REAL WRITE RESULT:"
+        and lines[i + 1].startswith("Written: ")
+        and lines[i + 1].endswith(f"/{filename}")
+        and lines[i + 2] == f"Bytes: {len(content.encode('utf-8'))}"
+        for i in range(1, len(lines) - 2)
+    )
 
 
 class LocalOllama(BaseHTTPRequestHandler):
