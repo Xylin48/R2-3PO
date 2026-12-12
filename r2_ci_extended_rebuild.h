@@ -209,10 +209,16 @@ static inline int r2_ci_extended_rebuild_step_tx(sqlite3 *work,int64_t version,R
     if(!installed) return r2_ci_extended_gap_progress_tx(work,version,p) ||
         r2_ci_extended_deferred_progress_tx(work,version,p) ||
         r2_ci_extended_progress_cache_publish_tx(work,version,p)?-1:1;
+    p->traversed_after=p->after;
+    /* Ordinary all-assessed sessions need neither a rebuild cursor nor
+       a historical fence search when neither ledger has this review. */
+    int gaps=r2_ci_extended_rebuild_review_rows_tx(work,p,R2_CI_EXT_REBUILD_GAPS);
+    int deferred=r2_ci_extended_rebuild_review_rows_tx(work,p,R2_CI_EXT_REBUILD_DEFERRED);
+    if(gaps<0 || deferred<0) return -1;
+    if(!gaps && !deferred) return 1;
     if(r2_ci_audit_epoch(work,p->session.thread,&epoch) ||
         r2_ci_extended_pass_fence_tx(work,p,version,&fence) ||
         r2_ci_extended_progress_cache_scope(work,version,p,scope)) return -1;
-    p->traversed_after=p->after;
     int phase=R2_CI_EXT_REBUILD_GAPS;
     int loaded=r2_ci_extended_rebuild_load_tx(work,version,epoch,fence,scope,&phase,p);
     if(loaded<0) return -1;
