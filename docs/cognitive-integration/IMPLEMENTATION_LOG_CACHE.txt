@@ -4911,3 +4911,49 @@ after successful ack or invalidation by corrected native evidence.
 This establishes the scoped pending/release behavior. Production
 HTTP inference, sustained mixed foreground/reconsideration load,
 and a complete old/new executable rollback still require acceptance.
+
+### Audit 599 | 2026-12-12 | P5 Phase F | Exact retry authorization inputs
+
+4b72122 reuses the existing ordered source-slot check for explicit
+extended retry authorization. The check runs inside the checkpoint
+transaction after the marker insert and its triggers. The actual slot
+order, generation, native ID, observation, revision and digest must
+match every supplied input. The original direct knowledge path still
+uses the same check. No new schema, model JSON, evidence or retry budget.
+
+A trigger raised the observation in one source slot without changing
+the number of source receipts. Against ce8d100, the regression reached
+slot 2 and the retry marker and altered source were found committed
+in the disposable workspace. Slot 1 was already protected in that
+fixture by its separate comparison receipt. The final run tests each
+supplied slot independently, including those outside the comparison
+receipt, and verifies that rejection rolls back both reasoning and
+retry marker and preserves the previous checkpoint.
+
+At 4b72122, the strict production enabled build passed and the native
+runtime suite passed 44/44, including all eight extended semantic
+scenarios. Runs 6 and 7 also passed ASan/UBSan with leak inspection
+disabled. Associative retrieval, context cache, shared context, and
+structured Life Log smoke checks passed. A separate exact-reader
+probe applied an intervening review checkpoint and then restored the
+same digest. Before and after second-pass completion, the new fence
+started a fresh pass while retaining prior assessments and seals.
+Both checks used disposable copies and rolled back synthetic changes.
+
+A benchmark variant removing the gap ordinal DISTINCT temporary
+selection changed cumulative validation through 2,048 appends from
+7.444 s to 7.424 s in separate local runs. This did not warrant shipping
+the query change or treating total cost as bounded. No variant was
+committed. The immediate implementation task is whole-prefix canonical
+validation for gap and deferral history, with a bounded resume cursor
+tied to the exact thread, review, pass, catalog and mutation epochs.
+Verify durable invalidation on early-row changes and replacement before
+reusing a prefix. Keep seal-less legacy histories attributable and
+retain the distinction between traversal and semantic completeness.
+
+Production HTTP/live-model acceptance, real executable rollback
+with operational services, long-duration scheduler fairness, and
+physical-host benchmarks remain open. Direct Git networking and
+loopback socket creation are unavailable in this sandbox. The scoped
+old/new native reader exchange from audit 597 and current compiled
+builds do not close those gates. No changes to main or deployment.
