@@ -4889,3 +4889,25 @@ is evidence for scoped native readers using actual derived stores,
 not whole production executable rollback or live model acceptance.
 
 P5 remains open. No physical deployment or main merge.
+
+### Audit 598 | 2026-12-12 | P5 Phase F | Pending adoption scheduling
+
+ce8d100 reuses one thread-scoped pending predicate in the production
+concept selection and inference paths. The earlier predicate checked
+classification and direct knowledge receipts but omitted pending
+extended adoption receipts. The extended decision now retains
+delivery ownership across scheduler visits, restart, and failed
+acknowledgment. Other threads can still be selected. The delivery
+lane does not use this inference guard. Applied or obsolete receipts
+release the guard.
+
+Both strict production build modes passed. The disabled binary
+matched the original 71c11f1 disabled build byte for byte. The complete
+native suite passed 44/44. Targeted extended semantic runs 1 and 2
+passed ASan/UBSan with leak inspection disabled. The fixture exercised
+the same pending predicate before a decision, for a separate thread,
+after restart, after destination commit with a failed source ack, and
+after successful ack or invalidation by corrected native evidence.
+This establishes the scoped pending/release behavior. Production
+HTTP inference, sustained mixed foreground/reconsideration load,
+and a complete old/new executable rollback still require acceptance.
