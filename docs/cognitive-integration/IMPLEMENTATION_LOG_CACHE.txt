@@ -4300,3 +4300,52 @@ establishes sufficient evidence and an actual reduction in work.
 
 No production code, schemas, startup identity, routing, or deployment
 was changed in this fixture-only slice. P5 remains open.
+
+### Audit 587 | 2026-12-12 | P5 Phase F | Isolate failed retrieval cues and owner changes
+
+Traced r2_collect_associated_rows, r2_collect_diary_messages,
+r2_collect_visual_messages, r2_reflective_recall, the native Life Log
+record batch and the generation-bound foreground concept lookup.
+
+The earlier diary/visual collector abandoned every successful cue
+if a later provider returned an error. 1f5c5e5 rolls back only the
+failed cue's tentative IDs and bytes, retains earlier completed rows,
+and continues the bounded independent searches. It retains a fatal
+result for materialization errors and whole-source failure. Partial
+coverage remains explicit. 0e44c55 adds four fixture cases.
+
+The Life Log used the same fatal result for an unavailable query
+and a failed materialization. b583e2f makes the distinction, continues
+independent cues after a source-query failure, rolls back all rows
+and overlap metadata from a malformed/unmaterialized batch, and
+publishes scoped generation metadata only after successful row
+materialization. Known owner replacement still stops the selection
+and clears its scoped receipts. 4a2e67b adds a native-batch regression.
+1870777 also fences a known replacement when colliding selected IDs
+leave the returned batch empty; Log.c observes its generation on
+the first stepped native row, even if that row is not selected.
+
+Actual execution in the chat environment:
+- GCC strict C11, -Wall -Wextra -Werror, with ASan and UBSan.
+- Four isolated diary/visual collector cases passed.
+- Isolated Life Log selector cases passed in both compile modes:
+  provider failure between healthy cues, malformed batch rollback,
+  partial coverage, and in cognitive mode supplemental failure,
+  owner replacement and an empty result with a different generation.
+- These harnesses used manually transferred production functions
+  with minimal type definitions and synthetic provider callbacks.
+  The transferred collector and Life Log functions were compared
+  against the corresponding remote text using length and FNV-1a
+  checks before the final small generation-fence edit. The controls
+  reinstating the old early-return/early-break behavior failed the
+  first expected assertion (exit 134).
+- ASan leak inspection was disabled. These are isolated function
+  executions, not full R2 binaries or actual native-owner integration
+  runs. The added repository regressions remain to be executed.
+- A fresh git ls-remote attempt failed to resolve github.com in the
+  local environment. Repository connector access remains available.
+
+No migration, model, prompt, action ownership or deployment changes.
+CI-19 gains targeted fault-isolation evidence but its complete
+production acceptance is still open, as are CI-18 and the remaining
+P5 closeout cases. Do not interpret this audit as a release gate pass.
