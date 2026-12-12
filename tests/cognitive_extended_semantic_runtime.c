@@ -1132,6 +1132,13 @@ static int run(int eligible)
     assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
         !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;"));
     sql(s.work,"DROP TRIGGER fail_gap;");
+    sql(s.work,"CREATE TRIGGER distort_gap AFTER INSERT ON ci_extended_gap "
+        "BEGIN UPDATE ci_extended_gap SET ordinal=ordinal+1 WHERE thread=new.thread "
+        "AND fence=new.fence AND review=new.review AND ref=new.ref; END;");
+    assert(prepare_result(&s,src,&t,&sel,&in)==-1 &&
+        !scalar(s.work,"SELECT count(*) FROM ci_extended_gap;") &&
+        r2_ci_thread_load(s.work,t.id,&saved)==1 && saved.version==t.version);
+    sql(s.work,"DROP TRIGGER distort_gap;");
     assert(prepare_result(&s,src,&t,&sel,&in)==R2_CI_REASON_GAP_COMMITTED && !in.count && !in.json &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_gap WHERE native_id=1 AND reason=7 AND revision>0;")==1 &&
         scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==ROOTS);
