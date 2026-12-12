@@ -612,6 +612,155 @@ static int fixture_yield(void *unused)
     (void)unused;return 1;
 }
 
+/* Build a real pending extended decision through formation, classified
+ * native evidence, assessment, synthesis, audit and explicit adoption.
+ * Each flight has its own disjoint native roots and manifest. No
+ * fabricated pending rows or bypass of the actual decision writer. */
+static void pending_flight(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,
+    int first,int roots,R2CIExtendedPending *pending,R2CIExtendedStage *staged)
+{
+    R2CICoordinator *b=&s->recurrent.maintenance;
+    int64_t offer=0;
+    assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&g,first,first+1,&offer));
+    R2CIFormationOffer o={0};R2CIFormationInput f={0};
+    R2CIFormationDecision proposal={0};R2CIFormationResult formed={0};
+    assert(r2_ci_formation_offer_read_tx(s->queue,offer,0,&o)==1 &&
+        r2_ci_formation_prepare(s->index,&o,reader,src,&f)==R2_CI_FORMATION_READY);
+    char response[384];
+    assert(snprintf(response,sizeof(response),"{\"proposal\":{\"predicate\":\"reported preference\","
+        "\"scope\":\"flight fixture %d\",\"prior_quote\":\"preference %d\","
+        "\"current_quote\":\"preference %d\"}}",first,first,first+1)>0);
+    struct json_object *p=json_tokener_parse(response);
+    assert(p && !r2_ci_formation_parse(&f,p,&proposal));json_object_put(p);
+    assert(!r2_ci_scheduler_formation_accept(s,&f,&proposal,reader,src,&formed) && formed.candidate>0);
+    for(int i=first+2;i<first+roots;i++) {
+        R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,i};
+        assert(!r2_ci_candidate_add(s->index,formed.candidate,&key,1,reader,src));
+    }
+    R2CIHistoryReduction reduced={0};
+    for(int i=0;i<roots+5 && !reduced.complete;i++) {
+        R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(s->index,formed.candidate,&reduced);
+        assert(rc==R2_CI_REDUCE_PROGRESS || rc==R2_CI_REDUCE_COMPLETE);
+    }
+    assert(reduced.complete && reduced.supporting>=2 && reduced.later_supporting);
+    R2CIInventoryState inventory=catalog(s->index,formed.candidate);
+    assert(inventory.roots==roots && inventory.sources==roots);
+    R2CIConceptReview review={0};R2CIThread t={0},saved={0};
+    assert(r2_ci_concept_review(s->index,formed.candidate,&review)==1 &&
+        r2_ci_concept_thread_begin(b,s->work,s->queue,s->index,&review,&t)==R2_CI_CONCEPT_OK);
+    R2CIReasoningInput in={0};R2CIConceptSelection sel={0};R2CIReasoningDecision d={0};
+    for(int i=0;i<roots+(roots+1)/2;i++) {
+        prepare(s,src,&t,&sel,&in);
+        const char *choice=i<roots?
+            "{\"wait\":false,\"note\":\"Review the source.\",\"classification\":null,"
+            "\"extended_review\":{\"slot\":1,\"kind\":\"support\",\"note\":\"Scoped report supports the pattern.\"}}":
+            "{\"wait\":false,\"note\":\"Integrate the page.\",\"classification\":null,"
+            "\"extended_synthesis\":{\"note\":\"Revisable scoped interpretation of the reports.\"}}";
+        assert(!parse(&in,choice,&d) &&
+            r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+        t=saved;r2_ci_reasoning_input_release(&in);
+    }
+    R2CIExtendedAuditResult audit=R2_CI_EXT_AUDIT_PROGRESS;int advanced=0;
+    for(int i=0;i<roots*2 && audit==R2_CI_EXT_AUDIT_PROGRESS;i++)
+        audit=r2_ci_extended_audit_durable_step(b,s->work,s->queue,s->index,t.id,t.version,&advanced);
+    assert(audit==R2_CI_EXT_AUDIT_COMPLETE);
+    int units=0,rc=0;
+    while((rc=r2_ci_extended_stage_step(b,s->work,s->queue,s->index,t.id,t.version))==1)
+        assert(++units<=roots*4);
+    assert(!rc);
+    prepare(s,src,&t,&sel,&in);
+    assert(in.extended_adopt_allowed && !in.adopt_allowed && !in.cumulative_adopt_allowed);
+    char seal[65];r2_ci_extended_seal_text(in.extended_offer.seal,seal);
+    assert(snprintf(response,sizeof(response),"{\"wait\":true,\"note\":\"Accept a revisable pattern.\","
+        "\"classification\":null,\"knowledge\":{\"kind\":\"adopt_extended\",\"seal\":\"%s\"}}",seal)>0);
+    assert(!parse(&in,response,&d) && d.extended_adopt &&
+        r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    r2_ci_reasoning_input_release(&in);
+    int64_t receipt=scalar(s->work,"SELECT max(receipt) FROM ci_extended_decision_v1;");
+    sql(s->work,"BEGIN;");
+    assert(r2_ci_extended_pending_read_range_tx(s->work,b,receipt-1,receipt,pending,staged)==1 &&
+        pending->receipt==receipt && pending->thread==saved.id && staged->sealed);
+    sql(s->work,"COMMIT;");
+    assert(r2_ci_scheduler_thread_pending(s,saved.id)==1);
+}
+
+static int64_t flight_position(const R2CISchedulerRuntime *s,int64_t receipt)
+{
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++)
+        if(s->extended_flights.slot[i].receipt==receipt) return s->extended_flights.slot[i].position;
+    return 0;
+}
+
+/* Stage and independently verify both destinations first, then run the
+ * production scheduler with two actual pending freshness sweeps. */
+static void concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,
+    const char *work,const char *queue,const char *index,const size_t quotas[5])
+{
+    R2CIExtendedPending p[2]={0};R2CIExtendedStage staged[2]={0};
+    pending_flight(s,src,g,1,53,&p[0],&staged[0]);
+    pending_flight(s,src,g,54,44,&p[1],&staged[1]);
+    assert(p[0].receipt<p[1].receipt && p[0].thread!=p[1].thread &&
+        memcmp(p[0].offer.manifest,p[1].offer.manifest,32));
+    for(int k=0;k<2;k++) {
+        int64_t receipt=0;R2CIExtendedFreshness fresh={0};
+        R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;int verified=0;
+        for(int64_t unit=0;unit<staged[k].position*2+2 && !verified;unit++) {
+            int64_t after=p[k].receipt-1;
+            assert(r2_ci_extended_transfer_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
+                &after,p[k].receipt,&receipt,&fresh,reader,src,&state)==1 &&
+                receipt==p[k].receipt && state==R2_CI_KINTENT_PENDING && !fresh.receipt);
+            R2CIExtendedStage dest={0};R2CIExtendedManifestCursor cursor={0};int64_t pos=0;
+            assert(r2_ci_stage_load(s->index,p[k].offer.manifest,&dest)==1);
+            if(dest.sealed) assert(!r2_ci_stage_verified_cursor(s->index,&dest,&pos,&cursor,&verified));
+        }
+        assert(verified);
+    }
+    assert(!scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+    for(int restart=0;restart<2;restart++) {
+        R2CISchedulerReport report={0};
+        for(int unit=0;unit<12 && (!flight_position(s,p[0].receipt) || !flight_position(s,p[1].receipt));unit++)
+            assert(r2_ci_scheduler_extended_next(s,reader,src,&report)==1);
+        int64_t before[2]={flight_position(s,p[0].receipt),flight_position(s,p[1].receipt)};
+        assert(before[0]>0 && before[1]>0);
+        for(int unit=0;unit<8;unit++) {
+            int stop=1;
+            unsigned char snapshot[sizeof(s->extended_flights)];
+            memcpy(snapshot,&s->extended_flights,sizeof(snapshot));
+            int64_t after=s->extended_after,through=s->extended_through;
+            assert(r2_ci_scheduler_extended_next_mode(s,reader,src,yield_on_receipt_check,&stop,&report)==
+                R2_CI_INTENT_YIELDED && !report.intent_id &&
+                !memcmp(snapshot,&s->extended_flights,sizeof(snapshot)) &&
+                s->extended_after==after && s->extended_through==through);
+            assert(r2_ci_scheduler_extended_next(s,reader,src,&report)==1);
+        }
+        assert(flight_position(s,p[0].receipt)>before[0] && flight_position(s,p[1].receipt)>before[1] &&
+            !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+        if(!restart) {
+            r2_ci_scheduler_close(s);
+            assert(r2_ci_scheduler_open(s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+                !r2_ci_scheduler_enable_reasoning(s) &&
+                !flight_position(s,p[0].receipt) && !flight_position(s,p[1].receipt));
+            assert(r2_ci_scheduler_thread_pending(s,p[0].thread)==1 &&
+                r2_ci_scheduler_thread_pending(s,p[1].thread)==1);
+        }
+    }
+    int shorter_completed_first=0;
+    for(int64_t unit=0;unit<(staged[0].position+staged[1].position)*4;unit++) {
+        R2CISchedulerReport report={0};
+        assert(r2_ci_scheduler_extended_next(s,reader,src,&report)>=0);
+        int first_pending=r2_ci_scheduler_thread_pending(s,p[0].thread);
+        int second_pending=r2_ci_scheduler_thread_pending(s,p[1].thread);
+        assert(first_pending>=0 && second_pending>=0);
+        if(first_pending && !second_pending) shorter_completed_first=1;
+        if(!first_pending && !second_pending) break;
+    }
+    assert(shorter_completed_first && !flight_position(s,p[0].receipt) && !flight_position(s,p[1].receipt) &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==2 &&
+        scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=2;")==2);
+    verify_delivery(s->index,&p[0],staged[0].header.sources);
+    verify_delivery(s->index,&p[1],staged[1].header.sources);
+}
+
 static int run(int eligible)
 {
     enum {ROOTS=53,PAGES=(ROOTS+1)/2};
@@ -627,7 +776,7 @@ static int run(int eligible)
         "CREATE TABLE r2_sensory_journal_diary_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER,linked_utc TEXT);"
         "CREATE TABLE r2_sensory_journal_reflection_links(event_id INTEGER PRIMARY KEY,diary_entry_id INTEGER);"
         "INSERT INTO r2_sensory_journal VALUES(3,'conversation','a');");
-    for(int i=1;i<=ROOTS;i++) {
+    for(int i=1;i<=(eligible==10?2*ROOTS:ROOTS);i++) {
         char statement[512];
         assert(snprintf(statement,sizeof(statement),
             "INSERT INTO r2_log_events VALUES(%d,'a','a',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
@@ -640,6 +789,12 @@ static int run(int eligible)
     R2CIRegistryOwner owner={0};
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
+    if(eligible==10) {
+        concurrent_delivery(&s,src,g,work,queue,index,quotas);
+        r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
+        unlink(work);unlink(queue);unlink(index);rmdir(dir);
+        return 0;
+    }
     if(eligible>=1 && eligible<=5 && eligible!=3) {
         explicit_choice(&s,src,g,ROOTS,eligible==2?1:eligible==4?2:eligible==5?3:0,work);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
@@ -1890,7 +2045,7 @@ static int run(int eligible)
 
 int main(void)
 {
-    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9));
+    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
     return 0;
 }
