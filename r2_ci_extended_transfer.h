@@ -8,7 +8,7 @@
  * This step confers no delivery-time freshness or learned-result status. */
 typedef struct {
     int64_t receipt,thread,version;
-    R2EvidenceGeneration workspace;
+    R2EvidenceGeneration workspace,target,journal;
     R2CIExtendedOffer offer;
     unsigned char operation[32];
     char note[R2_CI_THREAD_NOTE+1];
@@ -39,20 +39,21 @@ static inline int r2_ci_extended_pending_sources_tx(sqlite3 *work,int64_t receip
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *count>0?0:-1;
 }
 
-static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
-    R2CIExtendedPending *p,R2CIExtendedStage *s)
+static inline int r2_ci_extended_decision_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
+    R2CIKnowledgeIntentState state,R2CIExtendedPending *p,R2CIExtendedStage *s)
 {
-    if(after<0 || through<after) return -1;
-    *p=(R2CIExtendedPending){.workspace=binding->workspace};
+    if(after<0 || through<after || state<R2_CI_KINTENT_PENDING || state>R2_CI_KINTENT_OBSOLETE) return -1;
+    *p=(R2CIExtendedPending){.workspace=binding->workspace,.target=binding->target,.journal=binding->journal};
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT d.receipt,d.manifest,d.seal,d.operation,d.note,r.thread,r.version,"
         "r.note=d.note AND r.polarity=0 AND r.status=0,c.candidate,c.target,c.journal,c.digest "
         "FROM main.ci_extended_decision_v1 d LEFT JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=r.thread AND c.version=r.version "
-        "WHERE d.workspace=?1 AND d.state=1 AND d.receipt>?2 AND d.receipt<=?3 ORDER BY d.receipt LIMIT 1;",-1,&st,NULL);
+        "WHERE d.workspace=?1 AND d.state=?4 AND d.receipt>?2 AND d.receipt<=?3 ORDER BY d.receipt LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,binding->workspace.bytes,16,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,after);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,4,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) {
@@ -92,6 +93,12 @@ static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CIC
     return 1;
 }
 
+static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
+    R2CIExtendedPending *p,R2CIExtendedStage *s)
+{
+    return r2_ci_extended_decision_read_range_tx(work,binding,after,through,R2_CI_KINTENT_PENDING,p,s);
+}
+
 static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,
     R2CIExtendedPending *p,R2CIExtendedStage *s)
 {
@@ -104,11 +111,29 @@ typedef struct {
     unsigned char operation[32],chain[32];
 } R2CIExtendedFreshness;
 
+/* The terminal state must refer to the same original checkpoint,
+ * sealed manifest and ordered source slots, not merely a matching
+ * decision row. Reuse the bounded durable reader in the source write
+ * transaction before and after changing state. No native owner read. */
+static inline int r2_ci_extended_decision_evidence_exact_tx(sqlite3 *work,const R2CIExtendedPending *p,
+    R2CIKnowledgeIntentState state)
+{
+    if(!p || p->receipt<=0 || sqlite3_get_autocommit(work)) return -1;
+    R2CICoordinator binding={.workspace=p->workspace,.target=p->target,.journal=p->journal};
+    R2CIExtendedPending saved={0};R2CIExtendedStage stage={0};
+    return !r2_ci_extended_decision_exact_tx(work,p->receipt,&p->workspace,&p->offer,p->note,p->operation,state) &&
+        r2_ci_extended_decision_read_range_tx(work,&binding,p->receipt-1,p->receipt,state,&saved,&stage)==1 &&
+        saved.receipt==p->receipt && saved.thread==p->thread && saved.version==p->version &&
+        saved.count==p->count && !memcmp(saved.offer.manifest,p->offer.manifest,32) &&
+        !memcmp(saved.offer.seal,p->offer.seal,32) && !memcmp(saved.operation,p->operation,32) &&
+        !strcmp(saved.note,p->note)?0:-1;
+}
+
 static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
 {
     if(!work || !p || (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
         !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=!r2_ci_extended_decision_exact_tx(work,p->receipt,&p->workspace,&p->offer,p->note,p->operation,1);
+    int ok=!r2_ci_extended_decision_evidence_exact_tx(work,p,R2_CI_KINTENT_PENDING);
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
         "WHERE receipt=?1 AND state=1 AND operation=?2;",-1,&st,NULL):SQLITE_ERROR;
@@ -117,7 +142,7 @@ static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtended
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
-        !r2_ci_extended_decision_exact_tx(work,p->receipt,&p->workspace,&p->offer,p->note,p->operation,state);
+        !r2_ci_extended_decision_evidence_exact_tx(work,p,state);
     return r2_ci_finish(work,ok)?-1:1;
 }
 

@@ -647,7 +647,28 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
         !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE note='substituted note';") &&
         scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1);
-    sql(s->work,"DROP TRIGGER temp.distort_ack;");
+    sql(s->work,"DROP TRIGGER temp.distort_ack;"
+        "CREATE TEMP TRIGGER distort_ack_slots AFTER UPDATE OF state ON main.ci_extended_decision_v1 "
+        "BEGIN UPDATE ci_concept_reasoning_source SET observation=observation+1 "
+        "WHERE receipt=new.receipt AND slot=1; END;");
+    after=0;fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+    assert(r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,NULL,&state)==-1 &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1);
+    sql(s->work,"DROP TRIGGER temp.distort_ack_slots;BEGIN;");
+    assert(r2_ci_extended_pending_read_tx(s->work,b,0,&exact,&bounded)==1 &&
+        !memcmp(exact.operation,pending.operation,32));
+    sql(s->work,"COMMIT;"
+        "CREATE TEMP TRIGGER distort_ack_stage AFTER UPDATE OF state ON main.ci_extended_decision_v1 "
+        "BEGIN UPDATE ci_extended_frame_v1 SET payload=payload WHERE manifest=new.manifest AND position=1; END;");
+    after=0;fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+    assert(r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,NULL,&state)==-1 &&
+        scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
+        scalar(s->work,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")==1);
+    sql(s->work,"DROP TRIGGER temp.distort_ack_stage;BEGIN;");
+    assert(r2_ci_extended_pending_read_tx(s->work,b,0,&exact,&bounded)==1 &&
+        !memcmp(exact.operation,pending.operation,32));
+    sql(s->work,"COMMIT;");
     verify_delivery(s->index,&pending,destination.header.sources);
     assert(sqlite3_exec(s->index,"UPDATE ci_extended_delivery_source_v1 SET observation=observation+1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
     assert(sqlite3_exec(s->index,"DELETE FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);

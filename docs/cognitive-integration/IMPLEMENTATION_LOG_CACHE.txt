@@ -5956,3 +5956,34 @@ with --sanitize and execute the complete production/native matrix.
 The seed modes and native driver are new code and require compilation.
 P5 remains open. No main merge, physical deployment, Alternate Self Lab
 or Living Colors integration.
+
+
+### Audit 613 | 2026-12-12 | P5 Phase F | Acknowledgment preserves complete source decision
+
+Continued from 1271a33 (audit 612). The source acknowledgment reader
+previously checked only the decision row before and after its state
+update. An acknowledgment trigger could alter the separately owned
+reasoning-source slots or invalidate the original sealed stage while
+leaving that row unchanged. Terminal acknowledgment now uses the
+same bounded state-aware durable decision reader, including original
+checkpoint/target/journal, stage seal, verification and source slots,
+before and after the source UPDATE in its existing transaction. It
+retains the original pending API as a wrapper. Target/journal tokens
+are in-memory only; the existing schema and operation digest remain
+unchanged. A failure rolls back source changes; a separately committed
+destination is still recoverable through the existing exact replay.
+No native owner I/O is added to acknowledgment.
+
+Added native assertions that acknowledgment-trigger mutation of a
+reasoning slot or even identical-byte stage UPDATE must roll back
+with the original pending decision, independently verified source and
+destination receipt intact. The new cross-revision Python driver also
+requires actual durable destination progress at each intermediate
+step, exact seed boundary and unchanged copy/verification/observations
+on result read or acknowledgment. No vacuous no-progress step passes.
+
+Actually executed before this commit: exact audit 612 Python driver
+(6469 ASCII bytes, FNV-1a 45469615) passed Python compilation. The new
+changed driver and native assertions still require execution. No new
+complete native build or executable compatibility verdict. P5 remains
+open. No main merge, deployment, Alternate Self Lab or Living Colors.

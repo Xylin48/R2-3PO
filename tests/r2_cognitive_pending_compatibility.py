@@ -65,6 +65,20 @@ def snapshot(directory: Path) -> tuple[dict[str, set[tuple]], int, int]:
     return history, state, results
 
 
+def destination_progress(directory: Path) -> tuple[int, int, int]:
+    """Distinguish a copied header, durable frames, verification and observations."""
+    with closing(ro(directory / "index")) as db, db:
+        db.execute("BEGIN")
+        stages = db.execute("SELECT position FROM ci_extended_manifest_v1").fetchall()
+        verification = db.execute("SELECT position FROM ci_extended_verify_v1").fetchall()
+        observations = db.execute("SELECT count(*) FROM ci_extended_delivery_source_v1").fetchone()[0]
+        assert len(stages) <= 1 and len(verification) <= 1
+        copied = stages[0][0] if stages else -1
+        verified = verification[0][0] if verification else 0
+        assert -1 <= copied and 0 <= verified <= max(0, copied) and observations >= 0
+        return copied, verified, observations
+
+
 def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str]) -> None:
     scenarios = (
         ("accepted", 1, ((old, "step", 1), (new, "finish", 2))),
@@ -81,13 +95,28 @@ def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str]) -> 
         previous, state, count = snapshot(directory)
         assert state == 1 and count == int(boundary == 4), name
         native = {k: v for k, v in previous.items() if k.startswith("r2_")}
+        progress = destination_progress(directory)
+        if boundary == 1:
+            assert progress == (-1, 0, 0), name
+        elif boundary == 2:
+            assert progress == (2, 0, 0), name
+        else:
+            assert progress[0] > 2 and progress[0] == progress[1], name
+            assert (progress[2] > 0) == (boundary == 4), name
         for binary, mode, expected in (*actions, (old, "read", 2), (new, "read", 2)):
             subprocess.run([str(binary), str(directory), mode], check=True, timeout=180, env=env)
             current, state, count = snapshot(directory)
             preserve_history(previous, current, name + "/" + binary.name + "/" + mode)
             assert {k: v for k, v in current.items() if k.startswith("r2_")} == native
             assert state == expected and count == int(state == 2 or boundary == 4), name
-            previous = current
+            observed = destination_progress(directory)
+            if mode == "step":
+                assert all(a <= b for a, b in zip(progress, observed)) and observed != progress, name
+            elif mode in ("read", "ack"):
+                assert observed == progress, name
+            if state == 2:
+                assert observed[0] == observed[1] and observed[2] > 0, name
+            previous, progress = current, observed
         print(f"PASS {name}: exact original inputs, native owner rows and destination receipt retained",
               flush=True)
 
