@@ -220,6 +220,23 @@ static int short_gap_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t 
 static int short_gap_bounds(void *ctx,R2EvidenceBounds *out)
 {return bounds(((ShortGapRun *)ctx)->db,out);}
 
+static int unavailable_bounds(void *ctx,R2EvidenceBounds *out)
+{
+    (void)ctx;
+    *out=(R2EvidenceBounds){0};
+    return -1;
+}
+
+static int replacement_bounds(void *ctx,R2EvidenceBounds *out)
+{
+    int rc=bounds(ctx,out);
+    if(!rc) {
+        out->generation.bytes[0]^=128;
+        if(!r2_evidence_generation_valid(&out->generation)) out->generation.bytes[1]=1;
+    }
+    return rc;
+}
+
 static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const char *work,
     const char *queue,const char *index,const size_t q[5])
 {
@@ -235,8 +252,27 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     assert(!s->recurrent.turn_scan && scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id IN(3001,3002);")==2 &&
         scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3003 AND state=5;")==1);
     int64_t feed=scalar(s->index,"SELECT scan_id FROM ci_turn_feed;");
+    sql(s->index,"DELETE FROM ci_turn_gap_progress;");
+    s->ticks_until_feed=1;
+    s->ticks_until_gap=0;
+    R2CISchedulerReport blocked_bounds={0};
+    assert(r2_ci_scheduler_step(s,unavailable_bounds,read_source,src,100,3,2,NULL,NULL,&blocked_bounds)==
+        R2_CI_SCHED_FEED_BLOCKED && blocked_bounds.bounds_status<0 &&
+        !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;"));
+    assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&blocked_bounds)>=R2_CI_SCHED_IDLE &&
+        blocked_bounds.step.lane);
+    s->ticks_until_feed=1;
+    s->ticks_until_gap=0;
+    assert(r2_ci_scheduler_step(s,replacement_bounds,read_source,src,100,3,2,NULL,NULL,&blocked_bounds)==
+        R2_CI_SCHED_FEED_BLOCKED && blocked_bounds.feed==R2_CI_FEED_SOURCE_CHANGED &&
+        !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;"));
     sql(src,"INSERT INTO r2_log_pending_conversations VALUES(3002,'repaired historical turn','complete reply');"
         "DELETE FROM r2_log_events WHERE id=3003;");
+    s->ticks_until_feed=1;
+    s->ticks_until_gap=0;
+    assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&blocked_bounds)==
+        R2_CI_SCHED_FEED_BLOCKED && blocked_bounds.feed==R2_CI_FEED_REWOUND &&
+        !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;"));
     for(int i=0;i<40;i++) {
         R2CISchedulerReport report={0};
         assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report)>=0);

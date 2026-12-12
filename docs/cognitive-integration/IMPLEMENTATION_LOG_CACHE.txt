@@ -4111,3 +4111,74 @@ with leak detection disabled. Both strict production builds passed.
 Workbook coverage includes III CI-16/CI-17/CI-21, IV A15/A27/A28
 and V33/V39/V40. Live-model execution and physical-device acceptance
 remain open.
+
+### Audit 582 | 2026-12-12 | P5 Phase F | Verify resumed reasoning, executable rollback and backup
+
+At 75dae63 both strict builds and the full scripted production HTTP
+suite passed in both modes. All 44 native fixtures passed in both the
+ordinary and instrumented runs. ASan/UBSan used a 300-second limit,
+with leak inspection disabled.
+
+A production core round trip sent two exact native turns to the
+scripted model endpoint and applied one attributed interpretation.
+An instrumented replica paused after the first native source copy.
+A typed foreground turn then entered the normal production request
+path. The reasoning preparation yielded, the foreground request
+completed, and the same selection produced checkpoint 2 and one
+applied classification for native ID 13 revision 1. Its two input
+source identities and durable receipt survived restart, with no second
+reasoning request for that selection. The instrumentation added a
+temporary delay and trace markers in a disposable build only.
+
+The production f474482/current/old version switch passed on a common
+disposable database set. The earlier executable advanced the original
+fields of the migrated repair bookmark. The current executable repaired
+the original oversized ID and wrote one receipt. The earlier executable
+then reopened the repaired stores and accepted another native turn.
+
+A separate file-backed recovery run used SQLite backup on four
+quiescent stores after processing 2,016 exact jobs and repairing
+128 historical gaps. On the restored copy all 2,016 archived pairs
+matched by native ID and byte content. Integrity and foreign-key
+checks passed for all four stores. There were no queue writes across
+512 unchanged opportunities. Sixteen warm scheduler opens averaged
+10.07 ms. The workspace, queue and index used 101, 102 and 327
+4 KiB pages respectively. The native store had 24,666 pages, including
+24,596 reusable pages left by earlier oversized payloads. This is a
+disposable restore and resource measurement under III section 09,
+not an installation or physical model/GPU/device acceptance run.
+
+### Audit 583 | 2026-12-12 | P5 Phase F | Keep the repair bookmark when the native archive is unavailable
+
+Traced r2_ci_scheduler_step, the native Life Log bounds adapter and
+the queue-owned historical gap selector. The scheduler previously
+committed the chosen visit before asking the native owner for bounds.
+A whole-source outage therefore moved the durable cursor and looked
+like an ordinary work unit, even though it never attempted the exact
+historical turn. A replaced or rewound source could cause the same
+cursor movement.
+
+The scheduler now probes for pending work and obtains native bounds
+outside the index transaction. The selector validates those bounds
+against the queue's selected feed within the transaction that would
+advance the bookmark. A bounds outage, replacement generation or
+rewind reports a blocked feed and leaves the position untouched.
+The normal interval still lets other lanes proceed. An exact-source
+failure after valid bounds remains a visit, so a bad historical row
+does not pin the round.
+
+The earlier executable fixture at 75dae63 reproduced the skipped
+visit. The expanded native fixture also checks that replacement and
+rewind leave the bookmark untouched, ordinary maintenance runs next,
+and restored source data reaches the original queue identity. There
+are no schema or model changes. Workbook coverage includes III
+CI-07/CI-16/CI-17, IV A09/A10/A27/A28 and V33/V39/V40.
+
+Both strict builds passed. The focused native scheduler and turn-feed
+fixtures passed under ASan/UBSan with leak checks disabled. A file-backed
+mixed workload combined 20 whole-owner bounds outages with one exact
+source outage, one rejected destination checkpoint, restart, 16
+concurrent appends and 128 historical repairs. Every bounds outage
+left the index write count and cursor untouched. The run finished with
+2,016 distinct native episodes and 2,016 exact jobs across 40,195
+scheduler calls. A 2,304-call unchanged window produced no queue writes.

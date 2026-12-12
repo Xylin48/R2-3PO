@@ -230,21 +230,40 @@ static inline int r2_ci_turn_gap_checkpoint_tx(sqlite3 *index,const R2EvidenceGe
         saved.through_native==cursor->through_native?0:-1;
 }
 
-/* Commit only the indexed visit position here. The native read and
- * exact revision admission still happen outside this transaction. */
-static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owner,
-    R2CITurnGapCursor *out)
+static inline int r2_ci_turn_gap_pending(sqlite3 *index)
 {
-    *out=(R2CITurnGapCursor){0};
-    int64_t pending=0,feed=0;
+    int64_t pending=0;
     if(r2_ci_scalar(index,"SELECT EXISTS(SELECT 1 FROM main.ci_turn_scan_gap "
         "WHERE repaired_job IS NULL);",&pending)) return -1;
-    if(!pending) return 0;
+    return (int)pending;
+}
+
+/* The scheduler reads native bounds before opening this transaction.
+ * Check them against the selected feed in the same transaction that
+ * advances the visit. Exact source resolution and admission are later. */
+static inline int r2_ci_turn_gap_visit(sqlite3 *index,const R2CICoordinator *owner,
+    const R2EvidenceBounds *bounds,R2CIFeedResult *feed_state,R2CITurnGapCursor *out)
+{
+    *out=(R2CITurnGapCursor){0};
+    *feed_state=R2_CI_FEED_IDLE;
+    int64_t feed=0;
     if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
         return -1;
     int selected=r2_ci_target_bound(index,&owner->target)?
         r2_ci_turn_feed_selected_tx(index,&owner->queue,&feed):-1;
     if(selected<=0) return r2_ci_finish(index,!selected)?-1:0;
+    if(bounds) {
+        R2CITurnScan latest={0};
+        if(bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
+            bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
+            r2_ci_turn_feed_cursor_tx(index,feed,&latest)!=1)
+            return r2_ci_finish(index,0);
+        if(memcmp(bounds->generation.bytes,latest.generation.bytes,16))
+            *feed_state=R2_CI_FEED_SOURCE_CHANGED;
+        else if(bounds->through<latest.through)
+            *feed_state=R2_CI_FEED_REWOUND;
+        if(*feed_state!=R2_CI_FEED_IDLE) return r2_ci_finish(index,1);
+    }
     R2CITurnGapCursor cursor={0};
     int owned=0,found=-1;
     if(!r2_ci_turn_gap_progress_tx(index,&owner->queue,&cursor)) {
@@ -263,6 +282,17 @@ static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owne
     if(r2_ci_finish(index,ok)) return -1;
     if(owned) *out=cursor;
     return owned;
+}
+
+/* Explicit indexed traversal also serves callers that already own
+ * the source validation and need to inspect a visit independently. */
+static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owner,
+    R2CITurnGapCursor *out)
+{
+    *out=(R2CITurnGapCursor){0};
+    int pending=r2_ci_turn_gap_pending(index);
+    R2CIFeedResult feed_state;
+    return pending<=0?pending:r2_ci_turn_gap_visit(index,owner,NULL,&feed_state,out);
 }
 
 /* A queue insertion can commit before this historical readback. Retry

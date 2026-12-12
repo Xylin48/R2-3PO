@@ -487,16 +487,27 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     }
     if(!s->ticks_until_gap) {
         s->ticks_until_gap=feed_interval;
-        R2CITurnGapCursor gap_cursor={0};
-        int gap=r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&gap_cursor);
-        if(gap<0) return out->status;
-        if(gap) {
+        int pending=r2_ci_turn_gap_pending(s->index);
+        if(pending<0) return out->status;
+        if(pending) {
             R2EvidenceBounds b={0};
             out->bounds_status=bounds(source,&b);
-            int rc=out->bounds_status?0:r2_ci_turn_gap_repair(s->queue,s->index,&s->recurrent.maintenance,
-                &gap_cursor,&b,read,source);
-            if(!rc) out->status=R2_CI_SCHED_UNIT;
-            return out->status;
+            if(out->bounds_status) {
+                out->status=R2_CI_SCHED_FEED_BLOCKED;
+                return out->status;
+            }
+            R2CITurnGapCursor gap_cursor={0};
+            int gap=r2_ci_turn_gap_visit(s->index,&s->recurrent.maintenance,&b,&out->feed,&gap_cursor);
+            if(gap<0) return out->status;
+            if(out->feed!=R2_CI_FEED_IDLE) {
+                out->status=R2_CI_SCHED_FEED_BLOCKED;
+                return out->status;
+            }
+            if(gap) {
+                if(!r2_ci_turn_gap_repair(s->queue,s->index,&s->recurrent.maintenance,
+                        &gap_cursor,&b,read,source)) out->status=R2_CI_SCHED_UNIT;
+                return out->status;
+            }
         }
     }
     if(s->reasoning_enabled && !s->ticks_until_intent) {
