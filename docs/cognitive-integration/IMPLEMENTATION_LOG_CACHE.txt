@@ -8470,3 +8470,85 @@ Open verification: source-level verification is not runtime acceptance.
   three derived stores until the evidence supports a change. Allocation
   redesign, Living Colors and Alternate Self Lab integration remain
   outside this phase's current scope.
+
+
+PHASE G CONTINUATION — 2026-12-13 — AUDITS 687–691
+687 c76ae366aceae1b528c9c6feeb538f41512218e0
+  Reject native fresh/memory-only reservation when retained cognitive
+  identity exists, even if malformed. Align Python audit and native
+  startup; require native table verification for complete unmarked
+  native sets with witness. Existing marker inode is synced again before
+  clearing intent. Native reservation fault fixture covers 27 fresh,
+  23 legacy, 9 fresh-finish and 9 legacy-finish injected ENOSPC points.
+688 2fb31a21cf4c1d7b8573789d5a95880de9f379e7
+  Add non-SQL resource sampler for CPU, faults, RSS breakdown, available
+  process I/O and named main/WAL/SHM/journal apparent/allocated sizes.
+  Keep same-process cumulative counters distinct from signed storage
+  changes; no recursive directory scan or SQLite reader added. Report
+  foreground/restart/drain and closed storage separately. Optional
+  equal-requested-duration disabled idle baseline. No real-core resource
+  values, GPU accounting or SQLite cache-hit claims from component tests.
+689 1d1f54109720d1633a0dd68b57df0327017e71e0
+  Add disposable exact relocation adapter and executable restore fixture
+  with legacy diary, duplicate-text/distinct-ID pending source rows,
+  disabled build, enabled resume and history/identity checks. Require
+  complete verified seal, never replace destination, cleanup failed copy.
+  Full executable fixture authored, not executed; pending source backlog
+  is not proof of every queue commit/ack interruption boundary.
+690 9a41cec1386c2d12467a534bee2efa1690c0127d
+  Add read-only SQLite topology inventory and explicit proposed-partition
+  reports. Include app/schema IDs, actual FK edges and authorizer-observed
+  EXPLAIN statement/trigger dependencies; report compilation errors and
+  unresolved accesses. Compare sealed/relocated catalogs in runtime
+  restore fixture. Source dependency matrix and evaluation procedure in
+  docs/cognitive-integration/PHASE_G_STORAGE_EVALUATION.md. Preserve three
+  derived files. One-file and four-file equivalent production prototypes
+  and full architecture comparison still required; do not confuse ATTACH
+  or name-based table splits with preserved atomicity/foreign keys.
+691 f57a1d4494d4ad86e983c9328d6aa9bf2901ea59
+  Reproduced cognitive native witness retry ordering failure: both names
+  survive failed directory fsync; previous code unlinked pending before
+  retrying directory sync. Move pre-unlink sync into shared state-3 path.
+  Original exact header failed regression; revised exact header passed
+  original case and 15 ordinal syscall-failure cases, preserving complete
+  surviving witness inodes and rejecting changed identity. This verifies
+  real syscall order and failure recovery, not actual power-loss behavior.
+
+Executed verification (local components, no CI or full R2):
+  Strict C11 -Wall -Wextra -Werror -pedantic native provisioning original
+  fixture and 68 injected ENOSPC points passed. Fault fixture also passed
+  ASan/UBSan with ASAN_OPTIONS=detect_leaks=0. Header and fault test
+  exact blobs 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c and
+  21e8ab97948e66ef59e4f950c52d6b0b9b2ed122.
+  Resource observer 5/5 and drain observer 13/13; real /proc and SQLite
+  WAL checkpoint included. Exact module/test blobs:
+    c504e2b342a471a684a58f880f47273113f9ece3
+    4c2ea12d8d867cc35f3451a71839ac2d5ee88a56
+    9b0974ca7a3b376b20b6e69aa85c566ba05bf3ee
+    4029dedf95c2f44910c81a58c05095a8d669272a
+  Relocation adapter 3/3; exact module/test blobs:
+    d2e078044855ae2021897953f3cd23a802d84c24
+    212b8e33e0c202becb257776b1fc4b4de0a50675
+  Topology inventory 3/3 on SQLite fixtures; exact module/test blobs:
+    4fcddc564d32e25ae63c51cf275610da16a4c303
+    afd52e0c384fb7509d5610f1ba3e37942562c9ab
+  Total Python 24/24. All these were actual local test executions.
+  Witness ordering and 15 ordinal fault points passed strict C11 and
+  ASan/UBSan (leak check disabled). Exact tested header and fixture blobs:
+    8485ef9fcc65288868154f6e8899b54391970de6
+    1447fed0bbd0e81dbe09c6c510f7cca25a2d0c95
+  Witness test used a local minimal coordinator declaration/equality
+  seam to isolate the real filesystem header; tracked fixture includes
+  the actual coordinator. Full dependency build still unverified.
+  GNU ld --wrap used for filesystem call failure injection, not disk fill.
+
+Open: complete checkout blocked by direct GitHub DNS failure; libpulse
+  development dependency absent. Full native startup, preflight suite,
+  real executable restore, compatibility and mixed workload acceptance
+  not executed. Phase F V37/V40 deferred gates remain open. No production
+  topology measurements or final architecture selection. No real-host
+  deployment, live DB access, main merge, allocation redesign, or deferred
+  subsystem integration. Protected installer approval pin unchanged.
+  Continue actual dependency-complete acceptance, hot-journal and rollback
+  evidence, followed by equivalent physical-layout evaluation rather than
+  replacing the current three-file derived architecture prematurely.
