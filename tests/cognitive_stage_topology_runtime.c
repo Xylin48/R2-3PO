@@ -71,12 +71,18 @@ static void atomic_initialization(void)
     assert(!r2_ci_extended_stage_init(db));
     insert_header(db);
     assert(manifest_count(db)==1 && epoch(db)==1);
-    /* A later failed initialization of an established schema must not
-       erase any original rows or mutation fences. */
+    /* Simulate an older established schema without the last additive
+       trigger. IF NOT EXISTS skips an existing trigger without invoking
+       SQLITE_CREATE_TRIGGER, so the missing trigger is the fault point. */
+    sql(db,"DROP TRIGGER main.ci_extended_verify_header_d;");
     denied=0;
     assert(sqlite3_set_authorizer(db,deny_final_trigger,&denied)==SQLITE_OK);
     assert(r2_ci_extended_stage_init(db)==-1 && denied==1 && sqlite3_get_autocommit(db));
     assert(sqlite3_set_authorizer(db,NULL,NULL)==SQLITE_OK);
+    assert(manifest_count(db)==1 && epoch(db)==1);
+    assert(scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_extended_verify_header_d';")==0);
+    assert(!r2_ci_extended_stage_init(db));
+    assert(scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_extended_verify_header_d';")==1);
     assert(manifest_count(db)==1 && epoch(db)==1);
     assert(sqlite3_close(db)==SQLITE_OK);
 }
