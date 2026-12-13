@@ -235,3 +235,40 @@ role readiness, source ownership and other direct SQL dependencies
 still need explicit layout adaptation. Shared-file write locking differs
 from separate-file locking. No topology selection, runtime activation
 or measured resource improvement follows from this implementation.
+
+### Downstream stage ownership and transfer boundaries (Audits 708–711)
+
+The decision table retains its original name and references the workspace
+manifest namespace. The result table and delivery observation epoch
+reference the index manifest namespace; delivery source rows reference
+the index frame namespace, including both source-kind triggers. Existing
+candidate, reasoning, result/proof and other downstream relationships
+are unchanged. The legacy DDL remains byte-identical for all three
+initializers. These are alternative schema definitions for an explicitly
+created experiment, not an in-place migration of an existing database.
+CREATE IF NOT EXISTS alone cannot validate an already installed foreign
+key; a future complete layout initializer must validate its exact catalog.
+
+Result readback and decision append now have explicit role-aware variants.
+Decision reconstruction, final source acknowledgment, delivery-time
+freshness checks and result publication/replay propagate the same role.
+A freshness cursor carries the destination namespace in addition to its
+existing epoch and operation identity checks. Mixed legacy/namespaced
+pairs are refused by the experimental freshness helper. All existing
+runtime entry points retain their legacy wrappers.
+
+The existing scheduler and top-level transfer still require the legacy
+coordinator binding. This change does not bypass it, share a connection,
+or create a production single-file configuration. The stage-pair
+experiment's exact catalog remains separate from the downstream DDL
+fixture, which uses minimal synthetic candidate/reasoning parent tables.
+A later full layout initializer must install and verify actual parents,
+role versions and all remaining dependencies before adapting scheduler
+enrollment. Shared physical-file transaction contention and broader
+data_version invalidation must be considered before runtime acceptance.
+
+An isolated SQLite experiment using the expanded new link DDL and the
+actual stage manifest/frame table definitions reproduced expected
+role-specific foreign-key rejection, source-frame-kind rejection,
+frozen observation/proof mutation refusal and unchanged delivery epoch.
+It did not run the C regression suite or the complete R2 executable.
