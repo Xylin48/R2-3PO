@@ -466,6 +466,80 @@ finish:
     *out=saved;return R2_CI_CONCEPT_OK;
 }
 
+
+/* The caller retains the input emitted for this exact inference. An
+ * omitted operation cannot be authorized by the parser. Revalidate
+ * the supplied native bytes before forwarding the parsed decision to
+ * the atomic checkpoint/receipt save. No inference is performed here. */
+static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save(const R2CISingleSelection *v,
+    const R2CIReasoningInput *in,struct json_object *response,
+    R2CISourceReader read,void *source,R2CIThread *out)
+{
+    if(!out) return R2_CI_CONCEPT_ERROR;
+    *out=(R2CIThread){0};
+    if(!v || !v->db || !in || !in->json || !read || !in->count ||
+        in->count>R2_CI_REASON_INPUT_MAX || in->extended_slot>in->count ||
+        in->endpoint_slots[0]>in->count || in->endpoint_slots[1]>in->count)
+        return R2_CI_CONCEPT_ERROR;
+    const R2CIConceptSelection *s=&v->selection;
+    R2CIReasoningScope scope=r2_ci_reasoning_scope(&s->refresh.sources);
+    if(in->thread!=s->thread || in->version!=s->version ||
+        !r2_ci_concept_same(&in->review,&s->review) || !r2_ci_reasoning_scope_same(&in->scope,&scope))
+        return R2_CI_CONCEPT_RETRY;
+    for(size_t i=0;i<in->count;i++) {
+        const R2CIReasoningSource *a=&in->items[i];
+        if(!a->text || !a->length || a->length>R2_CI_REASON_SOURCE_BYTES ||
+            a->position>=s->refresh.sources.count ||
+            !s->refresh.observations[a->position].exact_observation ||
+            !r2_ci_revision_matches(&a->receipt,&s->refresh.observations[a->position].receipt) ||
+            a->receipt.observation!=s->refresh.observations[a->position].receipt.observation)
+            return R2_CI_CONCEPT_ERROR;
+    }
+    R2CIReasoningDecision decision={0};
+    if(r2_ci_reasoning_parse(in,response,&decision)) return R2_CI_CONCEPT_ERROR;
+    R2CIConceptRefreshResult status=r2_ci_single_file_selection_current(v);
+    if(status!=R2_CI_CONCEPT_REFRESH_PROGRESS)
+        return status==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+    for(size_t i=0;i<in->count;i++) {
+        const R2CIReasoningSource *a=&in->items[i];
+        R2EvidenceScopedPage page={0};
+        status=r2_ci_single_file_selection_payload(v,a->position,read,source,&page);
+        const R2EvidenceField *field=status==R2_CI_CONCEPT_REFRESH_COMPLETE?
+            r2_ci_reasoning_user(page.page.records):NULL;
+        int same=field && field->length==a->length && !memcmp(field->bytes,a->text,a->length);
+        r2_evidence_scoped_release(&page);
+        if(!same) return status==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
+    }
+    sqlite3 *db=v->db;
+    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
+        return R2_CI_CONCEPT_ERROR;
+    R2CIThread t={0};R2CIReasoningInput fresh={0};
+    int ok=!r2_ci_single_file_reasoning_plan_tx(v,&t,&fresh);
+    int same=ok && r2_ci_single_file_reasoning_plans_same(in,&fresh);
+    if(same && in->extended_slot && in->extended.progress.retry.version) {
+        R2CIExtendedPrior prior={0};
+        ok=r2_ci_extended_prior_read_tx(db,&fresh.extended.progress,&fresh.review,&fresh.extended.next,
+            &in->items[in->extended_slot-1].receipt,&prior)==1;
+        same=ok && r2_ci_extended_prior_same(&prior,&in->extended_prior);
+    }
+    if(same && in->cumulative_adopt_allowed) {
+        R2CICumulativeManifest manifest={0};
+        int n=r2_ci_manifest_export_tx(db,s,&manifest);
+        ok=n>=0;same=n==1 && !memcmp(manifest.digest,in->manifest_digest,32) &&
+            r2_ci_manifest_eligible(&manifest,&fresh.review);
+    }
+    if(same && in->extended_adopt_allowed) {
+        R2CIExtendedOffer offer={0};
+        int n=r2_ci_extended_offer_shared_tx(db,&v->expected.lineage,s->thread,s->version,&fresh.review,
+            r2_ci_single_file_selection_layout,v,&offer);
+        ok=n>=0;same=n==1 && !memcmp(offer.manifest,in->extended_offer.manifest,32) &&
+            !memcmp(offer.seal,in->extended_offer.seal,32);
+    }
+    if(r2_ci_finish(db,ok)) return R2_CI_CONCEPT_ERROR;
+    if(!same) return R2_CI_CONCEPT_RETRY;
+    return r2_ci_single_file_reasoning_save(v,&decision,read,source,out);
+}
+
 /* The immutable knowledge operation, including a cumulative manifest,
  * is the binding during native observation. The physical role alone
  * cannot authorize a source refresh on behalf of a replaced receipt. */
