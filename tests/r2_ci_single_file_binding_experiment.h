@@ -100,17 +100,16 @@ static inline int r2_ci_single_file_layout_meta_tx(sqlite3 *db,const R2CISingleF
     return !r2_ci_single_file_catalog_hash(db,actual) && !memcmp(actual,expected->catalog,32)?0:-1;
 }
 
-/* Validate every actual role identity in ONE committed read snapshot.
- * This establishes a detached binding, not scheduler readiness; no
- * transaction spans native I/O, and no runtime entry point is changed. */
-static inline int r2_ci_single_file_binding_snapshot(sqlite3 *db,const R2CISingleFileExpected *expected,
+/* Validate all logical roles in a caller-owned snapshot. This is not a
+ * physical enrollment operation. No transaction is opened or committed
+ * here; the caller must retain the same snapshot until the action ends. */
+static inline int r2_ci_single_file_binding_tx(sqlite3 *db,const R2CISingleFileExpected *expected,
     R2CICoordinator *out,R2CIWorkspace *snapshot)
 {
     if(snapshot) *snapshot=(R2CIWorkspace){0};
     if(!out) return -1;
     *out=(R2CICoordinator){0};
-    if(!db || !expected || !sqlite3_get_autocommit(db) ||
-        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || !expected || sqlite3_get_autocommit(db)) return -1;
     R2CIWorkspace w={0};R2CIDelivery delivery={0};
     R2CICoordinator binding={.next_lane=R2_CI_LANE_DELIVERY},witness={0};
     R2EvidenceGeneration qtarget={0};
@@ -128,9 +127,42 @@ static inline int r2_ci_single_file_binding_snapshot(sqlite3 *db,const R2CISingl
             !memcmp(delivery.target.bytes,binding.target.bytes,16) &&
             !memcmp(delivery.journal.bytes,binding.journal.bytes,16);
     }
-    if(r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
     *out=binding;
     if(snapshot) *snapshot=w;
+    return 0;
+}
+
+
+/* Return only after the read transaction commits. A failed binding never
+ * publishes partial role identity or leaves an owned transaction open. */
+static inline int r2_ci_single_file_binding_snapshot(sqlite3 *db,const R2CISingleFileExpected *expected,
+    R2CICoordinator *out,R2CIWorkspace *snapshot)
+{
+    if(snapshot) *snapshot=(R2CIWorkspace){0};
+    if(!out) return -1;
+    *out=(R2CICoordinator){0};
+    if(!db || !expected || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CICoordinator binding={0};R2CIWorkspace workspace={0};
+    int ok=!r2_ci_single_file_binding_tx(db,expected,&binding,snapshot?&workspace:NULL);
+    if(r2_ci_finish(db,ok)) return -1;
+    *out=binding;
+    if(snapshot) *snapshot=workspace;
+    return 0;
+}
+
+/* Full logical identity is checked inside the caller's transaction.
+ * An experimental queue operation cannot substitute a legacy readiness
+ * check, use identity rows in isolation, or silently switch layout. */
+static inline int r2_ci_single_file_queue_identity(sqlite3 *db,const void *context,
+    R2EvidenceGeneration *queue,R2EvidenceGeneration *target)
+{
+    if(!queue || !target) return -1;
+    *queue=(R2EvidenceGeneration){0};*target=(R2EvidenceGeneration){0};
+    R2CICoordinator actual={0};
+    if(r2_ci_single_file_binding_tx(db,context,&actual,NULL)) return -1;
+    *queue=actual.queue;*target=actual.target;
     return 0;
 }
 #endif
