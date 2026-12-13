@@ -50,15 +50,18 @@ static inline int r2_ci_attention_before(const R2CIAttentionCandidate *a,const R
  * visible in masks/status for review. Caller must freshly resolve inputs
  * and check thread/workspace versions before any continuation decision.
  * Output is metadata only, not potentially obsolete continuation notes. */
-static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
-    size_t limit,R2CIAttentionPage *out,R2CIPageFault *fault)
+static inline int r2_ci_attention_page_observed_using(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
+    size_t limit,R2CIAttentionPage *out,R2CIPageFault *fault,
+    R2CIIndexBinding layout,const void *expected)
 {
     if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CIAttentionPage){0};
-    if(!db || !index || db==index || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
-        !sqlite3_get_autocommit(db) || !sqlite3_get_autocommit(index) || !r2_ci_workspace_db_ready(db) || !r2_ci_schema_ready(index) ||
+    if(!db || !index || (layout?db!=index:db==index) || after<0 || through<after ||
+        !limit || limit>R2_CI_THREAD_PAGE_MAX || !sqlite3_get_autocommit(db) ||
+        !sqlite3_get_autocommit(index) || (!layout && (!r2_ci_workspace_db_ready(db) || !r2_ci_schema_ready(index))) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(layout && !layout(db,expected)) return r2_ci_finish(db,0);
     R2CIWorkspace w={0};R2CIAttentionPage p={.next_after=after};R2CIThread threads[R2_CI_THREAD_PAGE_MAX]={0};
     R2CIActivation cues[R2_CI_WORKSPACE_MAX]={0};int64_t ids[R2_CI_THREAD_PAGE_MAX+1]={0};size_t n=0;
     int ok=r2_ci_workspace_load_tx(db,&w)==0;
@@ -89,12 +92,20 @@ static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64
         if(ok) p.next_after=ids[i];
         else local=(R2CIPageFault){.id=ids[i],.before=i};
     }
-    if(r2_ci_finish(db,ok)) {
-        if(fault && sqlite3_get_autocommit(db)) *fault=local;
-        return -1;
+    if(layout) {
+        if(!ok) {
+            r2_ci_finish(db,0);
+            if(fault && sqlite3_get_autocommit(db)) *fault=local;
+            return -1;
+        }
+    } else {
+        if(r2_ci_finish(db,ok)) {
+            if(fault && sqlite3_get_autocommit(db)) *fault=local;
+            return -1;
+        }
+        if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     }
-    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    ok=r2_ci_consolidation_token(index,&p.target)==0;
+    ok=(layout?r2_ci_consolidation_token_row(index,&p.target):r2_ci_consolidation_token(index,&p.target))==0;
     for(size_t i=0;ok && i<p.cue_count;i++) p.cues[i].observed=r2_ci_registry_dependency_tx(index,&cues[i].receipt);
     for(size_t i=0;ok && i<p.count;i++) {
         const R2CIThread *t=&threads[i];R2CIAttentionCandidate *c=&p.items[i];
@@ -113,6 +124,7 @@ static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64
         }
         if(!c->matched) {ok=0;local=(R2CIPageFault){.id=ids[i],.before=i};}
     }
+    if(ok && layout) ok=layout(index,expected);
     if(r2_ci_finish(index,ok)) {
         if(fault && sqlite3_get_autocommit(index)) *fault=local;
         return -1;
@@ -123,6 +135,12 @@ static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64
         p.items[j]=c;
     }
     *out=p;return 0;
+}
+
+static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
+    size_t limit,R2CIAttentionPage *out,R2CIPageFault *fault)
+{
+    return r2_ci_attention_page_observed_using(db,index,after,through,limit,out,fault,NULL,NULL);
 }
 static inline int r2_ci_attention_page(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
     size_t limit,R2CIAttentionPage *out)
