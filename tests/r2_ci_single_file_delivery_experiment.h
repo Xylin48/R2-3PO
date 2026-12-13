@@ -16,6 +16,15 @@ typedef struct {
     int64_t source_epoch,stage_epoch,candidate_epoch,identity_epoch,delivery_epoch;
 } R2CISingleDeliveryBoundary;
 
+/* Disposable state belongs to one live caller-owned connection. Reset it
+ * before close/reopen, even if the same pointer address is later reused. */
+typedef struct {
+    sqlite3 *db;
+    unsigned char source_manifest[32],catalog[32];
+    int64_t source_epoch;
+    R2CIExtendedFreshness freshness;
+} R2CISingleDeliverySweep;
+
 static inline int r2_ci_single_file_index_layout(sqlite3 *db,const void *context)
 {
     return r2_ci_single_file_current_tx(db,context);
@@ -94,20 +103,23 @@ static inline int r2_ci_single_file_source_stage_unchanged(sqlite3 *db,
  * advances only after commit. A committed publication remains pending
  * until a later stage-transfer replay acknowledges its exact result. */
 static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
-    const R2CISingleFileExpected *expected,int64_t receipt,R2CIExtendedFreshness *fresh,
+    const R2CISingleFileExpected *expected,int64_t receipt,R2CISingleDeliverySweep *sweep,
     R2CISourceReader read,void *context)
 {
-    if(!db || !expected || !fresh || !read || receipt<=0 || !sqlite3_get_autocommit(db) ||
+    if(!db || !expected || !sweep || !read || receipt<=0 || !sqlite3_get_autocommit(db) ||
         sqlite3_db_readonly(db,"main")!=0 ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_SINGLE_SWEEP_ERROR;
     R2CISingleDeliveryBoundary before={0};
     int found=r2_ci_single_file_current_tx(db,expected)?
         r2_ci_single_file_delivery_boundary_tx(db,expected,receipt,&before):-1;
-    R2CIExtendedFreshness next=*fresh;
+    R2CIExtendedFreshness next=sweep->freshness;
     R2CIExtendedFrame frame={0};
     int selected=0;
     if(found==1) {
-        if(!r2_ci_single_file_sweep_matches(&next,&before)) {
+        if(sweep->db!=db || sweep->source_epoch!=before.source_epoch ||
+            memcmp(sweep->source_manifest,expected->source_manifest,32) ||
+            memcmp(sweep->catalog,expected->catalog,32) ||
+            !r2_ci_single_file_sweep_matches(&next,&before)) {
             next=(R2CIExtendedFreshness){.stage_names=R2_CI_STAGE_NAMES_INDEX,.receipt=receipt,
                 .candidate_epoch=before.candidate_epoch,.identity_epoch=before.identity_epoch,
                 .delivery_epoch=before.delivery_epoch,.stage_epoch=before.stage_epoch};
@@ -121,30 +133,33 @@ static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
         }
     }
     if(r2_ci_finish(db,found>=0)) return R2_CI_SINGLE_SWEEP_ERROR;
-    if(found!=1) {*fresh=(R2CIExtendedFreshness){0};return R2_CI_SINGLE_SWEEP_WAIT;}
+    if(found!=1) {*sweep=(R2CISingleDeliverySweep){0};return R2_CI_SINGLE_SWEEP_WAIT;}
     int observed=1;
     R2CIRevision now={0};
     if(selected && frame.kind==R2_CI_MANIFEST_SOURCE) {
         observed=r2_ci_knowledge_manifest_source_observe_using(db,&frame.data.source.observed,
             read,context,r2_ci_single_file_index_layout,expected,&now);
         if(observed<0) return R2_CI_SINGLE_SWEEP_ERROR;
-        if(observed==2) {*fresh=(R2CIExtendedFreshness){0};return R2_CI_SINGLE_SWEEP_WAIT;}
+        if(observed==2) {*sweep=(R2CISingleDeliverySweep){0};return R2_CI_SINGLE_SWEEP_WAIT;}
     }
     if(r2_ci_single_file_begin_write(db,expected)) return R2_CI_SINGLE_SWEEP_ERROR;
     R2CISingleDeliveryBoundary current={0};
     found=r2_ci_single_file_delivery_boundary_tx(db,expected,receipt,&current);
     R2CISingleSweepResult result=R2_CI_SINGLE_SWEEP_ERROR;
+    int verify_boundary=0;
     if(found>=0 && (found!=1 || !r2_ci_single_file_delivery_same(&before,&current) ||
         (observed && (current.candidate_epoch!=before.candidate_epoch ||
                      current.identity_epoch!=before.identity_epoch)))) {
         result=R2_CI_SINGLE_SWEEP_WAIT;
     } else if(found==1 && !observed) {
+        verify_boundary=1;
         /* Changed native evidence may alter the candidate epochs. It
          * cannot authorize retiring a different or mutated decision. */
         if(r2_ci_extended_pending_finish_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,&current.pending,
                 R2_CI_KINTENT_OBSOLETE)==1)
             result=R2_CI_SINGLE_SWEEP_OBSOLETE;
     } else if(found==1) {
+        verify_boundary=1;
         int ok=1;
         if(selected && frame.kind==R2_CI_MANIFEST_SOURCE) {
             unsigned char chain[32];
@@ -168,7 +183,7 @@ static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
                 result=R2_CI_SINGLE_SWEEP_OBSOLETE;
         } else if(ok) result=R2_CI_SINGLE_SWEEP_PROGRESS;
     }
-    if(result>=0 && found==1 && result!=R2_CI_SINGLE_SWEEP_WAIT) {
+    if(result>=0 && verify_boundary) {
         int64_t stage=0,delivery=0,epoch=0,identity=0;
         R2CIKnowledgeIntentState state=result==R2_CI_SINGLE_SWEEP_OBSOLETE?
             R2_CI_KINTENT_OBSOLETE:R2_CI_KINTENT_PENDING;
@@ -177,12 +192,21 @@ static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
             stage!=current.stage_epoch ||
             r2_ci_extended_observation_epoch(db,current.pending.offer.manifest,&delivery) ||
             delivery!=next.delivery_epoch ||
-            (observed && (r2_ci_audit_epoch(db,current.dest.header.assessment.session.candidate,&epoch) ||
-                epoch!=next.candidate_epoch || r2_ci_audit_epoch(db,0,&identity) || identity!=next.identity_epoch)))
+            r2_ci_audit_epoch(db,current.dest.header.assessment.session.candidate,&epoch) ||
+            epoch!=current.candidate_epoch || r2_ci_audit_epoch(db,0,&identity) || identity!=current.identity_epoch ||
+            (selected && observed && frame.kind==R2_CI_MANIFEST_SOURCE &&
+                r2_ci_extended_observation_exact_tx(db,current.pending.offer.manifest,next.position,&now)) ||
+            (result==R2_CI_SINGLE_SWEEP_PUBLISHED &&
+                r2_ci_extended_result_replay_named_tx(db,R2_CI_STAGE_NAMES_INDEX,&current.pending,&current.source)!=1))
             result=R2_CI_SINGLE_SWEEP_ERROR;
     }
     if(r2_ci_single_file_finish_write(db,expected,result>=0)) return R2_CI_SINGLE_SWEEP_ERROR;
-    *fresh=result==R2_CI_SINGLE_SWEEP_PROGRESS?next:(R2CIExtendedFreshness){0};
+    *sweep=(R2CISingleDeliverySweep){0};
+    if(result==R2_CI_SINGLE_SWEEP_PROGRESS) {
+        sweep->db=db;sweep->source_epoch=current.source_epoch;sweep->freshness=next;
+        memcpy(sweep->source_manifest,expected->source_manifest,32);
+        memcpy(sweep->catalog,expected->catalog,32);
+    }
     return result;
 }
 #endif
