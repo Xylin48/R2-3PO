@@ -203,6 +203,43 @@ int main(void)
     assert(r2_ci_reasoning_save(&r.maintenance,work,queue,idx,&s,&d,reader,src,&next)==R2_CI_CONCEPT_OK);
     t=next;r2_ci_reasoning_input_release(&in);
     assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,NULL,&receipt)==1 && receipt.state==R2_CI_REASON_PENDING);
+    /* A classification may not commit if a destination write changes
+       an unclassified premise or either destination binding token.
+       The fresh native reads themselves may advance observations;
+       the failed publication must preserve content revisions. */
+    R2CIReasoningReceipt pinned={0};
+    assert(r2_ci_reasoning_pending_read(work,0,&pinned)==1 &&
+        pinned.decision.source.key.id==2 && pinned.decision.considered_count==2);
+    const char *destination_faults[]={
+        "UPDATE ci_source_revision SET observation=observation+1,revision=revision+1,digest=randomblob(32) WHERE owner=2 AND native_id=1;",
+        "UPDATE ci_owner_probe SET status=5 WHERE owner=2;",
+        "UPDATE ci_consolidation_meta SET token=randomblob(16) WHERE id=1;",
+        "UPDATE ci_change_meta SET token=randomblob(16) WHERE id=1;"
+    };
+    for(size_t i=0;i<sizeof(destination_faults)/sizeof(destination_faults[0]);i++) {
+        char *trigger=sqlite3_mprintf("CREATE TEMP TRIGGER distort_reason_destination AFTER INSERT ON main.ci_candidate_evidence "
+            "BEGIN %s END;",destination_faults[i]);
+        assert(trigger);sql(idx,trigger);sqlite3_free(trigger);
+        int64_t native_writes=sqlite3_total_changes64(src);
+        assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,src,&receipt)==-1 &&
+            sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(work) &&
+            sqlite3_total_changes64(src)==native_writes &&
+            scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==1);
+        sql(idx,"DROP TRIGGER temp.distort_reason_destination;");
+        assert(r2_ci_reasoning_pending_read(work,0,&receipt)==1 &&
+            r2_ci_reasoning_receipt_same(&pinned,&receipt));
+        R2CIRegistryOwner owner={0};
+        assert(r2_ci_registry_read(idx,R2_EVIDENCE_LIFE_LOG,&owner)==1 && owner.status==R2_CI_RESOLVED);
+        for(size_t j=0;j<pinned.decision.considered_count;j++) {
+            R2CIRevision observed={0};
+            assert(r2_ci_revision_read(idx,&pinned.decision.considered[j].key,&observed)==1 &&
+                r2_ci_revision_matches(&pinned.decision.considered[j],&observed));
+        }
+        R2EvidenceGeneration target={0},journal={0};
+        assert(!r2_ci_consolidation_token(idx,&target) && !r2_ci_delivery_token(idx,&journal) &&
+            !memcmp(target.bytes,r.maintenance.target.bytes,16) &&
+            !memcmp(journal.bytes,r.maintenance.journal.bytes,16));
+    }
     assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,src,&receipt)==1 && receipt.state==R2_CI_REASON_APPLIED);
     assert(scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==2);
     select_thread(&r.maintenance,work,queue,idx,src,&t,&s,&in);
