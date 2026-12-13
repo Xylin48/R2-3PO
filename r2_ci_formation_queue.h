@@ -150,6 +150,9 @@ static inline int r2_ci_formation_offer_finish(sqlite3 *queue,const R2CIFormatio
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,old.id);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(queue)==1;
+    R2CIFormationOffer saved={0};
+    if(ok) ok=r2_ci_formation_offer_read_tx(queue,expected->id,0,&saved)==1 &&
+        r2_ci_formation_offer_same(expected,&saved) && saved.state==state && saved.candidate==candidate;
     return r2_ci_finish(queue,ok);
 }
 #endif

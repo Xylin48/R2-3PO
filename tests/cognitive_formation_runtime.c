@@ -10,6 +10,18 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {sqlite3 *source,*index;int calls,replace_at;} JournalReplacement;
+static int replacing_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    JournalReplacement *replacement=ctx;
+    int rc=reader(replacement->source,owner,after,through,limit,out);
+    if(++replacement->calls==replacement->replace_at) {
+        assert(!rc && sqlite3_get_autocommit(replacement->index));
+        sql(replacement->index,"UPDATE ci_change_meta SET token=randomblob(16) WHERE id=1;");
+    }
+    return rc;
+}
 static int parse(const R2CIFormationInput *in,const char *s,R2CIFormationDecision *d)
 {
     struct json_object *o=json_tokener_parse(s);assert(o);
@@ -58,12 +70,37 @@ int main(void)
             scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING &&
             !scalar(s.index,"SELECT count(*) FROM ci_formation_result;"));
     }
+    sql(s.index,"CREATE TEMP TABLE original_journal AS SELECT token FROM ci_change_meta;");
+    for(int at=1;at<=3;at++) {
+        int64_t observation=scalar(s.index,"SELECT observation FROM ci_source_revision WHERE owner=2 AND native_id=1;");
+        JournalReplacement replacement={src,s.index,0,at};
+        assert(r2_ci_scheduler_formation_next(&s,replacing_reader,&replacement,&in)==R2_CI_FORM_NEXT_ERROR &&
+            replacement.calls==at && !in.offer.id && !in.lengths[0] &&
+            scalar(s.index,"SELECT observation FROM ci_source_revision WHERE owner=2 AND native_id=1;")==
+                observation+(at==3) &&
+            scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
+        sql(s.index,"UPDATE ci_change_meta SET token=(SELECT token FROM temp.original_journal);");
+        assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_IDLE);
+    }
     assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==offer);
     char *json=r2_ci_formation_json(&in);
     assert(json && strstr(json,"green apples") && strstr(json,"ripe fruit") && !strstr(json,"assistant speculation"));free(json);
     assert(parse(&in,"{\"proposal\":{\"predicate\":\"fruit preference\",\"scope\":\"two utterances\",\"prior_quote\":\"assistant speculation\",\"current_quote\":\"ripe fruit\"}}",&d)<0);
     const char *proposal="{\"proposal\":{\"predicate\":\"fruit preference\",\"scope\":\"two utterances\",\"prior_quote\":\"green apples\",\"current_quote\":\"ripe fruit\"}}";
     assert(!parse(&in,proposal,&d) && d.propose && d.offset[0]==7);
+    JournalReplacement return_read={src,s.index,0,6};
+    assert(r2_ci_scheduler_formation_accept(&s,&in,&d,replacing_reader,&return_read,&result)==-1 &&
+        return_read.calls==6 && !result.candidate && !scalar(s.index,"SELECT count(*) FROM ci_formation_result;") &&
+        scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
+    sql(s.index,"UPDATE ci_change_meta SET token=(SELECT token FROM temp.original_journal);");
+    sql(s.index,"CREATE TEMP TRIGGER replace_result_journal AFTER INSERT ON main.ci_formation_result "
+        "BEGIN UPDATE ci_change_meta SET token=randomblob(16) WHERE id=1; END;");
+    assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==-1 &&
+        !result.candidate && !scalar(s.index,"SELECT count(*) FROM ci_formation_result;") &&
+        !scalar(s.index,"SELECT count(*) FROM ci_candidate;") &&
+        r2_ci_turn_gap_index_bound(s.index,b) &&
+        scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
+    sql(s.index,"DROP TRIGGER temp.replace_result_journal;");
     /* A failed result transaction must not leave an unreceipted candidate. */
     sql(s.index,"CREATE TRIGGER fail_origin BEFORE INSERT ON ci_formation_result BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==-1);
@@ -76,8 +113,16 @@ int main(void)
     R2CIFormationOffer o={0};assert(r2_ci_formation_offer_read_tx(s.queue,offer,0,&o)==1);
     assert(r2_ci_formation_prepare(s.index,&o,reader,src,&in)==R2_CI_FORMATION_READY);
     assert(!parse(&in,"{\"proposal\":{\"predicate\":\"fruit preference\",\"scope\":\"two utterances\",\"prior_quote\":\"different apples\",\"current_quote\":\"ripe fruit\"}}",&d));
-    sql(s.queue,"CREATE TRIGGER fail_ack BEFORE UPDATE ON ci_formation_offer BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    sql(s.queue,"CREATE TEMP TRIGGER replace_ack_queue AFTER UPDATE ON main.ci_formation_offer "
+        "BEGIN UPDATE ci_queue_meta SET token=randomblob(16) WHERE id=1; END;");
     assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==-1 && result.candidate>0);
+    int64_t committed_candidate=result.candidate;
+    assert(r2_ci_scheduler_binding_matches(&s) &&
+        scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING &&
+        scalar(s.index,"SELECT count(*) FROM ci_formation_result;")==1);
+    sql(s.queue,"DROP TRIGGER temp.replace_ack_queue;");
+    sql(s.queue,"CREATE TRIGGER fail_ack BEFORE UPDATE ON ci_formation_offer BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==-1 && result.candidate==committed_candidate);
     int64_t candidate=result.candidate;
     assert(scalar(s.index,"SELECT count(*) FROM ci_candidate;")==1 && !scalar(s.index,"SELECT count(*) FROM ci_candidate_evidence;"));
     r2_ci_scheduler_close(&s);

@@ -63,6 +63,15 @@ typedef struct {
     R2CIConceptRefreshResult selection_result;
 } R2CISchedulerReport;
 
+/* Native callbacks run outside derived-store transactions. Keep their
+ * results tied to the same coordinator before the next operation. */
+static inline int r2_ci_scheduler_binding_matches(const R2CISchedulerRuntime *s)
+{
+    R2CICoordinator actual={0};
+    return s && !r2_ci_coordinator_binding(s->work,s->queue,s->index,&actual) &&
+        r2_ci_coordinator_same(&s->recurrent.maintenance,&actual);
+}
+
 static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
 {
     if(!s) return;
@@ -629,19 +638,24 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
     if(!n || offer.state!=R2_CI_FORM_PENDING) return R2_CI_FORM_NEXT_PROGRESS;
     if(memcmp(offer.queue.bytes,s->recurrent.maintenance.queue.bytes,16) ||
-        memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16))
+        memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16) ||
+        !r2_ci_scheduler_binding_matches(s))
         return R2_CI_FORM_NEXT_ERROR;
     R2CIFormationResult result={0};
     n=r2_ci_formation_result_read_tx(s->index,&offer,&result);
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
     if(n) return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,result.candidate)?
         R2_CI_FORM_NEXT_ERROR:R2_CI_FORM_NEXT_PROGRESS;
-    R2CIFormationPreparation rc=r2_ci_formation_prepare_mode(s->index,&offer,read,source,yield,yield_ctx,out);
+    R2CIFormationPreparation rc=r2_ci_formation_prepare_bound(s->index,&offer,
+        &s->recurrent.maintenance.journal,read,source,yield,yield_ctx,out);
     if(rc==R2_CI_FORMATION_YIELDED) {
         s->formation_after=before_after;s->formation_through=before_through;
         return R2_CI_FORM_NEXT_YIELDED;
     }
-    if(rc==R2_CI_FORMATION_ERROR) return R2_CI_FORM_NEXT_ERROR;
+    if(rc==R2_CI_FORMATION_ERROR || !r2_ci_scheduler_binding_matches(s)) {
+        *out=(R2CIFormationInput){0};
+        return R2_CI_FORM_NEXT_ERROR;
+    }
     if(rc==R2_CI_FORMATION_READY) return R2_CI_FORM_NEXT_INPUT;
     if(rc==R2_CI_FORMATION_STALE || rc==R2_CI_FORMATION_TOO_LARGE) {
         R2CIFormationState state=rc==R2_CI_FORMATION_STALE?R2_CI_FORM_OBSOLETE:R2_CI_FORM_DEFERRED;
@@ -668,9 +682,12 @@ static inline int r2_ci_scheduler_formation_accept(R2CISchedulerRuntime *s,
     if(r2_ci_formation_offer_read_tx(s->queue,input->offer.id,0,&offer)!=1 ||
         !r2_ci_formation_offer_same(&input->offer,&offer) || offer.state!=R2_CI_FORM_PENDING ||
         memcmp(offer.queue.bytes,s->recurrent.maintenance.queue.bytes,16) ||
-        memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16)) return -1;
-    int rc=r2_ci_formation_commit(s->index,input,decision,read,source,out);
+        memcmp(offer.target.bytes,s->recurrent.maintenance.target.bytes,16) ||
+        !r2_ci_scheduler_binding_matches(s)) return -1;
+    int rc=r2_ci_formation_commit_bound(s->index,input,decision,&s->recurrent.maintenance.journal,
+        read,source,out);
     if(rc) return rc;
+    if(!r2_ci_scheduler_binding_matches(s)) return -1;
     return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,out->candidate);
 }
 
@@ -702,15 +719,6 @@ static inline int r2_ci_scheduler_has_turn_backlog(const R2CISchedulerRuntime *s
     int64_t pending=0;
     return s->recurrent.turn_scan ||
         (!r2_ci_scalar(s->queue,"SELECT EXISTS(SELECT 1 FROM main.ci_job WHERE state=1);",&pending) && pending==1);
-}
-
-/* Native bounds callbacks run outside derived-store transactions. Do
- * not consume returned bounds if a coordinator identity changed. */
-static inline int r2_ci_scheduler_binding_matches(const R2CISchedulerRuntime *s)
-{
-    R2CICoordinator actual={0};
-    return s && !r2_ci_coordinator_binding(s->work,s->queue,s->index,&actual) &&
-        r2_ci_coordinator_same(&s->recurrent.maintenance,&actual);
 }
 
 /* While a historical range is pinned, admit a newer native record

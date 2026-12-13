@@ -62,17 +62,22 @@ static inline int r2_ci_formation_index_init(sqlite3 *index)
     if(r2_ci_candidate_cues_init(index)) return -1;
     return r2_ci_cue_reconcile_init(index);
 }
-static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
+static inline R2CIFormationPreparation r2_ci_formation_source_bound(sqlite3 *index,
+    const R2CITurnIndexBinding *binding,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out,
     char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
 {
     *out=(R2CIRevision){0};*length=0;text[0]=0;
-    R2CIRevision v={0};R2CITurnResult rc=r2_ci_turn_refresh(index,key,read,source,&v);
+    R2CIRevision v={0};R2CITurnResult rc=r2_ci_turn_refresh_checked(index,binding,key,read,source,&v);
     if(rc==R2_CI_TURN_ERROR) return R2_CI_FORMATION_ERROR;
     if(rc==R2_CI_TURN_STALE || rc==R2_CI_TURN_INCOMPLETE) return R2_CI_FORMATION_STALE;
     if(rc!=R2_CI_TURN_OK) return R2_CI_FORMATION_WAIT;
     R2EvidenceScopedPage p={0};
     R2CIResolution status=r2_ci_resolve_key(read,source,key,&p);
+    if(binding && !r2_ci_turn_index_bound(index,binding)) {
+        r2_evidence_scoped_release(&p);
+        return R2_CI_FORMATION_ERROR;
+    }
     unsigned char digest[32]={0};
     int same=status==R2_CI_RESOLVED && !r2_ci_digest_record(key,p.page.records,digest) && !memcmp(v.digest,digest,32);
     const R2EvidenceField *f=same?r2_ci_reasoning_user(p.page.records):NULL;
@@ -87,29 +92,42 @@ static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
     } else if(same) result=R2_CI_FORMATION_STALE;
     r2_evidence_scoped_release(&p);return result;
 }
+static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
+    const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out,
+    char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
+{
+    return r2_ci_formation_source_bound(index,NULL,key,read,source,out,text,length);
+}
 /* Keep partially retrieved native text request-local. A foreground
  * yield between the two sources discards the incomplete input, not
  * the original offer or any already committed source observation. */
-static inline R2CIFormationPreparation r2_ci_formation_prepare_mode(sqlite3 *index,
-    const R2CIFormationOffer *offer,R2CISourceReader read,void *source,
+static inline R2CIFormationPreparation r2_ci_formation_prepare_bound(sqlite3 *index,
+    const R2CIFormationOffer *offer,const R2EvidenceGeneration *journal,R2CISourceReader read,void *source,
     R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
 {
     if(!out) return R2_CI_FORMATION_ERROR;
     *out=(R2CIFormationInput){0};
-    R2EvidenceGeneration target={0};
     if(!r2_ci_formation_offer_valid(offer) || offer->state!=R2_CI_FORM_PENDING || !read ||
-        !index || !sqlite3_get_autocommit(index) ||
-        r2_ci_consolidation_token(index,&target) || memcmp(target.bytes,offer->target.bytes,16))
+        !index || !sqlite3_get_autocommit(index))
         return R2_CI_FORMATION_ERROR;
+    R2CITurnIndexBinding binding={.target=&offer->target,.journal=journal};
+    if(!r2_ci_turn_index_bound(index,&binding)) return R2_CI_FORMATION_ERROR;
     R2CIFormationInput v={.offer=*offer};
     for(size_t i=0;i<2;i++) {
         if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
         R2EvidenceKey key={offer->generation,R2_EVIDENCE_LIFE_LOG,i?offer->turn:offer->prior};
-        R2CIFormationPreparation rc=r2_ci_formation_source(index,&key,read,source,&v.receipts[i],v.user[i],&v.lengths[i]);
+        R2CIFormationPreparation rc=r2_ci_formation_source_bound(index,&binding,
+            &key,read,source,&v.receipts[i],v.user[i],&v.lengths[i]);
         if(rc!=R2_CI_FORMATION_READY) return rc;
     }
     if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
     *out=v;return R2_CI_FORMATION_READY;
+}
+static inline R2CIFormationPreparation r2_ci_formation_prepare_mode(sqlite3 *index,
+    const R2CIFormationOffer *offer,R2CISourceReader read,void *source,
+    R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+{
+    return r2_ci_formation_prepare_bound(index,offer,NULL,read,source,yield,yield_ctx,out);
 }
 static inline R2CIFormationPreparation r2_ci_formation_prepare(sqlite3 *index,
     const R2CIFormationOffer *offer,R2CISourceReader read,void *source,R2CIFormationInput *out)
@@ -201,21 +219,26 @@ static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormat
  * Return 0 committed/replayed, 1 reconsideration needed, -1 error.
  * The scheduler acknowledges the separate queue only after this result.
  * No classification is inserted as a side effect of candidate creation. */
-static inline int r2_ci_formation_commit(sqlite3 *index,const R2CIFormationInput *in,
-    const R2CIFormationDecision *d,R2CISourceReader read,void *source,R2CIFormationResult *out)
+static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormationInput *in,
+    const R2CIFormationDecision *d,const R2EvidenceGeneration *journal,
+    R2CISourceReader read,void *source,R2CIFormationResult *out)
 {
     if(!out) return -1;
     *out=(R2CIFormationResult){0};
     if(!index || !sqlite3_get_autocommit(index) || !read || !r2_ci_formation_decision_valid(in,d)) return -1;
+    R2CITurnIndexBinding binding={.target=&in->offer.target,.journal=journal};
+    if(!r2_ci_turn_index_bound(index,&binding)) return -1;
     R2CIFormationResult result={0};int found=r2_ci_formation_result_read_tx(index,&in->offer,&result);
     if(found<0) return -1;
     if(found) {*out=result;return 0;}
     R2CIFormationInput current={0};
-    R2CIFormationPreparation prepared=r2_ci_formation_prepare(index,&in->offer,read,source,&current);
+    R2CIFormationPreparation prepared=r2_ci_formation_prepare_bound(index,&in->offer,journal,
+        read,source,NULL,NULL,&current);
     if(prepared!=R2_CI_FORMATION_READY) return prepared==R2_CI_FORMATION_ERROR?-1:1;
     for(size_t i=0;i<2;i++) if(!r2_ci_revision_matches(&in->receipts[i],&current.receipts[i]) ||
         in->lengths[i]!=current.lengths[i] || memcmp(in->user[i],current.user[i],in->lengths[i])) return 1;
     if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!r2_ci_turn_index_bound(index,&binding)) return r2_ci_finish(index,0);
     found=r2_ci_formation_result_read_tx(index,&in->offer,&result);
     if(found) {
         if(r2_ci_finish(index,found==1)) return -1;
@@ -248,7 +271,12 @@ static inline int r2_ci_formation_commit(sqlite3 *index,const R2CIFormationInput
     if(ok) ok=r2_ci_formation_result_read_tx(index,&in->offer,&result)==1 && result.candidate==candidate;
     if(ok) ok=!r2_ci_candidate_cues_add_tx(index,&in->offer.queue,in->offer.id,
         &in->receipts[0].key,&in->receipts[1].key);
-    if(r2_ci_finish(index,ok)) return -1;
+    if(r2_ci_finish(index,ok && r2_ci_turn_index_bound(index,&binding))) return -1;
     *out=result;return 0;
+}
+static inline int r2_ci_formation_commit(sqlite3 *index,const R2CIFormationInput *in,
+    const R2CIFormationDecision *d,R2CISourceReader read,void *source,R2CIFormationResult *out)
+{
+    return r2_ci_formation_commit_bound(index,in,d,NULL,read,source,out);
 }
 #endif
