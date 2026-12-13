@@ -5,6 +5,7 @@
 #include "r2_ci_runtime.h"
 #include "r2_ci_store_paths.h"
 #include "r2_ci_native_set.h"
+#include "r2_native_provision.h"
 #include "r2_ci_reasoning_pending.h"
 #include "r2_ci_knowledge_pending.h"
 #include "r2_ci_extended_transfer.h"
@@ -244,7 +245,8 @@ static inline int r2_ci_scheduler_native_paths(int dir,const char *const paths[R
     R2CIStorePath checked[R2_CI_STORE_ROLES];
     if(fstat(dir,&native) || !S_ISDIR(native.st_mode) || r2_ci_store_paths_check(paths,checked)) return -1;
     static const char *const names[]={"r2_memory.db","r2_reality.db","r2_fridge.db","r2_rewards.db",
-        "r2_addictions.db",".r2-database-set-initialized",R2_CI_NATIVE_SET_MARKER,R2_CI_NATIVE_SET_PENDING};
+        "r2_addictions.db",R2_NATIVE_INITIALIZED,R2_NATIVE_PROVISION_FRESH,
+        R2_NATIVE_PROVISION_LEGACY,R2_NATIVE_PROVISION_RESERVED,R2_CI_NATIVE_SET_MARKER,R2_CI_NATIVE_SET_PENDING};
     static const char *const suffixes[]={"","-wal","-shm","-journal"};
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
         if(!r2_ci_store_same_file(&native,&checked[i].parent)) continue;

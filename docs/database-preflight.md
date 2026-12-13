@@ -255,3 +255,27 @@ A configured audit or detached restore verifies the witness against all
 four cognitive identities. No path or historical record is inferred from
 the witness, and it does not detect a coordinated rollback of every copy
 including both witnesses.
+
+
+### Interrupted native first-install reservation
+
+Both core builds now reserve the native database paths under the existing
+native directory lock before any database owner opens them for writing.
+An unmarked layout must first satisfy the original fresh, memory-only or
+complete-set check. A new empty fresh/legacy intent marker records the
+authorized initial layout. Empty placeholders for absent roles are created
+with exclusive creation and synced before the reserved marker is published.
+A restart before reservation can continue creating only those originally
+absent, empty paths. After reservation, all five paths must remain present:
+a missing file is no longer a request for new initialization.
+
+The original memory-only store is never truncated or replaced. Existing
+owner migrations still run in their original order, and after all five
+committed schemas are verified the original initialized-set marker is
+published and synced before intent/reservation cleanup. A crash during
+that cleanup leaves an established set, not an authorization to recreate it.
+Invalid paths, unmarked partial layouts, or nonempty unexpected files
+before reservation are refused. Read-only SQLite verification still must
+succeed for existing files; a database requiring external hot-journal
+recovery is preserved for review, not reset. Backup/launcher handling of
+the new provisional marker states is the next integration step.

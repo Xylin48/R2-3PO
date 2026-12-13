@@ -95,6 +95,7 @@
 #include "r2.h"
 #include "r2_input.h"
 #include "r2_context_budget.h"
+#include "r2_native_provision.h"
 #include "R2Sounds.h"
 #include "R2Reply.h"
 
@@ -19281,7 +19282,16 @@ static int r2_startup_thread_create(pthread_t *thread,
     return -1; \
 } while (0)
 
-static const char initialized_database_set[] = ".r2-database-set-initialized";
+static const struct {
+    const char *path;
+    const char *table;
+} native_database_stores[R2_NATIVE_STORE_COUNT] = {
+    {DB_PATH, "memories"},
+    {R2_HOME "/r2_reality.db", "r2_reality_self"},
+    {R2_HOME "/r2_fridge.db", "r2_fridge_items"},
+    {R2_HOME "/r2_rewards.db", "reward_events"},
+    {R2_HOME "/r2_addictions.db", "addiction_events"},
+};
 
 /* Check the complete set before opening any store with write access. */
 static int check_existing_store(const char *path, const char *expected_table)
@@ -19319,92 +19329,92 @@ static int check_existing_store(const char *path, const char *expected_table)
 
 static int verify_initialized_database_set(void)
 {
-    struct stat entry;
-    int established = fstatat(core_storage_lock, initialized_database_set, &entry,
-                             AT_SYMLINK_NOFOLLOW) == 0;
-    if (established ? !S_ISREG(entry.st_mode) : errno != ENOENT)
+    R2NativeProvision provision={0};
+    if(r2_native_provision_read(core_storage_lock,&provision)) {
+        fprintf(stderr,"[R2] Invalid native database provisioning witness.\n");
         return -1;
-
-    static const struct {
-        const char *name;
-        const char *path;
-        const char *table;
-    } stores[] = {
-        {"r2_memory.db", DB_PATH, "memories"},
-        {"r2_reality.db", R2_HOME "/r2_reality.db", "r2_reality_self"},
-        {"r2_fridge.db", R2_HOME "/r2_fridge.db", "r2_fridge_items"},
-        {"r2_rewards.db", R2_HOME "/r2_rewards.db", "reward_events"},
-        {"r2_addictions.db", R2_HOME "/r2_addictions.db", "addiction_events"},
-    };
+    }
     static const char *const suffixes[] = {"-wal", "-shm", "-journal"};
-    enum { STORE_COUNT = sizeof(stores) / sizeof(stores[0]) };
-    int present[STORE_COUNT] = {0};
-    struct stat identities[STORE_COUNT];
+    int present[R2_NATIVE_STORE_COUNT] = {0};
+    struct stat identities[R2_NATIVE_STORE_COUNT],entry;
     size_t store_count = 0;
     if (faccessat(core_storage_lock, ".", W_OK | X_OK, AT_EACCESS) != 0) {
         fprintf(stderr, "[R2] Persistent database directory is not writable.\n");
         return -1;
     }
-    for (size_t i = 0; i < STORE_COUNT; ++i) {
-        present[i] = fstatat(core_storage_lock, stores[i].name, &entry, AT_SYMLINK_NOFOLLOW) == 0;
-        if (present[i] ? (!S_ISREG(entry.st_mode) || entry.st_size == 0)
-                       : (established || errno != ENOENT)) {
-            fprintf(stderr, "[R2] Required initialized database is missing or invalid: %s\n",
-                    stores[i].name);
+    for (size_t i = 0; i < R2_NATIVE_STORE_COUNT; ++i) {
+        const char *name=r2_native_store_names[i];
+        present[i]=r2_native_provision_role(core_storage_lock,i,&entry);
+        int placeholder=!provision.established && (provision.fresh || (provision.legacy && i!=0));
+        if (present[i]<0 || (present[i] && !entry.st_size && !placeholder) ||
+            (!present[i] && (provision.established || provision.reserved || (provision.legacy && i==0)))) {
+            fprintf(stderr, "[R2] Required initialized/reserved database is missing or invalid: %s\n",name);
             return -1;
         }
         store_count += present[i];
         if (present[i]) {
-            if (faccessat(core_storage_lock, stores[i].name, R_OK | W_OK, AT_EACCESS) != 0) {
-                fprintf(stderr, "[R2] Database is not readable and writable: %s\n", stores[i].name);
+            if (faccessat(core_storage_lock,name,R_OK|W_OK,AT_EACCESS) != 0) {
+                fprintf(stderr, "[R2] Database is not readable and writable: %s\n",name);
                 return -1;
             }
-            for (size_t earlier = 0; earlier < i; ++earlier) {
-                if (present[earlier] && identities[earlier].st_dev == entry.st_dev &&
-                    identities[earlier].st_ino == entry.st_ino) {
-                    fprintf(stderr, "[R2] Database paths share the same file: %s and %s\n",
-                            stores[earlier].name, stores[i].name);
+            for (size_t earlier=0; earlier<i; ++earlier) {
+                if (present[earlier] && identities[earlier].st_dev==entry.st_dev &&
+                    identities[earlier].st_ino==entry.st_ino) {
+                    fprintf(stderr,"[R2] Database paths share the same file: %s and %s\n",
+                            r2_native_store_names[earlier],name);
                     return -1;
                 }
             }
-            identities[i] = entry;
+            identities[i]=entry;
         }
-        for (size_t j = 0; j < sizeof(suffixes) / sizeof(suffixes[0]); ++j) {
-            char name[64];
-            snprintf(name, sizeof(name), "%s%s", stores[i].name, suffixes[j]);
-            if (fstatat(core_storage_lock, name, &entry, AT_SYMLINK_NOFOLLOW) == 0) {
-                if (present[i] && S_ISREG(entry.st_mode) && entry.st_nlink == 1 &&
-                    faccessat(core_storage_lock, name, R_OK | W_OK, AT_EACCESS) == 0)
-                    continue;
-            } else if (errno == ENOENT) {
-                continue;
-            }
-            fprintf(stderr, "[R2] Invalid SQLite sidecar at startup: %s\n", name);
+        for (size_t j=0;j<sizeof(suffixes)/sizeof(suffixes[0]);++j) {
+            char sidecar[64];
+            int n=snprintf(sidecar,sizeof(sidecar),"%s%s",name,suffixes[j]);
+            if(n<0 || (size_t)n>=sizeof(sidecar)) return -1;
+            if (fstatat(core_storage_lock,sidecar,&entry,AT_SYMLINK_NOFOLLOW)==0) {
+                if (present[i] && S_ISREG(entry.st_mode) && entry.st_nlink==1 &&
+                    faccessat(core_storage_lock,sidecar,R_OK|W_OK,AT_EACCESS)==0 &&
+                    (identities[i].st_size || provision.reserved)) continue;
+            } else if(errno==ENOENT) continue;
+            fprintf(stderr,"[R2] Invalid SQLite sidecar at startup: %s\n",sidecar);
             return -1;
         }
     }
 
-    /* Fresh workspaces and historical memory-only installations are valid.
-       A partial multi-store set is ambiguous even if its marker was lost. */
-    if (store_count && store_count != STORE_COUNT && !(store_count == 1 && present[0])) {
-        fprintf(stderr, "[R2] Incomplete database set at startup (%zu of %d stores present).\n",
-                store_count, STORE_COUNT);
+    /* Before the new protocol starts, retain the exact previous accepted
+       layouts: fresh, memory-only, or complete. No unmarked partial set
+       becomes a provisioning operation by inference. */
+    if(!provision.established && !provision.reserved && !provision.fresh && !provision.legacy &&
+        store_count && store_count!=R2_NATIVE_STORE_COUNT && !(store_count==1 && present[0])) {
+        fprintf(stderr,"[R2] Incomplete database set at startup (%zu of %d stores present).\n",
+                store_count,R2_NATIVE_STORE_COUNT);
         return -1;
     }
-    for (size_t i = 0; i < STORE_COUNT; ++i)
-        if (present[i] && check_existing_store(stores[i].path, established ? stores[i].table : NULL) != 0)
-            return -1;
+    for(size_t i=0;i<R2_NATIVE_STORE_COUNT;i++)
+        if(present[i] && check_existing_store(native_database_stores[i].path,
+                provision.established?native_database_stores[i].table:NULL)) return -1;
+    if(provision.established) return 0;
+
+    R2NativeProvisionMode mode=(provision.fresh || provision.legacy || provision.reserved)?
+        r2_native_provision_mode(&provision):!store_count?R2_NATIVE_FRESH:
+        store_count==1?R2_NATIVE_LEGACY:R2_NATIVE_COMPLETE;
+    if(r2_native_provision_reserve(core_storage_lock,mode)) {
+        fprintf(stderr,"[R2] Could not reserve the native database set without replacement.\n");
+        return -1;
+    }
     return 0;
 }
 
 static int mark_initialized_database_set(void)
 {
-    int fd = openat(core_storage_lock, initialized_database_set,
-                    O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (fd < 0) return errno == EEXIST ? 0 : -1;
-    int synced = fsync(fd);
-    int closed = close(fd);
-    return synced == 0 && closed == 0 && fsync(core_storage_lock) == 0 ? 0 : -1;
+    R2NativeProvision provision={0};
+    if(r2_native_provision_read(core_storage_lock,&provision)) return -1;
+    if(provision.established && !provision.fresh && !provision.legacy && !provision.reserved) return 0;
+    /* All owner schemas must be committed before the final marker can
+       turn a provisional set into an established installation. */
+    for(size_t i=0;i<R2_NATIVE_STORE_COUNT;i++)
+        if(check_existing_store(native_database_stores[i].path,native_database_stores[i].table)) return -1;
+    return r2_native_provision_finish(core_storage_lock);
 }
 
 int r2_init(void)

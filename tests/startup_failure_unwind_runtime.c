@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include "r2_native_provision.h"
 
 int r2_init(void);
 void r2_shutdown(void);
@@ -144,6 +145,23 @@ int main(int argc, char **argv)
 
     if (!strcmp(argv[1], "welcome")) {
         test_world_and_welcome_replay();
+        return 0;
+    }
+
+    if (!strcmp(argv[1], "native-provision")) {
+        /* A first install stopped before any owner opened its file. */
+        assert(mkdir(R2_HOME,0700)==0 || errno==EEXIST);
+        int lock=open(R2_HOME,O_RDONLY|O_DIRECTORY);
+        assert(lock>=0 && !flock(lock,LOCK_EX|LOCK_NB));
+        assert(!r2_native_publish_empty(lock,R2_NATIVE_PROVISION_FRESH));
+        int fd=openat(lock,r2_native_store_names[0],O_CREAT|O_EXCL|O_WRONLY,0600);
+        assert(fd>=0 && !close(fd) && !close(lock));
+        assert(r2_init()==0);
+        r2_shutdown();
+        lock=open(R2_HOME,O_RDONLY|O_DIRECTORY);
+        R2NativeProvision state={0};
+        assert(lock>=0 && !r2_native_provision_read(lock,&state) && state.established &&
+            !state.fresh && !state.legacy && !state.reserved && !close(lock));
         return 0;
     }
 
