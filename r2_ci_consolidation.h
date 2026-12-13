@@ -194,7 +194,7 @@ static inline int r2_ci_job_enqueue_using_tx(sqlite3 *db,R2CIQueueIdentityReader
     if (!db || !identity || !r2_ci_job_input_valid(input) ||
         ((expected_queue || expected_target) &&
          (!r2_evidence_generation_valid(expected_queue) || !r2_evidence_generation_valid(expected_target))) ||
-        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+        sqlite3_get_autocommit(db)) return -1;
     sqlite3_stmt *st=NULL;
     int bound=!identity(db,context,&token,&target) &&
         (!expected_queue || (!memcmp(token.bytes,expected_queue->bytes,16) &&
@@ -304,7 +304,9 @@ static inline int r2_ci_job_claim_owned(sqlite3 *db,int64_t id,
 {
     if(!out) return -1;
     *out=(R2CIJob){0};
-    if(!db || !sqlite3_get_autocommit(db) ||
+    if(!db || id<=0 || (owner && !r2_evidence_generation_valid(owner)) ||
+        ((queue || target) && (!r2_evidence_generation_valid(queue) || !r2_evidence_generation_valid(target))) ||
+        !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIJob j={0};
     int ok=!r2_ci_job_claim_using_tx(db,r2_ci_queue_legacy_identity,NULL,id,queue,target,expected,owner,&j);
@@ -372,7 +374,12 @@ static inline int r2_ci_job_transition_using_tx(sqlite3 *db,R2CIQueueIdentityRea
 static inline int r2_ci_job_transition_owned(sqlite3 *db,const R2CIJob *job,R2CIJobState state,
     int64_t episode,const R2CIRevision *replacement,const R2EvidenceGeneration *owner)
 {
-    if(!db || !sqlite3_get_autocommit(db) ||
+    if(!db || !job || (state!=R2_CI_JOB_DEFERRED && state!=R2_CI_JOB_SUPERSEDED && state!=R2_CI_JOB_ACKED) ||
+        (state==R2_CI_JOB_ACKED?episode<=0:episode!=0) ||
+        (replacement && (state!=R2_CI_JOB_SUPERSEDED || !r2_ci_job_input_valid(replacement) ||
+            !r2_evidence_key_equal(&job->input.key,&replacement->key) ||
+            replacement->revision<=job->input.revision)) ||
+        !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int rc=r2_ci_job_transition_using_tx(db,r2_ci_queue_legacy_identity,NULL,job,state,episode,replacement,owner);
     return r2_ci_finish(db,rc>=0)?-1:rc;
