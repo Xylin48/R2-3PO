@@ -49,6 +49,10 @@ def schema_catalog(path: Path) -> dict:
         observed = set()
         unsupported = []
         physical_objects = {name_key(name): name for name in tables | views}
+        # sqlite_schema.tbl_name preserves the spelling used in CREATE
+        # TRIGGER, which need not match the actual table/view name.
+        triggers = {name: physical_objects.get(name_key(owner), owner)
+                    for name, owner in triggers.items()}
         for table in sorted(tables):
             cols = db.execute("SELECT name,hidden FROM pragma_table_xinfo(?) ORDER BY cid", (table,)).fetchall()
             columns[table] = [name for name, _ in cols]
@@ -89,8 +93,12 @@ def schema_catalog(path: Path) -> dict:
                 if table in views:
                     commands.append(("select", f"SELECT * FROM {quoted} LIMIT 0"))
                 if table in tables or table in triggers.values():
-                    cols = db.execute("SELECT name FROM pragma_table_xinfo(?) WHERE hidden=0 ORDER BY cid",
-                                      (table,)).fetchall()
+                    try:
+                        cols = db.execute("SELECT name FROM pragma_table_xinfo(?) WHERE hidden=0 ORDER BY cid",
+                                          (table,)).fetchall()
+                    except sqlite3.Error as exc:
+                        cols = []
+                        failures.append({"object": table, "operation": "columns", "error": str(exc)})
                     commands.extend((("insert", f"INSERT INTO {quoted} DEFAULT VALUES"),
                                      ("delete", f"DELETE FROM {quoted}")))
                     if cols:
@@ -177,26 +185,47 @@ def index_partition(catalog: dict, knowledge_tables) -> dict:
     unobserved = {name_key(item["name"]) for item in catalog["unobserved_schema_programs"]
                   if item["type"] == "view"}
     failed_views = {name_key(item["object"]) for item in catalog["compile_failures"]
-                    if item["operation"] == "select"}
+                    if item["operation"] in ("select", "columns")}
+    failed_views.update(name_key(item["source"]) for item in catalog["unresolved_schema_accesses"])
 
-    def view_layers(key, visiting):
-        if key in partition:
-            return {partition[key]}, True
-        if key not in views or key in visiting or key in unobserved or key in failed_views:
-            return set(), False
+    def view_layers(key):
+        # Walk each reachable graph iteratively. A shared subview is not
+        # a cycle, and a deeply nested catalog must not exhaust recursion.
         layers, complete = set(), True
-        for target in dependencies[key]:
-            found, resolved = view_layers(target, visiting | {key})
-            layers.update(found)
-            complete = complete and resolved
-        # A constant-only view has no natural physical placement.
+        active, finished = set(), set()
+        stack = [(key, False)]
+        while stack:
+            node, leaving = stack.pop()
+            if leaving:
+                active.remove(node)
+                finished.add(node)
+                continue
+            if node in partition:
+                layers.add(partition[node])
+                continue
+            if node in active:
+                complete = False
+                continue
+            if node in finished:
+                continue
+            if node not in views or node in unobserved or node in failed_views:
+                complete = False
+                continue
+            if not dependencies[node]:
+                # A constant-only subview requires an explicit placement.
+                complete = False
+                finished.add(node)
+                continue
+            active.add(node)
+            stack.append((node, True))
+            stack.extend((target, False) for target in sorted(dependencies[node], reverse=True))
         return layers, complete and bool(layers)
 
     view_placements = {}
     cross_views = []
     unresolved_views = []
     for key, name in sorted(views.items()):
-        layers, complete = view_layers(key, set())
+        layers, complete = view_layers(key)
         detail = {"view": name, "layers": sorted(layers),
                   "direct_dependencies": sorted(dependencies[key])}
         if not complete:
