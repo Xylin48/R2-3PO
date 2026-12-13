@@ -7198,3 +7198,45 @@ audit, no new schema or deployment. Full native gates remain blocked
 by absent local checkout and unavailable libpulse development package;
 DNS remains deferred as requested. No main merge or deferred subsystem
 integration.
+
+
+### Audit 641 | 2026-12-13 | P5 Phase F | Ordinary classification compatibility oracle
+
+Commits d3df0421, 195136fc, aafd45ec, 409c6564.
+V38/V39 acceptance snapshots previously retained extended adoption
+decisions, sealed manifests and turn receipts, but not ordinary
+classification decisions and their destination lineage. Retain the
+entire immutable classification header, candidate review checkpoint,
+ordered set of supplied source receipts, and optional comparison
+selection/gap together in one workspace snapshot. A change to an old
+premise, including addition of a new slot, is a history mutation.
+Separate terminal state from immutable identity so pending-to-terminal
+progress is allowed. Require each applied receipt to have its exact
+historical direct destination classification (candidate, generation,
+native ID, revision, digest, polarity). Include full lineage rows
+and resolved evidence/root IDs to detect substitution; a journal
+mirror does not count as a direct classification. Optional absent
+legacy comparison table is not a failure. Workspace read precedes
+index read so the append-only committed destination is visible before
+an observed acknowledgment. No requirement that historical evidence
+still match the latest observed native revision.
+
+Integrate the observer in both full old/new executable and pending
+extended-operation cross-revision snapshots. It also strengthens the
+mixed feedback test through existing durable_history calls. Test-only
+changes; no production schema, scheduler or native owner edits.
+
+Actual execution in /tmp/r2-audit641:
+python3 r2_cognitive_classification_history_test.py -v
+8 unittest methods, including table-driven malformed-row and lineage
+subtests, all OK, exit 0. Reduced SQLite schemas test observer logic,
+not executable upgrade/rollback. Local git hash-object matches the
+committed observer a73cc72157a2ac488c616fa8daca030526e3de91 and test
+bed722028f1a339a993fe58c90c98f5d6e64cc5a exactly; both retrieved
+blob SHAs verified. Also reran retained Audit 638 and 639 binaries
+(173 checks each, ASAN_OPTIONS=detect_leaks=0), Audit 640 helper
+harness (66 checks) and five standalone feedback oracle tests:
+all exit 0. These are reruns, not additional independent coverage.
+Full native V36–V40 acceptance remains outstanding; libpulse
+development package and local source checkout unavailable. DNS not
+investigated. No main merge or physical deployment.
