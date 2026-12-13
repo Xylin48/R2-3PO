@@ -76,12 +76,12 @@ static inline int r2_ci_candidate_init(sqlite3 *db)
 /* Transaction-owned proposal insertion. A caller performing inference
  * must first resolve its exact native input receipts. No transaction
  * crosses an owner callback. Preserve the original idempotent identity. */
-static inline int r2_ci_candidate_create_tx(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,
+static inline int r2_ci_candidate_create_using_tx(sqlite3 *db,R2CIIndexBinding layout,const void *expected,const R2EvidenceKey *subject,const R2EvidenceKey *object,
     const char *predicate,const char *scope,int64_t *out)
 {
     if(!out) return -1;
     *out=0;
-    if(!db || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+    if(!db || sqlite3_get_autocommit(db) || (layout?(!layout(db,expected) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE):!r2_ci_schema_ready(db)) ||
         !r2_evidence_key_valid(subject) || !r2_evidence_key_valid(object) ||
         subject->owner!=R2_EVIDENCE_LIFE_LOG || object->owner!=R2_EVIDENCE_LIFE_LOG ||
         !predicate || !scope || !*predicate || !*scope || strlen(predicate)>256 || strlen(scope)>512) return -1;
@@ -100,9 +100,13 @@ static inline int r2_ci_candidate_create_tx(sqlite3 *db,const R2EvidenceKey *sub
         if (pass && rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {id=sqlite3_column_int64(st,0);rc=sqlite3_step(st);}
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;st=NULL;
     }
-    if(!ok || id<=0) return -1;
+    if(!ok || id<=0 || (layout && !layout(db,expected))) return -1;
     *out=id;return 0;
 }
+
+static inline int r2_ci_candidate_create_tx(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,
+    const char *predicate,const char *scope,int64_t *out)
+{return r2_ci_candidate_create_using_tx(db,NULL,NULL,subject,object,predicate,scope,out);}
 
 static inline int r2_ci_candidate_create(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,
     const char *predicate,const char *scope,R2CISourceReader read,void *ctx,int64_t *out)
