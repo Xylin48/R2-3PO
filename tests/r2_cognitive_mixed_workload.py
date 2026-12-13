@@ -147,6 +147,39 @@ def summarize_native_timing(turns: dict) -> dict:
     }
 
 
+TOPIC_TIMING = re.compile(
+    r"^\[R2 Topic Timing\] rows=(\d+) observed=(\d+) late=(\d+) native_ms=(\d+) relation_ms=(\d+) rendered=([01])$",
+    re.MULTILINE,
+)
+
+
+def measured_topic(log: str, enabled: bool) -> dict:
+    samples = TOPIC_TIMING.findall(log)
+    assert len(samples) == 1, samples
+    rows, observed, late, native_ms, relation_ms, rendered = map(int, samples[0])
+    assert 0 <= late <= min(18, observed) and observed <= min(30, rows), samples
+    assert observed - late <= 12 and (not rendered or observed > 0), samples
+    if not enabled:
+        assert not (observed or late or relation_ms or rendered), samples
+    return {"rows": rows, "observed": observed, "late": late,
+            "native_ms": native_ms, "relation_ms": relation_ms, "rendered": rendered}
+
+
+def summarize_topic(samples: list[dict]) -> dict:
+    assert samples
+    return {
+        "native_selection": latency([sample["native_ms"] for sample in samples]),
+        "relation_lookup": latency([sample["relation_ms"] for sample in samples]),
+        "native_rows": {"median": statistics.median(sample["rows"] for sample in samples),
+                        "max": max(sample["rows"] for sample in samples)},
+        "observed_cues": {"median": statistics.median(sample["observed"] for sample in samples),
+                          "max": max(sample["observed"] for sample in samples)},
+        "late_observations": {"turns": sum(sample["late"] > 0 for sample in samples),
+                              "max": max(sample["late"] for sample in samples)},
+        "rendered_relations": sum(sample["rendered"] for sample in samples),
+    }
+
+
 def timed_append(workspace: Path, first: int, count: int) -> tuple[set[int], float, float]:
     started = time.monotonic()
     ids = append_corpus(workspace, "appended", first, count)
@@ -187,6 +220,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     samples, prompt_bytes, checkpoints = [], [], []
     appended_original = {}
     native_turns = {}
+    topic_samples = []
     foreground_windows, write_windows = [], []
     writes: deque[Future[tuple[set[int], float, float]]] = deque()
     restart = None
@@ -219,7 +253,9 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                 foreground_windows.append((sent, answered))
                 samples.append((answered - sent) * 1000)
                 new_log = log_path.read_text(errors="replace")[len(prior_log):]
-                native_turns[marker] = measured_turn(new_log.split(visible_reply, 1)[0])
+                turn_log = new_log.split(visible_reply, 1)[0]
+                native_turns[marker] = measured_turn(turn_log)
+                topic_samples.append(measured_topic(turn_log, enabled))
                 prompt_bytes.append(foreground_trace(marker))
                 if (i + 1) % args.batch == 0 or i + 1 == args.turns:
                     if args.concurrent_writes:
@@ -305,6 +341,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                       for start, finish in write_windows)
     return {"enabled": enabled, "startup_ms": startup_ms, "latency": latency(samples),
             "native_timing": native_timing,
+            "topic_timing": summarize_topic(topic_samples),
             "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
                               "transactions_overlapping_foreground": overlapping},
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},

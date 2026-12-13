@@ -8996,6 +8996,7 @@ static char *chat_with_relevant_memories(
        later media encounter can reconnect to an earlier discussion.
     */
     R2HistorySelection life_history = {0};
+    uint64_t native_topic_ms = 0;
     Message recent_experiences[R2_TURN_RECENT_EXPERIENCES];
     int64_t recent_ids[R2_TURN_RECENT_EXPERIENCES];
     size_t recent_count = 0;
@@ -9004,8 +9005,12 @@ static char *chat_with_relevant_memories(
     if (query && *query && r2_log_is_initialized()) {
         life_history.recent_conversation_id =
             r2_log_latest_conversation(&life_history.recent_user, &life_history.recent_reply);
+        uint64_t topic_started_ms = r2_log_elapsed_ms();
         r2_collect_life_history(keywords, keyword_count, history_search_limit,
                                 explicit_recall, 1, &life_history);
+        uint64_t topic_ended_ms = r2_log_elapsed_ms();
+        native_topic_ms = topic_ended_ms >= topic_started_ms ?
+            topic_ended_ms - topic_started_ms : 0;
         if (r2_format_recent_experiences(recent_experiences, &recent_count, recent_ids) != 0)
             life_history.incomplete = 1;
         history_unavailable = life_history.incomplete;
@@ -9112,6 +9117,8 @@ static char *chat_with_relevant_memories(
 
     R2DialogueOverlap overlap = {0};
     const char *bound_cue_section = NULL;
+    uint64_t relation_lookup_ms = 0;
+    size_t observed_cues = 0, late_observed_cues = 0;
     Message *life_rows = NULL;
     size_t life_count = 0;
     const char *recent_topic_sections[R2_TURN_RECENT_EXPERIENCES] = {0};
@@ -9136,7 +9143,8 @@ static char *chat_with_relevant_memories(
                results. Relation discovery also receives the later
                independently observed selected topic records. Never
                reconstruct a receipt from an ID or rendered text. */
-            size_t cue_count = life_count < R2_CI_CONTEXT_CUES ? life_count : R2_CI_CONTEXT_CUES;
+            size_t prefix_count = life_count < R2_CI_CONTEXT_CUES ? life_count : R2_CI_CONTEXT_CUES;
+            size_t cue_count = prefix_count;
             int64_t cue_ids[R2_CI_CONTEXT_OBSERVED_CUES] = {0};
             R2CITurnCueReceipt cue_receipts[R2_CI_CONTEXT_OBSERVED_CUES] = {0};
             memcpy(cue_ids, life_history.ids, cue_count*sizeof(*cue_ids));
@@ -9150,9 +9158,22 @@ static char *chat_with_relevant_memories(
                     break;
                 }
             }
+            if (r2_evidence_generation_valid(&life_history.cognitive_generation))
+                for (size_t i=0;i<cue_count;i++) {
+                    const R2EvidenceKey *key = &cue_receipts[i].key;
+                    if (!r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG ||
+                        key->id!=cue_ids[i] ||
+                        memcmp(key->generation.bytes, life_history.cognitive_generation.bytes, 16)) continue;
+                    ++observed_cues;
+                    if (i>=prefix_count) ++late_observed_cues;
+                }
             int64_t selected_cue = 0;
+            uint64_t relation_started_ms = r2_log_elapsed_ms();
             char *concept = r2_cognitive_turn_metadata(&life_history.cognitive_generation,
                                                        cue_ids, cue_count,cue_receipts,&selected_cue);
+            uint64_t relation_ended_ms = r2_log_elapsed_ms();
+            relation_lookup_ms = relation_ended_ms >= relation_started_ms ?
+                relation_ended_ms - relation_started_ms : 0;
             if (concept) {
                 /* Bind the verified ID to the exact already materialized
                    native section, not a later text search or reread. */
@@ -9169,6 +9190,9 @@ static char *chat_with_relevant_memories(
 #endif
         }
     }
+    fprintf(stderr, "[R2 Topic Timing] rows=%zu observed=%zu late=%zu native_ms=%" PRIu64
+        " relation_ms=%" PRIu64 " rendered=%d\n", life_history.count, observed_cues,
+        late_observed_cues, native_topic_ms, relation_lookup_ms, bound_cue_section != NULL);
     r2_history_release(&life_history);
 
     char retrieval_status[512];

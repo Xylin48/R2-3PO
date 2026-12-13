@@ -18,7 +18,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import await_condition, durable_history, native_snapshot, preserve_history, ro
-from r2_cognitive_mixed_workload import append_corpus, progress, stop_trial, timed_append
+from r2_cognitive_mixed_workload import append_corpus, measured_topic, progress, stop_trial, timed_append
 from r2_cognitive_pending_compatibility import compile_fixture
 
 PENDING, APPLIED, OBSOLETE = 1, 2, 3
@@ -201,7 +201,12 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
             ((result_id,),) = db.execute("SELECT id FROM ci_extended_result_v1").fetchall()
         trace = log_path.read_text(errors="replace").splitlines()[log_start:]
         rows, _ = native_snapshot(workspace)
-        return verify_bound_adoption_context(supplied, trace, rows, result_id, crowd_recall)
+        verified = verify_bound_adoption_context(supplied, trace, rows, result_id, crowd_recall)
+        timing = measured_topic("\n".join(trace), True)
+        assert timing["rendered"] and timing["observed"] >= verified["verified_sources"] - 2, timing
+        if crowd_recall:
+            assert timing["late"] > 0, timing
+        return {**verified, "topic_timing": timing}
     assert "Original user message: reported preference" in supplied
     assert "Extended adoption receipt in index=" not in supplied
     assert "A revisable scoped pattern across the supplied preferences." not in supplied

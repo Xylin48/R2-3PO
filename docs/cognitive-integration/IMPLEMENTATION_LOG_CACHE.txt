@@ -6771,3 +6771,39 @@ when all existing required material fits. Actual whole-pair omission
 under a tight budget is distinguishable from discovery failure;
 V36 still needs a positive real native consumption case and V40
 requires measured mixed-load behavior.
+
+Audit 631 local oracle verification (actually executed): exact
+committed verify_bound_adoption_context (2813 ASCII bytes, FNV-1a
+cf119322) compiled and executed in Python. Positive normal and
+crowded traces passed. Eleven independently invalid cases rejected:
+wrong native archive ID despite identical text, changed reply, wrong
+relation cue, result identity, reconsideration, incomplete freshness,
+missing pair allocation, missing prompt admission, prefix-only crowd,
+duplicate lookup, missing synthesis. Fixture inputs are synthetic;
+this checks the oracle, not actual model-bound recall.
+
+### Audit 632 | 2026-12-12 | P5 Phase F | Separate native topic and relation lookup timing
+
+Existing turn retrieval profile was emitted before concept metadata
+lookup, so it could not isolate the extra exact observation and
+association work introduced in 626–630. Add one separate foreground
+[R2 Topic Timing] line after materializing native topic records and
+constructing relation context, measuring existing native topic query
+(including owner snapshot observations) and metadata lookup/formatting
+intervals independently. Count valid selected cue identities and the
+late subset, native row count, and successfully bound rendered metadata.
+No text, new model request, persistent schema, or new database read.
+Disabled build emits native selection time with zero cognitive counters.
+Metadata interval may include early return/no usable result; rendered
+is not final wire admission. The existing allocator/prompt audits
+remain authoritative for actual final pair admission.
+
+V40 mixed runner requires one exact topic timing sample for each
+measured foreground turn, validates the observed/late bounds and
+zero cognitive work in disabled mode, and reports p50/p95/max for
+native selection and metadata lookup separately with coverage counts.
+The positive mixed extended recall reports its actual topic timing
+beside the exact consumed native cue/result receipt. No claimed
+performance improvement, as these production trials remain unexecuted.
+The timer is millisecond resolution and separate from end-to-end
+polling latency and model transport; compare identical corpora only.
