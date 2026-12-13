@@ -1,0 +1,691 @@
+=======================================================================
+R2-3PO: COGNITIVE INTEGRATION WORKBOOK
+VOLUME V — EXTENDED HISTORICAL UNDERSTANDING AND RECURRENT KNOWLEDGE
+=======================================================================
+10 December 2026 | Revision 1.0
+Companion to Volumes I–IV; continuation at executable checkpoint
+3ce6497111e02af4854cb621ab97e469522b90a7.
+
+READING CONTRACT
+
+This volume is an engineering extension of Volume II sections 06, 10–13,
+Volume III Phase F and its experimental workbook, and Volume IV sections
+07, 09–11. Read the previous books, their references, and actual
+implementation logs before modifying code. It does not supersede native
+ownership, the Nintendo-style compatibility principle, or the creator's
+scope. The pending designs below are hypotheses and acceptance
+requirements, not implemented features. Concrete table names and
+thresholds not already in code are illustrative.
+
+Use WORK_MODE_HANDOFF_2026-12-10.md as the operational work order; use
+this book to resolve the technical meaning of the next phases. The
+current source and precise test receipts decide what really works.
+
+-----------------------------------------------------------------------
+01. FROM A RECORD OF EXPERIENCE TO UNDERSTANDING
+-----------------------------------------------------------------------
+
+The original four logical roles are active workspace, intermediate
+integration, durable episode history and associative knowledge. A
+canonical registry and a persistent cognitive cache support the roles.
+An experience starts in a real native source owner. A useful relation
+can develop over multiple experiences, and influence later attention.
+This does not imply that every experience requires a relation, every
+relation requires adoption, or every thought requires a new model call.
+
+The design distinguishes the following propositions, which must never
+be collapsed into one boolean:
+
+  exists in native owner
+  -> identity registered
+  -> reference in a candidate's dependency inventory
+  -> native read attempted
+  -> exact revision observed
+  -> admissible text actually supplied to the reasoning model
+  -> explicit model interpretation recorded
+  -> interpretation integrated with other interpretations
+  -> whole coverage and provenance verified
+  -> explicitly chosen revisable working relation
+  -> destination result committed and available to later recall
+
+Arrows indicate possible dependencies, not compulsory processing.
+Unavailable evidence is not evidence against a relation. A repeated
+retrieval is not an independent experience. A model paraphrase is not
+new native testimony. A complete inventory is not complete semantic
+review. A complete synthesis is not an adoption decision.
+
+The implemented earlier bounded cumulative path supports 4–42 distinct
+Life Log roots. The extended catalog removes the active-history window
+from membership discovery; the latest extended assessment and synthesis
+headers remove that fixed array from their own path. The final extended
+adoption/delivery path remains to be implemented and verified.
+
+FIGURE V-01 — Distinct meanings along the extended cognitive cycle
+
+  Actual experience -------> native owner / revision
+                                    |
+                                    v
+                 extended dependency inventory
+                     |                   |
+                missing source      exact native read
+                     |                   |
+                explicit gap         actual supplied text
+                     |                   |
+                     +--- revisit    explicit interpretation
+                                         |
+                                         v
+                             cumulative semantic synthesis
+                                         |
+                              whole-chain verification
+                                         |
+                          optional explicit knowledge choice
+                                         |
+                             durable destination receipt
+                                         |
+                         later recall and reconsideration
+                                         |
+                           future actual native experience
+
+The feedback connection affects future selection and reasoning; it does
+not generate new original experience out of its own prior output.
+
+-----------------------------------------------------------------------
+02. CURRENT CONTRACTS AND IMPLEMENTATION BOUNDARY
+-----------------------------------------------------------------------
+
+Existing index materializations:
+  ci_inventory_pass / ci_inventory_source
+  ci_inventory_extra_epoch / ci_inventory_membership_epoch
+  ci_inventory_native_pass / ci_inventory_native_source
+
+Existing extended workspace records:
+  ci_extended_session
+  ci_extended_assessment
+  ci_extended_synthesis
+
+Inspect r2_ci_inventory_state.h, r2_ci_inventory_build.h,
+r2_ci_inventory_page.h, r2_ci_inventory_native_state.h,
+r2_ci_inventory_native.h, r2_ci_extended_state.h,
+r2_ci_extended_assessment.h and r2_ci_extended_synthesis.h.
+
+The catalog holds candidate ID, full classification and cue high-water
+marks, observed epoch, unique dependency count, distinct Life Log root
+count, roles and chained digest. It includes original classification
+and formation/cue provenance. Keyset order is by canonical index ref,
+not native event number. Original evidence is still owned natively.
+A sensor-journal mirror is separately refreshable but does not count
+as an extra independent Life Log root. The old 32-classification and
+8-comparison windows remain active selection limits, not historical
+retention limits.
+
+Native sweep membership is separately bound from content revision.
+A sequential read may discover a revision that invalidates the
+observed catalog. The frozen membership permits further reads without
+starting again for that reason alone; the later validation stage checks
+receipts against an observed epoch. A membership or owner barrier can
+restart the sweep. This is not a simultaneous snapshot of all owners.
+
+The extended assessment session currently binds:
+  thread, start checkpoint version, candidate,
+  target and journal generations,
+  observed catalog epoch and root count,
+  canonical concept review and inventory digest,
+  domain-separated seed hash.
+
+An assessment includes original reasoning receipt, slot and checkpoint,
+native generation/ID, observation, revision/digest, explicit category,
+rationale and preceding/next assessment chain. One assessment per
+distinct Life Log root per session. Root selection is ordered and
+currently cannot advance past a root for which no admissible utterance
+is supplied. An explicit decline or omitted optional JSON does not
+advance the assessment cursor. The system must not treat that as a
+retrieval failure.
+
+Synthesis offers two actual stored rationales and the previous
+synthesis. An optional explicit model integration stores its own
+receipt/checkpoint, exact page bounds and predecessor hash. It does not
+increase the maximum three actual native utterances per inference; the
+current synthesis path uses one fresh utterance to leave context space.
+An odd last page is possible. The notes remain model interpretations,
+not fresh native source records.
+
+Existing code verifies each new record and recent tail/predecessor.
+A complete independent audit of every historical link is still
+required for extended adoption. The current native and semantic path
+has isolated C/SQL boundary test reports but no complete native runtime
+or live model acceptance. See the operational handoff for test status.
+
+-----------------------------------------------------------------------
+03. UNRESOLVED SOURCE IS A FIRST-CLASS STATE (PROPOSED)
+-----------------------------------------------------------------------
+
+Problem: one old root may have been deleted, be temporarily unavailable,
+lack an original user utterance, or exceed the admissible input bound.
+The current strict assessment order can starve every later root.
+Skipping it without a durable record would falsely imply coverage.
+Assigning 'irrelevant' would invent semantic meaning.
+
+Use existing registry status and retrieval gap conventions. Separate:
+
+  A. Not attempted: no native source attempt on this traversal.
+  B. Attempted with unresolved reason: actual observed absence,
+     unavailability, generation mismatch, or no admissible text.
+     Preserve distinctions from the existing source resolution API.
+  C. Available/supplied but no explicit assessment: R2 declined or
+     deferred interpretation; not a missing native record.
+  D. Explicit semantic assessment: actual supplied slot and category
+     support, contradict, irrelevant, or uncertain, with rationale.
+
+A semantic uncertainty in D is itself an interpretation; do not equate
+it with B. A quota omission, yield, failed inference, invalid JSON,
+or stale competing checkpoint is not an observed source gap. If
+recording C or scheduling a different root after repeated declines,
+make this a distinct deferred assessment state. Never convert a model's
+choice not to assess into an automatic interpretation.
+
+An unresolved record needs exact session/basis, root ref/key, actual
+attempt provenance (native or validated read receipt as applicable),
+reason and state transition identity. Record what was observed at
+the time, not what an unavailable owner might have contained. For a
+resolved revision whose utterance is inadmissible, preserve revision
+identity and the actual admission outcome, without storing copied text
+or treating an oversize utterance as empty. For a missing record, do
+not invent a revision/digest or pretend there was a supplied slot.
+
+Design options to evaluate:
+  - A separate additive traversal ledger that distinguishes assessment
+    links from gap/deferred links and leaves the old immutable assessment
+    table/chain intact.
+  - A new explicitly versioned extended traversal/session format with
+    a typed outcome sequence and separate semantic chain.
+  - A bounded retry/deferred-root inventory keyed by session and root,
+    with traversal order and semantic order explicitly distinct.
+
+Do not silently alter historical assessment ordinal meaning. The old
+synthesis assumes contiguous assessment order. Extending gap traversal
+requires preserving old sessions and decoding old/new formats or
+maintaining separate traversal and assessment ordinals. Do not add a
+gap to the old assessment table using a fake reasoning receipt, a
+fabricated slot or kind zero merely to satisfy its constraints.
+
+There is a design decision here: should a gap advance a traversal
+cursor without an inference checkpoint? Deterministic native read
+bookkeeping does not require a model call (IV §11). If it lives in
+workspace, bind it to the same session and actual current thread
+version or use a clearly separate traversal receipt with idempotent
+transition. Do not create a fictitious reasoning checkpoint. Respect
+the existing derived-store serialization contract and foreign keys.
+Explain the chosen design and test restart between its boundaries.
+
+-----------------------------------------------------------------------
+04. ORDERING, RETRY AND ACCOUNTING (PROPOSED)
+-----------------------------------------------------------------------
+
+Maintain independent progress dimensions. Possible names:
+  catalog_roots
+  traversal_attempted_distinct
+  explicit_assessed_distinct
+  unresolved_distinct
+  deferred_distinct
+  not_attempted_distinct
+  integrated_assessments
+  validation_progress
+  adopted_result
+
+All counts are scoped to one exact membership/observed basis and
+current disposition per root. Historical attempts remain separately
+attributable. Do not sum retries as extra roots. In a simple exclusive
+state representation, catalog_roots equals the sum of unattempted,
+unresolved, deferred and assessed roots. Traversal completeness
+requires no unattempted roots. Semantic completeness requires every
+required root assessed with no unresolved/deferred roots; the
+assessment category 'uncertain' may still prevent adoption under
+the chosen evidence policy. Synthesis completeness refers to the
+actual current assessment set, not all possible historical knowledge.
+
+Use stable keyset enumeration and durable cursor/receipts. Preserve
+fairness to newer and older roots, candidates, and foreground tasks.
+A transient outage must not busy-loop at the beginning of the same
+catalog. Revisit through existing scheduler/attention opportunities.
+Use measured bounded retry, not a fixed model response or guessed
+eligibility. The existing 900-second historical sweep cadence is a
+starting context, not an instruction to force a thought every 900 sec.
+A genuinely stable waiting thread may remain waiting.
+
+Consider the distinction between a traversal in progress, a pass
+attempted with unresolved roots, and an actually fully assessed pass.
+Make each visible as appropriate to private reasoning metadata and
+inspection APIs, without overwhelming user-facing messages. A gap
+ledger may supply a useful reason for waiting; it cannot grant an
+adoption operation. A large number of successful reads does not
+establish how many utterances were actually presented to the model.
+
+FIGURE V-02 — Coverage versus interpretation
+
+  root A: supplied -> explicit support        [assessed]
+  root B: source unavailable                 [unresolved]
+  root C: supplied -> model declines          [deferred]
+  root D: supplied -> explicit contradiction [assessed]
+  root E: not yet selected                    [unattempted]
+
+  attempted/traversed != assessed != integrated != adopted
+
+Correct output can report partial progress and preserved uncertainty.
+It cannot state that the whole proposition was learned.
+
+-----------------------------------------------------------------------
+05. CORRECTION, REAPPEARANCE AND SESSION CONTINUITY (PROPOSED)
+-----------------------------------------------------------------------
+
+Revision invalidation is fundamental. Native owner generation and
+identity disambiguate database replacement and same numeric IDs.
+A source revision may change because the actual record changes.
+An observation counter can increase when content is unchanged. Do
+not invalidate an otherwise stable semantic session merely because
+of that counter or the transient periodic native pass number.
+
+The catalog's candidate-local dependency stamp must include affected
+endpoint-only and comparison-only sources as well as classified
+sources; unrelated source changes should not discard the session.
+Membership, original classification/cue provenance, owner generation,
+and actual revision changes can invalidate the review. Inspect the
+current trigger/epoch implementation rather than adding redundant
+global invalidation to every observation.
+
+For correction/reappearance:
+  1. Record the actual new native observation via the existing owner
+     adapter and registry.
+  2. Invalidate dependent observed review/catalog as required.
+  3. Retain old session, gap, assessment and synthesis as historical
+     attributed interpretations, not current evidence.
+  4. Rebuild/reconcile the affected catalog and select the next current
+     interpretation work using existing continuation identity.
+  5. If reuse of an unchanged assessment is later implemented, verify
+     exact source revision, proposition scope, dependency context and
+     session lineage. A matching text hash alone is not enough. Use
+     explicit attributed reuse, not silent transplant.
+
+The initial conservative design restarts semantic review on a changed
+basis, preserving all old receipts. This is simpler to verify, but
+costly for enormous catalogs under frequent corrections. Measure
+before introducing incremental reuse. At minimum, avoid resetting
+because of unrelated writes or observation-only counters.
+
+Check whether the latest-session lookup could resurrect a prior
+session after an intervening canonical review change that did not
+advance catalog epoch. A session may be preserved across ordinary
+non-assessment checkpoints on an unchanged basis; this is not the
+same as silently reviving a stale session after a changed basis.
+Document explicit session validity/invalidation and test both cases.
+Do not hide the issue by searching backwards for any matching digest.
+
+Missing native records may be retained as historical references where
+the native owner contract permits it; do not delete historical evidence
+to make semantic coverage pass. Respect the existing user correction
+and deletion semantics and data retention requirements.
+
+-----------------------------------------------------------------------
+06. BOUNDED COMPLETE CHAIN VERIFICATION (PROPOSED)
+-----------------------------------------------------------------------
+
+The latest extended assessment and synthesis chains authenticate
+local content and link identity by hashing. They are not a substitute
+for independently validating the entire sequence, its catalog
+membership and original source attribution. A changed early note,
+deleted earlier link or source receipt mismatch may not be visible
+from checking only the final two rows.
+
+Build a bounded audit with a durable or reconstructible cursor tied to:
+  - workspace generation, thread, session start and original seed;
+  - index/target and journal generations, candidate and review;
+  - exact catalog epoch/digest, high-water marks and root membership;
+  - expected assessment tail, counts, disposition inventory and hash;
+  - expected synthesis tail, page range and hash;
+  - actual thread/checkpoint boundary relevant to the decision.
+
+The audit must not authorize any future operation from an obsolete
+tail. If an ordinary checkpoint changes without changing the relevant
+session/chain, define whether validation remains reusable and prove
+that no other operation substituted content. Choose explicit
+semantics; do not ignore checkpoint identity or make incidental
+counter increments restart a long audit indefinitely.
+
+Verification steps:
+  Seed: recompute session fingerprint from canonical inputs, validate
+        original start checkpoint and target/journal binding.
+  Roots: enumerate the catalog in exact canonical order, not a list
+         of arbitrary matching native IDs; verify each necessary
+         disposition, uniqueness and source role. Count mirror
+         dependencies separately. If a gap/deferred state remains,
+         the audit can record incomplete coverage, never success.
+  Assessments: read each original reasoning receipt/slot and its
+         checkpoint. Verify native identity, observation/revision/
+         digest, original rationale/category, operation exclusivity,
+         order, predecessor hash, and recomputed chain. Verify
+         current observed dependency state separately.
+  Synthesis: validate exact page width, contiguous assessment input
+         bounds, actual preceding synthesis receipt/digest, exact
+         underlying rationale chain, original checkpoint attribution,
+         note encoding and recomputed hash. The final odd page must
+         not be skipped. A complete synthesis must consume exactly
+         the intended assessment sequence.
+  Completion: compare recomputed tails, counts, catalog/review and
+         all binding identities. Commit a precise audit receipt only
+         after successful complete verification at the intended
+         boundary. A changed dependency or modified earlier chain
+         invalidates the corresponding result.
+
+Bounded output rows alone do not imply bounded database work. Check
+indices and query plans. No full-array stack allocation proportional
+to lifetime history. No transaction spanning native callback or
+inference. Avoid holding an index read lock while performing a long
+workspace operation. Make crash/retry behavior explicit.
+
+A cache of successful audit progress needs a mutation-invalidation
+contract for earlier rows, not just a latest hash stored in a mutable
+state table. Prefer immutable append-only semantic records by design
+with explicit repair/replacement semantics. Test old-row corruption
+and interrupted verification. Decide which checks are feasible for
+supported normal operations and which require a separate integrity
+audit; do not claim tamper resistance stronger than the implementation.
+
+-----------------------------------------------------------------------
+07. TRANSFERABLE EXTENDED KNOWLEDGE MANIFEST (PROPOSED)
+-----------------------------------------------------------------------
+
+The existing cumulative manifest already preserves original
+assessment and synthesis provenance across workspace replacement for
+bounded adoption. Extend that principle; do not merely raise 42 to a
+larger compile-time number or store a giant JSON array.
+
+A normalized manifest should contain, at minimum:
+  operation identity (workspace generation, originating receipt),
+  candidate and directed proposition identity/scope,
+  exact target and journal binding,
+  canonical observed review and catalog fingerprint,
+  all source dependencies (including mirrors, roles and revision),
+  original assessment receipt/version/slot/key/revision/observation,
+  category and original rationale/hash,
+  synthesis page identity, exact bounds, previous page and note/hash,
+  full-chain audit boundary and coverage result,
+  explicit adoption decision rationale and final operation digest.
+
+Original assessment observation is not delivery-time observation.
+The same source revision may be observed later at a higher counter;
+preserve both accurately. Never replace original provenance with the
+latest read merely because content matches. Native utterance text
+continues to live in the source owner, not in every manifest row.
+No model-generated text becomes a native fact by appearing in a
+manifest.
+
+Design the streaming/page contract so the destination can verify the
+same normalized manifest without accessing a removed workspace.
+Distinguish staged/incomplete from committed result. Possible design:
+  1. Pin an exact workspace decision and immutable session boundary.
+  2. Build bounded durable manifest chunks under that identity.
+  3. Verify all chunks, exact order and final digest, without holding
+     an unbounded transaction across all data or inference.
+  4. Transfer staged normalized records to index with idempotent IDs.
+  5. Verify destination completeness and independent provenance.
+  6. Publish a single effective knowledge result only when complete.
+
+This is a proposal, not a requirement to reproduce these table names.
+A staged destination must be invisible to learned-knowledge retrieval.
+Exact duplicate replay is acceptable; conflicting replay is a
+diagnostic, not permission to overwrite. Preserve legacy direct and
+bounded manifests and read/write contracts. Review how old binaries
+interpret unknown sidecars, result kinds and pending state; prove
+native compatibility rather than assuming old executables ignore
+every new table safely.
+
+Do not use a copied aggregate as the sole proof of source coverage.
+Every root and every necessary dependency needs durable linkage.
+Measure storage and lookup cost under realistic history sizes.
+
+-----------------------------------------------------------------------
+08. EXPLICIT ADOPTION, DELIVERY AND THE FEEDBACK LOOP (PROPOSED)
+-----------------------------------------------------------------------
+
+Adoption eligibility is not adoption. The existing direct and bounded
+cumulative paths use an explicit model choice and evidence policy.
+Retain their meaning and preserve their tests. A new extended choice
+must be available only when the model has actually been offered the
+validated complete synthesis and current scoped source context, and
+the documented eligibility policy holds.
+
+Initial conservative policy: preserve existing effective-basis and
+meta-learning eligibility requirements, at least two distinct
+supporting roots including one outside the directed endpoints,
+and exclude unresolved, stale, contradictory or uncertain coverage
+where the current policy requires that. Inspect actual current code
+before translating policy. Irrelevant is an explicit assessment,
+not extra support. A mirror is not another corroboration. Do not
+silently infer causal conclusions from correlation or repeated text.
+If the existing policy differs, preserve behavior and record the
+reason for any proposal to change it.
+
+A model can decline or request further evidence. No default adoption
+when synthesis completes, no auto-generated learned conclusion, and
+no intent if optional metadata was omitted from its input. Validate
+the exact selected operation and source/manifest binding after
+inference. Preserve the original note and checkpoint semantics.
+
+Reuse existing knowledge pending/delivery lane and the original
+idempotent result ID ordering. Implement bounded fresh verification
+of required native dependencies, distinct from cached earlier
+observations. Preserve pending state on recoverable temporary outage.
+If actual current evidence changes, mark the operation obsolete or
+requiring reconsideration according to the documented contract,
+rather than changing an old decision's evidence in place.
+
+Crash boundaries to test:
+  before durable workspace intent;
+  after workspace intent but before any destination staging;
+  during staged manifest construction/transfer;
+  before final destination publication;
+  after destination commit but before workspace acknowledgement;
+  after acknowledgement and ordinary restart;
+  workspace replacement with retained destination result;
+  changed source while the operation is pending.
+
+On exact replay, return the same committed result and acknowledge once.
+No partially transferred manifest may be visible as current adopted
+knowledge. No silent success on receipt mismatch. No loss of pending
+intention because the worker yields or exits normally. No native owner
+write is authorized by an associative knowledge receipt.
+
+The final acceptance is **actual later consumption**. Trace from the
+published result through the existing associative recall path and
+context builder to a subsequent independent question or thought.
+Demonstrate that relevant learned information changes the supplied
+context without treating R2's own earlier interpretation as new
+testimony. Supply a later contrary native observation; verify that
+the learned relation's current/disputed/reconsider state changes
+and earlier original receipts remain readable. The circle is
+architecturally closed when later processing can consume earlier
+integrated knowledge and new actual experience can revise it.
+
+-----------------------------------------------------------------------
+09. RESOURCE BOUNDS, COMPATIBILITY AND PHASE G (PROPOSED)
+-----------------------------------------------------------------------
+
+Keep the logical architecture separate from the number of physical
+files. Current derived stores are workspace, queue, and index;
+native domain ownership remains. No fourth/fifth new file solely
+because a logical role has been named. A physical split is a
+measured Phase G decision, with migration/backup/rollback design.
+
+Test at least fresh initialization, legacy files with no new tables,
+partly initialized derived files, same numeric IDs in multiple
+owners, changed source generation, old workspace/candidate formats,
+restart during every durable handoff and missing optional derived
+stores. Test disabled build and runtime flags, not just cognitive
+configuration. Verify original native records and identities before
+and after. Old reader compatibility does not mean old executables
+understand every new cognitive feature; define supported version
+pairs, observed behavior and upgrade/rollback constraints.
+
+Measure:
+  candidate count and historical root/dependency count;
+  candidate-local versus global epoch changes;
+  scheduler attempts and useful units per lane;
+  outstanding reconciliation, native and semantic backlog;
+  time to revisit a deferred root and time to complete one pass;
+  cold/warm query plan and measured latency;
+  model input bytes/tokens and actual slot/page counts;
+  foreground p50/p95 latency with and without integration;
+  CPU, RSS, storage/page-cache growth and restart overhead.
+
+Use the same synthetic corpus and configuration for comparisons.
+One row per unit is not proof of low latency if the query scans a
+large table. Increasing the inference context is not a substitute
+for retaining essential turn history. Never truncate accepted user
+utterance or prior essential context to fit optional historical
+reasoning. Leave optional work pending and report exact omissions.
+
+The physical host is the creator's deployment environment, not
+a scratch test target during this handoff. Real-model behavior,
+actual GPU scheduling, device I/O and service readiness are
+separate final gates under Volume III §§12–14. Keep the actual
+startup identity, split model routing and native action owners.
+Do not claim those gates have passed from a synthetic fixture.
+
+-----------------------------------------------------------------------
+10. EXPERIMENTAL WORKBOOK — V-CASES (ALL PROPOSED)
+-----------------------------------------------------------------------
+
+For each case, preserve exact head, fixture provenance, command,
+result/exit status, actual source and derived rows and test level
+L0–L5 from III §10. Reuse the actual native owner adapters wherever
+possible. Test both success and failure. These cases are additive to
+III §11 and IV §13, not replacements. Mark unexecuted as unexecuted.
+
+V01  Stable extended catalog with >42 roots and at least one mirror:
+     exact membership, one independent root per identity.
+V02  Legacy reflexive endpoint: one root, merged subject/object roles.
+V03  Unrelated source revision and observation-only counter increase:
+     same valid catalog/session.
+V04  Old endpoint/cue/mirror correction: affected observed boundary
+     invalidates; old records survive.
+V05  Missing old root among valid later roots: explicit gap recorded,
+     later roots eligible, no invented semantic interpretation.
+V06  Temporary owner unavailability versus deleted record:
+     distinct observed reasons, no assumed native content.
+V07  Empty and oversized native text: exact admission result,
+     never a fabricated slot or silently shortened original.
+V08  Budget omission/yield/invalid JSON: no gap or assessment
+     attributed without an actual attempt/decision.
+V09  Model declines actual supplied root: explicitly deferred or
+     unchanged assessment state; fairness to later roots.
+V10  Restart after gap/traversal record but before later selection:
+     exact continuation, no duplicate root progress.
+V11  Missing root later reappears: actual new observation, current
+     eligibility rebuilt, historical gap preserved.
+V12  Changed membership while native traversal is frozen:
+     stale cursor rejected; no mixed-generation catalog.
+V13  Content correction during native traversal: read cursor need
+     not restart; validation catches changed observation.
+V14  Same thread with changed then apparently matching review:
+     no unintended resurrection of invalidated session.
+V15  Complete traversal with unresolved/deferred roots:
+     incomplete semantic coverage and no adoption.
+V16  Distinct explicit support/contradict/irrelevant/uncertain
+     categories remain visible in actual assessment receipts.
+V17  Wrong model slot or assessment root: reject without checkpoint
+     advance or classification/adoption side effects.
+V18  Mixed assessment/classification/synthesis/knowledge operation:
+     reject invalid combinations.
+V19  Failed insert during session/assessment checkpoint transaction:
+     roll back original thread version and all new ledger rows.
+V20  Synthesis with 53 assessed roots: 26 two-rationale pages and
+     one final one-rationale page; exact linked notes.
+V21  Changed old assessment note before recent tail:
+     whole-chain audit fails at original record.
+V22  Deleted/skipped ordinal or duplicate root:
+     audit cannot publish completion.
+V23  Original slot/revision/observation/digest altered:
+     attribution fails independently of a stored aggregate hash.
+V24  Old synthesis predecessor/note/page bound altered:
+     audit fails even if final tail is untouched.
+V25  Interrupt full-chain audit and restart:
+     stable exact audited prefix, no false completion.
+V26  Change catalog or relevant tail during audit:
+     reject/invalidate old completion receipt.
+V27  Optional extended metadata too large for JSON/token budget:
+     unavailable choice cannot be parsed as an authorized operation.
+V28  Completed valid synthesis with no explicit adoption decision:
+     no knowledge intent/result.
+V29  Contradictory or unresolved evidence, multiple mirrors:
+     no unsupported adoption or inflated support.
+V30  Explicit eligible extended adoption >42 roots:
+     persist original scope, assessment and synthesis provenance.
+V31  Transfer interrupted mid-manifest: incomplete staging invisible
+     to retrieval, exact restart/replay.
+V32  Fresh delivery revision differs from original assessment:
+     no stale commit; old decision retained as historical.
+V33  Native owner temporarily unavailable during delivery:
+     durable pending work, no busy-loop or invented completion.
+V34  Destination commit succeeds, acknowledgement fails:
+     replay same result identity, no duplicate learned relation.
+V35  Workspace replaced after acknowledged result:
+     destination independently retains exact manifest attribution.
+V36  Later relevant query actually consumes adopted relation;
+     supplied context links original evidence and interpretation.
+V37  Later genuine contradictory experience revises result state;
+     no mutation of original native observation or old receipt.
+V38  Native legacy mode / disabled derived stores:
+     original foreground turns, diaries and action semantics work.
+V39  Legacy database upgrade and supported rollback fixture:
+     exact native IDs/text/ownership preserved; no destructive reset.
+V40  Long synthetic history and ongoing new experiences:
+     bounded resource use, fairness, measurable foreground latency,
+     no systematic starvation and normal shutdown.
+
+A pass in V01–V40 is scoped to the specific actual test. Passing
+database tests is not proof of learned cognition in a deployed R2.
+Treat failed cases as information about the real system, not obstacles
+to a report. Document root cause and retest affected prior behavior.
+
+-----------------------------------------------------------------------
+11. ENGINEERING DECISION RECORD AND NEXT CHECKPOINT
+-----------------------------------------------------------------------
+
+Existing creator decisions retained:
+  recurrent cognitive architecture and persistent learning;
+  native backward compatibility;
+  direct source inspection and actual verification;
+  no hardcoded learned facts or fabricated experiential history;
+  preserve original startup identity and model split;
+  defer Living Colors and Alternate Self Lab integration.
+
+Decisions introduced by this companion as proposals:
+  explicit gap/deferred traversal distinct from semantic assessment;
+  independent traversal, assessment, synthesis and validation counts;
+  whole-chain audit before extended adoption;
+  normalized paged manifest with incomplete staging invisible;
+  explicit optional adoption, bounded fresh delivery and actual
+  downstream associative consumption.
+
+Open engineering choices:
+  exact gap/session format and migration path;
+  fairness/revisit policy for unresolved/deferred roots;
+  whether unchanged assessments can be explicitly reused after
+  correction without changing their contextual interpretation;
+  stable audit progress invalidation contract and storage cost;
+  manifest staging and atomic publication strategy for large history;
+  explicit adoption policy for uncertain/irrelevant roots;
+  resource limits on actual host after offline acceptance.
+
+Next implementation: P0 baseline verification and P1 gap traversal
+as specified in WORK_MODE_HANDOFF_2026-12-10.md. Only progress to
+extended adoption after the prerequisite contracts work. Append
+dated decisions and test outcomes to implementation logs and the
+return handoff. Do not silently modify earlier historical books to
+make them describe an implementation that did not exist.
+
+The broader goal remains the same: genuine observations can become
+persistent, revisable understanding that informs later choices and
+can itself be reconsidered in light of future experience. No table,
+hash, model response or diagram alone establishes that goal.
+
+=======================================================================

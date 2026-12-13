@@ -48,6 +48,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "r2_diary.h"
+#include "r2_evidence_identity_sqlite.h"
 #include "r2.h"
 #include "r2_input.h"
 #include "Log.h"
@@ -1737,6 +1738,53 @@ static sqlite3 *diary_open_reader(void)
         return NULL;
     }
     return reader;
+}
+
+/* Enrollment uses the existing diary writer under its lifecycle lock.
+ * Scoped and unscoped reads use the existing read-only connection. */
+int r2_diary_evidence_enroll(R2EvidenceGeneration *out)
+{
+    pthread_mutex_lock(&r2_diary_write_lock);
+    int rc = r2_evidence_generation_ensure(atomic_load(&diary_read_ready) ? r2_diary_db : NULL,out);
+    pthread_mutex_unlock(&r2_diary_write_lock);
+    return rc;
+}
+
+int r2_diary_evidence_scoped_page(int64_t after, int64_t through,
+                                  size_t limit, R2EvidenceScopedPage *out)
+{
+    if (!out) return -1;
+    sqlite3 *reader = diary_open_reader();
+    int rc = r2_evidence_read_scoped_sqlite(reader,R2_EVIDENCE_DIARY,
+                                            after,through,limit,out);
+    if (reader && sqlite3_close(reader) != SQLITE_OK) {
+        r2_evidence_scoped_release(out);
+        return -1;
+    }
+    return rc;
+}
+
+int r2_diary_evidence_page(int64_t after_id, int64_t through_id,
+                           size_t limit, R2EvidencePage *page)
+{
+    if (!page) return -1;
+    sqlite3 *reader = diary_open_reader();
+    int rc = r2_evidence_read_sqlite(reader, R2_EVIDENCE_DIARY,
+                                     after_id, through_id, limit, page);
+    if (reader && sqlite3_close(reader) != SQLITE_OK) {
+        r2_evidence_release(page);
+        return -1;
+    }
+    return rc;
+}
+
+int r2_diary_evidence_get(int64_t id, R2EvidencePage *page)
+{
+    if (id <= 0) {
+        if (page) *page = (R2EvidencePage){0};
+        return -1;
+    }
+    return r2_diary_evidence_page(id - 1, id, 1, page);
 }
 
 static int diary_query(const char *query, int limit, int allow_wildcards,

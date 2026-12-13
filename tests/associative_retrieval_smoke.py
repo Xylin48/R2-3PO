@@ -69,20 +69,20 @@ require(
     "the associative plan cache resets before each new foreground turn",
 )
 require(
-    "get_relevant_memories(associative_query, memory_limit, SIZE_MAX," in builder
+    "get_relevant_memories_with_spans(associative_query, memory_limit, SIZE_MAX," in builder
     and "extract_memory_keywords(associative_query, keywords)" in builder,
     "generated associations are used to search persistent memory and Life Log history",
 )
 
 rank_start = core.find("static int r2_memory_has_keyword(")
-rank_end = core.find("static char *get_relevant_memories(", rank_start)
+rank_end = core.find("static char *get_relevant_memories_with_spans(", rank_start)
 require(
     rank_start >= 0 and rank_end > rank_start
     and "isalnum((unsigned char)match[-1])" in core[rank_start:rank_end]
     and "isalnum((unsigned char)match[length])" in core[rank_start:rank_end],
     "memory cues use whole-token boundaries instead of substring collisions",
 )
-memory_start = core.find("static char *get_relevant_memories(")
+memory_start = core.find("static char *get_relevant_memories_with_spans(")
 memory_end = core.find("\nstatic ", memory_start + 1)
 memory_ranker = core[memory_start:memory_end]
 require(
@@ -95,11 +95,14 @@ require(
     "char *memory_copy = strdup(memory);" in memory_ranker
     and "char *category_copy = strdup(category);" in memory_ranker
     and "char *updated_copy = strdup(updated);" in memory_ranker
-    and "if (!memory_copy || !category_copy || !updated_copy)" in memory_ranker
+    and "char *saved_copy = strdup(saved);" in memory_ranker
+    and "if (!memory_copy || !category_copy || !updated_copy || !saved_copy)" in memory_ranker
     and "free(memory_copy);" in memory_ranker
     and "free(category_copy);" in memory_ranker
     and "free(updated_copy);" in memory_ranker
-    and "candidates[insert_at].updated_at = updated_copy;" in memory_ranker,
+    and "free(saved_copy);" in memory_ranker
+    and "candidates[insert_at].updated_at = updated_copy;" in memory_ranker
+    and "candidates[insert_at].first_saved = saved_copy;" in memory_ranker,
     "allocation failure cannot put a partially initialized record into ranking or result formatting",
 )
 ranked_scan = memory_ranker.split("\n    } else {", 1)[0]
@@ -112,21 +115,31 @@ require(
     "keyword ranking retains only top results and avoids quadratic C and full-table SQL sorts",
 )
 require(
-    "r2_diary_visit_search" in builder and "r2_append_visual_associations" in builder
-    and "r2_visual_visit_search" in core,
+    "r2_collect_diary_messages(" in builder and "r2_collect_visual_messages(" in builder
+    and "r2_diary_visit_search" in core and "r2_visual_visit_search" in core,
     "the same associations also search the separate diary and visual experience stores",
 )
-association_start = core.find("static int r2_collect_associated_rows(")
+association_start = core.find("static R2AssociationResult r2_collect_associated_rows(")
 association_end = core.find("static pthread_mutex_t r2_associative_query_cache_lock", association_start)
 association_search = core[association_start:association_end] if association_start >= 0 and association_end > association_start else ""
 require(
-    "searches < 6" in association_search
-    and "keywords, keyword_count, r2_diary_visit_search" in builder
-    and "r2_collect_associated_rows(keywords, keyword_count, r2_visual_visit_search" in association_search
-    and "search_fn(keywords[i], 3, r2_history_append_bounded_row, &bounded)" in association_search
-    and "r2_visual_visit_recent(4, r2_history_append_bounded_row, &bounded)" in association_search
+    "#define R2_ASSOCIATION_CUE_LIMIT 6" in core
+    and "#define R2_ASSOCIATION_ROWS_PER_CUE 2" in core
+    and "#define R2_ASSOCIATION_RECENT_VISUAL_LIMIT 3" in core
+    and "searches < R2_ASSOCIATION_CUE_LIMIT" in association_search
+    and "r2_collect_associated_rows(keywords, keyword_count, r2_diary_visit_search" in association_search
+    and "r2_collect_associated_rows(keywords, keyword_count, search" in association_search
+    and "include_recent, r2_visual_visit_search, r2_visual_visit_recent," in association_search
+    and "int probe_limit = (int)selection->count + R2_ASSOCIATION_ROWS_PER_CUE + 1;" in association_search
+    and "search_fn(keywords[i], probe_limit," in association_search
+    and "int probe_limit = (int)first + R2_ASSOCIATION_RECENT_VISUAL_LIMIT + 1;" in association_search
+    and "recent(probe_limit, r2_history_append_bounded_row, &bounded)" in association_search
+    and "selection->count = before_count;" in association_search
+    and "selection->length = before_length;" in association_search
+    and "topic_rc == R2_ASSOCIATION_UNAVAILABLE" in association_search
     and "bounded->selection->incomplete = 1" in core
-    and "diary_unavailable = diary_incomplete || !diary_matches;" in builder
+    and "r2_history_append_messages(&selection" in association_search
+    and "diary_unavailable = diary_rc != 0 || diary_incomplete;" in builder
     and "visual_unavailable = visual_rc != 0 || visual_incomplete;" in builder,
     "diary and visual retrieval retain complete selected records and report bounded matches",
 )
@@ -139,16 +152,17 @@ require(
     and "selection->unsearched_cues = 1;" in life_history
     and "life_history.unsearched_cues" in builder
     and "ASSOCIATIVE SEARCH COVERAGE (historical search metadata)" in builder
-    and "diary_unavailable = diary_incomplete || !diary_matches;" in builder,
+    and "diary_unavailable = diary_rc != 0 || diary_incomplete;" in builder,
     "unsearched cues remain optional search metadata without displacing archive reviews",
 )
 require(
-    "RELATED DIARY REFLECTIONS" in builder and "RELATED VISUAL EXPERIENCES" in association_search,
+    "RELATED DIARY REFLECTIONS" in association_search and "RELATED VISUAL EXPERIENCES" in association_search,
     "diary and visual evidence is labeled as historical context rather than current fact",
 )
 require(
     "message_add(\"user\", message)" in core
-    and "CURRENT TURN RETRIEVED CONTEXT" in builder,
+    and "r2_wrap_retrieved_context(evidence[i]," in builder
+    and "CURRENT TURN RETRIEVED CONTEXT (associated historical evidence" in core,
     "the original user message remains a separate authoritative turn",
 )
 require(

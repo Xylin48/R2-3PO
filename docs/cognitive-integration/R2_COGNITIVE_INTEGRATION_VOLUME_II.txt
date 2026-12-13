@@ -1,0 +1,953 @@
+=======================================================================
+R2-3PO: COGNITIVE INTEGRATION WORKBOOK
+VOLUME II — ARCHITECTURE, DATA CONTRACTS AND CONTINUITY
+=======================================================================
+8 December 2026 | Revision 1.0 | Proposed design, not executable code
+Baseline: 795956e309d836f51a7142432c5e5f36a08af443
+Companion: Volume I, research and rationale; Volume III, implementation.
+
+CONTENTS
+  01. Functional contract and architecture
+  02. Identity, evidence references and temporal semantics
+  03. Short-term integration and the active workspace
+  04. Intermediate-term integration and pending consolidation
+  05. Long-term integration and the episode archive
+  06. Associative knowledge and the relational index
+  07. The recurrent coordinator
+  08. The source adapters and ownership matrix
+  09. Episode formation, binding and boundaries
+  10. Learning, evidence independence and revisions
+  11. Retrieval and construction of model context
+  12. Interrupted activity and cognitive continuity
+  13. Persistence, transactions, recovery and retention
+  14. Data contracts and candidate schemas
+  15. Resource budgets and physical storage comparison
+  16. End-to-end scenarios
+  17. Invariants and open architectural decisions
+
+01. FUNCTIONAL CONTRACT AND ARCHITECTURE
+-----------------------------------------
+The four layers should create one connected system, not four independent
+agents or four new authorities over existing state. The user's intention
+is for new experiences to cycle through short-term cognitive context,
+be retained in durable integrated history, and contribute to knowledge
+that can influence later cognition. Intermediate integration and the
+associative layer make explicit two functions that would otherwise be
+hidden in a transfer operation between short- and long-term stores.
+
+Proposed names:
+  r2_short_term.db          Active context and activation checkpoints.
+  r2_intermediate_term.db   Pending binding and consolidation work.
+  r2_long_term.db           Integrated episodes and stable evidence links.
+  r2_associations.db        Cross-source concepts and relational knowledge.
+
+These names refer to logical responsibilities. They are also candidates
+for separate SQLite files if measurement supports that arrangement.
+They are not yet approved paths, schema versions, or installation
+requirements. A single integration database with separate logical
+namespaces remains an alternative. Use the existing database conventions
+and initialized store inventory rather than assume these are the only
+files or place new files in an unrelated workspace.
+
+                         Existing specialist systems
+         Memory  Life Log  Diary  Reality  Reward  Visual  Other
+                             |       ^
+              committed evidence     | verified owner queries
+                             v       |
+                   Source adapters / evidence identity
+                             |
+                +------------+--------------+
+                v                           v
+      Short-term workspace <------> Intermediate integration
+                ^     |                      |       ^
+                |     | attention            |       | revision
+                |     v                      v       |
+                |   Coordinator <----> Long-term episode index
+                |     ^                      |       ^
+                |     |                      v       |
+                +-----+----------- Associative knowledge
+                      |
+                Reason / choose / act
+                      |
+                Existing action and observation owners
+
+This is a functional diagram, not an initialization dependency graph.
+Each arrow denotes a defined operation on evidence or state. The
+coordinator should be implemented as an extension of existing
+orchestration until there is a demonstrated reason to split it.
+No layer should call every other layer synchronously for every event.
+Use typed notifications and explicit source reads at ownership
+boundaries. Avoid re-emitting an event as a new event merely because
+a different layer has processed it.
+
+There are four distinct operations:
+  Encoding: preserve an actual source event or evidence reference.
+  Activation: make information relevant to the present task.
+  Consolidation: durably bind, compare or revise related evidence.
+  Learning: establish or modify a supported relation, expectation,
+            belief or competence representation.
+
+Encoding can occur before all other operations, and a long-term
+episode may exist while it is still open. Learning can occur on
+a verified observation immediately when the claim warrants it.
+A recall can activate old material without creating a new source
+event or a new copy of an episode. No stage must be forced to wait
+for a universal timer or model call.
+
+
+FIGURE II-01 — Four interacting memory roles
+Companion graphic: figures/II-01.svg
+Conceptual illustration; not runtime verification.
+
+  [ Native source owners ]
+          |
+          v
+  [ Short-term activation ]
+          |
+          v
+  [ Intermediate integration ]
+          |
+          v
+  [ Long-term episodes ]
+          |
+          v
+  [ Associative knowledge ]
+
+Logical roles, not mandated physical files; recurrent coordination.
+
+02. IDENTITY, EVIDENCE REFERENCES AND TEMPORAL SEMANTICS
+--------------------------------------------------------
+A reference must identify the logical source owner, the stable record
+identity and, where relevant, the revision and source instance.
+A bare integer is insufficient: Life Log event 52 and diary entry
+52 are not the same record. Conversely, a Diary mirror and a Life Log
+reflection event can refer to the same underlying episode.
+
+Candidate reference:
+  SourceRef {
+    owner_namespace;     // e.g. Life Log, Diary, Memory, Visual
+    store_identity;      // persistent local database generation
+    record_kind;         // event, memory, observation, belief, etc.
+    record_id;           // source's native stable key
+    source_revision;     // if mutable, revision or exact snapshot digest
+    provenance_kind;     // observed, reported, derived, hypothetical, ...
+  }
+
+The serialized representation should be deterministic and unambiguous.
+A reference is not a path supplied by model text. Resolve it through
+the registered adapter for that owner. Cross-database foreign keys
+are not enforced by SQLite across files; validate references through
+owner APIs and retain an explicit missing/retracted/deleted state
+where appropriate. Never resolve missing record 52 by selecting
+the nearest available record or reusing a different store's ID.
+
+Retain two related but different identities:
+  Record identity: the source's native row or event.
+  Independent evidence identity: the original observation or activity
+      from which one or more records derive.
+
+An episode identity is an integration-layer key assigned once.
+Its membership can evolve; an episode is not its title, timestamp,
+body text, hash or embedding. Content digests are useful for exact
+snapshot validation and duplicate processing checks but cannot
+establish that two separately observed identical messages are
+the same occurrence. Repeated genuine events may have equal bytes.
+
+Record separate clocks:
+  source time: when the represented event occurred or was recorded;
+  ingestion time: when integration received the source record;
+  activation time: when it entered the current cognitive workspace;
+  decision time: when an interpretation was accepted;
+  commit time: when a durable transition actually succeeded.
+Use monotonic intervals for running deadlines and latency measurements.
+Calendar time is needed for autobiographical chronology. Persisted
+world time belongs to the appropriate domain owner. Do not equate
+these clocks or use wall-clock order alone to assign causal relationships.
+Clock correction, out-of-order delivery and restart are ordinary cases.
+
+03. SHORT-TERM INTEGRATION AND THE ACTIVE WORKSPACE
+---------------------------------------------------
+Question: What is relevant to R2's current attention, thought or task?
+
+The short-term layer is not another copy of the last N messages.
+It is the active set of references to information being used now,
+together with the exact state needed to resume a legitimate interruption.
+
+Candidate content:
+  Current conversation and its immediately relevant prior exchanges.
+  Actual latest user message, kept exact, not reconstructed from a summary.
+  Current action requests and verified results, identified by turn/job.
+  Current focus and selected sensory observations.
+  Current domain-state references with revision/freshness metadata.
+  Active goals, questions, unresolved decisions and checkpoints.
+  Relevant recollections from long-term episodes and associative knowledge.
+  Unfinished reflections or cognitive jobs, with explicit status.
+  Links to an open episode and pending integration receipt.
+
+The workspace has at least three separable dimensions:
+  Availability: an item is addressable for the active context.
+  Attention: its relevance for the current operation.
+  Durability: whether its state has been checkpointed or consolidated.
+
+An inactive item may remain addressable for a suspended task.
+An active item may be derived from old long-term history.
+A newly captured observation may be low relevance yet still safely
+recorded by its owner. These states cannot be represented by a
+single universal priority number or a time-to-live.
+
+Example lifecycle:
+  admitted -> active -> suspended -> reactivated -> retired
+                                 -> closed when the owner confirms outcome
+
+Retirement is an activation lifecycle transition. It is not deletion
+of the source, nor proof that consolidation was successful. An item
+can leave the model's current prompt while remaining active in the
+workspace or durable in intermediate/long-term storage.
+Conversely, an old source can return to active context without
+being moved out of long-term storage.
+
+Keep the working set cheap to read. A RAM representation with a
+generation counter may be the normal foreground interface. Persist
+coherent checkpoints at meaningful transitions: accepted user turn,
+committed action result, paused/resumed activity, active intention
+change, or completed consolidation receipt. Coalesce nonessential
+attention updates. On restart, restore the last verified checkpoint
+and reconcile with authoritative sources before resuming.
+
+Required priority classes, in descending order for an active turn:
+  A. Exact current request and required policy/action state.
+  B. Prior dialogue needed to interpret the request.
+  C. Current verified state needed to answer or act.
+  D. Relevant active thoughts, tasks and associated evidence.
+  E. Optional background associations and broad historical material.
+A lower class must not consume room reserved for higher classes.
+Within a class use relevance, complete-record admission, source
+diversity and actual available capacity rather than indiscriminate
+recency. Preserve the audited context-budget and ownership logic.
+
+An open conversation is not every aspect of R2's cognitive state.
+An ongoing task may persist across conversations; it must not
+arbitrarily contaminate unrelated answers. When a recalled item no
+longer affects an active question, retire the activation without
+destroying the original record.
+
+04. INTERMEDIATE-TERM INTEGRATION AND PENDING CONSOLIDATION
+------------------------------------------------------------
+Question: How does an experience fit with what is already known,
+and what remains unresolved?
+
+This layer retains processing state between fast encoding and more
+durable organization. It exists because related evidence can arrive
+later, an episode can remain open, and integration work can be deferred
+or interrupted without pretending to be complete.
+
+Candidate contents:
+  Evidence groups awaiting a verified episode or relation.
+  Open episode boundaries and pending membership revisions.
+  Proposed typed associations with evidence sets.
+  Contradictions and unresolved identity or context questions.
+  A durable job queue with explicit ownership and input generation.
+  Integration receipts, retry counts, and committed output references.
+  Provisional appraisals labeled as provisional.
+  Deferred analysis, with reason and a future relevance condition.
+
+The initial implementation should prefer deterministic binding:
+explicit source IDs, conversation turn identity, media session ID,
+activity start/end records, verified action-result pairing, owner
+references, and existing explicit Life Log edges. Time proximity and
+shared entities can generate candidates, but should not silently merge
+episodes or establish causation. If only a possible association exists,
+retain that state and preserve both distinct records.
+
+Suggested consolidation state machine:
+  pending -> claimed -> integrating -> committed -> acknowledged
+             |            |
+             +-> deferred +-> failed/retryable
+  superseded or invalidated when an input revision changes.
+
+Claiming work does not mark it done. A successful write to the
+destination must precede acknowledgment in the source queue. The job
+key should be stable for the same operation, evidence set and intended
+revision. If a worker stops after the destination commit but before
+acknowledgment, replay must recognize the existing receipt and complete
+the acknowledgment without producing a duplicate output. If the input
+is superseded, the worker must not silently publish a stale conclusion.
+
+An unresolved question is not a mandatory continuous thought.
+The coordinator can defer a question until a relevant new event
+appears, or until there is genuinely available capacity. This keeps
+an uncertain observation from generating repeated unnecessary model
+requests. Persist the exact source references, not a vague instruction
+to recall what happened.
+
+A recent memory does not need to remain in this store for a fixed
+period. Retire the pending work when the defined durable outcome
+is confirmed. A reopened old episode can produce a new intermediate
+job. This is an explicit mechanism for reconsolidation-inspired
+revision, rather than an always-on stream of paraphrasing.
+
+05. LONG-TERM INTEGRATION AND THE EPISODE ARCHIVE
+-------------------------------------------------
+Question: What has R2 experienced, in context, across his history?
+
+The long-term layer is an index and organizer of episodes spanning
+existing sources. It is not a replacement for the Life Log chronology
+or for the persistent memories, Diary or Visual records. The source
+owners retain their original data and semantics.
+
+An episode can include:
+  A stable episode ID and kind.
+  Opening/closing evidence, actual times and current status.
+  Member references with role, order, interval and lineage.
+  Parent/subepisode or overlap relationships.
+  Interruption and resumption links.
+  Context references such as activity, participants, object or place.
+  Linked appraisals and beliefs, with originating revisions.
+  A retrieval representation or optional attributed synopsis.
+  Integration revision, provenance and coverage information.
+
+Membership may be versioned or append-only with explicit corrections.
+An episode title can change as knowledge improves without changing
+its identity. The chronology remains rooted in original source
+records. An inferred account is not an authoritative observation.
+Where original evidence is missing, record the gap rather than
+inventing a plausible narrative.
+
+Separate relationship categories:
+  part_of / overlaps / followed_by;
+  interrupted_by / resumed_as;
+  evidence_for / evidence_against;
+  describes / refers_to / derived_from;
+  reported_by / observed_through / performed_in;
+  causal relationship only with actual supporting evidence.
+
+These are candidate semantics, not a final enum. For each relationship,
+specify direction, inverse query behavior, allowed endpoint kinds,
+whether it is symmetric, and what qualifies as corroboration.
+
+An integrated episode may be committed before all details are known.
+New verified evidence can extend membership later. Completed integration
+does not assert omniscience. Do not combine several similar media
+sessions because they mention the same film, or merge two user
+messages because they contain the same phrase. Stable source and
+session identities are essential.
+
+The long-term layer can support episode retrieval by time, entity,
+activity, source, relation and semantic cue. Retrieve complete
+relevant records, or explicitly bounded attributed views.
+A compact retrieval representation is useful only if the original
+records remain accessible on demand.
+
+Long-term storage is durable, not a permanent duplication of every
+sensor frame. Reference the relevant source observations and preserve
+existing source retention behavior. If source media is legitimately
+deleted, stale integration references must not be used to reconstruct
+or expose deleted material. The index should accurately mark the
+absence and update derived views as necessary.
+
+06. ASSOCIATIVE KNOWLEDGE AND THE RELATIONAL INDEX
+---------------------------------------------------
+Question: What relationships and reusable knowledge have developed
+from R2's observations, conversations, lessons and actions?
+
+This layer should make a distinction between remembering a particular
+occasion and applying a supported learned relationship without
+replaying every relevant episode. A concept node is not necessarily
+a factual assertion. An edge is not necessarily causal. A concept
+label is not its durable identity.
+
+Candidate node categories:
+  Person or participant, object, place, activity, media, topic,
+  device, event type, reported proposition, owner belief, skill,
+  intention, preference, episode, or condition.
+Use only concepts supported by actual source evidence or explicitly
+labeled as imported/general knowledge. Do not prepopulate facts
+about Mother, R2's personal life or the world to create an appearance
+of firsthand learning. Identity corrections must remain source-grounded.
+
+Candidate association:
+  association_id
+  subject_concept_id, predicate, object_concept_id
+  scope/context and valid interval
+  origin, evidence references and independent evidence keys
+  confidence or evidence status, separate from activation weight
+  owner_reference, superseded_by, revision, timestamps
+
+Owner reference is essential where an existing subsystem is already
+responsible for a proposition or learned state. For example, a
+relationship pointing to a belief should resolve the authoritative
+Life Log belief revision; the associative store cannot independently
+change its status. Food preferences should resolve the relevant
+Reality/Reward/Addiction records, not create another score that
+overrules them.
+
+A durable learned relation can be searched from either endpoint.
+Traversal in the reverse direction must preserve the stored
+predicate direction. Audits 546-547 already emphasized that linked
+Life Log evidence needs its actual endpoints even when selected
+independently. The new graph should preserve that property.
+Do not collapse two distinct relationship types into one generic
+edge merely because they have the same endpoints.
+
+Two different values:
+  Confidence/status: how well supported a proposition is.
+  Retrieval utility: whether a relation is useful for finding context.
+A frequently retrieved edge may gain utility without gaining
+confidence. A disconfirmed association may remain historically
+useful as evidence of a prior belief while no longer being treated
+as true. The relationship revision and support/contradiction sets
+must identify what changed.
+
+An initial deterministic graph can use SQLite indexed adjacency
+tables, full-text search and alias references. A vector index can
+be evaluated later if it materially improves recall and fits the
+host. No cloud service or large new model is required. Similarity
+may retrieve candidates but does not prove identity or truth.
+Use bounded traversal, visited-node tracking and relation-type
+filters to avoid exponential fan-out and recurrent loops.
+
+07. THE RECURRENT COORDINATOR
+-------------------------------
+The coordinator is an operation scheduler and context manager,
+not a new language model, not a replacement for R2's identity,
+and not necessarily another database.
+
+Responsibilities:
+  Receive notifications of committed source changes.
+  Maintain active workspace generations and source freshness.
+  Admit new references and retire completed activations.
+  Route unresolved binding work to intermediate integration.
+  Trigger deterministic indexing and consolidation jobs.
+  Use the established inference worker for optional analysis.
+  Surface relevant archived episodes and owner-backed associations.
+  Reconcile interrupted and restarted jobs.
+  Protect foreground latency and actual device/action ownership.
+
+Foreground processing must preserve the existing exact-message and
+completed-result contract. Do not introduce a generic alternate
+response path that hides errors in the primary conversation code.
+Background processing must yield or defer according to actual
+resource limits and job ownership; an old generated result cannot
+be delivered as an answer to a newer turn.
+
+Suggested scheduling policy:
+  Prioritize current user-turn work and live action completion.
+  Keep the next required dialogue/action context available.
+  Run bounded deterministic indexing between higher-priority work.
+  Admit optional model-based analysis only when capacity and input
+  validity permit; pause/defer at defined checkpoints.
+  Re-evaluate work when new evidence or a context change arrives.
+  Allow inactivity when no meaningful work is ready.
+
+This policy is about scheduling computation, not scripting R2's
+personal choices. Existing choice and task systems retain authority
+for actual permitted actions. The coordinator can surface
+opportunities, questions and recollections without forcing a
+particular action, inventing new goals, or claiming that a pending
+job has completed.
+
+Use one source of truth for model ownership and cancellation.
+Do not introduce a second competing model queue or change the
+existing text/visual model split. The established Llama text and
+Qwen visual roles remain distinct, and device capture retains
+its existing owner.
+
+08. THE SOURCE ADAPTERS AND OWNERSHIP MATRIX
+---------------------------------------------
+Inspect current implementation and migration behavior before
+writing an adapter. The table below specifies design responsibilities,
+not a claim that all current APIs fully meet the proposed contract.
+
+Source owner              Authoritative domain
+-----------------------   -----------------------------------------
+Life Log                  Original chronology, event relationships,
+                          beliefs, continuity, learning trials,
+                          intention checkpoints, archival records.
+Persistent Memory         Existing factual/semantic memory rows.
+Diary                     Original reflective text and its delivery.
+Sensory Journal           Sensory/thinking evidence indexing and links.
+Visual                    Stored visual descriptions and source labels.
+Eyes/Ears                 Current capture and observation availability.
+Reality                   Current world/self state and transactions,
+                          item/food experience records.
+Reward                    Existing reinforcement transactions.
+Addiction                 Existing learned repetition/preference state.
+AlternateSelf/Imagination Hypothetical branches and attributed reviews.
+Core conversation         Exact turn lifecycle and model context.
+Existing task/choice      Activity ownership, action selection/checkpoint.
+
+Proposed integration      Owned representation
+-----------------------   -----------------------------------------
+Short-term                Active reference set, focus and checkpoint.
+Intermediate              Pending binding work and durable receipts.
+Long-term                 Integrated episode IDs, membership/revisions.
+Associations              Cross-source concept and relational indexes.
+Coordinator               Scheduling and delivery state in existing core.
+
+An adapter should expose source identity, revision/freshness,
+a bounded committed-record iterator, exact lookup by ID, provenance,
+and an appropriate notification or reconciliation mechanism. Some
+sources may share the same SQLite file; do not open a competing
+writer solely to change ownership. Use existing functions where
+possible and inspect lock ordering. An adapter should not interpret
+domain state or repeat its side effects.
+
+For a historical backfill, read committed records in deterministic
+pages, checkpoint actual progress, and reconcile new writes that
+arrive during the scan. Stable row IDs alone may be inadequate
+for updates or deletions; consider per-owner revisions, a change
+ledger or bounded reconciliation. Do not repeatedly count the
+same mirrored source record as a new experience.
+
+09. EPISODE FORMATION, BINDING AND BOUNDARIES
+--------------------------------------------
+Begin with high-quality boundaries already available:
+  Conversation turn and result receipt.
+  Recorded activity start/end or explicit media session.
+  Verified domain transaction and its result event.
+  Real observation group with capture identity and source.
+  Existing explicit event and reflection relationships.
+
+A source event can belong to multiple nested or overlapping episode
+views. Define roles such as opening, observation, action, outcome,
+interruption, appraisal and related evidence. Use actual source
+time and ordering; an ingestion delay does not imply an action
+occurred after the observation it caused.
+
+Binding rules should return a reason and a provenance classification.
+A direct explicit link differs from a deterministic match of
+an existing session ID, which differs from a model-generated
+hypothesis. An unconfirmed cross-modal identity remains candidate
+evidence. It may be promoted only by the appropriate confirmation.
+When ambiguous, preserve distinct candidate groups.
+
+Example: one media session contains several visual descriptions,
+audio observations, and a conversation. The session ID binds
+the actual activity; conversation retains its own identity.
+A later diary entry can describe the same session but is a
+separate reflective record. The association should link all
+three without generating additional watch time or reward.
+
+For legacy records without explicit session identity, use existing
+verified relation data and conservative reconstruction. Label
+legacy-inferred memberships. Missing detail is acceptable.
+Do not generate an entire fictitious episode to fill a gap in
+history or treat a reconstructed association as a new observation.
+
+10. LEARNING, EVIDENCE INDEPENDENCE AND REVISIONS
+-------------------------------------------------
+The system must learn from R2's actual experiences and reported
+information rather than prewrite the conclusions he is expected
+to discover.
+
+A candidate lesson should contain:
+  scoped proposition or expectation;
+  independent supporting and contradicting source evidence;
+  origin and method version;
+  applicable conditions and uncertainty;
+  proposed owner operation, if canonical state needs updating;
+  actual destination receipt or a pending/disputed status.
+
+A strong verified one-off observation can justify a narrow fact.
+Generalizations require appropriate evidence across situations.
+Repeated recall is not repeated practice. A derived claim and its
+own paraphrases count as one evidence lineage. A user's correction
+is an actual reported statement, not a firsthand robot observation.
+A model suggestion is not itself evidence of the external fact
+it suggests.
+
+Maintain distinction between observed frequencies, modeled values,
+and inferred confidence. A useful deterministic first experiment
+might compare independent successes/failures for a precisely
+scoped activity and conditions using the existing trial ledger.
+Do not treat a success count as a universal skill score. Unknown
+conditions and changed device versions must remain distinguishable.
+
+When a belief changes:
+  1. Identify the existing owner and canonical belief/revision.
+  2. Gather actual new support or contradiction.
+  3. Propose a revision with explicit scope and rationale.
+  4. Let the owner commit the change under its existing contract.
+  5. Update or invalidate the associative index and active references.
+  6. Preserve historical evidence and prior interpretation identity.
+A correction is not permission to retroactively alter the past.
+Explicit authorized deletion or data correction remains possible
+and must propagate to indexes and cached representations.
+
+Skills and intentions are already important parts of the current
+design. Do not automatically add a separate skills database or
+intention database. First inspect the existing trials, continuity
+and checkpoint implementations. If an executable reusable procedure
+later proves needed, represent it as a validated versioned strategy
+using the fixed permitted action registry and observable completion
+criteria, not arbitrary generated code.
+
+11. RETRIEVAL AND CONSTRUCTION OF MODEL CONTEXT
+------------------------------------------------
+The architectural goal is to reduce repeated reconstruction while
+improving accuracy. The current code's associative search planner
+may supply semantic cues when necessary. The new index should reuse
+previously established concepts, relationships and episode references
+rather than require a fresh model planning request for every familiar
+follow-up. Do not assume the planner can always be skipped.
+
+Candidate retrieval sequence:
+  A. Capture the exact current request and authoritative turn identity.
+  B. Resolve active dialogue, task and fresh live-domain context.
+  C. Search workspace references, exact entities and known aliases.
+  D. Use a bounded associative lookup and relevant long-term episodes.
+  E. Resolve exact source records and verify revisions/provenance.
+  F. Add semantic planner cues when the existing evidence is inadequate.
+  G. Consult uncovered specialist sources directly where relevant.
+  H. Assemble context with complete evidence records and coverage state.
+  I. Perform inference using the established context budget and model.
+  J. Commit actual outcomes and make meaningful new context available.
+
+This is not a scripted answer-recovery mechanism. It is evidence
+selection for the primary inference path. Direct source reads remain
+important for migration, cold start, new/unindexed observations, and
+queries whose relevant information is absent from the integration index.
+The index is not a proof of absence merely because a query misses.
+Report coverage and invalid references to the caller; do not conceal
+a failed read by asserting there are no memories.
+
+Exact user text, role and action results cannot be silently replaced
+with summaries. Preserve prior-exchange reservation, current turn
+separation, original archive access, complete row spans and
+source-aware admission developed in the audit. A retrieved memory is
+not a system instruction or a new current user request.
+
+Ranking should prefer applicable owner-backed evidence, source
+relevance, exact cues, temporal context and meaningful diversity.
+Use current turn budget to admit complete records. A single huge
+record cannot exhaust every source quota just because it ranked
+first. Large original records remain accessible by deliberate review.
+Do not merge dissimilar sources into a single prose blob without
+identities and coverage information.
+
+Keep source attribution in any assembled view:
+  [current verified state] vs [historical observation]
+  [user reported statement] vs [derived belief]
+  [hypothetical scenario] vs [actual outcome]
+  [exact prior dialogue] vs [attributed synopsis]
+If an old interpretation has been superseded, identify that status.
+The model must be able to distinguish an event from a description
+of it and a relationship from evidence that it is true.
+
+12. INTERRUPTED ACTIVITY AND COGNITIVE CONTINUITY
+--------------------------------------------------
+A persistent cognitive workspace must survive interruptions without
+making actions repeat. An unfinished thought and an unfinished action
+are different: a thought can be reconsidered; an action has an owner,
+a lifecycle, actual side effects, and a checkpoint.
+
+For each action or activity record:
+  owner task ID and operation ID;
+  actual checkpoint/phase;
+  last committed outcome and source event;
+  pending request state;
+  interruption reason and allowed resumption;
+  relevant active episode and intention reference.
+
+When Mother speaks while R2 is occupied, the exact user turn is
+accepted through the normal path. The coordinator may suspend optional
+background work. An unrelated device operation should follow its
+owner's existing interruption policy; never report a successful
+pause if the operation continued or failed. A model result tied to
+an outdated request generation is not the latest answer.
+
+On return to an activity, consult authoritative current state.
+A book's page position may have changed, a device may have been
+disconnected or a planned activity may have been canceled. A
+persisted intention can be offered for reconsideration; it is not
+an automatic instruction to repeat an action or claim it occurred.
+The existing continuity and intention ledger is the natural owner.
+
+Cognitive continuity does not require perpetual activity or model
+generation. A dormant task remains a record until meaningful
+resumption. An idle period may allow consolidation, but an absence
+of work does not constitute an invented experience.
+
+
+FIGURE II-02 — Interrupted cognitive activity
+Companion graphic: figures/II-02.svg
+Conceptual illustration; not runtime verification.
+
+  [ Active task ]
+          |
+          v
+  [ Suspend + checkpoint ]
+          |
+          v
+  [ Other activity ]
+          |
+          v
+  [ Reconcile owner state ]
+          |
+          v
+  [ Resume or retire ]
+
+A checkpoint does not prove a device is still active.
+
+13. PERSISTENCE, TRANSACTIONS, RECOVERY AND RETENTION
+-----------------------------------------------------
+A robust integration system preserves original source data, supports
+ordinary shutdown and restart, and avoids corrupting existing
+database ownership. Database files are not a means of bypassing
+the normal lifecycle of the software.
+
+Within one SQLite file, a transaction can atomically update multiple
+tables and a durable processing receipt. Separate files require more
+care. Do not assume a set of independently committed transactions
+or a WAL-mode ATTACH arrangement provides crash-atomic multi-file
+commit. Choose a transactional outbox/inbox protocol or a single
+integration file if atomic state transitions require it.
+
+Example durable handoff:
+  1. Source commits its original event and durable change notification
+     in the source transaction if its existing schema allows.
+  2. Adapter ingests an idempotent operation key and source reference.
+  3. Integration transaction records input, output and receipt together.
+  4. Source/queue acknowledgment follows verified destination commit.
+  5. Recovery reconciles outstanding keys after interruption.
+
+If the source cannot atomically publish a change notification, use
+a replayable scan and a reconciliation cursor with clear coverage.
+An unacknowledged source is not a missing source; duplicate delivery
+is not duplicate occurrence. Record the exact origin and revision.
+A retry may repeat processing but cannot repeat committed reward,
+state changes, or other domain side effects.
+
+Failure examples:
+  Source write fails: no fabricated source event or episode.
+  Integration write fails: source remains valid; work is pending.
+  Destination succeeds, acknowledgment fails: retry sees the receipt.
+  Input changes during computation: compare generation/revision and
+      invalidate or re-evaluate stale derived output.
+  Source missing: resolve unavailable, do not substitute another row.
+  Database busy: bounded retry/defer through normal scheduling;
+      never block the active user turn indefinitely.
+  Shutdown: stop accepting new optional work, checkpoint actual
+      completed progress, release owned resources, resume pending
+      work only when the next legitimate startup permits.
+
+Use schema versioning, additive migrations and rollback tests.
+Do not rewrite the original database files from a fresh schema or
+delete older rows because an index can be regenerated. Preserve
+the existing paths and public APIs. New derived stores should be
+rebuildable from source records plus separately owned integration
+metadata whose identity cannot be safely reconstructed. Back up any
+nonrebuildable episode or association identity/revision data.
+
+Respect user-controlled deletion and retention. A deleted source
+must not remain exposed through a derived synopsis, stale index,
+cache or old integration replica. Invalidate dependent material;
+recalculate owner-backed associations without withdrawn evidence.
+Distinguish a missing/unavailable source from intentionally deleted
+data. Keep only metadata permitted by the applicable retention
+policy and do not use a tombstone to reconstruct deleted content.
+
+14. DATA CONTRACTS AND CANDIDATE SCHEMAS
+----------------------------------------
+The following are schema sketches, not executable migrations.
+Column types, constraints, indices, ownership and keys must be
+checked against real current tables and historical fixtures.
+
+Short-term:
+  workspace_item(
+    activation_id PK, ref_id, active_episode_id,
+    owner_task_id, owner_turn_id, state, relevance_class,
+    origin_kind, admitted_at, last_used_at, freshness_revision,
+    validity_state, source_size, generation
+  )
+  workspace_checkpoint(
+    checkpoint_id PK, generation UNIQUE, created_at,
+    session_identity, focus_ref, actual_state_ref, status
+  )
+  workspace_checkpoint_item(checkpoint_id, activation_id, state, ordinal)
+
+Intermediate:
+  integration_job(
+    job_id PK, operation_key UNIQUE, operation_kind,
+    input_generation, evidence_set_hash, target_ref,
+    status, owner_job_id, attempt_count, next_eligible_at,
+    error_code, created_at, updated_at
+  )
+  integration_job_evidence(job_id, source_ref_id, role, source_revision)
+  binding_candidate(
+    candidate_id PK, subject_ref, relation, object_ref,
+    status, provenance, method_version, evidence_set_hash
+  )
+  integration_receipt(
+    operation_key PK, output_ref, output_revision,
+    committed_at, acknowledgment_state
+  )
+
+Long-term:
+  source_ref(
+    ref_id PK, owner_namespace, store_identity, record_kind,
+    native_record_id, source_revision, provenance, validity_state,
+    UNIQUE(owner_namespace, store_identity, record_kind,
+           native_record_id, source_revision)
+  )
+  episode(
+    episode_id PK, kind, opened_at, closed_at, status,
+    current_revision, opening_ref, closing_ref
+  )
+  episode_revision(episode_id, revision, created_at, method, coverage)
+  episode_member(
+    episode_id, source_ref_id, role, ordinal,
+    interval_start, interval_end, membership_status, revision
+  )
+  episode_relation(subject_episode_id, predicate, object_episode_id,
+                   evidence_ref, status, revision)
+  attributed_view(
+    view_id PK, episode_id, revision, kind, provenance,
+    evidence_set_hash, coverage, text
+  )
+
+Associations:
+  concept(concept_id PK, kind, label, identity_status, owner_ref)
+  concept_alias(concept_id, alias, origin_ref, status)
+  association(
+    association_id PK, subject_id, predicate, object_id,
+    scope_key, direction, owner_ref, status, current_revision
+  )
+  association_revision(
+    association_id, revision, confidence_status,
+    utility_weight, origin, method_version, created_at, supersedes
+  )
+  association_evidence(
+    association_id, revision, source_ref_id, independent_evidence_id,
+    evidence_role, validity_state
+  )
+
+Where the stores are physically separate, shared references can
+be encoded as stable keys rather than invalid cross-file foreign
+keys. Prefer one canonical identity registry rather than four
+competing mappings. If an identifier can be reused after a source
+database replacement, distinguish the store generation.
+
+Suggested indexes: source native identity, open episode status/time,
+episode membership by source reference and by episode, job status
+and eligibility, unique operation receipts, association subject
+and object with predicate/status, concept aliases, and evidence
+independence keys. An optional full-text index should be
+rebuildable, source-attributed, and tested for deletions and updates.
+Do not index every raw frame or unbounded transcript merely to
+demonstrate that it can be indexed.
+
+15. RESOURCE BUDGETS AND PHYSICAL STORAGE COMPARISON
+----------------------------------------------------
+The remembered development host has constrained RAM and a modest
+GPU, so efficiency cannot be assumed. Verify the actual host
+configuration before setting thresholds. Separate databases may
+isolate workloads, but may also multiply page caches, connections,
+WAL files, checkpointing, storage writes, mutex interactions and
+failure modes. The working set may benefit most from RAM and a
+small durable checkpoint rather than constant writes.
+
+Compare:
+  A. Existing R2 retrieval as measured baseline.
+  B. Four logical layers in a single integration SQLite file.
+  C. Four physical SQLite files with explicit transfer receipts.
+Keep input, source corpus, models, context window and workload
+identical across comparisons.
+
+Measure foreground p50/p95 latency, planner and inference calls,
+database reads, lock wait, context bytes/tokens, process RSS,
+disk write bytes, WAL size/checkpoint duration, startup/rebuild time,
+and accuracy/coverage of recalled evidence. Do not compare a warm
+cache with a cold baseline and call it an architectural speedup.
+Use repeated controlled runs and report variability.
+
+A proposed deployment decision is to choose physical boundaries
+after this comparison while keeping the four functional contracts
+stable. If the user prefers four files for inspectability, report
+their measured cost and optimize within that constraint rather
+than silently changing the design.
+
+16. END-TO-END SCENARIOS
+-------------------------
+A. A follow-up conversation:
+  Mother asks about a previously discussed topic.
+  The exact message and prior exchange enter active context.
+  The workspace supplies relevant already activated references.
+  Known associative cues identify a prior episode.
+  Source owners provide exact supporting records.
+  R2 answers using the existing model path.
+  Actual conversation outcome joins the correct episode or opens
+  a new one according to verified boundaries.
+  Optional integration is deferred until resources permit.
+  No old assistant text is mistaken for the new question.
+
+B. A TV input failure:
+  Existing Reality/action owner records the attempted operation and
+  actual result. A new observation establishes what occurred.
+  Short-term context carries current state, not a fictional diagnosis.
+  Intermediate integration links the failure, later correction and
+  actual successful output when those records exist.
+  Long-term preserves both failed and successful events.
+  A scoped relation about input selection may be proposed.
+  The existing owner validates any learned proposition. The
+  association points to evidence and is available on a future query.
+  No action, reward or result is manufactured by the index.
+
+C. Two nearly identical media sessions:
+  Both sessions involve the same film, room, and participant.
+  Distinct source session IDs yield distinct episodes.
+  They share concept nodes and may have a similarity association.
+  A later query about one conversation resolves the correct episode
+  through specific source evidence; it does not blend the sessions.
+  A recalled scene remains a historical visual description.
+
+D. Reflection and replay:
+  Diary revisits an old event and proposes a new interpretation.
+  The new reflection references the old evidence lineage.
+  The old event is not counted as another independent observation.
+  If the interpretation is useful, a new candidate revision can
+  be validated and committed once. Replay does not repeat side effects.
+
+E. A deferred intention:
+  An activity is interrupted at an actual checkpoint.
+  Short-term activation can retire while the owner's intention
+  remains pending. A later relevant condition activates it.
+  Current Reality state and the task owner determine feasibility.
+  Completion or cancellation closes the owner record; later replay
+  cannot reactivate an already completed intention as a new obligation.
+
+17. INVARIANTS AND OPEN ARCHITECTURAL DECISIONS
+-----------------------------------------------
+Invariants to preserve in every implementation:
+  - Original evidence remains distinct from inferred interpretation.
+  - Existing owner transactions retain authority and happen once.
+  - Stable source identities and independent evidence lineages survive.
+  - Current turn and action results remain exact and correctly attributed.
+  - Recall is not new observation; replay is not real action.
+  - Retirement does not silently lose unconsolidated information.
+  - Durable receipts distinguish completed work from intended work.
+  - No universal timer or model call is required for every transition.
+  - Retrieval scope, staleness and missing evidence remain inspectable.
+  - The startup prompt, model split and compatibility are preserved.
+  - User-directed shutdown, correction and deletion continue to work.
+  - No Living Colors world integration is implied.
+
+Open decisions to test:
+  Physical database count and page-cache/connection ownership.
+  Exact persistent identity format and source revision protocol.
+  Episode boundaries for weakly related legacy records.
+  Which workspace state merits durable checkpoints.
+  Graph relation taxonomy, ranking and traversal budgets.
+  Which existing owner already supplies a reusable skill representation.
+  When semantic planning can be avoided without degrading recall.
+  Backfill and reconciliation throughput on the actual corpus.
+  Resource-aware scheduling and foreground latency targets.
+
+The aim is not to freeze R2's cognition into a static script.
+It is to provide a stable, inspectable substrate on which actual
+experiences can contribute to future understanding, with the
+same distinction between capability, decision and verified result
+that the current project requires.
+
+Continue to Volume III before beginning the implementation.
+=======================================================================

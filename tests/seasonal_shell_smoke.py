@@ -2,7 +2,10 @@
 """Regression contract for automatic and manually selectable seasonal shells."""
 from pathlib import Path
 
-source = (Path(__file__).resolve().parents[1] / "shell.c").read_text(encoding="utf-8")
+root = Path(__file__).resolve().parents[1]
+source = (root / "shell.c").read_text(encoding="utf-8")
+xmas = (root / "holidays/XmasShell.c").read_text(encoding="utf-8")
+spooky = (root / "holidays/SpookyShell.c").read_text(encoding="utf-8")
 theme_start = source.index("static const char *shell_theme(void)")
 theme_end = source.index("static void shell_banner(void)", theme_start)
 theme = source[theme_start:theme_end]
@@ -17,7 +20,10 @@ assert 'local_now.tm_mon == 9' in theme
 assert 'local_now.tm_mon == 11' in theme
 assert 'localtime_r(&now, &local_now)' in theme
 assert 'return "classic";' in theme
-assert "SPOOKYSHELL" in rendering and "XMAS SHELL" in rendering
-assert '"[SPOOKY] R2> "' in rendering and '"[XMAS] R2> "' in rendering
+assert "holiday_spooky_banner(VERSION_STRING)" in rendering
+assert "holiday_christmas_banner(VERSION_STRING)" in rendering
+assert "holiday_spooky_prompt()" in rendering and "holiday_christmas_prompt()" in rendering
+assert "SPOOKYSHELL" in spooky and "XMAS SHELL" in xmas
+assert '"[SPOOKY] R2> "' in spooky and '"[XMAS 🎄︎] R2> "' in xmas
 assert "R2_SHELL_THEME" in theme
 print("seasonal shell smoke passed")

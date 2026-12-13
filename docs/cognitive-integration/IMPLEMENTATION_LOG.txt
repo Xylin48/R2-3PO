@@ -1,0 +1,1247 @@
+=======================================================================
+COGNITIVE INTEGRATION IMPLEMENTATION LOG
+=======================================================================
+8 December 2026 | Phase A, initial source adapters
+Workbook: Volumes I-III, especially Volume III sections 02-03.
+Baseline: ca9ab13ff0261616182a415ac98d7f7b9beab966
+
+Compatibility rule reaffirmed by the user: follow the spirit of Nintendo
+generation-to-generation backwards compatibility. Existing data, formats
+and working behavior must remain usable as the new architecture is added.
+Do not require rebuilding R2's memories or resetting the installation.
+
+SOURCE INVENTORY / FIRST SLICE
+Memory owner: r2.c, db protected by db_lock. memories has native id,
+memory, category, created_at and updated_at columns; existing migration
+backfills canonical columns from legacy aliases. Preserve native row IDs,
+not content hashes. Equal text is not evidence of equal occurrences.
+Life Log owner: Log.c, log_db protected by log_lock and log_initialized.
+r2_log_events holds the factual chronology, source, category/type, session,
+related event ID, timestamps and memory_saved state. Archived conversation
+pairs and pending conversation pairs have separate existing tables.
+The native event ID remains distinct from the conversation archive ID.
+These owners can share a physical source file without sharing a semantic
+identity namespace.
+
+Implemented additive r2_evidence.h / r2_evidence_sqlite.h and four owner
+read methods: r2_memory_evidence_page/get and r2_log_evidence_page/get.
+These use the existing owner connection and lock, not another writer.
+The shared internal reader performs bounded ascending positive-ID keyset
+pagination with an explicit upper bound and one-row completeness probe.
+It copies selected fields as typed SQLite values, using explicit byte
+lengths for UTF-8 text and blobs, including embedded NULs. Archive and
+pending dialogue are returned separately, not silently substituted for
+one another or rendered as new factual events. Missing IDs return an
+empty successful page; unavailable/failed source reads return an error
+and no partial page. Reject a connection with an open transaction to
+avoid exposing uncommitted evidence through this interface.
+
+No existing schema, write path, prompt, retrieval path, model or source
+record was changed. Existing Makefile source list and launcher compilation
+list stay unchanged; both new headers are tracked in their dependency /
+source-file checks. Existing launcher executable mode is preserved.
+No new runtime integration database is created in this slice.
+
+SCOPE / OPEN CONTRACTS
+This is an initial two-owner snapshot interface, not a complete SourceRef
+registry. Persistent store-generation identity, independent evidence
+lineage across mirrors, typed relationship enumeration, source watermark
+capture, notifications, reconciliation of deletions/updates, and adapters
+for other source owners remain open. Each page is a statement snapshot,
+not a multi-page consistent snapshot. The current API is scoped to
+positive native IDs in the current initialized database set; legacy
+nonpositive or anomalous identities require inventory before claiming
+complete historical coverage. It does not use timestamps alone as a
+revision guarantee. Raw snapshots are not model-ready text, proof that
+an event occurred, or a confidence estimate. Future consumers must
+classify provenance, validate source revisions, and preserve existing
+retention/deletion semantics. Page count is bounded but bytes are not
+yet globally budgeted; measure large-record behavior before scheduling
+foreground ingestion. No existing legacy row is deleted or rewritten.
+
+ACTUAL EXECUTION
+Direct git ls-remote failed with "Could not resolve host: github.com".
+Used GitHub repository connector for source reads and commits. Recreated
+the three isolated fixture files locally and verified git hash-object
+matched the uploaded blobs:
+  r2_evidence.h                d8b19c9fd2d062c8980a1a70a598dd3777965f11
+  r2_evidence_sqlite.h          874869af5f07af6c74098586dcc8ce743373577a
+  tests/cognitive_evidence_runtime.c
+                               5d283d26aa0b33d2128dcbebebd0fc620872e446
+GCC 14.2.0 (Debian 14.2.0-19), SQLite 3.46.1.
+Command:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. \
+    tests/cognitive_evidence_runtime.c -lsqlite3 -o /tmp/r2-evidence-test
+  ASAN_OPTIONS=detect_leaks=1 /tmp/r2-evidence-test
+Output: Cognitive evidence snapshot fixture passed.
+Exit: 0. No sanitizer diagnostics in the recorded run.
+Tests cover owner ID separation, distinct equal-text rows, page boundaries,
+sparse IDs, explicit upper bounds, NULL and zero-length blob distinction,
+embedded NUL text/blob bytes, original archive ID and pair versus pending
+pair, old snapshot stability after mutation, no source writes, invalid
+bounds, transaction rejection and unavailable source/schema failure.
+
+The fixture runs the exact shared SQLite adapter implementation on an
+in-memory representative schema. It does not compile/link full r2.c or
+Log.c, execute the production owner wrappers, run the existing complete
+regression suite, verify real historical databases, or test real models.
+G0/G1 and all subsequent integration deployment gates remain OPEN.
+=======================================================================
+
+8 December 2026 | Phase A, cross-source linkage extension
+Parent: 552591f45713a088455c9361eb081062f942dcd2
+
+Extended the exact snapshot reader with four additional namespaces:
+  DIARY: diary entry ID and text/time, existing entry-to-Life-Log
+    relationship and linkage state, pending reflection speech count,
+    pending tool result, pending mirror identity. Uses the owner's
+    existing independent read-only connection lifecycle. Pending fields
+    are not equivalent to completed publication or actual action.
+  VISUAL: stored visual experience ID, creation time, source,
+    image-path metadata, model, prompt, description, frame dimensions
+    and identity/timestamp, existing Life Log link. Uses visual_lock
+    and visual_initialized. Does not open image files, retrieve JPEG
+    blobs, or characterize this as live perception.
+  SENSORY_INDEX: source event ID, journal kind/index timestamp,
+    existing diary association and separate reflection association.
+    Uses sj_lock and sj_ready. The journal row is an index of a Life
+    Log event, not a second independent observation.
+  LIFE_LINK: actual link ID, from/to event IDs, relationship, notes,
+    creation time. Uses the Life Log owner lock. Separate edge
+    identity and direction survive even if endpoints match other
+    links or have the same text.
+
+Existing numeric namespace values and field indices are unchanged;
+new values and APIs are additive. No source SQL migration or writer
+was changed. No existing foreground retrieval, inference, model,
+prompt or domain operation was replaced. No new physical integration
+database yet. These APIs expose source references as stored; they
+do not claim that an edge is factually valid, resolve missing endpoints,
+or infer equivalence of two records from similar prose. Before
+consumption, implement explicit lineage and source revision validation.
+Reflection speech and review membership enumeration, belief/continuity/
+trial and Reality/Reward/Addiction adapters, source-store generations,
+source-watermark and revision/deletion reconciliation are still open.
+
+ACTUAL EXECUTION
+Recreated the updated header and test changes locally. git hash-object
+matched all three repository blobs:
+  r2_evidence.h                cd902d1daf9a3a8d2c9cd73a019d9097b4bbb8e4
+  r2_evidence_sqlite.h          2e58d2686ffc875963201959b7fa21f8e3a27d7d
+  tests/cognitive_evidence_runtime.c
+                               bbb09f60eeda170925f0602c33f1a5dd60a86142
+Compiled and executed using the same GCC/SQLite command and sanitizer
+configuration as the initial slice. Exit 0; printed:
+  Cognitive evidence snapshot fixture passed.
+No sanitizer diagnostics were emitted by the recorded run. The extended
+fixture checks separate diary IDs despite identical prose, linked and
+unlinked/pending diary state, historical visual metadata and link,
+sensory index's original event and separate diary/reflection associations,
+two distinct directed relations with the same endpoints, and no source
+writes. It repeats the initial Memory and Life Log cases.
+This remains an isolated SQLite fixture of the shared adapter, not
+production module compilation or a test of native owner initialization.
+All full-integration, historical migration and deployment gates remain
+open. Next: establish explicit lineage and revision/identity semantics,
+including missing/contradictory links, before durable episode ingestion.
+=======================================================================
+
+8 December 2026 | Phase A, scoped identity and explicit native references
+Parent: 9085370a96a935b824ca199f821d2d3e0205813f
+
+Read existing Diary linkage creation/recovery, Visual detached linkage,
+Life Log event and relationship contracts, and Sensory Journal indexes.
+An explicit native link is not necessarily same-observation lineage.
+Sensory index IDs refer to the Life Log event; diary/visual have distinct
+native identities and related event IDs; a directed relationship has its
+own ID and two endpoints. Do not equate these categories or count linked
+records as independent observations simply because the row count grows.
+
+New r2_evidence_identity.h provides generation-scoped record keys,
+selected-field shape validation, exact snapshot comparison and explicit
+native endpoint extraction with separate relationship roles. Comparison
+includes SQLite type, integer/real value, text/blob lengths and bytes;
+timestamps alone are not a revision. Equal content in different records
+or different database generations does not establish identity. Invalid
+link data returns an error without a partial reference set. Diary's
+existing zero sentinel is treated as an unlinked field; other malformed
+nonpositive references remain errors. Native targets are unresolved:
+the future consumer must resolve them under the correct owner generation
+and determine provenance. Neither endpoint extraction nor byte equality
+establishes independent evidence or the truth of a proposition.
+
+New r2_evidence_identity_sqlite.h contains an opt-in, standalone generation
+metadata reader and transactional initializer. An additive singleton
+table r2_ci_store_identity holds a nonzero 16-byte generation token.
+The read path distinguishes absent table, valid identity, and invalid
+or unavailable identity. Creation is transactional and does not modify
+existing source rows; re-running it with a valid identity preserves that
+identity. An empty/malformed existing table is an error, not permission
+to silently reassign identity. An existing source with no token must be
+enrolled deliberately. Shared physical databases must share the token
+while their semantic owner namespaces remain distinct. Copying/restoring
+a database preserves its token; divergent copies or restoring an older
+snapshot require explicit reconciliation. A persistent token does not by
+itself solve replacement, deletion, restore or row-ID reuse.
+
+No automatic generation-table migration is wired into existing startup,
+no production owner writes are added, and no old file or schema is
+changed by deployment of these headers alone. Existing behavior is
+unchanged. Before activation, inspect database-set preflight/backup,
+permissions, owner lifecycle/lock order and older release compatibility.
+The actual source identities must be captured together with snapshots
+under the respective owner contract; callers must not invent tokens.
+
+ACTUAL EXECUTION
+The previous local fixture directory contains the exact prior committed
+headers and test file (git hash-object checked). Direct git ls-remote
+still failed DNS; repository changes use GitHub connector. Created new
+headers and fixture locally; compiled and ran:
+  gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. \
+    tests/cognitive_evidence_identity_runtime.c -lsqlite3 -o /tmp/r2-ci-identity-test
+  ASAN_OPTIONS=detect_leaks=1 /tmp/r2-ci-identity-test
+Output: Cognitive evidence identity fixture passed.
+Exit: 0; no sanitizer diagnostics. Git hashes match uploaded blobs:
+  r2_evidence_identity.h        9cc2055b010075729f8196246536d49524d30ac4
+  r2_evidence_identity_sqlite.h 938850370a372e04340df8ff257e6629a418d90a
+  tests/cognitive_evidence_identity_runtime.c
+                                35e0093407f644bb2913b2305dfaae9a586844d7
+
+Fixture tests legacy-schema enrollment, actual file close/reopen,
+read-only access, idempotent initialization, different database tokens,
+distinct equal-content IDs, unchanged-timestamp mutation including NUL,
+mismatched key/record rejection, open transaction rejection, malformed
+identity table/view rejection, separate sensory/reflection links,
+directed edge endpoints, invalid link rejection and missing/legacy-zero
+diary links. This is a prototype tested against real SQLite, not a full
+native R2 build. No actual robot database was opened or changed.
+Source enrollment, atomic generation/snapshot capture, revision
+reconciliation, resolved lineage and long-term episode persistence
+remain to be integrated. All full-system compatibility gates stay open.
+=======================================================================
+
+8 December 2026 | Phase A, generation-scoped owner snapshots
+Parent: 8580aea168c566e04c6b0fc8bf5510bb18ef76a9
+
+Added explicit opt-in enrollment to the five existing source owners,
+and scoped page reads across all six namespaces. Enrollment uses the
+owner's existing writer connection and lock; Diary retains its existing
+independent read-only connection for page reads. Life Log links use the
+same physical store identity as Life Log events. None of these new
+enrollment APIs are called from startup or existing operational paths.
+The established unscoped snapshot and existing production retrieval
+interfaces remain available without requiring any metadata table.
+
+A scoped read opens an explicit SQLite read transaction on the source
+connection, reads generation metadata, reads the requested evidence
+page, and commits the read transaction before returning. The identity
+and evidence are thus taken from a single main-database snapshot.
+An unenrolled source returns 1 with no page; a valid empty source
+returns 0 with its generation; an invalid/unavailable source returns
+-1 with neither generation nor records. Existing open transactions
+are rejected rather than borrowing or rolling back the caller's work.
+The internal reader now qualifies main source table names, preventing
+a temporary or attached table of the same name from being read under
+the wrong identity. The original unscoped read entry point still
+rejects an open transaction. No original domain writes were changed.
+The existing build and launcher header dependencies are extended
+without changing source lists or launcher executable mode.
+
+ACTUAL EXECUTION
+Compiled and executed three local fixtures using GCC 14.2.0, SQLite
+3.46.1, warnings-as-errors, ASan, UBSan and leak detection:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All three exited 0 with the following messages and no sanitizer diagnostics:
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+
+The new fixture uses two actual connections to a temporary SQLite
+file in WAL mode. A trace callback on the evidence SELECT commits
+a source-generation and memory-row change on the second connection,
+after the first connection read its generation. The first read
+returns the old matching generation and record; the next read returns
+the new matching pair. A temporary table with the same name cannot
+shadow main. Tests also cover unenrolled versus empty versus invalid
+source, rejected caller transaction without rollback, missing evidence
+schema, and restored autocommit on failure. This is a controlled test
+of a concurrent change, not a supported production generation-rotation
+operation.
+
+Locally tested files match uploaded blobs:
+  r2_evidence_sqlite.h          fe63a582dbcbdb81e8575256c8400ba69b72dbf9
+  r2_evidence_identity.h        a92ded18851f85e5a22aaed885052b7a21733940
+  r2_evidence_identity_sqlite.h 71a5ec75186f014607f88cd8fdc6cff5e28da619
+  tests/cognitive_evidence_scoped_runtime.c
+                                06bd04c6b61447f35796e37ac66058432933e693
+
+LIMITATIONS / NEXT
+Full module compilation/linking, production wrapper execution, real
+historical schema/installation compatibility, and host verification
+remain untested. Source wrappers are new entry points, not active
+integration ingestion. Enrollment is deliberately not enabled on
+the deployed robot. A source token identifies its database lineage;
+replacing it with a divergent restore of the same token still needs
+explicit reconciliation. A page is a consistent source snapshot, not
+a guarantee across multiple pages or physical stores. Persistent
+revision tracking, bounded byte budgets, endpoint resolution, and
+source coverage/reconciliation remain open. Next: build the durable
+reference/episode index with generation-aware reconciliation, starting
+with strong existing event/activity and relationship identities.
+=======================================================================
+
+8 December 2026 | Phase B, first durable conversation episode index
+Parent: a8b095f357bcddc1a4d00177ebb99fddae1c5f9b
+
+Re-read Volume III sections 03-04 and traced the actual conversation
+writer in Log.c, log_conversation_turn_with_evidence(). The committed
+conversation_turn event and pending user/reply pair precede archive
+publication, which can finish separately. Thus a pending archive
+and the eventual archived pair must identify the same episode.
+Do not use summary/preview text as an archive substitute.
+
+New r2_ci_episode_sqlite.h implements an isolated, versioned SQLite
+shadow index. Initialization accepts an empty dedicated database or
+the recognized application ID/schema version, checks expected table
+shape and enables foreign keys. Unrelated nonempty databases and
+unknown versions are rejected rather than overwritten. No startup
+path, install path or existing source schema was modified.
+
+ci_ref stores generation, owner and native ID, with a unique key.
+ci_episode stores its stable ID, anchor ref, kind and membership
+revision. ci_member stores explicit roles and unique membership.
+Initial kind is conversation_turn with one Life Log anchor and an
+optional Sensory Journal index of the same event and generation.
+The latter is a reference to an existing experience, not a second
+observation. No raw dialogue, summaries or source payloads are
+copied into this index. The source owners remain authoritative.
+
+Turn admission requires a matching event category/type and a full
+committed archived or pending pair; if both exist they must agree
+byte-for-byte. Missing/conflicting pairs are not accepted. This
+prototype conservatively excludes malformed embedded-NUL dialogue
+rather than changing the original archive. Legacy sources without a
+pair remain available through their existing retrieval path.
+The new episode ID survives duplicate ingestion and archive
+publication. Replaying existing membership makes no index row
+changes and does not advance reference/episode ID sequences.
+Later sensory membership increments the episode membership revision.
+Separate equal-text turns are not merged. All writes for one
+ingestion share a single destination transaction; errors roll back
+and no episode receipt is returned on failure.
+
+r2_ci_read_turn exposes stored references and membership revision
+and checks the expected role/owner/ID/generation relationship.
+A reference is not a statement that the source still exists.
+Current owner resolution and revision/deletion reconciliation must
+precede using a stored reference as evidence. No permanent source
+content revision or autonomous ingestion cursor is implemented yet.
+The existing owner schemas and memory path are unchanged. This is
+the first executable long-term integration prototype, not activation
+of r2_long_term.db on the actual robot. Physical topology remains
+subject to the handbook's comparison. Existing source enrollment
+is still opt-in only.
+
+ACTUAL EXECUTION
+Direct git ls-remote failed DNS in this environment. Used the existing
+local Phase A fixture directory; git hash-object verified the
+generation/scoped headers against the branch. GCC 14.2.0 and
+SQLite 3.46.1. Compiled and ran all four fixture programs:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime cognitive_episode_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All exited 0, with no sanitizer diagnostics in the recorded run.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+
+Local git hash-object and uploaded blob SHA agree:
+  r2_ci_episode_sqlite.h         dbee2a09db9c4a520c523e500535c775843c90a8
+  tests/cognitive_episode_runtime.c
+                                 637d254c6a8ec8b64c1de45a2c739729b4481396
+The episode fixture uses actual scoped source reads and a separate
+temporary persistent SQLite file. It checks distinct equal-text
+turns, exact source ID separation, repeat ingestion with unchanged
+write count, delayed sensory membership, incorrect event/generation
+rejection, rollback of a failed member write, pending-to-archive
+continuity, missing/conflicting archive rejection, close/reopen
+persistence, independent resolution of both members, and refusal
+to initialize a legacy source or unrelated/unknown-version database.
+
+Full production compilation, actual owner wrapper operation, legacy
+installation migration, performance and live robot tests remain open.
+Next: source resolution/reconciliation contract (missing/replaced
+sources, stale membership), explicit activity/session evidence and
+directed relationship ingestion. No model or foreground behavior
+changed.
+=======================================================================
+
+8 December 2026 | Phase B, current source resolution
+Parent: d483bdbd14c488609ca6ca323ce2d3fd61a92b3f
+
+Added r2_ci_resolve.h, a source-resolution interface for the durable
+conversation episode index. The production dispatcher names the existing
+six scoped owner APIs; the independent test uses the same shared SQLite
+reader against fixtures. No new owner, writer, inference path or
+automatic enrollment is introduced.
+
+The resolver reads exactly one native ID under the stored owner and
+generation. It distinguishes resolved, missing within the expected
+generation, unenrolled, different generation, unavailable, invalid
+and not requested. An index entry can exist while its evidence is
+unavailable; an absent index entry is not an absence of source history.
+Nonresolved source results carry no original payload. The conversation
+anchor must still have valid structured turn evidence; an unavailable
+or invalid anchor prevents handing out its sensory member as episode
+evidence. A sensory member must still identify the expected index
+kind. Corrected source content is fetched directly, not recovered
+from a cached copy. The index contains references only.
+
+This is read-time revalidation, not full durable reconciliation.
+Separate owner reads do not provide a globally atomic snapshot.
+In particular, an old backup with the same generation token needs
+additional revision/restore reconciliation. No deletion tombstone,
+automatic pruning, persisted source-content revision, scan cursor
+or cross-store episode membership policy was introduced in this
+slice. A missing source is not classified as intentionally deleted.
+
+ACTUAL EXECUTION
+Re-ran all four fixtures locally with GCC 14.2.0, SQLite 3.46.1,
+-Wall -Wextra -Werror, AddressSanitizer, UndefinedBehaviorSanitizer
+and ASAN_OPTIONS=detect_leaks=1, using the commands in the previous
+entry. All four exited 0 with no sanitizer diagnostics:
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+
+Extended the episode fixture to independently resolve stored anchor
+and sensory references, observe corrected conversation text, reject a
+changed sensory kind, distinguish missing member from missing or
+invalid anchor, suppress payload on generation change or unavailable
+source, and distinguish unenrolled sources. Local git hash-object
+matched the uploaded blobs:
+  r2_ci_resolve.h                4ffc40e1c361cec3395ceeb874baa7fd45787b2c
+  tests/cognitive_episode_runtime.c
+                                 25a6c5513087f18126e64f73b752f1aa80507be9
+
+Full production build and owner-dispatch execution, historical
+installation migration and live robot verification remain open.
+Continue with activity/session identities, explicit relation storage,
+source reconciliation and bounded backfill before activating normal
+foreground or background ingestion. Preserve existing R2 behavior.
+=======================================================================
+
+8 December 2026 | Phase B, durable directed relation index
+Parent: c58a51a7dfccb7cc6a0eafee2a9a2682496df83a
+
+Confirmed previous episode commits and exact local fixture hashes
+after the interrupted conversation. New r2_ci_relation_sqlite.h
+adds an optional ci_relation extension to the existing dedicated
+version-1 integration database. Older episode readers keep the same
+tables, application ID and version. No original owner schema, runtime
+startup or inference path is changed. The relation ID is the stable
+ci_ref ID of the original Life Log edge; it is not an episode ID or
+an endpoint ID. Endpoint references use the same identity registry
+as episode anchors. Separate edge IDs with the same endpoints remain
+distinct, and connecting events does not merge their episodes.
+
+Ingestion requires the scoped original edge and both Life Log
+endpoint snapshots, with matching generation, native ID and direction.
+An empty predicate or invalid edge is rejected. Destination inserts,
+updates and receipt checks share one transaction. Replaying the same
+edge/endpoints makes no row changes. A verified changed endpoint can
+update its mapping without changing the edge identity. No original
+text, predicate or notes are duplicated into the index.
+
+Incident lookup traverses either endpoint using a bounded ascending
+edge-ID page with a one-row continuation probe. A self-link appears
+once. Stored direction is unchanged when retrieved from its target.
+Read-time resolution retrieves the current edge and both endpoint
+records and distinguishes missing, unavailable, changed generation
+and invalid edge mapping. No source payload is returned unless all
+three resolve. A corrected predicate comes from the current source.
+Separate source snapshots are not globally atomic; this does not
+establish durable source revision reconciliation or historical
+predicate revision tracking. The extension is not activated on
+the deployed robot and is not a completed associative-learning layer.
+
+ACTUAL EXECUTION
+Compiled and executed all five isolated fixtures in the existing
+/tmp/r2-evidence-phase-a directory:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime cognitive_episode_runtime cognitive_relation_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All five exited 0 with no sanitizer diagnostics in the run.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive directed relation fixture passed.
+Local git hash-object matches the uploaded blobs:
+  r2_ci_relation_sqlite.h       bbf1bebfbcb6258609b702eace5cd435113e6298
+  tests/cognitive_relation_runtime.c
+                                 5aaa54cd3aacf78785d637e6f8700fbcadbe1cf3
+
+The new fixture checks additive initialization over populated
+episode tables, unchanged distinct episode IDs, swapped endpoint
+rejection, transactional rollback of an injected insert failure,
+repeat delivery without new writes, two different links with the
+same endpoints, self-link deduplication, pagination, persistence
+after close/reopen, current predicate correction, stale endpoint
+detection and re-ingestion, missing endpoint suppression, generation
+change, and zero original source writes during ingestion.
+
+The source schema is representative and the integration file is
+temporary; full production compilation, native source owner execution,
+legacy installation and live host testing remain open. Next: activity
+session evidence and bounded, restartable source backfill with durable
+coverage and reconciliation; then short-term activation. Do not claim
+that an incomplete index is complete historical memory.
+=======================================================================
+
+8 December 2026 | Phase B, bounded restartable conversation backfill
+Parent: eabad5453255d8698fb6fcf855a34e21186f0619
+
+New r2_ci_turn_scan.h adds a durable scan identity, expected source
+generation, explicit caller-supplied high-water ID, examined cursor
+and completion flag. An additive scan-gap table records structurally
+invalid conversation turns by original native ID. Each step reads one
+source event, processes valid conversation anchors through the existing
+idempotent ingestion contract, skips other event kinds, and advances
+the durable cursor only after successful processing. Invalid turn
+evidence records a gap and the cursor in the same destination
+transaction. Unavailable, unenrolled, invalid or changed-generation
+source reads do not advance progress. A stale checkpoint cannot
+overwrite a newer position.
+
+The episode receipt precedes the cursor transaction. If interruption
+occurs after the episode commit but before checkpointing, replay
+reuses the existing episode ID. A subsequent scan can incorporate
+corrected evidence without changing old scan records. Completion
+means the specified range was examined across successive source
+snapshots, not that every original record was indexed, that all
+gaps are resolved, or that current source coverage is complete.
+This initial scan indexes conversation anchors only, not sensory
+members, activities, relationships or other owners. High-water
+capture, change notifications, updates/deletions behind the cursor,
+generation restore reconciliation and large-byte budgets remain
+open. The source is never modified by the scan. No automatic
+startup or foreground/background scan scheduler is enabled.
+
+ACTUAL EXECUTION
+Recompiled and executed all six isolated C/SQLite fixtures:
+  for t in cognitive_evidence_runtime cognitive_evidence_identity_runtime cognitive_evidence_scoped_runtime cognitive_episode_runtime cognitive_relation_runtime cognitive_turn_scan_runtime; do
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. tests/$t.c -lsqlite3 -o /tmp/$t
+    ASAN_OPTIONS=detect_leaks=1 /tmp/$t
+  done
+All six exited 0 with no sanitizer diagnostics in the run:
+  Cognitive evidence snapshot fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive directed relation fixture passed.
+  Cognitive bounded turn scan fixture passed.
+Exact local git hash-object matches uploaded blobs:
+  r2_ci_turn_scan.h              e98ad5f450dcc9b08186a381354c6dde6eaf366e
+  tests/cognitive_turn_scan_runtime.c
+                                 b8ffbbcad1a651910f0590fa9dff868348deb9d5
+
+The new fixture demonstrates sparse IDs, unrelated events, invalid
+turn coverage gaps, injected failure after durable episode insertion
+before cursor commit, retry after file reopen without duplicate
+episode, unavailable-source non-advancement, atomic rollback of a
+failed gap insert, a later corrected turn recovered by rescan, and
+generation-change non-advancement. Original source writes remain
+unchanged during backfill. Full production and historical installation
+tests remain open. The logical integration index remains a shadow
+prototype; no real robot database was accessed.
+
+NEXT
+Extend the exact evidence interface to activity/session identities,
+then implement durable activity episodes with observed open/end
+boundaries and lifecycle revisions. Capture owner-issued high-water
+bounds, reconcile changed/deleted records, and add bounded association
+and sensory membership backfill before enabling active context.
+=======================================================================
+
+8 December 2026 | Phase B, activity-session lifecycle integration
+Parent: 836183486d823c4b28439ea19b78278f3af8df64
+
+Traced log_activity_start_with_choice(), log_activity_receipt_matches_locked()
+and the activity-end transaction. The native activity session row is
+distinct from both Life Log boundary events. Existing committed owner
+data includes the activity key, timestamps, duration, last verified
+state, stop reason and status. Do not derive boundaries from names,
+similar prose or timing alone.
+
+Added R2_EVIDENCE_ACTIVITY as namespace 7 (all preceding numeric
+values and field indices unchanged), using the existing Life Log
+connection, lock and generation. The structured read includes the
+15 original session fields and a computed boundary-uniqueness field.
+Explicit start/end native reference roles preserve their distinction.
+A legacy session sharing a start or end event with another session
+is not admitted as a uniquely established episode. Original legacy
+data remains untouched and available through existing paths.
+The uniqueness query may be expensive on large archives; benchmark
+before scheduling bulk activity scans.
+
+New r2_ci_activity_sqlite.h adds an optional ci_activity table to the
+dedicated version-1 shadow index. Activity episode IDs are typed and
+separate from conversation episode IDs, avoiding a destructive migration
+of the existing v1 schema. Their boundary events use the shared ci_ref
+registry; session generation/native ID is the activity anchor. Future
+generic episode handles must include kind; never compare naked IDs
+from the two episode tables. No original data or text is duplicated.
+Both open and ended session records must agree with explicit media
+start/end events, IDs, generation and activity key. The only accepted
+automatic lifecycle revision is a verified open-to-ended transition;
+the episode ID survives that transition. Duplicate delivery is
+idempotent, stale open snapshots cannot reopen a closed episode, and
+conflicting boundary corrections require explicit reconciliation.
+End status does not imply success; the original checkpoint and stop
+reason remain available from the source. Recorded open is not live
+hardware state. A later session with the same name is distinct.
+No actual action, interruption, resumption or reward is performed
+by the integration layer, and no resumption relationship is invented.
+
+Read-time resolution obtains the current session and boundary events,
+checks their structural agreement, and suppresses payloads on missing
+or mismatched evidence. These reads currently use separate scoped
+snapshots; a single-source activity bundle is a next improvement.
+No automatic enrollment, source writes, source migrations, normal
+startup changes or foreground model behavior were introduced.
+
+ACTUAL EXECUTION
+Checked prior local fixture file hashes against the current branch.
+Compiled and executed all seven isolated C/SQLite fixtures:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+First compile detected an enum comparison warning in the static
+capacity assertion; corrected it using explicit integer casts.
+Final run: seven exit-0 results, no sanitizer diagnostics.
+  Cognitive activity lifecycle fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive directed relation fixture passed.
+  Cognitive bounded turn scan fixture passed.
+Exact local git hash-object matches uploaded blobs:
+  r2_evidence.h                 310e971272a16f26540351a2c94cce5196d43457
+  r2_evidence_identity.h        e40b9c3824b5c22543afe006bb6772e3238ba60f
+  r2_evidence_sqlite.h          9fa55f4935f054fa651dc42ea8a275a6d80d57aa
+  r2_ci_resolve.h               9288664495e7d20af27a90e13e8724968c7d7663
+  r2_ci_activity_sqlite.h       530e3b5fcc94a9cdc865b5cc02039f2acf26ed01
+  tests/cognitive_activity_runtime.c
+                                d1fab9f80ef3a8dbfabc5a090524e7b713cc3f0a
+The new fixture checks same-name distinct sessions, wrong boundary
+rejection, replay with unchanged destination write count, unchanged
+source writes during ingestion, open-to-ended lifecycle revision,
+rollback of injected end-transition failure including the new event
+reference, stale open replay rejection, close/reopen persistence,
+retained stop reason and checkpoint, ambiguous boundary rejection,
+and missing endpoint suppression. Full production compilation,
+actual owner wrapper operation, historical installations and
+authorized deployment-host tests are still open.
+
+NEXT: obtain activity session and both boundaries in one committed
+owner snapshot; add bounded activity backfill and explicit coverage
+tracking. Continue with source revision reconciliation and the
+short-term workspace according to the handbook.
+=======================================================================
+
+8 December 2026 | Phase B, atomic activity source bundle
+Parent: f15a974c017caeaeb7b58b0229254e89d3abb2c0
+
+Life Log owns the session and both of its boundary events in one
+SQLite main database. Instead of requiring separate scoped reads,
+r2_log_activity_evidence_bundle now captures the store generation,
+native session and both requested boundary records within one read
+transaction under the existing owner lock. Invalid native references
+and missing rows are explicit; an unavailable or failed read exposes
+no partial bundle. Unenrolled remains distinct from a missing session.
+The interface rejects a caller-owned transaction without rolling it
+back. The prior page APIs are preserved.
+
+The new preferred bundle ingestion and resolution paths share the
+activity episode validation and transactional write logic. Source
+generation and boundary identities are checked before exposing
+evidence, and a stale indexed open boundary is not mistaken for an
+ended activity. Current source prose remains owned by Life Log.
+A committed bundle is a point-in-time observation, not a promise that
+a subsequent hardware action remains valid. No action is triggered.
+No production scheduler or startup path is activated.
+
+ACTUAL EXECUTION
+Recompiled and ran the eight isolated cognitive runtime fixtures with
+GCC -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined,
+SQLite and ASAN_OPTIONS=detect_leaks=1 as in the previous entry.
+All eight exited 0 without sanitizer diagnostics, including:
+  Cognitive atomic activity bundle fixture passed.
+The new fixture uses two real connections to a temporary WAL database.
+A trace callback commits a source session transition and start-event
+change on the second connection after the first connection reads the
+session but before it reads the start event. The first bundle returns
+the old matching pair; the next bundle returns the new matching
+session/start/end. Tests also cover stale index rejection, stable
+episode ID through the transition, missing end evidence, malformed
+native boundary IDs, missing session versus unenrolled source, caller
+transaction preservation and generation mismatch.
+
+Local git hash-object exactly matches uploaded blobs:
+  r2_evidence_identity.h        c3ed5ddab419d1476be1dd8031f6d11ce2883975
+  r2_evidence_identity_sqlite.h 303d3a2aecbf1c8fc46893d0986d56c99a29a145
+  r2_ci_activity_sqlite.h       553e50fbe63c41a146a348f467082d870fb260a4
+  tests/cognitive_activity_bundle_runtime.c
+                                d9b8c7e765e942c9505f8ffd8f81750a1a418a06
+
+Still open: production module compilation and wrapper execution,
+actual historical migration, performance measurement, deployment.
+The activity index uses typed episode IDs, not interchangeable naked
+IDs. No fabricated interruption/resumption links are generated.
+Next: bounded activity backfill with persisted gaps and owner-issued
+high-water marks; reconcile revised/deleted records and actual
+continuation relationships before active workspace integration.
+=======================================================================
+
+8 December 2026 | Phase B, owner-issued bounds and historical activity backfill
+Parent: a7c806c1a38e7b79498bfe0806b68375cd3dded2
+
+Added read-only bounds acquisition for Life Log events, activity sessions
+and Life Log edges. The original owner's generation and highest positive
+native ID are captured together in one SQLite read transaction. Count
+nonpositive legacy IDs separately; do not claim they were integrated.
+The result is a point-in-time high-water bound, not an immutable source
+snapshot or a change feed. No original schema or owner writer changes.
+
+Extended the atomic activity bundle reader to read the next native
+session in a bounded keyset range, with one-row lookahead. The existing
+exact-ID bundle API delegates to that implementation and retains its
+contract. Both paths acquire the Life Log owner's existing lock in
+production. Each bundle contains session and boundary records from the
+same transaction; no source data is duplicated into the derived index.
+
+New r2_ci_activity_scan.h provides an additive, independently typed
+activity scan checkpoint and gap table in the v1 shadow integration
+database. Its scan begins from owner bounds including excluded legacy
+count. It processes one session per step, records structurally invalid
+sessions (including missing boundaries) as gaps, and advances only
+after successful ingestion or an atomic gap/checkpoint commit. A
+destination write failure or source failure/generation mismatch blocks
+progress. Replays after interruption reuse the existing episode identity.
+A later scan can recover corrected gaps, index new records beyond the
+prior bound, or advance a previously open session to its observed ending.
+Prior scan gaps remain historical receipts, not necessarily current gaps.
+A completed range does not imply all records were integrated.
+
+ACTUAL EXECUTION
+The prior local fixture directory was verified against committed blob
+hashes. Direct git ls-remote again failed DNS. Compiled all nine fixtures
+using GCC 14.2.0, SQLite 3.46.1, -std=c11 -Wall -Wextra -Werror -g
+-fsanitize=address,undefined and ASAN_OPTIONS=detect_leaks=1.
+All nine exited 0; no sanitizer diagnostics were emitted:
+  Cognitive atomic activity bundle fixture passed.
+  Cognitive activity lifecycle fixture passed.
+  Cognitive bounded activity scan fixture passed.
+  Cognitive episode persistence fixture passed.
+  Cognitive evidence identity fixture passed.
+  Cognitive evidence snapshot fixture passed.
+  Cognitive scoped snapshot fixture passed.
+  Cognitive directed relation fixture passed.
+  Cognitive bounded turn scan fixture passed.
+
+New tests cover owner-issued bounds, nonpositive excluded records,
+unenrolled and empty namespaces, caller transaction preservation,
+sparse IDs, exclusion of sessions added beyond the captured bound,
+interrupted checkpoint writes with idempotent restart, missing boundary
+gaps, failed gap transaction rollback, unavailable source, corrected
+historical gaps, open-to-ended revision behind a cursor, generation
+mismatch, and unchanged source write count during backfill.
+
+Exact locally compiled headers/fixture hashes match uploaded blobs:
+  r2_evidence_identity.h        5d099e33bf9aa2a038b727288c6346a879f2e224
+  r2_evidence_identity_sqlite.h  db177509451bc8bd69a8fa6d3147debcfce85691
+  r2_ci_activity_scan.h         4363f38ddfea37c1b422b3979a696853bbe404e7
+  tests/cognitive_activity_scan_runtime.c
+                                8eebc86befd368a7540e5fcfa621875a71a7ed9f
+
+Open limitations: scan implementation remains opt-in, isolated from
+live startup and scheduler; production wrappers are source-reviewed
+but not compiled or executed against the full installation. Source
+replacement with the same generation, deletion reconciliation, byte
+budgets, durable content revisions and true continuation links remain
+open. A scan rereads a changing source and is not globally atomic.
+Replaying a stale or conflicting lifecycle snapshot blocks rather
+than silently rewriting a closed episode. No hardware or model run.
+=======================================================================
+
+8 December 2026 | Phase B, atomic directed relationship evidence
+Parent: e07bfeeaedeb901e8120eb6f4a4a1261266e4727
+
+Traced the existing Game Boy activity reconciliation in Log.c. It
+explicitly records physical_and_virtual_views_of_same_session between
+physical and virtual activity start events. Preserve that directed
+source relationship; it does not establish that the two episodes are
+identical or that a virtual event happened physically. No general
+persisted resumption relation was established in the inspected paths,
+so no continuation is synthesized from activity titles or timing.
+
+Added exact and range relationship bundle APIs to the existing Life Log
+owner. The generation, native directed edge and both endpoint events
+are read in one transaction under the original owner lock. Missing
+edge/endpoints and malformed native references remain explicit; failed
+reads expose no partial bundle. Existing separate page APIs remain.
+Preferred bundle ingestion delegates to the existing stable identity
+and relation transaction. Bundle resolution validates the indexed edge
+and its original direction against the current source bundle and only
+returns payload when both original endpoints resolve. A corrected edge
+can be re-ingested under its stable identity. Activity bundle resolution
+now shares the common scoped-page status helper without changing its
+public interface. No existing domain writer or source schema changed.
+
+ACTUAL EXECUTION
+Recompiled and ran all ten cognitive runtime fixture programs in
+/tmp/r2-evidence-phase-a with GCC 14.2.0, SQLite 3.46.1, -std=c11
+-Wall -Wextra -Werror -g -fsanitize=address,undefined and
+ASAN_OPTIONS=detect_leaks=1. All ten exited 0 with no sanitizer
+diagnostics. New test printed:
+  Cognitive atomic relation bundle fixture passed.
+The new fixture uses two actual connections to a temporary WAL store.
+The second connection reverses a directed edge and changes an endpoint
+after the first connection has read the edge but before the first
+endpoint SELECT. The first bundle returns matching old records. The
+next read rejects the stale index, and subsequent ingestion updates its
+mapping without changing the edge identity. Also tested original
+physical/virtual predicate, corrected notes, bounded lookahead, a
+self-edge, missing edge/endpoint, invalid native reference, generation
+mismatch and preserving a caller-owned transaction.
+
+Locally compiled files match uploaded blob hashes:
+  r2_evidence_identity.h        c8b91acc518ee421e2c77477e7bd28f630b42a5d
+  r2_evidence_identity_sqlite.h 6f09d2d593fa020ab2aa772ad880a443692785dd
+  r2_ci_relation_sqlite.h       2f5c155f7a7ab310c6db75548216c26223551226
+  r2_ci_activity_sqlite.h       9ec182d692dafe96900cf32fb3cc6ff9d5c72b63
+  tests/cognitive_relation_bundle_runtime.c
+                                55afd164e5016171e16e9a84fbee6174bc55e6b3
+
+This remains an isolated shadow-index implementation. Full production
+compilation, actual owner wrapper execution, legacy installation
+migration and deployed-host tests are still open. A source snapshot
+does not guarantee current hardware state. Next: historical relation
+backfill, typed episode joins, explicit revision/reconciliation of
+source changes and a bounded workspace consumer. No automatic
+enrollment or live integration scheduler has been enabled.
+=======================================================================
+
+8 December 2026 | Phase B, relationship backfill and typed episode joins
+Parent: b40fe29f352cdef3baa361a94e20f9c79db893f8
+
+New r2_ci_relation_scan.h applies the existing durable scan contract
+to Life Log edges. The owner-issued generation, positive high-water
+ID and excluded nonpositive count identify a finite scan. Each step
+reads one atomic edge/endpoint bundle, records invalid source structure
+as a gap or ingests the valid original edge before checkpointing.
+Destination failure blocks rather than silently dropping work.
+An interrupted checkpoint can be replayed idempotently. A later scan
+can include new edges and corrected mappings, with the same original
+edge identity; historical gaps remain separate scan receipts.
+No automatic source deletion or same-generation restore reconciliation
+is introduced. This follows the existing single-writer connection
+contract; stale source snapshots are not durably version-ordered.
+
+New r2_ci_episode_join.h exposes typed conversation and activity
+episode handles for each indexed directed endpoint. Start, end and
+conversation anchor roles remain distinct; identical numeric IDs
+in the two episode tables do not mean equal episodes. Both endpoint
+candidate sets and the edge mapping are read in one integration
+database snapshot. Edges can be indexed before episodes; subsequent
+episode ingestion exposes joins without rewriting edges. No new
+membership, observation equivalence or continuation claim is inferred.
+These are derived index candidates, not currently validated source
+evidence. Original edge and episode owners must be resolved before
+recall. The API requires the activity and relation index extensions.
+
+ACTUAL EXECUTION
+Verified existing local headers against the branch blob hashes.
+Compiled and executed all eleven isolated cognitive runtime fixtures:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+All eleven exited 0 without sanitizer diagnostics, including:
+  Cognitive historical relation and typed episode join fixture passed.
+The fixture covers sparse source IDs, excluded legacy ID, later edge
+beyond the captured bound, interruption between durable ingestion and
+checkpoint, retry after database reopen, unavailable source, atomic
+gap/checkpoint rollback, missing endpoint, corrected edge and gap on
+rescan, generation mismatch, equal numeric conversation/activity IDs,
+edge-before-episode ingestion, direction and activity start/end role
+preservation, unchanged source write count. Exact local git hash-object
+values match uploaded blobs:
+  r2_ci_relation_scan.h         6d6486f3f9964941372502139ba2ce2f1633358b
+  r2_ci_episode_join.h          869647f64594ef36a4beb5eec35e3415b0776704
+  tests/cognitive_relation_scan_runtime.c
+                               29c568431fa206e1e4844af167d6a6b465ac78d8
+
+All new work is additive and remains in the shadow index. Existing
+source schemas, startup paths and runtime behavior are untouched.
+Full owner compilation/linking and native installation remain untested.
+The scan checkpoint code follows the prior typed scan implementation;
+factor shared mechanics after contracts stabilize. Next priority:
+source revision/deletion reconciliation, bounded evidence bytes and
+a bounded typed workspace that references rather than duplicates
+long-term records. No live deployment or autonomous scheduler yet.
+=======================================================================
+
+8 December 2026 | Phase A/B, bounded evidence payload allocation
+Parent: 43bf91981c33ab40d707e7ed076bcde68346d195
+
+The previous evidence page contract limited row count but not aggregate
+copied bytes. A single unusually large record or multiple large fields
+could allocate an unbounded adapter-owned payload while holding a
+source owner lock. The shared SQLite reader now accounts for every
+text/blob allocation, including its convenience terminator, before
+allocating the field. Numeric/null fields use the fixed record array.
+Default per-page copied payload budget is 8 MiB, provisional pending
+measurement on the actual R2 host. SQLite's own memory and record array
+allocations are not included; this is not a total-process memory limit.
+Activity and relationship bundles can contain up to three such pages.
+
+A complete prefix is returned if a later record does not fit. Its
+partially copied fields are freed; the cursor stays at the last
+complete native record and has_more is set. No partial or truncated
+record is returned. If the first record alone exceeds the budget, the
+internal explicit-budget reader returns -2 and clears the page.
+Existing owner API status contracts remain 0/-1 (over-budget becomes
+unavailable, not absent); scans do not advance past that record.
+The internal explicit-budget function can retrieve larger complete
+records when a future caller deliberately provisions enough memory.
+No source data is altered. Existing legacy foreground retrieval is
+unchanged, since the new evidence interfaces are not yet activated.
+Future work must propagate the oversize cause through scoped APIs
+and provide a scheduled large-record path instead of indefinitely
+blocking a scan.
+
+ACTUAL EXECUTION
+Compiled and executed all twelve isolated cognitive C/SQLite fixtures
+using GCC -std=c11 -Wall -Wextra -Werror -g
+-fsanitize=address,undefined and ASAN_OPTIONS=detect_leaks=1.
+All twelve exited 0 without sanitizer diagnostics, including:
+  Cognitive evidence payload budget fixture passed.
+The new fixture checks exact budget boundaries, partial-row cleanup,
+cursor continuity, embedded NUL text, binary payload, zero-byte
+numeric-only row, empty range, default-budget scoped pagination,
+first-row budget failure, restored autocommit and explicit retrieval
+of the untouched original 8 MiB blob with sufficient budget.
+Source write count is unchanged.
+Exact locally compiled blob hashes:
+  r2_evidence_sqlite.h         f3ed47c0b5d208b59ea58a3852a699f969d82c61
+  tests/cognitive_evidence_budget_runtime.c
+                               3895304ab782e81a87c62b8dd7398784bc9760f6
+
+No original source schema, legacy retrieval API or startup behavior
+was changed. Full production compilation and historical installation
+compatibility remain open. Continue with durable source revisions,
+explicit reconciliation, and the bounded short-term cognitive
+workspace. Do not activate incomplete shadow paths as replacements.
+=======================================================================
+
+8 December 2026 | Phase A/B, persistent observed source revisions
+Parent: fc2d7cfc63e884f0c47198b336fe2eda0ddc7b0b
+
+Revisited Volume II source identity, revisions, freshness, retention and
+workspace evidence contracts. New r2_ci_revision.h records the latest
+observed content revision for a generation-scoped native source key.
+This is distinct from the episode membership revision and from a
+belief or appraisal revision. The independent additive registry
+supports all seven evidence namespaces without changing ci_ref's
+original owner constraint or any original source table.
+
+The canonical fingerprint format uses version 1, generation, owner,
+native ID, field count, explicit field types, big-endian scalar
+encoding and length-delimited exact selected text/blob bytes. SHA-256
+is provided by OpenSSL EVP, avoiding a new handwritten hash function.
+Fingerprint equality is a probabilistic change-detection mechanism,
+not exact identity or proof of independent evidence. The adapter
+field order and binary64 representation are part of this format.
+Archive publication and computed metadata changes can advance this
+record revision even when the underlying experience is unchanged.
+The latest fingerprint only is retained, not historical source
+payloads or an append-only revision history. Fingerprints themselves
+are derived personal data; retention/purge policy remains to be
+implemented before deployment.
+
+A successful exact source resolution yields a receipt and its original
+payload. Repeated equal observations advance the observation counter
+without changing the content revision. Observed missing transitions
+advance the content revision and remove the old fingerprint; repeated
+absence does not create additional revisions. Unavailable, invalid,
+unenrolled and different-generation results preserve the last known
+state and revision but cannot qualify as resolved evidence. A
+reappearing native ID advances the revision even if its bytes match
+an earlier observation. This is not proof that the reappearing row
+represents the original occurrence. Same-generation restores and
+unobserved changes still require reconciliation.
+
+The source read occurs without holding a destination write transaction.
+The destination transaction checks the previously observed receipt
+counter before committing; another committed refresh forces a retry
+instead of overwriting the newer receipt. This is optimistic conflict
+detection, not an authoritative source change sequence or global
+snapshot. No receipt or source payload escapes a failed transaction.
+Matching revision receipts indicate an observed version only; a fresh
+source read is required for freshness. No existing source writer,
+startup path, build flags or inference behavior changed. OpenSSL
+libcrypto is an additional dependency of this isolated prototype;
+production dependency/launcher compatibility must be reviewed
+before activation.
+
+ACTUAL EXECUTION
+Verified prior local header hashes and direct GitHub checkout DNS
+failure. Local OpenSSL 3.5.7 and SQLite 3.46.1. Compiled and ran all
+thirteen cognitive fixture programs:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -lcrypto -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+All thirteen exited 0, no sanitizer diagnostics. New test:
+  Cognitive source revision fixture passed.
+Verified exact local git hash-object matches uploaded blobs:
+  r2_ci_revision.h             557aa2360cb5eed4afdd835ffd144528ebb969de
+  tests/cognitive_revision_runtime.c
+                               40e250f8d0e25891e5f753203ced3d423bdd1aff
+Fixture tests initial and repeated observation, equal content distinct
+keys, unchanged timestamps with embedded-NUL mutation, text-to-blob
+revision, unavailable/recovered source, observed absence/reappearance,
+file reopen, competing refresh using two index connections, rollback
+of a failed revision write, changed generation, and independent new
+generation identity. Original source writes unchanged during reads.
+
+Remaining: revision-aware workspace, evidence-set reconciliation of
+existing episode references, retention/purge policy, stale backfill
+mapping reconciliation, large-record path, full production build,
+host compatibility/performance tests. No deployment or automatic
+source enrollment occurred.
+=======================================================================
+
+8 December 2026 | Phase C, revision-aware active evidence workspace
+Parent: ec87050d39a6362cc4635cd16d8bb8f630b4cc0d
+
+Re-read Volume II short-term layer and candidate checkpoint schema.
+New r2_ci_workspace.h implements the initial RAM evidence-reference
+working set and optional separate SQLite checkpoint store. It is not
+yet the full short-term memory layer. It neither owns raw current
+dialogue nor stores uncommitted thoughts, active action jobs or
+intentions. Existing foreground state remains authoritative.
+
+Each activation has an independent monotonically allocated ID,
+generation-scoped source key, observed content revision, fingerprint,
+priority class and active/suspended state. Five explicit caller-set
+class quotas reserve capacity for request/dialogue/state/task/background.
+There is a hard prototype limit of 64 reference activations. No
+automatic eviction or loss of source data is performed. Suspension
+retains addressability, reactivation explicitly revalidates the
+observed revision, and retirement removes only an activation. A source
+key has at most one activation in this initial scope; task-scoped
+multiple activations and ownership metadata remain open.
+
+Activation checks the latest recorded revision receipt. Payload
+resolution always refreshes the source and compares its revision
+before exposing content, even after a checkpoint restore. Corrected,
+missing, replaced, unavailable and competing refresh states do not
+expose stale payload. A corrected reference requires explicit
+rebinding; the existing activation ID survives. This implementation
+does a synchronous exact owner read and writes an observation receipt
+per resolution; performance and foreground batching need measurement.
+It does not automatically launch tasks, resume hardware operations or
+infer ongoing attention.
+
+Checkpoint SQLite store has its own application ID, version and
+persistent random store token, and refuses to appropriate an existing
+unrelated or long-term source database. A coherent bounded checkpoint
+persists metadata only; the source owners retain their content.
+A transaction validates the loaded store token and checkpoint
+generation, rejects stale writers, writes the working set, and
+compares the actual stored result against the intended state before
+committing. The last valid checkpoint survives a failed write.
+Existing configured class quotas are not silently changed. A copied
+or restored checkpoint may share its store token; coordinated
+cross-store restore reconciliation is still necessary. The physical
+layout is provisional, pending comparison in the handbook. No
+production file path, initialization, launcher dependency, scheduler
+or foreground model changes were made.
+
+ACTUAL EXECUTION
+Compiled and ran all fourteen isolated cognitive C/SQLite fixtures
+using GCC -std=c11 -Wall -Wextra -Werror -g
+-fsanitize=address,undefined -lsqlite3 -lcrypto and
+ASAN_OPTIONS=detect_leaks=1. All fourteen exited 0, no sanitizer
+diagnostics. New test:
+  Cognitive revision-aware workspace fixture passed.
+Exact tested blob hashes:
+  r2_ci_workspace.h            f9027b9791d923088fe3d96fe520acaa342987f7
+  tests/cognitive_workspace_runtime.c
+                               1dab9ce8e0adf3bfa684694b0e7d0cc75b4e78ab
+
+Fixture checks class reservation, duplicate admission, independent
+checkpoint identity, stale checkpoint rejection, injected failed
+insert rollback, injected silent alteration rollback, close/reopen,
+suspension/reactivation, fresh resolution, stale revision rejection,
+explicit rebinding, temporary source unavailability and recovery,
+retirement without source deletion, persistent increasing activation
+IDs, and refusal to initialize over original or integration stores.
+
+NEXT
+Extend active workspace with typed episode and task/turn ownership,
+separate attention from durable state, preserve actual current request
+and exact action receipts. Introduce durable intermediate consolidation
+jobs and idempotent receipts before any uncommitted thought can be
+retired. Continue source revision reconciliation, retention/purge,
+oversized record handling, and full production build/installation
+compatibility. Do not substitute this prototype for existing
+foreground context until integration tests establish compatibility.
+=======================================================================
+
+8 December 2026 | Phase D, first deterministic intermediate consolidation
+Parent: 8bd0af0e69e66c2d3076de05772155efb543e9bc
+
+Re-read Volume II intermediate layer, outbox/inbox handoff and retention
+contracts. Added r2_ci_consolidation.h with a dedicated optional intermediate
+queue and a durable receipt extension in the long-term index. The first
+operation binds one observed conversation turn revision. This is a concrete
+deterministic integration path, not a general thought, inference, reflection
+or action scheduler. No original source text is copied and no legacy source
+writer, startup path or model behavior is changed.
+
+The queue has its own version, application ID, persistent identity and
+destination identity. It refuses to initialize on an unrelated database
+and rejects a different destination. Operation identity includes the
+generation-scoped native key, observed revision, fingerprint and method
+version. Duplicate enqueue retains the job ID; corrected input creates a
+new operation, not necessarily a new episode. Pending, claimed, deferred,
+superseded and acknowledged states distinguish admission from completion.
+A claim attempt increments on each reclaim; an old claim cannot acknowledge
+or process a newer attempt. Recovery assumes the previous worker is
+confirmed stopped and the queue has one serialized worker. No time-based
+lease or autonomous retry loop is introduced.
+
+Refactored conversation ingestion to expose an internal transaction-owned
+helper while retaining the existing public transaction contract. New work
+refreshes the exact source revision, checks the observed revision again
+inside the destination write transaction, and inserts the episode and its
+operation receipt together. Receipt verification joins the actual anchor
+reference and membership. A receipt insertion failure rolls back the
+episode and reference insertion. Only after committed destination receipt
+verification may the queue acknowledge the operation. If acknowledgment
+fails, replay recognizes the destination receipt without repeating source
+processing or creating a duplicate episode. A changed or missing input
+before new binding supersedes the job; unavailable input defers it.
+An existing receipt documents historical completion, not current evidence
+freshness. No source payload is exposed by this API.
+
+ACTUAL EXECUTION
+Verified prior local workspace/revision/episode headers against branch
+blob hashes. Compiled and executed all fifteen isolated runtime fixtures:
+  for t in tests/cognitive_*runtime.c; do
+    b=/tmp/$(basename "$t" .c)
+    gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I. "$t" -lsqlite3 -lcrypto -o "$b"
+    ASAN_OPTIONS=detect_leaks=1 "$b"
+  done
+All fifteen exited 0; no sanitizer diagnostics. New test printed:
+  Cognitive intermediate consolidation fixture passed.
+Fixture uses independent temporary queue and destination SQLite files.
+Tested duplicate enqueue/no writes, distinct equal-text turns, no early
+acknowledgment, wrong destination refusal, failed receipt transaction
+rollback, failed acknowledgment after durable output, closing/reopening
+both files, exclusive reclaim with increasing attempt, stale claim
+rejection, receipt replay without source reads or destination writes,
+deferred unavailable source, superseded corrected revision, new operation
+for corrected content with the same original episode ID, and unchanged
+source write count during processing.
+
+Exact locally tested blob hashes:
+  r2_ci_episode_sqlite.h       b7d52d8f3bed18d52fdd11fae449f5fd1e26611c
+  r2_ci_consolidation.h        8fab35a331343b16c0172a42aa31e9c1a105dcec
+  tests/cognitive_consolidation_runtime.c
+                               56b76bfafc995f52d0f96efc85340f79802fbe56
+
+Limitations: only one deterministic operation kind implemented; source
+and destination are not globally atomic. Input can change after its
+read without an observed refresh. Cross-store restore, deletion/purge,
+queue and receipt retention, multiworker coordination, production
+scheduler, task/turn ownership and short-term retirement handoff
+remain open. No claim of full production compilation or native host
+compatibility. The refactor and all new paths remain isolated from live
+R2 startup. Next: bounded queue enumeration/recovery, explicit handoff
+from active evidence to confirmed durable outcome, typed multi-evidence
+operations and associative knowledge according to the handbook.
+=======================================================================
+
+8 December 2026 | Phase C/D, workspace-to-consolidation handoff
+Parent: 063f3959f9ee65e1087b4be069df1d253e21f3cb
+
+New r2_ci_workspace_handoff.h connects the reference workspace,
+intermediate queue and long-term receipt store. Bounded queue-state
+enumeration returns typed jobs from one committed queue snapshot,
+with explicit after/through bounds and one-row lookahead. Enumeration
+does not claim jobs, repeat deferred work, or infer that a stopped
+worker may be reclaimed. Caller scheduling and exclusive recovery
+remain necessary.
+
+Explicit submission verifies the queue's destination identity,
+refreshes the activation's original source revision, verifies complete
+structured conversation evidence, and enqueues the deterministic
+operation. Submission is idempotent and does not consume the active
+or suspended reference. An unrelated, changed, or unavailable input
+does not produce a successful handoff.
+
+Explicit retirement verifies the acknowledged job matches the exact
+activation revision, checks the destination receipt and episode,
+refreshes the source again, and persists a new bounded workspace
+checkpoint before replacing the RAM working set. Failed checkpoint
+writes leave the original workspace intact. No original source,
+episode, job or receipt is deleted. A caller must still decide that
+the reference is no longer needed; there is no automatic attention
+eviction and no retirement of uncommitted thoughts. Older receipts
+cannot authorize retirement of revised source evidence. The handoff
+does not assert globally atomic state across independent databases.
+No original source or runtime startup path changed.
+
+ACTUAL EXECUTION
+Compiled and ran all sixteen cognitive C/SQLite fixture programs
+using the previous command with GCC, SQLite, OpenSSL libcrypto,
+warnings-as-errors, ASan, UBSan and leak detection. All sixteen
+exited 0, without sanitizer diagnostics. New fixture printed:
+  Cognitive workspace consolidation handoff fixture passed.
+Tested state-filtered queue pagination and no writes during enumeration,
+active and suspended submission, repeated operation identity, incomplete
+job rejection, unrelated receipt rejection, failed workspace checkpoint
+with unchanged RAM and persisted state, unavailable input, successful
+retirement without source writes, corrected evidence preventing
+submission/retirement, explicit rebinding and reconsolidation, preserved
+original episode identity. Existing fifteen regression fixtures passed.
+
+Exact locally tested blob hashes:
+  r2_ci_workspace_handoff.h    2f195c7ccc80bb0584ba5c201e013433cbc778c9
+  tests/cognitive_workspace_handoff_runtime.c
+                               ece89b592ac0cbd958399ec456b134cb56316a40
+
+Remaining: full task/turn ownership, current request/action continuity,
+typed multiple-evidence consolidation, associative knowledge, resource
+scheduling, production integration, same-generation restore reconciliation,
+retention/purge and historical installation compatibility. The handoff
+is limited to complete committed conversation references. It does not
+replace existing foreground state or automatically activate any database.
+=======================================================================

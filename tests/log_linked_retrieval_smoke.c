@@ -1,4 +1,5 @@
 #include "Log.h"
+#include "r2_evidence_identity.h"
 #include "SensoryJournal.h"
 #include "Addiction.h"
 #include "r2.h"
@@ -6,6 +7,7 @@
 
 #include <sqlite3.h>
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +31,153 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
     (void)target; (void)target_type; (void)enjoyment_0_100;
     (void)source; (void)details;
     return 0;
+}
+
+typedef struct {
+    R2EvidenceGeneration generation;
+    int64_t ids[2];
+    size_t calls;
+} ObservedCues;
+
+static void capture_cue(void *opaque,size_t ordinal,const R2EvidenceGeneration *generation,
+    const R2EvidenceRecord *record)
+{
+    ObservedCues *v=opaque;
+    if(ordinal>=2 || ordinal!=v->calls || record->owner!=R2_EVIDENCE_LIFE_LOG ||
+       !r2_evidence_record_valid(record)) return;
+    v->generation=*generation;
+    v->ids[ordinal]=record->id;
+    ++v->calls;
+}
+
+/* Real database coverage: overlapping cues skip prior IDs before applying
+ * the direct quota, but previously linked matches can still lead to new evidence. */
+static int additional_retrieval_ok(void)
+{
+    int64_t ids[5];
+    for (int i = 0; i < 5; ++i) {
+        ids[i] = r2_log_event(R2_LOG_MEMORY, "additional_base",
+            "ADDITIONAL-CUE-BASE", "distinct event with equal search text", "link-smoke");
+        if (ids[i] <= 0) return 0;
+    }
+    R2LogRecordBatch batch = {0};
+    int ok = r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
+        ids + 3, 2, &batch) == 0 && batch.count == 2 && batch.incomplete &&
+        batch.records[0].event_id == ids[2] && batch.records[1].event_id == ids[1];
+    r2_log_release_records(&batch);
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 3, 1,
+        ids + 3, 2, &batch) == 0 && batch.count == 3 && !batch.incomplete &&
+        batch.records[2].event_id == ids[0];
+    r2_log_release_records(&batch);
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
+        ids, 5, &batch) == 0 && !batch.count && !batch.incomplete &&
+        strstr(batch.text, "No additional Life Log records selected");
+    r2_log_release_records(&batch);
+
+    /* The additive API leaves legacy rows and rendering byte-for-byte
+       unchanged. Enrollment changes only the optional generation. */
+    R2LogRecordBatch legacy_batch = {0}, scoped_batch = {0};
+    R2EvidenceGeneration generation = {0}, observed = {0};
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-CUE-BASE", 2, 0,
+        ids + 3, 2, &legacy_batch) == 0 &&
+        r2_log_search_additional_records_scoped("ADDITIONAL-CUE-BASE", 2, 0,
+            ids + 3, 2, &scoped_batch, &observed) == 0 &&
+        legacy_batch.count == scoped_batch.count &&
+        legacy_batch.incomplete == scoped_batch.incomplete &&
+        !strcmp(legacy_batch.text, scoped_batch.text);
+    r2_log_release_records(&scoped_batch);
+    ok = ok && r2_log_evidence_enroll(&generation) == 0 &&
+        r2_log_search_additional_records_scoped("ADDITIONAL-CUE-BASE", 2, 0,
+            ids + 3, 2, &scoped_batch, &observed) == 0 &&
+        r2_evidence_generation_valid(&observed) &&
+        !memcmp(observed.bytes, generation.bytes, sizeof(generation.bytes)) &&
+        scoped_batch.count == legacy_batch.count &&
+        scoped_batch.incomplete == legacy_batch.incomplete &&
+        !strcmp(scoped_batch.text, legacy_batch.text);
+    for (size_t i = 0; ok && i < scoped_batch.count; ++i) {
+        const R2LogRecordSpan *x = &scoped_batch.records[i], *y = &legacy_batch.records[i];
+        ok = x->event_id == y->event_id && x->offset == y->offset && x->length == y->length &&
+            x->details_offset == y->details_offset && x->details_length == y->details_length;
+    }
+    r2_log_release_records(&legacy_batch);
+    r2_log_release_records(&scoped_batch);
+    ObservedCues cues={0};
+    ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-CUE-BASE",3,0,
+        ids+3,2,&scoped_batch,&observed,2,capture_cue,&cues)==0 &&
+        scoped_batch.count==3 && cues.calls==2 && cues.ids[0]==scoped_batch.records[0].event_id &&
+        cues.ids[1]==scoped_batch.records[1].event_id &&
+        !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
+    r2_log_release_records(&scoped_batch);
+    cues=(ObservedCues){0};
+    ok = ok && r2_log_search_earlier_record_observed("ADDITIONAL-CUE-BASE",0,
+        ids+2,3,&scoped_batch,&observed,capture_cue,&cues)==0 &&
+        scoped_batch.count==1 && scoped_batch.incomplete && cues.calls==1 &&
+        cues.ids[0]==ids[0] && scoped_batch.records[0].event_id==ids[0] &&
+        !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
+    r2_log_release_records(&scoped_batch);
+    cues=(ObservedCues){0};
+    ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-CUE-BASE",3,0,
+        ids+3,2,&scoped_batch,NULL,2,capture_cue,&cues)==0 && scoped_batch.count==3 && !cues.calls;
+    r2_log_release_records(&scoped_batch);
+    ok = ok && r2_log_search_additional_records_scoped("NO-SUCH-SCOPED-CUE-FIXTURE", 2, 0,
+        NULL, 0, &scoped_batch, &observed) == 0 && !scoped_batch.count &&
+        !r2_evidence_generation_valid(&observed);
+    r2_log_release_records(&scoped_batch);
+    observed = generation;
+    ok = ok && r2_log_search_additional_records_scoped(NULL, 2, 0, NULL, 0,
+        &scoped_batch, &observed) == -1 && !r2_evidence_generation_valid(&observed);
+    r2_log_release_records(&scoped_batch);
+
+    int64_t anchor = r2_log_event(R2_LOG_MEMORY, "additional_anchor",
+        "ADDITIONAL-RELATION-ANCHOR", "one already retained seed", "link-smoke");
+    if (anchor <= 0) return 0;
+    int64_t retained[5] = {anchor};
+    int64_t target = 0;
+    for (int i = 0; i < 5; ++i) {
+        int64_t neighbor = r2_log_event(R2_LOG_MEMORY, "additional_neighbor",
+            i == 0 ? "ADDITIONAL-REVERSE-SEED" : "additional related evidence",
+            NULL, "link-smoke");
+        if (neighbor <= 0 || r2_log_link(anchor, neighbor, "related_evidence", NULL) != 0)
+            return 0;
+        if (!i) target = neighbor;
+        else retained[i] = neighbor;
+    }
+    /* Two relationship types for the same retained endpoint must not
+       exhaust the edge scan before the older unselected neighbor. */
+    if (r2_log_link(anchor, retained[4], "additional_edge", "same endpoint") != 0)
+        return 0;
+    char direction[128];
+    snprintf(direction, sizeof(direction), "Relationship: event [%" PRId64 "] -> event [%" PRId64 "]",
+        anchor, target);
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-RELATION-ANCHOR", 1, 0,
+        retained, 5, &batch) == 0 && batch.count == 1 && !batch.incomplete &&
+        batch.records[0].event_id == target && strstr(batch.text, "related_evidence") &&
+        strstr(batch.text, direction);
+    r2_log_release_records(&batch);
+
+    cues=(ObservedCues){0};
+    ok = ok && r2_log_search_additional_records_observed("ADDITIONAL-RELATION-ANCHOR",1,0,
+        retained,5,&batch,&observed,2,capture_cue,&cues)==0 &&
+        batch.count==1 && cues.calls==1 && cues.ids[0]==target &&
+        !memcmp(cues.generation.bytes,generation.bytes,sizeof(generation.bytes));
+    r2_log_release_records(&batch);
+
+    /* Reverse traversal must report the stored edge direction, not
+       accidentally reverse the relationship when the target is the seed. */
+    ok = ok && r2_log_search_additional_records("ADDITIONAL-REVERSE-SEED", 1, 0,
+        &target, 1, &batch) == 0 && batch.count == 1 && !batch.incomplete &&
+        batch.records[0].event_id == anchor && strstr(batch.text, direction);
+    r2_log_release_records(&batch);
+    /* Legacy text search must keep its previous rendering. */
+    char *legacy = r2_log_search("ADDITIONAL-RELATION-ANCHOR", 1);
+    ok = ok && legacy && !strstr(legacy, "Relationship: event [");
+    free(legacy);
+    /* Legacy callers still receive the anchor and two most recent links. */
+    ok = ok && r2_log_search_records("ADDITIONAL-RELATION-ANCHOR", 1, &batch) == 0 &&
+        batch.count == 3 && batch.incomplete && batch.records[0].event_id == anchor &&
+        batch.records[1].event_id == retained[4] && batch.records[2].event_id == retained[3];
+    r2_log_release_records(&batch);
+    return ok;
 }
 
 int main(void)
@@ -89,7 +238,9 @@ int main(void)
         fprintf(stderr, "Stored relationship verification failed.\n");
 
     /* Two selected neighbors cannot make a larger link set appear complete. */
-    int link_bound_ok = 1;
+    int link_bound_ok = additional_retrieval_ok();
+    if (!link_bound_ok)
+        fprintf(stderr, "Life Log overlapping cue or relationship allocation failed.\n");
     int64_t bounded_anchor = r2_log_event(R2_LOG_MEMORY, "bounded_anchor",
         "LIMITED-RELATION-ANCHOR", "one base event", "link-smoke");
     for (int i = 0; i < 5; ++i) {
@@ -168,7 +319,8 @@ int main(void)
     sqlite3_stmt *preview = NULL;
     int preview_ok = sqlite3_open(R2_DIARY_DATABASE, &preview_db) == SQLITE_OK &&
         sqlite3_prepare_v2(preview_db,
-            "UPDATE r2_log_events SET details='Legacy conversation preview' WHERE id=?",
+            "UPDATE r2_log_events SET details='Legacy conversation preview', "
+            "utc_time='1999-08-23T04:00:00Z', local_time='1999-08-23 00:00:00 -0400' WHERE id=?",
             -1, &preview, NULL) == SQLITE_OK &&
         sqlite3_bind_int64(preview, 1, archived) == SQLITE_OK &&
         sqlite3_step(preview) == SQLITE_DONE && sqlite3_changes(preview_db) == 1;
@@ -186,7 +338,9 @@ int main(void)
         r2_log_link(anchor, maintenance, "maintenance_related", NULL) == 0 &&
         r2_log_search_conversation_records("deep_archive%marker", 10, &records) == 0 &&
         records.count == 2 && strstr(records.text, archived_user) &&
-        strstr(records.text, archived_reply) && !strstr(records.text, "Startup maintenance");
+        strstr(records.text, archived_reply) &&
+        strstr(records.text, "    Recorded: 1999-08-23T04:00:00Z | 1999-08-23 00:00:00 -0400") &&
+        !strstr(records.text, "Startup maintenance");
     r2_log_release_records(&records);
     archive_ok = archive_ok && r2_log_search_records("deep_archive%marker", 10, &records) == 0 &&
         records.count == 3 && strstr(records.text, "Startup maintenance");
@@ -235,6 +389,55 @@ int main(void)
         fprintf(stderr, "Imagination registration reached conversational recall or vanished from diagnostics.\n");
     archive_ok = archive_ok && registration_ok;
 
+    int64_t schema_start = r2_log_event(R2_LOG_LIFECYCLE, "life_log_initialized",
+        "Store startup bookkeeping fixture", "Database is open.", "Log.c");
+    int64_t schema_milestone = r2_log_event(R2_LOG_MILESTONE, "milestone",
+        "Store initialization milestone fixture", "One-time schema registration.", "life_log_first_initialized");
+    int64_t real_start = r2_log_event(R2_LOG_MILESTONE, "milestone",
+        "R2's first successful startup fixture", "Physical robot startup.", "r2_first_successful_start");
+    int bookkeeping_ok = schema_start > 0 && schema_milestone > 0 && real_start > 0 &&
+        r2_log_link(real_start, schema_start, "fixture_schema_link", "fixture") == 0 &&
+        r2_log_link(real_start, schema_milestone, "fixture_schema_link", "fixture") == 0;
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_conversation_records("startup fixture", 10, &records) == 0 &&
+        records.count == 1 && strstr(records.text, "Physical robot startup.") &&
+        !strstr(records.text, "fixture_schema_link");
+    r2_log_release_records(&records);
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_conversation_records("Store initialization milestone fixture", 10, &records) == 0 &&
+        records.count == 0;
+    r2_log_release_records(&records);
+    bookkeeping_ok = bookkeeping_ok &&
+        r2_log_search_records("startup fixture", 10, &records) == 0 &&
+        records.count == 3 && strstr(records.text, "One-time schema registration.");
+    r2_log_release_records(&records);
+    if (!bookkeeping_ok)
+        fprintf(stderr, "Life Log initialization was presented as activity or lost from operational search.\n");
+    archive_ok = archive_ok && bookkeeping_ok;
+
+    int64_t first_experience = r2_log_world_event("Chisel", "secured",
+        "Chisel returned to the cupboard", "Observed by the fixture.");
+    int64_t recent_experience = r2_log_world_event("Pliers", "secured",
+        "Pliers returned to the pegboard", "The pegboard slot is marked with an orange stripe.");
+    int experiential_ok = first_experience > 0 && recent_experience > first_experience &&
+        r2_log_event(R2_LOG_WORLD, "dream_reported", "Imagined a blue cabinet",
+                     NULL, "Reality.c") > 0 &&
+        r2_log_event(R2_LOG_SENSORY, "camera_visual_change_notice", "Camera availability only",
+                     NULL, "fixture") > 0 &&
+        r2_log_event(R2_LOG_WORLD, "autonomous_needs_action_rejected", "Unperformed repair",
+                     NULL, "r2") > 0 &&
+        r2_log_recent_experiences(1, &records) == 0 &&
+        records.count == 1 && records.incomplete &&
+        records.records[0].event_id == recent_experience &&
+        strstr(records.text, "The pegboard slot is marked with an orange stripe.") &&
+        !strstr(records.text, "Imagined a blue cabinet") &&
+        !strstr(records.text, "Camera availability only") &&
+        !strstr(records.text, "Unperformed repair");
+    r2_log_release_records(&records);
+    if (!experiential_ok)
+        fprintf(stderr, "Recent experience selection lost a complete recorded action.\n");
+    archive_ok = archive_ok && experiential_ok;
+
     /* Legacy rows can contain bytes that the text interface cannot render. */
     sqlite3 *legacy = NULL;
     int exact_ok = sqlite3_open(R2_DIARY_DATABASE, &legacy) == SQLITE_OK &&
@@ -248,6 +451,58 @@ int main(void)
         exact_ok = !direct && !indirect;
         free(direct);
         free(indirect);
+
+        exact_ok = exact_ok && r2_log_search_records("explicit current-user identity relationship", 1,
+            &records) == 0 && records.incomplete && records.count == 2 &&
+            records.records[0].event_id == linked && records.records[1].event_id == seed &&
+            !strstr(records.text, "prefix");
+        r2_log_release_records(&records);
+
+        int64_t older = r2_log_event(R2_LOG_MEMORY, "structured_old", "STRUCTURED-ROW oldest",
+                                     "old intact evidence", "link-smoke");
+        int64_t bad = r2_log_event(R2_LOG_MEMORY, "structured_bad", "STRUCTURED-ROW damaged",
+                                   "invalid evidence placeholder", "link-smoke");
+        int64_t newer = r2_log_event(R2_LOG_MEMORY, "structured_new", "STRUCTURED-ROW newest",
+                                     "recent intact evidence", "link-smoke");
+        legacy = NULL;
+        exact_ok = exact_ok && older > 0 && bad > older && newer > bad &&
+            sqlite3_open(R2_DIARY_DATABASE, &legacy) == SQLITE_OK &&
+            sqlite3_exec(legacy, "UPDATE r2_log_events SET details=CAST(x'c328' AS TEXT) "
+                "WHERE event_type='structured_bad';", NULL, NULL, NULL) == SQLITE_OK;
+        if (legacy) sqlite3_close(legacy);
+        ObservedCues observed = {0};
+        R2EvidenceGeneration generation = {0};
+        exact_ok = exact_ok && r2_log_search_additional_records_observed("STRUCTURED-ROW", 2, 0,
+            NULL, 0, &records, &generation, 2, capture_cue, &observed) == 0 &&
+            records.incomplete && records.count == 2 && observed.calls == 2 &&
+            records.records[0].event_id == newer && records.records[1].event_id == older &&
+            observed.ids[0] == newer && observed.ids[1] == older &&
+            !strstr(records.text, "STRUCTURED-ROW damaged");
+        r2_log_release_records(&records);
+        exact_ok = exact_ok && r2_log_search_records("STRUCTURED-ROW damaged", 2, &records) == 0 &&
+            records.incomplete && !records.count && strstr(records.text, "No complete Life Log records");
+        r2_log_release_records(&records);
+
+        int64_t literal = r2_log_event(R2_LOG_MEMORY, "literal_match", "Archived phrase",
+            "MiXeD%_NeEdLe and SCOPE ÄMARK", "link-smoke");
+        int64_t decoy = r2_log_event(R2_LOG_MEMORY, "literal_decoy", "Archived phrase",
+            "MiXeDXXNeEdLe and SCOPE ämark", "link-smoke");
+        exact_ok = exact_ok && literal>0 && decoy>literal &&
+            r2_log_search_records("mixed%_needle", 4, &records)==0 &&
+            !records.incomplete && records.count==1 && records.records[0].event_id==literal;
+        r2_log_release_records(&records);
+        exact_ok = exact_ok && r2_log_search_records("Ämark", 4, &records)==0 &&
+            !records.incomplete && records.count==1 && records.records[0].event_id==literal;
+        r2_log_release_records(&records);
+
+        legacy = NULL;
+        exact_ok = exact_ok && sqlite3_open(R2_DIARY_DATABASE,&legacy)==SQLITE_OK &&
+            sqlite3_exec(legacy,"UPDATE r2_log_events SET details='hidden'||char(0)||'CuE aFtEr NuL' "
+                "WHERE event_type='literal_match';",NULL,NULL,NULL)==SQLITE_OK;
+        if(legacy) sqlite3_close(legacy);
+        exact_ok = exact_ok && r2_log_search_records("cue after nul", 4, &records)==0 &&
+            records.incomplete && !records.count;
+        r2_log_release_records(&records);
     }
     if (!exact_ok)
         fprintf(stderr, "Life Log returned shortened text for an unrepresentable record.\n");

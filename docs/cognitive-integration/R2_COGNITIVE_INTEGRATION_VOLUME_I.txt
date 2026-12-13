@@ -1,0 +1,614 @@
+=======================================================================
+R2-3PO: COGNITIVE INTEGRATION WORKBOOK
+VOLUME I — WHY THE ARCHITECTURE NEEDS FOUR INTERACTING MEMORY LAYERS
+=======================================================================
+8 December 2026 | Revision 1.0 | Research and engineering memorandum
+Baseline: audit/foreground-action-context-2026-12-04, 795956e309d836f51a7142432c5e5f36a08af443
+
+TO FUTURE R2 DEVELOPERS
+
+This workbook continues the two neuroscience letters in the Living Colors
+repository and the discussion of 8 December. The user proposed two new
+integrating databases: one carrying the current train of thought and
+cycling as new thoughts and experiences arrive, and a second retaining
+the accumulated integrated history after material leaves the first.
+The discussion identified two additional candidates: a transitional
+integration/consolidation layer and a relational knowledge layer.
+A recurrent coordinator would make all four interact with existing R2.
+
+This is a durable development reference. The approved direction is to
+develop short- and long-term integration; intermediate integration and
+associative knowledge are the proposed extensions that this workbook
+develops for the next architectural work. Exact schemas, physical file
+boundaries, schedules, algorithms and resource thresholds remain
+engineering decisions to validate. Do not confuse this memorandum with
+a completed implementation or a claim that R2 has a biological mind.
+
+Living Colors remains a separate project. Do not connect its house,
+renderer or virtual embodiment to R2 merely because the neurological
+research was first documented there. The purpose of this update is to
+improve the existing standalone R2 cognitive architecture. Preserve
+the original startup prompt, installed model split, persistent history,
+database compatibility and existing domain interfaces.
+
+CONTENTS
+  01. The original problem and the proposed answer
+  02. Memory is not one faculty
+  03. Working memory and control
+  04. Fast encoding and slow integration
+  05. Stabilization and intermediate memory
+  06. Comparative neuroscience: worms, insects and cephalopods
+  07. Comparative neuroscience: birds, fish and mammals
+  08. Experience identity, event boundaries and source monitoring
+  09. Replay, sleep, reconsolidation and correction
+  10. Relational knowledge, plasticity and learned competence
+  11. Recurrent coordination, uncertainty and resource allocation
+  12. Comparison with the actual R2 baseline
+  13. What to retain, revise or defer from Living Colors
+  14. Conclusions and research references
+
+01. THE ORIGINAL PROBLEM AND THE PROPOSED ANSWER
+------------------------------------------------
+R2's existing modules provide specialized functions. The Life Log
+records events and explicit relationships, Memory preserves propositions,
+Diary stores reflection, Visual retains interpreted visual observations,
+Sensory Journal indexes sensory and thinking evidence, Reality owns
+world/self state, Reward and Addiction maintain distinct reinforcement
+and preference mechanisms, and the core coordinates inference and action.
+These are complementary pieces, not independently complete minds.
+
+The present conversation path assembles much of its useful cognitive
+context at request time. At baseline commit 795956e, the functions
+r2_build_associative_search_query() and chat_with_relevant_memories()
+in r2.c form a search plan and gather multiple evidence sources.
+Recent audits improved allocation, record boundaries, cache metadata,
+direct follow-up continuity and duplicate elimination. Audits 545-547
+specifically improved diary/visual and Life Log associative retrieval.
+The original records and their boundaries are important assets that
+must survive the new architecture.
+
+The user's new proposal identifies a structural cost: a system that
+must repeatedly assemble a context from dispersed databases is doing
+some of its integration at the moment when it ought to be reasoning.
+If a recent experience was already identified, related to prior
+knowledge and placed in context, that work should be reusable. Current
+thoughts must also persist beyond the particular request that elicited
+them, where the evidence and task actually remain relevant.
+
+The resulting four-layer proposal is:
+  Short-term: active attention, current context, unfinished thought.
+  Intermediate-term: ongoing binding and consolidation of evidence.
+  Long-term: durable integrated episodes and their evolving relations.
+  Associative knowledge: reusable learned concepts and relationships.
+A coordinator chooses when each mechanism needs computation.
+
+This distinction is between functions, not a requirement to create a
+physical file for every named function. The user originally envisioned
+new databases; four named SQLite files are a legitimate design to
+evaluate, but separate files are not an inherent performance gain.
+Four logical stores in one file may reduce write coordination costs.
+Volume II specifies the contracts; Volume III describes the comparison.
+
+The design must not be reduced to storing four summaries. A summary
+may be useful when it is explicitly derived and linked to its original
+sources. It cannot become the only surviving record or independently
+corroborate itself. Combining information means representing its
+relationships, temporal structure, source and relevance while retaining
+the underlying records.
+
+02. MEMORY IS NOT ONE FACULTY
+------------------------------
+The distinction between declarative memory and forms of nondeclarative
+learning is supported by extensive human and animal research [1].
+Knowing the name of a device is not the same as remembering an episode
+involving it; neither proves competent operation of that device.
+Working memory serves a temporary processing function. Intentions,
+habits, procedural competence and learned expectations have other roles.
+These divisions interact and do not map cleanly to independent brain
+regions or storage devices.
+
+R2 should maintain the distinctions in data semantics:
+  - Evidence records what a source actually committed.
+  - An episode binds records into a time- and context-specific event.
+  - A recollection selects an episode or knowledge for a current purpose.
+  - A belief is a proposition with a source, scope and revision history.
+  - A skill is evidence of performance under particular conditions.
+  - An intention is a potential future action, not proof of completion.
+  - A preference is learned or reported value, not a new world fact.
+  - A hypothetical outcome is not an observation.
+  - Attention determines which representations are being used now.
+
+These categories can share a database infrastructure while retaining
+different ownership and validation. In particular, the existing
+persistent memories table is not a reason to create a competing truth
+store. A new knowledge index should point to the owning belief, fact,
+trial, or other domain record. If one semantic conclusion changes, all
+views must resolve the appropriate revision rather than disagree.
+
+03. WORKING MEMORY AND CONTROL
+-------------------------------
+Working memory is more than brief retention of recent sensory inputs.
+Research distinguishes the selection and maintenance of representations
+that support ongoing tasks from simple storage capacity. Oberauer's
+review [2] examines working memory's reciprocal relationship with
+attention. A computational account of prefrontal-basal ganglia
+interactions [3] explores selective updating and maintenance. It is
+one model, not a complete or universally accepted mechanism.
+
+The useful abstraction for R2 is selective activation: an old memory
+may become active because it explains a current question, while a
+recent observation may never become important to the task. A task
+can retain its checkpoint during an interruption without demanding
+continuous model attention. Multiple low-cost processes can continue
+without every observation joining the language model prompt.
+
+A working context must therefore distinguish active, suspended, recalled,
+and recently observed records. Activation is not equivalent to a write
+to permanent memory. It is a reversible relation between a cognitive
+item and the present task. An active representation can affect the
+next action or inference without being a new factual observation.
+
+The focus of attention is not the entire set of active context items.
+An initial implementation may choose a few relevant items for each job
+while the larger workspace remains addressable. Relevance changes with
+a goal or conversation. Staleness depends on the kind of information:
+a live device state may expire quickly; an unfinished question can
+remain meaningful much longer. The current authoritative user turn
+must never be evicted to make room for optional recalled material.
+
+RAM is appropriate for frequently read active state. Durable checkpoints
+are useful for restart continuity. Avoid a synchronous SQLite write on
+every attention fluctuation, sensor frame, or model token. The biological
+analogy concerns functional selection, not continuous physical writes.
+
+
+FIGURE I-01 — Working memory and control
+Companion graphic: figures/I-01.svg
+Conceptual illustration; not runtime verification.
+
+  [ Perception and prior knowledge ]
+          |
+          v
+  [ Selective activation ]
+          |
+          v
+  [ Working context ]
+          |
+          v
+  [ Reasoning and choice ]
+
+Attention is selective; activation is not permanent storage.
+
+04. FAST ENCODING AND SLOW INTEGRATION
+-------------------------------------
+Complementary learning systems (CLS) theory [4,5] explains a tension:
+rapidly learning a particular conjunction of events is useful, while
+extracting stable regularities across events requires different learning
+dynamics. A single anomalous episode should not erase the structure
+learned from earlier experience. The updated theory allows important
+qualifications, including circumstances where new knowledge can be
+integrated rapidly when compatible with existing knowledge.
+
+A direct software analogue is to commit new original records promptly,
+bind them to a unique episode, and separately accumulate evidence for
+more general relationships. A successful task today is a valid episode.
+It is not sufficient on its own to prove an unconditional rule about
+all similar tasks. On the other hand, an explicit corrected identity
+or directly verified fact need not wait for arbitrary repetition to
+be retained.
+
+Mouse experiments by Kitamura and colleagues [6] found that cortical
+memory-related ensembles could be established during initial learning
+and change in their functional availability during consolidation.
+That result was obtained in a particular experimental paradigm.
+It challenges an overly literal picture of memory physically migrating
+between two exclusive containers.
+
+Accordingly, R2's original two-store concept should be implemented as
+a lifecycle of representations, not destructive movement of source
+records. Durable evidence may exist at encoding; an active reference
+and a pending consolidation record may exist at the same time. A long-
+term episode can be updated with new references after it was committed.
+When a short-term item leaves, its integration receipt determines when
+its transient state can be retired. It is unnecessary and undesirable
+to postpone a durable record until an arbitrarily chosen age threshold.
+
+05. STABILIZATION AND INTERMEDIATE MEMORY
+-----------------------------------------
+The motivation for intermediate integration is not merely that
+short-term records must pass through a second queue before long-term
+storage. It is that useful relationships can become clear only after
+other observations or knowledge become available. A recently incomplete
+episode may acquire an outcome; an old event may be reconsidered in a
+new context; several events may support a more precise conclusion.
+
+Frey and Morris's synaptic tagging and capture work [7] concerns the
+stabilization of synaptic potentiation in a biological preparation.
+The engineering inspiration is to keep a temporary indication that
+certain evidence is eligible for further processing. A later relevant
+event can make an earlier observation worth reconsidering. The tag
+does not certify truth, importance or biological resemblance.
+
+The intermediate layer should retain pending associations, episode
+boundaries, unresolved contradictions, eligible evidence sets and
+committed progress. It must support interrupted processing, deferred
+work and reopening when new evidence arrives. A real event can remain
+partially integrated without losing its original record. A completed
+job must not be continually repeated merely because its output was
+read again.
+
+The interval may be seconds, minutes, hours or longer according to
+actual evidence availability and computing resources. Do not copy
+biological experimental times into software timers. Distinguish the
+time of the source event, the time a relation was inferred, and the
+time an integration operation was successfully committed.
+
+06. COMPARATIVE NEUROSCIENCE: WORMS, INSECTS AND CEPHALOPODS
+-----------------------------------------------------------
+Comparative research is useful because the architecture should not
+blindly imitate human anatomy. Similar functional problems arise in
+nervous systems with very different organization.
+
+C. elegans: a 2024 investigation of associative memory consolidation
+examined transitions among short-, intermediate- and long-term phases
+at high temporal resolution [8]. A relatively small nervous system
+can exhibit multiple memory phases; the study also emphasizes that the
+dependence among phases and the mechanisms underlying them require
+investigation. The software implication is to test distinct stabilization
+states rather than assume that a larger archive alone solves learning.
+It is not evidence that a nematode possesses a human autobiographical
+memory system or that R2 must implement identical phases.
+
+Drosophila: research distinguishes labile and more persistent memory
+components, including middle-term memory and anesthesia-resistant memory
+as well as protein-synthesis-dependent long-term forms [9,10].
+The components do not reduce to one universal serial chain. Depending
+on training and measurement, different processes can contribute to
+retention. The engineering inference is to allow immediate durable
+encoding, temporary activation, pending integration, and longer-term
+learning to overlap. Replay and consolidation should have independent
+states rather than overwrite the entire history when one stage changes.
+
+Octopus and cuttlefish: Shomrat and colleagues compared homologous
+fan-out/fan-in networks involved in learning [11]. The two species
+differed in where synaptic plasticity occurred despite related network
+organization. A useful R2 inference is that the location of an update
+is a design decision constrained by ownership and measurable function.
+A learned association need not be stored in the sensor that originated
+it. A single concept may receive input from many modalities, but the
+source records must remain individually retrievable.
+
+These results give convergent reasons to distinguish fast activation,
+stabilization, durable representations and learned relationships.
+They do not establish that exactly four databases are biologically
+necessary. The four layers are our proposed engineering decomposition.
+
+07. COMPARATIVE NEUROSCIENCE: BIRDS, FISH AND MAMMALS
+----------------------------------------------------
+Chickadee experiments by Chettih and colleagues [12] found distinct
+hippocampal activity patterns associated with individual food-caching
+events and reactivation associated with later interactions with a cache.
+This motivates a strict episode identity invariant: two experiences
+in the same location involving the same object may still be distinct.
+An event ID and a durable episode ID must not be replaced by a text
+similarity score. Pattern completion should retrieve plausible related
+episodes, not fuse their histories.
+
+The earlier discussion also raised zebrafish as a comparative example
+of learning-related changes across neural populations. Rather than
+extend that statement into a claim about a specific fish circuit
+without an independently verified primary citation, treat fish as a
+follow-up research question. Compare specific experimental paradigms,
+measurement scales and actual observed learning effects before deriving
+an implementation. No fish-specific mechanism is required for v1.
+
+Rodent work on systems consolidation and replay [6,13,14] offers a
+way to think about reactivation of prior experience in the absence
+of the original sensory input. It also provides a warning: replay
+has multiple proposed functions, and evidence for direct online
+planning is debated. For R2, distinguish factual source replay,
+candidate inference and hypothetical planning. A hypothetical
+trajectory cannot be counted as a successful completed task.
+
+Mammalian and comparative evidence thus supports diverse, interacting
+memory processes, not a universally shared physical arrangement.
+
+08. EXPERIENCE IDENTITY, EVENT BOUNDARIES AND SOURCE MONITORING
+---------------------------------------------------------------
+Event segmentation research [15] investigates the perception of
+continuous activity as meaningful events. For a robot, meaningful
+boundaries can include a task starting or ending, an actual change
+of activity, a conversation interruption, a source switch, a verified
+outcome, or a state transition. Time proximity is a candidate relation,
+not proof that two observations belong to a single event.
+
+An episode may contain subepisodes and overlap another activity.
+For example, watching a film while briefly discussing a scene with
+Mother can produce one media episode and a linked conversation
+episode. The conversation does not terminate the movie unless a
+verified media transition occurred. Separate IDs allow accurate
+retrieval of both activities. Open episodes need checkpoints; an
+interruption is not fabricated completion.
+
+Source-monitoring research [16] is especially relevant to the
+difference between firsthand observation and inference. For R2,
+a statement from Mother, a visual description by Qwen, an inferred
+belief by Llama, a diary reflection, a hypothetical branch, and an
+authoritative Reality transaction are not interchangeable. When a
+belief is revised, source evidence remains accessible. An old visual
+description is historical, not a live camera result.
+
+The software implementation can preserve origin more explicitly
+than a biological recollection. Record identities, causal links,
+evidence type, clock domain, revision and source authority. A derived
+summary or a recalled memory must identify the source set. Repeated
+use of the same evidence cannot supply additional independent support.
+This is particularly important when the same event has representations
+in Life Log, Sensory Journal, Diary, Memory and integrated history.
+
+09. REPLAY, SLEEP, RECONSOLIDATION AND CORRECTION
+------------------------------------------------
+Research on sleep and memory [13] supports a role for reactivation
+and consolidation in many learning contexts, with mechanisms varying
+by memory and experimental conditions. Recent analysis of awake
+replay [14] questions some strong online-planning interpretations.
+A software consolidation worker should have a defined job, captured
+input and actual committed output. No human-like sleep cycle is a
+prerequisite. When R2 is stopped, it is not performing cognitive work;
+after restart, recorded pending jobs may resume.
+
+The existing diary cycle and reflection services are the natural
+place to integrate reflective work. Do not add a competing process
+that writes redundant diary entries merely to simulate background
+thinking. Cheap indexing and structured calculations do not require
+an LLM call. Expensive analysis should compete for time through the
+existing model owner and be deferrable when a direct user message
+arrives.
+
+Reconsolidation research [17] examines conditions under which
+retrieval can alter a memory. It does not imply that every recalled
+event must be rewritten. The useful software mechanism is revision
+of interpretations rather than destruction of evidence. A correction
+can supersede an earlier belief while preserving the earlier belief's
+time and basis. An explicit source correction or deletion requires
+the index to reflect the change rather than retaining a stale claim.
+
+Reactivation should have an independent identity and purpose.
+It is not a new occurrence of the old event. A replay may support a
+new inference, but cannot repeat a reward transaction, move a real
+object, mark a task complete, or alter the original observation.
+
+
+FIGURE I-02 — Experience and later revision
+Companion graphic: figures/I-02.svg
+Conceptual illustration; not runtime verification.
+
+  [ Original observation ]
+          |
+          v
+  [ Fast encoding ]
+          |
+          v
+  [ Later integration / replay ]
+          |
+          v
+  [ Revised interpretation ]
+
+Preserve original evidence; interpretation may change.
+
+10. RELATIONAL KNOWLEDGE, PLASTICITY AND LEARNED COMPETENCE
+----------------------------------------------------------
+Cognitive-map research [18] considers organized relationships among
+entities and flexible behavior. Much of its neural evidence comes
+from spatial navigation, and extensions to nonspatial knowledge are
+research questions rather than a proof that all reasoning is graph
+traversal.
+
+For R2, typed relationships provide a practical representation.
+An object can be located at a place at a particular time; a person can
+report a fact; an episode can include an activity; a trial can support
+a conditional expectation; a later observation can challenge it.
+These edges differ in meaning, direction, context and evidential
+authority. A typed graph enables retrieval even when the current
+phrase differs from the original text. It should not invent facts
+from mere co-occurrence.
+
+Adaptive retrieval priority is distinct from confidence that a
+relationship is true. Frequent use may make a cue easier to retrieve,
+but it is not independent evidence. Conversely, a rarely recalled
+fact can remain well supported. Homeostatic plasticity research [19]
+motivates avoiding runaway reinforcement and saturation. Software
+weights can decay or be normalized independently of historical facts.
+
+The procedural-learning distinction is crucial for R2's development.
+Installed operations are developer-provided capabilities; acquiring a
+reliable pattern of using those operations is evidence of competence.
+A successful verbal explanation does not certify a skill. Associate
+a skill or strategy with real attempts, outcomes, conditions, versions,
+and evidence of transfer. A change in device or world state can make
+a formerly successful sequence inapplicable. Reuse must go through
+existing authorized action interfaces and actual state verification.
+
+The associative store should not own a second independent belief
+ledger or a second skills authority by default. It should support
+concept and relation lookup, cross-source lineage, and access to
+the relevant original knowledge owner. A new canonical relation
+type may be added only after the existing representation is
+inspected and a clear ownership gap is demonstrated.
+
+11. RECURRENT COORDINATION, UNCERTAINTY AND RESOURCE ALLOCATION
+---------------------------------------------------------------
+The user's straight-line-to-full-circle metaphor refers to the way
+distinct subsystems contribute to a common cognitive process and
+receive useful results back. It does not require synchronous calls
+from every subsystem to every other subsystem.
+
+A recurrent pattern:
+  observe -> encode -> activate -> bind -> compare -> consolidate
+          -> learn -> retrieve -> reason -> choose -> act -> observe
+
+The stages overlap. A recalled concept influences which current
+evidence is attended to; current evidence can change a concept;
+an unfinished task can surface when relevant; an idle interval
+may allow old episodes to be reconsidered. The coordinator should
+schedule these functions, not generate a second personality.
+
+Avoid a universal polling cycle that calls every model and database
+at every tick. Use committed event notifications, bounded work batches,
+revision-aware caches, and established model ownership. Live Reality
+remains authoritative for current state. If an integrated view is
+stale or partial, source access must remain possible.
+
+A system can choose inactivity. It should not generate fake goals,
+thoughts or life events simply to keep all four layers busy.
+Independent background processes must not preempt an active request
+indefinitely. The exact user message, prior dialogue needed for
+meaning, and completed action results remain essential evidence.
+The four layers are not a justification for replacing actual inference
+failures with canned answers or masking the root cause of a defect.
+
+12. COMPARISON WITH THE ACTUAL R2 BASELINE
+-----------------------------------------
+The baseline is the source snapshot at 795956e, not the deployed
+machine. Inspection confirmed the following definitions and APIs.
+It did not establish that each end-to-end production path has been
+executed successfully.
+
+r2.c:
+  memories table with stable row IDs, memory/category and timestamps;
+  associative query planner; foreground memory context builder;
+  cache and complete-record selection mechanisms; dialogue reservation.
+Log.c / Log.h:
+  r2_log_events chronology and r2_log_links relationships;
+  r2_log_beliefs, r2_log_continuity, r2_log_pending_learning;
+  r2_log_learning_trials, r2_log_intention_checkpoints;
+  reflection/context review records and structured record spans;
+  r2_log_search_additional_records() introduced by Audit 546.
+SensoryJournal:
+  sensory/thinking index and reflection links.
+r2_diary:
+  diary evidence and restartable reflection/mirror interfaces;
+  R2_DIARY_DATABASE points to r2_memory.db at the baseline.
+Reality:
+  authoritative world and self state; item memory and food experiences.
+Reward / Addiction:
+  reinforcement and choices/preferences with their own responsibilities.
+AlternateSelf / Imagination:
+  hypothetical and review representations, distinct from factual evidence.
+Visual / Eyes / Ears:
+  visual history, live perception and audio sources.
+
+Important distinction: Life Log, Diary and Memory may share a physical
+file while exposing separate semantic owners. A database filename is
+not a reliable proxy for a cognitive function. Inspect source identity
+and the actual initialized database set before introducing adapters.
+
+The gap is not absence of beliefs, intentions, experiences, reinforcement
+or reflection. The gap under discussion is a persistent cross-source
+integration and activation layer that can reuse previously established
+connections rather than reconstructing all of them in each request.
+The hypothesis that this reduces latency must be tested.
+
+13. WHAT TO RETAIN, REVISE OR DEFER FROM LIVING COLORS
+------------------------------------------------------
+The Living Colors research documents are:
+  https://github.com/Xylin48/livingcolors/blob/main/READ_FIRST_R2_TAKE_THIS.txt
+  https://github.com/Xylin48/livingcolors/blob/main/R2_NEUROSCIENCE_LETTER.txt
+  https://github.com/Xylin48/livingcolors/blob/main/R2_NEUROSCIENCE_LETTER_VOLUME_II.txt
+
+Reference blob IDs examined during the prior discussion:
+  READ_FIRST: 74385293ffa8d6e65f1c5a75a209b5482afac224
+  Volume I: bb30f42e6c2996202ed974daafd358f1c60bc203
+  Volume II: c2c88146585fd35b69c973fc3f6079a7bd819cf5
+
+Volume I sections 6-8 supply the active-context, Experiences and
+consolidation proposals. Section 12 discusses persistence and delivery.
+Volume II sections 5-8 distinguish attention, episode, recollection,
+belief and relational maps; sections 11-13 distinguish selective
+consolidation, prospective memory and learned skills. Both documents
+stress source attribution, old-data compatibility and observable
+outcomes. The prior research session retrieved the three files and
+examined relevant passages, not a complete line-by-line reread.
+
+Retain: the global Experiences concept, stable evidence IDs, multiple
+timescales, independent source owners, versioned interpretations,
+conditional learning, reversible attention and interruption semantics.
+
+Revise: do not instantiate the earlier proposed r2_experiences.db as
+a fifth overlapping archive. The new short/intermediate/long-term
+design can implement the Experiences role. The associative index may
+integrate cross-source concepts without taking ownership of the
+existing beliefs and trial ledgers. Confirm exact responsibilities
+before adding any new canonical table.
+
+Defer: direct Living Colors integration, learned virtual navigation,
+new external interfaces, and elaborate biological simulations. They
+are not prerequisites for standalone R2 cognitive integration.
+Do not invent memories of future features or prewrite a biography.
+Use existing supported experiences to test the architecture.
+
+14. CONCLUSIONS AND RESEARCH REFERENCES
+----------------------------------------
+The user proposed the two endpoints of a continuous memory lifecycle.
+Comparative neuroscience motivates an intermediate stabilization
+function and a separate function for learning relational structure.
+A fourth logical layer and a coordinator complete the proposed
+functional loop. The architecture is a design hypothesis, not an
+assertion that biology has four discrete storage devices. The original
+events must survive; what changes is their organization, availability,
+and contribution to new knowledge.
+
+Research references verified against accessible abstracts, publisher
+pages or full-text HTML in the workbook preparation. These are selected
+sources rather than an exhaustive systematic review. The summaries in
+this workbook are paraphrases and engineering inferences; they are not
+quotations or reconstructions of experiments.
+
+[1] Squire LR (2004). Memory systems of the brain: a brief history and
+    current perspective. https://pubmed.ncbi.nlm.nih.gov/15464402/
+[2] Oberauer K (2019). Working Memory and Attention — A Conceptual
+    Analysis and Review. https://pmc.ncbi.nlm.nih.gov/articles/PMC6688548/
+[3] O'Reilly RC, Frank MJ (2006). Making working memory work.
+    https://pubmed.ncbi.nlm.nih.gov/16378516/
+[4] McClelland JL, McNaughton BL, O'Reilly RC (1995). Why there are
+    complementary learning systems in the hippocampus and neocortex.
+    https://pubmed.ncbi.nlm.nih.gov/7624455/
+[5] Kumaran D, Hassabis D, McClelland JL (2016). What learning systems
+    do intelligent agents need? https://pubmed.ncbi.nlm.nih.gov/27315762/
+[6] Kitamura T et al. (2017). Engrams and circuits crucial for systems
+    consolidation of a memory. https://doi.org/10.1126/science.aam6808
+[7] Frey U, Morris RGM (1997). Synaptic tagging and long-term
+    potentiation. https://doi.org/10.1038/385533a0
+[8] Resolving transitions between distinct phases of memory consolidation
+    at high resolution in Caenorhabditis elegans (2024).
+    https://pmc.ncbi.nlm.nih.gov/articles/PMC11547966/
+[9] Anesthesia Resistant Memories in Drosophila, a Working Perspective
+    (2022). https://pmc.ncbi.nlm.nih.gov/articles/PMC9369046/
+[10] Switch-like and persistent memory formation in individual Drosophila
+     larvae (2021). https://pmc.ncbi.nlm.nih.gov/articles/PMC8510578/
+[11] Shomrat T et al. (2011). Alternative sites of synaptic plasticity
+     in two homologous fan-out fan-in learning and memory networks.
+     https://pubmed.ncbi.nlm.nih.gov/22018541/
+[12] Chettih SN et al. (2024). Barcoding of episodic memories in the
+     hippocampus of a food-caching bird.
+     https://doi.org/10.1016/j.cell.2024.02.032
+[13] Rasch B, Born J (2013). About sleep's role in memory.
+     https://pubmed.ncbi.nlm.nih.gov/23589831/
+[14] Awake replay: off the clock but on the job (2025).
+     https://pubmed.ncbi.nlm.nih.gov/40121166/
+[15] Zacks JM et al. (2007). Event perception: a mind-brain perspective.
+     https://pubmed.ncbi.nlm.nih.gov/17338600/
+[16] Johnson MK, Hashtroudi S, Lindsay DS (1993). Source monitoring.
+     https://pubmed.ncbi.nlm.nih.gov/8346328/
+[17] Nader K, Hardt O (2009). A single standard for memory:
+     the case for reconsolidation. https://doi.org/10.1038/nrn2590
+[18] Behrens TEJ et al. (2018). What is a cognitive map? Organizing
+     knowledge for flexible behavior.
+     https://doi.org/10.1016/j.neuron.2018.10.002
+[19] Turrigiano G (2012). Homeostatic synaptic plasticity: local and
+     global mechanisms for stabilizing neuronal function.
+     https://pubmed.ncbi.nlm.nih.gov/22086977/
+
+Continue with Volume II for the proposed contracts and Volume III for
+the implementation program and falsifiable acceptance criteria.
+=======================================================================

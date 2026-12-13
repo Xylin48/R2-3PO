@@ -417,16 +417,54 @@ char *r2_log_recent(int limit);
 /* Search returns matched events plus a bounded one-hop expansion of explicit r2_log_links. */
 /* Structured boundaries are authoritative even when event text contains blank
  * lines or text resembling another event header. Caller releases the batch. */
-typedef struct { int64_t event_id; size_t offset, length; } R2LogRecordSpan;
+typedef struct {
+    int64_t event_id;
+    size_t offset, length;
+    /* Optional range within the batch text for this row’s rendered details. */
+    size_t details_offset, details_length;
+} R2LogRecordSpan;
 typedef struct {
     char *text;
     R2LogRecordSpan *records;
     size_t count;
-    int incomplete; /* More matching base events exist beyond the requested limit. */
+    int incomplete; /* Matching base or linked evidence was omitted by a retrieval bound. */
 } R2LogRecordBatch;
 int r2_log_search_records(const char *query, int limit, R2LogRecordBatch *batch);
 /* Implicit conversation retrieval skips internal initialization records. */
 int r2_log_search_conversation_records(const char *query, int limit, R2LogRecordBatch *batch);
+/* Foreground cue continuation: prior IDs are not emitted again or counted
+ * toward new direct/link quotas, but remain eligible relationship seeds.
+ * The caller retains ownership of selected_ids. */
+int r2_log_search_additional_records(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch);
+/* Additive scoped retrieval. A valid generation is read in the same
+ * native SQLite snapshot as the returned rows. Zero means the identity
+ * is unavailable; legacy text retrieval still works without enrollment.
+ * The existing batch layout and unscoped APIs are unchanged. */
+struct R2EvidenceGeneration;
+int r2_log_search_additional_records_scoped(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    struct R2EvidenceGeneration *generation);
+/* Optional pure observer of the first observe_limit emitted rows, in the
+ * same native snapshot as their rendered search record. The observer borrows
+ * a complete native record only for the call; it must not reenter the owner,
+ * take another subsystem lock, or write. An unavailable observation does not
+ * remove a legacy rendered row. No callbacks when generation is unavailable.
+ * Output ordinal is the zero-based position in this returned batch. */
+struct R2EvidenceRecord;
+typedef void (*R2LogCueObserver)(void *context, size_t ordinal,
+    const struct R2EvidenceGeneration *generation, const struct R2EvidenceRecord *record);
+int r2_log_search_additional_records_observed(const char *query, int limit, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    struct R2EvidenceGeneration *generation, size_t observe_limit,
+    R2LogCueObserver observe, void *context);
+/* One earliest additional direct match, without expanding its links.
+ * Shares the exact generation/record snapshot contract above. */
+int r2_log_search_earlier_record_observed(const char *query, int include_operational,
+    const int64_t *selected_ids, size_t selected_count, R2LogRecordBatch *batch,
+    struct R2EvidenceGeneration *generation, R2LogCueObserver observe, void *context);
+/* Recent captured observations and recorded activity outcomes independent of search terms. */
+int r2_log_recent_experiences(int limit, R2LogRecordBatch *batch);
 void r2_log_release_records(R2LogRecordBatch *batch);
 
 char *r2_log_search(const char *query, int limit);
@@ -451,6 +489,9 @@ char *r2_log_intentions_for_context(const char *cue, const char *qualifier, int 
 
 /* Return non-zero when initialized. */
 int r2_log_is_initialized(void);
+
+/* Format the local clock using the same time basis as the Life Log. */
+void r2_log_local_time(char *out, size_t size);
 
 /* Monotonic milliseconds since the current process began. */
 uint64_t r2_log_elapsed_ms(void);

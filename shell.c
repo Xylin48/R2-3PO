@@ -48,6 +48,8 @@
 #include <stdatomic.h>
 
 #include "shell.h"
+#include "holidays/XmasShell.h"
+#include "holidays/SpookyShell.h"
 #include "r2.h"
 #include "Ears.h"
 #include "AudioDiscovery.h"
@@ -500,27 +502,9 @@ static void shell_banner(void)
 {
     const char *theme = shell_theme();
     if (!strcmp(theme, "spooky")) {
-        printf(
-            "\n"
-            " .-=========-.\n"
-            " | SPOOKYSHELL |\n"
-            " '--- R2-3PO --'\n"
-            "%s\n"
-            "Type 'help' for commands. Normal text is sent directly to R2.\n\n",
-            VERSION_STRING);
+        holiday_spooky_banner(VERSION_STRING);
     } else if (!strcmp(theme, "xmas")) {
-        printf(
-            "\n"
-            "       *\n"
-            "      /\\\n"
-            "     /R2\\\n"
-            "    / *  \\\n"
-            "   /______\\\n"
-            "    XMAS SHELL\n"
-            "      R2-3PO\n"
-            "%s\n"
-            "Type 'help' for commands. Normal text is sent directly to R2.\n\n",
-            VERSION_STRING);
+        holiday_christmas_banner(VERSION_STRING);
     } else {
         printf(
             "\n"
@@ -542,8 +526,8 @@ static void shell_banner(void)
 static void shell_prompt(void)
 {
     const char *theme = shell_theme();
-    const char *prompt = !strcmp(theme, "spooky") ? "[SPOOKY] R2> " :
-                         !strcmp(theme, "xmas") ? "[XMAS] R2> " : SHELL_PROMPT;
+    const char *prompt = !strcmp(theme, "spooky") ? holiday_spooky_prompt() :
+                         !strcmp(theme, "xmas") ? holiday_christmas_prompt() : SHELL_PROMPT;
     fflush(stdout);
     printf("%s", prompt);
     fflush(stdout);

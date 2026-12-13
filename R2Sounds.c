@@ -513,6 +513,34 @@ static int sound_has_matching_ticks(const char *reply, size_t len,
     return 0;
 }
 
+/* State-tagged inline cues use single asterisks. Ordinary emphasis, bold
+ * markup and incomplete cues stay in the reply. */
+static size_t inline_sound_marker(const char *text, size_t length,
+                                  const char **kind, char *state)
+{
+    static const char *const kinds[] = {"beep", "whistle"};
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) {
+        size_t tag_length = strlen(kinds[i]);
+        if (length <= tag_length + 3 || strncasecmp(text + 1, kinds[i], tag_length) ||
+            text[tag_length + 1] != ':')
+            continue;
+        const char *value = text + tag_length + 2;
+        const char *end = memchr(value, '*', length - (size_t)(value - text));
+        if (!end || (end + 1 < text + length && end[1] == '*'))
+            return 0;
+        size_t value_length = (size_t)(end - value);
+        if (value_length >= R2_SOUND_MARKER_MAX)
+            return 0;
+        memcpy(state, value, value_length);
+        state[value_length] = '\0';
+        if (!valid_marker_state(state))
+            return 0;
+        *kind = kinds[i];
+        return (size_t)(end + 1 - text);
+    }
+    return 0;
+}
+
 static char *process_reply_markers(const char *reply, int play_sound,
                                    size_t (*literal_span)(const char *, size_t))
 {
@@ -582,6 +610,22 @@ static char *process_reply_markers(const char *reply, int play_sound,
                     }
                     pos += run;
                     continue;
+                }
+
+                if (inline_ticks == 0 && reply[pos] == '*' &&
+                    (pos == src || isspace((unsigned char)reply[pos - 1]))) {
+                    const char *kind = NULL;
+                    char state[R2_SOUND_MARKER_MAX];
+                    size_t span = inline_sound_marker(reply + pos, line_end - pos, &kind, state);
+                    if (span) {
+                        if (!marker_selected) {
+                            snprintf(selected_kind, sizeof(selected_kind), "%s", kind);
+                            snprintf(selected_state, sizeof(selected_state), "%s", state);
+                            marker_selected = 1;
+                        }
+                        pos += span;
+                        continue;
+                    }
                 }
 
                 if (inline_ticks == 0 && line_end - pos >= marker_length &&

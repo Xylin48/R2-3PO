@@ -111,6 +111,28 @@ int main(void)
     assert(r2_history_append_unique_records(&history, &batch) == 0);
     assert(history.count == 2 && history.length == original_length);
     check_allocator(history.text);
+    /* A native batch that fails after a valid first span must not leave
+       that span or a stale overlap offset in the prior selection. */
+    R2HistorySelection rollback = {0};
+    assert(r2_history_append_unique_row(&rollback, second,
+        batch.text + batch.records[1].offset, batch.records[1].length) == 0);
+    size_t retained = rollback.length;
+    char *retained_text = strdup(rollback.text);
+    assert(retained_text);
+    rollback.duplicate_offset = 1;
+    rollback.duplicate_length = 2;
+    R2LogRecordSpan corrupted[] = {batch.records[0], batch.records[1]};
+    corrupted[1].offset = strlen(batch.text) + 1;
+    R2LogRecordBatch malformed = batch;
+    malformed.records = corrupted;
+    assert(r2_history_append_unique_records(&rollback, &malformed) == -1 &&
+        rollback.count == 1 && rollback.ids[0] == second &&
+        rollback.length == retained && !strcmp(rollback.text, retained_text) &&
+        rollback.duplicate_offset == 1 && rollback.duplicate_length == 2);
+    assert(r2_history_append_unique_records(&rollback, &batch) == 0 &&
+        rollback.count == 2 && rollback.ids[1] == first && strstr(rollback.text, payload));
+    free(retained_text);
+    r2_history_release(&rollback);
     r2_log_release_records(&batch); r2_history_release(&history); free(payload);
 
     /* A one-row search must report the other matching source record without

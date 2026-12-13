@@ -46,9 +46,9 @@ require(
     "user-facing chat failure fallbacks do not hardcode the user relationship",
 )
 require(
-    "Speak in first person as R2-3PO, the robot running this program" in core
-    and "and recorded memories as the source of your personal history." in core
-    and "belong to their characters, even when their names resemble yours." in core
+    "You are the robot running this program. Your name is R2-3PO." in core
+    and "Ground personal history in your recorded memories." in core
+    and "Keep what each speaker tells you attributed to that speaker." in core
     and "Describe physical and software capabilities using your actual device and world state." in core,
     "identity guidance grounds R2 in his own environment",
 )
