@@ -22,6 +22,7 @@ import tempfile
 import time
 
 import r2_offline_conversation_integration as fixture
+from r2_cognitive_classification_history import classification_history, verify_classification_history
 
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc"
@@ -198,6 +199,8 @@ def durable_history(workspace: Path) -> dict[str, set[tuple]]:
             for name, sql in queries.items():
                 history[name] = set(db.execute(sql).fetchall())
             history.update(extended_history(db, owner))
+            history.update(classification_history(db, owner))
+    verify_classification_history(history)
     if not history.get("extended_applied_keys", set()) <= history.get("extended_result_keys", set()):
         raise AssertionError("Applied extended decision lost its exact destination result")
     if "turn_receipts" in history:
