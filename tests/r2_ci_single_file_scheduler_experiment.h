@@ -3,17 +3,18 @@
 #include "r2_ci_single_file_recurrent_experiment.h"
 #include "r2_ci_single_file_delivery_experiment.h"
 #include "r2_ci_scheduler_runtime.h"
+#include "r2_ci_single_file_reasoning_experiment.h"
 
 /* A deliberately partial detached scheduler, not the production one.
- * Concept selection, classification, ordinary knowledge intent,
- * formation, history/inventory and foreground context assembly are
- * not enrolled here. Their absence prevents topology equivalence. */
+ * Formation, history/inventory and foreground context assembly remain
+ * unadapted. Explicit reasoning save is not autonomous inference.
+ * These missing paths prevent topology equivalence. */
 typedef enum {
     R2_CI_SINGLE_LANE_MAINTENANCE=1,R2_CI_SINGLE_LANE_ATTENTION,
     R2_CI_SINGLE_LANE_PROSPECTIVE,R2_CI_SINGLE_LANE_HYPOTHESIS,
     R2_CI_SINGLE_LANE_ASSOCIATION,R2_CI_SINGLE_LANE_REFRESH,
     R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED,
-    R2_CI_SINGLE_LANE_CONCEPT
+    R2_CI_SINGLE_LANE_CONCEPT,R2_CI_SINGLE_LANE_CLASSIFICATION,R2_CI_SINGLE_LANE_KNOWLEDGE
 } R2CISingleLane;
 
 typedef struct {
@@ -21,7 +22,8 @@ typedef struct {
     R2CISingleFileExpected expected;
     R2CIRecurrent recurrent;
     R2CISingleLane next;
-    int64_t extended_after,extended_through;
+    int64_t extended_after,extended_through,classification_after,classification_through,knowledge_after,knowledge_through;
+    R2CIKnowledgeSweep knowledge_sweep;
     R2CISingleDeliverySweep flights[R2_CI_EXTENDED_FLIGHTS];
     unsigned flight_next;
     int discover_first;
@@ -35,6 +37,8 @@ typedef struct {
     int64_t receipt,scan;
     R2CISingleTransferResult transfer;
     R2CISingleSweepResult sweep;
+    R2CIReasoningState classification_state;
+    R2CIKnowledgeIntentState knowledge_state;
 } R2CISingleSchedulerReport;
 
 static inline int r2_ci_single_file_scheduler_init(R2CISingleScheduler *out,sqlite3 *db,
@@ -131,6 +135,50 @@ static inline int r2_ci_single_file_extended_visit(R2CISingleScheduler *s,
     return n<0?-1:n==R2_CI_SINGLE_SWEEP_WAIT?0:1;
 }
 
+/* Preserve finite-round selection and the original progressing sweep
+ * rule. Yield before a durable operation restores the disposable visit
+ * cursor; a failed or unavailable operation cannot pin the lane. */
+static inline int r2_ci_single_file_intent_visit(R2CISingleScheduler *s,R2CIPendingVisit kind,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CISingleSchedulerReport *out)
+{
+    if(!s || !out || (kind!=R2_CI_VISIT_CLASSIFICATION && kind!=R2_CI_VISIT_KNOWLEDGE)) return -1;
+    int64_t *after=kind==R2_CI_VISIT_CLASSIFICATION?&s->classification_after:&s->knowledge_after;
+    int64_t *through=kind==R2_CI_VISIT_CLASSIFICATION?&s->classification_through:&s->knowledge_through;
+    int64_t a=*after,t=*through,id=0;
+    if(yield && yield(yield_ctx)) return 2;
+    if(!sqlite3_get_autocommit(s->db) || sqlite3_exec(s->db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_single_file_current_tx(s->db,&s->expected)?
+        r2_ci_scheduler_receipt_visit_query(s->db,kind,NULL,&a,&t,&id,NULL):-1;
+    if(r2_ci_finish(s->db,n>=0)) return -1;
+    if(yield && yield(yield_ctx)) return 2;
+    *after=a;*through=t;
+    if(!n) {
+        if(kind==R2_CI_VISIT_KNOWLEDGE) s->knowledge_sweep=(R2CIKnowledgeSweep){0};
+        return 0;
+    }
+    out->receipt=id;
+    if(kind==R2_CI_VISIT_CLASSIFICATION) {
+        R2CIReasoningReceipt r={0};
+        n=r2_ci_single_file_reasoning_step(s->db,&s->expected,id-1,id,read,source,&r);
+        if(n==1) {
+            if(r.id!=id) return -1;
+            out->classification_state=r.state;
+        }
+    } else {
+        R2CIKnowledgeSweep before=s->knowledge_sweep;int64_t receipt=0;
+        out->knowledge_state=R2_CI_KINTENT_PENDING;
+        n=r2_ci_single_file_knowledge_step(s->db,&s->expected,id-1,id,read,source,
+            &s->knowledge_sweep,&receipt,&out->knowledge_state);
+        if(n==1 && receipt!=id) n=-1;
+        if(n!=1) s->knowledge_sweep=(R2CIKnowledgeSweep){0};
+        else if(s->knowledge_sweep.receipt==id) {
+            if(before.receipt!=id || s->knowledge_sweep.next>before.next) *after=id-1;
+            else s->knowledge_sweep=(R2CIKnowledgeSweep){0};
+        }
+    }
+    return n;
+}
+
 /* One cooperative slice, not a real-time budget. Caller supplies actual
  * fixture owner readers and optional observed bounds reader. No hidden
  * I/O, autonomous worker, or production configuration switch. */
@@ -142,14 +190,14 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     *out=(R2CISingleSchedulerReport){0};
     if(!s || !s->db || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
         limit>R2_CI_TRIGGER_PAGE_MAX || s->next<R2_CI_SINGLE_LANE_MAINTENANCE ||
-        s->next>R2_CI_SINGLE_LANE_CONCEPT) return -1;
+        s->next>R2_CI_SINGLE_LANE_KNOWLEDGE) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CICoordinator actual={0};
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_CONCEPT?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
+    s->next=lane==R2_CI_SINGLE_LANE_KNOWLEDGE?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
         R2CITick tick={0};
@@ -197,6 +245,9 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
                 }
             }
         }
+    } else if(lane==R2_CI_SINGLE_LANE_CLASSIFICATION || lane==R2_CI_SINGLE_LANE_KNOWLEDGE) {
+        n=r2_ci_single_file_intent_visit(s,lane==R2_CI_SINGLE_LANE_CLASSIFICATION?
+            R2_CI_VISIT_CLASSIFICATION:R2_CI_VISIT_KNOWLEDGE,read,source,yield,yield_ctx,out);
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
     if(n==2) s->next=lane;
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
