@@ -6553,3 +6553,27 @@ whose ID belonged to the original prefix. These were actual extracted
 control-flow tests with fixture adapters, not a full compilation of
 r2.c or a native relation lookup test. The full suite, original mixed
 failure and performance measurements remain outstanding.
+
+
+### Audit 627 | 2026-12-12 | P5 Phase F | Exercise the late-cue boundary through production inference
+
+Continued from 392b370 (Audit 626 verification). Added optional
+--crowd-recall to tests/r2_cognitive_mixed_extended.py. Seed twelve
+unclassified native records through the actual initialized Life Log
+schema, three per each of four distinct unrelated topic terms. The
+scripted retrieval planner supplies those terms before the relevant
+reported-preference cue. Do not seed any candidate or derived record
+for these distractors. The production foreground lookup reports the
+exact selected native cue ID and its one-based position in its
+bounded observed array, in addition to existing result diagnostics.
+The test requires a real planner request, a current adopted result,
+its exact original native cue and original text together in the
+answer request, full fresh checks within six, and cue position >12.
+A prefix-only success does not satisfy this regression. Failed prompt
+reports isolate the current turn's lookup and final allocation audit.
+The normal mixed case and ordinary loopback behavior remain unchanged.
+This is an authored integrated fixture, not an executed native pass.
+Use --history 24 --turns 3 --boundary 4 --crowd-recall, then the
+96-history/8-turn normal and crowded cases on a usable checkout.
+No schema, owner, model routing or scheduling behavior changed.
+P5 remains open. No main merge or deployment.

@@ -151,6 +151,7 @@ class LocalOllama(BaseHTTPRequestHandler):
     # ordinary offline fixture's original deterministic behavior.
     compatibility_writes: dict[str, tuple[str, str]] = {}
     compatibility_diary_entry: str | None = None
+    compatibility_retrieval_plans: dict[str, str] = {}
     requests: list[dict] = []
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
@@ -230,6 +231,9 @@ class LocalOllama(BaseHTTPRequestHandler):
         system = "\n".join(item["content"] for item in payload.get("messages", [])
                            if item.get("role") == "system" and isinstance(item.get("content"), str))
         if ("internal associative-memory retrieval planner" in system and current_index >= 0
+                and user_messages[current_index] in self.compatibility_retrieval_plans):
+            reply = self.compatibility_retrieval_plans[user_messages[current_index]]
+        elif ("internal associative-memory retrieval planner" in system and current_index >= 0
                 and user_messages[current_index] == IMAGINE_TURN):
             reply = "quartzlight"
         elif ("internal associative-memory retrieval planner" in system and current_index >= 0

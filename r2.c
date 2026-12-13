@@ -8721,10 +8721,14 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
         r2_ci_turn_concept_context_observed(index, &cognitive_context_target,
             &cognitive_context_journal, generation, ids, count, cues, r2_ci_owner_reader, NULL, &v) : -1;
     sqlite3_close(index);
+    size_t cue_position = 0;
+    if (rc == 1)
+        for (size_t i=0;i<count;i++)
+            if (r2_evidence_key_equal(&cues[i].key,&v.cue)) {cue_position=i+1;break;}
     fprintf(stderr, "[R2 Cognitive] Foreground relation lookup cues=%zu rc=%d candidate=%" PRId64
-        " adoption=%" PRId64 " state=%d extended=%d fresh=%zu/%zu.\n",
-        count, rc, v.review.candidate, v.adoption.id, (int)v.adoption.state,
-        v.adoption.extended, v.verified, v.sources);
+        " adoption=%" PRId64 " state=%d extended=%d fresh=%zu/%zu cue=%" PRId64
+        " position=%zu.\n", count, rc, v.review.candidate, v.adoption.id, (int)v.adoption.state,
+        v.adoption.extended, v.verified, v.sources, v.cue.id, cue_position);
     if (rc != 1 || !r2_input_is_utf8(v.predicate) || !r2_input_is_utf8(v.scope)) return NULL;
     struct json_object *predicate = json_object_new_string(v.predicate);
     struct json_object *scope = json_object_new_string(v.scope);

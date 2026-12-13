@@ -8,6 +8,7 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import tempfile
@@ -99,22 +100,55 @@ def refresh_foreground(workspace: Path, markers: set[str], cohorts: dict[str, se
 
 
 RECALL_QUERY = "What did we learn across the reported preferences?"
+PRESSURE_CUES = ("copperplate", "amberwheel", "spindlecase", "filterbasket")
+PRESSURE_QUERY = "Copperplate amberwheel spindlecase filterbasket reported preferences?"
+PRESSURE_PLAN = "\n".join((*PRESSURE_CUES, "reported", "preference"))
 
 
-def verify_foreground_recall(process, log_path: Path, workspace: Path, expected: int) -> None:
+def seed_recall_pressure(workspace: Path) -> set[int]:
+    """Twelve distinct, unclassified native topic matches, three per cue.
+    No candidate, relation, workspace receipt or derived row is created."""
+    ids = set()
+    with closing(sqlite3.connect(workspace / "R2" / "r2_memory.db", timeout=10)) as db, db:
+        for cue in PRESSURE_CUES:
+            for i in range(3):
+                user = f"{cue} historical observation {i}."
+                reply = "Recorded observation."
+                details = f"USER SAID:\n{user}\nR2 REPLIED:\n{reply}"
+                event = db.execute(
+                    "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
+                    "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
+                    "'topic pressure fixture',?,'r2_talk');", (details,)
+                ).lastrowid
+                db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?)",
+                           (event, user, reply))
+                ids.add(event)
+    assert len(ids) == 12
+    return ids
+
+
+def verify_foreground_recall(process, log_path: Path, workspace: Path, expected: int,
+                             crowd_recall: bool = False) -> None:
     assert process.stdin is not None
     with fixture.LocalOllama.lock:
         start = len(fixture.LocalOllama.requests)
-    process.stdin.write("talk " + RECALL_QUERY + "\n")
+    query = PRESSURE_QUERY if crowd_recall else RECALL_QUERY
+    log_start = len(log_path.read_text(errors="replace").splitlines())
+    process.stdin.write("talk " + query + "\n")
     process.stdin.flush()
     def recorded():
         rows, _ = native_snapshot(workspace)
-        return [row[-1] for row in rows.values() if row[-2] == RECALL_QUERY] == [fixture.REPLY]
+        return [row[-1] for row in rows.values() if row[-2] == query] == [fixture.REPLY]
     await_condition(process, log_path, recorded)
     with fixture.LocalOllama.lock:
         recalls = [request["messages"] for request in fixture.LocalOllama.requests[start:]
                    if request["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES)
-                   and request["messages"][-1]["content"] == RECALL_QUERY]
+                   and request["messages"][-1]["content"] == query]
+        planners = [request for request in fixture.LocalOllama.requests[start:]
+                    if "internal associative-memory retrieval planner" in request["messages"][0]["content"]
+                    and request["messages"][-1]["content"] == query]
+    if crowd_recall:
+        assert len(planners) == 1, "The deterministic pressure plan must be requested through native inference"
     assert len(recalls) == 1
     supplied = "\n".join(message["content"] for message in recalls[0] if message["role"] == "system")
     assert "Original user message: reported preference" in supplied
@@ -126,14 +160,28 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
             # Report the actual boundary, not a generic missing substring.
             # Distinguish a missing/invalid native cue, reconsideration,
             # and an interpretation omitted by the final input allocator.
-            diagnostic = [line for line in log_path.read_text(errors="replace").splitlines()
+            diagnostic = [line for line in log_path.read_text(errors="replace").splitlines()[log_start:]
                           if "Foreground relation lookup" in line or
-                             "stage=conversation-answer" in line][-12:]
+                             "stage=conversation-answer" in line]
             raise AssertionError(
                 f"Missing current adoption {result_id}; "
                 f"prior_reconsideration={'Prior extended adoption receipt=' in supplied}; "
                 f"native_evidence={'Original user message: reported preference' in supplied}; "
                 f"diagnostics={diagnostic!r}")
+        if crowd_recall:
+            # The native observation must have crossed the old prefix,
+            # not merely coexist with many unrelated rows in the prompt.
+            trace = log_path.read_text(errors="replace").splitlines()[log_start:]
+            matches = [re.search(r"rc=1 candidate=\d+ adoption=(\d+) state=\d+ extended=1 "
+                                 r"fresh=(\d+)/(\d+)\.?(?: )cue=(\d+) position=(\d+)\.", line)
+                       for line in trace if "Foreground relation lookup" in line]
+            matched = [tuple(map(int, match.groups())) for match in matches if match]
+            assert len(matched) == 1, trace[-25:]
+            adoption, checked, needed, cue, position = matched[0]
+            assert adoption == result_id and 0 < checked == needed <= 6 and position > 12, matched
+            rows, _ = native_snapshot(workspace)
+            assert rows[cue][-2].startswith("reported preference "), rows.get(cue)
+            assert f"Life Log cue {cue}" in supplied and rows[cue][-2] in supplied
     else:
         assert "Extended adoption receipt in index=" not in supplied
         assert "A revisable scoped pattern across the supplied preferences." not in supplied
@@ -154,6 +202,10 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
             assert db.execute("UPDATE r2_log_conversations SET assistant_text=? WHERE event_id=1",
                               ("Corrected historical interpretation.",)).rowcount == 1
     historical = append_corpus(workspace, "historical", 0, args.history)
+    if args.crowd_recall:
+        pressure = seed_recall_pressure(workspace)
+        assert not (historical & pressure)
+        historical.update(pressure)
     original, _ = native_snapshot(workspace)
     assert all(original.get(key) == value for key, value in initial_rows.items()
                if expected == APPLIED or key != 1)
@@ -186,7 +238,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     # reply measurement. Keep observer lock churn low.
                     await_condition(process, log_path, completed, timeout=args.wait_seconds,
                                     poll_interval=0.5)
-                    verify_foreground_recall(process, log_path, workspace, expected)
+                    verify_foreground_recall(process, log_path, workspace, expected, args.crowd_recall)
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: extended_status(workspace)[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -228,6 +280,8 @@ def main() -> int:
     parser.add_argument("--boundary", type=int, choices=(3, 4), default=3,
                         help="3: verified before publication. 4: published before acknowledgment.")
     parser.add_argument("--correct-before-publication", action="store_true")
+    parser.add_argument("--crowd-recall", action="store_true",
+                        help="Require exact current adoption from beyond 12 earlier native topic matches")
     parser.add_argument("--history", type=int, default=1024)
     parser.add_argument("--turns", type=int, default=12)
     parser.add_argument("--interval", type=float, default=.5, help="Seconds between foreground requests")
@@ -237,14 +291,19 @@ def main() -> int:
         parser.error("positive sizes and timeout, and a nonnegative interval, are required")
     if args.correct_before_publication and args.boundary != 3:
         parser.error("the correction case starts before destination publication")
+    if args.crowd_recall and args.correct_before_publication:
+        parser.error("the late-current-adoption case requires an unchanged original basis")
     with tempfile.TemporaryDirectory(prefix="r2-mixed-extended-") as tmp:
         base = Path(tmp)
+        if args.crowd_recall:
+            fixture.LocalOllama.compatibility_retrieval_plans = {PRESSURE_QUERY: PRESSURE_PLAN}
         server, thread = fixture.serve()
         try:
             os.environ["R2_TEST_COGNITIVE"] = "1"
             binary = fixture.compile_core(base, accelerate_reflection=False)
             result = mixed_run(base, binary, f"http://127.0.0.1:{server.server_port}", args)
         finally:
+            fixture.LocalOllama.compatibility_retrieval_plans = {}
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
