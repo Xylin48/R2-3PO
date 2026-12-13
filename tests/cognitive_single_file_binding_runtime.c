@@ -102,7 +102,7 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
     int reads=reader->calls;
     if(r2_ci_single_file_scheduler_step(scheduler,exercise_reader,NULL,NULL,reader,0,1,NULL,NULL,&report) ||
         report.status!=R2_CI_RECURRENT_PROGRESS || report.recurrent.page.concepts.count!=1 ||
-        scheduler->next!=R2_CI_SINGLE_LANE_MAINTENANCE || reader->calls!=reads) return -1;
+        scheduler->next!=R2_CI_SINGLE_LANE_CLASSIFICATION || reader->calls!=reads) return -1;
     const R2CIConceptCue *cue=&report.recurrent.page.concepts.items[0];
     if(cue->thread!=thread.id || cue->version!=thread.version || cue->candidate!=candidate ||
         cue->state!=R2_CI_THREAD_WAITING || cue->checkpoint_changed || cue->candidate_missing ||
@@ -270,6 +270,80 @@ static int exercise_claim_publication(sqlite3 *db,const R2CISingleFileExpected *
     return 0;
 }
 
+/* Fault injection does not add temp schema objects. A failed receipt
+ * insert rolls back its checkpoint, while failed acknowledgment leaves
+ * an exact historical classification available for replay. */
+static int deny_reasoning_operation(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)column;(void)source;
+    const int *denied=context;
+    return action==*denied && table && schema && !strcmp(schema,"main") &&
+        !strcmp(table,"ci_concept_reasoning")?SQLITE_DENY:SQLITE_OK;
+}
+
+static int exercise_selected_classification(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CIThread *original,R2CIGapReader *reader)
+{
+    R2CISingleSelection v={0};
+    if(r2_ci_single_file_selection_begin(db,expected,original->id,original->version,&v)!=
+        R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
+    for(size_t i=0;i<v.selection.refresh.sources.count;i++) {
+        R2CIConceptRefreshResult n=r2_ci_single_file_selection_step(&v,gap_reader,reader);
+        if(n!=(i+1==v.selection.refresh.sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS))
+            return -1;
+    }
+    R2CIReasoningDecision d={.wait=1,.polarity=1,.length=1};
+    d.scope=r2_ci_reasoning_scope(&v.selection.refresh.sources);
+    memcpy(d.note,"Fixture explicit classification.",sizeof("Fixture explicit classification."));
+    for(size_t i=0;i<v.selection.refresh.sources.count;i++) {
+        const R2CIConceptObservation *o=&v.selection.refresh.observations[i];
+        if(!o->exact_observation || o->status!=R2_CI_RESOLVED || d.considered_count>=R2_CI_REASON_INPUT_MAX)
+            return -1;
+        d.considered[d.considered_count++]=o->receipt;
+    }
+    if(!d.considered_count) return -1;
+    d.source=d.considered[0];
+    R2CIThread saved={0},current={0};
+    int64_t before=0,after=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&before)) return -1;
+    int action=SQLITE_INSERT;
+    if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) return -1;
+    R2CIConceptResult rc=r2_ci_single_file_reasoning_save(&v,&d,gap_reader,reader,&saved);
+    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(rc!=R2_CI_CONCEPT_ERROR || cleared!=SQLITE_OK || saved.id ||
+        !sqlite3_get_autocommit(db) || r2_ci_thread_load_tx(db,original->id,&current)!=1 ||
+        !r2_ci_thread_equal(&current,original) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || before!=after)
+        return -1;
+    if(r2_ci_single_file_reasoning_save(&v,&d,gap_reader,reader,&saved)!=R2_CI_CONCEPT_OK ||
+        saved.id!=original->id || saved.version!=original->version+1 ||
+        saved.state!=R2_CI_THREAD_WAITING || r2_ci_single_file_selection_current(&v)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || after!=before+1)
+        return -1;
+    int64_t receipt=0;
+    if(r2_ci_scalar(db,"SELECT max(id) FROM main.ci_concept_reasoning;",&receipt) || receipt<=0) return -1;
+    R2CIReasoningReceipt pending={0},delivered={0};
+    if(r2_ci_single_file_reasoning_pending_read(db,expected,receipt-1,receipt,&pending)!=1 ||
+        pending.thread!=saved.id || pending.version!=saved.version) return -1;
+    action=SQLITE_UPDATE;
+    if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) return -1;
+    int n=r2_ci_single_file_reasoning_step(db,expected,receipt-1,receipt,gap_reader,reader,&delivered);
+    cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(n!=-1 || cleared!=SQLITE_OK || !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_reasoning_pending_read(db,expected,receipt-1,receipt,&delivered)!=1 ||
+        !r2_ci_reasoning_receipt_same(&pending,&delivered)) return -1;
+    if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int exact=r2_ci_single_file_current_tx(db,expected) && r2_ci_reasoning_classified_tx(db,&pending)==1;
+    if(r2_ci_finish(db,exact)) return -1;
+    int reads=reader->reads;
+    if(r2_ci_single_file_reasoning_step(db,expected,receipt-1,receipt,gap_reader,reader,&delivered)!=1 ||
+        delivered.state!=R2_CI_REASON_APPLIED || !r2_ci_reasoning_receipt_same(&pending,&delivered) ||
+        r2_ci_single_file_reasoning_step(db,expected,receipt-1,receipt,gap_reader,reader,&delivered)!=0 ||
+        reader->reads!=reads || !sqlite3_get_autocommit(db)) return -1;
+    return 0;
+}
+
 /* Use the actual scoped native reader and committed revisions for
  * selected-concept payload. A later native change cannot return the
  * old page, even when the workspace checkpoint itself is unchanged. */
@@ -324,7 +398,7 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
         !r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) && jobs==after &&
         sqlite3_get_autocommit(db);
     r2_evidence_scoped_release(&page);
-    return ok?0:-1;
+    return ok?exercise_selected_classification(db,expected,&thread,reader):-1;
 }
 
 static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected)
