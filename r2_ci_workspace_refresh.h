@@ -17,6 +17,15 @@ typedef struct {
     R2CIResolution observed;
 } R2CICueRefresh;
 
+/* Both identities belong to the observation transaction. A replaced
+ * change journal must not receive notifications for an older binding. */
+static inline int r2_ci_workspace_refresh_index_bound(sqlite3 *index,const void *expected)
+{
+    const R2CICoordinator *binding=expected;R2EvidenceGeneration journal={0};
+    return binding && r2_ci_target_bound(index,&binding->target) &&
+        !r2_ci_delivery_token(index,&journal) && !memcmp(journal.bytes,binding->journal.bytes,16);
+}
+
 /* 1 observed one cue; 0 no active cue in the finite range; -1 error.
  * Source unavailability is an observation, not a failed unit. No source
  * payload escapes this interface and no workspace transaction is held
@@ -43,7 +52,8 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
     v.activation=a->id;v.expected=a->receipt;
     if(fault) fault->id=a->id;
     R2CIRegistryOwner owner={0};
-    int rc=r2_ci_registry_probe(index,a->receipt.key.owner,read,source,&owner);
+    int rc=r2_ci_registry_probe_bound(index,a->receipt.key.owner,read,source,
+        r2_ci_workspace_refresh_index_bound,binding,&owner);
     int revised_turn=0;
     if(!rc) {
         if(owner.status!=R2_CI_RESOLVED) v.observed=owner.status;
@@ -51,7 +61,8 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
             v.observed=R2_CI_GENERATION_CHANGED;
         else {
             R2EvidenceScopedPage p={0};
-            rc=r2_ci_revision_refresh(index,&a->receipt.key,read,source,&v.latest,&p);
+            rc=r2_ci_revision_refresh_bound(index,&a->receipt.key,read,source,
+                r2_ci_workspace_refresh_index_bound,binding,&v.latest,&p);
             revised_turn=!rc && v.latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
                 v.latest.status==R2_CI_RESOLVED && p.page.count==1 &&
                 r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&a->receipt,&v.latest);
