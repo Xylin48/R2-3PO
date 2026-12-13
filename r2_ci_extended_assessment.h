@@ -402,7 +402,10 @@ static inline int r2_ci_extended_attention_shared_tx(sqlite3 *db,int64_t thread,
     if(n!=1) return n;
     R2CIInventoryState current={0};
     n=r2_ci_inventory_observed_tx(db,review->candidate,&current);
-    if(n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)) n=0;
+    /* The extended plan already exists. An invalidated catalog is a
+       retry, not permission to silently fall back to a nonextended plan. */
+    if(n==0 || (n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)))
+        n=R2_CI_EXT_PROGRESS_PENDING;
     if(n==1) {
         int found=r2_ci_extended_root_next_tx(db,&current,a.progress.traversed_after,&a.next);
         if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps+a.progress.deferred<a.progress.session.total)) n=-1;
