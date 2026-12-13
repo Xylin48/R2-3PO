@@ -4,8 +4,11 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sqlite3
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -139,6 +142,58 @@ class DatabasePreflightTests(unittest.TestCase):
                 with contextlib.closing(sqlite3.connect(destination)) as copy:
                     self.assertEqual(copy.execute("SELECT value FROM memory").fetchall(),
                                      [("committed",)])
+
+    def test_hot_rollback_journal_is_preserved_until_detached_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            source = parent / "source"
+            source.mkdir()
+            memory = source / "r2_memory.db"
+            original = [(i, b"A" * 3500) for i in range(1, 65)]
+            with contextlib.closing(sqlite3.connect(memory)) as db, db:
+                db.execute("PRAGMA journal_mode=DELETE")
+                db.execute("CREATE TABLE memories(id INTEGER PRIMARY KEY, value BLOB)")
+                db.executemany("INSERT INTO memories VALUES(?,?)", original)
+            # A separate process exits without rollback or close. Small cache
+            # and enough dirty pages force SQLite to spill uncommitted pages.
+            child = (
+                "import os, sqlite3, sys\n"
+                "db = sqlite3.connect(sys.argv[1])\n"
+                "db.execute('PRAGMA journal_mode=DELETE')\n"
+                "db.execute('PRAGMA synchronous=FULL')\n"
+                "db.execute('PRAGMA cache_size=5')\n"
+                "db.execute('PRAGMA cache_spill=ON')\n"
+                "db.execute('BEGIN IMMEDIATE')\n"
+                "db.execute('UPDATE memories SET value=?', (b'B'*3500,))\n"
+                "os._exit(0)\n"
+            )
+            subprocess.run([sys.executable, "-c", child, str(memory)], check=True, timeout=15)
+            journal = memory.with_name(memory.name + "-journal")
+            before = {path: path.read_bytes() for path in (memory, journal)}
+            self.assertEqual(before[journal][:8], bytes.fromhex("d9d505f920a163d7"))
+            self.assertIn(b"B" * 100, before[memory])
+            report = audit.audit_database(memory)
+            self.assertIn("hot rollback journal recovery", report["error"])
+            sealed = parent / "unrecovered"
+            with self.assertRaisesRegex(sqlite3.OperationalError, "hot rollback journal recovery"):
+                audit.create_snapshot_set(source, sealed)
+            self.assertEqual(list(sealed.iterdir()), [])
+            self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+            # Only the disposable copy receives SQLite's ordinary recovery.
+            # This is an acceptance fixture, not automatic live recovery.
+            recovered = parent / "recovered"
+            recovered.mkdir()
+            for path in before:
+                shutil.copyfile(path, recovered / path.name)
+            with contextlib.closing(sqlite3.connect(recovered / memory.name)) as db:
+                self.assertEqual(db.execute("SELECT id,value FROM memories ORDER BY id").fetchall(), original)
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertFalse((recovered / journal.name).exists())
+            good = parent / "sealed"
+            audit.create_snapshot_set(recovered, good)
+            self.assertEqual(audit.verify_snapshot_manifest(good)["status"], "verified")
+            self.assertEqual({path: path.read_bytes() for path in before}, before)
 
     def test_snapshot_stops_retrying_a_locked_source_and_removes_partial_file(self):
         with tempfile.TemporaryDirectory() as directory:
