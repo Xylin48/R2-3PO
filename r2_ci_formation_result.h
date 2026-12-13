@@ -62,13 +62,13 @@ static inline int r2_ci_formation_index_init(sqlite3 *index)
     if(r2_ci_candidate_cues_init(index)) return -1;
     return r2_ci_cue_reconcile_init(index);
 }
-static inline R2CIFormationPreparation r2_ci_formation_source_bound(sqlite3 *index,
-    const R2CITurnIndexBinding *binding,
+static inline R2CIFormationPreparation r2_ci_formation_source_using(sqlite3 *index,
+    const R2CITurnIndexBinding *binding,R2CIIndexBinding layout,const void *expected,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out,
     char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
 {
     *out=(R2CIRevision){0};*length=0;text[0]=0;
-    R2CIRevision v={0};R2CITurnResult rc=r2_ci_turn_refresh_checked(index,binding,key,read,source,&v);
+    R2CIRevision v={0};R2CITurnResult rc=r2_ci_turn_refresh_using(index,binding,key,read,source,layout,expected,&v);
     if(rc==R2_CI_TURN_ERROR) return R2_CI_FORMATION_ERROR;
     if(rc==R2_CI_TURN_STALE || rc==R2_CI_TURN_INCOMPLETE) return R2_CI_FORMATION_STALE;
     if(rc!=R2_CI_TURN_OK) return R2_CI_FORMATION_WAIT;
@@ -77,6 +77,14 @@ static inline R2CIFormationPreparation r2_ci_formation_source_bound(sqlite3 *ind
     if(binding && !r2_ci_turn_index_bound(index,binding)) {
         r2_evidence_scoped_release(&p);
         return R2_CI_FORMATION_ERROR;
+    }
+    if(layout) {
+        if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) {
+            r2_evidence_scoped_release(&p);return R2_CI_FORMATION_ERROR;
+        }
+        if(r2_ci_finish(index,layout(index,expected))) {
+            r2_evidence_scoped_release(&p);return R2_CI_FORMATION_ERROR;
+        }
     }
     unsigned char digest[32]={0};
     int same=status==R2_CI_RESOLVED && !r2_ci_digest_record(key,p.page.records,digest) && !memcmp(v.digest,digest,32);
@@ -92,6 +100,12 @@ static inline R2CIFormationPreparation r2_ci_formation_source_bound(sqlite3 *ind
     } else if(same) result=R2_CI_FORMATION_STALE;
     r2_evidence_scoped_release(&p);return result;
 }
+
+static inline R2CIFormationPreparation r2_ci_formation_source_bound(sqlite3 *index,
+    const R2CITurnIndexBinding *binding,
+    const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out,
+    char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
+{return r2_ci_formation_source_using(index,binding,NULL,NULL,key,read,source,out,text,length);}
 static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out,
     char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
@@ -101,8 +115,9 @@ static inline R2CIFormationPreparation r2_ci_formation_source(sqlite3 *index,
 /* Keep partially retrieved native text request-local. A foreground
  * yield between the two sources discards the incomplete input, not
  * the original offer or any already committed source observation. */
-static inline R2CIFormationPreparation r2_ci_formation_prepare_bound(sqlite3 *index,
-    const R2CIFormationOffer *offer,const R2EvidenceGeneration *journal,R2CISourceReader read,void *source,
+static inline R2CIFormationPreparation r2_ci_formation_prepare_using(sqlite3 *index,
+    const R2CIFormationOffer *offer,const R2EvidenceGeneration *journal,
+    R2CIIndexBinding layout,const void *expected,R2CISourceReader read,void *source,
     R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
 {
     if(!out) return R2_CI_FORMATION_ERROR;
@@ -111,18 +126,28 @@ static inline R2CIFormationPreparation r2_ci_formation_prepare_bound(sqlite3 *in
         !index || !sqlite3_get_autocommit(index))
         return R2_CI_FORMATION_ERROR;
     R2CITurnIndexBinding binding={.target=&offer->target,.journal=journal};
-    if(!r2_ci_turn_index_bound(index,&binding)) return R2_CI_FORMATION_ERROR;
+    if(layout) {
+        if(journal || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FORMATION_ERROR;
+        R2EvidenceGeneration target={0};
+        if(r2_ci_finish(index,layout(index,expected) && !r2_ci_consolidation_token_row(index,&target) &&
+                !memcmp(target.bytes,offer->target.bytes,16))) return R2_CI_FORMATION_ERROR;
+    } else if(!r2_ci_turn_index_bound(index,&binding)) return R2_CI_FORMATION_ERROR;
     R2CIFormationInput v={.offer=*offer};
     for(size_t i=0;i<2;i++) {
         if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
         R2EvidenceKey key={offer->generation,R2_EVIDENCE_LIFE_LOG,i?offer->turn:offer->prior};
-        R2CIFormationPreparation rc=r2_ci_formation_source_bound(index,&binding,
+        R2CIFormationPreparation rc=r2_ci_formation_source_using(index,layout?NULL:&binding,layout,expected,
             &key,read,source,&v.receipts[i],v.user[i],&v.lengths[i]);
         if(rc!=R2_CI_FORMATION_READY) return rc;
     }
     if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
     *out=v;return R2_CI_FORMATION_READY;
 }
+
+static inline R2CIFormationPreparation r2_ci_formation_prepare_bound(sqlite3 *index,
+    const R2CIFormationOffer *offer,const R2EvidenceGeneration *journal,R2CISourceReader read,void *source,
+    R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+{return r2_ci_formation_prepare_using(index,offer,journal,NULL,NULL,read,source,yield,yield_ctx,out);}
 static inline R2CIFormationPreparation r2_ci_formation_prepare_mode(sqlite3 *index,
     const R2CIFormationOffer *offer,R2CISourceReader read,void *source,
     R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
@@ -164,13 +189,16 @@ static inline int r2_ci_formation_decision_valid(const R2CIFormationInput *in,co
  * and offer identity prevent cross-store ID coincidence. A candidate
  * must still refer to the original endpoints; no replay by numeric ID
  * alone. This is historical metadata even if native content later changes. */
-static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormationOffer *offer,
+static inline int r2_ci_formation_result_read_using_tx(sqlite3 *index,const R2CIFormationOffer *offer,
+    R2CIIndexBinding layout,const void *expected,
     R2CIFormationResult *out)
 {
     if(!out) return -1;
     *out=(R2CIFormationResult){0};
     R2EvidenceGeneration target={0};
-    if(!r2_ci_formation_offer_valid(offer) || r2_ci_consolidation_token(index,&target) ||
+    if(!r2_ci_formation_offer_valid(offer) ||
+        (layout && (sqlite3_get_autocommit(index) || !layout(index,expected))) ||
+        (layout?r2_ci_consolidation_token_row(index,&target):r2_ci_consolidation_token(index,&target)) ||
         memcmp(target.bytes,offer->target.bytes,16)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(index,
@@ -213,6 +241,10 @@ static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormat
     if(found) *out=v;
     return found;
 }
+
+static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormationOffer *offer,
+    R2CIFormationResult *out)
+{return r2_ci_formation_result_read_using_tx(index,offer,NULL,NULL,out);}
 
 /* Re-read both native input records after inference, then commit the
  * candidate and original endpoint receipts in one index transaction.
