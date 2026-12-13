@@ -1,0 +1,65 @@
+#ifndef R2_CI_SINGLE_FILE_MANIFEST_EXPERIMENT_H
+#define R2_CI_SINGLE_FILE_MANIFEST_EXPERIMENT_H
+#include "r2_ci_single_file_selection_experiment.h"
+#include "r2_ci_extended_stage.h"
+
+/* Explicit detached audit of a completed reasoning chain. One unit per
+ * visit; no native source reader, inference, or adoption is invoked. */
+static inline R2CIExtendedAuditResult r2_ci_single_file_audit_step(sqlite3 *db,
+    const R2CISingleFileExpected *expected,int64_t thread,int64_t version,int *advanced)
+{
+    if(!advanced) return R2_CI_EXT_AUDIT_ERROR;
+    *advanced=0;
+    if(thread<=0 || version<=0 || r2_ci_single_file_begin_write(db,expected))
+        return R2_CI_EXT_AUDIT_ERROR;
+    int unit=0;
+    R2CIExtendedAuditResult n=r2_ci_extended_audit_durable_shared_tx(db,&expected->lineage,
+        thread,version,r2_ci_single_file_index_layout,expected,&unit);
+    if(r2_ci_single_file_finish_write(db,expected,n!=R2_CI_EXT_AUDIT_ERROR))
+        return R2_CI_EXT_AUDIT_ERROR;
+    *advanced=unit;return n;
+}
+
+/* A newly checked shared proof may have a different manifest identity
+ * from a migrated legacy stage. Keep those historical stages intact.
+ * This operation stages evidence, not a decision to publish knowledge. */
+static inline int r2_ci_single_file_stage_build(sqlite3 *db,const R2CISingleFileExpected *expected,
+    int64_t thread,int64_t version,unsigned char manifest[32])
+{
+    if(!manifest) return -1;
+    memset(manifest,0,32);
+    if(thread<=0 || version<=0 || r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2CIExtendedManifestExport e={0};
+    int n=r2_ci_extended_manifest_export_shared_tx(db,&expected->lineage,thread,version,
+        r2_ci_single_file_index_layout,expected,&e);
+    if(n==1) {
+        R2CIExtendedStage s={0};
+        int found=r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_WORKSPACE,e.header.digest,&s);
+        if(found<0) n=-1;
+        else if(!found) n=r2_ci_stage_begin_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,&e.header)?-1:1;
+        else if(r2_ci_stage_extent_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&s)) n=-1;
+        else if(s.sealed) n=r2_ci_stage_verify_durable_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,e.header.digest);
+        else {
+            e.cursor=s.cursor;
+            e.scan.cursor=(R2CIInventoryCursor){.after=s.cursor.ref,.visited=s.cursor.visited};
+            e.scan.assessed=s.cursor.roots;e.scan.mirrors=s.cursor.visited-s.cursor.roots;
+            e.scan.assessment=s.cursor.assessment;e.scan.page=s.cursor.page;
+            R2CIExtendedFrame frame={0};
+            n=s.position==INT64_MAX || r2_ci_extended_manifest_export_next_shared_tx(db,&e,&frame)!=1?-1:
+                r2_ci_stage_append_expected_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,e.header.digest,
+                    s.position+1,&frame,NULL);
+        }
+        /* Even a stage trigger may not replace the reviewed ledger or
+         * audit cursor while this operation commits its frame. */
+        if(n>=0) {
+            R2CIExtendedManifestExport current={0};
+            if(r2_ci_extended_manifest_export_shared_tx(db,&expected->lineage,thread,version,
+                    r2_ci_single_file_index_layout,expected,&current)!=1 ||
+                memcmp(current.header.digest,e.header.digest,32)) n=-1;
+        }
+    }
+    if(r2_ci_single_file_finish_write(db,expected,n>=0)) return -1;
+    if(e.scan.shared_layout) memcpy(manifest,e.header.digest,32);
+    return n;
+}
+#endif
