@@ -651,3 +651,54 @@ ordinary/cumulative knowledge delivery failure, restart and mutation,
 complete the reasoning-input and formation/history/inventory/context
 paths, then implement comparable four-file delivery and resource
 evaluation. No production enrollment or live machine execution.
+
+### Detached formation and historical maintenance (Audits 805–818)
+
+Formation offer admission and terminal acknowledgment now have
+caller-owned queue transactions with an explicit identity reader.
+The same original formation input and result paths accept a validated
+logical index binding. Candidate creation, original endpoint receipts
+and comparison-cue publication share the destination transaction.
+An explicit decision requires a fresh reread of both native utterances;
+a committed historical result can be acknowledged without rereading
+them. No classification or learned relation follows automatically from
+candidate creation. The separate result-before-acknowledgment boundary
+is intentionally retained in the shared physical file.
+
+History pages can be read within the shared snapshot. A native history
+scan pins the original classification row and coverage cursor across
+owner callbacks, advances one historical row and commits its counters
+against the exact captured pass. The complete observation remains
+coverage, not semantic acceptance. Whole-history reduction uses the
+current epoch and exact window before publication. Inventory catalog
+construction and native validation now use explicit logical-index
+binding, retaining the original frozen catalog, membership checks,
+and bounded source/validation steps.
+
+The detached scheduler now has fifteen enumerated lanes, including
+formation, history and inventory. Formation yields actual request-local
+input for explicit acceptance; it does not invoke a model. History and
+inventory retain independent finite candidate rounds and the original
+900-second revisit rule. Remaining integration includes real reasoning
+input assembly and parsing, foreground context, any outstanding cue
+reconciliation and automatic formation admission, and complete
+production-equivalent dispatch. No topology has been selected.
+
+The private-copy fixture defines repeated formation admission, refusal
+to acknowledge without an actual result, yield before source I/O,
+candidate rollback on denied result insertion, and replay after a
+failed queue acknowledgment. None of these updated C fixtures have
+been compiled or run. Local getent hosts github.com returned no
+address; no checkout was present at the inspected locations and
+pkg-config reported libpulse missing. GitHub comparison before
+documentation: 14 commits ahead, zero behind, 12 changed files, no
+removed files. A source-text comparison counted 46 original
+nontransaction SQL literal groups across eight modified legacy
+headers; all 46 remain. This does not establish behavioral equivalence.
+
+Next: compile the exact branch, verify the existing and new detached
+fixtures against prepared real-role snapshots, finish reasoning input,
+foreground context, cue maintenance and admission parity, then build
+and compare the four-file alternative on identical workloads. Do not
+treat these experimental adapters as production enrollment or final
+acceptance. No physical R2 execution or deployment.
