@@ -1,64 +1,78 @@
-# Work Mode return handoff — Phase G, Audit 830
+# Work Mode return handoff — Phase G, Audit 848
 
 Repository: `Xylin48/R2-3PO`
 Branch: `phase-g/migration-resource-evaluation-2026-12-13`
-Starting HEAD: `88dcc8ec9dcdccd8c44fe85762022bef35546d04`
-Last source/fixture commit: `90a67f1ac1a5971cfd71a175681433a7c5c08efe`
-Last scope documentation commit: `6f5767a8ef83a3c6dc4004d5cb763013386ba646`
-Implementation-log commit: `ecaaae4ec44a2aa4ad4077a479489591cd985530`
-Next audit: **831**.
+Starting HEAD: `26061787ba038d07b91c18e05e753036fd53c584`
+Last source/fixture commit: `11d5eff5596c899495c3b34d93b694ced988f5ce`
+Scope documentation commit: `8ea8281de0ef4cad93f65c34fe84e8a1980cff60`
+Implementation-log commit: `a62bbe98c86c97fadbe33c1ef913c297843256ec`
+Next audit: **849**.
 
-Verify the actual branch HEAD before continuing. Never reset to these checkpoints. The previous Audit 822 return handoff is preserved in Git history at the starting HEAD. It identifies the Audit 769 historical build/fixture reproduction instructions and remaining verification cases. Current source and logs take precedence over handoff claims.
+Verify actual branch HEAD before continuing; never reset to a handoff checkpoint. This handoff's own commit follows the implementation-log commit. Read READ_FIRST.txt, all five workbook volumes and implementation logs (especially IMPLEMENTATION_LOG_CACHE.txt), and current Phase G scope. The Audit 830 handoff is preserved at the starting HEAD; earlier Audit 769 instructions identify historical exact build/fixture reproduction. Current files and logs take precedence. Full historical cache review is still outstanding.
 
-## Completed source and regression-definition changes
+## Completed implementation and regression definitions
 
 | Audit | Commit | File and change |
 |---|---|---|
-| 823 | `d6facdbb888680108928e7544581d62966a630f7` | `tests/r2_ci_single_file_selection_experiment.h`: shared observed-gap ledger transaction with exact checkpoint, review and workspace audit epoch. |
-| 824 | `ccdffc6c63923da4e994fa28d6c341a9747e4769` | `r2_ci_reasoning_model.h`: extracted original bounded source collector, legacy adapters preserved. |
-| 825 | `4b13ec6242cfbf7383e8a7c17699deefe79a2530` | `tests/r2_ci_single_file_reasoning_experiment.h`: real detached reasoning input, role-local plans and offers, original JSON encoder. |
-| 826 | `f7219e208ad85e7d3f5b97c0210c913311577eed` | Same header: retained input, explicit response parser, exact native-byte and plan validation, existing atomic save. |
-| 827 | `60f6f2c33a8bbb940bdf054ee83c65993adafcd2` | `tests/cognitive_single_file_binding_runtime.c`: actual encoded input, invalid slot, yield, receipt rollback, positive classification and stale replay regression definitions. |
-| 828 | `7745908183b398f0d372e1cb78bbb881d513027c` | `r2_ci_cue_reconcile.h`: layout-bound bootstrap, visit and materialization transactions, legacy wrapper preserved. |
-| 829 | `803d66d8cc1ece1e8d0afac73491408e590dbe8b` | `tests/r2_ci_single_file_scheduler_experiment.h`: sixteenth lane for comparison cues, appended without changing previous enumerator values. |
-| 830 | `90a67f1ac1a5971cfd71a175681433a7c5c08efe` | `tests/cognitive_single_file_binding_runtime.c`: cue lane yield/no-native-read/wrap regression definition. |
+|831|d8f6de2ebe6532103a687c200dfed87643ae6c31|r2_ci_turn_context.h: shared original foreground discovery/review/current adoption; explicit shared-layout index namespace.|
+|832|795efd368773cd58986639a0158f7b08be8034e2|Same header: exact original text formatting with portable formatter; shared native cue digest validation.|
+|833|23df1385319ca22d0ffd238397c8406c679b671a|r2.c: original caller adopts shared formatter and native validation.|
+|834|1b2d60f0d4079d9006edc6adfec07c9afac44125|tests/r2_ci_single_file_foreground_experiment.h: detached counted cue context.|
+|835|648459ac8118118944b96ff6f887cb917098b346|r2_ci_turn_context.h: original two-cue selection and committed-turn bounds.|
+|836|034372ad06d8817082bec032be6610f9d90ac04d|r2.c: original caller routes through shared selection and bounds.|
+|837|e7af8ee12dd7e832f559cbe8d6ea7b476b54b11b|tests/r2_ci_single_file_formation_experiment.h: detached automatic admission using native cue digest and committed bounds.|
+|838|f3d82622e8ec1c0888a0f3ea5e3c183cc11cb0c8|tests/cognitive_single_file_binding_runtime.c: actual-byte context, wrong layout, stale cue regression definitions.|
+|839|3e79cea1a4dca6b23fdb81c53a6342b98c7e3883|Same fixture: native select/admit, stale/uncommitted cue, duplicate admission.|
+|840|13f71137f9aa2e62e75c8c966d00cdad86759365|Same fixture: C11 initialization cleanup.|
+|841|0509627935f9330248bb64372d71490f8269effd|r2_ci_turn_context.h: first-delivered relation feedback.|
+|842|b9bd802f9202a5809e375d023b646cf9d7f2f08b|r2.c: original caller uses shared first-delivered helper.|
+|843|e9bfb99ca4819a5d47c2f0c1aa4742a58d0fad42|Binding fixture: first delivered feedback, retrieval alone cannot redirect, later phases cannot replace.|
+|844|97afa74acd1528ca21936f264df51ac33ee357c7|tests/r2_cognitive_projection_experiment.py: isolated source row event capture, lineage and validation.|
+|845|250a0f2ced85a47f633de078f6a40b4831dfc71b|tests/r2_cognitive_projection_experiment_test.py: five isolated tests.|
+|846|7f52f39442a0ab528d94400ed4f5936d8b7078e4|Capture module: owned-transaction read_next_tx/head_tx.|
+|847|f880c4b25a1813a36f128d0cefbfa6e69234eda7|tests/r2_cognitive_projection_delivery_experiment.py: independent target commit with receipt and separate source acknowledgment, exact replay, bracketed caught-up comparison.|
+|848|11d5eff5596c899495c3b34d93b694ced988f5ce|tests/r2_cognitive_projection_delivery_experiment_test.py: eight isolated two-file delivery tests.|
 
-Eight implementation commits: +400/-64 across six source/fixture files. GitHub comparison confirmed eight ahead, zero behind and no removed files before documentation. All 36 counted original cue-reconciliation SQL string fragments retained. The detailed cache log and Phase G scope document have been updated.
+Source/fixture delta: 18 commits, nine files (five modified, four added), +1152/-109, no removals. Original formatter body compared against extraction with exact call substitution. No production topology switch, main merge, deployment, physical R2 launch, unrelated subsystem work, or allocation redesign.
 
-## Verification and limitations
+## Actual verification
 
-- Actual branch ref and starting checkpoint verified using GitHub; source files retrieved at exact commits and changed files compared.
-- Local command `getent hosts github.com` exited 2 without an address; `pkg-config --modversion libpulse` exited 1 (missing libpulse.pc); `cc --version` reports Debian GCC 14.2.0. Inspected /mnt/data, /tmp/r2*, /workspace*: no exact checkout present.
-- No compilation or fixture execution performed. The new C definitions are **unexecuted**, not passed or failed code tests. Current-head acceptance and prior unverified audits remain open.
-- Reviewed current handoff and relevant source paths; complete historical cache-log line-by-line review remains outstanding. Earlier workbook reading is recorded in the previous handoff.
-- Work Mode handoff was declined at the beginning of this turn; continued independent GitHub source work instead. No main merge, physical R2 execution, deployment, allocation redesign, production enrollment, Alternate Self Lab or Living Colors integration.
+Local command:
+```
+cd /tmp/r2-phaseg-projection
+python3 -m py_compile r2_cognitive_projection_experiment.py r2_cognitive_projection_delivery_experiment.py
+python3 -m unittest -v r2_cognitive_projection_experiment_test r2_cognitive_projection_delivery_experiment_test
+```
+13/13 passed in 0.237 s. Local git blob hashes matched committed files:
+- capture module: 04805d1e3f5b361c50e3b6b4ca9a9684c96e0a50
+- capture test: e82b8829c7a54e63aa4ba371d55e060b3adc2869
+- delivery module: 9f6d3cd87fbbcbb1885e2de52865365000dda6e0
+- delivery test: f5ac07d309cded0d34e352d968eba76070d9a2b9
 
-## Engineering decisions and unresolved risks
+Capture tests cover exact row images, rewind, rollback, REPLACE, malformed prefix, wrong lineage/schema and recursive-trigger contract. Delivery tests cover close/reopen after destination commit before acknowledgment, denied receipt rollback, denied acknowledgment replay, divergent before-image/early acknowledgment, FK delete refusal, trigger mutation after receipt rollback, divergent caught-up rows, rewind. These use transcribed existing canonical table DDL with minimal isolated witnesses and two actual SQLite files. Not full prepared-role acceptance, nor a process-kill or power-loss test.
 
-The existing collector, JSON encoder and explicit parser remain the common semantics. The detached builder uses two derived snapshots separated by native reads. Gap recording advances the existing disposition ledger, not a fabricated reasoning checkpoint. Output publication conservatively rereads the supplied native bytes and then invokes the existing save path, which also verifies evidence. Check stack allocation and duplicate-read cost before claiming resource equivalence. No new model worker or autonomous inference was added. The input/response adapter assumes a retained caller-owned request object from the actual builder, just as the existing model path does.
+Environment: github.com DNS lookup exits 2; libpulse pkg-config exits 1; cc Debian 14.2.0-19 available; no exact local checkout. GitHub source accessed via connector. New C changes and C fixture definitions not compiled or executed. Historical 55/55 at Audit 769 is not current acceptance. Full historical cache review still open.
 
-The sixteenth lane preserves the separate committed scheduling visit and atomic candidate evidence operation. It uses the original cue SQL, with layout checks before and after both transactions. Populated history, trigger mutation, restart and failure fairness still need exact fixture verification. No physical topology chosen.
+## Four-file design boundary
 
-## Workbook checklist
+Existing ci_change notifications omit certain exact reference mutations, registry deletes, and observation rewinds. Do not repurpose them as authoritative projection. Prototype captures typed old/new canonical rows for ci_ref, ci_owner_probe and ci_source_revision, without changing production journal. It requires recursive_triggers=ON, validates exact capture/guard schema and source lineage; destination has independent experimental knowledge application ID 0x5232434B and token, pinned zero-event seed digest and separate receipt/ack commits. These are experimental decisions, not selected production architecture.
 
-- [x] Historical prepared-role assembly, binding, representative transfer/claim fixtures and initial topology inventory (Audit 769 evidence only).
-- [x] Detached selection, reasoning receipt, knowledge, formation, history and inventory source adapters (verification incomplete).
-- [x] Formation fairness and inventory commit fences (Audits 819–822 source only).
-- [x] Actual detached reasoning input/explicit response adapter and cue reconciliation lane (Audits 823–830 source only).
-- [ ] Current-head strict builds and complete prepared-role fixtures; verify earlier and new source changes.
-- [ ] Positive extended input/gap/offer/save, ordinary and cumulative knowledge, populated cue reconciliation, all four delivery flights and independent commit interruption.
-- [ ] Foreground context assembly and automatic formation admission parity.
-- [ ] Full single-file behavioral equivalence.
-- [ ] Equivalent four-file prototype and same-corpus/resource comparison (CI-22).
-- [ ] V37 later feedback, V40 sustained workload, installation, restore, upgrade, rollback, CI-21/CI-23 and final authorized acceptance.
+Current implementation delivers individual row events, **not original source transaction groups**. No semantic consumer may see partial prefixes. Bracketed caught-up checks are not a global atomic freshness fence. Cross-role ref rewrite/delete/replace constraints remain unresolved; target FK refusal is a blocked operation, not equivalent behavior. Repeated schema checks, whole-prefix counts and whole-cut hashes are conservative, unmeasured costs.
 
-## Continue in dependency order
+## Continue in dependency order (Audit 849)
 
-1. Obtain exact checkout, preferably by normal clone or reconstruct using the earlier historical Work Mode verified-tree procedure. Match all tracked blobs and modes before claiming exact-source results. Finish historical cache log review.
-2. Reproduce the actual strict builds and prepared fixtures as described in the Audit 822 handoff and its Audit 769 ancestor: `make TARGET=/tmp/r2-phaseg-build/final-r2`, `make COGNITIVE=1 TARGET=/tmp/r2-phaseg-build/final-r2-cognitive`, `python3 tests/r2_cognitive_single_file_test.py`, `python3 tests/r2_cognitive_topology_inventory_test.py`, `python3 tests/run_cognitive_runtime.py --timeout 360`. Do not launch the linked R2 executable. Fix actual compile, signature, namespace, transaction and fixture defects throughout unverified audits. Do not replace real prepared roles with synthetic schemas that only mirror assumptions.
-3. Verify ordinary and extended reasoning-input construction, gap commit, explicit output parsing, 53-root positive offer/save, stale source and checkpoint, denied receipt, knowledge delivery and formation rollback/replay. Review the exact native callback and derived-lock boundaries. Test populated detached cue reconciliation, bootstrap, malformed candidate fairness, trigger effects and restart. Revisit the 819–822 fixtures.
-4. Complete foreground context assembly and automatic formation admission using the existing production paths and source ownership, not a duplicate retrieval or reasoning path. Continue full detached single-file parity. Preserve prior scheduler and owner semantics.
-5. Implement the four-file equivalent using the actual FK/trigger crossing inventory and explicit ref projection/invalidation receipts, then compare identical semantics, data, workload and durability against one file and baseline. Complete restoration, rollback and sustained acceptance. Do not choose a production layout prematurely.
-6. Keep developing independent workloads when one environmental operation is blocked. Update implementation logs and this return handoff near the end of the next workload, then independently verify and report actual final HEAD.
+1. Obtain exact checkout and dependencies; follow historical handoff exact build/fixture instructions. Run strict builds and actual native fixtures; do not launch the linked R2 executable:
+   ```
+   make TARGET=/tmp/r2-phaseg-build/final-r2
+   make COGNITIVE=1 TARGET=/tmp/r2-phaseg-build/final-r2-cognitive
+   python3 tests/r2_cognitive_single_file_test.py
+   python3 tests/r2_cognitive_topology_inventory_test.py
+   python3 tests/run_cognitive_runtime.py --timeout 360
+   ```
+   Resolve any compile, fixture, or behavioral defects. Cover positive extended 53-root reasoning/offer path, ordinary/cumulative learning, four delivery flights, populated cues, actual foreground context and Audit 819–843 regressions.
+2. Implement source transaction group envelope captured and committed with its member events; atomic destination group application and one exact group receipt/ack. Keep complete event identities, commit ownership, rollback, replay and fault cases. Explicit writer routing and recursive trigger contract. Do not use row events alone as groups.
+3. Implement authoritative reference allocation and resolve cross-role FK mutation constraints, preserving old semantics; no independent knowledge allocation. Use actual 15/38 schema partition, 15 cross-file FKs to ci_ref and 79 trigger accesses; map each local invalidation and preserve true evidence/epoch semantics.
+4. Construct and verify full prepared split catalog, all role identity/seal checks, source/target initialization and restore windows, source-head/target-state semantic fence and actual C wiring. Keep all five native source owners unchanged, baseline three-file architecture unchanged by default.
+5. Run matched semantic and resource comparisons only after equivalence; complete CI-22, CI-21/23, V37/V40 sustained acceptance and restoration/rollback. No premature topology selection.
+6. Finish full historical cache review, update logs per actual changes and tests. Continue substantive work; handoff only when necessary.
 
-The historical 55/55 runtime suite belongs to the earlier independently verified tree. It is not a current result. No live R2, main merge, production enrollment, deployment or unrelated subsystem integration.
