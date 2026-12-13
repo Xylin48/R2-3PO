@@ -710,6 +710,26 @@ static inline int r2_ci_scheduler_has_extended_delivery(const R2CISchedulerRunti
     return r2_ci_scheduler_active_extended_slot(s)<R2_CI_EXTENDED_FLIGHTS;
 }
 
+/* The ordinary native worker still checks at its original one-second
+ * cadence. Known turn work may receive another bounded cognitive slice
+ * after a shorter pause, only when the previous slice advanced the
+ * scheduler without a failure or foreground yield. This is a provisional
+ * idle duty policy, not a real-time CPU limit: an in-flight SQLite unit
+ * cannot be preempted. Keep the full idle delay for slow/blocked work. */
+enum {
+    R2_CI_IDLE_PAUSE_MS=1000,
+    R2_CI_TURN_SLICE_MS=20,
+    R2_CI_BACKLOG_MIN_PAUSE_MS=80
+};
+static inline unsigned r2_ci_scheduler_pause_ms(uint64_t elapsed_ms,
+    int backlog,int advanced,int interrupted)
+{
+    if(!backlog || !advanced || interrupted ||
+        elapsed_ms>=R2_CI_IDLE_PAUSE_MS/4) return R2_CI_IDLE_PAUSE_MS;
+    unsigned pause=(unsigned)elapsed_ms*4;
+    return pause<R2_CI_BACKLOG_MIN_PAUSE_MS?R2_CI_BACKLOG_MIN_PAUSE_MS:pause;
+}
+
 /* The existing ready index makes this an existence probe, even with a
  * long retained history. Claim recovery and deferred retries keep their
  * ordinary pacing when no turn scan or pending consolidation remains. */

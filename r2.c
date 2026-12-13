@@ -18238,13 +18238,29 @@ static void *post_turn_scheduler(void *opaque)
     R2CIDeliveryFault last_cognitive_delivery_fault = {0};
     int formation_first = 1, cognitive_maintenance_due = 0;
     uint64_t last_cognitive_attempt = 0;
+    unsigned cognitive_pause_ms = R2_CI_IDLE_PAUSE_MS;
 #else
     (void)opaque;
 #endif
     const uint64_t interval_ms = (uint64_t)THINK_INTERVAL * 1000U;
     uint64_t last_scan = r2_log_elapsed_ms();
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    uint64_t last_native_tick = last_scan;
+#endif
     while (!shutting_down) {
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+        const unsigned waited_ms = cognitive_pause_ms;
+        cognitive_pause_ms = R2_CI_IDLE_PAUSE_MS;
+        if (waited_ms == R2_CI_IDLE_PAUSE_MS)
+            sleep(1);
+        else {
+            const struct timespec pause = { .tv_sec = waited_ms / 1000,
+                .tv_nsec = (long)(waited_ms % 1000) * 1000000L };
+            (void)nanosleep(&pause, NULL);
+        }
+#else
         sleep(1);
+#endif
         if (shutting_down) break;
         uint64_t now = r2_log_elapsed_ms();
         int periodic = now >= last_scan && now - last_scan >= interval_ms;
@@ -18252,10 +18268,18 @@ static void *post_turn_scheduler(void *opaque)
             last_scan = now;
             replay_persistent_evidence();
         }
-        if (periodic || atomic_load(&post_turn_replay_requested))
+        int native_due = 1;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+        /* Shorter cognitive pauses must not accelerate legacy replay. */
+        native_due = waited_ms == R2_CI_IDLE_PAUSE_MS || now < last_native_tick ||
+            now - last_native_tick >= R2_CI_IDLE_PAUSE_MS;
+        if (native_due || periodic) last_native_tick = now;
+#endif
+        if (periodic || (native_due && atomic_load(&post_turn_replay_requested)))
             resume_post_turn_learning();
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         if (cognitive.ready && !r2_cognitive_scheduler_yield(NULL)) {
+            const uint64_t cognitive_started = r2_log_elapsed_ms();
             /* Every used optional unit is followed by ordinary maintenance.
                Rotate preparation as well as inference: a long deterministic
                audit must not monopolize formation, or vice versa. The two
@@ -18264,16 +18288,17 @@ static void *post_turn_scheduler(void *opaque)
                 int used = r2_ci_scheduler_optional_tick(&cognitive, now,
                     &last_cognitive_attempt, &cognitive_attempted, &formation_first,
                     r2_cognitive_formation_tick, r2_cognitive_reasoning_tick);
-                if (used) {cognitive_maintenance_due = 1;continue;}
+                if (used) cognitive_maintenance_due = 1;
             }
-            /* Pair delivery and consolidation while there is turn work.
-               Retain the bounded idle slice after source admission finishes
-               so queued turns can reach the destination at the same cadence. */
-            const unsigned max_turn_units = 32;
-            const uint64_t turn_slice_ms = 20;
+            /* An optional unit does not consume the next maintenance
+               opportunity merely because it returned successfully. Yield
+               before that opportunity if foreground work has arrived. */
+            if (r2_cognitive_scheduler_yield(NULL)) continue;
+            const unsigned max_turn_units = R2_CI_TICK_MAX;
             const uint64_t turn_slice_started = r2_log_elapsed_ms();
             const time_t wall = time(NULL);
             int turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
+            int advanced = 0, interrupted = 0;
             for (unsigned unit = 0; wall != (time_t)-1; ++unit) {
                 cognitive.recurrent.pair_maintenance = turn_backlog;
                 R2CISchedulerReport report = {0};
@@ -18317,16 +18342,27 @@ static void *post_turn_scheduler(void *opaque)
                         report.selection_thread);
 
                 if (issue || result == R2_CI_SCHED_YIELDED ||
-                    (report.step.lane == R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.yielded) ||
-                    unit + 1 >= max_turn_units)
+                    (report.step.lane == R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.yielded)) {
+                    interrupted = 1;
                     break;
+                }
+                /* An empty but successfully examined lane still advances
+                   the recurrent rotation. A failed lane never earns fast
+                   retries. The next iteration rechecks all bindings. */
+                if (result == R2_CI_SCHED_UNIT || report.step.lane) advanced = 1;
+                if (unit + 1 >= max_turn_units) break;
                 const uint64_t elapsed = r2_log_elapsed_ms();
-                if (elapsed < turn_slice_started || elapsed - turn_slice_started >= turn_slice_ms)
+                if (elapsed < turn_slice_started || elapsed - turn_slice_started >= R2_CI_TURN_SLICE_MS)
                     break;
                 turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
                 if (!turn_backlog && !r2_ci_scheduler_has_extended_delivery(&cognitive))
                     break;
             }
+            const uint64_t cognitive_finished = r2_log_elapsed_ms();
+            if (!interrupted && !r2_cognitive_scheduler_yield(NULL) &&
+                cognitive_finished >= cognitive_started)
+                cognitive_pause_ms = r2_ci_scheduler_pause_ms(cognitive_finished - cognitive_started,
+                    r2_ci_scheduler_has_turn_backlog(&cognitive), advanced, 0);
         }
 #endif
     }

@@ -743,8 +743,22 @@ static void recent_feed_rollover(void)
 #undef ROLLOVER_STEP
 }
 
+static void bounded_scheduler_pacing(void)
+{
+    assert(r2_ci_scheduler_pause_ms(0,1,1,0)==80);
+    assert(r2_ci_scheduler_pause_ms(20,1,1,0)==80);
+    assert(r2_ci_scheduler_pause_ms(21,1,1,0)==84);
+    assert(r2_ci_scheduler_pause_ms(100,1,1,0)==400);
+    assert(r2_ci_scheduler_pause_ms(250,1,1,0)==1000);
+    assert(r2_ci_scheduler_pause_ms(UINT64_MAX,1,1,0)==1000);
+    assert(r2_ci_scheduler_pause_ms(0,0,1,0)==1000);
+    assert(r2_ci_scheduler_pause_ms(0,1,0,0)==1000);
+    assert(r2_ci_scheduler_pause_ms(0,1,1,1)==1000);
+}
+
 int main(void)
 {
+    bounded_scheduler_pacing();
     recent_feed_rollover();
     recent_turns_during_backfill();
     char dir[]="/tmp/r2-ci-scheduler-XXXXXX";assert(mkdtemp(dir));
