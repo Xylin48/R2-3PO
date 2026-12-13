@@ -178,8 +178,13 @@ static inline int r2_ci_read_turn_snapshot(sqlite3 *db,int64_t id,R2CITurnEpisod
  * Member revision describes membership only, not source-content revision. */
 /* Internal: caller owns the destination write transaction and rolls back
  * on any failure. The public entry point retains its transaction contract. */
-static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *turn,
-    const R2EvidenceScopedPage *sensory,int64_t *episode_out)
+typedef int (*R2CIIndexBinding)(sqlite3 *db,const void *expected);
+
+/* A nonlegacy caller supplies a validated layout predicate, not a flag
+ * that skips physical readiness. All reads and writes remain in the
+ * caller's transaction; no native access takes place here. */
+static inline int r2_ci_ingest_turn_using_tx(sqlite3 *db,const R2EvidenceScopedPage *turn,
+    const R2EvidenceScopedPage *sensory,R2CIIndexBinding layout,const void *expected,int64_t *episode_out)
 {
     if (!episode_out) return -1;
     *episode_out = 0;
@@ -195,7 +200,8 @@ static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *t
             !r2_ci_field_text(&sensory->page.records->fields[R2_EVIDENCE_SENSORY_KIND],"conversation")) return -1;
         index = (R2EvidenceKey){sensory->generation,R2_EVIDENCE_SENSORY_INDEX,r->id};
     }
-    if (!db || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    if (!db || sqlite3_get_autocommit(db) ||
+        (layout?!layout(db,expected):!r2_ci_schema_ready(db))) return -1;
     int64_t ref = 0, episode = 0, member = 0, revision = 0;
     int ok = r2_ci_ref(db,&anchor,&ref) == 0;
     sqlite3_stmt *st = NULL;
@@ -235,9 +241,15 @@ static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *t
     if (!ok || r2_ci_read_turn_snapshot(db,episode,&exact)!=1 || exact.revision!=revision ||
         !r2_evidence_key_equal(&anchor,&exact.anchor) ||
         (sensory && (!exact.has_sensory || !r2_evidence_key_equal(&index,&exact.sensory))) ||
-        (created && !sensory && exact.has_sensory)) return -1;
+        (created && !sensory && exact.has_sensory) || (layout && !layout(db,expected))) return -1;
     *episode_out = episode;
     return 0;
+}
+
+static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *turn,
+    const R2EvidenceScopedPage *sensory,int64_t *episode_out)
+{
+    return r2_ci_ingest_turn_using_tx(db,turn,sensory,NULL,NULL,episode_out);
 }
 
 static inline int r2_ci_ingest_turn(sqlite3 *db,const R2EvidenceScopedPage *turn,
