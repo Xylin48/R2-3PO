@@ -18,7 +18,7 @@ static inline int r2_ci_thread_reconcile_init(sqlite3 *db)
  * an owner when key is NULL (e.g. a changed database generation). A thread
  * appears once even when it depends on several keys from that owner.
  * Each page is a separate snapshot; no completeness claim across changes. */
-static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+static inline int r2_ci_thread_dependents_tx(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
     int64_t after,int64_t through,size_t limit,R2CIThreadPage *out,R2CIPageFault *fault)
 {
     if (fault) *fault=(R2CIPageFault){0};
@@ -26,8 +26,7 @@ static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner o
     *out=(R2CIThreadPage){0};
     if (!r2_ci_registry_caps(owner) || (key && (!r2_evidence_key_valid(key) || key->owner!=owner)) ||
         after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
-        !r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) ||
-        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        !db || sqlite3_get_autocommit(db)) return -1;
     const char *sql=key?
         "SELECT d.thread FROM main.ci_thread_dep d JOIN main.ci_thread t ON t.id=d.thread WHERE d.owner=?1 AND d.thread>?2 AND d.thread<=?3 AND d.generation=?5 AND d.native_id=?6 AND t.state IN(1,2,3) ORDER BY d.thread LIMIT ?4;":
         "SELECT DISTINCT d.thread FROM main.ci_thread_dep d JOIN main.ci_thread t ON t.id=d.thread WHERE d.owner=?1 AND d.thread>?2 AND d.thread<=?3 AND t.state IN(1,2,3) ORDER BY d.thread LIMIT ?4;";
@@ -51,11 +50,30 @@ static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner o
         p.count++;p.next_after=id;
     }
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if (r2_ci_finish(db,ok)) {
-        if (fault && sqlite3_get_autocommit(db)) *fault=local;
+    if(!ok) {
+        if(fault) *fault=local;
         return -1;
     }
     *out=p;return 0;
+}
+
+static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+    int64_t after,int64_t through,size_t limit,R2CIThreadPage *out,R2CIPageFault *fault)
+{
+    if(fault) *fault=(R2CIPageFault){0};
+    if(!out) return -1;
+    *out=(R2CIThreadPage){0};
+    if(!r2_ci_registry_caps(owner) || (key && (!r2_evidence_key_valid(key) || key->owner!=owner)) ||
+        after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
+        !r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIThreadPage page={0};R2CIPageFault local={0};
+    int n=r2_ci_thread_dependents_tx(db,owner,key,after,through,limit,&page,&local);
+    if(r2_ci_finish(db,!n)) {
+        if(fault && sqlite3_get_autocommit(db)) *fault=local;
+        return -1;
+    }
+    *out=page;return 0;
 }
 
 static inline int r2_ci_thread_dependents(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
@@ -71,20 +89,34 @@ typedef struct {
 
 /* Registry snapshot only, not a live read. Check destination identity in
  * that same snapshot. INVALID includes changed revision or invalid metadata. */
-static inline int r2_ci_thread_review(sqlite3 *index,const R2CIThread *t,R2CIThreadReview *out)
+static inline int r2_ci_thread_review_using_tx(sqlite3 *index,const R2CIThread *t,R2CIIndexBinding layout,
+    const void *expected,R2CIThreadReview *out)
 {
     if (!out) return -1;
     *out=(R2CIThreadReview){0};
-    if (!r2_ci_thread_valid(t) || t->id<=0 || !index || !sqlite3_get_autocommit(index) ||
-        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if (!r2_ci_thread_valid(t) || t->id<=0 || !index || sqlite3_get_autocommit(index)) return -1;
     R2EvidenceGeneration target={0};
-    int ok=r2_ci_consolidation_token(index,&target)==0 && !memcmp(target.bytes,t->target.bytes,16);
+    int ok=(!layout || layout(index,expected)) &&
+        (layout?r2_ci_consolidation_token_row(index,&target):r2_ci_consolidation_token(index,&target))==0 &&
+        !memcmp(target.bytes,t->target.bytes,16);
     R2CIThreadReview v={.count=t->count};
     if (ok) for (size_t i=0;i<t->count;i++) {
         v.status[i]=r2_ci_registry_dependency_tx(index,&t->deps[i]);
         if (v.status[i]!=R2_CI_RESOLVED) v.unresolved++;
     }
-    if (r2_ci_finish(index,ok)) return -1;
+    if(!ok) return -1;
+    *out=v;return 0;
+}
+
+static inline int r2_ci_thread_review(sqlite3 *index,const R2CIThread *t,R2CIThreadReview *out)
+{
+    if(!out) return -1;
+    *out=(R2CIThreadReview){0};
+    if(!r2_ci_thread_valid(t) || t->id<=0 || !index || !sqlite3_get_autocommit(index) ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIThreadReview v={0};
+    int ok=!r2_ci_thread_review_using_tx(index,t,NULL,NULL,&v);
+    if(r2_ci_finish(index,ok)) return -1;
     *out=v;return 0;
 }
 
@@ -115,6 +147,32 @@ static inline R2CIThreadReconcile r2_ci_thread_reconcile(sqlite3 *db,sqlite3 *in
     current.state=R2_CI_THREAD_WAITING;
     rc=r2_ci_thread_save(db,index,&current,NULL,NULL);
     if (rc) return rc==1?R2_CI_RECONCILE_RETRY:R2_CI_RECONCILE_ERROR;
+    *out=current;*review=v;return R2_CI_RECONCILE_WAITING;
+}
+
+
+/* Shared-layout reconciliation operates on the exact thread and index
+ * snapshot owned by the caller. The WAITING-only rule is unchanged.
+ * It never promotes a thread or accesses native sources. */
+static inline R2CIThreadReconcile r2_ci_thread_reconcile_using_tx(sqlite3 *db,R2CIIndexBinding layout,
+    const void *binding,const R2CIThread *expected,R2CIThread *out,R2CIThreadReview *review)
+{
+    if(!out || !review || expected==out) return R2_CI_RECONCILE_ERROR;
+    *out=(R2CIThread){0};*review=(R2CIThreadReview){0};
+    if(!db || !layout || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !layout(db,binding) ||
+        !r2_ci_thread_valid(expected) || expected->id<=0) return R2_CI_RECONCILE_ERROR;
+    R2CIThread current={0};int rc=r2_ci_thread_load_tx(db,expected->id,&current);
+    if(rc<0) return R2_CI_RECONCILE_ERROR;
+    if(!rc || !r2_ci_thread_equal(expected,&current)) return R2_CI_RECONCILE_RETRY;
+    R2CIThreadReview v={0};
+    if(r2_ci_thread_review_using_tx(db,&current,layout,binding,&v)) return R2_CI_RECONCILE_ERROR;
+    if(current.state!=R2_CI_THREAD_ACTIVE || !v.unresolved) {
+        *out=current;*review=v;return R2_CI_RECONCILE_UNCHANGED;
+    }
+    current.state=R2_CI_THREAD_WAITING;
+    rc=r2_ci_thread_save_tx(db,&current);
+    if(rc) return rc==1?R2_CI_RECONCILE_RETRY:R2_CI_RECONCILE_ERROR;
     *out=current;*review=v;return R2_CI_RECONCILE_WAITING;
 }
 
