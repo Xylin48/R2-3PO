@@ -8271,7 +8271,27 @@ scheduler and model request attribution still execute.
 
 Started three runs against the exact Audit 665 code: full cross-
 revision owner compatibility, mixed extended feedback/revision on a
-crowded cue with two restarts, and a mixed 4096-row V40 corpus with
+crowded cue across restart, and a mixed 4096-row V40 corpus with
 concurrent writes and restart. At this checkpoint the compatibility
 legacy-disabled transition had passed and the remaining executable
 runs were still in progress. Final results follow in the return handoff.
+
+Audit 666 extended verification follow-up at production 84b715149848585470ffb4e98d9d0eb38950eb1a.
+The full strict suite (python3 tests/run_cognitive_runtime.py
+--timeout 600) passed 48/48. The four Audit 661/662 fixtures passed
+again in strict and ASan/UBSan builds. All eleven exact extended
+scenario bodies passed ASan/UBSan in the existing split driver,
+with leak checks disabled. The 120-record V40 restart fixture fully
+drained live, with historical/append/foreground completion at
+111.6/38.1/41.0 seconds. The 4096-history fixture exited 2 with an
+unfinished live drain at 180 seconds. Final acknowledged cohorts:
+79/4096 historical, 70/128 appended, 17/32 foreground. See the return
+handoff for latency, resource, context and restart measurements.
+Small-run SQL tracing confirmed five SQLITE_BUSY commits on the
+cognitive index with successful recovery on this workload.
+
+The first executable V36/V37 file-transport case passed the request
+attribution, fresh contradiction, classification delivery and
+subsequent dispute checks. It exited 1 at the final foreground drain
+deadline with the process alive. At this point four V38/V39 executable
+transitions passed and the legacy rollback was still in progress.

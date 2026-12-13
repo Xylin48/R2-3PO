@@ -1,118 +1,74 @@
 # R2-3PO Work Mode return handoff
 
-December 12, 2026 · P5, Phase F of the Cognitive Integration workbook
+December 13, 2026 · P5, Phase F
 
-## Where to resume
+Continue `Xylin48/R2-3PO` on `audit/foreground-action-context-2026-12-04`.
+The latest production checkpoint is `84b715149848585470ffb4e98d9d0eb38950eb1a`. The implementation-log checkpoint was `c41b1a18b18cdb15f5d6b2376b9c12e4c7749928`. The branch also carries this return document. Read the current branch ref before starting and continue forward from it. The starting tree for this workload was `5dedcf16370f07d22316efa29c7eeab077ee4824` at Audit 662. Follow the current [implementation log](IMPLEMENTATION_LOG_CACHE.txt) through Audit 666 and the five Cognitive Integration volumes described in [READ_FIRST.txt](READ_FIRST.txt). The December 10 forward handoff remains removed.
 
-Continue on `audit/foreground-action-context-2026-12-04` in `Xylin48/R2-3PO`. The last verified production-code checkpoint with its audit record is `94f59b9fd4a746598b3c300a8f04926777d758c3`. Use the current branch tip for the closeout matrix and latest regression fixtures. The closeout workload changes tests and documentation. The code tested for the final repair fix is `98acbea194b0ad10085a92eeefe6fdeaecdbd1c4`. The worktree matched the remote branch and was clean before this document was written.
+## Changes and ownership
 
-The supplied starting checkpoint was `3150f5ad912ec1bb405abbb07cfe8e1f756d308f`. There are 35 commits and 41 changed files from that checkpoint through `94f59b9`, including the intervening work through `f474482`. The latest slice comprises eight commits after `f474482`. Inspect the complete [branch comparison](https://github.com/Xylin48/R2-3PO/compare/3150f5ad912ec1bb405abbb07cfe8e1f756d308f...94f59b9fd4a746598b3c300a8f04926777d758c3) and the [implementation log](IMPLEMENTATION_LOG_CACHE.txt), especially audits 577–584. The branch and latest implementation logs supersede the older starting instructions in [WORK_MODE_HANDOFF_2026-12-10.md](WORK_MODE_HANDOFF_2026-12-10.md). Resume P5 closeout from the evidence below. Completed P0–P4 work and earlier P5 workloads should carry forward.
-
-## What changed and where to look
-
-| Commit | Change and source path |
-| --- | --- |
-| `70bcdf9` | `r2_ci_turn_feed.h` freezes each historical repair round at the final pending `(scan_id, native_id)`. Previously, gaps discovered later under the same active scan ID could keep extending the round. Restart retains the bounded visit. |
-| `58aafee` | Records mixed-gap pressure, actual executable rollback, and production foreground overlap. |
-| `8098869` | `Log.c` skips folding large native text when its literal bytes cannot match. Possible matches still use the exact original SQLite predicate. Differential tests checked output identities and ordering, including mixed case, Unicode, wildcard literals, and legacy NUL handling. |
-| `1985984` | Records repeat foreground timings and production conversation verification in both modes. |
-| `50a994d` | `r2_ci_scheduler_runtime.h` and `r2.c` keep a due intent and its selected history cursor when foreground work intervenes. The production worker carries its maintenance obligation across a yield. |
-| `75dae63` | `r2_ci_reasoning_model.h` and `r2.c` distinguish interrupted input preparation from an invalid or stale selection. Partial input is freed. The selected concept survives a foreground interruption and the normal worker revalidates it on resume. |
-| `98acbea` | `r2_ci_scheduler_runtime.h` obtains native Life Log bounds outside the index transaction. `r2_ci_turn_feed.h` rechecks them against the selected feed before advancing the repair bookmark. Unavailable, replaced, and rewound owners preserve that bookmark. An individual exact-row failure after valid bounds still allows the round to advance. |
-| `94f59b9` | Records final integration, rollback, and sanitizer results. |
-
-The latest slice also updates `tests/cognitive_reasoning_runtime.c`, `tests/cognitive_scheduler_runtime.c`, `tests/cognitive_turn_feed_runtime.c`, `tests/log_linked_retrieval_smoke.c`, and the cache implementation log.
-
-### Invariants and migration
-
-Native owners remain authoritative for original conversations, learned experiences, and revisions. Repair admits the exact original native ID through the existing consolidation queue and keeps the original episode identity. The logical workspace, queue, and index remain in their existing derived stores. The only new persistent field in the latest slice is nullable `ci_turn_gap_progress.through_native` in the index. Older executables can still update the original columns. The current reader validates a retained tuple bound before using it, and resumes a legacy bookmark with its existing visit position. The last repair fix introduces no additional migration.
-
-Preserve R2's established startup prompt, model selection, native action owners, and existing cadence. Keep the work on this audit branch. Main, default activation, physical deployment, Alternate Self Lab, and Living Colors remain outside this assignment.
-
-## Verification actually run
-
-The session used GCC 15.2.0 and Python 3.14.4. The SQLite library reported by Python was 3.46.1. Builds and fixtures used disposable stores. No live database was used for backup, migration, or rollback testing.
-
-| Scope | Command or fixture | Result and limits |
+| Audit | Commit | Files and result |
 | --- | --- | --- |
-| Strict production builds | `make -j2 COGNITIVE=1 TARGET=/tmp/r2-p5-gap-source-cognitive` and `make -j2 COGNITIVE=0 TARGET=/tmp/r2-p5-gap-source-legacy` | Both exited 0 at `98acbea`. Its disabled binary matched the tested `75dae63` disabled binary byte for byte. |
-| Native cognitive suite | `python3 tests/run_cognitive_runtime.py --timeout 300` | 44/44 at `98acbea`, exit 0. |
-| Instrumented native suite | `tests/run_cognitive_runtime.py --sanitize --timeout 360` through a local Python launcher overriding the runner's child `ASAN_OPTIONS` to `detect_leaks=0:halt_on_error=1` | 44/44 with ASan and UBSan at `98acbea`, exit 0. Leak inspection is unverified. An earlier parallel run at `50a994d` exceeded a 120-second test limit on extended semantic review. The isolated rerun passed within 300 seconds. |
-| Production HTTP, enabled and disabled | `R2_TEST_COGNITIVE=1 python3 tests/r2_offline_conversation_integration.py` at `98acbea` and `R2_TEST_COGNITIVE=0 python3 tests/r2_offline_conversation_integration.py` at `75dae63` | Both exited 0. Twelve exact exchanges survived restarts across 2048, 4096, 8192, and 16384 context tokens. The endpoint used scripted responses over the normal HTTP transport. |
-| Native inference and recall | `tests/inference_request_runtime.c`, `tests/context_records_runtime.c`, `tests/recall_reflection_runtime.c` | Each compiled and exited 0. The fixtures covered complete context assembly, required-source failure, and linked recall across restart. |
-| Production concept return | Disposable core with a test-only delay after the first source copy, normal foreground request path, and a scripted HTTP model response | The typed turn interrupted preparation. The same selection resumed and committed checkpoint 2 and one classification for native ID 13, revision 1. Both exact source identities and the receipt survived restart. The delay and trace markers were used only in the disposable build. |
-| Whole-owner outage pressure | File-backed scheduler with 20 injected bounds failures, one exact-source outage, a rejected destination checkpoint, restart, and 16 concurrent appends | 2,016 distinct episodes, 2,016 jobs, and 128 repairs in 40,195 scheduler calls. Failed bounds caused zero index writes or bookmark movement. The 2,304-call unchanged window caused zero queue writes. |
-| Foreground-preemption pressure | File-backed run with 13,830 injected interruptions across all six intent lanes | Each lane received 1,159–1,161 opportunities. 2,016 episodes and jobs and 128 repairs survived. ASan/UBSan passed with leak inspection disabled. |
-| Actual executable rollback | `f474482` and `98acbea` alternated on the same disposable workspace | The older executable advanced the migrated row. The current core repaired the original oversized turn and wrote one receipt. The older core then reopened the repaired stores and accepted another conversation. |
-| Backup and restore | SQLite backup of four quiescent disposable stores after the mixed workload | All 2,016 archived user/assistant pairs matched by native ID and bytes on restore. Integrity and foreign-key checks passed. Sixteen warm scheduler opens averaged 10.07 ms. The restored queue recorded zero writes across 512 unchanged opportunities. |
-| Exploratory recall timing | Native Life Log search of 32 MiB of nonmatching fields, then separate production foreground overlap runs | Mean owner-only query time fell from 96.07 to 27.92 ms. Separate scripted overlap runs measured p95 of 806.2 and 350.3 ms with 30 and 28 replies, respectively. Those trials do not establish live inference latency or a controlled topology comparison. |
+| 663 | `f2d9e782e7a043f4f261b01c0f9864d538cf6c62` | `r2_ci_formation_result.h`, `r2_ci_scheduler_runtime.h`, `r2_ci_formation_queue.h`, and `tests/cognitive_formation_runtime.c`. Bind native formation observations and publication to the original target and journal. Check coordinator identity between operations and verify the exact queue acknowledgment inside its transaction. A committed result survives interrupted acknowledgment and is replayed once. |
+| 664 | `cc82e08bb4caf8f693d57a51b7d14365d71e36fb` | `r2_ci_formation_result.h` and `tests/cognitive_formation_runtime.c`. Reject an observation older than the one supplied to inference even when the source digest matches. Verify both original observation receipts and quote spans after candidate and cue writes. |
+| 665 | `84b715149848585470ffb4e98d9d0eb38950eb1a` | `r2.c`. Keep the complete smaller historical Life Log row when an oversized neighbor is skipped at a 2,048-token window. When the current message has no antecedent contributing cues, give its final literal subject a slot in the initial provider search. The planner and exact original dialogue remain in the request path. |
 
-The committed native scheduler fixture reproduces the skipped repair visit against `75dae63` in `repair_historical_gap`. The implemented fix also covers replacement and rewind. The earlier reasoning fixture reproduced the ambiguous interruption result against `50a994d`. For diagnostics, the latest scratch logs used `/tmp/r2-p5-gap-source-{native,san,http,pressure,switch}.log`, `/tmp/r2-p5-production-preemption.log`, and `/tmp/r2-p5-disposable-backup.log`. Scratch paths are optional evidence if still present. The committed log is the durable record.
+The formation patch is additive at the API level. Standalone callers can continue with target-only checks. These changes touch no native schema, permanent owner records, startup prompt, model routing, or hardware.
 
-## P5 acceptance cross-reference
+## Checkout, compiler and environment
 
-This cross-reference records the highest exercised level for each listed scope under Volume III §10. **Covered** means there is executable evidence for the stated scope. **Partial** identifies the remaining assertion or test condition. **Open** means this review found no matching execution. The case IDs refer to Volume III §11, Volume IV §13, and Volume V §10. Audit numbers refer to [IMPLEMENTATION_LOG_CACHE.txt](IMPLEMENTATION_LOG_CACHE.txt) unless otherwise indicated. The cited tests are the reusable entry points.
+The existing local checkout was older, diverged, and contained five pre-existing edits. It was preserved. The full audit tree was reconstructed in a separate checkout, matching all 377 tracked blob hashes and modes. The starting commit and the exact compatibility baseline `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc` were also reconstructed as Git objects, allowing the unmodified compatibility runner to use `git archive`.
 
-### Volume III
+Direct `git ls-remote https://github.com/Xylin48/R2-3PO.git` failed with `Could not resolve host: github.com`. GitHub connector reads and fast-forward updates worked. Daybreak reported access denied for the workspace. Shell `AF_INET` socket creation separately returned `EPERM`. The current environment had GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5, json-c 0.18, PulseAudio and libpulse-simple 17.0, and libcurl 8.18.0. Both Makefile targets linked successfully.
 
-| Cases | Verdict and evidence |
+## Executed evidence
+
+| Scope | Result |
 | --- | --- |
-| CI-01 | **Covered, L4.** `preserve_immediate_followup_after_restart` checks one planner request and one answer request, with the exact previous exchange and latest user turn in order. |
-| CI-02 | **Partial, L4.** The offline suite covers long original archives, oversized turns, small contexts, replies, and restart continuity. Its 12-turn sample runs across restarts. Still exercise a single uninterrupted mixed-topic sequence with corrections and earlier antecedents. |
-| CI-03 | **Partial, L3.** `cognitive_episode_runtime.c` resolves two byte-identical conversations by distinct episode and native IDs after reopen, with their different exact UTC timestamps. A time-filtered retrieval query remains unverified. |
-| CI-04 | **Partial, L3.** `cognitive_candidate_runtime.c` deduplicates a native turn and its conversation index mirror. The original-to-diary/memory mirror and reward-accounting scenario still needs its own test. |
-| CI-05–06 | **Covered at the tested owner scope, L3.** `log_linked_retrieval_smoke.c` and `cognitive_association_runtime.c` cover bounded overlap and directed traversal. Cross-owner overlap at the quota boundary remains a separate assertion. |
-| CI-07 | **Covered for historical turn completion, L3/L4.** Repair publishes the original native ID once and preserves its episode. Audits 578, 582–584. |
-| CI-08 | **Partial, L3.** `cognitive_activity_runtime.c` retains two simultaneously active sessions with similar activity identity. Still verify the ambiguous overlap is explicitly represented when both are surfaced. |
-| CI-09 | **Covered, L4.** `recall_archived_vision_without_live_input` checks a seeded native camera description after restart, under the historical heading with its source and timestamp. Isolated 2048-token runs passed in both modes. An accumulated-history 2048-token run omitted the visual section and reported incomplete retrieval, so repeat that compact-budget case as part of CI-02. The answer used the text model, with no live image, observation flag, or vision inference call. Both build modes exercised this case. |
-| CI-10 | **Covered, L4.** Audit 569 and the earlier V37 evidence show a real native conflicting turn reaching the interpretation state consumed at the next answer request. Original history remains. |
-| CI-11 | **Partial, L3/L4.** The offline Imagination and restart paths preserve a genuine hypothetical branch. The complete before-and-after trial/reward accounting through a later actual observation remains to verify. |
-| CI-12–14 | **Covered for the exercised native paths, L3.** `cognitive_prospective_runtime.c`, `cognitive_scheduler_runtime.c`, and `cognitive_reasoning_runtime.c` cover checkpoint reconsideration, interruption before/after durable receipt, idempotent acknowledgement, and mismatched revisions. |
-| CI-15 | **Covered for the exercised owners, L3/L4.** `cognitive_episode_runtime.c`, scoped evidence fixtures, and audits 574–576, 583 distinguish missing, unavailable, malformed, replaced, or oversized data from valid historical evidence. |
-| CI-16–17 | **Covered in isolated workloads, L3/L4.** Audits 570, 578, 580 and 583 include live fixture writes, corrections, scheduler faults and process restart. The timed foreground runs used scripted replies. |
-| CI-18 | **Open.** Compare actual planner calls or database operations before and after a familiar integrated query while checking evidence accuracy. Existing adopted-relation delivery and recall latency alone do not establish the required comparison. |
-| CI-19 | **Partial, L4.** The production fixture shows direct-source recall when the optional index is unavailable or a cue fails. Add a deliberately novel ambiguous question and verify its fallback/coverage semantics. |
-| CI-20 | **Open.** Run description-only and independently verified practice scenarios through the same procedural owner. |
-| CI-21 | **Covered for the verified version pair, L3/L4.** Both strict builds, native tests and production HTTP modes passed. Actual old/current/old executable rollback used one disposable workspace. See audits 582–584 for exact revisions. |
-| CI-22–23 | **Open.** Controlled topology comparison and authorized real-host acceptance. |
+| `make COGNITIVE=0 TARGET=r2` and `make COGNITIVE=1 TARGET=r2-cognitive` | Both passed on the starting code and again at Audits 664 and 665. |
+| `python3 tests/run_cognitive_runtime.py` | 47/48 at Audit 662 and again at Audit 663. The extended semantic fixture exceeded the default 120 seconds. The four Audit 661–662 regressions all passed, including strict and ASan/UBSan reruns against Audit 665. An independent optimized build of the complete, unchanged extended semantic fixture passed all 11 scenarios on the starting tree in 401.36 seconds. |
+| `python3 tests/run_cognitive_runtime.py --sanitize` | Default run hit LeakSanitizer initialization failure for 47 fixtures and exceeded 120 seconds on the extended semantic fixture. Rerunning with `LSAN_OPTIONS=detect_leaks=0` kept ASan/UBSan and passed 47/48 with the same timeout. |
+| Formation and dependent lanes | Both production fixes reproduced baseline assertion failures before being applied. Final strict and ASan/UBSan formation checks passed. Scheduler, concept continuation, reasoning, attention and recurrent coordinator also ran under ASan/UBSan after Audit 663. |
+| Native extended adoption and feedback | The existing scenario 1 body completed in both strict and ASan/UBSan builds against Audit 665. Exact later native recall found the adopted result through a crowded cue list. A new contradictory native turn reached formation, selected reasoning input and classification delivery. Acknowledgment interruption and restart preserved the original attribution and produced one disputed result. This test uses an isolated SQLite native owner and scripted reasoning decisions. |
+| Real request serialization and legacy Life Log | The complete wrapped-libcurl `tests/inference_request_runtime.c` fixture passed in both build modes after Audit 665. This exercises real context admission, exact evidence and reply handling with scripted responses. The Life Log legacy migration fixture passed, including injected migration failure, preservation and writable reopen. |
+| Component compatibility | Five exact old/new pending-operation scenarios passed on the starting tree, including accepted, copied, verified and old/new acknowledgment after publication. Both strict and ASan/UBSan runs passed with leak checking disabled on the latter. |
+| Native mixed workloads | Coordinator fixture cleared 4,256 episodes and 4,259 receipts across 4,096 historical turns, 128 appended turns, 32 foreground turns and three corrections. It retained three old revisions and reconciled three affected threads. Under shared load it used 10.68 s user CPU, 1.27 s system CPU and 13,400 KiB peak RSS. The scheduler fixture separately acknowledged 528 turns through its sustained backfill case. |
+| Knowledge discovery and observer checks | 960 exact discovery comparisons passed, with 12 times fewer statement prepares in the batched variant. All 39 Python progress, oracle and classification-history tests passed. |
 
-### Volume IV
+The standard V38/V39 compatibility driver built all four combinations of old/new and enabled/disabled, then stopped at loopback setup. The standard V36/V37 and V40 model fixtures also stopped there. The file-transport executions below use the real R2 binaries with the existing scripted model handler.
 
-| Cases | Verdict and evidence |
-| --- | --- |
-| A01–05 | **Covered at fixture scope, L3/L4.** Audits 559, 565 and 584, evidence identity tests, and fresh/legacy startup cases in the offline production suite cover owner data, optional initialization, exact keys, replay, and distinct repeated turns. |
-| A06–08 | **Covered for the exercised lineage, L3.** Candidate, revision, workspace and scoped owner fixtures cover mirrored roots, invalidated revisions, and observable availability states. |
-| A09–11 | **Covered in disposable operations, L3.** Audits 562–570 and 583 exercise commit/ack boundaries, interrupted backfill, concurrent writers and continued scheduler progress. |
-| A12–14 | **Partial, L2/L3.** Workspace, handoff and thread fixtures cover bounded capacity and durable checkpoint revalidation. Close the combined eviction/restart and stale-worker-versus-newer-foreground scenarios explicitly before declaring these three cases passed. |
-| A15–16 | **Covered, L4.** The production offline fixture sends the exact antecedent and uses an older cue beside recent context. Audits 572–574. |
-| A17 | **Partial, L3.** Native attention and knowledge-attention fixtures distinguish evidence/eligibility states. The goal-varying foreground comparison remains open. |
-| A18–20 | **Covered in the tested paths, L3/L4.** Prospective/trigger restart fixtures and the production Hands receipt recovery scenario cover current conditions, cancellation, and one accepted action result through interrupted acknowledgement. |
-| A21–22 | **Covered at native and scripted-model scope, L3/L4.** Phase E log and audits 569, 582 cover attributed evidence, corrected interpretation, and explicit proposal/receipt boundaries. |
-| A23–24 | **Partial, L3.** Candidate lineage and comparison fixtures verify distinct roots and replay of mirrors. A controlled comparison of different experience sequences and full recall/reflection accounting still need their own executions. |
-| A25–26 | **Covered at production fixture scope, L4.** Startup identity, text model requests, historical-only camera recall and optional-index failure isolation were exercised. Audit 558 also ran the separate scripted vision request route. Physical peripherals remain open. |
-| A27–29 | **Covered for tested version pair and isolated shutdowns, L3/L4.** Audits 578–584 and offline tests cover rollback, mixed pressure and foreground/worker cancellation. The standalone TV service fixture previously reached readiness but its Unix socket was blocked by the environment before the VCR assertions. |
-| A30 | **Open.** Long-duration, authorized host acceptance. |
+## Sustained executable workload
 
-### Volume V
+The 4,096-history file-transport run used 32 foreground turns, 128 concurrent appended rows, 8,192 context tokens, normal reflection cadence, ordinary restart and a 180-second live drain period. All 32 append transactions overlapped an observed foreground window in each mode. The runner exited 2. At the last live sample, the full backlog had not drained. Final verified counts after normal shutdown were 79/4,096 historical, 70/128 appended and 17/32 foreground. The historical scan was at 101/4,119 native IDs. Distinct newer and older cohorts made progress within the same trial.
 
-| Cases | Verdict and evidence |
-| --- | --- |
-| V01–06, V10–16 | **Covered at tested native scope, L3.** Extended inventory, cumulative review and extended semantic fixtures exercise the 53-root catalog, endpoint/mirror identity, epoch and revision fences, missing or unavailable roots, durable traversal, and separate assessment categories. |
-| V07–09 | **Partial, L3/L4.** Native oversized and missing inputs, interrupted preparation and parser rejection are exercised. Explicitly pair budget omission and an actual model decline with subsequent later-root fairness to close this group. |
-| V17–21, V23, V25–26 | **Covered at tested native scope, L3.** Extended semantic fixture tests slot/operation validation, rollback, 53-root linked synthesis, old assessment/attribution mutations, and durable full-chain audit restart/invalidation. |
-| V22, V24, V27–29 | **Partial, L3.** Extended semantic and cumulative fixtures exercise exact chains, incomplete synthesis and adoption fences. Verify each separate mutation (ordinal/root and predecessor/page), optional budget omission, and the explicit no-adoption/contradiction outcomes against the workbook's exact conditions. |
-| V30–35 | **Covered at tested native scope, L3.** Extended semantic and knowledge fixtures cover accepted adoption, staged transfer, destination ownership, stale/temporarily unavailable source, and replay after failed acknowledgement. See audits 553 and 569 for separate production request evidence on adopted-relation retrieval. |
-| V36–39 | **Covered for tested evidence and version pairs, L3/L4.** Audits 553, 569, 574, 582 and 584 cover consumption and dispute of an adopted relation, disabled/optional-index behavior, exact native identity and executable rollback. |
-| V40 | **Covered in synthetic pressure, L3/L4.** Thousands of turns, six intent lanes under contention, mixed gap repair and production foreground overlap were exercised. Live performance and overnight acceptance remain open. |
+| One 32-turn trial per mode | Cognitive disabled | Cognitive enabled |
+| --- | ---: | ---: |
+| Foreground polling p50 / p95 | 104.2 / 206.8 ms | 156.9 / 307.7 ms |
+| Native topic selection p50 / p95 | 62.5 / 171 ms | 105 / 245 ms |
+| Relation lookup p50 / p95 | 0 / 0 ms | 6 / 11 ms |
+| CPU through the last foreground checkpoint | 1.52 s | 2.07 s |
+| Peak RSS through the last foreground checkpoint | 22,648 KiB | 27,032 KiB |
+| SQLite footprint at turn 4 → 32, including sidecars | 3,221,744 → 6,043,944 bytes | 4,290,632 → 6,980,992 bytes |
+| Restart to ready marker | 155.0 ms | 156.0 ms |
+| Median answer input text | 21,248 bytes | 21,238 bytes |
 
-**Reproduction for the next compact-context investigation.** In `tests/r2_offline_conversation_integration.py`, call `recall_archived_vision_without_live_input(binary, workspace, url, 2048)` at its existing late-suite location. The sparse 2048-token fixture admitted the exact historical row. The populated 2048-token fixture retained the exact question and incomplete-retrieval notice but omitted the targeted visual row. Start with `r2_collect_visual_messages`, then inspect the per-source queue, reservations and omissions in `r2_compact_foreground_chat` and `r2_select_compact_retrieval`. Measure the bytes charged to the requested visual record, the retained prior exchange and the competing retrieval sections before changing priority. Preserve complete records and the exact user turn.
+The enabled restart process used 1.58 CPU seconds and reached 24,856 KiB peak RSS in the drain period. Shutdown took roughly 2.8–2.9 seconds. Shared-host load, polling and mocked model transport affect timing. These numbers are scoped to the run and do not establish a performance threshold or real-model latency. Prioritize tracing the source and maintenance lane reports and comparing observer load before adjusting budgets.
 
-The highest-priority remaining software evidence is CI-02/CI-19 using one production HTTP fixture, including historical visual recall under a crowded compact budget, CI-18 with measured repeated-query comparison, and the explicit cache eviction/stale-worker cases A12–A14. Keep CI-20's procedural experiment scoped to the existing owner. Review the partially covered Volume V cases against the actual assertions before adding a new fixture. Retain CI-22/G8 and CI-23/A30/G9 as Phase G and host work.
+A second file-transport run used 96 historical, 16 appended and eight foreground turns. All 120 completed while the restarted process was running. The last historical receipt appeared 111.6 seconds into the observation, with the appended and foreground cohorts complete at 38.1 and 41.0 seconds. The diagnostic trace recorded five `SQLITE_BUSY` returns at `COMMIT` on the cognitive index. The small run recovered and drained. The large run's aggregate throughput limit still needs a controlled comparison before changing journal mode, sleep cadence or allocation policy.
 
-**Final closeout reruns.** The updated native suite passed 44/44. The strengthened CI-03 fixture passed under ASan/UBSan with leak inspection disabled. Full production HTTP runs passed with cognitive integration enabled and disabled, including the new populated-workspace CI-09 assertion at 8192 tokens. See audit 585.
+Latest verification also ran the 11 unchanged extended semantic scenario bodies separately against Audit 665 using the existing split driver. All 11 passed ASan/UBSan with leak detection disabled. Four source-level smoke checks for associative retrieval, context wiring, cache and Life Log deduplication passed.
 
-## Remaining work in dependency order
+## Executable acceptance checkpoint
 
-1. **Close out P5 against the workbook.** Use the cross-reference above to execute the highest-priority partial and open software cases. The latest repairs cover III CI-07/CI-16/CI-17/CI-21, IV A09/A10/A15/A27/A28, and V33/V38/V39/V40 at the scopes described in audits 577–584. Mark any case without executable evidence as open and run its smallest representative native or production fixture. No unresolved regression was demonstrated by the final runs. The remaining assertions and unexecuted cases stay open before P5 closeout.
-2. **Continue Phase G resource and migration work on disposable stores.** Follow Volume III §§09 and 12 and Volume V §09. Reuse one corpus, identical configuration, and reproducible cold/warm trials. Record latency, resource use, WAL growth, exact recall, recovery, and backlog. The evidence supports the tested rollback pair and a quiescent SQLite restore. A general release migration, disk-pressure acceptance, and controlled topology comparison remain open. Keep the current production layout while collecting comparable evidence.
-3. **Reserve the final host gates for a separately authorized run.** Real Llama and Qwen responses, GPU scheduling, microphone/camera/TV behavior, and sustained operation on R2's machine remain unverified. The scripted tests establish request construction, transport, and persistence. G8 controlled topology comparison and G9 authorized host acceptance remain open. Do not infer deployment readiness from the fixture results.
+- The full strict native suite at Audit 665 passed 48/48 with `python3 tests/run_cognitive_runtime.py --timeout 600`. The two wrapped-libcurl inference fixtures and both production builds passed at the same source tree.
+- V36/V37 executable trial used a 53-root accepted adoption, 1,024 historical rows, a crowded cue and an actual R2 restart. The stored result reached the exact foreground request, then the new contradictory native turn 1376 produced formation offer 16 using original endpoint 1. The selected reasoning input, classified checkpoint 83, delivery and subsequent dispute request passed their assertions. The combined run exited 1 after the final foreground-consolidation condition exceeded 200 seconds. The process was still alive at the deadline. A smaller 96-history repeat with failure retention is in progress.
+- V38/V39 executable owner matrix at the last checkpoint passed legacy disabled, legacy enrolled, upgrade and runtime disabled. The old executable rollback step is in progress. Preserve the distinction between these transition passes and the complete eight-transition matrix.
+- V40 complete live drain was observed on the 120-record run. The 4,096-history run retained its backlog after 180 seconds. That workload and controlled repeat measurements remain open.
+
+## Resume from here
+
+1. Resolve the branch ref and use its current tree. Start with the latest cache-log entries and the Volume V acceptance cases. The older cache entries were reviewed selectively in this workload.
+2. Check the V38/V39 matrix to completion and repeat the V36/V37 foreground-feedback workload with `--keep-failure` if needed. On a socket-capable environment use the original test entry points. If direct Git remains unavailable, use the GitHub connector to reconstruct and verify the full Git trees and use ordinary `git archive` for both pinned revisions.
+3. If the current host remains socket-restricted, the already existing file-transport harness was rebuilt under `/tmp/r2-a665-ipc.woQWe7`. Its root `head` points to the exact code checkout. The compatibility and V40 logs are `run-2.log` and `run-1.log`, the 1,024-history feedback trial is `run-0.log`, and the retained diagnostic repeat writes `extended-small.log`. Use the original tests on another machine when validating HTTP itself.
+4. For the large backlog, compare the same corpus without unrelated compilation load and with controlled observer contention. Capture the exact pending and acknowledged cohort IDs around restart, source lane and admission retries, SQLite failures and foreground yield. Track final feedback/dispute turn receipts by native ID as well as the successful interpretation change. Preserve the native background cadence when measuring normal V40. Keep prompt allocation work separate.
+5. Once Phase F acceptance is settled, begin Phase G migration, coordinated backup/rollback and resource comparison on disposable stores. Cover cold and warm measurements, controlled timing repeats, owner/revision history and retained data under interrupted starts. Physical deployment, main, Alternate Self Lab and Living Colors remain outside this workload.
