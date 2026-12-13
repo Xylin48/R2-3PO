@@ -259,7 +259,8 @@ static inline int r2_ci_extended_append_guard_tx(sqlite3 *work,int64_t version,
 static inline int r2_ci_extended_append_guard_current_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIExtendedProgress *p,const R2CIExtendedAppendGuard *guard,int delta)
 {
-    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
+    if((names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) ||
+        !work || !p || !guard || sqlite3_get_autocommit(work)) return 0;
     int64_t epoch=0,fence=0,schema=0;
     return guard->enabled && delta>=0 &&
         !r2_ci_audit_epoch_named(work,names,p->session.thread,&epoch) &&
