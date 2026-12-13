@@ -263,9 +263,11 @@ static inline int r2_ci_stage_extent_named(sqlite3 *db,R2CIStageNames names,cons
     int rc=r2_ci_stage_sql_prepare(db,names,R2_CI_STAGE_SQL_EXTENT,&st);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,s->header.digest,32,SQLITE_STATIC);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+    if(rc==SQLITE_ROW && s->position>0 && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
         sqlite3_column_int64(st,0)==s->position && !sqlite3_column_int(st,1)) rc=sqlite3_step(st);
-    else rc=SQLITE_ERROR;
+    else if(rc!=SQLITE_DONE || s->position!=0) rc=SQLITE_ERROR;
+    /* A newly initialized stage has no frame yet. Only actual absence
+       is valid at position zero; a stray zero/negative row is not. */
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
