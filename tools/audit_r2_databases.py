@@ -45,6 +45,8 @@ COGNITIVE_DATABASES = (
 )
 COGNITIVE_APP_IDS = dict(zip(COGNITIVE_DATABASES, (1379021655, 1379021656, 1379021641)))
 INITIALIZED_MARKER = ".r2-database-set-initialized"
+NATIVE_COGNITIVE_MARKER = ".r2-cognitive-set-v1"
+NATIVE_COGNITIVE_PENDING = ".r2-cognitive-set-v1.pending"
 SNAPSHOT_MANIFEST = "r2-snapshot-manifest.v1.json"
 SNAPSHOT_PENDING = ".r2-snapshot-manifest.v1.pending"
 LEGACY_PHANTOM_DESCRIPTION = (
@@ -199,11 +201,61 @@ def _exclusive_native_directory(root: Path):
         os.close(fd)
 
 
+def _native_cognitive_witness(root: Path) -> dict[str, Any]:
+    """Mirror r2_ci_native_set.h without creating or completing a witness."""
+    result: dict[str, Any] = {"status": "absent", "identities": None, "source_name": None, "error": None}
+    try:
+        names = (NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING)
+        entries = []
+        for name in names:
+            try:
+                info = (root / name).lstat()
+            except FileNotFoundError:
+                entries.append(None)
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("native cognitive witness is not a regular file")
+            entries.append(info)
+        final, pending = entries
+        if final is None and pending is None:
+            return result
+        if final is not None and pending is not None:
+            if ((final.st_dev, final.st_ino) != (pending.st_dev, pending.st_ino) or
+                    final.st_nlink != 2 or pending.st_nlink != 2):
+                raise ValueError("ambiguous native cognitive witness publication")
+            state = "linked_pending"
+        else:
+            if (final or pending).st_nlink != 1:
+                raise ValueError("unexpected native cognitive witness hard link")
+            state = "published" if final is not None else "pending"
+        selected = final or pending
+        source_name = names[0] if final is not None else names[1]
+        if selected.st_size != 72 or _path_has_symlink_component(root / source_name):
+            raise ValueError("partial or invalid native cognitive witness")
+        fd = os.open(root / source_name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if (opened.st_dev, opened.st_ino) != (selected.st_dev, selected.st_ino):
+                raise ValueError("native cognitive witness changed while opening")
+            content = stream.read(73)
+        tokens = [content[8+i*16:24+i*16] for i in range(4)]
+        if len(content) != 72 or content[:8] != b"R2CISET1" or not all(any(token) for token in tokens):
+            raise ValueError("invalid native cognitive witness content")
+        result.update(status=state, source_name=source_name,
+                      identities=dict(zip(("workspace", "queue", "target", "journal"),
+                                          (token.hex() for token in tokens))))
+    except (OSError, ValueError) as exc:
+        result.update(status="invalid", error=str(exc))
+    return result
+
+
 def _copy_marker(source: Path, destination: Path) -> None:
     """Preserve the native initialized-set witness, not a replacement marker."""
     created = False
     try:
-        with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC), "rb") as reader:
+        with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as reader:
+            if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
+                raise OSError("snapshot copy source is not a regular file")
             fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
                          os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
             created = True
@@ -278,8 +330,9 @@ def _snapshot_space(paths: dict[str, Path], names: list[str], destination: Path)
     return {"logical_bytes": logical, "reserve_bytes": overhead, "available_bytes": free}
 
 
-def _manifest_roles(cognitive: bool) -> tuple[str, ...]:
-    return (*ALL_DATABASES, *(COGNITIVE_DATABASES if cognitive else ()), INITIALIZED_MARKER)
+def _manifest_roles(cognitive: bool, version: int = 2) -> tuple[str, ...]:
+    return (*ALL_DATABASES, *(COGNITIVE_DATABASES if cognitive else ()), INITIALIZED_MARKER,
+            *((NATIVE_COGNITIVE_MARKER,) if version == 2 else ()))
 
 
 def _publish_snapshot_manifest(root: Path, cognitive: bool, present: set[str],
@@ -312,7 +365,7 @@ def _publish_snapshot_manifest(root: Path, cognitive: bool, present: set[str],
                      os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         created = True
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump({"format": 1, "cognitive_configured": cognitive,
+            json.dump({"format": 2, "cognitive_configured": cognitive,
                        "entries": entries, "space_estimate": space}, stream, indent=2, sort_keys=True)
             stream.write("\n")
             stream.flush()
@@ -344,13 +397,17 @@ def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
         if path.stat().st_size > 1024 * 1024:
             raise ValueError("snapshot manifest exceeds format limit")
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] != 1:
+        if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] not in (1, 2):
             raise ValueError("unsupported snapshot manifest format")
+        version = data["format"]
+        if (_existing_sqlite_paths(root / NATIVE_COGNITIVE_PENDING) or
+                (version == 1 and _existing_sqlite_paths(root / NATIVE_COGNITIVE_MARKER))):
+            raise ValueError("unrecorded or interrupted native cognitive witness in snapshot")
         configured = data.get("cognitive_configured")
         if type(configured) is not bool:
             raise ValueError("invalid cognitive scope")
         result["cognitive_configured"] = configured
-        roles = _manifest_roles(configured)
+        roles = _manifest_roles(configured, version)
         entries = data.get("entries")
         if not isinstance(entries, dict) or set(entries) != set(roles):
             raise ValueError("snapshot role inventory mismatch")
@@ -373,7 +430,9 @@ def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
                 raise ValueError(f"missing, malformed or sidecar-dependent snapshot: {name}")
             if _snapshot_digest(path) != {"size": item["size"], "sha256": item["sha256"]}:
                 raise ValueError(f"snapshot bytes differ from manifest: {name}")
-        result.update(status="verified", present=[name for name in roles if entries[name]["present"]],
+        if version == 2 and entries[NATIVE_COGNITIVE_MARKER]["present"] and not configured:
+            raise ValueError("established native cognitive witness lacks captured cognitive scope")
+        result.update(status="verified", format=version, present=[name for name in roles if entries[name]["present"]],
                       missing=[name for name in roles if not entries[name]["present"]])
     except (OSError, ValueError, RuntimeError) as exc:
         result["error"] = str(exc)
@@ -396,6 +455,7 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
                                 cognitive_paths: dict[str, Path] | None) -> list[Path]:
     paths = _database_paths(root, gameboy_root, cognitive_paths)
     conflicts = [path for name in (*ALL_DATABASES, *COGNITIVE_DATABASES, INITIALIZED_MARKER,
+                                     NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING,
                                      SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)
                  for path in _existing_sqlite_paths(snapshot_dir / name)]
     if conflicts:
@@ -422,11 +482,26 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
     marker_present = marker.exists() or marker.is_symlink()
     if marker_present and (marker.is_symlink() or not marker.is_file()):
         raise OSError("invalid native initialized-set marker")
+    witness = _native_cognitive_witness(root)
+    if witness["error"]:
+        raise OSError(witness["error"])
+    if witness["status"] != "absent" and cognitive_paths is None:
+        raise OSError("established native cognitive witness requires all three configured backup paths")
+    # Reserve both marker names even if the pending and final names are
+    # legitimate hard links from an interrupted publication.
+    reserved = {Path(os.path.abspath(root / name)) for name in
+                (NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING)}
+    for path in paths.values():
+        if any(Path(os.path.abspath(path.with_name(path.name + suffix))) in reserved
+               for suffix in ("", "-wal", "-shm", "-journal")):
+            raise OSError("database path aliases reserved native cognitive witness")
+    witness_source = root / (witness["source_name"] or NATIVE_COGNITIVE_MARKER)
     # No destination may coincide with any configured source or its sidecar,
     # even when that source is currently absent.
-    _distinct_database_paths({**paths, "native-marker": marker, **{
+    _distinct_database_paths({**paths, "native-marker": marker, "native-cognitive": witness_source, **{
         f"snapshot:{name}": snapshot_dir / name
-        for name in (*paths, INITIALIZED_MARKER, SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)}})
+        for name in (*paths, INITIALIZED_MARKER, NATIVE_COGNITIVE_MARKER,
+                     NATIVE_COGNITIVE_PENDING, SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)}})
     # Check destination parent components and filesystem before copying.
     # A single snapshot root must not hide a second mounted filesystem.
     for name in paths:
@@ -438,8 +513,7 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
             raise OSError(f"snapshot destination is not on the snapshot filesystem: {name}")
     space = _snapshot_space(paths, sources, snapshot_dir) if sources else {}
     created: list[Path] = []
-    marker_destination = snapshot_dir / INITIALIZED_MARKER
-    marker_created = False
+    marker_copies: list[Path] = []
     try:
         for name in sources:
             destination = snapshot_dir / name
@@ -449,13 +523,23 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
             snapshot_database(paths[name], destination)
             created.append(destination)
         if marker_present:
+            marker_destination = snapshot_dir / INITIALIZED_MARKER
             _copy_marker(marker, marker_destination)
-            marker_created = True
-        if created or marker_created:
+            marker_copies.append(marker_destination)
+        if witness["status"] != "absent":
+            # A complete pending identity is captured as the canonical
+            # published marker, with no mutation of either source name.
+            destination = snapshot_dir / NATIVE_COGNITIVE_MARKER
+            _copy_marker(witness_source, destination)
+            marker_copies.append(destination)
+            copy = _native_cognitive_witness(snapshot_dir)
+            if copy["status"] != "published" or copy["identities"] != witness["identities"]:
+                raise OSError("copied native cognitive witness differs")
+        if created or marker_copies:
             _publish_snapshot_manifest(snapshot_dir, cognitive_paths is not None,
-                                       set(sources) | ({INITIALIZED_MARKER} if marker_created else set()), space)
+                                       set(sources) | {path.name for path in marker_copies}, space)
     except Exception:
-        for path in [*created, *([marker_destination] if marker_created else [])]:
+        for path in [*created, *marker_copies]:
             try:
                 path.unlink()
             except OSError:
@@ -969,6 +1053,18 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None,
     elif marker_present and missing:
         marker_error = "initialized native set is missing required stores"
     cognitive = audit_cognitive_binding(paths, reports) if cognitive_paths is not None else None
+    native_witness = _native_cognitive_witness(root)
+    if cognitive is None and not verify_handoffs:
+        # A deliberately disabled legacy launch must not depend on the
+        # optional extension. Report retained state without blocking it.
+        if native_witness["status"] != "absent":
+            native_witness["warning"] = native_witness["error"] or "cognitive paths not supplied"
+            native_witness["error"] = None
+    elif native_witness["status"] != "absent" and not native_witness["error"]:
+        if cognitive is None or cognitive["status"] != "bound":
+            native_witness["error"] = "established native cognitive witness has no complete configured set"
+        elif native_witness["identities"] != cognitive["identities"]:
+            native_witness["error"] = "configured set differs from native cognitive witness"
     handoffs = (audit_cognitive_handoffs(paths, cognitive) if verify_handoffs and cognitive is not None
                 and not path_error and not reports["r2_memory.db"]["error"] else None)
     relationship_failures = [
@@ -986,6 +1082,7 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None,
         "databases": reports,
         "relationships": relationships,
         "initialized_marker": {"present": marker_present, "error": marker_error},
+        "native_cognitive_witness": native_witness,
         "path_error": path_error,
         "cognitive": cognitive,
         "cognitive_handoffs": handoffs,
@@ -1130,6 +1227,7 @@ def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: boo
     summary = report["summary"]
     if (summary["integrity_failures"] or summary["relationship_failures"] or
             report["path_error"] or report["initialized_marker"]["error"] or
+            report["native_cognitive_witness"]["error"] or
             (report["cognitive"] and report["cognitive"]["error"]) or
             (report["cognitive_handoffs"] and report["cognitive_handoffs"]["error"]) or
             (summary["missing"] and not (legacy_memory_only and _recognized_legacy_memory(report)))):
@@ -1206,6 +1304,7 @@ def restore_snapshot_set(source: Path, destination: Path, *,
                     _snapshot_digest(source / SNAPSHOT_MANIFEST) != original_manifest or
                     verify_snapshot_manifest(source) != manifest or
                     restored_manifest != manifest or restored["cognitive"] != original["cognitive"] or
+                    restored["native_cognitive_witness"] != original["native_cognitive_witness"] or
                     restored["cognitive_handoffs"] != original["cognitive_handoffs"]):
                 raise ValueError("source or restored set changed during capture")
             # Integrity audits must not have changed captured bytes.
@@ -1222,7 +1321,7 @@ def restore_snapshot_set(source: Path, destination: Path, *,
                 shutil.rmtree(stage)
     return {"status": "restored", "destination": str(destination), "manifest": manifest,
             "cognitive": restored["cognitive"], "cognitive_handoffs": restored["cognitive_handoffs"],
-            "activated": False}
+            "native_cognitive_witness": restored["native_cognitive_witness"], "activated": False}
 
 
 def main() -> int:
@@ -1353,9 +1452,15 @@ def main() -> int:
             print(f"Snapshot manifest: {manifest['status']}")
             if manifest["error"]:
                 print(f"  MANIFEST ERROR: {manifest['error']}")
-        for error in (report["path_error"], report["initialized_marker"]["error"]):
+        for error in (report["path_error"], report["initialized_marker"]["error"],
+                      report["native_cognitive_witness"]["error"]):
             if error:
                 print(f"SET ERROR: {error}")
+        witness = report["native_cognitive_witness"]
+        if witness["status"] != "absent":
+            print(f"Native cognitive witness: {witness['status']}")
+            if witness.get("warning"):
+                print(f"  WITNESS NOTE: {witness['warning']}")
         if report["cognitive"] is not None:
             cognitive = report["cognitive"]
             print(f"Cognitive set: {cognitive['status']}")
@@ -1403,6 +1508,7 @@ def main() -> int:
                   (summary["missing"] and not recognized_legacy) or snapshot_errors or
                   (manifest and manifest["status"] != "verified") or
                   report["path_error"] or report["initialized_marker"]["error"] or
+                  report["native_cognitive_witness"]["error"] or
                   (report["cognitive"] and report["cognitive"]["error"]) or
                   (report["cognitive_handoffs"] and report["cognitive_handoffs"]["error"]) or
                   report.get("visual_archive", {}).get("error")) else 0

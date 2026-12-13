@@ -456,6 +456,65 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertEqual(bad["queue_bound_gap_repair"]["violations"], 1)
             self.assertEqual(bad["formation_result_offer"]["violations"], 1)
 
+    def test_native_cognitive_witness_backup_scope_and_pending_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            root.mkdir()
+            for name in audit.DATABASES:
+                sqlite3.connect(root / name).close()
+            paths = self._cognitive_set(root)
+            expected = b"R2CISET1" + b"".join(bytes([n])*16 for n in range(1,5))
+            marker, pending = root / audit.NATIVE_COGNITIVE_MARKER, root / audit.NATIVE_COGNITIVE_PENDING
+            pending.write_bytes(expected)
+            snapshot = root.parent / "snapshot"
+            disabled = audit.audit_root(root)
+            self.assertEqual(disabled["native_cognitive_witness"]["status"], "pending")
+            self.assertIsNone(disabled["native_cognitive_witness"]["error"])
+            self.assertIsNotNone(disabled["native_cognitive_witness"]["warning"])
+            with self.assertRaisesRegex(OSError, "requires all three"):
+                audit.create_snapshot_set(root, snapshot)
+            self.assertEqual(list(snapshot.iterdir()), [])
+            configured = audit.audit_root(root, cognitive_paths=paths)
+            self.assertIsNone(configured["native_cognitive_witness"]["error"])
+            os.link(pending, marker)
+            self.assertEqual(audit._native_cognitive_witness(root)["status"], "linked_pending")
+            audit.create_snapshot_set(root, snapshot, cognitive_paths=paths)
+            self.assertEqual(marker.read_bytes(), expected)
+            self.assertEqual(pending.read_bytes(), expected)
+            self.assertEqual((snapshot / audit.NATIVE_COGNITIVE_MARKER).read_bytes(), expected)
+            self.assertFalse((snapshot / audit.NATIVE_COGNITIVE_PENDING).exists())
+            manifest = audit.verify_snapshot_manifest(snapshot)
+            self.assertEqual(manifest["format"], 2)
+            self.assertIn(audit.NATIVE_COGNITIVE_MARKER, manifest["present"])
+            restored = root.parent / "restored"
+            self.assertEqual(audit.restore_snapshot_set(snapshot, restored)["status"], "restored")
+            self.assertEqual(audit.verify_snapshot_manifest(restored), manifest)
+            pending.unlink()
+            for path in paths.values():
+                path.unlink()
+            absent = audit.audit_root(root, cognitive_paths=paths)
+            self.assertIn("no complete configured set", absent["native_cognitive_witness"]["error"])
+            marker.unlink()
+            pending.write_bytes(b"partial")
+            with self.assertRaisesRegex(OSError, "partial"):
+                audit.create_snapshot_set(root, root.parent / "invalid", cognitive_paths=paths)
+            self.assertEqual(pending.read_bytes(), b"partial")
+
+    def test_old_manifest_format_remains_readable_without_new_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sqlite3.connect(root / "r2_memory.db").close()
+            snapshot = root / "snapshot"
+            audit.create_snapshot_set(root, snapshot)
+            path = snapshot / audit.SNAPSHOT_MANIFEST
+            data = json.loads(path.read_text())
+            data["format"] = 1
+            del data["entries"][audit.NATIVE_COGNITIVE_MARKER]
+            path.write_text(json.dumps(data))
+            self.assertEqual(audit.verify_snapshot_manifest(snapshot)["format"], 1)
+            (snapshot / audit.NATIVE_COGNITIVE_MARKER).write_bytes(b"unrecorded")
+            self.assertIn("unrecorded", audit.verify_snapshot_manifest(snapshot)["error"])
+
     def test_detached_restore_preserves_exact_set_and_never_replaces(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "source"

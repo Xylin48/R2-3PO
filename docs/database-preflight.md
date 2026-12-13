@@ -228,3 +228,30 @@ This audit does not verify every native payload digest, semantic inference,
 or all extended knowledge dependencies; it verifies the listed durable
 handoff invariants. It runs on detached snapshot verification, not each
 foreground or recurrent scheduler visit.
+
+
+### Native cognitive-set witness and snapshot format 2
+
+After successful preparation, before exposing the cognitive scheduler to
+foreground requests, the core publishes `.r2-cognitive-set-v1` in the locked
+native data directory. Its 72 bytes are the ASCII magic `R2CISET1` followed
+by the workspace, queue, destination and journal tokens (16 bytes each).
+This second witness remains when all three derived files are absent. An
+established configured set must match it before any missing role is created.
+A valid pending-only witness, or its two linked names after interruption,
+can be completed with the same set. A partial or ambiguous witness is not
+authorization to recreate the cognitive databases. The optional disabled
+native build remains independent of this extension.
+
+New captures use manifest format 2 at the existing manifest filename and
+include the native cognitive witness as an explicit present/absent role.
+Format 1 snapshots remain verifiable without that new role. Capture of a
+complete interrupted witness preserves its exact bytes as the canonical
+published marker in the detached snapshot; the source's pending names are
+not changed. A malformed witness or a retained witness without explicitly
+configured cognitive backup paths refuses capture. A read-only native-only
+audit reports retained state without blocking the disabled native build.
+A configured audit or detached restore verifies the witness against all
+four cognitive identities. No path or historical record is inferred from
+the witness, and it does not detect a coordinated rollback of every copy
+including both witnesses.
