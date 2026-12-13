@@ -41,6 +41,29 @@ int main(void)
     sql(src,"UPDATE memories SET memory='new one' WHERE id=1;");a=refresh(idx,src,k);
     assert(!r2_ci_delivery_init(idx) && !r2_ci_delivery_init(idx) && scalar(idx,"SELECT count(*) FROM ci_change;")==7);
     assert(r2_ci_delivery_init(src)==-1 && !r2_ci_delivery_workspace_init(db,idx));
+    /* Enrollment must not accept a journal whose identity or event table
+       was lost. Do not manufacture a replacement token or reset a cursor. */
+    sql(idx,"CREATE TEMP TABLE saved_journal AS SELECT * FROM main.ci_change_meta;DELETE FROM main.ci_change_meta;");
+    assert(r2_ci_delivery_init(idx)==-1 && sqlite3_get_autocommit(idx));
+    sql(idx,"INSERT INTO main.ci_change_meta SELECT * FROM temp.saved_journal;DROP TABLE temp.saved_journal;");
+    sql(idx,"ALTER TABLE main.ci_change RENAME TO saved_change_table;");
+    assert(r2_ci_delivery_init(idx)==-1 && sqlite3_get_autocommit(idx));
+    sql(idx,"ALTER TABLE main.saved_change_table RENAME TO ci_change;");
+    sql(db,"DELETE FROM ci_delivery;CREATE TEMP TRIGGER distort_initial_cursor AFTER INSERT ON main.ci_delivery "
+        "BEGIN UPDATE ci_delivery SET done=7 WHERE id=new.id; END;");
+    assert(r2_ci_delivery_workspace_init(db,idx)==-1 && sqlite3_get_autocommit(db) &&
+        !scalar(db,"SELECT count(*) FROM ci_delivery;"));
+    sql(db,"DROP TRIGGER temp.distort_initial_cursor;");
+    assert(!r2_ci_delivery_workspace_init(db,idx));
+    /* A restored invalid integer must not alias a real owner after C narrowing. */
+    R2CIDelivery initial={0},unchanged={0};R2CIDeliveryFault malformed={0};R2CIChange change={0};
+    assert(!r2_ci_delivery_cursor_tx(db,&initial));
+    sql(idx,"PRAGMA ignore_check_constraints=ON;UPDATE ci_change SET owner=4294967297 WHERE id=1;");
+    assert(r2_ci_delivery_read(idx,0,1,&change)==-1 && !change.id);
+    assert(r2_ci_delivery_step_observed(db,idx,&malformed)==-1 && malformed.stage==R2_CI_DELIVERY_FAULT_EVENT &&
+        !r2_ci_delivery_cursor_tx(db,&unchanged) && r2_ci_delivery_equal(&initial,&unchanged));
+    sql(idx,"UPDATE ci_change SET owner=1 WHERE id=1;PRAGMA ignore_check_constraints=OFF;");
+    assert(r2_ci_delivery_read(idx,0,1,&change)==1 && change.owner==R2_EVIDENCE_MEMORY && !change.exact);
     drain(db,idx);
     assert(r2_ci_thread_load(db,one.id,&saved)==1 && saved.state==R2_CI_THREAD_WAITING && saved.stage==4);
     one.deps[0]=a;assert(r2_ci_thread_load(db,one.id,&one)==1);one.deps[0]=a;one.state=R2_CI_THREAD_ACTIVE;assert(!r2_ci_thread_save(db,idx,&one,reader,src));
