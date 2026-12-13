@@ -29,6 +29,22 @@ static void restore_journal(sqlite3 *index,const R2EvidenceGeneration *journal)
         sqlite3_bind_blob(st,1,journal->bytes,sizeof(journal->bytes),SQLITE_STATIC)==SQLITE_OK &&
         sqlite3_step(st)==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK);
 }
+typedef struct {
+    sqlite3 *writer;
+    int fired;
+} SelectionRace;
+static int advance_during_review(unsigned event,void *ctx,void *statement,void *detail)
+{
+    (void)detail;
+    SelectionRace *race=ctx;
+    if(event==SQLITE_TRACE_STMT && !race->fired &&
+        strstr(sqlite3_sql(statement),"SELECT c.predicate,c.scope,a.generation")) {
+        sql(race->writer,"UPDATE ci_thread SET version=version+1 WHERE state IN(1,2,3);");
+        assert(sqlite3_changes(race->writer)==1);
+        race->fired=1;
+    }
+    return 0;
+}
 static R2CIRevision refresh(sqlite3 *idx,sqlite3 *src,R2EvidenceKey key)
 {
     R2CIRevision r={0};R2EvidenceScopedPage p={0};
@@ -275,6 +291,19 @@ int main(void)
     assert(r2_ci_concept_continuation(&r.maintenance,work,queue,idx,t.id,&continuation)==R2_CI_CONCEPT_OK &&
         !continuation.checkpoint_changed && !continuation.review_changed && !strcmp(continuation.thread.note,t.note));
     r2_ci_recurrent_release_concept(&r);
+    /* A writer can advance the workspace while selection reviews the index.
+       A stale version must be rejected before any cursor results escape. */
+    SelectionRace race={0};
+    assert(sqlite3_open(path,&race.writer)==SQLITE_OK);
+    assert(sqlite3_trace_v2(idx,SQLITE_TRACE_STMT,advance_during_review,&race)==SQLITE_OK);
+    R2CIConceptSelection stale={0};
+    R2CIConceptRefreshResult rc=r2_ci_concept_selection_begin(&r.maintenance,work,queue,idx,t.id,t.version,&stale);
+    assert(sqlite3_trace_v2(idx,0,NULL,NULL)==SQLITE_OK && sqlite3_close(race.writer)==SQLITE_OK);
+    assert(race.fired && rc==R2_CI_CONCEPT_REFRESH_RETRY && !stale.thread &&
+        !stale.refresh.sources.count && sqlite3_get_autocommit(work));
+    assert(r2_ci_thread_load(work,t.id,&persisted)==1 && persisted.version==t.version+1);
+    t=persisted;
+    assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,idx,t.id,t.version,&stale)==R2_CI_CONCEPT_REFRESH_PROGRESS);
     t.state=R2_CI_THREAD_COMPLETED;assert(!r2_ci_thread_save(work,idx,&t,NULL,NULL));
     R2CIConceptPage page={0};assert(!r2_ci_concept_page(&r.maintenance,work,queue,idx,0,INT64_MAX,8,&page) && !page.count);
     assert(scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;")==3);

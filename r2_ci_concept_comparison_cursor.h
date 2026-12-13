@@ -24,13 +24,13 @@ static inline int r2_ci_concept_comparison_cursor_init(sqlite3 *work)
     return r2_ci_finish(work,ok);
 }
 
-static inline int r2_ci_concept_comparison_cursor_read(sqlite3 *work,int64_t thread,int64_t version,
+static inline int r2_ci_concept_comparison_cursor_read_tx(sqlite3 *work,int64_t thread,int64_t version,
     int64_t candidate,int semantic,int64_t *after)
 {
     if(!after) return -1;
     *after=0;
-    if(!work || !sqlite3_get_autocommit(work) || thread<=0 || version<=0 || candidate<=0 ||
-        (semantic!=0 && semantic!=1) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!work || sqlite3_get_autocommit(work) || thread<=0 || version<=0 || candidate<=0 ||
+        (semantic!=0 && semantic!=1)) return -1;
     int64_t exists=0,selected=0;
     int ok=!r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_concept_comparison_receipt';",&exists);
     if(ok && exists) {
@@ -64,6 +64,19 @@ static inline int r2_ci_concept_comparison_cursor_read(sqlite3 *work,int64_t thr
         }
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     }
+    if(!ok) return -1;
+    *after=selected;return 0;
+}
+
+static inline int r2_ci_concept_comparison_cursor_read(sqlite3 *work,int64_t thread,int64_t version,
+    int64_t candidate,int semantic,int64_t *after)
+{
+    if(!after) return -1;
+    *after=0;
+    if(!work || !sqlite3_get_autocommit(work) || thread<=0 || version<=0 || candidate<=0 ||
+        (semantic!=0 && semantic!=1) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t selected=0;
+    int ok=!r2_ci_concept_comparison_cursor_read_tx(work,thread,version,candidate,semantic,&selected);
     if(r2_ci_finish(work,ok)) return -1;
     *after=selected;return 0;
 }

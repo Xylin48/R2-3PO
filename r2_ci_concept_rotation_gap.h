@@ -34,13 +34,12 @@ static inline int r2_ci_concept_rotation_gap_init(sqlite3 *work)
 
 /* Semantic progress remains independently readable. Selection alone uses
  * the most recent committed semantic OR gap receipt in each category. */
-static inline int r2_ci_concept_rotation_traversal_read(sqlite3 *work,int64_t thread,
+static inline int r2_ci_concept_rotation_traversal_read_tx(sqlite3 *work,int64_t thread,
     int64_t version,int64_t after[R2_CI_HISTORY_FOCUS_MAX])
 {
     if(!after) return -1;
     memset(after,0,R2_CI_HISTORY_FOCUS_MAX*sizeof(*after));
-    if(!work || !sqlite3_get_autocommit(work) || thread<=0 || version<=0 ||
-        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!work || sqlite3_get_autocommit(work) || thread<=0 || version<=0) return -1;
     int64_t roots[R2_CI_HISTORY_FOCUS_MAX]={0},versions[R2_CI_HISTORY_FOCUS_MAX]={0};
     int64_t exists=0;
     int ok=!r2_ci_concept_rotation_cursor_latest_tx(work,thread,version,roots,versions) &&
@@ -69,6 +68,19 @@ static inline int r2_ci_concept_rotation_traversal_read(sqlite3 *work,int64_t th
         }
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     }
+    if(!ok) return -1;
+    memcpy(after,roots,sizeof(roots));return 0;
+}
+
+static inline int r2_ci_concept_rotation_traversal_read(sqlite3 *work,int64_t thread,
+    int64_t version,int64_t after[R2_CI_HISTORY_FOCUS_MAX])
+{
+    if(!after) return -1;
+    memset(after,0,R2_CI_HISTORY_FOCUS_MAX*sizeof(*after));
+    if(!work || !sqlite3_get_autocommit(work) || thread<=0 || version<=0 ||
+        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t roots[R2_CI_HISTORY_FOCUS_MAX]={0};
+    int ok=!r2_ci_concept_rotation_traversal_read_tx(work,thread,version,roots);
     if(r2_ci_finish(work,ok)) return -1;
     memcpy(after,roots,sizeof(roots));return 0;
 }
