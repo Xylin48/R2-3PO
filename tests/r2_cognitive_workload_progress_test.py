@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 import r2_cognitive_workload_progress as observer
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_drain_observation import observe_live_drain
 
 G, Q, T, D, E = b'g'*16, b'q'*16, b't'*16, b'd'*32, b'e'*32
 
@@ -204,6 +205,31 @@ class ProgressTest(unittest.TestCase):
         result = progress(self.workspace,self.cohorts)['cohorts']
         self.assertEqual([c['remaining'] for c in result.values()],[1,1,1])
         self.assertEqual([c['historical_only'] for c in result.values()],[1,1,1])
+
+    def test_live_drain_uses_actual_sqlite_progress(self):
+        self.revision(); self.job(episode=None,state=2)
+        self.cohorts = {'history':{1}}
+        calls, now = 0, 0.0
+        def clock(): return now
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+        def collect():
+            nonlocal calls, now
+            calls += 1
+            if calls == 2:
+                self.receipt()
+            if calls == 3:
+                self.sql(self.queue,'UPDATE ci_job SET episode=10,state=5')
+            result = progress(self.workspace,self.cohorts)
+            now += .01
+            return result, {'sqlite_bytes':sum(p.stat().st_size for p in (self.native,self.queue,self.index))}
+        result = observe_live_drain(2,collect,lambda: True,clock=clock,sleep=sleep)
+        self.assertEqual(result['samples'],3)
+        self.assertTrue(result['complete_at_last_sample'])
+        self.assertEqual(result['cohorts']['history']['positive_ack_delta'],1)
+        self.assertAlmostEqual(result['cohorts']['history']['first_complete_ms'],530)
+        self.assertGreater(result['resource_peaks']['sqlite_bytes'],0)
 
     def test_no_mutation_and_malformed_registry(self):
         self.complete()
