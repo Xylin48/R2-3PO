@@ -7420,3 +7420,44 @@ source, source revision/digest change and competing refresh.
 Do not infer real model or full process behavior. No full source
 checkout or PulseAudio development package; DNS deferred.
 No production edit, main merge or physical deployment in this audit.
+
+
+### Audit 646 | 2026-12-13 | P5 Phase F | Episode transaction readback
+
+Production defect reproduced locally against the exact Audit 645
+baseline header: a TEMP AFTER INSERT trigger removed the conversation
+anchor while SQLite still reported a successful insertion. The new
+native assertion expecting rejection failed (exit 134), showing that
+the existing writer could commit an incomplete episode. This is an
+injected database fault, not evidence that normal unmodified writes
+had already failed on the physical R2 machine.
+
+Corrected r2_ci_ingest_turn_tx using a shared internal statement
+snapshot for the episode reader. Verify the actual anchor, requested
+sensory membership and exact revision within the owning transaction,
+before returning a successful receipt. New episodes require revision 1;
+existing membership additions require exactly one revision increment.
+The public reader retains its autocommit and schema requirements.
+No schema migration or public API change. Existing sensory membership
+remains permissible when the caller supplies only the conversation.
+Adds a bounded readback query; V40 runtime overhead not yet measured.
+
+Added four native fault regressions: anchor removal after insert,
+initial revision substitution, sensory removal after insert, and extra
+revision increment. Each requires failure and transaction rollback,
+with existing episode identity and revision unchanged where applicable.
+Normal ingestion, retry and resolution remain covered by original tests.
+
+Actual verification in /tmp/r2-audit645: compiled and ran all six exact
+native fixtures from Audit 645 on the corrected header, with the new
+episode regression fixture. Six strict builds/runs and six ASan/UBSan
+builds/runs (including leak detection) passed, exit 0, using the same
+commands and flags as Audit 645. These are 12 additional executions,
+not 12 new independent fixtures. The tested local files match the
+committed Git blobs exactly:
+r2_ci_episode_sqlite.h 3cdb1edd380a0259bccc42c11a6d2e03e54c8807
+tests/cognitive_episode_runtime.c 878c5cd9f4b068ca9a4f18c72e7d9b69698e9f00
+Production commit 3c31e0fb; regression commit 4d701241.
+Full executable integration, real model acceptance and V36-V40
+remain open. No DNS investigation, main merge, physical deployment
+or deferred subsystem work.
