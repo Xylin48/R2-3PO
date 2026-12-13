@@ -8609,3 +8609,46 @@ Executed local verification for this continuation (not full R2):
   to reclaim an uncommitted foreign claim. No production performance
   measurements or one-/four-file equivalent prototypes yet. No main
   merge, live deployment, allocation redesign, or deferred integration.
+
+Phase G continuation — Audits 696–697 (2026-12-13)
+Starting verified HEAD b6c4b9e7921ee79fee37eee164fc7bbbada7d665.
+
+696 450d6522996207630158db1b90bc2c2cc1f3d7ab
+    e1eee25a327f913f9d201bcd11d87f3184b31217
+  Align detached restore and startup-aware audit with the native
+  owner's actual read-only startup verification. A retained native
+  cognitive witness requires the five native owner tables even if the
+  initialized marker is absent. Distinguish a complete original set's
+  reservation marker from fresh/legacy provisioning; only the former
+  may coexist with retained cognitive identity. Explicit permission is
+  still required to restore an unfinished reservation. Reject unmarked
+  empty native roles in detached restore regardless of provisioning
+  flag; ordinary read-only inspection can still describe those files.
+  Update the old witness fixture to use nonempty owner tables; add
+  regression definitions for valid complete reservation, wrong owner
+  schema, manifest-valid but unusable detached sets and empty roles.
+
+697 5bdbfb5a4f9d01465e520c13eacf9f14d52bff55
+    4f93876fa68e715ca403671c2f39e806bddc6664
+  Distinguish SQLITE_READONLY_ROLLBACK in audit and snapshot size
+  preflight. Refuse a hot rollback journal without mutation of the
+  source; preserve main/journal pair for detached recovery rather than
+  calling it corruption or discarding sidecars. Add a real subprocess
+  interruption fixture (dirty-page spill, abrupt exit, read-only
+  refusal, source byte preservation, writable recovery on disposable
+  copy, standalone seal). No production automatic recovery or live
+  database activation introduced.
+
+Evidence: isolated local Python/SQLite experiment reproduced a hot
+rollback journal (294416 bytes, valid journal magic, uncommitted B
+payload in main); read-only integrity check returned
+SQLITE_READONLY_ROLLBACK. A separately copied main/journal pair was
+recovered by SQLite, restoring 64 original A rows, with original
+journal still present. This was a component experiment, NOT execution
+of the committed regression suite or native R2. The four source/test
+commits were compared to the starting HEAD: ahead 4, behind 0, two
+modified files, no reported deletions. The complete dependency build,
+full preflight regression, executable migration/restore and actual
+workload comparison remain open. Daybreak access was denied; source
+changes used the GitHub connector. No main merge, physical deployment,
+live data access, allocation redesign or deferred integration.
