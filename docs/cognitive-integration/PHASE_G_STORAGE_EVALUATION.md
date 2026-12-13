@@ -543,3 +543,58 @@ reasoning/classification, ordinary knowledge writes, formation,
 history/inventory, foreground context and four-file parity remain
 open. New proof scopes and repeated full binding validation have not
 been benchmarked. Production still uses the original three-file path.
+
+### Shared-file extended audit, manifest and offer (Audits 779–789)
+
+A completed assessment/synthesis chain can now be audited in a caller-owned
+shared snapshot using the original assessment, canonical membership,
+role-mask, revision and synthesis checks. Each durable visit reconstructs
+the current completed chain. The workspace audit epoch is independent of
+the index candidate/identity epochs. The shared cursor uses a distinct
+hashed lookup key and proof domain without modifying the semantic session
+seed, so imported legacy progress is a miss rather than shared acceptance.
+Cursor write, exact readback and revalidation of both logical roles are
+within the same transaction.
+
+The detached stage builder reconstructs the manifest from the completed
+audit at every visit, creates the workspace-role header, emits one actual
+catalog/synthesis frame, and independently replays the sealed stage.
+Reconstruction after a stage write must reproduce the original manifest
+identity. Fixed the empty-stage extent predicate: a position-zero stage
+requires actual absence of frames; a declared nonzero tail still requires
+the exact positive tail, and stray zero/negative or extra rows fail.
+The existing stage/transport wire format is unchanged. Newly audited
+shared manifests have a distinct transport digest; old stages and pending
+decisions remain available for exact historical replay.
+
+A detached metadata-only offer requires a completed explicit selection,
+current checkpoint and review, eligible independently verified stage,
+no current adoption and no pending decision ownership. The original
+scheduler pending predicate is reused byte-for-byte. An already accepted
+extended decision after the same synthesis tail suppresses a new offer
+even if migration changed its manifest digest; this deliberately
+conservative experimental policy does not alter legacy offer behavior.
+No reasoning or knowledge decision is written by these new operations.
+
+The compatibility fixture now defines a re-audit/rebuild of the actual
+prepared 53-root semantic ledger with its original pending decision,
+audit-write and first-frame failure injection, independent replay and
+duplicate-offer refusal. Those full C fixture definitions have not been
+compiled or run in this environment. Local strict C11 component seam
+(manually transcribed extent function and actual extent SQL) passed nine
+checks, also with ASan/UBSan and leak checking disabled. An isolated
+SQLite 3.46.1 experiment passed the pending-ownership and synthesis-tail
+SQL checks. These do not establish full runtime equivalence. GitHub
+comparison before documentation: 12 commits ahead, zero behind, eight
+changed files; all 30 original non-transaction SQL literal groups counted
+across six modified legacy headers retained, including the moved query.
+Local DNS and missing libpulse remain checkout/build limitations.
+
+Next: compile current actual headers and fixtures, exercise complete
+extended selection/audit/stage/offer against prepared snapshots (including
+positive offer before any decision and invalidated proofs), then wire
+explicit reasoning receipt/checkpoint, classification, ordinary knowledge
+intent and formation/history/inventory/context paths. The detached offer
+is not yet authorized for reasoning save, nor enrolled in production.
+Measure binding and write contention before topology selection; four-file
+parity and integrated acceptance remain open.
