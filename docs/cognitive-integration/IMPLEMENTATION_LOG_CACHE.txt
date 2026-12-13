@@ -6979,3 +6979,35 @@ present. DNS intentionally not investigated. V37/V40 and Phase F remain
 open, including the mixed 96-history/8-turn model case and cumulative
 cost measurements. No main merge, deployment or deferred subsystem work.
 
+### Audit 637 | 2026-12-13 | P5 Phase F | Feedback delivery interruption and exact replay
+
+Implementation checkpoint 673b9cd9b7152458982be20bff5b7068537f6873.
+Extend the existing extended-history regression with a real TEMP
+trigger aborting workspace acknowledgment after destination commit.
+Require exactly one negative classification, retained pending ownership,
+exact committed classification lookup and disputed adoption before
+reopening all stores. Replay must acknowledge the same receipt with
+zero native reads and zero destination writes; a further attempt is
+idle. This is test-only strengthening, not a new recovery path,
+schema change, model call or automatic inference rule.
+
+Actual component verification in this session: 20 assertions passed
+using Python sqlite3 with two temporary file-backed databases, a
+minimal synthetic schema and the exact SQL predicates from
+r2_ci_scheduler_thread_pending, r2_ci_reasoning_classified_tx and
+r2_ci_reasoning_ack. Checked all three pending lanes, exact revision
+and polarity discrimination, injected acknowledgment abort and
+rollback, database close/reopen, successful acknowledgment, unrelated
+thread ownership, duplicate acknowledgment refusal and one retained
+classification. This does not execute the production C delivery
+function or native fixture. No local checkout; gcc and sqlite3/json-c/
+openssl pkg-config dependencies available, libpulse unavailable.
+Correction to Audit 636: its claimed 12 executed SQL assertions have
+no tool execution record in that turn and must not count as verified.
+The actual 20 assertions above are the replacement component evidence.
+
+Native regression/build, actual model mixed-history 96/8 case,
+backward compatibility acceptance and V40 measurements remain open.
+DNS not investigated per creator request. No main merge, deployment
+or deferred subsystem integration.
+
