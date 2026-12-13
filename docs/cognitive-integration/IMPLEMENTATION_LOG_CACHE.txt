@@ -7011,3 +7011,19 @@ backward compatibility acceptance and V40 measurements remain open.
 DNS not investigated per creator request. No main merge, deployment
 or deferred subsystem integration.
 
+Audit 637 local C component verification (additional, actually run):
+Read the committed production helper bodies and matched length/FNV-1a
+against the extracted local C source: reasoning_classified_tx
+1148/f4cd7f9e, reasoning_ack 871/e7792995, scheduler_thread_pending
+1249/d709b0ec (ASCII bytes, no trailing newline). Compiled all three
+with gcc -std=c11 -Wall -Wextra -Werror -O2 and -lsqlite3; exit 0.
+33 assertions passed, including classification recognition, changed
+revision/polarity/digest refusal, missing classification, all pending
+lanes, invalid thread, injected acknowledgment failure with restored
+autocommit, two file-backed store reopen, incorrect version refusal,
+one successful acknowledgment, repeated acknowledgment refusal and
+ambiguous duplicate classification detection. Fixture type declarations,
+minimal synthetic schema and local r2_ci_finish transaction adapter
+are not the full native scheduler/owner build. Do not infer end-to-end
+acceptance or actual model behavior from this component result.
+
