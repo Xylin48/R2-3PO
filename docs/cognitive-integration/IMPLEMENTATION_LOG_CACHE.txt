@@ -8798,3 +8798,62 @@ enrolling any runtime topology. Preserve existing three-file production
 behavior and original native owners. No resource comparison, topology
 selection, full runtime acceptance, live R2 launch, main merge,
 physical deployment, allocation redesign or deferred integration.
+
+Phase G continuation — Audits 708–711 (2026-12-13)
+Starting verified HEAD dd7761c26bae220a5e002958d3ce9fb667bd3568.
+
+708 11a3c86d90e0b43c22aa6c028e190a9294cdb7e2
+  Extract original result, decision and observation DDL into shared
+  definitions. Only direct stage table references vary by fixed role:
+  decisions reference workspace manifest, results and delivery epoch
+  reference index manifest, delivery source FK and kind guards use
+  index frames. Keep other downstream object names and constraints.
+
+709 4bdc84010b653e5976a4a063d66f4a0c8de6b84c
+    96df2ce0e662b1cb2a8a7621faee5609e1c8124d
+    93ed56b5a53c53d9fbbfa9ecce79b8d0baa0a9ab
+  Route existing initializers through unchanged legacy DDL and retain
+  original observation initialization transaction. Add explicit
+  index-role result readback and workspace-role decision append
+  variants, keeping legacy signatures as wrappers.
+
+710 d6246fe2c9a498dac7106c6c503b460dbf7c3920
+  Add C regression definition using actual link schema, both stage
+  namespaces, minimal synthetic candidate/reasoning parents. Reject
+  swapped roles, source-only destination references, synthesis-frame
+  observations, and mutation after proof publication. This is separate
+  from the exact stage-pair catalog; no production enrollment.
+
+711 1fd7dbda81555422ae7d5874180496e8b6c6a749
+  Propagate explicit role through decision reconstruction, terminal
+  source acknowledgement, freshness sweep, destination publication
+  and result replay. Freshness state includes destination namespace;
+  mixed legacy/namespaced pairs are refused. Existing top-level
+  transfer and scheduler still use legacy coordinator binding.
+    7dfdd394cdeabbbc56acac394ee5b372ace26ac1
+  Document downstream role boundaries and remaining integration gates.
+
+Executed/source verification: literal macro expansion of result,
+decision and observation DDL compared equal to original legacy SQL
+for all three; lengths 573, 701, 3900, named 577, 705, 3916 characters.
+Isolated Python/SQLite 3.46.1 experiment used copied expanded link SQL
+and actual stage manifest/frame table definitions (without full stage
+triggers), synthetic parents and BLOBs. Eight expected constraint
+refusals observed: destination result without index manifest, two
+missing/wrong-kind destination frame observations, three mutations
+of frozen delivery observations, deletion of published proof and
+workspace decision with only index manifest. Valid role inserts,
+unchanged observation/epoch and foreign_key_check succeeded. This
+was not execution of the committed C fixture or full runtime. No new
+complete build or physical-layout resource measurement. Source
+comparison reports seven commits ahead and zero behind before this
+log entry. Prior fixture execution limitations remain.
+
+Next: adapt the complete coordinator/role-readiness and schema catalog
+contracts, remaining direct stage references and transaction ownership;
+fresh independent verifier, scheduler and full actual parent schemas
+remain unadapted. Do not enroll experimental files with legacy runtime
+or use CREATE IF NOT EXISTS as layout migration. Complete equivalent
+single-/four-file implementations and same-workload evidence remain
+open. No main merge, live R2 execution, physical deployment, allocation
+redesign or deferred subsystem integration.
