@@ -5116,6 +5116,16 @@ int r2_log_evidence_scoped_page_with_limit(int64_t after, int64_t through,
     return rc;
 }
 
+int r2_log_turn_discovery_page(int64_t after,int64_t through,
+                               size_t limit,R2EvidenceScopedPage *out)
+{
+    pthread_mutex_lock(&log_lock);
+    int rc=r2_evidence_read_turn_discovery_sqlite(log_initialized ? log_db : NULL,
+        after,through,limit,out);
+    pthread_mutex_unlock(&log_lock);
+    return rc;
+}
+
 int r2_log_evidence_page(int64_t after_id, int64_t through_id,
                          size_t limit, R2EvidencePage *page)
 {

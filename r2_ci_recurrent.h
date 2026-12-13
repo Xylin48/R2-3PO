@@ -35,6 +35,7 @@ typedef struct {
     R2CIRecurrentLane next;
     R2CIRecurrentCursor attention,prospective;
     int64_t turn_scan; /* optional durable scan ID; no new source owner */
+    R2CISourceReader turn_discovery; /* optional owner-filtered range reader only */
     R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
     R2CIRecurrentCursor hypotheses,associations,refresh,concepts;
     int concept_enabled, pair_maintenance;
@@ -329,7 +330,8 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
         return 0;
     }
     if(lane==R2_CI_RECURRENT_SOURCE) {
-        int rc=r2_ci_turn_queue_scan_step_bound(queue,index,&r->maintenance,r->turn_scan,read,source);
+        int rc=r2_ci_turn_queue_scan_step_readers(queue,index,&r->maintenance,r->turn_scan,
+            read,r->turn_discovery,source);
         if(rc<0 || r2_ci_turn_scan_read(index,r->turn_scan,&out->page.source)!=1 ||
             out->page.source.done!=(rc==1)) {
             out->status=R2_CI_RECURRENT_BLOCKED;return 0;

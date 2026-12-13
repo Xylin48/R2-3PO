@@ -756,8 +756,8 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
         return R2_CI_SCHED_IDLE;
     }
     if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
-    int offered=r2_ci_turn_queue_recent_step(s->queue,s->index,&s->recurrent.maintenance,
-        &current,read,source);
+    int offered=r2_ci_turn_queue_recent_step_readers(s->queue,s->index,&s->recurrent.maintenance,
+        &current,read,s->recurrent.turn_discovery,source);
     if(offered<0 || !r2_ci_scheduler_binding_matches(s)) {
         out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
     }

@@ -52,15 +52,17 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
 /* Internal: caller owns the statement or an explicitly opened read transaction.
  * Return -2 if the first complete record cannot fit, -1 for other errors.
  * A later oversized row is deferred to the next page, never truncated. */
-static inline int r2_evidence_read_snapshot_budget_detail_sqlite(sqlite3 *connection,
+static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connection,
     R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
-    size_t limit, size_t payload_budget, R2EvidencePage *page, R2EvidencePayloadLimit *oversized)
+    size_t limit, size_t payload_budget, R2EvidencePage *page, R2EvidencePayloadLimit *oversized,
+    int turns_only)
 {
     if (oversized) *oversized = (R2EvidencePayloadLimit){0};
     if (!page) return -1;
     *page = (R2EvidencePage){0};
     if (!connection || after_id < 0 || through_id < after_id ||
-        !limit || limit > R2_EVIDENCE_MAX_PAGE) return -1;
+        !limit || limit > R2_EVIDENCE_MAX_PAGE || (turns_only != 0 && turns_only != 1) ||
+        (turns_only && owner != R2_EVIDENCE_LIFE_LOG)) return -1;
 
     const char *sql;
     size_t fields;
@@ -71,13 +73,21 @@ static inline int r2_evidence_read_snapshot_budget_detail_sqlite(sqlite3 *connec
     } else if (owner == R2_EVIDENCE_LIFE_LOG) {
         /* Do not substitute a legacy preview for the original dialogue.
          * Retain both archive and pending fields as separate evidence. */
-        sql = "SELECT e.id,e.utc_time,e.local_time,e.monotonic_ms,e.session_id,"
-              "e.category,e.event_type,e.summary,e.details,e.source,"
-              "e.related_event_id,e.memory_saved,c.id,c.user_text,c.assistant_text,"
-              "p.user_text,p.assistant_text FROM main.r2_log_events e "
-              "LEFT JOIN main.r2_log_conversations c ON c.event_id=e.id "
-              "LEFT JOIN main.r2_log_pending_conversations p ON p.event_id=e.id "
-              "WHERE e.id>?1 AND e.id<=?2 ORDER BY e.id LIMIT ?3;";
+        /* Discovery has the same exact fields, joins and generation as
+         * ordinary reads. Filter only the native event type, not category,
+         * archive presence or payload validity. Invalid turns remain gaps. */
+#define R2_EVIDENCE_LOG_SELECT \
+            "SELECT e.id,e.utc_time,e.local_time,e.monotonic_ms,e.session_id," \
+            "e.category,e.event_type,e.summary,e.details,e.source," \
+            "e.related_event_id,e.memory_saved,c.id,c.user_text,c.assistant_text," \
+            "p.user_text,p.assistant_text FROM main.r2_log_events e " \
+            "LEFT JOIN main.r2_log_conversations c ON c.event_id=e.id " \
+            "LEFT JOIN main.r2_log_pending_conversations p ON p.event_id=e.id "
+        sql = turns_only ? R2_EVIDENCE_LOG_SELECT
+              "WHERE e.id>?1 AND e.id<=?2 AND typeof(e.event_type)='text' "
+              "AND e.event_type COLLATE BINARY='conversation_turn' ORDER BY e.id LIMIT ?3;"
+            : R2_EVIDENCE_LOG_SELECT "WHERE e.id>?1 AND e.id<=?2 ORDER BY e.id LIMIT ?3;";
+#undef R2_EVIDENCE_LOG_SELECT
         fields = R2_EVIDENCE_LOG_FIELDS;
     } else if (owner == R2_EVIDENCE_DIARY) {
         sql = "SELECT d.id,d.entry,d.created_at,l.log_event_id,l.relationship,"
@@ -189,6 +199,14 @@ fail:
     sqlite3_finalize(st);
     r2_evidence_release(page);
     return -1;
+}
+
+static inline int r2_evidence_read_snapshot_budget_detail_sqlite(sqlite3 *connection,
+    R2EvidenceOwner owner, int64_t after_id, int64_t through_id,
+    size_t limit, size_t payload_budget, R2EvidencePage *page, R2EvidencePayloadLimit *oversized)
+{
+    return r2_evidence_read_snapshot_budget_mode_sqlite(connection,owner,after_id,through_id,
+        limit,payload_budget,page,oversized,0);
 }
 
 static inline int r2_evidence_read_snapshot_budget_sqlite(sqlite3 *connection,

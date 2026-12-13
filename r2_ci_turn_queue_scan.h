@@ -34,6 +34,7 @@ typedef struct {
 typedef struct {
     sqlite3 *index;
     R2CITurnQueueVisit *visit;
+    R2CISourceReader discovery; /* only the range read; never exact refresh/probe */
 } R2CITurnQueueRead;
 static inline int r2_ci_turn_queue_binding_matches(sqlite3 *index,const R2CITurnQueueVisit *v)
 {
@@ -47,7 +48,8 @@ static inline int r2_ci_turn_queue_read_bound(void *context,R2EvidenceOwner owne
     int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {
     R2CITurnQueueRead *r=context;
-    int rc=r->visit->read(r->visit->source,owner,after,through,limit,out);
+    R2CISourceReader read=r->discovery?r->discovery:r->visit->read;
+    int rc=read(r->visit->source,owner,after,through,limit,out);
     if((rc==0 || rc==R2_EVIDENCE_PAYLOAD_TOO_LARGE) &&
         !r2_ci_turn_queue_binding_matches(r->index,r->visit)) {
         r2_evidence_scoped_release(out);return -1;
@@ -74,8 +76,9 @@ static inline int r2_ci_turn_queue_visit(sqlite3 *index,const R2EvidenceScopedPa
  * a job. The original direct scanner cannot consume a bound cursor.
  * Result 1 means examined range, not completed consolidation or complete
  * mutable-record coverage. Caller explicitly chooses later rescans. */
-static inline int r2_ci_turn_queue_scan_step_bound(sqlite3 *queue,sqlite3 *index,
-    const R2CICoordinator *owner,int64_t scan,R2CISourceReader read,void *source)
+static inline int r2_ci_turn_queue_scan_step_readers(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,int64_t scan,R2CISourceReader read,
+    R2CISourceReader discovery,void *source)
 {
     R2EvidenceGeneration token={0},target={0};
     if(!read || !r2_ci_handoff_binding(queue,index,&token,&target) ||
@@ -85,16 +88,21 @@ static inline int r2_ci_turn_queue_scan_step_bound(sqlite3 *queue,sqlite3 *index
         .journal=owner && r2_evidence_generation_valid(&owner->journal)?&owner->journal:NULL};
     R2CITurnIndexBinding binding={.target=&target,.journal=ctx.journal};
     if(!r2_ci_turn_index_bound(index,&binding)) return -1;
-    R2CITurnQueueRead observation={.index=index,.visit=&ctx};
+    R2CITurnQueueRead observation={.index=index,.visit=&ctx,.discovery=discovery};
     return r2_ci_turn_scan_step_mode(index,scan,&token,r2_ci_turn_queue_read_bound,&observation,
         r2_ci_turn_queue_visit,&ctx,r2_ci_turn_index_bound,&binding);
 }
+static inline int r2_ci_turn_queue_scan_step_bound(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,int64_t scan,R2CISourceReader read,void *source)
+{return r2_ci_turn_queue_scan_step_readers(queue,index,owner,scan,read,NULL,source);}
+
 /* Visit a recent native row through the same revision-bound enqueue.
  * The cursor is disposable. Only the ordinary scan can record coverage
  * or durable gaps. Return 1 after a complete turn was offered to the
  * queue, 0 for other examined rows, or -1 on failure. */
-static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
-    const R2CICoordinator *owner,R2CITurnScan *window,R2CISourceReader read,void *source)
+static inline int r2_ci_turn_queue_recent_step_readers(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,R2CITurnScan *window,R2CISourceReader read,
+    R2CISourceReader discovery,void *source)
 {
     R2EvidenceGeneration token={0},target={0};
     if(!owner || !window || !read || window->after<0 || window->through<window->after ||
@@ -106,7 +114,7 @@ static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
         .journal=r2_evidence_generation_valid(&owner->journal)?&owner->journal:NULL};
     if(!r2_ci_turn_queue_binding_matches(index,&visit)) return -1;
     R2CITurnObservation observed={0};
-    R2CITurnQueueRead observation={.index=index,.visit=&visit};
+    R2CITurnQueueRead observation={.index=index,.visit=&visit,.discovery=discovery};
     if(r2_ci_turn_scan_observe(index,window,r2_ci_turn_queue_read_bound,&observation,
         r2_ci_turn_queue_visit,&visit,&observed) ||
         !r2_ci_turn_queue_binding_matches(index,&visit) ||
@@ -114,6 +122,10 @@ static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
     window->after=observed.next;
     return observed.visited_turn;
 }
+
+static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,R2CITurnScan *window,R2CISourceReader read,void *source)
+{return r2_ci_turn_queue_recent_step_readers(queue,index,owner,window,read,NULL,source);}
 
 static inline int r2_ci_turn_queue_scan_step(sqlite3 *queue,sqlite3 *index,
     int64_t scan,R2CISourceReader read,void *source)

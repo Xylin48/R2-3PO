@@ -239,6 +239,10 @@ int r2_log_evidence_scoped_page(int64_t after, int64_t through,
  * payload exceeds the adapter's per-page allocation limit. */
 int r2_log_evidence_scoped_page_with_limit(int64_t after, int64_t through,
                                           size_t limit, R2EvidenceScopedPage *out);
+/* Conversation discovery only: same exact payload, filtered native type,
+ * same generation snapshot and oversized/incomplete turn reporting. */
+int r2_log_turn_discovery_page(int64_t after,int64_t through,
+                               size_t limit,R2EvidenceScopedPage *out);
 int r2_diary_evidence_scoped_page(int64_t after, int64_t through,
                                  size_t limit, R2EvidenceScopedPage *out);
 int r2_visual_evidence_scoped_page(int64_t after, int64_t through,

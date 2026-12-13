@@ -17958,6 +17958,20 @@ static int r2_cognitive_scheduler_bounds(void *opaque, R2EvidenceBounds *out)
     return r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, out);
 }
 
+/* Only conversation discovery may omit unrelated native events. Every
+ * exact revision refresh, owner probe, gap repair and semantic read
+ * continues using r2_ci_owner_reader and its original contract. */
+static int r2_cognitive_turn_discovery(void *opaque,R2EvidenceOwner owner,
+    int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    (void)opaque;
+    if(owner!=R2_EVIDENCE_LIFE_LOG) {
+        if(out) *out=(R2EvidenceScopedPage){0};
+        return -1;
+    }
+    return r2_log_turn_discovery_page(after,through,limit,out);
+}
+
 /* Consume a completed selected refresh as a separate idle scheduler unit.
  * Only an initial, changed or explicitly suspended thought needs model
  * reconsideration. Stable waiting work receives native refresh without
@@ -18187,6 +18201,7 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
     /* Pin the startup history before foreground input is accepted.
        Restart reattaches the original incomplete range. */
     runtime->recent_turns_enabled = 1;
+    runtime->recurrent.turn_discovery = r2_cognitive_turn_discovery;
     runtime->resume_extended_enabled = 1;
     R2EvidenceBounds initial_turns = {0};
     if (!r2_cognitive_scheduler_yield(NULL) && !r2_cognitive_scheduler_bounds(NULL, &initial_turns))

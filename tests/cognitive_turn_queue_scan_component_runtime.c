@@ -8,6 +8,17 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {sqlite3 *source;int discovery_calls,exact_calls;} SplitRead;
+static int exact_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    SplitRead *s=ctx;s->exact_calls++;
+    return reader(s->source,owner,after,through,limit,out);
+}
+static int discovery_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    SplitRead *s=ctx;assert(owner==R2_EVIDENCE_LIFE_LOG);s->discovery_calls++;
+    return r2_evidence_read_turn_discovery_sqlite(s->source,after,through,limit,out);
+}
 typedef struct {sqlite3 *source,*changed;const char *statement;int calls;} Fault;
 static int fault_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {
@@ -103,6 +114,19 @@ int main(void)
     assert(r2_ci_turn_queue_recent_step(queue,index,NULL,&recent,reader,source)==-1);
     assert(r2_ci_turn_queue_recent_step(queue,index,&owner,NULL,reader,source)==-1);
     assert(r2_ci_turn_queue_recent_step(queue,index,&owner,&recent,NULL,source)==-1);
+    /* Filtered discovery skips native event 1, records the incomplete
+       turn 3, and uses the original full reader for the exact refresh.
+       Replaying the same complete turn must reuse the existing job. */
+    int64_t filtered=0;assert(!r2_ci_turn_queue_scan_begin(queue,index,&bounds,&filtered));
+    SplitRead split={.source=source};
+    assert(!r2_ci_turn_queue_scan_step_readers(queue,index,&owner,filtered,exact_reader,discovery_reader,&split));
+    cursor(index,filtered,3,0);
+    assert(split.discovery_calls==1 && !split.exact_calls);
+    assert(r2_ci_turn_queue_scan_step_readers(queue,index,&owner,filtered,exact_reader,discovery_reader,&split)==1);
+    cursor(index,filtered,5,1);
+    assert(split.discovery_calls==2 && split.exact_calls>0);
+    assert(scalar(queue,"SELECT count(*) FROM ci_job;")==1);
+    assert(scalar(index,"SELECT count(*) FROM ci_turn_scan_gap;")==2);
     assert(sqlite3_total_changes(source)==writes);
     assert(!sqlite3_close(source) && !sqlite3_close(queue) && !sqlite3_close(index));
     puts("Cognitive queue scan component fixture passed.");return 0;
