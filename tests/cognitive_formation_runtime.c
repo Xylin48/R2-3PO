@@ -101,6 +101,23 @@ int main(void)
         r2_ci_turn_gap_index_bound(s.index,b) &&
         scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
     sql(s.index,"DROP TRIGGER temp.replace_result_journal;");
+    /* Equal native text cannot make a restored observation current. */
+    sql(s.index,"CREATE TEMP TABLE saved_observation AS SELECT observation FROM ci_source_revision WHERE owner=2 AND native_id=1;"
+        "UPDATE ci_source_revision SET observation=revision WHERE owner=2 AND native_id=1;");
+    assert(in.receipts[0].observation>in.receipts[0].revision+1);
+    assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==1 &&
+        !result.candidate && !scalar(s.index,"SELECT count(*) FROM ci_formation_result;") &&
+        scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
+    sql(s.index,"UPDATE ci_source_revision SET observation=(SELECT observation FROM temp.saved_observation) "
+        "WHERE owner=2 AND native_id=1;");
+    /* A candidate ID alone cannot certify the original receipt. */
+    sql(s.index,"CREATE TEMP TRIGGER rewrite_origin AFTER INSERT ON main.ci_formation_result "
+        "BEGIN UPDATE ci_formation_result SET prior_observation=prior_observation+1; END;");
+    assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==-1 &&
+        !result.candidate && !scalar(s.index,"SELECT count(*) FROM ci_formation_result;") &&
+        !scalar(s.index,"SELECT count(*) FROM ci_candidate;") &&
+        scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
+    sql(s.index,"DROP TRIGGER temp.rewrite_origin;");
     /* A failed result transaction must not leave an unreceipted candidate. */
     sql(s.index,"CREATE TRIGGER fail_origin BEFORE INSERT ON ci_formation_result BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result)==-1);

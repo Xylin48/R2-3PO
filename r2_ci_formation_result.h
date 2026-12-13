@@ -236,6 +236,7 @@ static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormatio
         read,source,NULL,NULL,&current);
     if(prepared!=R2_CI_FORMATION_READY) return prepared==R2_CI_FORMATION_ERROR?-1:1;
     for(size_t i=0;i<2;i++) if(!r2_ci_revision_matches(&in->receipts[i],&current.receipts[i]) ||
+        current.receipts[i].observation<in->receipts[i].observation ||
         in->lengths[i]!=current.lengths[i] || memcmp(in->user[i],current.user[i],in->lengths[i])) return 1;
     if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     if(!r2_ci_turn_index_bound(index,&binding)) return r2_ci_finish(index,0);
@@ -268,9 +269,16 @@ static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormatio
     if(rc==SQLITE_OK && candidate) rc=sqlite3_bind_int64(st,12,candidate);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(index)==1;
-    if(ok) ok=r2_ci_formation_result_read_tx(index,&in->offer,&result)==1 && result.candidate==candidate;
     if(ok) ok=!r2_ci_candidate_cues_add_tx(index,&in->offer.queue,in->offer.id,
         &in->receipts[0].key,&in->receipts[1].key);
+    /* Keep the original inference-time observation and quote spans.
+       Validate the complete receipt after all writes in this transaction. */
+    if(ok) ok=r2_ci_formation_result_read_tx(index,&in->offer,&result)==1 && result.candidate==candidate;
+    for(size_t i=0;ok && i<2;i++) {
+        ok=r2_ci_revision_matches(&in->receipts[i],&result.receipts[i]) &&
+            result.receipts[i].observation==in->receipts[i].observation &&
+            result.offset[i]==d->offset[i] && result.length[i]==d->length[i];
+    }
     if(r2_ci_finish(index,ok && r2_ci_turn_index_bound(index,&binding))) return -1;
     *out=result;return 0;
 }
