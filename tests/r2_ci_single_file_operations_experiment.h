@@ -13,6 +13,11 @@ static inline int r2_ci_single_file_current_tx(sqlite3 *db,const R2CISingleFileE
     return !r2_ci_single_file_binding_tx(db,expected,&current,NULL);
 }
 
+static inline int r2_ci_single_file_index_layout(sqlite3 *db,const void *context)
+{
+    return r2_ci_single_file_current_tx(db,context);
+}
+
 static inline int r2_ci_single_file_begin_write(sqlite3 *db,const R2CISingleFileExpected *expected)
 {
     if(!db || !expected || sqlite3_db_readonly(db,"main")!=0 ||
@@ -179,4 +184,61 @@ static inline R2CISingleTransferResult r2_ci_single_file_stage_transfer(sqlite3 
     return result;
 }
 
+
+/* Keep an actual owned claim as a second identity fence across native
+ * I/O. No source payload or queue transaction is held across callbacks. */
+typedef struct {
+    const R2CISingleFileExpected *expected;
+    const R2CIJob *job;
+    const R2EvidenceGeneration *owner;
+} R2CISingleClaimBinding;
+
+static inline int r2_ci_single_file_claim_bound(sqlite3 *db,const void *context)
+{
+    const R2CISingleClaimBinding *b=context;
+    if(!b || !b->job || !r2_evidence_generation_valid(b->owner) ||
+        !db || sqlite3_get_autocommit(db)) return 0;
+    R2CIJob current={0};
+    return r2_ci_job_read_using_tx(db,b->job->id,r2_ci_single_file_queue_identity,b->expected,&current)==1 &&
+        r2_ci_job_same_claim(b->job,&current) &&
+        r2_ci_job_owner_tx(db,current.id,current.attempt,b->owner,0)==1;
+}
+
+/* 0 acknowledged, 1 deferred, 2 superseded, -1 blocked. The actual
+ * consolidation algorithm creates the destination episode and receipt
+ * first. The queue is acknowledged in a later transaction; interruption
+ * at that boundary remains recoverable by the original receipt replay. */
+static inline int r2_ci_single_file_process_claim(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CIJob *job,const R2EvidenceGeneration *owner,R2CISourceReader read,void *context,int follow_revision)
+{
+    if(!db || !expected || !job || job->state!=R2_CI_JOB_CLAIMED ||
+        !r2_ci_job_input_valid(&job->input) || !read || !r2_evidence_generation_valid(owner) ||
+        !sqlite3_get_autocommit(db) || sqlite3_db_readonly(db,"main")!=0) return -1;
+    R2CISingleClaimBinding binding={expected,job,owner};
+    int64_t episode=0;
+    R2CIRevision replacement={0};
+    R2CIBindResult rc=r2_ci_bind_turn_result_using(db,&expected->lineage.target,&job->input,
+        read,context,&episode,follow_revision?&replacement:NULL,
+        r2_ci_single_file_index_layout,expected,r2_ci_single_file_claim_bound,&binding);
+    if(rc==R2_CI_BIND_ERROR || r2_ci_single_file_begin_write(db,expected)) return -1;
+    int64_t committed=0,confirmed=0;
+    int found=r2_ci_single_file_claim_bound(db,&binding)?r2_ci_receipt_tx(db,&job->input,&committed):-1;
+    int result=-1;
+    if(found==1 && (rc!=R2_CI_BIND_COMMITTED || committed==episode)) {
+        if(!r2_ci_job_transition_using_tx(db,r2_ci_single_file_queue_identity,expected,
+                job,R2_CI_JOB_ACKED,committed,NULL,owner) &&
+            r2_ci_receipt_tx(db,&job->input,&confirmed)==1 && confirmed==committed) result=0;
+    } else if(found==0 && rc==R2_CI_BIND_DEFER) {
+        if(!r2_ci_job_transition_using_tx(db,r2_ci_single_file_queue_identity,expected,
+                job,R2_CI_JOB_DEFERRED,0,NULL,owner)) result=1;
+    } else if(found==0 && rc==R2_CI_BIND_SUPERSEDED) {
+        R2CIRevision latest={0};
+        int valid=!replacement.revision ||
+            (r2_ci_revision_read_tx(db,&replacement.key,&latest)==1 &&
+             r2_ci_revision_matches(&latest,&replacement) && latest.observation>=replacement.observation);
+        if(valid && !r2_ci_job_transition_using_tx(db,r2_ci_single_file_queue_identity,expected,
+                job,R2_CI_JOB_SUPERSEDED,0,replacement.revision?&replacement:NULL,owner)) result=2;
+    }
+    return r2_ci_single_file_finish_write(db,expected,result>=0)?-1:result;
+}
 #endif
