@@ -2,6 +2,7 @@
 #include "r2_ci_extended_stage_schema.h"
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 /* CI-22 schema-level boundary experiment, not a production layout adapter.
@@ -43,8 +44,46 @@ static int64_t epoch(sqlite3 *db)
     return scalar(db,"SELECT serial FROM main.ci_extended_stage_epoch_v1 WHERE manifest=zeroblob(32);");
 }
 
+/* Refuse the last group of schema statements. The first groups have
+ * already run, but the entire initializer must roll back together. */
+static int deny_final_trigger(void *ctx,int action,const char *first,const char *second,
+    const char *schema,const char *source)
+{
+    (void)second;(void)schema;(void)source;
+    if(action==SQLITE_CREATE_TRIGGER && first &&
+        !strcmp(first,"ci_extended_verify_header_d")) {
+        ++*(int *)ctx;
+        return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+static void atomic_initialization(void)
+{
+    sqlite3 *db=NULL;
+    int denied=0;
+    assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
+    sql(db,"PRAGMA foreign_keys=ON;");
+    assert(sqlite3_set_authorizer(db,deny_final_trigger,&denied)==SQLITE_OK);
+    assert(r2_ci_extended_stage_init(db)==-1 && denied==1 && sqlite3_get_autocommit(db));
+    assert(sqlite3_set_authorizer(db,NULL,NULL)==SQLITE_OK);
+    assert(scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*';")==0);
+    assert(!r2_ci_extended_stage_init(db));
+    insert_header(db);
+    assert(manifest_count(db)==1 && epoch(db)==1);
+    /* A later failed initialization of an established schema must not
+       erase any original rows or mutation fences. */
+    denied=0;
+    assert(sqlite3_set_authorizer(db,deny_final_trigger,&denied)==SQLITE_OK);
+    assert(r2_ci_extended_stage_init(db)==-1 && denied==1 && sqlite3_get_autocommit(db));
+    assert(sqlite3_set_authorizer(db,NULL,NULL)==SQLITE_OK);
+    assert(manifest_count(db)==1 && epoch(db)==1);
+    assert(sqlite3_close(db)==SQLITE_OK);
+}
+
 int main(void)
 {
+    atomic_initialization();
     sqlite3 *work=open_stage(":memory:"),*index=open_stage(":memory:");
     insert_header(work);
     assert(manifest_count(work)==1 && manifest_count(index)==0);
