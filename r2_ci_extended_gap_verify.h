@@ -40,18 +40,23 @@ static inline int r2_ci_extended_gap_epoch(sqlite3 *work,int64_t thread,int64_t 
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
-static inline int r2_ci_extended_gap_scope(sqlite3 *work,sqlite3 *index,
+static inline int r2_ci_extended_gap_scope_named(sqlite3 *work,sqlite3 *index,R2CIStageNames names,
     const R2CIExtendedProgress *p,unsigned char out[32])
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
     const R2CIExtendedSession *s=&p->session;
     int64_t fields[]={s->thread,s->candidate,s->epoch,p->gap_fence,0,0,0,0};
-    if(r2_ci_audit_epoch(index,s->candidate,&fields[4]) ||
-        r2_ci_audit_epoch(index,0,&fields[5]) ||
+    if(r2_ci_audit_epoch_named(index,names,s->candidate,&fields[4]) ||
+        r2_ci_audit_epoch_named(index,names,0,&fields[5]) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[6]) ||
         r2_ci_scalar(index,"PRAGMA main.schema_version;",&fields[7])) return -1;
-    return r2_ci_extended_gap_hash("R2-CI-gap-catalog-v2",s->review,s->inventory,fields,
+    return r2_ci_extended_gap_hash(names==R2_CI_STAGE_NAMES_LEGACY?"R2-CI-gap-catalog-v2":"R2-CI-gap-catalog-v2-shared",s->review,s->inventory,fields,
         sizeof(fields)/sizeof(fields[0]),out);
 }
+
+static inline int r2_ci_extended_gap_scope(sqlite3 *work,sqlite3 *index,
+    const R2CIExtendedProgress *p,unsigned char out[32])
+{return r2_ci_extended_gap_scope_named(work,index,R2_CI_STAGE_NAMES_LEGACY,p,out);}
 
 static inline int r2_ci_extended_gap_cursor_hash(const R2CIExtendedGapCursor *c,unsigned char out[32])
 {
