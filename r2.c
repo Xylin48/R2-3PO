@@ -8793,12 +8793,8 @@ static void r2_cognitive_formation_cue(const R2EvidenceGeneration *generation,
     if (!scope || !ids || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_formation_ready) ||
         r2_evidence_key_valid(&scope->formation_cue.key)) return;
-    if (count > R2_CI_CONTEXT_DIRECT_CUES) count = R2_CI_CONTEXT_DIRECT_CUES;
-    for (size_t i = 0; i < count; ++i) {
-        if (cues[i].key.id!=ids[i] ||
-            memcmp(cues[i].key.generation.bytes,generation->bytes,sizeof(generation->bytes))) continue;
-        if (r2_cognitive_cue_current(&cues[i])) {scope->formation_cue=cues[i];return;}
-    }
+    (void)r2_ci_turn_formation_cue_select(generation,ids,count,cues,
+        r2_ci_owner_reader,NULL,&scope->formation_cue);
 }
 
 /* A relation delivered to an actual answer can direct the one existing
@@ -8829,8 +8825,7 @@ static void r2_cognitive_formation_publish(int64_t turn)
     if (!r2_cognitive_cue_current(&scope->formation_cue)) return;
     R2EvidenceBounds bounds = {0};
     if (r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, &bounds) ||
-        bounds.owner != R2_EVIDENCE_LIFE_LOG || bounds.through < turn ||
-        memcmp(bounds.generation.bytes, scope->formation_cue.key.generation.bytes, 16)) return;
+        !r2_ci_turn_formation_bounds_match(&scope->formation_cue,turn,&bounds)) return;
     const char *path = getenv("R2_COGNITIVE_QUEUE");
     if (!path || path[0] != '/') return;
     sqlite3 *queue = NULL;
