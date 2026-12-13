@@ -7585,3 +7585,62 @@ tests/cognitive_turn_scan_runtime.c af0ffd27efc1f002cd561011ff35e16d0037e02c
 No production registry changes; no complete native scheduler run
 or full V36-V40 acceptance. No DNS investigation, main merge or
 physical deployment.
+
+
+### Audit 651 | 2026-12-13 | P5 Phase F | Native mixed consolidation component-scale execution
+
+New exact standalone fixture tests/cognitive_consolidation_mixed_runtime.c,
+commit e6c23544, blob 59a424c70e6fd58954fc6b7e9ea992a3060cc0fd.
+Use complete production evidence, identity, episode, revision, registry,
+scan and consolidation headers. Disposable file-backed SQLite stores
+with WAL and synchronous=NORMAL, independent read-only native reader
+and fixture writer. The fixture explicitly chooses interleaving:
+4096 historical experiences admitted in batches of 128; each batch
+has four new appended experiences and one foreground turn inserted
+while history is queued. Complete that foreground turn while all
+128 historical jobs remain pending, then drain that batch. Scan the
+new tail afterward and deduplicate foreground turns already completed.
+Close/reopen queue and index between destination publication and
+acknowledgment once; recover exact claim, replay without native reads
+or destination writes. Correct one native experience per cohort and
+require a new receipt on the same episode. All old receipts retained;
+verify every historical and current receipt against actual acknowledged
+queue jobs and observed source revisions. Native reader makes no writes.
+No duplicate episodes, no missing records, no outstanding scan gaps.
+
+Actual first strict run: history=4096 appended=128 foreground=32,
+episodes=4256 receipts=4259 old_revisions=3 source_reads=17097,
+phase elapsed seconds 4.701 / 0.201 / 0.227.
+Actual first ASan/UBSan run: same exact counts, phase elapsed
+7.897 / 0.293 / 0.613 seconds. Both exited 0.
+Timings are local fixture measurements only; they exclude initial
+database setup/seed and final close/unlink. This is neither a full
+native R2 process nor V40 acceptance: fixture-driven visitor and
+schedule, no recurrent scheduler fairness, model or active workspace.
+No latency claims for production hardware.
+
+Final regression sweep in /tmp/r2-audit648: ten complete native C
+fixtures (evidence, budget, identity, scoped snapshot, episode,
+revision, consolidation, registry, turn scan, mixed consolidation),
+each compiled and executed with both strict and ASan/UBSan/leak
+detection flags from Audit 648. All 20 executions exited 0. Final
+mixed run repeated identical counts, strict phases 4.622 / 0.154 /
+0.220 seconds; sanitized phases 8.525 / 0.275 / 0.679 seconds.
+Git hash-object on all ten complete production headers and ten
+complete native tests matched 20/20 exact blobs in the non-truncated
+Git tree of e6c23544. The prior six fixtures remain passing after the
+queue and scanner corrections. Across Audits 648-651, 32 successful
+full component-fixture executions including reruns, plus two reduced
+Audit 647 harness reruns. Two deliberately failing baseline
+reproductions (Audits 649-650) are separately recorded, exit 134.
+
+Daybreak access denied in this workspace; ordinary GitHub connector
+remained usable. Full checkout, PulseAudio development metadata and
+complete R2 process test remain unavailable in the local environment.
+V36-V40 full acceptance and Phase G remain outstanding. Next
+dependency targets: queue-bound turn bridge/feed, workspace/coordinator,
+recurrent scheduler and native reasoning fixture. Do not mistake
+component-scale completion for independent model knowledge revision
+or full system performance acceptance. No main merge, physical
+deployment, DNS investigation, destructive migrations, Alternate
+Self Lab or Living Colors integration.
