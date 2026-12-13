@@ -6807,3 +6807,41 @@ beside the exact consumed native cue/result receipt. No claimed
 performance improvement, as these production trials remain unexecuted.
 The timer is millisecond resolution and separate from end-to-end
 polling latency and model transport; compare identical corpora only.
+
+Audit 632 local verification (actually executed): exact timing
+parser/summary section (1624 ASCII bytes, FNV-1a eec34255) and
+existing latency helper (230/bcd45c50) compiled and executed in
+Python. Four valid samples including disabled and empty selection;
+aggregate medians, p95, max and late/render counts asserted. Eleven
+invalid logs rejected (missing/duplicate, over-limit or mismatched
+counts, disabled cognitive work, rendered without evidence, invalid
+flag). These are synthetic timing values, not measured R2 latency.
+
+Audit 630 combined allocator verification (actually executed): exact
+committed required-unit predicate (756/e9e9c8dd), byte accounting
+(1131/dfa4734a), whole-exchange selection (3393/71d42b1a), recent
+source dedup (649/fde92832), pair helpers (3765/794da1e7), and full
+final allocator (4403/79509865), compiled with GCC 14.2 strict C11,
+ASan+UBSan, leak inspection disabled. Fixture adapter for unrelated
+capability/state priorities. Swept every byte budget from required
+input through the latest exchange and relation plus optional room,
+with correct binding and with a distinct equal-text source. Current
+turn and native source always complete; prior user/reply atomic;
+relation admitted at its exact boundary after prior dialogue, never
+admitted with missing actual cue; total serialized-content estimate
+never exceeded capacity. Recent copy of selected source was suppressed.
+Initial local compile identified unused helper in the harness; added
+its actual byte assertion and recompiled; exit 0. No production code
+changed for the harness warning. Not full request serialization or
+native executable acceptance.
+
+Continuation checkpoint: strict builds in both configurations and
+full native suite, including tests/inference_request_runtime.c's new
+bound-pair fixture, then actual mixed extended runs with retained
+failure evidence. The original 96-history/8-turn case remains open.
+Use the exact current tree and record actual native/HTTP or supplemental
+file-IPC provenance. Compare topic timing, end-to-end latency and
+resource measurements on identical repeated V40 corpora before Phase
+F acceptance. Do not expand the configured context solely to pass.
+DNS remains deferred to the next Work Mode session at creator request.
+No main merge, deployment or deferred subsystem integration.
