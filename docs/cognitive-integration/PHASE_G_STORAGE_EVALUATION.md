@@ -95,3 +95,23 @@ or SQLite page-cache hit claims.
 All of these are Phase G research and acceptance tasks. The existing
 three-file runtime, native database ownership, allocation design, startup
 prompt, and deferred subsystem integration remain unchanged.
+
+
+### Opt-in connection-local SQLite measurements
+
+The mixed workload can now add `--sqlite-profile` in both compile-enabled
+and compile-disabled runs. The core profiles its shared memory connection,
+separate memory-retrieval readers, three scheduler connections and temporary
+foreground index/queue connections. Each closes with a bounded aggregate
+record: completed statements, SQLite read-only classification, approximate
+statement elapsed time, VM steps, full-scan steps, sorts and connection
+cache hit/miss/write/spill deltas and end cache bytes. No statement text
+or payload is logged. Missing counters are not represented as zero.
+
+This covers selected actual connections, not every native owner or model
+request. It excludes schema startup preparation, does not measure lock
+wait independently, and full-scan steps are not all rows read. Cache size
+is an endpoint gauge, not a process RSS or system cache measurement.
+Record profile trials separately from uninstrumented timing trials: the
+diagnostics themselves have a cost. Report per-phase/restart records
+separately; never sum end cache sizes across short-lived readers.

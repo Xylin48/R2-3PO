@@ -25,6 +25,7 @@ import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
+from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                       preserve_history, ro, store_snapshot)
 
@@ -193,6 +194,10 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     initial_storage = storage_snapshot(workspace)
     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
     runtime_env = fixture.runtime_environment(workspace, url, args.context)
+    sqlite_profile = getattr(args,"sqlite_profile",False)
+    runtime_env.pop("R2_SQLITE_PROFILE",None)
+    if sqlite_profile:
+        runtime_env["R2_SQLITE_PROFILE"]="1"
     if enabled:
         runtime_env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
@@ -313,6 +318,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                            "previous_closed_storage": restart_closed_storage,
                            "ready_resources": restart_ready_resources,
                            "previous_scheduler": previous_scheduler,
+                           "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
                            "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
             # Keep all foreground checkpoints and the corpus identical.
             # Only the live drain observation policy differs between the
@@ -372,6 +378,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             "startup_ms": startup_ms, "latency": latency(samples),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
             "scheduler": scheduler_metrics(log_text, enabled),
+            "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
             "topic_timing": summarize_topic(topic_samples),
             "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
                               "transactions_overlapping_foreground": overlapping},
@@ -411,6 +418,8 @@ def main() -> int:
     parser.add_argument("--concurrent-writes", action="store_true",
                         help="Offer a separate native write transaction during each foreground turn")
     parser.add_argument("--repeat", type=int, default=1, help="Number of isolated trials per mode")
+    parser.add_argument("--sqlite-profile", action="store_true",
+                        help="instrument selected SQLite connections in both builds; measure separately from uninstrumented latency trials")
     parser.add_argument("--resource-baseline-window", action="store_true",
                         help="observe disabled idle process over the same requested drain duration; use paired fixed windows for comparison")
     parser.add_argument("--restart-before-drain", action="store_true",

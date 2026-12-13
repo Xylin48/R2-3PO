@@ -96,6 +96,7 @@
 #include "r2_input.h"
 #include "r2_context_budget.h"
 #include "r2_native_provision.h"
+#include "r2_sqlite_profile.h"
 #include "R2Sounds.h"
 #include "R2Reply.h"
 
@@ -128,6 +129,7 @@
    ============================================================ */
 
 static sqlite3 *db = NULL;
+static R2SQLiteProfile memory_sqlite_profile;
 
 static R2Eyes *eyes = NULL;
 /* The physical camera is R2's primary eyesight. Media is something the
@@ -2655,6 +2657,11 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
         }
     }
 
+    R2SQLiteProfile retrieval_profile={0};
+    /* An in-memory fixture shares the writer's connection and must not
+       replace its existing profile callback. */
+    if (separate_reader)
+        r2_sqlite_profile_begin(&retrieval_profile,reader,r2_sqlite_profile_requested());
     int failed = 0;
     sqlite3_stmt *st = NULL;
     int rc = SQLITE_OK;
@@ -2929,9 +2936,10 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
             sqlite3_finalize(st);
     }
 
-    if (separate_reader)
+    if (separate_reader) {
+        r2_sqlite_profile_emit(&retrieval_profile,"native-memory-retrieval");
         sqlite3_close(reader);
-    else
+    } else
         pthread_mutex_unlock(&db_lock);
     free(keyword_text);
     if (failed || (spans && !r2_memory_spans_match(spans, length))) {
@@ -8837,9 +8845,13 @@ static void r2_cognitive_formation_publish(int64_t turn)
     sqlite3 *queue = NULL;
     int64_t offer = 0;
     int rc = sqlite3_open_v2(path, &queue, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, NULL);
-    if (rc == SQLITE_OK)
+    if (rc == SQLITE_OK) {
+        R2SQLiteProfile profile={0};
+        r2_sqlite_profile_begin(&profile,queue,r2_sqlite_profile_requested());
         rc = r2_ci_formation_offer_add(queue, &cognitive_context_queue,
             &cognitive_context_target, &bounds.generation, scope->formation_cue.key.id, turn, &offer);
+        r2_sqlite_profile_emit(&profile,"foreground-queue");
+    }
     if (queue) sqlite3_close(queue);
     if (rc)
         fprintf(stderr, "[R2 Cognitive] Formation opportunity not admitted for committed turn %" PRId64 ". Original experience retained.\n", turn);
@@ -8863,10 +8875,13 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
         if (index) sqlite3_close(index);
         return NULL;
     }
+    R2SQLiteProfile profile={0};
+    r2_sqlite_profile_begin(&profile,index,r2_sqlite_profile_requested());
     R2CITurnConceptContext v = {0};
     int rc = sqlite3_exec(index, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL) == SQLITE_OK ?
         r2_ci_turn_concept_context_observed_counted(index, &cognitive_context_target,
             &cognitive_context_journal, generation, ids, count, cues, r2_ci_owner_reader, NULL, &v) : -1;
+    r2_sqlite_profile_emit(&profile,"foreground-index");
     sqlite3_close(index);
     size_t cue_position = 0;
     if (rc == 1)
@@ -18225,6 +18240,12 @@ static void *post_turn_scheduler(void *opaque)
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     R2CISchedulerRuntime cognitive = {0};
     r2_cognitive_scheduler_open(&cognitive);
+    R2SQLiteProfile derived_profiles[3]={0};
+    if (cognitive.ready && r2_sqlite_profile_requested()) {
+        r2_sqlite_profile_begin(&derived_profiles[0],cognitive.work,1);
+        r2_sqlite_profile_begin(&derived_profiles[1],cognitive.queue,1);
+        r2_sqlite_profile_begin(&derived_profiles[2],cognitive.index,1);
+    }
     /* Startup waits for the preparation outcome. The coordinator's
        connections and all maintenance stay owned by this worker. */
     if (opaque) {
@@ -18414,6 +18435,9 @@ static void *post_turn_scheduler(void *opaque)
     }
     atomic_store(&cognitive_formation_ready, 0);
     atomic_store(&cognitive_context_ready, 0);
+    r2_sqlite_profile_emit(&derived_profiles[0],"derived-workspace");
+    r2_sqlite_profile_emit(&derived_profiles[1],"derived-queue");
+    r2_sqlite_profile_emit(&derived_profiles[2],"derived-index");
     r2_ci_scheduler_close(&cognitive);
 #endif
     return NULL;
@@ -19827,6 +19851,11 @@ int r2_init(void)
 
     hands_thread_started = 1;
 
+    /* Start the shared native connection's profile under its existing
+       owner lock. Native and derived startup schemas are excluded. */
+    pthread_mutex_lock(&db_lock);
+    r2_sqlite_profile_begin(&memory_sqlite_profile,db,r2_sqlite_profile_requested());
+    pthread_mutex_unlock(&db_lock);
     atomic_store(&diary_running, 1);
     if (r2_startup_thread_create(&diary_thread, autonomous_thinking, NULL,
                                     "R2_TEST_FAIL_DIARY_THREAD_CREATE") != 0) {
@@ -20080,6 +20109,7 @@ void r2_shutdown(void)
     if (db) {
         /* A write left uncommitted by its owner must be rolled back on
            close. Shutdown cannot establish that the write was complete. */
+        r2_sqlite_profile_emit(&memory_sqlite_profile,"native-memory");
         int rc = sqlite3_close_v2(db);
         if (rc != SQLITE_OK)
             fprintf(stderr, "[R2] Could not close the memory database: %s.\n", sqlite3_errstr(rc));

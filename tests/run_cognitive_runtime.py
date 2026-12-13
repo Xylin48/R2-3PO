@@ -46,7 +46,7 @@ def main():
         env["UBSAN_OPTIONS"] = "halt_on_error=1"
     failed = []
     print(f"Discovered {len(fixtures)} native cognitive fixtures", flush=True)
-    for header in sorted(ROOT.glob("r2_ci_*.h")) + sorted(ROOT.glob("r2_evidence*.h")) + [ROOT / "r2_input.h", ROOT / "r2_native_provision.h"]:
+    for header in sorted(ROOT.glob("r2_ci_*.h")) + sorted(ROOT.glob("r2_evidence*.h")) + [ROOT / "r2_input.h", ROOT / "r2_native_provision.h", ROOT / "r2_sqlite_profile.h"]:
         print(f"INPUT {header.relative_to(ROOT)} {blob(header)}", flush=True)
     with tempfile.TemporaryDirectory(prefix="r2-cognitive-runtime-") as directory:
         root = Path(directory)
