@@ -135,7 +135,6 @@ static inline int r2_ci_revision_read(sqlite3 *db,const R2EvidenceKey *key,R2CIR
  * unavailability, malformed data or another generation do not erase it.
  * Return the exact payload associated with a committed resolved receipt.
  * This detects competing refreshes, not unobserved source changes or restores. */
-typedef int (*R2CIIndexBinding)(sqlite3 *db,const void *expected);
 
 /* A nonlegacy layout predicate must validate the actual role inside the
  * same SQLite snapshot as the read. NULL keeps the original physical
