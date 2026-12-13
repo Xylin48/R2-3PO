@@ -89,6 +89,93 @@ static inline int r2_ci_extended_offer(const R2CICoordinator *binding,sqlite3 *w
     return 1;
 }
 
+/* Read-only pending ownership predicate, used both by the original
+ * scheduler and a detached selection. A foreign pending owner still
+ * blocks this thread rather than being silently ignored. */
+static inline int r2_ci_decision_thread_pending_query(sqlite3 *work,int64_t thread)
+{
+    if(!work || thread<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,
+        "SELECT 1 FROM main.ci_concept_reasoning WHERE thread=?1 AND status=1 "
+        "UNION ALL SELECT 1 FROM main.ci_concept_knowledge_intent k "
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=k.receipt WHERE k.state=1 AND r.thread=?1 "
+        "UNION ALL SELECT 1 FROM main.ci_extended_decision_v1 d "
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=d.receipt WHERE d.state=1 AND r.thread=?1 LIMIT 1;",
+        -1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
+/* A migrated audit may acquire a new transport digest without acquiring
+ * a new semantic synthesis. Any already accepted extended decision
+ * after this synthesis still owns that semantic pass. A new completed
+ * synthesis can be reconsidered under the normal eligibility policy. */
+static inline int r2_ci_extended_decision_after_synthesis_tx(sqlite3 *db,
+    const R2CIExtendedManifest *m)
+{
+    if(!db || !m || sqlite3_get_autocommit(db) || m->assessment.session.thread<=0 ||
+        m->synthesis_receipt<=0 || m->synthesis_version<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "SELECT 1 FROM main.ci_extended_decision_v1 WHERE manifest=?1 "
+        "UNION ALL SELECT 1 FROM main.ci_concept_reasoning r JOIN main.ci_extended_decision_v1 d ON d.receipt=r.id "
+        "WHERE r.thread=?2 AND r.version>?3 AND d.receipt>?4 LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,m->assessment.session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,m->synthesis_version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,m->synthesis_receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
+/* An offer is metadata only. Resolve the exact current checkpoint,
+ * complete audit, independent workspace replay and index adoption
+ * state inside one externally validated read snapshot. */
+static inline int r2_ci_extended_offer_shared_tx(sqlite3 *db,const R2CICoordinator *binding,
+    int64_t thread,int64_t version,const R2CIConceptReview *review,R2CIIndexBinding layout,
+    const void *expected,R2CIExtendedOffer *out)
+{
+    if(!out) return -1;
+    *out=(R2CIExtendedOffer){0};
+    if(!db || !binding || !review || !layout || thread<=0 || version<=0 ||
+        sqlite3_get_autocommit(db) || !layout(db,expected)) return -1;
+    R2CIConceptContinuation continuation={0};
+    int n=r2_ci_concept_continuation_work_tx(binding,db,thread,&continuation);
+    if(n<0) return -1;
+    if(!n || continuation.thread.version!=version ||
+        continuation.thread.state>=R2_CI_THREAD_COMPLETED) return 0;
+    n=r2_ci_concept_review_using_tx(db,continuation.saved.candidate,&continuation.current,layout,expected);
+    if(n<0) return -1;
+    if(!n || !r2_ci_concept_same(review,&continuation.current)) return 0;
+    n=r2_ci_decision_thread_pending_query(db,thread);
+    if(n) return n<0?-1:0;
+    R2CIExtendedManifestExport e={0};
+    n=r2_ci_extended_manifest_export_shared_tx(db,binding,thread,version,layout,expected,&e);
+    if(n!=1) return n;
+    R2CIExtendedStage stage={0};
+    n=r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_WORKSPACE,e.header.digest,&stage);
+    if(n!=1) return n;
+    if(!stage.sealed) return 0;
+    R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
+    if(r2_ci_stage_extent_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&stage) ||
+        r2_ci_stage_verified_cursor_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&stage,&pos,&cursor,&verified)) return -1;
+    if(!verified || !r2_ci_extended_manifest_eligible(&stage.header,&cursor,&continuation.current)) return 0;
+    R2CIAdoption adoption={0};
+    if(r2_ci_adoption_using_tx(db,&continuation.current,&adoption,layout,expected)<0) return -1;
+    if(adoption.state==R2_CI_ADOPTION_CURRENT) return 0;
+    n=r2_ci_extended_decision_after_synthesis_tx(db,&e.header);
+    if(n) return n<0?-1:0;
+    if(!layout(db,expected)) return -1;
+    memcpy(out->manifest,stage.header.digest,32);memcpy(out->seal,stage.seal,32);
+    return 1;
+}
+
 static inline int r2_ci_extended_decision_append_named_tx(sqlite3 *work,R2CIStageNames names,
     const R2CIThread *thread,
     const R2CIConceptReview *review,const R2CIExtendedOffer *offer,const char *note,
