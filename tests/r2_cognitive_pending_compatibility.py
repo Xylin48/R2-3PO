@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 
 from r2_cognitive_compatibility import BASELINE, OWNERS, archive, extended_history, preserve_history, ro
+from r2_cognitive_classification_history import classification_history, verify_classification_history
 
 
 def compile_fixture(source: Path, headers: Path, output: Path, sanitize: bool) -> None:
@@ -49,12 +50,14 @@ def snapshot(directory: Path) -> tuple[dict[str, set[tuple]], int, int]:
                 assert app and len(identity) == 1
                 history[owner + "_identity"] = {(app, *identity[0])}
                 history.update(extended_history(db, owner))
+                history.update(classification_history(db, owner))
                 if owner == "workspace":
                     decisions = db.execute("SELECT state FROM ci_extended_decision_v1").fetchall()
                     assert len(decisions) == 1 and decisions[0][0] in (1, 2)
                     state = decisions[0][0]
                 if owner == "index":
                     results = db.execute("SELECT count(*) FROM ci_extended_result_v1").fetchone()[0]
+    verify_classification_history(history)
     assert len(history["extended_decisions"]) == 1
     assert history["workspace_accepted_manifests"] and history["workspace_accepted_frames"]
     assert history["extended_reasoning_slots"]
