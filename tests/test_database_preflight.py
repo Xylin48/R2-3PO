@@ -524,8 +524,11 @@ class DatabasePreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "source"
             root.mkdir()
-            for name in audit.DATABASES:
-                sqlite3.connect(root / name).close()
+            expected_tables = ("r2_reality_self", "r2_fridge_items", "memories",
+                               "reward_events", "addiction_events")
+            for name, table in zip(audit.DATABASES, expected_tables):
+                with contextlib.closing(sqlite3.connect(root / name)) as db, db:
+                    db.execute(f"CREATE TABLE {table}(id INTEGER PRIMARY KEY)")
             paths = self._cognitive_set(root)
             expected = b"R2CISET1" + b"".join(bytes([n])*16 for n in range(1,5))
             marker, pending = root / audit.NATIVE_COGNITIVE_MARKER, root / audit.NATIVE_COGNITIVE_PENDING
@@ -563,6 +566,69 @@ class DatabasePreflightTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "partial"):
                 audit.create_snapshot_set(root, root.parent / "invalid", cognitive_paths=paths)
             self.assertEqual(pending.read_bytes(), b"partial")
+
+    def test_retained_witness_restore_requires_native_owner_tables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            root = parent / "source"
+            root.mkdir()
+            tables = ("r2_reality_self", "r2_fridge_items", "memories",
+                      "reward_events", "addiction_events")
+            for name, table in zip(audit.DATABASES, tables):
+                with contextlib.closing(sqlite3.connect(root / name)) as db, db:
+                    db.execute(f"CREATE TABLE {table}(id INTEGER PRIMARY KEY)")
+            paths = self._cognitive_set(root)
+            witness = b"R2CISET1" + b"".join(bytes([n])*16 for n in range(1,5))
+            (root / audit.NATIVE_COGNITIVE_MARKER).write_bytes(witness)
+            # A complete original set may have lost its initialized marker;
+            # reservation of that complete set is not permission to recreate it.
+            (root / audit.PROVISION_MARKERS[2]).touch()
+            sealed = parent / "reserved"
+            audit.create_snapshot_set(root, sealed, cognitive_paths=paths)
+            before = audit.verify_snapshot_manifest(sealed)
+            self.assertEqual(before["status"], "verified")
+            with self.assertRaisesRegex(ValueError, "logical audit failed"):
+                audit.restore_snapshot_set(sealed, parent / "denied")
+            restored = audit.restore_snapshot_set(
+                sealed, parent / "restored", allow_native_provision=True)
+            self.assertEqual(restored["native_provision"]["status"], "reserved")
+            self.assertEqual(audit.verify_snapshot_manifest(sealed), before)
+            self.assertEqual(audit.verify_snapshot_manifest(parent / "restored"), before)
+            (root / audit.PROVISION_MARKERS[2]).unlink()
+            # A healthy SQLite container and a matching derived identity do
+            # not establish that the original native owner schema survived.
+            with contextlib.closing(sqlite3.connect(root / "r2_rewards.db")) as db, db:
+                db.execute("ALTER TABLE reward_events RENAME TO unrelated_events")
+            wrong = parent / "wrong-owner"
+            audit.create_snapshot_set(root, wrong, cognitive_paths=paths)
+            self.assertEqual(audit.verify_snapshot_manifest(wrong)["status"], "verified")
+            for explicit in (False, True):
+                destination = parent / f"wrong-restore-{explicit}"
+                with self.assertRaisesRegex(ValueError, "r2_rewards.db/reward_events"):
+                    audit.restore_snapshot_set(wrong, destination, allow_native_provision=explicit)
+                self.assertFalse(destination.exists())
+            self.assertEqual(list(parent.glob(".r2-restore-*")), [])
+            with patch("sys.argv", [str(SCRIPT), "--root", str(wrong),
+                                    "--verify-snapshot", "--json"]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(audit.main(), 2)
+
+    def test_restore_does_not_adopt_unmarked_empty_native_roles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            root = parent / "source"
+            root.mkdir()
+            for name in audit.DATABASES:
+                (root / name).touch()
+            sealed = parent / "sealed"
+            audit.create_snapshot_set(root, sealed)
+            self.assertEqual(audit.verify_snapshot_manifest(sealed)["status"], "verified")
+            for explicit in (False, True):
+                destination = parent / f"restore-{explicit}"
+                with self.assertRaisesRegex(ValueError, "logical audit failed"):
+                    audit.restore_snapshot_set(sealed, destination, allow_native_provision=explicit)
+                self.assertFalse(destination.exists())
+            self.assertTrue(all((root / name).stat().st_size == 0 for name in audit.DATABASES))
+            self.assertTrue(all((sealed / name).stat().st_size == 0 for name in audit.DATABASES))
 
     def test_old_manifest_format_remains_readable_without_new_marker(self):
         with tempfile.TemporaryDirectory() as directory:
