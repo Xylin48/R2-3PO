@@ -109,10 +109,23 @@ static inline R2CITurnResult r2_ci_turn_reactivate(const R2CICoordinator *bindin
     if(!found || b.episode!=j.episode) return R2_CI_TURN_INCOMPLETE;
     R2CITurnResult rc=r2_ci_turn_refresh_bound(index,&binding->target,&j.input.key,read,source,&b.receipt);
     if(rc!=R2_CI_TURN_OK) return rc;
-    if(!r2_ci_revision_matches(&j.input,&b.receipt)) return R2_CI_TURN_STALE;
+    if(!r2_ci_revision_matches(&j.input,&b.receipt) || b.receipt.observation<j.input.observation)
+        return R2_CI_TURN_STALE;
+    /* The owner callback runs outside the derived transactions. Confirm
+       the original acknowledgment and binding before activating a turn. */
     R2CIWorkspace w={0};
-    if(r2_ci_workspace_load(work,&w) || memcmp(w.store.bytes,binding->workspace.bytes,16))
+    if(r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&w) ||
+        !r2_ci_coordinator_same(binding,&actual)) return R2_CI_TURN_ERROR;
+    R2CIJob verified={0};
+    if(r2_ci_job_read(queue,job,&verified)!=1 || verified.state!=R2_CI_JOB_ACKED ||
+        memcmp(verified.queue.bytes,j.queue.bytes,16) || memcmp(verified.target.bytes,j.target.bytes,16) ||
+        verified.attempt!=j.attempt || verified.episode!=j.episode ||
+        verified.input.observation!=j.input.observation || !r2_ci_revision_matches(&j.input,&verified.input))
         return R2_CI_TURN_ERROR;
+    int64_t confirmed=0;
+    found=r2_ci_receipt_read_bound(index,&binding->target,&j.input,&confirmed);
+    if(found<0) return R2_CI_TURN_ERROR;
+    if(!found || confirmed!=b.episode) return R2_CI_TURN_INCOMPLETE;
     int activate=r2_ci_workspace_activate(&w,index,&b.receipt,priority,&b.activation);
     if(activate) return activate==1?R2_CI_TURN_CAPACITY:R2_CI_TURN_RETRY;
     if(r2_ci_workspace_checkpoint(work,&w)) return R2_CI_TURN_RETRY;
