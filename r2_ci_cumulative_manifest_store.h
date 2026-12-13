@@ -304,24 +304,38 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
 /* Caller owns transaction; roll back on any failure. Readback checks the
  * exact transferred digest. A retry recognizes only the same operation,
  * not a matching candidate or a superficially similar final note. */
-static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOperation *o,int64_t *local_id)
+/* Fixed role-local statements preserve the legacy INSERT text. */
+#define R2_CI_MANIFEST_WRITE(P) { \
+    "INSERT INTO main." P "ci_cumulative_manifest(workspace,receipt,thread,version,start_version,candidate," \
+    "target,journal,review,inventory,chain,digest,source_count,root_count,page_count,decision_note,operation_digest) " \
+    "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17);", \
+    "INSERT INTO main." P "ci_cumulative_manifest_source(manifest,ordinal,generation,owner,native_id,roles," \
+    "observation,revision,digest,assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest,assessment_observation) " \
+    "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);", \
+    "INSERT INTO main." P "ci_cumulative_manifest_page(manifest,ordinal,receipt,version,from_count,through_count," \
+    "prior_receipt,prior_digest,note,digest) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10);" }
+static const char *const r2_ci_manifest_write_sql[R2_CI_MANIFEST_NAMES_COUNT][3]={
+    [R2_CI_MANIFEST_NAMES_LEGACY]=R2_CI_MANIFEST_WRITE(""),
+    [R2_CI_MANIFEST_NAMES_WORKSPACE]=R2_CI_MANIFEST_WRITE("r2w_"),
+    [R2_CI_MANIFEST_NAMES_INDEX]=R2_CI_MANIFEST_WRITE("r2i_")
+};
+#undef R2_CI_MANIFEST_WRITE
+
+static inline int r2_ci_manifest_store_put_named_tx(sqlite3 *db,R2CIManifestStoreNames names,const R2CIManifestOperation *o,int64_t *local_id)
 {
     if(!local_id) return -1;
     *local_id=0;
-    if(!db || sqlite3_get_autocommit(db) || !r2_ci_manifest_operation_valid(o)) return -1;
+    if((unsigned)names>=R2_CI_MANIFEST_NAMES_COUNT || !db || sqlite3_get_autocommit(db) || !r2_ci_manifest_operation_valid(o)) return -1;
     const R2CICumulativeManifest *m=&o->manifest;
     R2CIManifestOperation saved={0};int64_t id=0;
-    int n=r2_ci_manifest_store_read_tx(db,&m->workspace,o->receipt,&saved,&id);
+    int n=r2_ci_manifest_store_read_named_tx(db,names,&m->workspace,o->receipt,&saved,&id);
     if(n<0) return -1;
     if(n) {
         if(memcmp(saved.digest,o->digest,32)) return -1;
         *local_id=id;return 0;
     }
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,
-        "INSERT INTO main.ci_cumulative_manifest(workspace,receipt,thread,version,start_version,candidate,"
-        "target,journal,review,inventory,chain,digest,source_count,root_count,page_count,decision_note,operation_digest) "
-        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17);",-1,&st,NULL);
+    int rc=sqlite3_prepare_v2(db,r2_ci_manifest_write_sql[names][0],-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m->workspace.bytes,16,SQLITE_TRANSIENT);
     const int64_t ints[]={o->receipt,m->thread,m->version+1,m->start,m->candidate};
     for(int i=0;rc==SQLITE_OK && i<5;i++) rc=sqlite3_bind_int64(st,i+2,ints[i]);
@@ -336,10 +350,7 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     id=sqlite3_last_insert_rowid(db);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1 || id<=0) return -1;
     st=NULL;
-    rc=sqlite3_prepare_v2(db,
-        "INSERT INTO main.ci_cumulative_manifest_source(manifest,ordinal,generation,owner,native_id,roles,"
-        "observation,revision,digest,assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest,assessment_observation) "
-        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);",-1,&st,NULL);
+    rc=sqlite3_prepare_v2(db,r2_ci_manifest_write_sql[names][1],-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<m->count;i++) {
         const R2CIManifestSource *s=&m->sources[i];const R2CIRevision *r=&s->source;
         const R2CICumulativeRationale *a=&s->rationale;
@@ -366,9 +377,7 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
     st=NULL;
-    rc=sqlite3_prepare_v2(db,
-        "INSERT INTO main.ci_cumulative_manifest_page(manifest,ordinal,receipt,version,from_count,through_count,"
-        "prior_receipt,prior_digest,note,digest) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10);",-1,&st,NULL);
+    rc=sqlite3_prepare_v2(db,r2_ci_manifest_write_sql[names][2],-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<m->pages;i++) {
         const R2CIManifestPage *p=&m->page[i];
         const int64_t values[]={id,(int64_t)i+1,p->receipt,p->version,(int64_t)p->from,(int64_t)p->through};
@@ -382,8 +391,11 @@ static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOper
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
     int64_t check=0;
-    if(r2_ci_manifest_store_read_tx(db,&m->workspace,o->receipt,&saved,&check)!=1 ||
+    if(r2_ci_manifest_store_read_named_tx(db,names,&m->workspace,o->receipt,&saved,&check)!=1 ||
         check!=id || memcmp(saved.digest,o->digest,32)) return -1;
     *local_id=id;return 0;
 }
+
+static inline int r2_ci_manifest_store_put_tx(sqlite3 *db,const R2CIManifestOperation *o,int64_t *local_id)
+{return r2_ci_manifest_store_put_named_tx(db,R2_CI_MANIFEST_NAMES_LEGACY,o,local_id);}
 #endif
