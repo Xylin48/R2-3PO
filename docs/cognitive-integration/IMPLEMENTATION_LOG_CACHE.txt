@@ -7087,3 +7087,63 @@ pkg-config libpulse unavailable; no checkout in known local paths.
 DNS not investigated. Unsupported prior Audit 636–637 assertions
 remain withdrawn. No merge, deployment or deferred integration.
 
+### Audit 639 | 2026-12-13 | P5 Phase F | Final observed-basis and destination identity boundary
+
+Implementation f46ee5bc, native regression ba943280.
+The existing candidate lineage writer already validates its appended
+classification, so preserve it. The caller previously refreshed
+supplied premises one at a time, then verified the candidate review
+and classified source without an explicit final observed comparison
+of every supplied premise. A later observed correction of a selected
+older source need not be in the bounded canonical review window.
+Also the initial coordinator identity snapshot could precede native
+reads during which the target or journal binding changed.
+
+Bind each native refresh to the existing destination target. Check
+both destination tokens in the committed replay snapshot and final
+write transaction; recheck after writes. Keep the actual refreshed
+receipts for at most three supplied utterances. At final publication
+check owner generation/availability, each latest observed content
+revision and digest, and no observation rollback. A later observation
+of identical content remains valid; known correction is obsolete,
+unavailable basis remains pending, invalid snapshot is an error.
+Recheck the complete basis and exact classification after insertion.
+If a destination write changed a premise or binding, roll back the
+entire transaction; do not acknowledge a failed classification.
+Reconfirm derived store binding before terminal workspace ack.
+An exact historical replay requires no native owner read or new
+classification. No new schema, model request, native owner writes or
+cross-store lock. The extra bounded index reads and coordinator
+snapshot are an explicit cost decision for V40 measurement.
+
+Native fixture adds four destination fault injections (unclassified
+premise, owner status, target token, journal token), requires original
+receipt pending, unchanged native owner, restored content revisions
+and destination identity, then one successful actual delivery.
+Authored, not executed in the complete native build.
+
+Actual local execution: compiled and ran the exact pending step,
+index binding and complete basis helper against real SQLite with
+the Audit 638 receipt decoder/ack helpers and existing production
+registry/revision/token/ref/lineage insertion/replay SQL. Fifteen
+additional function fingerprints matched committed source, including
+index_bound_tx 415/0b74d37b, basis_current_tx 1280/eb22d57b,
+pending_step_range 5246/0292da18, classified_tx 1148/f4cd7f9e,
+registry_read_tx 1339/d4d75574, revision_read_tx 1736/6a51ab5e,
+candidate_add_lineage_tx 3151/72690a93. Total 28 matched functions
+across the component harness including Audit 638 helpers.
+Command: gcc -std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined basis_component.c -lsqlite3 -o basis_component
+then ASAN_OPTIONS=detect_leaks=0 ./basis_component in /tmp/r2-audit638.
+Exit 0: 173 explicit component checks passed in this separate run.
+Six destination fault injections, seven refresh scenarios, direct
+basis state tests, changed/missing review/cue, outage and retry,
+later identical observation, changed unclassified premise, counter
+rollback, binding substitution, exact delivery and owner-free replay
+after failed ack. Synthetic store schemas, reduced types, classification
+validator and coordinator/concept-review/cue/native-refresh adapters;
+the actual production classification transaction and SQLite inserts
+were executed, not native source resolution or full R2 inference.
+No complete native test pass, V36/V37/V40 acceptance or deployment
+claimed. DNS still deferred; no main merge or deferred integration.
+
