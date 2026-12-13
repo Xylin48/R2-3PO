@@ -8857,3 +8857,72 @@ or use CREATE IF NOT EXISTS as layout migration. Complete equivalent
 single-/four-file implementations and same-workload evidence remain
 open. No main merge, live R2 execution, physical deployment, allocation
 redesign or deferred subsystem integration.
+
+Phase G continuation — Audits 712–720 (2026-12-13)
+Starting verified HEAD 9986ab12014cc994027b939a7c379ff4f909ca68.
+
+712 a655ee0bd54ddcc7958717e8625031a8926a1320
+  Separate queue/consolidation identity row decoding from the original
+  physical readiness wrappers. The original wrappers still require
+  their own application IDs and versions.
+
+713 a8313b64b5b5bf672df87fd28aefc2a26f4609b2
+  Add detached single-file builder using actual role catalogs and
+  data, private clones, SQLite stage table rename, explicit duplicated
+  trigger names, rowid/generated-column readback, sequence restoration,
+  no-overwrite publication and source directory leases.
+
+714 485b73fa4f3bfd121bbeffb379ab76858662b927
+  Validate actual four-token lineage and runtime-set witness; bind the
+  original schema hashes, exact source manifest and physical catalog
+  hash to the new experimental format, application ID 0x52324347.
+
+715 70245d10ad4c069b31a0b210d5798ff53b593f59
+  Add test-only coordinator binding of the three logical roles in one
+  read snapshot, comparing external expected catalog/role hashes,
+  workspace state, queue target, delivery cursor, index/journal tokens
+  and runtime witness. No production readiness or enrollment changes.
+
+716 4e06f91929ebe66231d368eccef3ffa5bb3d142d
+  Require original local FK parent existence, compilable views and
+  exact reconstructed DDL. An empty referencing table can pass SQLite
+  foreign_key_check even when its parent table does not exist.
+
+717 37ae31402ab293da405cb47f1e957b3e2df1d1ae
+  Add synthetic assembly regression definitions for source preservation,
+  namespaced rows/views/triggers, hidden rowids, generated values,
+  AUTOINCREMENT high-water, unknown collisions and lineage mismatch.
+
+718 70f1d5966c2cea5fb914b521722e3cbbbaab8a37
+  Add read-only C binding probe driven by external assembly report
+  expectations, including rejection by original legacy readiness.
+
+719 f473969d791257611a272213e019a0cd28840cbd
+  Reject uncommitted source connections and source/destination aliases
+  before backup. Refuse case variants of queue stage ownership.
+
+720 beb6cfe41a13048a132f23c15323f0e3f1488a4e
+    fcf4f7d4c2f56aaccd54327b73053261d0f186e5
+  Independent fresh verifier retains explicit namespace, preserves
+  conservative physical version invalidation, and checks version again
+  after terminal extent. Extend actual manifest fixture definitions.
+    da873c46eede248ac44929b42c7b9ac308a0cc84
+  Document assembly and binding contracts, external expectations and
+  remaining gates.
+
+Executed local verification: SQLite 3.46.1 component experiment
+confirmed exact renamed DDL, hidden rowid/generated value roundtrip,
+AUTOINCREMENT high-water and the empty-table missing-parent case.
+Reconstructed builder and synthetic test file in local disposable
+directory; git hash-object matched committed blobs
+  0ef3b5030efc114fc7ea006f975442c9ed7dd2bd
+  7efc7160b48f76f8ea8314a8e32f91be737e387d
+Ran python3 -m unittest -v r2_cognitive_single_file_test: 4/4 passed.
+Only the three actual identifier helper definitions and an unused audit
+import stub were supplied locally; snapshot wrapper not exercised.
+C binding probe and expanded semantic fixture are uncompiled/unexecuted
+here. No actual prepared full R2 snapshot was assembled. Full trigger
+program dependency coverage and runtime role readiness, scheduler
+transaction ownership, equivalent four-file implementation, resource
+measurements and integrated acceptance remain open. No main merge,
+physical deployment, live R2 execution or deferred subsystem integration.
