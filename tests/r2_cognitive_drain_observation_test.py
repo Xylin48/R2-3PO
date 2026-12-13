@@ -107,6 +107,76 @@ class DrainTest(unittest.TestCase):
                 self.assertEqual(report['complete_at_last_sample'],ack == 4)
                 self.assertAlmostEqual(report['last_sample_ms'],20)
 
+    def test_endpoint_and_frequent_fixed_windows(self):
+        for interval, expected_calls in ((None, 2), (.25, 5)):
+            now, calls = 0.0, 0
+            def clock(): return now
+            def sleep(seconds):
+                nonlocal now
+                now += seconds
+            def collect():
+                nonlocal now, calls
+                calls += 1
+                now += .01
+                ack = 4 if calls >= 2 else 0
+                return {'cohorts': {'history': {'total':4,'acknowledged':ack,
+                    'remaining':4-ack,'historical_only':0}}}, {}
+            with self.subTest(interval=interval):
+                report = observe_live_drain(1, collect, lambda: True,
+                    clock=clock, sleep=sleep, interval_seconds=interval, fixed_window=True)
+                self.assertEqual(report['samples'], expected_calls)
+                self.assertTrue(report['complete_at_last_sample'])
+                self.assertAlmostEqual(report['last_sample_ms'],1010)
+                self.assertAlmostEqual(report['observer_total_ms'],10*expected_calls)
+                self.assertFalse(report['process_exited'])
+
+    def test_sample_after_process_exit_is_not_accepted(self):
+        now, alive, calls = 0.0, True, 0
+        def clock(): return now
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+        def collect():
+            nonlocal now, alive, calls
+            calls += 1
+            now += .01
+            if calls == 2: alive = False
+            ack = 4 if not alive else 0
+            return {'cohorts': {'history': {'total':4,'acknowledged':ack,
+                'remaining':4-ack,'historical_only':0}}}, {}
+        report = observe_live_drain(1, collect, lambda: alive, clock=clock, sleep=sleep)
+        self.assertEqual(report['samples'],1)
+        self.assertTrue(report['process_exited'])
+        self.assertFalse(report['complete_at_last_sample'])
+        alive, calls = True, 1
+        with self.assertRaises(RuntimeError):
+            observe_live_drain(1, collect, lambda: alive, clock=clock, sleep=sleep)
+
+    def test_event_stage_visibility_and_revision_change(self):
+        obs = DrainObservation()
+        def record(t, rev, admitted=False, published=False, ack=False):
+            event = None if rev is None else {'revision':rev,'digest':('a' if rev==1 else 'b')*64,
+                'admitted':admitted,'published':published,'acknowledged':ack}
+            obs.record(t, 2, {'cohorts': {'history':{'total':1,'acknowledged':int(ack),
+                'remaining':1-int(ack),'historical_only':0}},'event_stages':{37:event}}, {})
+        record(10,1,False,True)
+        record(30,1,True,True)
+        record(50,1,True,True,True)
+        state = obs.report()['event_stages'][37]
+        self.assertEqual(state['first_seen']['admitted']['previous_negative_sample_started_ms'],8)
+        self.assertTrue(state['first_seen']['published']['present_at_initial_sample'])
+        self.assertEqual(state['first_seen']['acknowledged']['sample_completed_ms'],50)
+        record(60,None)
+        self.assertFalse(obs.report()['event_stages'][37]['available_at_last_sample'])
+        record(70,2)
+        record(90,2,True)
+        state = obs.report()['event_stages'][37]
+        self.assertEqual(state['identity_changes'],1)
+        self.assertEqual(state['identity'],(2,'b'*64))
+        self.assertEqual(set(state['first_seen']),{'admitted'})
+        self.assertEqual(state['first_seen']['admitted']['previous_negative_sample_started_ms'],68)
+        self.assertFalse(state['last_stages']['acknowledged'])
+
     def test_bounded_summary(self):
         obs = DrainObservation()
         for t in range(1,10001): sample(obs,t,0)

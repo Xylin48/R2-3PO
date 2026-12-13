@@ -177,7 +177,8 @@ def stop_trial(process: subprocess.Popen) -> None:
     process.stdin.close()
 
 
-def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
+def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll") -> dict:
+    assert observer_mode in ("poll", "endpoints")
     workspace = base / "workspace"
     os.environ["R2_TEST_COGNITIVE"] = "0"
     with (base / "init.log").open("w") as log:
@@ -281,10 +282,17 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                 preserve_history(old_history, durable_history(workspace), "mixed-workload/restart")
                 restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
                            "progress": progress(workspace, cohorts) if enabled else None}
+            # Keep all foreground checkpoints and the corpus identical.
+            # Only the live drain observation policy differs between the
+            # paired trials; endpoints performs no intervening SQL polls.
+            interval = (getattr(args, "drain_interval", .25) if observer_mode == "poll" else None)
+            fixed_window = observer_mode == "endpoints" or getattr(args, "drain_observer", "poll") == "paired"
             live_drain = (observe_live_drain(
                 args.drain_seconds,
-                lambda: (progress(workspace, cohorts), resources(process.pid, workspace)),
-                lambda: process.poll() is None) if enabled else None)
+                lambda: (progress(workspace, cohorts, trace_cohorts=("foreground",)),
+                         resources(process.pid, workspace)),
+                lambda: process.poll() is None,
+                interval_seconds=interval, fixed_window=fixed_window) if enabled else None)
             final_resources = resources(process.pid, workspace)
             shutdown_started = time.monotonic()
             stop_trial(process)
@@ -309,7 +317,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
     final = progress(workspace, cohorts) if enabled else None
     overlapping = sum(any(start < reply and finish > sent for sent, reply in foreground_windows)
                       for start, finish in write_windows)
-    return {"enabled": enabled, "startup_ms": startup_ms, "latency": latency(samples),
+    return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
+            "startup_ms": startup_ms, "latency": latency(samples),
             "native_timing": native_timing,
             "topic_timing": summarize_topic(topic_samples),
             "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
@@ -322,6 +331,14 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
             "drained_at_last_live_sample": live_drain["complete_at_last_sample"] if live_drain else None}
 
 
+def trial_plan(repetition: int, observer_mode: str):
+    """Alternate order to reduce systematic warmup and host-load bias."""
+    assert repetition > 0 and observer_mode in ("poll", "endpoints", "paired")
+    modes = ((False, "poll"), (True, "poll"), (True, "endpoints")) if observer_mode == "paired" else (
+        (False, "poll"), (True, observer_mode))
+    return modes if repetition % 2 else tuple(reversed(modes))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history", type=int, default=4096)
@@ -329,6 +346,10 @@ def main() -> int:
     parser.add_argument("--batch", type=int, default=4)
     parser.add_argument("--context", type=int, default=8192)
     parser.add_argument("--drain-seconds", type=float, default=60)
+    parser.add_argument("--drain-observer", choices=("poll", "endpoints", "paired"), default="poll",
+                        help="Paired: compare frequent vs endpoint-only reads in equal fixed drain windows")
+    parser.add_argument("--drain-interval", type=float, default=.25,
+                        help="Seconds between frequent drain samples; endpoints performs only boundary reads")
     parser.add_argument("--concurrent-writes", action="store_true",
                         help="Offer a separate native write transaction during each foreground turn")
     parser.add_argument("--repeat", type=int, default=1, help="Number of isolated trials per mode")
@@ -336,8 +357,9 @@ def main() -> int:
                         help="Restart the executable between the foreground workload and backlog drain")
     args = parser.parse_args()
     if (min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or
-            not math.isfinite(args.drain_seconds) or args.drain_seconds < 0):
-        parser.error("positive workload sizes and nonnegative drain time required")
+            not math.isfinite(args.drain_seconds) or args.drain_seconds < 0 or
+            not math.isfinite(args.drain_interval) or args.drain_interval <= 0):
+        parser.error("positive workload sizes/observer interval and nonnegative drain time required")
     with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
         root = Path(tmp)
         server, thread = fixture.serve()
@@ -345,13 +367,12 @@ def main() -> int:
             url = f"http://127.0.0.1:{server.server_port}"
             results = []
             for repetition in range(1, args.repeat + 1):
-                modes = (False, True) if repetition % 2 else (True, False)
-                for enabled in modes:
-                    base = root / str(repetition) / ("enabled" if enabled else "disabled")
+                for enabled, observer_mode in trial_plan(repetition, args.drain_observer):
+                    base = root / str(repetition) / (("enabled-" + observer_mode) if enabled else "disabled")
                     base.mkdir(parents=True)
                     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
                     binary = fixture.compile_core(base, accelerate_reflection=False)
-                    result = trial(base, binary, url, enabled, args)
+                    result = trial(base, binary, url, enabled, args, observer_mode)
                     results.append({"trial": repetition, **result})
             print(json.dumps({"scope": "partial V40, scripted model, polling latency",
                               "configuration": vars(args), "results": results}, indent=2))

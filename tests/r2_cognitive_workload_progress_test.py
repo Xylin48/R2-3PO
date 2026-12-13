@@ -231,6 +231,21 @@ class ProgressTest(unittest.TestCase):
         self.assertAlmostEqual(result['cohorts']['history']['first_complete_ms'],530)
         self.assertGreater(result['resource_peaks']['sqlite_bytes'],0)
 
+    def test_exact_traced_stages_do_not_reuse_old_revision(self):
+        self.complete()
+        result = progress(self.workspace,self.cohorts,trace_cohorts=('historical','foreground'))
+        self.assertEqual(result['event_stages'][1],{'revision':1,'digest':D.hex(),
+            'admitted':True,'published':True,'acknowledged':True})
+        self.assertIsNone(result['event_stages'][3])
+        self.assertNotIn('event_stages',progress(self.workspace,self.cohorts))
+        self.sql(self.index,'UPDATE ci_source_revision SET observation=3,revision=2,digest=?',E)
+        result = progress(self.workspace,self.cohorts,trace_cohorts=('historical',))
+        self.assertEqual(result['event_stages'][1],{'revision':2,'digest':E.hex(),
+            'admitted':False,'published':False,'acknowledged':False})
+        self.sql(self.index,'UPDATE ci_source_revision SET status=5')
+        self.assertIsNone(progress(self.workspace,self.cohorts,
+            trace_cohorts=('historical',))['event_stages'][1])
+
     def test_no_mutation_and_malformed_registry(self):
         self.complete()
         files = (self.native,self.queue,self.index)

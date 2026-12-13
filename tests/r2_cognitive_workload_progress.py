@@ -23,7 +23,7 @@ def generation_of(workspace):
     return generation
 
 
-def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
+def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=()) -> dict:
     """Distinguish exact historical delivery from latest observed content.
 
     Observe queue first, index second. The acknowledged destination must
@@ -32,6 +32,8 @@ def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
     are observations, not proof of an unobserved physical source change.
     The fixture separately preserves exact native records at shutdown.
     """
+    assert all(name in cohorts for name in trace_cohorts)
+    traced = set().union(*(cohorts[name] for name in trace_cohorts))
     generation = generation_of(workspace)
     with closing(ro(workspace / "cognitive-queue.db")) as queue:
         queue.execute("BEGIN")
@@ -105,7 +107,7 @@ def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
     published = {row[0] for row in receipts}
     current_published = {event for event, revision, digest, _ in receipts
                          if event in current and current[event][:2] == (revision, digest)}
-    return {"feed": cursor, "job_states": states,
+    result = {"feed": cursor, "job_states": states,
             "cohorts": {name: {"total": len(ids), "admitted": len(ids & current_admitted),
                               "published": len(ids & current_published), "acknowledged": len(ids & done),
                               "remaining": len(ids - done), "observed_current": len(ids & current.keys()),
@@ -114,3 +116,14 @@ def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
                               "historical_acknowledged": len(ids & historical_done),
                               "historical_only": len(ids & (historical_done - done))}
                         for name, ids in cohorts.items()}}
+    if trace_cohorts:
+        # Only resolved, exact current revision identities are eligible.
+        # The observer never substitutes a historical receipt for a
+        # changed or unavailable source, and never claims a commit time.
+        result["event_stages"] = {
+            event: ({"revision": current[event][0], "digest": current[event][1].hex(),
+                     "admitted": event in current_admitted, "published": event in current_published,
+                     "acknowledged": event in done} if event in current else None)
+            for event in sorted(traced)
+        }
+    return result

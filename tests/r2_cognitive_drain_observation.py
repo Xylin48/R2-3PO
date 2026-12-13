@@ -20,6 +20,54 @@ class DrainObservation:
         self.observer_max_ms = 0.0
         self.cohorts = {}
         self.resource_peaks = {}
+        self.events = None
+        self.previous_sample_started_ms = None
+
+    def _record_events(self, elapsed_ms, observer_ms, events):
+        if events is None:
+            assert self.events is None
+            return
+        if self.events is None:
+            assert not self.samples
+            self.events = {event: {"identity": None, "identity_changes": 0,
+                                   "available_at_last_sample": False,
+                                   "last_stages": {}, "first_seen": {}}
+                           for event in events}
+        assert set(events) == set(self.events)
+        for event, observation in events.items():
+            assert type(event) is int and event > 0
+            state = self.events[event]
+            if observation is None:
+                state["available_at_last_sample"] = False
+                state["last_stages"] = {}
+                continue
+            revision, digest = observation["revision"], observation["digest"]
+            assert type(revision) is int and revision > 0
+            assert isinstance(digest, str) and len(digest) == 64
+            assert all(c in "0123456789abcdef" for c in digest)
+            identity = (revision, digest)
+            if state["identity"] != identity:
+                if state["identity"] is not None:
+                    state["identity_changes"] += 1
+                state["identity"] = identity
+                state["first_seen"] = {}
+                state["last_stages"] = {}
+            stages = {name: observation[name] for name in ("admitted", "published", "acknowledged")}
+            assert all(type(value) is bool for value in stages.values())
+            # Queue and index are separate snapshots. A published revision
+            # can be visible before its admission is seen by this observer.
+            # Do not manufacture a missing intermediate timestamp.
+            for name, present in stages.items():
+                if present and name not in state["first_seen"]:
+                    state["first_seen"][name] = {
+                        "sample_started_ms": elapsed_ms - observer_ms,
+                        "sample_completed_ms": elapsed_ms,
+                        "previous_negative_sample_started_ms":
+                            self.previous_sample_started_ms if state["last_stages"].get(name) is False else None,
+                        "present_at_initial_sample": self.samples == 0,
+                    }
+            state["available_at_last_sample"] = True
+            state["last_stages"] = stages
 
     def record(self, elapsed_ms: float, observer_ms: float, progress: dict, resources: dict):
         assert math.isfinite(elapsed_ms) and math.isfinite(observer_ms)
@@ -74,6 +122,8 @@ class DrainObservation:
             state['last_acknowledged'] = ack
             state['last_remaining'] = remaining
             state['peak_historical_only'] = max(state['peak_historical_only'], historical)
+        self._record_events(elapsed_ms, observer_ms, progress.get("event_stages"))
+        self.previous_sample_started_ms = elapsed_ms - observer_ms
         for key, value in resources.items():
             assert type(value) in (int, float) and math.isfinite(value) and value >= 0
             self.resource_peaks[key] = max(self.resource_peaks.get(key, 0), value)
@@ -89,7 +139,10 @@ class DrainObservation:
             'samples': self.samples, 'first_sample_ms': self.first_ms,
             'last_sample_ms': self.last_ms, 'max_sample_gap_ms': self.max_gap_ms,
             'observer_mean_ms': self.observer_sum_ms / self.samples,
+            'observer_total_ms': self.observer_sum_ms,
             'observer_max_ms': self.observer_max_ms,
+            'event_stage_scope': 'first sampled visibility of exact revision; not actual commit timestamps',
+            'event_stages': self.events,
             'resource_peaks': dict(self.resource_peaks),
             'complete_at_last_sample': all(not state['last_remaining'] for state in self.cohorts.values()),
             'cohorts': {name: {key: value for key, value in state.items()
@@ -98,27 +151,45 @@ class DrainObservation:
         }
 
 
-def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sleep=time.sleep):
+def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sleep=time.sleep,
+                       interval_seconds=.25, fixed_window=False):
     """Sample a live phase once even for a zero drain budget.
 
-    The last sample may finish after the requested deadline; its measured
-    overhead and actual elapsed time are reported. Never count shutdown
-    progress as a live observation.
+    None for interval_seconds selects quiet endpoint-only observation.
+    Fixed windows retain equal requested observation periods even after
+    an early completion. No post-exit sample can satisfy live acceptance.
     """
     assert math.isfinite(seconds) and seconds >= 0
+    assert interval_seconds is None or (math.isfinite(interval_seconds) and interval_seconds > 0)
+    assert type(fixed_window) is bool
+    if interval_seconds is None:
+        assert fixed_window
     started = clock()
     deadline = started + seconds
     observer = DrainObservation()
+    interrupted = False
     while is_running():
         before = clock()
         progress, resources = sample()
         after = clock()
+        if not is_running():
+            interrupted = True
+            break
         observer.record((after - started) * 1000, (after - before) * 1000,
                         progress, resources)
-        if all(not values['remaining'] for values in progress['cohorts'].values()):
+        if not fixed_window and all(not values['remaining'] for values in progress['cohorts'].values()):
             break
         remaining = deadline - after
         if remaining <= 0:
             break
-        sleep(min(.25, remaining))
-    return observer.report()
+        sleep(remaining if interval_seconds is None else min(interval_seconds, remaining))
+    if not observer.samples:
+        raise RuntimeError("Process exited without a complete live drain sample")
+    result = observer.report()
+    result.update({
+        "requested_duration_ms": seconds * 1000,
+        "sampling_interval_ms": None if interval_seconds is None else interval_seconds * 1000,
+        "fixed_window": fixed_window,
+        "process_exited": interrupted or not is_running(),
+    })
+    return result
