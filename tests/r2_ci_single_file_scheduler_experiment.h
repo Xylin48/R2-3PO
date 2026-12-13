@@ -3,10 +3,10 @@
 #include "r2_ci_single_file_recurrent_experiment.h"
 #include "r2_ci_single_file_delivery_experiment.h"
 #include "r2_ci_scheduler_runtime.h"
-#include "r2_ci_single_file_reasoning_experiment.h"
+#include "r2_ci_single_file_formation_experiment.h"
 
 /* A deliberately partial detached scheduler, not the production one.
- * Formation, history/inventory and foreground context assembly remain
+ * History/inventory and foreground context assembly remain
  * unadapted. Explicit reasoning save is not autonomous inference.
  * These missing paths prevent topology equivalence. */
 typedef enum {
@@ -14,7 +14,8 @@ typedef enum {
     R2_CI_SINGLE_LANE_PROSPECTIVE,R2_CI_SINGLE_LANE_HYPOTHESIS,
     R2_CI_SINGLE_LANE_ASSOCIATION,R2_CI_SINGLE_LANE_REFRESH,
     R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED,
-    R2_CI_SINGLE_LANE_CONCEPT,R2_CI_SINGLE_LANE_CLASSIFICATION,R2_CI_SINGLE_LANE_KNOWLEDGE
+    R2_CI_SINGLE_LANE_CONCEPT,R2_CI_SINGLE_LANE_CLASSIFICATION,R2_CI_SINGLE_LANE_KNOWLEDGE,
+    R2_CI_SINGLE_LANE_FORMATION
 } R2CISingleLane;
 
 typedef struct {
@@ -24,6 +25,7 @@ typedef struct {
     R2CISingleLane next;
     int64_t extended_after,extended_through,classification_after,classification_through,knowledge_after,knowledge_through;
     R2CIKnowledgeSweep knowledge_sweep;
+    int64_t formation_after,formation_through;
     R2CISingleDeliverySweep flights[R2_CI_EXTENDED_FLIGHTS];
     unsigned flight_next;
     int discover_first;
@@ -39,6 +41,8 @@ typedef struct {
     R2CISingleSweepResult sweep;
     R2CIReasoningState classification_state;
     R2CIKnowledgeIntentState knowledge_state;
+    R2CIFormationNext formation_state;
+    R2CIFormationInput formation_input;
 } R2CISingleSchedulerReport;
 
 static inline int r2_ci_single_file_scheduler_init(R2CISingleScheduler *out,sqlite3 *db,
@@ -179,6 +183,51 @@ static inline int r2_ci_single_file_intent_visit(R2CISingleScheduler *s,R2CIPend
     return n;
 }
 
+/* Formation returns bounded, explicit request-local input only.
+ * Reconcile historical results before reading native records; a
+ * temporary outage advances only the finite-round cursor. */
+static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleScheduler *s,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+{
+    if(!out) return R2_CI_FORM_NEXT_ERROR;
+    *out=(R2CIFormationInput){0};
+    if(!s || !s->db || !read) return R2_CI_FORM_NEXT_ERROR;
+    if(yield && yield(yield_ctx)) return R2_CI_FORM_NEXT_YIELDED;
+    int64_t after=s->formation_after,through=s->formation_through,id=0;
+    if(!sqlite3_get_autocommit(s->db) || sqlite3_exec(s->db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
+        return R2_CI_FORM_NEXT_ERROR;
+    int n=r2_ci_single_file_current_tx(s->db,&s->expected)?
+        r2_ci_scheduler_receipt_visit_query(s->db,R2_CI_VISIT_FORMATION,NULL,&after,&through,&id,NULL):-1;
+    R2CIFormationOffer offer={0};
+    if(n==1 && r2_ci_formation_offer_read_using_tx(s->db,id,0,r2_ci_single_file_queue_identity,
+        &s->expected,&offer)!=1) n=-1;
+    if(r2_ci_finish(s->db,n>=0)) return R2_CI_FORM_NEXT_ERROR;
+    if(yield && yield(yield_ctx)) return R2_CI_FORM_NEXT_YIELDED;
+    if(!n) {
+        s->formation_after=after;s->formation_through=through;return R2_CI_FORM_NEXT_IDLE;
+    }
+    if(offer.state!=R2_CI_FORM_PENDING) return R2_CI_FORM_NEXT_ERROR;
+    int64_t old_after=s->formation_after,old_through=s->formation_through;
+    s->formation_after=after;s->formation_through=through;
+    R2CIFormationResult replay={0};
+    n=r2_ci_single_file_formation_replay(s->db,&s->expected,&offer,&replay);
+    if(n<0) return R2_CI_FORM_NEXT_ERROR;
+    if(n==1) return R2_CI_FORM_NEXT_PROGRESS;
+    R2CIFormationPreparation rc=r2_ci_single_file_formation_prepare(s->db,&s->expected,
+        &offer,read,source,yield,yield_ctx,out);
+    if(rc==R2_CI_FORMATION_YIELDED) {
+        s->formation_after=old_after;s->formation_through=old_through;return R2_CI_FORM_NEXT_YIELDED;
+    }
+    if(rc==R2_CI_FORMATION_ERROR) return R2_CI_FORM_NEXT_ERROR;
+    if(rc==R2_CI_FORMATION_READY) return R2_CI_FORM_NEXT_INPUT;
+    if(rc==R2_CI_FORMATION_STALE || rc==R2_CI_FORMATION_TOO_LARGE) {
+        R2CIFormationState state=rc==R2_CI_FORMATION_STALE?R2_CI_FORM_OBSOLETE:R2_CI_FORM_DEFERRED;
+        if(r2_ci_single_file_formation_finish(s->db,&s->expected,&offer,state,0))
+            return R2_CI_FORM_NEXT_ERROR;
+    }
+    return R2_CI_FORM_NEXT_PROGRESS;
+}
+
 /* One cooperative slice, not a real-time budget. Caller supplies actual
  * fixture owner readers and optional observed bounds reader. No hidden
  * I/O, autonomous worker, or production configuration switch. */
@@ -190,14 +239,14 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     *out=(R2CISingleSchedulerReport){0};
     if(!s || !s->db || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
         limit>R2_CI_TRIGGER_PAGE_MAX || s->next<R2_CI_SINGLE_LANE_MAINTENANCE ||
-        s->next>R2_CI_SINGLE_LANE_KNOWLEDGE) return -1;
+        s->next>R2_CI_SINGLE_LANE_FORMATION) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CICoordinator actual={0};
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_KNOWLEDGE?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
+    s->next=lane==R2_CI_SINGLE_LANE_FORMATION?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
         R2CITick tick={0};
@@ -248,6 +297,11 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     } else if(lane==R2_CI_SINGLE_LANE_CLASSIFICATION || lane==R2_CI_SINGLE_LANE_KNOWLEDGE) {
         n=r2_ci_single_file_intent_visit(s,lane==R2_CI_SINGLE_LANE_CLASSIFICATION?
             R2_CI_VISIT_CLASSIFICATION:R2_CI_VISIT_KNOWLEDGE,read,source,yield,yield_ctx,out);
+    } else if(lane==R2_CI_SINGLE_LANE_FORMATION) {
+        out->formation_state=r2_ci_single_file_formation_next(s,read,source,yield,yield_ctx,&out->formation_input);
+        n=out->formation_state==R2_CI_FORM_NEXT_ERROR?-1:
+            out->formation_state==R2_CI_FORM_NEXT_YIELDED?2:
+            out->formation_state!=R2_CI_FORM_NEXT_IDLE;
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
     if(n==2) s->next=lane;
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
