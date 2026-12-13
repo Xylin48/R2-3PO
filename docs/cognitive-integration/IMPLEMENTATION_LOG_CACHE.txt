@@ -9555,3 +9555,70 @@ NEXT:
   workloads before selecting any production layout.
   No main merge, physical R2 run/deploy, production enrollment,
   allocation redesign, Alternate Self Lab or Living Colors integration.
+
+
+PHASE G CONTINUATION — AUDITS 819–822
+Start HEAD: 8ae598eff25b04b61ff204e6e6f3be3b695dcc9c
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+819 ee9f4579934d70d1949bf29b38091a40e5b89691
+  tests/r2_ci_single_file_scheduler_experiment.h: separate raw finite-
+  round receipt selection from formation payload decoding. After the
+  read transaction closes, consume the selected position even if the
+  offer is malformed; report ERROR and leave durable pending state
+  untouched. Yield before processing retains the original position.
+  Mirrors the legacy scheduler's raw-ID-before-payload ownership.
+820 a382ed8b3dcdc2bddbbfae3ee6416555ff58fc5d
+  r2_ci_inventory_native.h: seed, native read and validation commits
+  recheck the observed transaction-local epoch, membership and target/
+  journal binding, and frozen catalog after writes. Re-read the visited
+  item and persisted observation after the cursor write. Validation also
+  rechecks the current-receipt predicate before committing the count.
+  The observed epoch may change during the owner callback; preserve
+  the existing distinction from the frozen traversal catalog epoch.
+  Roll back derived progress on post-write invalidation; already
+  committed native registry observations remain independently owned.
+821 b4185be29526fee3cd02d4bf981b72265156b526
+  tests/cognitive_extended_inventory_runtime.c: define injected epoch/
+  barrier mutation cases at seed, native progress and validation
+  progress. Require rollback of the trigger's mutation and cursor;
+  native read progress also must not publish a source row.
+822 6e27afe661cec5c38569213c6fc357c8b54528ad
+  tests/cognitive_single_file_binding_runtime.c: define malformed
+  formation offer regression on the private prepared-role copy. A
+  fractional prior_id passes SQLite affinity/checks but fails exact
+  decode. Check yield, consumed raw position, no native I/O on error,
+  and the subsequent valid formation input.
+
+EVIDENCE:
+- Actual GitHub comparison at Audit 822: 4 commits ahead, 0 behind,
+  4 files modified, 101 additions, 12 deletions. No removed files.
+- Nine original SQL string fragments counted in the modified inventory
+  header, all retained. Source review only, not executable verification.
+- READ_FIRST, five workbook volumes and the main/registry/Phase E
+  implementation logs read. Cache log retrieved in full but only
+  relevant historical sections and recent workloads reviewed line by
+  line; complete historical cache review remains outstanding. Phase G
+  document and previous Audit 769 return handoff consulted.
+- Local inspection: getent hosts github.com produced no address;
+  pkg-config --modversion libpulse reports missing libpulse.pc. No
+  checkout found at inspected /mnt/data or /tmp/r2* paths. No build
+  or fixture execution attempted; all newly added tests unexecuted.
+- Decisions: apply the inventory commit fence to the shared helper
+  (including legacy wrapper), error/rollback rather than retry inside
+  a write transaction, retain malformed offers for later rounds and
+  diagnostics rather than deleting or acknowledging them. No new
+  scheduler lane or topology selection. Measure additional reads.
+
+NEXT:
+  Audit 823: complete historical log review; exact-tree compile and
+  fixture execution with all previous unverified workload changes.
+  Inspect positive reasoning, classification, ordinary and cumulative
+  knowledge, formation replay and full history/inventory under mutation.
+  Extend malformed-offer fixture with wrap/reopen/retained state checks.
+  Continue actual reasoning input and parsing, foreground context,
+  cue reconciliation and automatic formation admission parity; then
+  equivalent four-file prototype and matched resource evaluation.
+  Verify final feedback, sustained acceptance, restoration and rollback.
+  No live R2, main merge, deployment, production topology enrollment,
+  allocation redesign or deferred subsystem integration.
