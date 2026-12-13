@@ -490,3 +490,56 @@ pending or the projection has been rewound. Verify duplicate delivery, native
 generation change and process interruption at each local commit. These are
 design requirements drawn from the crossing inventory. Equivalent four-file
 operation and resource comparisons remain open.
+
+### Explicit detached selection and scoped proof preparation (Audits 770–778)
+
+The shared-file experimental selector now prepares the actual saved concept
+checkpoint, both traversal cursor families, current scoped source inventory,
+extended aggregate and membership/rank proof pages in one validated write
+snapshot. Workspace audit epochs are read from the workspace namespace;
+catalog and identity epochs come from the index namespace. New shared proof
+domain tags prevent an imported legacy cached proof from being treated as
+an independently checked shared-file proof merely because numeric epochs
+and schema versions happen to coincide. Original public legacy functions
+retain their original proof domains.
+
+The bounded disposition rebuild and gap/root/rank pages reuse existing
+ledger and canonical membership algorithms. Incomplete proofs can commit
+their checked prefix, but no incomplete selection is returned. A changed
+catalog after an extended plan is obtained requests retry rather than
+silently substituting a nonextended plan. Exact checkpoint and workspace
+epoch are revalidated on partial and complete preparation commits.
+
+The detached explicit selection adapter in
+tests/r2_ci_single_file_selection_experiment.h carries the external layout
+expectation and selected checkpoint. Owner and exact revision callbacks run
+outside the derived transaction; the callback-facing layout predicate
+revalidates the selected checkpoint, traversal positions, workspace epoch
+and applicable index membership scopes in the subsequent transaction.
+Final refresh and payload delivery recheck the selected version. A terminal
+thread, changed checkpoint or revision cannot authorize old content.
+This is registry-only explicit selection, matching the legacy explicit
+API; shared scheduler queue feedback and reasoning writes are not yet
+adapted. No autonomous thread resumption is enabled.
+
+The prepared binding probe has new regression definitions for incorrect
+layout before native access, generation mismatch, terminal selection
+invalidation, resolved payload retrieval from actual disposable native
+records, changed-source rejection and unchanged queue count. These
+definitions and the new headers have not been compiled or executed here.
+The branch comparison before documentation was 14 commits ahead, zero
+behind, nine changed files. Source-text comparison retained all 43
+original SQL literal groups counted across the seven changed legacy
+headers. Local environment inspection still found no github.com DNS
+resolution and no libpulse pkg-config entry; there is no local exact
+checkout. Prior Audit 769 build/fixture evidence remains historical,
+not evidence for this head.
+
+Next: compile the new exact-head fixture, exercise actual extended
+selection with populated ledgers and proof restart/invalidation, adapt
+r2_ci_extended_audit_begin/current and the durable cursor, then native
+manifest export and detached stage creation. Selection feedback,
+reasoning/classification, ordinary knowledge writes, formation,
+history/inventory, foreground context and four-file parity remain
+open. New proof scopes and repeated full binding validation have not
+been benchmarked. Production still uses the original three-file path.
