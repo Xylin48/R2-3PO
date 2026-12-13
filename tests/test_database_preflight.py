@@ -333,6 +333,56 @@ class DatabasePreflightTests(unittest.TestCase):
                 audit.create_snapshot_set(root, snapshot, cognitive_paths=paths)
             self.assertEqual(list(snapshot.iterdir()), [])
 
+    def test_snapshot_manifest_detects_missing_mixed_and_unexpected_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            root.mkdir()
+            for name in audit.DATABASES:
+                with contextlib.closing(sqlite3.connect(root / name)) as db, db:
+                    db.execute("CREATE TABLE example(value INTEGER)")
+                    db.execute("INSERT INTO example VALUES(1)")
+            paths = self._cognitive_set(root)
+            first = root.parent / "first"
+            audit.create_snapshot_set(root, first, cognitive_paths=paths)
+            self.assertEqual(audit.verify_snapshot_manifest(first)["status"], "verified")
+            manifest = first / audit.SNAPSHOT_MANIFEST
+            self.assertEqual(stat.S_IMODE(manifest.stat().st_mode), 0o600)
+            # Same database identities, but a different captured moment.
+            with contextlib.closing(sqlite3.connect(paths[audit.COGNITIVE_DATABASES[0]])) as db, db:
+                db.execute("CREATE TABLE later(value TEXT)")
+                db.execute("INSERT INTO later VALUES('newer')")
+            second = root.parent / "second"
+            audit.create_snapshot_set(root, second, cognitive_paths=paths)
+            work = first / audit.COGNITIVE_DATABASES[0]
+            original = work.read_bytes()
+            work.write_bytes((second / audit.COGNITIVE_DATABASES[0]).read_bytes())
+            self.assertIn("bytes differ", audit.verify_snapshot_manifest(first)["error"])
+            work.write_bytes(original)
+            self.assertEqual(audit.verify_snapshot_manifest(first)["status"], "verified")
+            unexpected = first / audit.OPTIONAL_DATABASES[0]
+            unexpected.parent.mkdir(parents=True)
+            unexpected.touch()
+            self.assertIn("unexpected snapshot file", audit.verify_snapshot_manifest(first)["error"])
+            unexpected.unlink()
+            work.unlink()
+            self.assertIn("missing", audit.verify_snapshot_manifest(first)["error"])
+
+    def test_snapshot_space_failure_precedes_copy_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with contextlib.closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
+                db.execute("CREATE TABLE memories(id INTEGER)")
+            snapshot = root / "snapshot"
+            original = (root / "r2_memory.db").read_bytes()
+            with patch.object(audit.shutil, "disk_usage", return_value=type("Space", (), {"free": 0})()):
+                with self.assertRaisesRegex(OSError, "insufficient snapshot space"):
+                    audit.create_snapshot_set(root, snapshot)
+            self.assertEqual(list(snapshot.iterdir()), [])
+            self.assertEqual((root / "r2_memory.db").read_bytes(), original)
+            audit.create_snapshot_set(root, snapshot)
+            (snapshot / audit.SNAPSHOT_PENDING).write_text("interrupted", encoding="utf-8")
+            self.assertIn("interrupted", audit.verify_snapshot_manifest(snapshot)["error"])
+
     def test_snapshot_covers_all_five_persistent_database_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "source"

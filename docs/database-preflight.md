@@ -148,3 +148,31 @@ reports whether the witness exists and verifies it against the four identities.
 A witness does not establish temporal consistency between separately restored
 copies with the same identities; coordinated snapshot/restore verification
 remains a separate requirement.
+
+### Completed snapshot manifest and space preflight
+
+Each newly captured set includes `r2-snapshot-manifest.v1.json` after all
+copies are closed, hashed and synced. It records exact byte lengths and
+SHA-256 digests for present files, explicit absent roles, and whether the
+cognitive set was included. SQLite copies are finalized in standalone DELETE
+journal mode; the source journal mode is not changed. An unfinished
+publication or missing manifest is not a verified set.
+
+```sh
+python3 tools/audit_r2_databases.py --root SNAPSHOT_DIRECTORY --verify-snapshot
+```
+
+This verifies the manifest before the read-only integrity and binding audit
+and automatically includes the captured cognitive scope. A copied file from
+another snapshot can have valid SQLite identities but fail byte verification.
+The manifest is a capture inventory, not a signature or proof against deliberate
+tampering, and a verified manifest containing missing required stores is still
+not a passing installation audit.
+
+Before copying, the tool estimates logical SQLite page bytes (including
+committed WAL state) and allows temporary space for the largest destination.
+It refuses insufficient available space without creating database copies.
+The provisional reserve is not a reservation and cannot prevent subsequent
+disk exhaustion or failures from concurrent external writers. Snapshot
+destinations must share the snapshot root filesystem. Restoring to live
+paths remains manual until the staged restore procedure is implemented.

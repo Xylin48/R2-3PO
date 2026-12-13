@@ -12,11 +12,13 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import os
 import re
 import shutil
 import sqlite3
+import stat
 import sys
 import time
 from pathlib import Path
@@ -40,6 +42,8 @@ COGNITIVE_DATABASES = (
 )
 COGNITIVE_APP_IDS = dict(zip(COGNITIVE_DATABASES, (1379021655, 1379021656, 1379021641)))
 INITIALIZED_MARKER = ".r2-database-set-initialized"
+SNAPSHOT_MANIFEST = "r2-snapshot-manifest.v1.json"
+SNAPSHOT_PENDING = ".r2-snapshot-manifest.v1.pending"
 LEGACY_PHANTOM_DESCRIPTION = (
     "Guaranteed filling burger generated because the fridge was empty"
 )
@@ -107,6 +111,10 @@ def snapshot_database(source: Path, destination: Path) -> None:
         target_db = sqlite3.connect(destination, timeout=2.0)
         source_db.backup(target_db, pages=256, progress=check_backup_progress, sleep=0.05)
         target_db.commit()
+        # A detached backup must be self-contained, not dependent on WAL
+        # sidecars or on a later read-only open recreating them.
+        if target_db.execute("PRAGMA journal_mode=DELETE").fetchone()[0].lower() != "delete":
+            raise sqlite3.OperationalError("could not finalize standalone snapshot")
     except Exception:
         if target_db is not None:
             target_db.close()
@@ -206,6 +214,163 @@ def _copy_marker(source: Path, destination: Path) -> None:
         raise
 
 
+def _snapshot_digest(path: Path) -> dict[str, Any]:
+    if _path_has_symlink_component(path):
+        raise OSError(f"snapshot path traverses a symlink: {path.name}")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise OSError(f"invalid snapshot file: {path.name}")
+        digest = hashlib.sha256()
+        length = 0
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+            length += len(block)
+        after = os.fstat(stream.fileno())
+        if (length != before.st_size or
+                (before.st_size, before.st_mtime_ns, before.st_ctime_ns) !=
+                (after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+            raise OSError(f"snapshot changed during verification: {path.name}")
+        return {"size": length, "sha256": digest.hexdigest()}
+
+
+def _sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _snapshot_space(paths: dict[str, Path], names: list[str], destination: Path) -> dict[str, int]:
+    """Estimate logical SQLite copy bytes, including committed WAL pages.
+
+    Reserve temporary journal space for the largest destination. This
+    is a conservative estimate, not a reservation against other writers.
+    """
+    sizes = []
+    for name in names:
+        db = _readonly_connection(paths[name])
+        try:
+            db.execute("BEGIN")
+            pages = db.execute("PRAGMA page_count").fetchone()[0]
+            page_size = db.execute("PRAGMA page_size").fetchone()[0]
+            if pages < 0 or page_size <= 0:
+                raise OSError(f"invalid SQLite size estimate: {name}")
+            sizes.append(pages * page_size)
+        finally:
+            db.close()
+    logical = sum(sizes)
+    overhead = max(1024 * 1024, 2 * max(sizes, default=0))
+    free = shutil.disk_usage(destination).free
+    if free < logical + overhead:
+        raise OSError(f"insufficient snapshot space: need estimated {logical + overhead} bytes, have {free}")
+    return {"logical_bytes": logical, "reserve_bytes": overhead, "available_bytes": free}
+
+
+def _manifest_roles(cognitive: bool) -> tuple[str, ...]:
+    return (*ALL_DATABASES, *(COGNITIVE_DATABASES if cognitive else ()), INITIALIZED_MARKER)
+
+
+def _publish_snapshot_manifest(root: Path, cognitive: bool, present: set[str],
+                               space: dict[str, int]) -> None:
+    entries = {}
+    for name in _manifest_roles(cognitive):
+        path = root / name
+        if name not in present:
+            if _existing_sqlite_paths(path):
+                raise OSError(f"unexpected file in snapshot: {name}")
+            entries[name] = {"present": False}
+            continue
+        if _existing_sqlite_paths(path) != [path]:
+            raise OSError(f"snapshot has SQLite sidecars: {name}")
+        entries[name] = {"present": True, **_snapshot_digest(path)}
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        parent = path.parent
+        while parent != root:
+            _sync_directory(parent)
+            parent = parent.parent
+    _sync_directory(root)
+    pending, final = root / SNAPSHOT_PENDING, root / SNAPSHOT_MANIFEST
+    created = published = False
+    try:
+        fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                     os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        created = True
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"format": 1, "cognitive_configured": cognitive,
+                       "entries": entries, "space_estimate": space}, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Publish without overwriting even if another operator created
+        # the final name between preflight and completion.
+        os.link(pending, final, follow_symlinks=False)
+        published = True
+        pending.unlink()
+        created = False
+        _sync_directory(root)
+    except Exception:
+        if published:
+            final.unlink()
+        if created:
+            pending.unlink()
+        raise
+
+
+def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
+    """Verify exact captured bytes and missing/present roles without opening SQLite."""
+    result: dict[str, Any] = {"status": "invalid", "error": None, "cognitive_configured": None}
+    try:
+        path = root / SNAPSHOT_MANIFEST
+        if _path_has_symlink_component(path) or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError("missing or invalid completed snapshot manifest")
+        if _existing_sqlite_paths(root / SNAPSHOT_PENDING):
+            raise ValueError("interrupted snapshot publication; review preserved files")
+        if path.stat().st_size > 1024 * 1024:
+            raise ValueError("snapshot manifest exceeds format limit")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] != 1:
+            raise ValueError("unsupported snapshot manifest format")
+        configured = data.get("cognitive_configured")
+        if type(configured) is not bool:
+            raise ValueError("invalid cognitive scope")
+        result["cognitive_configured"] = configured
+        roles = _manifest_roles(configured)
+        entries = data.get("entries")
+        if not isinstance(entries, dict) or set(entries) != set(roles):
+            raise ValueError("snapshot role inventory mismatch")
+        if not configured and any(_existing_sqlite_paths(root / name) for name in COGNITIVE_DATABASES):
+            raise ValueError("unrecorded cognitive snapshot files")
+        for name in roles:
+            item = entries[name]
+            if not isinstance(item, dict) or type(item.get("present")) is not bool:
+                raise ValueError(f"invalid manifest entry: {name}")
+            path = root / name
+            existing = _existing_sqlite_paths(path)
+            if not item["present"]:
+                if set(item) != {"present"} or existing:
+                    raise ValueError(f"unexpected snapshot file: {name}")
+                continue
+            if (set(item) != {"present", "size", "sha256"} or
+                    type(item["size"]) is not int or item["size"] < 0 or
+                    not isinstance(item["sha256"], str) or
+                    not re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) or existing != [path]):
+                raise ValueError(f"missing, malformed or sidecar-dependent snapshot: {name}")
+            if _snapshot_digest(path) != {"size": item["size"], "sha256": item["sha256"]}:
+                raise ValueError(f"snapshot bytes differ from manifest: {name}")
+        result.update(status="verified", present=[name for name in roles if entries[name]["present"]],
+                      missing=[name for name in roles if not entries[name]["present"]])
+    except (OSError, ValueError, RuntimeError) as exc:
+        result["error"] = str(exc)
+    return result
+
+
 def create_snapshot_set(root: Path, snapshot_dir: Path, *,
                         gameboy_root: Path | None = None,
                         cognitive_paths: dict[str, Path] | None = None) -> list[Path]:
@@ -221,7 +386,8 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
                                 gameboy_root: Path | None,
                                 cognitive_paths: dict[str, Path] | None) -> list[Path]:
     paths = _database_paths(root, gameboy_root, cognitive_paths)
-    conflicts = [path for name in (*paths, INITIALIZED_MARKER)
+    conflicts = [path for name in (*ALL_DATABASES, *COGNITIVE_DATABASES, INITIALIZED_MARKER,
+                                     SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)
                  for path in _existing_sqlite_paths(snapshot_dir / name)]
     if conflicts:
         joined = ", ".join(str(path.relative_to(snapshot_dir)) for path in conflicts)
@@ -249,8 +415,19 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
         raise OSError("invalid native initialized-set marker")
     # No destination may coincide with any configured source or its sidecar,
     # even when that source is currently absent.
-    _distinct_database_paths({**paths, **{
-        f"snapshot:{name}": snapshot_dir / name for name in paths}})
+    _distinct_database_paths({**paths, "native-marker": marker, **{
+        f"snapshot:{name}": snapshot_dir / name
+        for name in (*paths, INITIALIZED_MARKER, SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)}})
+    # Check destination parent components and filesystem before copying.
+    # A single snapshot root must not hide a second mounted filesystem.
+    for name in paths:
+        parent = (snapshot_dir / name).parent
+        _reject_snapshot_symlink_components(parent)
+        while not parent.exists():
+            parent = parent.parent
+        if not parent.is_dir() or parent.stat().st_dev != snapshot_dir.stat().st_dev:
+            raise OSError(f"snapshot destination is not on the snapshot filesystem: {name}")
+    space = _snapshot_space(paths, sources, snapshot_dir) if sources else {}
     created: list[Path] = []
     marker_destination = snapshot_dir / INITIALIZED_MARKER
     marker_created = False
@@ -265,6 +442,9 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
         if marker_present:
             _copy_marker(marker, marker_destination)
             marker_created = True
+        if created or marker_created:
+            _publish_snapshot_manifest(snapshot_dir, cognitive_paths is not None,
+                                       set(sources) | ({INITIALIZED_MARKER} if marker_created else set()), space)
     except Exception:
         for path in [*created, *([marker_destination] if marker_created else [])]:
             try:
@@ -768,6 +948,8 @@ def main() -> int:
     parser.add_argument("--cognitive-index", type=Path)
     parser.add_argument("--cognitive-snapshot", action="store_true",
                         help="audit the three canonical Cognitive/ files inside a detached snapshot")
+    parser.add_argument("--verify-snapshot", action="store_true",
+                        help="require and verify the completed manifest of a detached snapshot")
     parser.add_argument("--legacy-memory-only", action="store_true",
                         help="allow a snapshotted memory-only installation with structured legacy state")
     parser.add_argument("--visual-library", type=Path,
@@ -778,6 +960,9 @@ def main() -> int:
                         help="emit machine-readable JSON")
     args = parser.parse_args()
     cognitive_values = (args.cognitive_workspace, args.cognitive_queue, args.cognitive_index)
+    if args.verify_snapshot and (args.snapshot_dir is not None or args.gameboy_root is not None or
+                                 any(value is not None for value in cognitive_values)):
+        parser.error("--verify-snapshot requires a detached snapshot with canonical role paths")
     if args.cognitive_snapshot and any(value is not None for value in cognitive_values):
         parser.error("--cognitive-snapshot cannot be combined with explicit cognitive paths")
     if any(value is not None for value in cognitive_values) and not all(value is not None and
@@ -808,10 +993,17 @@ def main() -> int:
             # accidentally treating an old/partial snapshot as current data.
             audit_root_path = args.root
 
+    manifest = (verify_snapshot_manifest(audit_root_path)
+                if snapshot_created or args.verify_snapshot else None)
+    if (args.verify_snapshot and args.cognitive_snapshot and manifest is not None and
+            manifest["cognitive_configured"] is False):
+        manifest.update(status="invalid", error="manifest does not include the requested cognitive scope")
     report_cognitive_paths = ({name: audit_root_path / name for name in COGNITIVE_DATABASES}
-                              if snapshot_created and cognitive_paths is not None else cognitive_paths)
+                              if (snapshot_created and cognitive_paths is not None) or
+                              (manifest and manifest["cognitive_configured"] is True) else cognitive_paths)
     report = audit_root(audit_root_path, gameboy_root=None if snapshot_created else args.gameboy_root,
                         cognitive_paths=report_cognitive_paths)
+    report["snapshot_manifest"] = manifest
     summary = report["summary"]
     memory_tables = report["databases"]["r2_memory.db"]["tables"]
     legacy_missing = set(DATABASES) - {"r2_memory.db"}
@@ -863,6 +1055,10 @@ def main() -> int:
                       f"row(s) in {record['table']}")
         for error in snapshot_errors:
             print(f"SNAPSHOT ERROR: {error}")
+        if manifest is not None:
+            print(f"Snapshot manifest: {manifest['status']}")
+            if manifest["error"]:
+                print(f"  MANIFEST ERROR: {manifest['error']}")
         for error in (report["path_error"], report["initialized_marker"]["error"]):
             if error:
                 print(f"SET ERROR: {error}")
@@ -906,6 +1102,7 @@ def main() -> int:
     return 2 if (report["summary"]["integrity_failures"] or
                   report["summary"]["relationship_failures"] or
                   (summary["missing"] and not recognized_legacy) or snapshot_errors or
+                  (manifest and manifest["status"] != "verified") or
                   report["path_error"] or report["initialized_marker"]["error"] or
                   (report["cognitive"] and report["cognitive"]["error"]) or
                   report.get("visual_archive", {}).get("error")) else 0
