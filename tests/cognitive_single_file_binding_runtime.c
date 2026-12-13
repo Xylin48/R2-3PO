@@ -401,6 +401,63 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
     return ok?exercise_selected_classification(db,expected,&thread,reader):-1;
 }
 
+/* A proposal is not a classification. Repeated admission is exact,
+ * a denied result cannot create a candidate, and a denied queue
+ * acknowledgment must replay the historical result without native I/O. */
+static int deny_formation_write(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)column;(void)source;
+    const char *name=context;
+    return table && schema && !strcmp(schema,"main") && !strcmp(table,name) &&
+        (action==SQLITE_INSERT || action==SQLITE_UPDATE)?SQLITE_DENY:SQLITE_OK;
+}
+static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2EvidenceGeneration *generation,R2CIGapReader *reader)
+{
+    int64_t id=0,again=0,candidates=0,classifications=0,count=0;
+    R2CIFormationOffer offer={0},after={0};
+    R2CIFormationResult result={0};
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate;",&candidates) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate_evidence;",&classifications) ||
+        r2_ci_single_file_formation_add(db,expected,generation,3,4,&id) || id<=0 ||
+        r2_ci_single_file_formation_add(db,expected,generation,3,4,&again) || id!=again ||
+        r2_ci_single_file_formation_read(db,expected,id,&offer)!=1 || offer.state!=R2_CI_FORM_PENDING ||
+        r2_ci_single_file_formation_finish(db,expected,&offer,R2_CI_FORM_DECIDED,0)!=-1)
+        return -1;
+    R2CIFormationInput input={0};
+    int reads=reader->reads;
+    if(r2_ci_single_file_formation_prepare(db,expected,&offer,gap_reader,reader,exercise_yield,NULL,&input)!=
+        R2_CI_FORMATION_YIELDED || input.offer.id || reader->reads!=reads ||
+        r2_ci_single_file_formation_prepare(db,expected,&offer,gap_reader,reader,NULL,NULL,&input)!=
+        R2_CI_FORMATION_READY || !r2_ci_formation_input_valid(&input)) return -1;
+    R2CIFormationDecision d={.propose=1,.length={1,1}};
+    memcpy(d.predicate,"formation-fixture",sizeof("formation-fixture"));
+    memcpy(d.scope,"fixture",sizeof("fixture"));
+    if(sqlite3_set_authorizer(db,deny_formation_write,(void *)"ci_formation_result")!=SQLITE_OK) return -1;
+    int rc=r2_ci_single_file_formation_accept(db,expected,&input,&d,gap_reader,reader,&result);
+    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(rc!=-1 || cleared!=SQLITE_OK || result.candidate || !sqlite3_get_autocommit(db) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate;",&count) || count!=candidates ||
+        r2_ci_single_file_formation_read(db,expected,id,&after)!=1 || after.state!=R2_CI_FORM_PENDING)
+        return -1;
+    if(sqlite3_set_authorizer(db,deny_formation_write,(void *)"ci_formation_offer")!=SQLITE_OK) return -1;
+    rc=r2_ci_single_file_formation_accept(db,expected,&input,&d,gap_reader,reader,&result);
+    cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(rc!=-1 || cleared!=SQLITE_OK || result.candidate || !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_formation_read(db,expected,id,&after)!=1 || after.state!=R2_CI_FORM_PENDING ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate;",&count) || count!=candidates+1)
+        return -1;
+    reads=reader->reads;
+    if(r2_ci_single_file_formation_replay(db,expected,&offer,&result)!=1 || result.candidate<=0 ||
+        reader->reads!=reads || r2_ci_single_file_formation_read(db,expected,id,&after)!=1 ||
+        after.state!=R2_CI_FORM_DECIDED || after.candidate!=result.candidate ||
+        r2_ci_single_file_formation_add(db,expected,generation,3,4,&again) || again!=id ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate_evidence;",&count) || count!=classifications ||
+        !sqlite3_get_autocommit(db)) return -1;
+    return 0;
+}
+
 static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected)
 {
     sqlite3 *source=NULL;
@@ -451,7 +508,8 @@ static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expecte
             reader.reads==reads && sqlite3_get_autocommit(db);
     }
     if(ok) ok=!exercise_claim_publication(db,expected,repaired,&reader) &&
-        !exercise_selected_payload(db,expected,&generation,&reader);
+        !exercise_selected_payload(db,expected,&generation,&reader) &&
+        !exercise_formation(db,expected,&generation,&reader);
     if(sqlite3_close(source)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }
