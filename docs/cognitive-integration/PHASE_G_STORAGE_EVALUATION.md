@@ -743,3 +743,105 @@ context assembly and automatic formation admission parity, populated
 cue reconciliation and extended input/gap/offer runtime regression,
 equivalent four-file implementation and matched resource evaluation
 remain open. Production remains on the existing topology.
+
+
+### Foreground context and formation admission (Audits 831–843)
+
+The detached counted-cue path now uses the original foreground concept
+selection, including role-local review/adoption and extended result
+readback, both bound snapshots and fresh native source checks. The
+original foreground text formatter is shared with the legacy caller
+(exact formatting body retained; portable two-pass vsnprintf replaces
+GNU asprintf). Native cue selection, digest freshness, committed-turn
+bounds and first-delivered relation feedback also use the same helpers.
+The detached admission consumes the caller's actual committed native
+turn ID and observed bounds after rechecking the retained cue; the native
+commit remains independent and no model inference occurs in admission.
+The new prepared-role C regression definitions cover context freshness,
+stale cue rejection, wrong layout, exact repeated admission, uncommitted
+turn bounds and first delivered feedback. They are not compiled or run.
+This advances foreground source parity, not a verified full single-file
+runtime or a new production selection.
+
+### Four-file projection foundation (Audits 844–848)
+
+The existing ci_change journal is deliberately a notification stream:
+it captures owner insert and selected status/generation changes, plus
+revision insert and selected status/revision/digest changes. It is not a
+replication log: ci_ref rewrites/deletes, registry deletions, observation
+counter rewinds and other exact row changes required by the original
+knowledge invalidation triggers are not all represented. Do not use it
+as the sole source for a four-file reference projection.
+
+The new detached Python seam captures the complete typed old/new
+images of ci_ref, ci_owner_probe and ci_source_revision in an ordered
+append stream in the same SQLite transaction as each source mutation.
+Its stream identity is independent of workspace, queue, target and
+journal. It validates exact schema definitions for the capture/guard
+programs, requires recursive triggers on the owned source connection,
+checks event sequence/tail and canonical row types, and rejects
+malformed prefixes instead of advancing them. It is an isolated
+experiment on private clones, not a change to the production journal.
+
+The second module pins the canonical schema/row digest at an explicit
+zero-event seed cut. The target must be an independently prepared clone
+of those exact canonical rows with a separate experimental knowledge
+application ID and token. The local target transaction verifies the
+before-image, applies the exact row with its source-assigned identity,
+writes a digest receipt, advances its cursor and rechecks the row after
+receipt/cursor writes. Source acknowledgment occurs only after an
+independently committed matching destination receipt. A one-event
+destination lead is replayed without another mutation. A target rewind,
+wrong identity, missing receipt, divergent before-image or dependency
+constraint failure is blocked. A bracketed complete canonical row hash
+comparison at an acknowledged cut is a detached observation, not a
+globally atomic read.
+
+Local test command (only the isolated source-row and two-file seams):
+
+    python3 -m unittest -v r2_cognitive_projection_experiment_test r2_cognitive_projection_delivery_experiment_test
+
+Result: 13/13 passed (five capture and eight delivery tests). The four
+tested local files were independently matched to their GitHub blob
+identities: 04805d1e3f5b361c50e3b6b4ca9a9684c96e0a50,
+e82b8829c7a54e63aa4ba371d55e060b3adc2869,
+9f6d3cd87fbbcbb1885e2de52865365000dda6e0,
+f5ac07d309cded0d34e352d968eba76070d9a2b9.
+These tests use the three canonical source row definitions transcribed
+from their existing C initializers and a minimal role witness fixture.
+The delivery tests use two actual private SQLite files and close/reopen
+both connections across the result-before-ack boundary. They are not a
+complete prepared index catalog or the full four-file acceptance suite.
+
+Unresolved design requirements before knowledge consumers are enabled:
+- Capture original source transaction groups, not just individual row
+  events. A group boundary must be committed with the source changes;
+  apply all members and their invalidations atomically on the knowledge
+  side. A partial event prefix must not become current semantic input.
+  Current per-event prototype assumes exclusive detached target ownership.
+- Explicitly route all source writers through the grouped capture owner
+  (including recursive-trigger contract) and prevent independent reference
+  allocation in knowledge. Identity rewrite/delete and REPLACE need exact
+  cross-role constraint policy; currently a destination FK failure blocks
+  delivery, not a solution to the original atomic constraint requirement.
+- Assemble the actual prepared 15/38 partition with canonical projections,
+  assign all 79 crossing trigger accesses to local invalidation programs,
+  seal each complete catalog, and preserve the 15 reference FK edges.
+  Verify trigger ordering, operation grouping, epoch semantics and
+  source/target initialization and restore failure windows. Retain
+  independent source and knowledge role tokens and cursor digests.
+- Establish a semantic current-read/write fence using source head and
+  knowledge projection state; the detached caught-up observation alone
+  is not a cross-role authorization. Avoid holding native owner callbacks
+  under a derived write transaction.
+- Then adapt actual C statements and foreground/background delivery paths,
+  verify full single-file and four-file semantic equivalence, and measure
+  identical workloads. Existing repeated schema validation, whole-prefix
+  receipt counts and full-cut digests are conservative unmeasured costs,
+  not selected production policies.
+
+No exact repository checkout or C build was available in this workload;
+GitHub DNS and libpulse.pc remain absent. Source-only C changes and all
+earlier outstanding fixtures require exact-head acceptance. The original
+three-file runtime remains selected by default, with no migration or
+physical R2 execution.
