@@ -208,16 +208,17 @@ static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleSched
     int n=r2_ci_single_file_current_tx(s->db,&s->expected)?
         r2_ci_scheduler_receipt_visit_query(s->db,R2_CI_VISIT_FORMATION,NULL,&after,&through,&id,NULL):-1;
     R2CIFormationOffer offer={0};
-    if(n==1 && r2_ci_formation_offer_read_using_tx(s->db,id,0,r2_ci_single_file_queue_identity,
-        &s->expected,&offer)!=1) n=-1;
+    int decoded=n==1?r2_ci_formation_offer_read_using_tx(s->db,id,0,
+        r2_ci_single_file_queue_identity,&s->expected,&offer):0;
+    /* The raw visit, not the validity of its payload, owns the round
+     * position. Keep malformed offers pending and report their error,
+     * without preventing later identities from receiving a visit. */
     if(r2_ci_finish(s->db,n>=0)) return R2_CI_FORM_NEXT_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_FORM_NEXT_YIELDED;
-    if(!n) {
-        s->formation_after=after;s->formation_through=through;return R2_CI_FORM_NEXT_IDLE;
-    }
-    if(offer.state!=R2_CI_FORM_PENDING) return R2_CI_FORM_NEXT_ERROR;
     int64_t old_after=s->formation_after,old_through=s->formation_through;
     s->formation_after=after;s->formation_through=through;
+    if(!n) return R2_CI_FORM_NEXT_IDLE;
+    if(decoded!=1 || offer.state!=R2_CI_FORM_PENDING) return R2_CI_FORM_NEXT_ERROR;
     R2CIFormationResult replay={0};
     n=r2_ci_single_file_formation_replay(s->db,&s->expected,&offer,&replay);
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
