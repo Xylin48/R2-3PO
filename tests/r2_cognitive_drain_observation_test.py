@@ -1,6 +1,6 @@
 """Synthetic timing sequences for the live-drain observer (not R2 speed)."""
 import unittest
-from r2_cognitive_drain_observation import DrainObservation
+from r2_cognitive_drain_observation import DrainObservation, observe_live_drain
 
 
 def sample(observer, time, ack, total=4, historical=0, resource=10, cost=1):
@@ -74,6 +74,38 @@ class DrainTest(unittest.TestCase):
             obs = DrainObservation();sample(obs,5,0)
             with self.subTest(t=t,ack=ack,total=total,historical=historical,cost=cost):
                 with self.assertRaises(AssertionError): sample(obs,t,ack,total,historical,cost=cost)
+
+    def test_live_loop_budget(self):
+        now, calls = 0.0, 0
+        def clock(): return now
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+        def collect():
+            nonlocal now, calls
+            now += .01
+            calls += 1
+            return {'cohorts': {'history': {'total':4,'acknowledged':0,'remaining':4,'historical_only':0}}}, {}
+        report = observe_live_drain(.5, collect, lambda: True, clock=clock, sleep=sleep)
+        self.assertEqual(calls,3)
+        self.assertFalse(report['complete_at_last_sample'])
+        self.assertAlmostEqual(report['last_sample_ms'],510)
+        self.assertAlmostEqual(report['observer_mean_ms'],10)
+
+    def test_live_loop_complete_or_zero_budget(self):
+        for duration, ack in ((60,4),(0,0)):
+            now = 0.0
+            def clock(): return now
+            def sleep(seconds): self.fail('no sleep expected')
+            def collect():
+                nonlocal now
+                now += .02
+                return {'cohorts': {'history': {'total':4,'acknowledged':ack,'remaining':4-ack,'historical_only':0}}}, {}
+            with self.subTest(duration=duration,ack=ack):
+                report = observe_live_drain(duration, collect, lambda: True, clock=clock, sleep=sleep)
+                self.assertEqual(report['samples'],1)
+                self.assertEqual(report['complete_at_last_sample'],ack == 4)
+                self.assertAlmostEqual(report['last_sample_ms'],20)
 
     def test_bounded_summary(self):
         obs = DrainObservation()
