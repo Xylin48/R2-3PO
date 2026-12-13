@@ -634,15 +634,18 @@ static void recent_turns_during_backfill(void)
         "'r2_talk',NULL,0 FROM ids;"
         "INSERT INTO r2_log_pending_conversations VALUES(21,'new turn','reply'),(23,'later turn','reply');");
     for(int i=0;i<16 && !s.recent_turn_due;i++) assert(RECENT_STEP()>=0);
-    assert(s.recent_turn_due && !s.recent_turns.id);
+    assert(s.recent_turn_due && s.recent_turns.id==scan &&
+        s.recent_turns.after==20 && s.recent_turns.through==20);
     bounds_identity_races(&s,src,1);
     R2CITurnScan initial={0},saved={0};
     assert(r2_ci_turn_scan_read(s.index,scan,&initial)==1 && initial.after==1 && initial.through==20);
     int stop=2;
     assert(r2_ci_scheduler_step(&s,bounds,read_source,src,100,8,2,yield_on_check,&stop,&report)==
-        R2_CI_SCHED_YIELDED && s.recent_turn_due && !s.recent_turns.id);
+        R2_CI_SCHED_YIELDED && s.recent_turn_due && s.recent_turns.id==scan &&
+        s.recent_turns.after==20 && s.recent_turns.through==20);
     assert(r2_ci_scheduler_step(&s,replaced_bounds,read_source,src,100,8,2,NULL,NULL,&report)==
-        R2_CI_SCHED_FEED_BLOCKED && report.feed==R2_CI_FEED_SOURCE_CHANGED && !s.recent_turns.id);
+        R2_CI_SCHED_FEED_BLOCKED && report.feed==R2_CI_FEED_SOURCE_CHANGED &&
+        s.recent_turns.id==scan && s.recent_turns.after==20 && s.recent_turns.through==20);
     assert(r2_ci_turn_scan_read(s.index,scan,&saved)==1 && saved.after==initial.after &&
         !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id>20;"));
     int extra_maintenance=0;
@@ -660,6 +663,7 @@ static void recent_turns_during_backfill(void)
     assert(r2_ci_scheduler_open(&s,work,queue,index,quota)==R2_CI_PREPARE_OK);
     s.recent_turns_enabled=s.recurrent.pair_maintenance=1;
     assert(!s.recent_turns.id && RECENT_STEP()==R2_CI_SCHED_UNIT && s.recurrent.turn_scan==scan);
+    assert(s.recent_turns.id==scan && s.recent_turns.after==20 && s.recent_turns.through==20);
     for(int i=0;i<128 && !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=23 AND state=5;");i++)
         assert(RECENT_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
     assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=23 AND state=5;")==1 &&
@@ -678,8 +682,70 @@ static void recent_turns_during_backfill(void)
 #undef RECENT_STEP
 }
 
+static void recent_feed_rollover(void)
+{
+    char dir[]="/tmp/r2-ci-rollover-XXXXXX";assert(mkdtemp(dir));
+    char work[256],queue[256],index[256];
+    assert(snprintf(work,sizeof(work),"%s/work",dir)>0);
+    assert(snprintf(queue,sizeof(queue),"%s/queue",dir)>0);
+    assert(snprintf(index,sizeof(index),"%s/index",dir)>0);
+    sqlite3 *src=NULL;assert(!sqlite3_open(":memory:",&src));
+    create_fixture_log(src);
+    R2EvidenceGeneration generation={0};assert(!r2_evidence_generation_ensure(src,&generation));
+    size_t quota[5]={2,2,2,2,2};R2CISchedulerRuntime s={0};R2CISchedulerReport report={0};
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quota)==R2_CI_PREPARE_OK);
+    s.recent_turns_enabled=s.recurrent.pair_maintenance=1;
+#define ROLLOVER_STEP() r2_ci_scheduler_step(&s,bounds,read_source,src,100,30,2,NULL,NULL,&report)
+    /* An initially empty feed establishes a boundary before a first
+       conversation, rather than absorbing it into later backfill. */
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_IDLE);
+    int64_t empty=s.recent_turns.id;assert(empty>0 && !s.recurrent.turn_scan && !s.recent_turns.after);
+    sql(src,"INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1,'first live turn','reply');");
+    s.ticks_until_feed=100;
+    for(int i=0;i<32 && !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=1;");i++)
+        assert(ROLLOVER_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(s.recent_turns.id==empty && s.recent_turns.after==1 && !s.recurrent.turn_scan);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=1;")==1);
+    s.ticks_until_feed=0;
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH);
+    int64_t first=s.recurrent.turn_scan;assert(first>empty && s.recent_turns.id==first);
+    sql(src,"WITH RECURSIVE ids(id) AS (VALUES(2) UNION ALL SELECT id+1 FROM ids WHERE id<20) "
+        "INSERT INTO r2_log_events SELECT id,'b','b',id,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0 FROM ids;"
+        "INSERT INTO r2_log_pending_conversations SELECT id,'later','reply' FROM r2_log_events WHERE id>1;");
+    /* Finish the short historical range before another recent visit.
+       The next range takes precedence in the scheduler's feed branch. */
+    s.recent_turn_due=0;s.recurrent.next=R2_CI_RECURRENT_SOURCE;
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && report.step.sweep_complete &&
+        !s.recurrent.turn_scan && s.recent_turn_due);
+    s.ticks_until_feed=0;
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH);
+    int64_t second=s.recurrent.turn_scan;R2CITurnScan durable={0};
+    assert(second>first && s.recent_turns.id==second && s.recent_turns.after==1 &&
+        s.recent_turns.through==20 && s.recent_turn_due);
+    assert(r2_ci_turn_scan_read(s.index,second,&durable)==1 && durable.after==1);
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && s.recent_turns.after==2);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=2;")==1 &&
+        r2_ci_turn_scan_read(s.index,second,&durable)==1 && durable.after==1);
+    /* Foreground yield and lineage rejection still cannot move the
+       disposable boundary or the durable feed. */
+    R2CITurnScan before=s.recent_turns;
+    R2EvidenceBounds bad={0};assert(!bounds(src,&bad));
+    bad.through=before.through-1;
+    assert(r2_ci_scheduler_feed_attach(&s,&bad)==R2_CI_FEED_REWOUND &&
+        s.recent_turns.after==before.after && s.recent_turns.id==before.id);
+    for(int i=0;i<512 && r2_ci_scheduler_has_turn_backlog(&s);i++)
+        assert(ROLLOVER_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==20 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt;")==20);
+    r2_ci_scheduler_close(&s);
+    assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
+#undef ROLLOVER_STEP
+}
+
 int main(void)
 {
+    recent_feed_rollover();
     recent_turns_during_backfill();
     char dir[]="/tmp/r2-ci-scheduler-XXXXXX";assert(mkdtemp(dir));
     char work[256],queue[256],index[256],alias[256];

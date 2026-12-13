@@ -18205,8 +18205,7 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
     runtime->resume_extended_enabled = 1;
     R2EvidenceBounds initial_turns = {0};
     if (!r2_cognitive_scheduler_yield(NULL) && !r2_cognitive_scheduler_bounds(NULL, &initial_turns))
-        (void)r2_ci_turn_feed_attach(&runtime->recurrent, runtime->work, runtime->queue,
-                                   runtime->index, &initial_turns);
+        (void)r2_ci_scheduler_feed_attach(runtime, &initial_turns);
     cognitive_context_target = runtime->recurrent.maintenance.target;
     cognitive_context_journal = runtime->recurrent.maintenance.journal;
     cognitive_context_queue = runtime->recurrent.maintenance.queue;
