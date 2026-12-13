@@ -35,10 +35,14 @@ static inline int r2_ci_job_bind(sqlite3_stmt *st,const R2CIRevision *r)
     return rc;
 }
 
-static inline int r2_ci_consolidation_token(sqlite3 *db,R2EvidenceGeneration *out)
+/* Row validation is independent of physical application_id. Call only
+ * inside a role-validated layout boundary; the public legacy wrapper
+ * retains its original physical readiness check. */
+static inline int r2_ci_consolidation_token_row(sqlite3 *db,R2EvidenceGeneration *out)
 {
+    if(!out) return -1;
     *out=(R2EvidenceGeneration){0};
-    if (!r2_ci_schema_ready(db)) return -1;
+    if(!db) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT token FROM main.ci_consolidation_meta WHERE id=1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     R2EvidenceGeneration g={0};
@@ -49,11 +53,18 @@ static inline int r2_ci_consolidation_token(sqlite3 *db,R2EvidenceGeneration *ou
     *out=g;return 0;
 }
 
-static inline int r2_ci_queue_token(sqlite3 *db,R2EvidenceGeneration *out,R2EvidenceGeneration *target)
+static inline int r2_ci_consolidation_token(sqlite3 *db,R2EvidenceGeneration *out)
 {
-    *out=(R2EvidenceGeneration){0};*target=(R2EvidenceGeneration){0};int64_t id=0,v=0;
-    if (!db || r2_ci_scalar(db,"PRAGMA main.application_id;",&id) ||
-        r2_ci_scalar(db,"PRAGMA main.user_version;",&v) || id!=R2_CI_QUEUE_APP_ID || v!=1) return -1;
+    if(!out) return -1;
+    *out=(R2EvidenceGeneration){0};
+    return r2_ci_schema_ready(db)?r2_ci_consolidation_token_row(db,out):-1;
+}
+
+static inline int r2_ci_queue_token_row(sqlite3 *db,R2EvidenceGeneration *out,R2EvidenceGeneration *target)
+{
+    if(!out || !target) return -1;
+    *out=(R2EvidenceGeneration){0};*target=(R2EvidenceGeneration){0};
+    if(!db) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT token,target FROM main.ci_queue_meta WHERE id=1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     R2EvidenceGeneration g={0};
@@ -65,6 +76,15 @@ static inline int r2_ci_queue_token(sqlite3 *db,R2EvidenceGeneration *out,R2Evid
     int ok=p && q && r2_evidence_generation_valid(&g) && r2_evidence_generation_valid(&t) && sqlite3_step(st)==SQLITE_DONE;
     if (sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     *out=g;*target=t;return 0;
+}
+
+static inline int r2_ci_queue_token(sqlite3 *db,R2EvidenceGeneration *out,R2EvidenceGeneration *target)
+{
+    if(!out || !target) return -1;
+    *out=(R2EvidenceGeneration){0};*target=(R2EvidenceGeneration){0};int64_t id=0,v=0;
+    if(!db || r2_ci_scalar(db,"PRAGMA main.application_id;",&id) ||
+        r2_ci_scalar(db,"PRAGMA main.user_version;",&v) || id!=R2_CI_QUEUE_APP_ID || v!=1) return -1;
+    return r2_ci_queue_token_row(db,out,target);
 }
 
 static inline int r2_ci_queue_init(sqlite3 *db,sqlite3 *index)
