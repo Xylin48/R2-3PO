@@ -22,6 +22,7 @@ import tempfile
 import time
 
 import r2_offline_conversation_integration as fixture
+from r2_cognitive_workload_progress import progress
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                       preserve_history, ro, store_snapshot)
 
@@ -43,38 +44,6 @@ def append_corpus(workspace: Path, cohort: str, first: int, count: int) -> set[i
             ids.add(event)
     assert len(ids) == count
     return ids
-
-
-def progress(workspace: Path, cohorts: dict[str, set[int]]) -> dict:
-    """Count exact matching acknowledged job/receipt identities, not just cursor movement."""
-    with closing(ro(workspace / "R2" / "r2_memory.db")) as native:
-        generation = native.execute("SELECT generation FROM r2_ci_store_identity WHERE id=1").fetchone()[0]
-    with closing(ro(workspace / "cognitive-queue.db")) as queue:
-        queue.execute("BEGIN")
-        token, target = queue.execute("SELECT token,target FROM ci_queue_meta WHERE id=1").fetchone()
-        jobs = queue.execute("SELECT native_id,revision,digest,episode,state FROM ci_job "
-                             "WHERE generation=? AND owner=2 AND method=1", (generation,)).fetchall()
-        states = dict(queue.execute("SELECT state,count(*) FROM ci_job GROUP BY state"))
-    with closing(ro(workspace / "cognitive-index.db")) as index:
-        index.execute("BEGIN")
-        assert index.execute("SELECT token FROM ci_consolidation_meta WHERE id=1").fetchone() == (target,)
-        receipts = set(index.execute(
-            "SELECT t.native_id,t.revision,t.digest,t.episode FROM ci_turn_receipt t "
-            "JOIN ci_episode e ON e.id=t.episode JOIN ci_ref r ON r.id=e.anchor_ref "
-            "JOIN ci_member m ON m.episode_id=e.id AND m.ref_id=r.id AND m.role=1 "
-            "WHERE t.generation=? AND t.owner=2 AND t.method=1 AND e.kind='conversation_turn' "
-            "AND r.generation=t.generation AND r.owner=t.owner AND r.native_id=t.native_id", (generation,)))
-        cursor = index.execute("SELECT s.after_id,s.through_id FROM ci_turn_feed f "
-                               "JOIN ci_turn_scan s ON s.id=f.scan_id "
-                               "WHERE f.queue=? AND s.generation=?", (token, generation)).fetchone()
-    admitted = {row[0] for row in jobs}
-    published = {row[0] for row in receipts}
-    acknowledged = {job[:4] for job in jobs if job[4] == 5}
-    done = {row[0] for row in acknowledged & receipts}
-    return {"feed": cursor, "job_states": states,
-            "cohorts": {name: {"total": len(ids), "admitted": len(ids & admitted),
-                              "published": len(ids & published), "acknowledged": len(ids & done),
-                              "remaining": len(ids - done)} for name, ids in cohorts.items()}}
 
 
 def resources(pid: int, workspace: Path) -> dict:
