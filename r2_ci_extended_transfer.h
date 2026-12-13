@@ -144,11 +144,11 @@ static inline int r2_ci_extended_decision_evidence_exact_tx(sqlite3 *work,const 
     return r2_ci_extended_decision_evidence_exact_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,p,state);
 }
 
-static inline int r2_ci_extended_pending_finish_named(sqlite3 *work,R2CIStageNames names,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
+static inline int r2_ci_extended_pending_finish_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
 {
     if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!work || !p || (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
-        !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(work) || sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE) return -1;
     int ok=!r2_ci_extended_decision_evidence_exact_named_tx(work,names,p,R2_CI_KINTENT_PENDING);
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
@@ -159,7 +159,17 @@ static inline int r2_ci_extended_pending_finish_named(sqlite3 *work,R2CIStageNam
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
         !r2_ci_extended_decision_evidence_exact_named_tx(work,names,p,state);
-    return r2_ci_finish(work,ok)?-1:1;
+    return ok?1:-1;
+}
+
+static inline int r2_ci_extended_pending_finish_named(sqlite3 *work,R2CIStageNames names,
+    const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
+{
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
+    if(!work || !p || (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
+        !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_extended_pending_finish_named_tx(work,names,p,state);
+    return r2_ci_finish(work,n==1)?-1:n;
 }
 
 static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
