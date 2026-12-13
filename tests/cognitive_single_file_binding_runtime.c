@@ -1,10 +1,11 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_ci_single_file_scheduler_experiment.h"
+#include "r2_evidence_identity_sqlite.h"
 #include <stdio.h>
 
 /* Read-only binding probe. All expected values come from the detached
  * assembly report; never read expectations from the file under test.
- * Does not run R2, call a source owner or enroll the scheduler. */
+ * Exercise mode uses private SQLite fixtures and never launches R2. */
 static int digit(int c)
 {
     if(c>='0' && c<='9') return c-'0';
@@ -96,6 +97,85 @@ static int exercise_scheduler(sqlite3 *db,const R2CISingleFileExpected *expected
         reader.calls || !sqlite3_get_autocommit(db)) return -1;
     r2_ci_single_file_scheduler_reset(&scheduler);
     return scheduler.db?-1:0;
+}
+
+typedef struct {
+    sqlite3 *derived,*source;
+    int reads;
+} R2CIGapReader;
+
+static int gap_reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    R2CIGapReader *r=context;
+    r->reads++;
+    if(!sqlite3_get_autocommit(r->derived)) return -1;
+    return r2_evidence_read_scoped_sqlite(r->source,owner,after,through,limit,out);
+}
+
+static int deny_gap_read(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)source;
+    if(action==SQLITE_READ && table && column && schema && !strcmp(schema,"main") &&
+        !strcmp(table,"ci_turn_scan_gap") && !strcmp(column,"reason")) {
+        ++*(int *)context;
+        return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected)
+{
+    sqlite3 *source=NULL;
+    if(sqlite3_open(":memory:",&source)!=SQLITE_OK) {
+        if(source) sqlite3_close(source);
+        return -1;
+    }
+    int ok=sqlite3_exec(source,
+        "CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,"
+        "session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,"
+        "related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "INSERT INTO r2_log_events VALUES(3,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0);",
+        NULL,NULL,NULL)==SQLITE_OK;
+    R2EvidenceBounds bounds={0};R2EvidenceGeneration generation={0};
+    R2CIGapReader reader={db,source,0};
+    int64_t scan=0;
+    if(ok) ok=!r2_evidence_generation_ensure(source,&generation) &&
+        !r2_evidence_read_bounds_sqlite(source,R2_EVIDENCE_LIFE_LOG,&bounds) && bounds.through==3 &&
+        r2_ci_single_file_feed_select(db,expected,&bounds,&scan)==R2_CI_FEED_ATTACH &&
+        r2_ci_single_file_scan_step(db,expected,scan,gap_reader,NULL,&reader)==1;
+    R2CITurnGapCursor cursor={0};R2CIFeedResult state=R2_CI_FEED_ERROR;
+    if(ok) ok=r2_ci_single_file_gap_visit(db,expected,&bounds,&state,&cursor)==1 &&
+        state==R2_CI_FEED_IDLE && cursor.scan==scan && cursor.native==3;
+    if(ok) {
+        int denied=0,reads=reader.reads;
+        R2CITurnGapCursor missing=cursor;missing.native=2;
+        ok=r2_ci_single_file_gap_repair(db,expected,&missing,&bounds,gap_reader,&reader)==0 &&
+            reader.reads==reads && sqlite3_get_autocommit(db) &&
+            sqlite3_set_authorizer(db,deny_gap_read,&denied)==SQLITE_OK &&
+            r2_ci_single_file_gap_repair(db,expected,&cursor,&bounds,gap_reader,&reader)==-1 &&
+            denied==1 && reader.reads==reads && sqlite3_get_autocommit(db);
+        if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK) ok=0;
+    }
+    int64_t repaired=0;
+    R2CIJob job={0};
+    if(ok) ok=sqlite3_exec(source,"INSERT INTO r2_log_pending_conversations VALUES(3,'repaired','reply');",
+            NULL,NULL,NULL)==SQLITE_OK &&
+        r2_ci_single_file_gap_repair(db,expected,&cursor,&bounds,gap_reader,&reader)==1 &&
+        !r2_ci_scalar(db,"SELECT repaired_job FROM main.ci_turn_scan_gap;", &repaired) && repaired>0 &&
+        r2_ci_single_file_job_read(db,expected,repaired,&job)==1 && job.state==R2_CI_JOB_PENDING &&
+        job.input.key.id==cursor.native && r2_evidence_key_valid(&job.input.key) &&
+        !memcmp(job.input.key.generation.bytes,bounds.generation.bytes,16);
+    if(ok) {
+        int reads=reader.reads;
+        ok=r2_ci_single_file_gap_repair(db,expected,&cursor,&bounds,gap_reader,&reader)==0 &&
+            reader.reads==reads && sqlite3_get_autocommit(db);
+    }
+    if(sqlite3_close(source)!=SQLITE_OK) ok=0;
+    return ok?0:-1;
 }
 
 static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
@@ -210,7 +290,7 @@ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
                 reader.calls==1 && !sweep.db && sqlite3_get_autocommit(db);
         }
     }
-    if(ok) ok=!exercise_scheduler(db,expected);
+    if(ok) ok=!exercise_scheduler(db,expected) && !exercise_gap_repair(db,expected);
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }

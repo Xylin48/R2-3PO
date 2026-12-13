@@ -182,13 +182,14 @@ static inline int r2_ci_turn_scan_read(sqlite3 *db,int64_t id,R2CITurnScan *out)
     return r2_ci_turn_scan_read_tx(db,id,out);
 }
 
-/* Verify a newly recorded gap without requiring the later repair column
- * to exist in a legacy standalone direct-scan database. */
+/* 1 exact unresolved gap, 0 absent or already repaired, -1 failed read.
+ * A legacy standalone direct-scan database may lack the repair column. */
 static inline int r2_ci_turn_scan_gap_exact_tx(sqlite3 *db,int64_t scan,int64_t native)
 {
     int64_t column=0;
-    if(r2_ci_scalar(db,"SELECT count(*) FROM pragma_table_info('ci_turn_scan_gap','main') WHERE name='repaired_job';",&column) ||
-        (column!=0 && column!=1)) return 0;
+    if(!db || scan<=0 || native<=0 ||
+        r2_ci_scalar(db,"SELECT count(*) FROM pragma_table_info('ci_turn_scan_gap','main') WHERE name='repaired_job';",&column) ||
+        (column!=0 && column!=1)) return -1;
     sqlite3_stmt *st=NULL;
     const char *query=column?"SELECT reason,repaired_job FROM main.ci_turn_scan_gap WHERE scan_id=?1 AND native_id=?2;":
         "SELECT reason,NULL FROM main.ci_turn_scan_gap WHERE scan_id=?1 AND native_id=?2;";
@@ -196,9 +197,18 @@ static inline int r2_ci_turn_scan_gap_exact_tx(sqlite3 *db,int64_t scan,int64_t 
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,scan);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,native);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==1 &&
-        sqlite3_column_type(st,1)==SQLITE_NULL && sqlite3_step(st)==SQLITE_DONE;
-    return sqlite3_finalize(st)==SQLITE_OK && ok;
+    int found=0;
+    if(rc==SQLITE_ROW) {
+        int repaired=sqlite3_column_type(st,1);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_int64(st,0)!=1 ||
+            (repaired!=SQLITE_NULL && (repaired!=SQLITE_INTEGER || sqlite3_column_int64(st,1)<=0))) {
+            rc=SQLITE_ERROR;
+        } else {
+            found=repaired==SQLITE_NULL;
+            rc=sqlite3_step(st);
+        }
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
 }
 
 /* Atomically record the examined position and any invalid-turn gap.
@@ -231,7 +241,7 @@ static inline int r2_ci_turn_scan_checkpoint_using_tx(sqlite3 *db,const R2CITurn
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
     if(ok) ok=r2_ci_turn_scan_exact_using_tx(db,s->id,&s->generation,next,s->through,done,layout,layout_expected) &&
-        (!gap || r2_ci_turn_scan_gap_exact_tx(db,s->id,gap));
+        (!gap || r2_ci_turn_scan_gap_exact_tx(db,s->id,gap)==1);
     if(ok && check_mode) ok=!r2_ci_turn_scan_mode(db,s->id,queue);
     if(ok && bound) ok=bound(db,expected);
     return ok?0:-1;

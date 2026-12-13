@@ -156,7 +156,8 @@ static inline int r2_ci_single_file_gap_boundary_tx(sqlite3 *db,const R2CISingle
     if(bounds->through<latest.through || scan.after<cursor->native ||
         memcmp(latest.generation.bytes,bounds->generation.bytes,16) ||
         memcmp(scan.generation.bytes,bounds->generation.bytes,16)) return 0;
-    if(!r2_ci_turn_scan_gap_exact_tx(db,cursor->scan,cursor->native)) return 0;
+    n=r2_ci_turn_scan_gap_exact_tx(db,cursor->scan,cursor->native);
+    if(n<=0) return n;
     *selected=feed;*key=(R2EvidenceKey){scan.generation,R2_EVIDENCE_LIFE_LOG,cursor->native};
     return 1;
 }
