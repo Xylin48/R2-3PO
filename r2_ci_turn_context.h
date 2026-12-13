@@ -550,4 +550,17 @@ static inline int r2_ci_turn_formation_bounds_match(const R2CITurnCueReceipt *cu
         turn>cue->key.id && bounds && bounds->owner==R2_EVIDENCE_LIFE_LOG &&
         bounds->through>=turn && !memcmp(bounds->generation.bytes,cue->key.generation.bytes,16);
 }
+
+/* Only the first actually delivered eligible relation may redirect
+ * this turn's existing formation opportunity. Retrieval or formatting
+ * alone is not delivery. No native check or mutation occurs here; the
+ * selected receipt is checked again when the native turn commits. */
+static inline int r2_ci_turn_formation_feedback(R2CITurnCueReceipt *cue,int *accepted,
+    const R2CITurnCueReceipt *anchor,int delivered)
+{
+    if(!cue || !accepted || !delivered || *accepted || !anchor ||
+        !r2_evidence_key_valid(&anchor->key) || anchor->key.owner!=R2_EVIDENCE_LIFE_LOG)
+        return 0;
+    *cue=*anchor;*accepted=1;return 1;
+}
 #endif
