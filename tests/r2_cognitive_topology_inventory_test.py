@@ -1,11 +1,15 @@
 from contextlib import closing
+import fcntl
 import hashlib
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from r2_cognitive_topology_inventory import schema_catalog, topology_catalog, index_partition
+from r2_cognitive_topology_report import verified_topology_catalog, audit
 
 
 class TopologyTest(unittest.TestCase):
@@ -103,7 +107,7 @@ class TopologyTest(unittest.TestCase):
                 CREATE VIEW cross_view AS SELECT local_view.id FROM local_view JOIN Episodic USING(id);
                 CREATE VIEW nested_cross AS SELECT id FROM cross_view;
                 CREATE VIEW constant_view AS SELECT 1 AS id;
-                CREATE TRIGGER view_write INSTEAD OF INSERT ON local_view BEGIN
+                CREATE TRIGGER view_write INSTEAD OF INSERT ON LOCAL_VIEW BEGIN
                     INSERT INTO Episodic VALUES(new.id); END;
                 CREATE TRIGGER dormant AFTER UPDATE OF nonexistent ON Knowledge BEGIN
                     INSERT INTO Episodic VALUES(new.id); END;
@@ -142,6 +146,65 @@ class TopologyTest(unittest.TestCase):
             self.assertTrue(catalog["unresolved_schema_accesses"])
             self.assertTrue(split["requires_explicit_cross_store_contract"])
             self.assertFalse(split["production_equivalence_proven"])
+
+    def test_sealed_catalog_uses_leases_and_exact_manifest_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            root = parent / "native"
+            root.mkdir()
+            paths = {name: root / Path(name).name for name in audit.COGNITIVE_DATABASES}
+            for path in paths.values():
+                self.create(path, "CREATE TABLE example(id INTEGER);")
+            sealed = parent / "sealed"
+            audit.create_snapshot_set(root, sealed, cognitive_paths=paths)
+            before = audit.verify_snapshot_manifest(sealed)
+            report = verified_topology_catalog(sealed)
+            self.assertEqual(report["snapshot_manifest_sha256"], before["manifest_sha256"])
+            for locked in (sealed, sealed / "Cognitive"):
+                fd = os.open(locked, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    with self.assertRaisesRegex(OSError, "directory is in use"):
+                        verified_topology_catalog(sealed)
+                finally:
+                    os.close(fd)
+            seal = sealed / audit.SNAPSHOT_MANIFEST
+            original = seal.read_bytes()
+
+            def reseal(paths):
+                result = topology_catalog(paths)
+                seal.write_bytes(original + b" ")
+                return result
+
+            # Even an equivalent JSON encoding is a different seal. This
+            # simulates an external writer that ignores cooperating locks.
+            with patch("r2_cognitive_topology_report.topology_catalog", side_effect=reseal):
+                with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                    verified_topology_catalog(sealed)
+            after = audit.verify_snapshot_manifest(sealed)
+            self.assertEqual(after["status"], "verified")
+            self.assertEqual(after["present"], before["present"])
+            self.assertNotEqual(after["manifest_sha256"], before["manifest_sha256"])
+            seal.write_bytes(original)
+            self.assertEqual(verified_topology_catalog(sealed), report)
+
+    def test_invalid_nested_view_is_reported_not_silently_placed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "index.db"
+            self.create(path, """
+                CREATE TABLE a(id INTEGER);
+                CREATE TABLE b(id INTEGER);
+                CREATE VIEW broken AS SELECT id FROM nonexistent;
+                CREATE VIEW dependent AS SELECT id FROM broken;
+                CREATE TRIGGER write_broken INSTEAD OF INSERT ON broken BEGIN
+                    INSERT INTO a VALUES(new.id); END;
+            """)
+            catalog = schema_catalog(path)
+            split = index_partition(catalog, {"b"})
+            self.assertTrue(catalog["compile_failures"])
+            self.assertFalse(split["view_placements"])
+            self.assertEqual({item["view"] for item in split["unresolved_views"]}, {"broken", "dependent"})
+            self.assertTrue(split["requires_explicit_cross_store_contract"])
 
     def test_compilation_failure_not_equivalence(self):
         with tempfile.TemporaryDirectory() as directory:
