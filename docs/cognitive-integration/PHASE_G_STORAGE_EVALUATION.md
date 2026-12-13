@@ -199,3 +199,39 @@ epochs. It must also adapt role-specific metadata, all same-name
 objects, and contention/transaction ownership, before any resource
 comparison is called equivalent. Do not use CREATE IF NOT EXISTS as
 an implicit table coalescing or migration mechanism.
+
+### Single physical file: stage subcomponent prototype (Audits 703–707)
+
+The two role-local stage namespaces use the fixed prefixes r2w_ and
+r2i_. Their four tables, local foreign keys and trigger bodies derive
+from the same DDL as the production legacy namespace. All nine durable
+stage SQL statements have corresponding explicit variants; existing
+entry points still select the legacy namespace. The original stage
+wire codec, checksum, replay, progress and verification logic is reused
+rather than duplicated.
+
+The experimental pair initializer in tests/r2_ci_stage_pair_experiment.h
+creates both namespaces and an identity record in one transaction on
+a blank physical file. Application ID 0x52325347 identifies the stage
+experiment, not any production role. Workspace, queue, target and journal
+tokens remain distinct lineage fields. Workspace and index stage
+versions are recorded independently. The queue token is provenance only;
+no queue schema is provided. Validation checks the exact expected
+catalog and identity, plus foreign keys. Creation refuses existing
+schema; validation never repairs a missing trigger or replaces lineage.
+
+The schema fixture exercises independent rows, foreign-key boundaries,
+mutation invalidation, failure rollback, reopen and shared-file writer
+contention. The semantic fixture replays actual manifest wire frames
+into both namespaces through the existing durable stage algorithms,
+including interrupted destination progress and independent verification.
+Both are regression definitions; execution on the new committed code
+remains outstanding. A source comparison confirmed all nine legacy
+SQL statement texts unchanged.
+
+This is a partial CI-22 prototype, not an equivalent whole runtime.
+The scheduler, independent fresh verifier, result/observation tables,
+role readiness, source ownership and other direct SQL dependencies
+still need explicit layout adaptation. Shared-file write locking differs
+from separate-file locking. No topology selection, runtime activation
+or measured resource improvement follows from this implementation.
