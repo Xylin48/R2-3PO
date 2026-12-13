@@ -6728,3 +6728,46 @@ native source and newest dialogue preserved. These assertions are
 written but the full executable fixture has not yet been run.
 This is an independent context-allocation defect, not a claim that it
 was the sole cause of the original 96-history mixed failure.
+
+Audit 630 local verification (actually executed): read back 9422f59
+and extracted the exact pair helpers/admission (3765 ASCII bytes,
+FNV-1a 794da1e7), compact reservation (928/4d93f0e7), and review
+reservation (672/7d8a2b88). Compiled in a local fixture wrapper with
+Debian cc 14.2.0, strict C11 warnings, ASan+UBSan, leak inspection
+disabled. Exit 0. Exhaustively checked every byte allowance from zero
+through the exact pair boundary; complete, partial, missing, wrong-role
+and equal-text-but-different-identity sources; original source and
+used/system counts preserved on refusal; unbound legacy admission.
+Compact reservation passed exact budget and rejected a byte short,
+visual-notice reservation, explicit recall, reviewed query, pending
+activity review and missing source. Historical review reservation
+passed half-room boundary and refused when no remaining reviewable
+section or optional-history path. This is exact extracted allocation
+logic with fixture wrappers, not a complete native build or the full
+serializer regression. No DNS or socket changes.
+
+### Audit 631 | 2026-12-12 | P5 Phase F | Verify exact bound native archive at the model boundary
+
+The existing mixed acceptance matched the learned receipt and a
+reported-preference substring anywhere in supplied context. Its
+crowded variant also matched a lookup cue ID and source text
+independently, but could accept a different archive record with the
+same text. Require one actual current adoption lookup, exact result
+identity, complete bounded fresh checks, final pair allocation and
+learned-relation prompt audit, exact candidate/cue label and the
+contiguous native Archived conversation block carrying the selected
+ID, original user utterance and original R2 reply. Apply these checks
+to both normal and crowded positive cases, retaining >12 position
+only for the crowded case. Return the verified receipt details in
+benchmark JSON. Correction still requires original native evidence
+and absence of prior current adoption/synthesis. No fixture marker
+is a substitute for native source ownership. No production change.
+The full native gate remains outstanding.
+
+Decision: the prior full-policy allocation contract intentionally
+keeps learned metadata optional. Do not force the compact policy or
+increase the model window merely to admit an optional relationship
+when all existing required material fits. Actual whole-pair omission
+under a tight budget is distinguishable from discovery failure;
+V36 still needs a positive real native consumption case and V40
+requires measured mixed-load behavior.

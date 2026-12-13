@@ -129,8 +129,51 @@ def seed_recall_pressure(workspace: Path) -> set[int]:
     return ids
 
 
+def verify_bound_adoption_context(supplied: str, trace: list[str], rows: dict[int, tuple],
+                                  result_id: int, crowd_recall: bool) -> dict:
+    """Require the exact native cue used by the current adopted result.
+
+    The seeded original conversations are archived rows without duplicate
+    event details. Their native renderer supplies one contiguous labeled
+    block containing the event ID and both original utterances.
+    """
+    diagnostics = [line for line in trace
+                   if "Foreground relation lookup" in line or
+                      "Bound relation allocation" in line or
+                      "stage=conversation-answer" in line]
+    receipt = f"Extended adoption receipt in index={result_id}; observed historical roots=53."
+    assert receipt in supplied and "A revisable scoped pattern across the supplied preferences." in supplied, (
+        f"Missing current adoption {result_id}; "
+        f"prior_reconsideration={'Prior extended adoption receipt=' in supplied}; "
+        f"native_evidence={'Original user message: reported preference' in supplied}; "
+        f"diagnostics={diagnostics!r}")
+    # R2_CI_ADOPTION_CURRENT is 1; the trace must identify the same
+    # independently published result as the actual model-bound metadata.
+    matches = [re.search(r"rc=1 candidate=(\d+) adoption=(\d+) state=1 extended=1 "
+                         r"fresh=(\d+)/(\d+) cue=(\d+) position=(\d+)\.", line)
+               for line in diagnostics if "Foreground relation lookup" in line]
+    matched = [tuple(map(int, match.groups())) for match in matches if match]
+    assert len(matched) == 1, diagnostics
+    candidate, adoption, checked, needed, cue, position = matched[0]
+    assert candidate > 0 and adoption == result_id and 0 < checked == needed <= 6, matched
+    assert position > (12 if crowd_recall else 0), matched
+    assert any("Bound relation allocation relation=1 native_cue=1 pair=1." in line
+               for line in diagnostics), diagnostics
+    assert any("stage=conversation-answer" in line and "learned_relation=1" in line
+               for line in diagnostics), diagnostics
+    assert cue in rows and rows[cue][-2].startswith("reported preference "), rows.get(cue)
+    original_user, original_reply = rows[cue][-2:]
+    original = (f"  Archived conversation [{cue}] (historical dialogue):\n"
+                f"    Original user message: {original_user}\n"
+                f"    Original R2 response: {original_reply}\n")
+    assert f"Related scoped relation {candidate} (Life Log cue {cue}):" in supplied, diagnostics
+    assert original in supplied, f"Missing exact native archive block for cue {cue}"
+    return {"candidate": candidate, "result": adoption, "cue": cue,
+            "position": position, "verified_sources": checked}
+
+
 def verify_foreground_recall(process, log_path: Path, workspace: Path, expected: int,
-                             crowd_recall: bool = False) -> None:
+                             crowd_recall: bool = False) -> dict | None:
     assert process.stdin is not None
     with fixture.LocalOllama.lock:
         start = len(fixture.LocalOllama.requests)
@@ -153,40 +196,16 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
         assert len(planners) == 1, "The deterministic pressure plan must be requested through native inference"
     assert len(recalls) == 1
     supplied = "\n".join(message["content"] for message in recalls[0] if message["role"] == "system")
-    assert "Original user message: reported preference" in supplied
     if expected == APPLIED:
         with closing(ro(workspace / "cognitive-index.db")) as db:
             ((result_id,),) = db.execute("SELECT id FROM ci_extended_result_v1").fetchall()
-        receipt = f"Extended adoption receipt in index={result_id}; observed historical roots=53."
-        if receipt not in supplied or "A revisable scoped pattern across the supplied preferences." not in supplied:
-            # Report the actual boundary, not a generic missing substring.
-            # Distinguish a missing/invalid native cue, reconsideration,
-            # and an interpretation omitted by the final input allocator.
-            diagnostic = [line for line in log_path.read_text(errors="replace").splitlines()[log_start:]
-                          if "Foreground relation lookup" in line or
-                             "stage=conversation-answer" in line]
-            raise AssertionError(
-                f"Missing current adoption {result_id}; "
-                f"prior_reconsideration={'Prior extended adoption receipt=' in supplied}; "
-                f"native_evidence={'Original user message: reported preference' in supplied}; "
-                f"diagnostics={diagnostic!r}")
-        if crowd_recall:
-            # The native observation must have crossed the old prefix,
-            # not merely coexist with many unrelated rows in the prompt.
-            trace = log_path.read_text(errors="replace").splitlines()[log_start:]
-            matches = [re.search(r"rc=1 candidate=\d+ adoption=(\d+) state=\d+ extended=1 "
-                                 r"fresh=(\d+)/(\d+)\.?(?: )cue=(\d+) position=(\d+)\.", line)
-                       for line in trace if "Foreground relation lookup" in line]
-            matched = [tuple(map(int, match.groups())) for match in matches if match]
-            assert len(matched) == 1, trace[-25:]
-            adoption, checked, needed, cue, position = matched[0]
-            assert adoption == result_id and 0 < checked == needed <= 6 and position > 12, matched
-            rows, _ = native_snapshot(workspace)
-            assert rows[cue][-2].startswith("reported preference "), rows.get(cue)
-            assert f"Life Log cue {cue}" in supplied and rows[cue][-2] in supplied
-    else:
-        assert "Extended adoption receipt in index=" not in supplied
-        assert "A revisable scoped pattern across the supplied preferences." not in supplied
+        trace = log_path.read_text(errors="replace").splitlines()[log_start:]
+        rows, _ = native_snapshot(workspace)
+        return verify_bound_adoption_context(supplied, trace, rows, result_id, crowd_recall)
+    assert "Original user message: reported preference" in supplied
+    assert "Extended adoption receipt in index=" not in supplied
+    assert "A revisable scoped pattern across the supplied preferences." not in supplied
+    return None
 
 
 def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
@@ -216,6 +235,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     cohorts = {"historical": historical | set(initial_rows), "appended": set(), "foreground": set()}
     markers: set[str] = set()
     overlaps = 0
+    recall_receipt = None
     os.environ["R2_TEST_COGNITIVE"] = "1"
     env = fixture.runtime_environment(workspace, url, 8192)
     for phase, turns in enumerate((2, args.turns)):
@@ -240,7 +260,8 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     # reply measurement. Keep observer lock churn low.
                     await_condition(process, log_path, completed, timeout=args.wait_seconds,
                                     poll_interval=0.5)
-                    verify_foreground_recall(process, log_path, workspace, expected, args.crowd_recall)
+                    recall_receipt = verify_foreground_recall(
+                        process, log_path, workspace, expected, args.crowd_recall)
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: extended_status(workspace)[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -274,6 +295,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
         assert final[0:2] == (OBSOLETE, 0)
     return {"initial": initial, "pending_at_restart": at_restart, "terminal": final,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
+            "foreground_recall_receipt": recall_receipt,
             "progress": progress(workspace, cohorts)}
 
 
