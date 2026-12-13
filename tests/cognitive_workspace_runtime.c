@@ -60,6 +60,45 @@ int main(void)
     assert(r2_ci_workspace_resolve(&w,idx,one,reader,NULL,&p)==R2_CI_WORKSPACE_UNAVAILABLE && !p.page.records);
     assert(r2_ci_workspace_resolve(&w,idx,one,reader,source,&p)==R2_CI_WORKSPACE_READY);
     r2_evidence_scoped_release(&p);
+    /* A restored index can contain matching bytes but an older observed
+       receipt. Neither resolve nor explicit rebinding may regress the
+       durable workspace activation. */
+    R2CIRevision old_b=b;
+    for(int i=0;i<4;i++) b=refresh(idx,&k2,source);
+    assert(b.observation>old_b.observation+1);
+    assert(!r2_ci_workspace_deactivate(&w,two,0) &&
+        !r2_ci_workspace_activate(&w,idx,&b,R2_CI_FOCUS_REQUEST,&again) && again==two &&
+        !r2_ci_workspace_checkpoint(db,&w));
+    R2CIWorkspace saved=w;
+    sql(idx,"UPDATE ci_source_revision SET observation=revision WHERE owner=1 AND native_id=2;");
+    assert(r2_ci_workspace_activate(&w,idx,&old_b,R2_CI_FOCUS_REQUEST,&again)==-1 && !again &&
+        r2_ci_workspace_equal(&w,&saved));
+    assert(r2_ci_workspace_resolve(&w,idx,two,reader,source,&p)==R2_CI_WORKSPACE_STALE && !p.page.records);
+    assert(!r2_ci_workspace_deactivate(&w,two,0));
+    R2CIWorkspace suspended=w;
+    assert(r2_ci_workspace_activate(&w,idx,&old_b,R2_CI_FOCUS_REQUEST,&again)==-1 && !again &&
+        r2_ci_workspace_equal(&w,&suspended));
+    do {b=refresh(idx,&k2,source);} while(b.observation<saved.items[1].receipt.observation);
+    assert(!r2_ci_workspace_activate(&w,idx,&b,R2_CI_FOCUS_REQUEST,&again) && again==two);
+    assert(r2_ci_workspace_resolve(&w,idx,two,reader,source,&p)==R2_CI_WORKSPACE_READY);
+    r2_evidence_scoped_release(&p);
+    assert(!r2_ci_workspace_checkpoint(db,&w));
+    /* SQLite integers must be checked before narrowing to C enums. */
+    const char *wide_faults[]={
+        "UPDATE ci_workspace_item SET priority=priority+4294967296 WHERE id=new.id;",
+        "UPDATE ci_workspace_item SET state=state+4294967296 WHERE id=new.id;"
+    };
+    assert(!r2_ci_workspace_deactivate(&w,two,0));
+    for(size_t i=0;i<sizeof(wide_faults)/sizeof(wide_faults[0]);i++) {
+        char *trigger=sqlite3_mprintf("CREATE TEMP TRIGGER distort_workspace AFTER INSERT ON main.ci_workspace_item BEGIN %s END;",wide_faults[i]);
+        assert(trigger);sql(db,trigger);sqlite3_free(trigger);
+        assert(r2_ci_workspace_checkpoint(db,&w)==-1 && sqlite3_get_autocommit(db) &&
+            r2_ci_workspace_load(db,&stale)==0 && stale.generation==w.checkpoint &&
+            stale.items[1].state==R2_CI_ACTIVE);
+        sql(db,"DROP TRIGGER temp.distort_workspace;");
+    }
+    assert(!r2_ci_workspace_checkpoint(db,&w));
+    assert(!r2_ci_workspace_activate(&w,idx,&b,R2_CI_FOCUS_REQUEST,&again) && again==two);
     assert(r2_ci_workspace_deactivate(&w,one,1)==0 && w.count==1);
     assert(r2_ci_workspace_activate(&w,idx,&c,R2_CI_FOCUS_BACKGROUND,&again)==0 && again>two);
     assert(r2_ci_workspace_checkpoint(db,&w)==0 && r2_ci_workspace_load(db,&stale)==0 && stale.count==2 && stale.next_id==w.next_id);
