@@ -298,6 +298,7 @@ static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *bind
     int found=r2_ci_extended_pending_read_range_tx(work,binding,*after,through,&p,&source);
     if(r2_ci_finish(work,found>=0)) return -1;
     if(!found) {*after=0;return 0;}
+    *state=R2_CI_KINTENT_PENDING;
     *after=p.receipt;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int replay=r2_ci_extended_result_replay_tx(index,&p,&source);

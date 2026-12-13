@@ -35,7 +35,7 @@ typedef struct {
     R2CIRecurrentCursor candidates,history_candidates,inventory_candidates;
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t extended_after,extended_through;
-    int extended_turn;
+    int extended_turn, resume_extended_enabled, resume_extended_due;
     R2CIExtendedFlights extended_flights;
 } R2CISchedulerRuntime;
 typedef enum {
@@ -674,6 +674,25 @@ static inline int r2_ci_scheduler_formation_accept(R2CISchedulerRuntime *s,
     return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,out->candidate);
 }
 
+/* Already admitted delivery can share the cooperative slice. Discovery
+ * and ordinary intent rotation still occur through their usual lane. */
+static inline unsigned r2_ci_scheduler_active_extended_slot(const R2CISchedulerRuntime *s)
+{
+    if(s && s->resume_extended_enabled) {
+        const R2CIExtendedFlights *flights=&s->extended_flights;
+        for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
+            unsigned slot=(flights->next+i)%R2_CI_EXTENDED_FLIGHTS;
+            if(flights->slot[slot].receipt) return slot;
+        }
+    }
+    return R2_CI_EXTENDED_FLIGHTS;
+}
+
+static inline int r2_ci_scheduler_has_extended_delivery(const R2CISchedulerRuntime *s)
+{
+    return r2_ci_scheduler_active_extended_slot(s)<R2_CI_EXTENDED_FLIGHTS;
+}
+
 /* The existing ready index makes this an existence probe, even with a
  * long retained history. Claim recovery and deferred retries keep their
  * ordinary pacing when no turn scan or pending consolidation remains. */
@@ -765,6 +784,22 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         s->recent_turn_due=0;
         if(recent!=R2_CI_SCHED_IDLE) {out->status=recent;return out->status;}
     }
+    if(s->resume_extended_due) {
+        unsigned slot=r2_ci_scheduler_active_extended_slot(s);
+        if(slot<R2_CI_EXTENDED_FLIGHTS && yield && yield(yield_ctx)) {
+            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};return out->status;
+        }
+        s->resume_extended_due=0;
+        if(slot<R2_CI_EXTENDED_FLIGHTS) {
+            R2CIExtendedFlights *flights=&s->extended_flights;
+            if(!r2_ci_scheduler_extended_flight_valid(flights)) return out->status;
+            int rc=r2_ci_scheduler_extended_flight_step(s,flights->slot[slot].receipt,slot,read,source,out);
+            flights->next=(slot+1)%R2_CI_EXTENDED_FLIGHTS;
+            out->intent_lane=4;
+            if(rc>=0) out->status=R2_CI_SCHED_UNIT;
+            return out->status;
+        }
+    }
     int idle_gap_probe=0;
     if(!s->ticks_until_gap) {
         s->ticks_until_gap=feed_interval;
@@ -821,6 +856,8 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
     } else {
         if(out->step.lane==R2_CI_RECURRENT_SOURCE)
             s->recent_turn_due=out->step.status==R2_CI_RECURRENT_PROGRESS && s->recurrent.turn_scan;
+        if(out->step.lane==R2_CI_RECURRENT_MAINTENANCE)
+            s->resume_extended_due=r2_ci_scheduler_has_extended_delivery(s);
         if(s->ticks_until_feed) s->ticks_until_feed--;
         if(s->ticks_until_gap) s->ticks_until_gap--;
         if(s->ticks_until_intent) s->ticks_until_intent--;

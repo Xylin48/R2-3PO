@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <unistd.h>
 static int yield_on_receipt_check(void *ctx){return --*(int *)ctx==0;}
+static int fixture_log_bounds(void *ctx,R2EvidenceBounds *out)
+{return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
@@ -939,6 +941,26 @@ static void concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceG
             assert(r2_ci_scheduler_extended_next(s,reader,src,&report)==1);
         int64_t before[2]={flight_position(s,p[0].receipt),flight_position(s,p[1].receipt)};
         assert(before[0]>0 && before[1]>0);
+        if(!restart) {
+            /* A supplemental visit advances one already admitted
+               flight and leaves ordinary dispatch and discovery next. */
+            int old_discovery=s->extended_flights.discover_first,stop=2;
+            unsigned old_intent=s->intent_lane,old_feed=s->ticks_until_feed;
+            int64_t old_after=s->extended_after,old_through=s->extended_through;
+            s->ticks_until_feed=1;s->resume_extended_enabled=s->resume_extended_due=1;
+            assert(r2_ci_scheduler_has_extended_delivery(s) &&
+                r2_ci_scheduler_step(s,fixture_log_bounds,reader,src,100,8,2,
+                    yield_on_receipt_check,&stop,&report)==R2_CI_SCHED_YIELDED &&
+                s->resume_extended_due && flight_position(s,p[0].receipt)==before[0] &&
+                flight_position(s,p[1].receipt)==before[1]);
+            assert(r2_ci_scheduler_step(s,fixture_log_bounds,reader,src,100,8,2,
+                    NULL,NULL,&report)==R2_CI_SCHED_UNIT && report.intent_lane==4 &&
+                !s->resume_extended_due && s->intent_lane==old_intent && s->ticks_until_feed==1 &&
+                s->extended_flights.discover_first==old_discovery && s->extended_after==old_after &&
+                s->extended_through==old_through &&
+                flight_position(s,p[0].receipt)+flight_position(s,p[1].receipt)==before[0]+before[1]+1);
+            s->ticks_until_feed=old_feed;s->resume_extended_enabled=0;
+        }
         for(int unit=0;unit<8;unit++) {
             int stop=1;
             unsigned char snapshot[sizeof(s->extended_flights)];
@@ -997,7 +1019,24 @@ static void fixture_native_inputs(sqlite3 *src,int roots)
     }
 }
 
-static int seed_compatibility(const char *dir,int boundary)
+/* Fill a schema-only database made by the real executable. Archived
+ * rows already have their final native representation when R2 starts. */
+static void fixture_archived_inputs(sqlite3 *src)
+{
+    assert(!scalar(src,"SELECT count(*) FROM r2_log_events;") &&
+        !scalar(src,"SELECT count(*) FROM r2_log_conversations;") &&
+        !scalar(src,"SELECT count(*) FROM r2_log_pending_conversations;"));
+    sql(src,"PRAGMA foreign_keys=ON;BEGIN;"
+        "WITH RECURSIVE ids(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM ids WHERE id<53) "
+        "INSERT INTO r2_log_events(id,utc_time,local_time,monotonic_ms,category,event_type,summary,source) "
+        "SELECT id,'2026-12-12 00:00:00','2026-12-12 00:00:00',id,'conversation','conversation_turn','test turn','r2_talk' FROM ids;"
+        "INSERT INTO r2_log_conversations(id,event_id,user_text,assistant_text) "
+        "SELECT id,id,printf('reported preference %d',id),'assistant interpretation' FROM r2_log_events;"
+        "INSERT INTO r2_sensory_journal(event_id,journal_kind,indexed_utc) "
+        "VALUES(3,'conversation','2026-12-12 00:00:00');COMMIT;");
+}
+
+static int seed_compatibility(const char *dir,int boundary,int executable)
 {
     char work[4096],queue[4096],index[4096],native[4096];
     assert(dir && dir[0]=='/' && boundary>=1 && boundary<=4);
@@ -1005,16 +1044,20 @@ static int seed_compatibility(const char *dir,int boundary)
     char *paths[]={work,queue,index,native};
     for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++) {
         int n=snprintf(paths[i],sizeof(work),"%s/%s",dir,names[i]);
-        assert(n>0 && (size_t)n<sizeof(work) && access(paths[i],F_OK)!=0);
+        assert(n>0 && (size_t)n<sizeof(work));
+        assert((access(paths[i],F_OK)==0)==(executable && i==3));
     }
     sqlite3 *src=NULL;
-    assert(sqlite3_open_v2(native,&src,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE,NULL)==SQLITE_OK);
-    fixture_native_inputs(src,53);
+    int flags=SQLITE_OPEN_READWRITE;
+    if(!executable) flags|=SQLITE_OPEN_CREATE;
+    assert(sqlite3_open_v2(native,&src,flags,NULL)==SQLITE_OK);
+    if(executable) fixture_archived_inputs(src);
+    else fixture_native_inputs(src,53);
     R2EvidenceGeneration g={0};
     assert(!r2_evidence_generation_ensure(src,&g));
-    size_t quotas[5]={2,2,2,2,2};
+    const size_t quotas[5]={2,2,2,2,2}, executable_quotas[5]={16,16,8,8,8};
     R2CISchedulerRuntime s={0};
-    assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+    assert(r2_ci_scheduler_open(&s,work,queue,index,executable?executable_quotas:quotas)==R2_CI_PREPARE_OK &&
         !r2_ci_scheduler_enable_reasoning(&s));
     R2CIRegistryOwner owner={0};
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
@@ -2351,7 +2394,10 @@ int main(int argc,char **argv)
 {
     if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
         strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='4')
-        return seed_compatibility(argv[2],argv[3][0]-'0');
+        return seed_compatibility(argv[2],argv[3][0]-'0',0);
+    if(argc==4 && !strcmp(argv[1],"--seed-executable") &&
+        strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
+        return seed_compatibility(argv[2],argv[3][0]-'0',1);
     if(argc!=1) return 2;
     assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));
     puts("Verified extended choice, publication, restart and revision-aware recall.");

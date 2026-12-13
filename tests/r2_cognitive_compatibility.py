@@ -220,12 +220,12 @@ def store_bytes(workspace: Path) -> dict[str, str]:
             for p in sorted(workspace.glob("cognitive-*.db*")) if p.is_file()}
 
 
-def await_condition(process, log: Path, predicate, timeout: int = 45) -> None:
+def await_condition(process, log: Path, predicate, timeout: int = 45, *, poll_interval: float = 0.05) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and process.poll() is None:
         if predicate():
             return
-        time.sleep(0.05)
+        time.sleep(poll_interval)
     raise AssertionError(f"Runtime condition failed (exit={process.poll()}):\n"
                          + log.read_text(errors="replace")[-12000:])
 

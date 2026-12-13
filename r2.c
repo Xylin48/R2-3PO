@@ -17954,6 +17954,7 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
     /* Pin the startup history before foreground input is accepted.
        Restart reattaches the original incomplete range. */
     runtime->recent_turns_enabled = 1;
+    runtime->resume_extended_enabled = 1;
     R2EvidenceBounds initial_turns = {0};
     if (!r2_cognitive_scheduler_yield(NULL) && !r2_cognitive_scheduler_bounds(NULL, &initial_turns))
         (void)r2_ci_turn_feed_attach(&runtime->recurrent, runtime->work, runtime->queue,
@@ -18076,7 +18077,7 @@ static void *post_turn_scheduler(void *opaque)
                 if (elapsed < turn_slice_started || elapsed - turn_slice_started >= turn_slice_ms)
                     break;
                 turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
-                if (!turn_backlog)
+                if (!turn_backlog && !r2_ci_scheduler_has_extended_delivery(&cognitive))
                     break;
             }
         }
