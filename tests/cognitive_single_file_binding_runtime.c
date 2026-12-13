@@ -394,6 +394,31 @@ static int exercise_selected_classification(sqlite3 *db,const R2CISingleFileExpe
 /* Use the actual scoped native reader and committed revisions for
  * selected-concept payload. A later native change cannot return the
  * old page, even when the workspace checkpoint itself is unchanged. */
+/* The same foreground review and metadata renderer used by the live
+ * caller, with actual native retrieval receipts and no derived writes. */
+static int exercise_foreground_context(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CITurnCueReceipt *cue,int64_t candidate,R2CIGapReader *reader,int stale)
+{
+    int64_t id=cue->key.id,selected=0;
+    R2CITurnConceptContext context={0};
+    R2CITurnCueReceipt feedback={0};
+    R2CISingleFileExpected wrong=*expected;
+    wrong.catalog[0]^=1;
+    int reads=reader->reads;
+    if(r2_ci_single_file_turn_context(db,&wrong,&cue->key.generation,&id,1,cue,gap_reader,reader,&context)!=-1 ||
+        context.review.candidate || reader->reads!=reads || !sqlite3_get_autocommit(db)) return -1;
+    int n=r2_ci_single_file_turn_context(db,expected,&cue->key.generation,&id,1,cue,gap_reader,reader,&context);
+    if(stale) return n==0 && !context.review.candidate && sqlite3_get_autocommit(db)?0:-1;
+    if(n!=1 || context.review.candidate!=candidate || context.verified!=2 || context.sources!=2 ||
+        context.adoption.state!=R2_CI_ADOPTION_NONE || !r2_evidence_key_equal(&context.cue,&cue->key) ||
+        !sqlite3_get_autocommit(db)) return -1;
+    char *metadata=r2_ci_turn_context_text(&context,&selected,&feedback);
+    int ok=metadata && selected==id && strstr(metadata,"selection-fixture") &&
+        strstr(metadata,"recorded interpretations, not established truth") &&
+        !r2_evidence_key_valid(&feedback.key);
+    free(metadata);return ok?0:-1;
+}
+
 static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2EvidenceGeneration *generation,R2CIGapReader *reader)
 {
@@ -434,10 +459,12 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
     if(position==v.selection.refresh.sources.count) return -1;
     R2EvidenceScopedPage page={0};
     R2CIConceptRefreshResult n=r2_ci_single_file_selection_payload(&v,position,gap_reader,reader,&page);
+    R2CITurnCueReceipt cue={.key=b};
     ok=n==R2_CI_CONCEPT_REFRESH_COMPLETE && page.page.count==1 && page.page.records &&
-        page.page.records[0].id==b.id;
+        page.page.records[0].id==b.id && !r2_ci_digest_record(&b,page.page.records,cue.digest);
     r2_evidence_scoped_release(&page);
-    if(!ok || sqlite3_exec(reader->source,
+    if(!ok || exercise_foreground_context(db,expected,&cue,candidate,reader,0) ||
+        sqlite3_exec(reader->source,
         "UPDATE r2_log_pending_conversations SET assistant_text='changed again' WHERE event_id=4;",
         NULL,NULL,NULL)!=SQLITE_OK) return -1;
     n=r2_ci_single_file_selection_payload(&v,position,gap_reader,reader,&page);
@@ -445,7 +472,8 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
         !r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) && jobs==after &&
         sqlite3_get_autocommit(db);
     r2_evidence_scoped_release(&page);
-    return ok?exercise_selected_classification(db,expected,&thread,reader):-1;
+    return ok && !exercise_foreground_context(db,expected,&cue,candidate,reader,1)?
+        exercise_selected_classification(db,expected,&thread,reader):-1;
 }
 
 /* A proposal is not a classification. Repeated admission is exact,
