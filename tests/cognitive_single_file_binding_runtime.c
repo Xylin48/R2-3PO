@@ -181,6 +181,15 @@ static int exercise_scheduler(sqlite3 *db,const R2CISingleFileExpected *expected
         scheduler.recurrent.turn_scan || scheduler.next!=R2_CI_SINGLE_LANE_GAP ||
         reader.calls || !sqlite3_get_autocommit(db)) return -1;
     if(exercise_concept_discovery(db,expected,&scheduler,&reader)) return -1;
+    scheduler.next=R2_CI_SINGLE_LANE_CUES;
+    int reads=reader.calls;
+    if(r2_ci_single_file_scheduler_step(&scheduler,exercise_reader,NULL,NULL,&reader,0,1,
+            exercise_yield,NULL,&report) || report.status!=R2_CI_RECURRENT_YIELDED ||
+        scheduler.next!=R2_CI_SINGLE_LANE_CUES || reader.calls!=reads ||
+        r2_ci_single_file_scheduler_step(&scheduler,exercise_reader,NULL,NULL,&reader,0,1,NULL,NULL,&report) ||
+        report.lane!=R2_CI_SINGLE_LANE_CUES || report.status==R2_CI_RECURRENT_BLOCKED ||
+        scheduler.next!=R2_CI_SINGLE_LANE_MAINTENANCE || reader.calls!=reads ||
+        !sqlite3_get_autocommit(db)) return -1;
     r2_ci_single_file_scheduler_reset(&scheduler);
     return scheduler.db?-1:0;
 }
