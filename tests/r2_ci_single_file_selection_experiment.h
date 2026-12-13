@@ -189,4 +189,52 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const
     if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
     return n;
 }
+
+/* A deterministic observation gap is not a model decision. Keep the
+ * original checkpoint and advance only the disposition ledger. */
+static inline int r2_ci_single_file_selection_record_gap(const R2CISingleSelection *v,
+    size_t position,R2CIExtendedGapReason reason)
+{
+    if(!v || !v->db) return -1;
+    const R2CIConceptSelection *s=&v->selection;
+    if(s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || position>=s->refresh.sources.count ||
+        !s->extended.next.ref || reason<R2_CI_EXT_GAP_MISSING || reason>R2_CI_EXT_GAP_INVALID_TEXT ||
+        !r2_evidence_key_equal(&s->extended.next.key,&s->refresh.sources.sources[position].key)) return -1;
+    const R2CIConceptObservation *observed=&s->refresh.observations[position];
+    if(reason<R2_CI_EXT_GAP_NO_TEXT) {
+        if(reason!=r2_ci_extended_resolution_gap(observed->status)) return -1;
+    } else if(!observed->exact_observation || observed->status!=R2_CI_RESOLVED) return -1;
+    sqlite3 *db=v->db;
+    if(r2_ci_single_file_begin_write(db,&v->expected)) return -1;
+    R2CIConceptReview current={0};
+    R2CIExtendedProgress p={0};
+    int64_t epoch=0;
+    int ok=r2_ci_single_file_selection_current_tx(db,v)==R2_CI_CONCEPT_REFRESH_PROGRESS &&
+        r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_selection_layout,v,&current)==
+            R2_CI_CONCEPT_REFRESH_COMPLETE &&
+        r2_ci_concept_same(&s->review,&current) &&
+        !r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,s->thread,&epoch) &&
+        epoch==v->workspace_epoch &&
+        r2_ci_extended_progress_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,s->thread,s->version,&current,&p)==1 &&
+        r2_ci_extended_progress_same(&p,&s->extended.progress) &&
+        s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done-p.deferred;
+    int64_t fence=p.gap_fence;
+    if(ok && !p.gaps) ok=!r2_ci_extended_pass_fence_tx(db,&p,s->version,&fence);
+    if(ok) ok=!r2_ci_concept_gap_insert_tx(db,s,&p,observed,fence,reason) &&
+        !r2_ci_extended_gap_advance_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,s->version,&current,&p,
+            &s->extended.next,fence,epoch);
+    if(ok) {
+        R2CIConceptContinuation pinned={0};
+        R2CIConceptReview saved={0};
+        int64_t after=0;
+        ok=r2_ci_concept_continuation_work_tx(&v->expected.lineage,db,s->thread,&pinned)==1 &&
+            pinned.thread.version==s->version && pinned.thread.state<R2_CI_THREAD_COMPLETED &&
+            r2_ci_single_file_checkpoint_same(&v->checkpoint,&pinned.saved) &&
+            r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_index_layout,&v->expected,&saved)==
+                R2_CI_CONCEPT_REFRESH_COMPLETE && r2_ci_concept_same(&current,&saved) &&
+            !r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,s->thread,&after) &&
+            after>epoch && after-epoch==1;
+    }
+    return r2_ci_single_file_finish_write(db,&v->expected,ok);
+}
 #endif
