@@ -122,35 +122,45 @@ static inline int r2_ci_extended_progress_base_tx(sqlite3 *work,int64_t thread,i
     *out=p;return 1;
 }
 
-static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_t version,
+static inline int r2_ci_extended_progress_named_tx(sqlite3 *work,R2CIStageNames names,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedProgress *out)
 {
     *out=(R2CIExtendedProgress){0};
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedProgress p={0};
     int n=r2_ci_extended_progress_base_tx(work,thread,version,review,&p);
     if(n!=1) return n;
-    int cached=r2_ci_extended_progress_cache_read_tx(work,version,&p);
+    int cached=r2_ci_extended_progress_cache_read_named_tx(work,names,version,&p);
     if(cached<0 || (!cached && (r2_ci_extended_gap_progress_tx(work,version,&p) ||
         r2_ci_extended_deferred_progress_tx(work,version,&p)))) return -1;
     *out=p;return 1;
 }
+
+static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{return r2_ci_extended_progress_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,thread,version,review,out);}
 /* Selection-time cold validation is a durable, bounded operation.
  * Do not expose a partially rebuilt aggregate to any caller. */
-static inline int r2_ci_extended_progress_prepare_tx(sqlite3 *work,int64_t thread,int64_t version,
+static inline int r2_ci_extended_progress_prepare_named_tx(sqlite3 *work,R2CIStageNames names,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedProgress *out)
 {
     *out=(R2CIExtendedProgress){0};
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedProgress p={0};
     int n=r2_ci_extended_progress_base_tx(work,thread,version,review,&p);
     if(n!=1) return n;
-    int cached=r2_ci_extended_progress_cache_read_tx(work,version,&p);
+    int cached=r2_ci_extended_progress_cache_read_named_tx(work,names,version,&p);
     if(cached<0) return -1;
     if(!cached) {
-        n=r2_ci_extended_rebuild_step_tx(work,version,&p);
+        n=r2_ci_extended_rebuild_step_named_tx(work,names,version,&p);
         if(n!=1) return n;
     }
     *out=p;return 1;
 }
+
+static inline int r2_ci_extended_progress_prepare_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{return r2_ci_extended_progress_prepare_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,thread,version,review,out);}
 static inline int r2_ci_extended_progress_same(const R2CIExtendedProgress *a,const R2CIExtendedProgress *b)
 {
     return a && b && a->session.thread==b->session.thread && a->session.start==b->session.start &&
@@ -374,6 +384,34 @@ static inline int r2_ci_extended_attention_mode(sqlite3 *work,sqlite3 *index,int
     if(n==1) *out=a;
     return n;
 }
+/* The shared-file selection owner supplies an already validated
+ * transaction. Read the ledger and canonical catalog in one snapshot;
+ * a cold aggregate rebuild may write only within that owned unit. */
+static inline int r2_ci_extended_attention_shared_tx(sqlite3 *db,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int publish_cache,R2CIIndexBinding layout,const void *expected,
+    R2CIExtendedAttention *out)
+{
+    if(!out) return -1;
+    *out=(R2CIExtendedAttention){0};
+    if(!db || !review || !layout || sqlite3_get_autocommit(db) || !layout(db,expected)) return -1;
+    if(!review->inventory.complete) return 0;
+    R2CIExtendedAttention a={0};
+    int n=publish_cache?r2_ci_extended_progress_prepare_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
+        thread,version,review,&a.progress):r2_ci_extended_progress_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
+        thread,version,review,&a.progress);
+    if(n!=1) return n;
+    R2CIInventoryState current={0};
+    n=r2_ci_inventory_observed_tx(db,review->candidate,&current);
+    if(n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)) n=0;
+    if(n==1) {
+        int found=r2_ci_extended_root_next_tx(db,&current,a.progress.traversed_after,&a.next);
+        if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps+a.progress.deferred<a.progress.session.total)) n=-1;
+    }
+    if(n>=0 && !layout(db,expected)) n=-1;
+    if(n==1) *out=a;
+    return n;
+}
+
 static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedAttention *out)
 {
