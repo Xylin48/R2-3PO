@@ -366,6 +366,9 @@ class DatabasePreflightTests(unittest.TestCase):
             unexpected.unlink()
             work.unlink()
             self.assertIn("missing", audit.verify_snapshot_manifest(first)["error"])
+            os.mkfifo(work, 0o600)
+            self.assertIn("invalid snapshot file", audit.verify_snapshot_manifest(first)["error"])
+            work.unlink()
 
     def test_snapshot_space_failure_precedes_copy_and_manifest(self):
         with tempfile.TemporaryDirectory() as directory:

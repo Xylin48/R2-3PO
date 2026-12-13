@@ -217,7 +217,9 @@ def _copy_marker(source: Path, destination: Path) -> None:
 def _snapshot_digest(path: Path) -> dict[str, Any]:
     if _path_has_symlink_component(path):
         raise OSError(f"snapshot path traverses a symlink: {path.name}")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise OSError(f"invalid snapshot file: {path.name}")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
@@ -259,6 +261,10 @@ def _snapshot_space(paths: dict[str, Path], names: list[str], destination: Path)
             if pages < 0 or page_size <= 0:
                 raise OSError(f"invalid SQLite size estimate: {name}")
             sizes.append(pages * page_size)
+        except sqlite3.OperationalError as exc:
+            if (getattr(exc, "sqlite_errorcode", 0) & 255) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise sqlite3.OperationalError("database remained locked during snapshot space preflight") from exc
+            raise
         finally:
             db.close()
     logical = sum(sizes)
