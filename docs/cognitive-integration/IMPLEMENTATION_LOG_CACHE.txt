@@ -8385,3 +8385,88 @@ Branch phase-g/migration-resource-evaluation-2026-12-13 created at Phase F sourc
 Verification status: exact initial branch/tree equality and nontruncated tracked tree comparison verified through 678 (378 tracked files, one new header, no deletions). Direct source inspection and regression definitions only; R2 not launched, native and Python suites not executed. Phase F V37/V40 final runtime acceptance remains deferred as recorded in the prior closeout. No physical installation, schema migration of live data, main merge, allocation overhaul or deferred subsystem integration.
 
 Next Phase G work in workbook order: staged restore into a new empty destination with exact manifest and logical cross-store verification, protect against all-role disappearance and interrupted first startup with a clear native-set lineage policy (do not guess a replacement or silently lock out intentional legacy configurations), native evidence-generation and revision/watermark restore checks, legacy migration and rollback fixtures, first-install/ENOSPC/shutdown/restart acceptance, then compare physical integration layouts and measure CPU/RSS/cache/storage/latency on equivalent workloads. Preserve the five native owners and existing three derived stores until evidence supports a different layout. Current backup manifest and identity witness establish foundational checks, not completed Phase G.
+
+
+13 December 2026 | Phase G continued: detached restore, durable identity
+and interrupted native provisioning (Audits 680–686)
+
+Starting checkpoint: ed0535781c731fe292f2e0fac064b815081686ae.
+Continue on phase-g/migration-resource-evaluation-2026-12-13; retain
+the Phase F branch and all native owners.
+
+680 03640dd2de4ace3028904a683420639e773b6075
+  Add sealed, detached restoration in tools/audit_r2_databases.py.
+  Require manifest bytes and logical integrity, stage privately beside
+  the new destination, verify again, publish using Linux renameat2
+  RENAME_NOREPLACE, sync parent. No replacement, activation, path
+  reconfiguration or restoration of external Visual archive files.
+681 c0b366e4c3a6d03c512a21223d5c6f4dc1b06027
+  Audit cross-store handoffs in sealed snapshots and detached restores.
+  Check recorded revisions, acknowledged turn receipts/episode anchors,
+  journal delivery checkpoint, current native generation and scan bounds,
+  repaired gap/job links and formation result/offer links. Legitimate
+  pending states and historical generations remain valid; this does not
+  independently recompute every native payload fingerprint.
+682 6be02a76dbf5f437c1c71beee1b50bb8e0627664
+  Establish the native-directory cognitive witness (R2CISET1 plus four
+  16-byte identities). Validate against readonly derived stores before
+  writable opens. Protect against complete derived-set disappearance
+  and substitution. Complete same-identity pending publication only;
+  reject malformed pending files. Native and derived directory locks
+  remain separate responsibilities; no new logical owner.
+683 c1f113468b33468f6ac79e57d0710ebd7c3be71a
+  Preserve witness in snapshots, format 2 manifest, accept prior
+  format 1. Backup requires explicit configured roles if witness
+  exists. Canonicalize valid pending witness only in detached backup.
+684 3e75c760efd8dac933d36a67812172fcea39b954
+  Add r2_native_provision.h shared by enabled and disabled native builds.
+  Validate original layout, publish fresh or legacy intent, exclusively
+  reserve initially absent native roles and sync before reserved marker.
+  Once reserved, every role must remain present. Finish only after
+  native schema verification; established marker is synced before intent
+  cleanup. No unmarked partial set is inferred to be a first install.
+  New standalone filesystem fixture and native startup scenario.
+685 b3a127c92194465f687d8c704a52afbfb76a1906
+  Include native provisioning witnesses in snapshot manifest format 3;
+  maintain format 1/2 readers. Preserve zero-byte placeholders exactly.
+  Explicit --allow-native-provision permits a fresh or consistent marked
+  provisional layout, including detached restore. Launcher and protected
+  bootstrap source pass that policy, without changing release approval.
+  A genuinely empty first-install snapshot can seal an empty inventory.
+686 755cb552dad2c2cee186dfb5639c9f352c9b696a
+  Refuse provisional native layouts conflicting with retained cognitive
+  identity. Preserve all zero-byte native files rather than normalize them
+  during backup. Reject invalid native provisioning states before capture.
+  Validate gap location within examined scan range. Extend compatibility
+  fixture to retain and check native witness bytes across old/new,
+  enabled/disabled and rollback sequence.
+
+Executed component verification (not a core launch or a CI result):
+  Reconstructed r2_native_provision.h and tests/native_provision_runtime.c
+  in an isolated temporary directory; git hash-object matched committed
+  blobs c0480ea882d0cc8c06fd493c46916a532525f4f1 and
+  8a8ab31cc0bea0d0a02407ef372e46d301a1cf4f exactly.
+  cc -std=c11 -Wall -Wextra -Werror -pedantic -I. native_provision_runtime.c
+  both plain and -fsanitize=address,undefined builds passed the fixture.
+  Sanitizer run used ASAN_OPTIONS=detect_leaks=0. Fixture exercises
+  fresh reservation interruption, missing reserved role, preservation
+  of original legacy memory inode, and refusal of ambiguous layouts.
+  This is a filesystem-protocol test, not SQLite schema or full core
+  acceptance. New Python, native startup, and compatibility matrix
+  fixtures are authored but not executed in this workload.
+
+Open verification: source-level verification is not runtime acceptance.
+  Phase F V37/V40 runtime acceptance remains deferred. No real-host R2
+  launch, deployment, database migration, or installer activation.
+  The reviewed protected bootstrap blob pin has NOT been advanced to
+  authorize unreviewed source. Release signoff is a separate boundary.
+  The logical protocols for snapshot/restore and provisioning are now
+  implemented; integrated acceptance, hot-journal recovery evidence,
+  first-install and rollback tests, and CI-22 topology measurements
+  remain open. Do not present a reduced SQLite microbenchmark as an
+  equivalent full architecture comparison. Compare original retrieval,
+  one integration file, and four physical logical-layer files on the
+  same native corpus and work/restart semantics; retain the current
+  three derived stores until the evidence supports a change. Allocation
+  redesign, Living Colors and Alternate Self Lab integration remain
+  outside this phase's current scope.
