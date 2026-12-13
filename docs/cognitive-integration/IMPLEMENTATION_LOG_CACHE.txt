@@ -6433,3 +6433,59 @@ polling p50/p95 were 101.2/150.6 ms for 32 turns in this run; CPU was
 2.97 s and sampled RSS 27432 KiB. The workloads used disposable
 stores and the file-IPC model fixture. Real loopback initialization
 still returns EPERM in this environment.
+
+
+### Audit 624 | 2026-12-12 | P5 Phase F | Exercise accepted adoption across real core restarts
+
+Added a mixed-workload executable fixture whose historical rows use a schema
+created by R2 itself. The fixture uses the existing native assessment and
+manifest writer to seed an accepted operation, then leaves delivery and recall
+to the full R2 executable. It submits native writes during foreground reply
+windows, restarts the process, and checks exact native conversations, durable
+reasoning inputs, destination publication, acknowledgment and model-bound
+recall. Its separate correction case changes an original native turn before
+publication and requires the operation to become obsolete.
+
+### Audit 625 | 2026-12-12 | P5 Phase F | Keep an active extended freshness sweep progressing
+
+The existing receipt rotation could discover a verified extended delivery
+but revisit its active freshness proof too slowly during ordinary work. The
+post-turn scheduler now allows a supplemental active-delivery unit following
+a recurrent maintenance unit. This uses the existing outer slice and yield
+checks. Discovery and recurrent scheduling retain their ordinary rotation.
+No new native writes, persistent cursor, table, worker or alternate inference
+path was added.
+
+The interrupted implementation also exposed a transfer-state error. Normal
+intent dispatch initialized its report to PENDING. The new supplemental visit
+zeroed its report and went directly to the transfer function, which read the
+output parameter as existing state. It checked the native source but dropped
+the in-memory progress instead of resuming publication. The transfer now sets
+PENDING when it selects a pending receipt. The existing final state transition
+and replay rules still decide terminal acknowledgment.
+
+Code tree 37699fb2ca5c707fcbefdb0af1a8bc922cbe2a47, commit
+41a70295ccf09098c9c0b5d6f50074141bbf0bec. Both COGNITIVE configurations built
+with -std=c11 -Wall -Wextra -Werror -O2. The full 11-case native extended
+semantic fixture passed at -O1. The focused concurrent-delivery case also
+passed ASan/UBSan with leak checking disabled. All five native component
+scenarios passed against d6c9e13, including copying, independent verification
+and old/new acknowledgment of an already-published result.
+
+With supplemental file IPC for the scripted model, both 24-history/3-turn
+executable trials passed. Each saved and exactly acknowledged five appended
+and five foreground turns across two processes; all five writes overlapped
+their foreground windows. Correction ended obsolete with zero publications
+and no stale adoption in the answer context. The committed-before-ack trial
+preserved the same destination result and all 53 source observations, then
+acknowledged it after restart. The answer contained the exact receipt and the
+integrated interpretation beside native source evidence. A repeat of the
+committed-before-ack scenario also passed with SQLite contention tracing.
+
+The initial 96-history/8-turn trial resumed from a pending partial sweep,
+published and acknowledged the adoption, and exactly acknowledged both newer
+cohorts. Its first follow-up answer omitted the adopted relation and failed
+the fixture. V36/V40 are still open at the mixed-scale retrieval boundary.
+Direct Git still cannot resolve github.com, and local TCP socket creation
+returns EPERM. Production code and isolated native stores were tested with
+filesystem IPC at the model boundary.
