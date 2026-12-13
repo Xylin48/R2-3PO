@@ -6532,3 +6532,24 @@ proof that it caused the original 96-history/8-turn failure. Native
 compilation, the complete fixture and actual mixed executable rerun
 remain required. DNS and local model transport limitations have not
 been re-investigated at the creator's request. P5 remains open.
+
+Audit 626 local verification follow-up (actually executed): exact
+committed r2_collect_life_history_cue / r2_collect_life_history section
+(6292 ASCII bytes, FNV-1a 55489656) compiled with strict C11 warnings,
+ASan and UBSan, enabled and disabled, against a simulated native
+owner adapter. Sixteen ordinary plus two supplemental searches
+returned 50 rows, with the original 12 prefix receipts and 12 later
+receipts (24 total). Checked bounded capture, exact identity/digest
+correspondence, failed materialization, wrong returned ID, saturation
+at the 18-receipt extra cap, generation replacement with empty result,
+and disabled observation. The disabled build retained 16 ordinary
+searches with no observed receipts. An initial harness count expected
+14 late receipts; corrected its arithmetic to 12 after checking the
+prefix crossing on the fourth ordinary query (not a production fix).
+Exact committed caller compaction section (1030 bytes, FNV-1a
+9d7ff8d1) passed a separate strict ASan/UBSan harness at full 30-cue
+capacity, shortened row sets, a four-row prefix and a late receipt
+whose ID belonged to the original prefix. These were actual extracted
+control-flow tests with fixture adapters, not a full compilation of
+r2.c or a native relation lookup test. The full suite, original mixed
+failure and performance measurements remain outstanding.
