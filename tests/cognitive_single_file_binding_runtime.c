@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "r2_ci_single_file_delivery_experiment.h"
+#include "r2_ci_single_file_scheduler_experiment.h"
 #include <stdio.h>
 
 /* Read-only binding probe. All expected values come from the detached
@@ -56,6 +56,46 @@ static int exercise_reader(void *context,R2EvidenceOwner owner,
     *out=(R2EvidenceScopedPage){0};
     out->generation=r->generation;
     return 0;
+}
+
+static int exercise_yield(void *context)
+{
+    (void)context;return 1;
+}
+
+static int exercise_scheduler(sqlite3 *db,const R2CISingleFileExpected *expected)
+{
+    R2CISingleScheduler scheduler={0};R2EvidenceGeneration owner={0};
+    owner.bytes[0]=3;
+    R2CIExerciseReader reader={.db=db};reader.generation.bytes[0]=4;
+    R2CISingleFileExpected wrong=*expected;wrong.catalog[0]^=1;
+    if(r2_ci_single_file_scheduler_init(&scheduler,db,&wrong,&owner)!=-1 || scheduler.db ||
+        r2_ci_single_file_scheduler_init(&scheduler,db,expected,&owner)) return -1;
+    R2CISingleSchedulerReport report={0};
+    if(r2_ci_single_file_scheduler_step(&scheduler,exercise_reader,NULL,NULL,&reader,0,1,
+            exercise_yield,NULL,&report) || report.status!=R2_CI_RECURRENT_YIELDED ||
+        scheduler.next!=R2_CI_SINGLE_LANE_MAINTENANCE || reader.calls) return -1;
+    R2CIAttentionPage attention={0};R2CITriggerPage prospective={0};R2CIKnowledgePage knowledge={0};
+    if(r2_ci_attention_page_observed_using(db,db,INT64_MAX,INT64_MAX,1,&attention,NULL,
+            r2_ci_single_file_index_layout,expected) || attention.count ||
+        r2_ci_trigger_page_observed_using(db,db,0,NULL,0,INT64_MAX,INT64_MAX,1,&prospective,NULL,
+            r2_ci_single_file_index_layout,expected) || prospective.count ||
+        r2_ci_knowledge_page_observed_using(db,db,R2_CI_KNOWLEDGE_HYPOTHESIS,INT64_MAX,INT64_MAX,1,
+            &knowledge,NULL,r2_ci_single_file_index_layout,expected) || knowledge.count ||
+        r2_ci_knowledge_page_observed_using(db,db,R2_CI_KNOWLEDGE_ASSOCIATION,INT64_MAX,INT64_MAX,1,
+            &knowledge,NULL,r2_ci_single_file_index_layout,expected) || knowledge.count) return -1;
+    R2EvidenceBounds empty={.owner=R2_EVIDENCE_LIFE_LOG,.generation=reader.generation};
+    int64_t scan=0;R2CITurnScan actual={0};
+    if(r2_ci_single_file_scan_begin(db,expected,&empty,&scan) || scan<=0 ||
+        r2_ci_single_file_scan_read(db,expected,scan,&actual)!=1 || !actual.done ||
+        r2_ci_single_file_scheduler_attach(&scheduler,scan)) return -1;
+    scheduler.next=R2_CI_SINGLE_LANE_FEED;
+    if(r2_ci_single_file_scheduler_step(&scheduler,exercise_reader,NULL,NULL,&reader,0,1,NULL,NULL,&report) ||
+        report.lane!=R2_CI_SINGLE_LANE_FEED || report.scan!=scan ||
+        scheduler.recurrent.turn_scan || scheduler.next!=R2_CI_SINGLE_LANE_GAP ||
+        reader.calls || !sqlite3_get_autocommit(db)) return -1;
+    r2_ci_single_file_scheduler_reset(&scheduler);
+    return scheduler.db?-1:0;
 }
 
 static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
@@ -170,6 +210,7 @@ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
                 reader.calls==1 && !sweep.db && sqlite3_get_autocommit(db);
         }
     }
+    if(ok) ok=!exercise_scheduler(db,expected);
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }
