@@ -251,6 +251,69 @@ static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormat
  * Return 0 committed/replayed, 1 reconsideration needed, -1 error.
  * The scheduler acknowledges the separate queue only after this result.
  * No classification is inserted as a side effect of candidate creation. */
+/* Caller-owned publication. Both payloads were independently read
+ * before entering this transaction. Preserve original inference-time
+ * receipts and use refreshed revisions only as currentness evidence.
+ * Nonzero results require rollback by the owner. */
+static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIFormationInput *in,
+    const R2CIFormationDecision *d,const R2CIFormationInput *current,
+    R2CIIndexBinding layout,const void *expected,R2CIFormationResult *out)
+{
+    if(!out) return -1;
+    *out=(R2CIFormationResult){0};
+    if(!index || sqlite3_get_autocommit(index) || sqlite3_txn_state(index,"main")!=SQLITE_TXN_WRITE ||
+        !r2_ci_formation_decision_valid(in,d) || !r2_ci_formation_input_valid(current) ||
+        !r2_ci_formation_offer_same(&in->offer,&current->offer) ||
+        (layout && !layout(index,expected))) return -1;
+    R2CIFormationResult result={0};
+    int found=r2_ci_formation_result_read_using_tx(index,&in->offer,layout,expected,&result);
+    if(found<0) return -1;
+    if(found) {*out=result;return 0;}
+    for(size_t i=0;i<2;i++) if(!r2_ci_revision_matches(&in->receipts[i],&current->receipts[i]) ||
+        current->receipts[i].observation<in->receipts[i].observation ||
+        in->lengths[i]!=current->lengths[i] || memcmp(in->user[i],current->user[i],in->lengths[i])) return 1;
+    int ok=1;
+    for(size_t i=0;ok && i<2;i++) ok=r2_ci_candidate_receipt_current_tx(index,&current->receipts[i])==1 &&
+        r2_ci_registry_dependency_tx(index,&current->receipts[i])==R2_CI_RESOLVED;
+    if(!ok) return 1;
+    int64_t candidate=0;
+    if(d->propose) ok=!r2_ci_candidate_create_using_tx(index,layout,expected,&in->receipts[0].key,&in->receipts[1].key,d->predicate,d->scope,&candidate);
+    sqlite3_stmt *st=NULL;
+    int rc=ok?sqlite3_prepare_v2(index,"INSERT INTO main.ci_formation_result(queue,offer,generation,prior_id,turn_id,prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,candidate,prior_offset,prior_length,turn_offset,turn_length) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);",-1,&st,NULL):SQLITE_ERROR;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,in->offer.queue.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,in->offer.id);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,in->offer.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,in->offer.prior);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,in->offer.turn);
+    for(size_t i=0;rc==SQLITE_OK && i<2;i++) {
+        const R2CIRevision *r=&in->receipts[i];int start=6+(int)i*3,span=13+(int)i*2;
+        rc=sqlite3_bind_int64(st,start,r->observation);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,start+1,r->revision);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,start+2,r->digest,32,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,span,(int64_t)d->offset[i]);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,span+1,(int64_t)d->length[i]);
+    }
+    if(rc==SQLITE_OK && candidate) rc=sqlite3_bind_int64(st,12,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(index)==1;
+    if(ok) ok=!r2_ci_candidate_cues_add_tx(index,&in->offer.queue,in->offer.id,
+        &in->receipts[0].key,&in->receipts[1].key);
+    /* Keep the original inference-time observation and quote spans.
+       Validate the complete receipt after all writes in this transaction. */
+    if(ok) ok=r2_ci_formation_result_read_using_tx(index,&in->offer,layout,expected,&result)==1 && result.candidate==candidate;
+    for(size_t i=0;ok && i<2;i++) {
+        ok=r2_ci_revision_matches(&in->receipts[i],&result.receipts[i]) &&
+            result.receipts[i].observation==in->receipts[i].observation &&
+            result.offset[i]==d->offset[i] && result.length[i]==d->length[i];
+    }
+    if(!ok || (layout && !layout(index,expected))) return -1;
+    for(size_t i=0;i<2;i++) {
+        int n=r2_ci_candidate_receipt_current_tx(index,&current->receipts[i]);
+        if(n!=1 || r2_ci_registry_dependency_tx(index,&current->receipts[i])!=R2_CI_RESOLVED) return -1;
+    }
+    *out=result;return 0;
+}
+
 static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormationInput *in,
     const R2CIFormationDecision *d,const R2EvidenceGeneration *journal,
     R2CISourceReader read,void *source,R2CIFormationResult *out)
@@ -277,41 +340,12 @@ static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormatio
         if(r2_ci_finish(index,found==1)) return -1;
         *out=result;return 0;
     }
-    int ok=1;
-    for(size_t i=0;ok && i<2;i++) ok=r2_ci_candidate_receipt_current_tx(index,&current.receipts[i])==1 &&
-        r2_ci_registry_dependency_tx(index,&current.receipts[i])==R2_CI_RESOLVED;
-    if(!ok) {r2_ci_finish(index,0);return 1;}
-    int64_t candidate=0;
-    if(d->propose) ok=!r2_ci_candidate_create_tx(index,&in->receipts[0].key,&in->receipts[1].key,d->predicate,d->scope,&candidate);
-    sqlite3_stmt *st=NULL;
-    int rc=ok?sqlite3_prepare_v2(index,"INSERT INTO main.ci_formation_result(queue,offer,generation,prior_id,turn_id,prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,candidate,prior_offset,prior_length,turn_offset,turn_length) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);",-1,&st,NULL):SQLITE_ERROR;
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,in->offer.queue.bytes,16,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,in->offer.id);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,3,in->offer.generation.bytes,16,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,in->offer.prior);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,in->offer.turn);
-    for(size_t i=0;rc==SQLITE_OK && i<2;i++) {
-        const R2CIRevision *r=&in->receipts[i];int start=6+(int)i*3,span=13+(int)i*2;
-        rc=sqlite3_bind_int64(st,start,r->observation);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,start+1,r->revision);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,start+2,r->digest,32,SQLITE_TRANSIENT);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,span,(int64_t)d->offset[i]);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,span+1,(int64_t)d->length[i]);
+    int n=r2_ci_formation_publish_using_tx(index,in,d,&current,NULL,NULL,&result);
+    if(n) {
+        if(sqlite3_exec(index,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        return n;
     }
-    if(rc==SQLITE_OK && candidate) rc=sqlite3_bind_int64(st,12,candidate);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(index)==1;
-    if(ok) ok=!r2_ci_candidate_cues_add_tx(index,&in->offer.queue,in->offer.id,
-        &in->receipts[0].key,&in->receipts[1].key);
-    /* Keep the original inference-time observation and quote spans.
-       Validate the complete receipt after all writes in this transaction. */
-    if(ok) ok=r2_ci_formation_result_read_tx(index,&in->offer,&result)==1 && result.candidate==candidate;
-    for(size_t i=0;ok && i<2;i++) {
-        ok=r2_ci_revision_matches(&in->receipts[i],&result.receipts[i]) &&
-            result.receipts[i].observation==in->receipts[i].observation &&
-            result.offset[i]==d->offset[i] && result.length[i]==d->length[i];
-    }
-    if(r2_ci_finish(index,ok && r2_ci_turn_index_bound(index,&binding))) return -1;
+    if(r2_ci_finish(index,r2_ci_turn_index_bound(index,&binding))) return -1;
     *out=result;return 0;
 }
 static inline int r2_ci_formation_commit(sqlite3 *index,const R2CIFormationInput *in,
