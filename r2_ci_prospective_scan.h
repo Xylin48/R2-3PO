@@ -28,16 +28,19 @@ static inline int r2_ci_trigger_scan_init(sqlite3 *db)
  * exact source key. Returns assessed candidates including unknown or
  * obsolete. Cursor is trigger ID, not priority. No scan completeness
  * under concurrent edits and no wall-time bound. */
-static inline int r2_ci_trigger_page_observed(sqlite3 *db,sqlite3 *index,R2CITriggerKind kind,const R2EvidenceKey *key,
-    int64_t now,int64_t after,int64_t through,size_t limit,R2CITriggerPage *out,R2CIPageFault *fault)
+static inline int r2_ci_trigger_page_observed_using(sqlite3 *db,sqlite3 *index,R2CITriggerKind kind,const R2EvidenceKey *key,
+    int64_t now,int64_t after,int64_t through,size_t limit,R2CITriggerPage *out,R2CIPageFault *fault,
+    R2CIIndexBinding layout,const void *expected)
 {
     if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CITriggerPage){0};
-    if(!db || !index || db==index || !r2_ci_workspace_db_ready(db) || !r2_ci_schema_ready(index) ||
+    if(!db || !index || (layout?db!=index:db==index) ||
+        (!layout && (!r2_ci_workspace_db_ready(db) || !r2_ci_schema_ready(index))) ||
         !sqlite3_get_autocommit(db) || !sqlite3_get_autocommit(index) || kind<0 || kind>R2_CI_TRIGGER_REVISION ||
         ((kind>=R2_CI_TRIGGER_CONTEXT)?!r2_evidence_key_valid(key):key!=NULL) ||
         now<0 || after<0 || through<after || !limit || limit>R2_CI_TRIGGER_PAGE_MAX || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(layout && !layout(db,expected)) return r2_ci_finish(db,0);
     const char *sql=kind==0?"SELECT id FROM main.ci_trigger WHERE state=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT ?3;":
         kind==R2_CI_TRIGGER_TIME?"SELECT id FROM main.ci_trigger WHERE state=1 AND kind=1 AND id>?1 AND id<=?2 AND due<=?4 ORDER BY id LIMIT ?3;":
         "SELECT id FROM main.ci_trigger WHERE state=1 AND id>?1 AND id<=?2 AND kind=?4 AND generation=?5 AND owner=?6 AND native_id=?7 ORDER BY id LIMIT ?3;";
@@ -66,22 +69,37 @@ static inline int r2_ci_trigger_page_observed(sqlite3 *db,sqlite3 *index,R2CITri
         p.next_after=id;p.count++;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if(r2_ci_finish(db,ok)) {
-        if(fault && sqlite3_get_autocommit(db)) *fault=local;
-        return -1;
+    if(layout) {
+        if(!ok) {
+            r2_ci_finish(db,0);
+            if(fault && sqlite3_get_autocommit(db)) *fault=local;
+            return -1;
+        }
+    } else {
+        if(r2_ci_finish(db,ok)) {
+            if(fault && sqlite3_get_autocommit(db)) *fault=local;
+            return -1;
+        }
+        if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     }
-    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    ok=!r2_ci_consolidation_token(index,&p.target);
+    ok=!(layout?r2_ci_consolidation_token_row(index,&p.target):r2_ci_consolidation_token(index,&p.target));
     for(size_t i=0;ok && i<p.count;i++) {
         ok=!memcmp(threads[i].target.bytes,p.target.bytes,16);
         if(ok) {p.items[i].result=r2_ci_trigger_condition_tx(index,&p.items[i].trigger,&threads[i],&w,now);ok=p.items[i].result!=R2_CI_PROSPECT_ERROR;}
         if(!ok) local=(R2CIPageFault){.id=p.items[i].trigger.id,.before=i};
     }
+    if(ok && layout) ok=layout(index,expected);
     if(r2_ci_finish(index,ok)) {
         if(fault && sqlite3_get_autocommit(index)) *fault=local;
         return -1;
     }
     *out=p;return 0;
+}
+
+static inline int r2_ci_trigger_page_observed(sqlite3 *db,sqlite3 *index,R2CITriggerKind kind,const R2EvidenceKey *key,
+    int64_t now,int64_t after,int64_t through,size_t limit,R2CITriggerPage *out,R2CIPageFault *fault)
+{
+    return r2_ci_trigger_page_observed_using(db,index,kind,key,now,after,through,limit,out,fault,NULL,NULL);
 }
 static inline int r2_ci_trigger_page(sqlite3 *db,sqlite3 *index,R2CITriggerKind kind,const R2EvidenceKey *key,
     int64_t now,int64_t after,int64_t through,size_t limit,R2CITriggerPage *out)
