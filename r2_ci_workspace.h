@@ -58,14 +58,17 @@ static inline int r2_ci_workspace_setup(R2CIWorkspace *w,const size_t quota[R2_C
 /* Explicit activation/rebinding; only a matching observed resolved receipt
  * is admitted. Class reservations prevent optional background material
  * from consuming request capacity. No automatic eviction. 1 capacity full. */
-static inline int r2_ci_workspace_activate(R2CIWorkspace *w,sqlite3 *index,
-    const R2CIRevision *receipt,R2CIFocusClass priority,int64_t *id)
+/* Only the caller which read the exact current receipt may use this
+ * mutation helper. Public activation performs that read itself. */
+static inline int r2_ci_workspace_activate_observed(R2CIWorkspace *w,const R2CIRevision *receipt,
+    const R2CIRevision *observed,R2CIFocusClass priority,int64_t *id)
 {
     if (!id) return -1;
     *id=0;
     if (!r2_ci_workspace_valid(w) || !receipt || priority<1 || priority>R2_CI_WORKSPACE_CLASSES) return -1;
-    R2CIRevision current={0};
-    if (r2_ci_revision_read(index,&receipt->key,&current)!=1 || !r2_ci_revision_matches(receipt,&current) || receipt->observation>current.observation) return -1;
+    if(!observed || !r2_ci_revision_matches(receipt,observed) ||
+        receipt->observation>observed->observation) return -1;
+    R2CIRevision current=*observed;
     size_t pos=w->count,used=0;
     for (size_t i=0;i<w->count;i++) {
         if (r2_evidence_key_equal(&w->items[i].receipt.key,&current.key)) pos=i;
@@ -83,6 +86,17 @@ static inline int r2_ci_workspace_activate(R2CIWorkspace *w,sqlite3 *index,
     if (pos==w->count) w->count++;
     w->items[pos]=(R2CIActivation){activation,current,priority,R2_CI_ACTIVE};
     w->generation++;*id=activation;return 0;
+}
+
+static inline int r2_ci_workspace_activate(R2CIWorkspace *w,sqlite3 *index,
+    const R2CIRevision *receipt,R2CIFocusClass priority,int64_t *id)
+{
+    if(!id) return -1;
+    *id=0;
+    if(!r2_ci_workspace_valid(w) || !receipt || priority<1 || priority>R2_CI_WORKSPACE_CLASSES) return -1;
+    R2CIRevision current={0};
+    if(r2_ci_revision_read(index,&receipt->key,&current)!=1) return -1;
+    return r2_ci_workspace_activate_observed(w,receipt,&current,priority,id);
 }
 
 /* Suspend or retire only the activation, never the underlying source. */
@@ -106,8 +120,9 @@ typedef enum {R2_CI_WORKSPACE_ERROR=-1,R2_CI_WORKSPACE_READY=0,R2_CI_WORKSPACE_S
 
 /* Never expose payload from a restored/active reference without a fresh
  * owner read. An observed revision change requires explicit rebinding. */
-static inline R2CIWorkspaceResult r2_ci_workspace_resolve(const R2CIWorkspace *w,sqlite3 *index,
-    int64_t id,R2CISourceReader read,void *context,R2EvidenceScopedPage *out)
+static inline R2CIWorkspaceResult r2_ci_workspace_resolve_using(const R2CIWorkspace *w,sqlite3 *index,
+    int64_t id,R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *expected,
+    R2EvidenceScopedPage *out)
 {
     if (!out) return R2_CI_WORKSPACE_ERROR;
     *out=(R2EvidenceScopedPage){0};
@@ -116,7 +131,7 @@ static inline R2CIWorkspaceResult r2_ci_workspace_resolve(const R2CIWorkspace *w
         const R2CIActivation *a=&w->items[i];
         if (a->state!=R2_CI_ACTIVE) return R2_CI_WORKSPACE_INACTIVE;
         R2CIRevision current={0};
-        int rc=r2_ci_revision_refresh(index,&a->receipt.key,read,context,&current,out);
+        int rc=r2_ci_revision_refresh_using(index,&a->receipt.key,read,context,layout,expected,NULL,NULL,&current,out);
         if (rc!=0) return rc==1?R2_CI_WORKSPACE_RETRY:R2_CI_WORKSPACE_ERROR;
         if (r2_ci_revision_matches(&a->receipt,&current)) {
             if (current.observation>=a->receipt.observation) return R2_CI_WORKSPACE_READY;
@@ -128,6 +143,12 @@ static inline R2CIWorkspaceResult r2_ci_workspace_resolve(const R2CIWorkspace *w
             ?R2_CI_WORKSPACE_STALE:R2_CI_WORKSPACE_UNAVAILABLE;
     }
     return R2_CI_WORKSPACE_INACTIVE;
+}
+
+static inline R2CIWorkspaceResult r2_ci_workspace_resolve(const R2CIWorkspace *w,sqlite3 *index,
+    int64_t id,R2CISourceReader read,void *context,R2EvidenceScopedPage *out)
+{
+    return r2_ci_workspace_resolve_using(w,index,id,read,context,NULL,NULL,out);
 }
 
 /* Separate optional checkpoint store, never initialize over a legacy DB. */
