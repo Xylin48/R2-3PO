@@ -27,6 +27,30 @@ typedef struct {
     void *source;
     R2EvidenceGeneration token,target;
 } R2CITurnQueueVisit;
+/* Every native page, including an empty page or an invalid turn, must
+ * belong to the original queue and target before it can advance a scan.
+ * Check outside derived-store transactions; callers serialize stores. */
+typedef struct {
+    sqlite3 *index;
+    R2CITurnQueueVisit *visit;
+} R2CITurnQueueRead;
+static inline int r2_ci_turn_queue_binding_matches(sqlite3 *index,const R2CITurnQueueVisit *v)
+{
+    R2EvidenceGeneration token={0},target={0};
+    return v && r2_ci_handoff_binding(v->queue,index,&token,&target) &&
+        !memcmp(token.bytes,v->token.bytes,16) && !memcmp(target.bytes,v->target.bytes,16);
+}
+static inline int r2_ci_turn_queue_read_bound(void *context,R2EvidenceOwner owner,
+    int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    R2CITurnQueueRead *r=context;
+    int rc=r->visit->read(r->visit->source,owner,after,through,limit,out);
+    if((rc==0 || rc==R2_EVIDENCE_PAYLOAD_TOO_LARGE) &&
+        !r2_ci_turn_queue_binding_matches(r->index,r->visit)) {
+        r2_evidence_scoped_release(out);return -1;
+    }
+    return rc;
+}
 static inline int r2_ci_turn_queue_visit(sqlite3 *index,const R2EvidenceScopedPage *turn,void *context)
 {
     R2CITurnQueueVisit *v=context;
@@ -55,8 +79,9 @@ static inline int r2_ci_turn_queue_scan_step_bound(sqlite3 *queue,sqlite3 *index
         (owner && (memcmp(token.bytes,owner->queue.bytes,16) ||
                    memcmp(target.bytes,owner->target.bytes,16)))) return -1;
     R2CITurnQueueVisit ctx={.queue=queue,.read=read,.source=source,.token=token,.target=target};
-    return r2_ci_turn_scan_step_mode(index,scan,&token,read,source,r2_ci_turn_queue_visit,&ctx,
-        r2_ci_target_bound,&target);
+    R2CITurnQueueRead observation={.index=index,.visit=&ctx};
+    return r2_ci_turn_scan_step_mode(index,scan,&token,r2_ci_turn_queue_read_bound,&observation,
+        r2_ci_turn_queue_visit,&ctx,r2_ci_target_bound,&target);
 }
 /* Visit a recent native row through the same revision-bound enqueue.
  * The cursor is disposable. Only the ordinary scan can record coverage
@@ -66,12 +91,18 @@ static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
     const R2CICoordinator *owner,R2CITurnScan *window,R2CISourceReader read,void *source)
 {
     R2EvidenceGeneration token={0},target={0};
-    if(!r2_ci_handoff_binding(queue,index,&token,&target) ||
+    if(!owner || !window || !read || window->after<0 || window->through<window->after ||
+        !r2_evidence_generation_valid(&window->generation) ||
+        !r2_ci_handoff_binding(queue,index,&token,&target) ||
         memcmp(token.bytes,owner->queue.bytes,16) || memcmp(target.bytes,owner->target.bytes,16) ||
         r2_ci_turn_scan_mode(index,window->id,&token)) return -1;
     R2CITurnQueueVisit visit={.queue=queue,.read=read,.source=source,.token=token,.target=target};
     R2CITurnObservation observed={0};
-    if(r2_ci_turn_scan_observe(index,window,read,source,r2_ci_turn_queue_visit,&visit,&observed)) return -1;
+    R2CITurnQueueRead observation={.index=index,.visit=&visit};
+    if(r2_ci_turn_scan_observe(index,window,r2_ci_turn_queue_read_bound,&observation,
+        r2_ci_turn_queue_visit,&visit,&observed) ||
+        !r2_ci_turn_queue_binding_matches(index,&visit) ||
+        r2_ci_turn_scan_mode(index,window->id,&token)) return -1;
     window->after=observed.next;
     return observed.visited_turn;
 }
