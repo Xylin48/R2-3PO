@@ -164,7 +164,9 @@ static inline int r2_ci_job_enqueue_tx(sqlite3 *db,const R2EvidenceGeneration *e
     if (rc==SQLITE_OK) rc=r2_ci_job_bind(st,input);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,input->observation);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;st=NULL;
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    int inserted=ok?sqlite3_changes(db):0;st=NULL;
+    ok=ok && (inserted==0 || inserted==1);
     rc=ok?sqlite3_prepare_v2(db,"SELECT id FROM main.ci_job WHERE generation=?1 AND owner=?2 AND native_id=?3 AND revision=?4 AND digest=?5 AND method=1;",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=r2_ci_job_bind(st,input);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -173,7 +175,8 @@ static inline int r2_ci_job_enqueue_tx(sqlite3 *db,const R2EvidenceGeneration *e
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,id,&j)==1 &&
         !memcmp(j.queue.bytes,token.bytes,16) && !memcmp(j.target.bytes,target.bytes,16) &&
-        r2_ci_revision_matches(input,&j.input);
+        r2_ci_revision_matches(input,&j.input) &&
+        (!inserted || (j.input.observation==input->observation && j.state==R2_CI_JOB_PENDING && !j.attempt && !j.episode));
     if (!ok) return -1;
     *out=id;return 0;
 }
@@ -243,7 +246,8 @@ static inline int r2_ci_job_claim_owned(sqlite3 *db,int64_t id,
     R2CIJob j={0};
     if (ok) ok=r2_ci_job_read_tx(db,id,&j)==1 && j.state==R2_CI_JOB_CLAIMED &&
         j.attempt==old.attempt+1 && !memcmp(j.queue.bytes,old.queue.bytes,16) &&
-        !memcmp(j.target.bytes,old.target.bytes,16) && r2_ci_revision_matches(&j.input,&old.input);
+        !memcmp(j.target.bytes,old.target.bytes,16) && r2_ci_revision_matches(&j.input,&old.input) &&
+        j.input.observation==old.input.observation;
     if (r2_ci_finish(db,ok)) return -1;
     *out=j;return 0;
 }
@@ -263,7 +267,8 @@ static inline int r2_ci_job_claim(sqlite3 *db,int64_t id,R2CIJob *out)
 static inline int r2_ci_job_same_claim(const R2CIJob *a,const R2CIJob *b)
 {
     return a && b && a->state==R2_CI_JOB_CLAIMED && b->state==R2_CI_JOB_CLAIMED && a->id==b->id && a->attempt==b->attempt && a->attempt>0 &&
-        r2_evidence_generation_valid(&a->queue) && !memcmp(a->queue.bytes,b->queue.bytes,16) && r2_evidence_generation_valid(&a->target) && !memcmp(a->target.bytes,b->target.bytes,16) && r2_ci_revision_matches(&a->input,&b->input);
+        r2_evidence_generation_valid(&a->queue) && !memcmp(a->queue.bytes,b->queue.bytes,16) && r2_evidence_generation_valid(&a->target) && !memcmp(a->target.bytes,b->target.bytes,16) && r2_ci_revision_matches(&a->input,&b->input) &&
+        a->input.observation==b->input.observation;
 }
 
 /* Internal transition, with a verified receipt required by the public
@@ -298,7 +303,7 @@ static inline int r2_ci_job_transition_owned(sqlite3 *db,const R2CIJob *job,R2CI
     R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,job->id,&j)==1 && j.state==state &&
         j.episode==episode && j.attempt==job->attempt &&
         !memcmp(j.queue.bytes,job->queue.bytes,16) && !memcmp(j.target.bytes,job->target.bytes,16) &&
-        r2_ci_revision_matches(&j.input,&job->input);
+        r2_ci_revision_matches(&j.input,&job->input) && j.input.observation==job->input.observation;
     if(ok && owner) ok=r2_ci_job_owner_tx(db,job->id,job->attempt,owner,0)==1;
     return r2_ci_finish(db,ok);
 }
