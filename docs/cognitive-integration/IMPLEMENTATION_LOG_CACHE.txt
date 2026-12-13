@@ -8295,3 +8295,55 @@ attribution, fresh contradiction, classification delivery and
 subsequent dispute checks. It exited 1 at the final foreground drain
 deadline with the process alive. At this point four V38/V39 executable
 transitions passed and the legacy rollback was still in progress.
+
+### Audit 667 | 2026-12-13 | P5 Phase F | Return acceptance and pending-turn restart
+
+Verified the branch at fb0f2fafceade4232641aee3b90de3b2616beebd,
+two documentation commits ahead of tested production
+84b715149848585470ffb4e98d9d0eb38950eb1a. Direct Git still failed
+to resolve github.com and AF_INET socket creation returned EPERM.
+These runs used the existing filesystem transport fixture with
+the actual local executables and disposable stores.
+
+The previously running V38/V39 native-owner matrix completed all
+eight transitions, including legacy rollback and re-upgrade, with
+d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc as the old executable
+baseline. The last transition ended at native ID 175, with 16 exact
+conversation rows, three original derived store identities and 15
+turn receipts. The legacy diary, eight explicit linked diaries and
+eight exact native writes survived. Every enabled transition
+consolidated its own marker. Disabled transitions exercised the
+derived-file byte preservation assertion. A redundant repeat was
+stopped after the complete original result was available.
+
+The 96-history V36/V37 replay delivered native contradiction 310
+as offer 10 against original endpoint 1. The following query saw the
+adoption as disputed. The combined run ended at the foreground
+drain deadline while R2 was alive. Exact inspection found the final
+query at committed native ID 377 and registered as present. The
+historical cursor was 304 of 517, and 377 had no consolidation
+queue job or turn receipt. Contradiction 310 already had both.
+
+Rebuilt the same production source in an isolated path with the
+ordinary 900-second cadence and restarted a disposable copy of
+the failed workspace. With no new foreground input, native 377
+acknowledged into episode 179 within 64.3 seconds of readiness.
+The same pinned range reached 381 of 517 at shutdown. All 179 exact
+conversation rows, native generation and original durable history
+were preserved. The native, queue, workspace and index databases
+passed integrity and foreign-key checks after ordinary shutdown.
+
+Traced from r2.c post_turn_scheduler through the recent and
+historical turn lanes in r2_ci_scheduler_runtime.h, then through
+r2_ci_recurrent.h, r2_ci_turn_queue_scan.h and r2_ci_turn_scan.h.
+The durable scanner examines one Life Log row per visit. The
+disposable recent window starts beyond the attached range's
+captured high-water mark and cannot admit 377 ahead of that range
+once it lies within it. Between the earlier sampled cursor 177
+and query 377, the retained fixture had 186 non-conversation
+events and 14 conversation turns. The accelerated fixture generates
+reflection and continuity events while waiting. This establishes
+where the query waited. Observer locking, cadence and per-lane cost
+still need a controlled comparison before attributing V40 throughput
+or changing production scheduling. Review Phase F V40 before opening
+Phase G. This audit made documentation changes only.
