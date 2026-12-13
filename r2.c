@@ -17951,6 +17951,13 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
     const char *reasoning = getenv("R2_COGNITIVE_REASONING");
     if (reasoning && !strcmp(reasoning, "1") && r2_ci_scheduler_enable_reasoning(runtime) != 0)
         fprintf(stderr, "[R2 Cognitive] Reasoning activation failed; deterministic maintenance remains available.\n");
+    /* Pin the startup history before foreground input is accepted.
+       Restart reattaches the original incomplete range. */
+    runtime->recent_turns_enabled = 1;
+    R2EvidenceBounds initial_turns = {0};
+    if (!r2_cognitive_scheduler_yield(NULL) && !r2_cognitive_scheduler_bounds(NULL, &initial_turns))
+        (void)r2_ci_turn_feed_attach(&runtime->recurrent, runtime->work, runtime->queue,
+                                   runtime->index, &initial_turns);
     cognitive_context_target = runtime->recurrent.maintenance.target;
     cognitive_context_journal = runtime->recurrent.maintenance.journal;
     cognitive_context_queue = runtime->recurrent.maintenance.queue;

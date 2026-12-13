@@ -199,6 +199,51 @@ static inline int r2_ci_turn_scan_direct(sqlite3 *db,const R2EvidenceScopedPage 
     (void)context;int64_t episode=0;
     return r2_ci_ingest_turn(db,turn,NULL,&episode)==0 && episode>0?0:-1;
 }
+typedef struct {
+    int64_t next,gap;
+    int done;
+} R2CITurnObservation;
+
+/* Interpret one exact native-owner observation. Admission can reuse
+ * this reader without making a durable coverage claim. */
+static inline int r2_ci_turn_scan_observe(sqlite3 *db,const R2CITurnScan *s,
+    R2CISourceReader read,void *context,R2CITurnScanVisitor visit,void *visit_context,
+    R2CITurnObservation *out)
+{
+    R2EvidenceScopedPage p={0};
+    int rc=read(context,R2_EVIDENCE_LIFE_LOG,s->after,s->through,1,&p);
+    int same_generation=!memcmp(p.generation.bytes,s->generation.bytes,R2_EVIDENCE_GENERATION_BYTES);
+    int ok=0;
+    int64_t next=s->after,gap=0;
+    int done=0;
+    if (same_generation && rc==R2_EVIDENCE_PAYLOAD_TOO_LARGE && !p.page.count && !p.page.records &&
+        !p.page.has_more && !p.page.next_after_id && p.oversized.id>s->after &&
+        p.oversized.id<=s->through && (p.oversized.conversation_turn==0 || p.oversized.conversation_turn==1)) {
+        /* The owner observed exactly this ID without a complete payload.
+           Retain conversation gaps for a later exact read. */
+        next=p.oversized.id;done=next==s->through;ok=1;
+        if (p.oversized.conversation_turn) gap=next;
+    } else if (same_generation && rc==0 && !p.page.count) {
+        ok=!p.page.has_more && p.page.next_after_id==s->after;
+        next=s->through;done=1;
+    } else if (same_generation && rc==0 && p.page.count==1 && p.page.records) {
+        const R2EvidenceRecord *r=p.page.records;
+        ok=r2_evidence_record_valid(r) && r->owner==R2_EVIDENCE_LIFE_LOG && r->id>s->after && r->id<=s->through && p.page.next_after_id==r->id && (!p.page.has_more || r->id<s->through);
+        if (ok) {
+            if (r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_TYPE],"conversation_turn")) {
+                if (r2_ci_turn_valid(r)) {
+                    ok=visit(db,&p,visit_context)==0;
+                } else gap=r->id;
+            }
+            done=!p.page.has_more;next=done?s->through:r->id;
+        }
+    } else ok=0;
+    r2_evidence_scoped_release(&p);
+    if(!ok) return -1;
+    *out=(R2CITurnObservation){.next=next,.gap=gap,.done=done};
+    return 0;
+}
+
 static inline int r2_ci_turn_scan_step_mode(sqlite3 *db,int64_t scan,const R2EvidenceGeneration *queue,
     R2CISourceReader read,void *context,R2CITurnScanVisitor visit,void *visit_context,
     R2CIIndexBinding bound,const void *expected)
@@ -206,37 +251,11 @@ static inline int r2_ci_turn_scan_step_mode(sqlite3 *db,int64_t scan,const R2Evi
     R2CITurnScan s={0};
     if (!read || !visit || r2_ci_turn_scan_read(db,scan,&s)!=1 || r2_ci_turn_scan_mode(db,scan,queue)) return -1;
     if (s.done) return 1;
-    R2EvidenceScopedPage p={0};
-    int rc=read(context,R2_EVIDENCE_LIFE_LOG,s.after,s.through,1,&p);
-    int same_generation=!memcmp(p.generation.bytes,s.generation.bytes,R2_EVIDENCE_GENERATION_BYTES);
-    int ok=0;
-    int64_t next=s.after,gap=0;
-    int done=0;
-    if (same_generation && rc==R2_EVIDENCE_PAYLOAD_TOO_LARGE && !p.page.count && !p.page.records &&
-        !p.page.has_more && !p.page.next_after_id && p.oversized.id>s.after &&
-        p.oversized.id<=s.through && (p.oversized.conversation_turn==0 || p.oversized.conversation_turn==1)) {
-        /* The owner observed exactly this ID without a complete payload.
-           Retain conversation gaps for a later exact read. */
-        next=p.oversized.id;done=next==s.through;ok=1;
-        if (p.oversized.conversation_turn) gap=next;
-    } else if (same_generation && rc==0 && !p.page.count) {
-        ok=!p.page.has_more && p.page.next_after_id==s.after;
-        next=s.through;done=1;
-    } else if (same_generation && rc==0 && p.page.count==1 && p.page.records) {
-        const R2EvidenceRecord *r=p.page.records;
-        ok=r2_evidence_record_valid(r) && r->owner==R2_EVIDENCE_LIFE_LOG && r->id>s.after && r->id<=s.through && p.page.next_after_id==r->id && (!p.page.has_more || r->id<s.through);
-        if (ok) {
-            if (r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_TYPE],"conversation_turn")) {
-                if (r2_ci_turn_valid(r)) {
-                    ok=visit(db,&p,visit_context)==0;
-                } else gap=r->id;
-            }
-            done=!p.page.has_more;next=done?s.through:r->id;
-        }
-    } else ok=0;
-    r2_evidence_scoped_release(&p);
-    if (!ok || r2_ci_turn_scan_checkpoint_checked(db,&s,next,done,gap,queue,1,bound,expected)) return -1;
-    return done;
+    R2CITurnObservation observed={0};
+    if(r2_ci_turn_scan_observe(db,&s,read,context,visit,visit_context,&observed) ||
+        r2_ci_turn_scan_checkpoint_checked(db,&s,observed.next,observed.done,observed.gap,
+            queue,1,bound,expected)) return -1;
+    return observed.done;
 }
 
 /* Preserve the original direct ingestion contract and cursor semantics. */

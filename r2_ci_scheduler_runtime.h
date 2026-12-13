@@ -27,6 +27,8 @@ typedef struct {
     R2CIRecurrent recurrent;
     int ready;
     unsigned ticks_until_feed,ticks_until_gap;
+    int recent_turns_enabled,recent_turn_due;
+    R2CITurnScan recent_turns; /* disposable window anchored to the pinned historical range */
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,pending_through,formation_after,formation_through,knowledge_after,knowledge_through;
@@ -683,6 +685,47 @@ static inline int r2_ci_scheduler_has_turn_backlog(const R2CISchedulerRuntime *s
         (!r2_ci_scalar(s->queue,"SELECT EXISTS(SELECT 1 FROM main.ci_job WHERE state=1);",&pending) && pending==1);
 }
 
+/* While a historical range is pinned, admit a newer native record
+ * after each historical source visit. The historical cursor stays
+ * authoritative, including after restart and for gaps. */
+static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRuntime *s,
+    R2CIBoundsReader bounds,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,
+    R2CISchedulerReport *out)
+{
+    R2CITurnScan current=s->recent_turns;
+    if(current.id!=s->recurrent.turn_scan) {
+        if(r2_ci_turn_scan_read(s->index,s->recurrent.turn_scan,&current)!=1 || current.done)
+            return R2_CI_SCHED_ERROR;
+        current.after=current.through;
+    }
+    if(current.after==current.through) {
+        R2EvidenceBounds native={0};
+        out->bounds_status=bounds(source,&native);
+        if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
+        if(out->bounds_status || native.owner!=R2_EVIDENCE_LIFE_LOG || native.excluded_nonpositive<0) {
+            out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
+        }
+        if(memcmp(native.generation.bytes,current.generation.bytes,16)) {
+            out->feed=R2_CI_FEED_SOURCE_CHANGED;return R2_CI_SCHED_FEED_BLOCKED;
+        }
+        if(native.through<current.through) {
+            out->feed=R2_CI_FEED_REWOUND;return R2_CI_SCHED_FEED_BLOCKED;
+        }
+        current.through=native.through;
+    }
+    if(current.after==current.through) {
+        s->recent_turns=current;
+        return R2_CI_SCHED_IDLE;
+    }
+    if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
+    if(r2_ci_turn_queue_recent_step(s->queue,s->index,&s->recurrent.maintenance,
+            &current,read,source)) {
+        out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
+    }
+    s->recent_turns=current;
+    return R2_CI_SCHED_UNIT;
+}
+
 /* Feed admission has a separate bounded unit. Existing unfinished
  * ranges are reattached by the durable feed selection; admission never
  * resets them to zero. A missing/rewound source does not prevent other
@@ -711,6 +754,14 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         out->status=out->feed==R2_CI_FEED_IDLE || out->feed==R2_CI_FEED_ATTACH?
             R2_CI_SCHED_UNIT:R2_CI_SCHED_FEED_BLOCKED;
         return out->status;
+    }
+    if(s->recent_turns_enabled && s->recent_turn_due && s->recurrent.turn_scan) {
+        R2CISchedulerStatus recent=r2_ci_scheduler_recent_turn(s,bounds,read,source,yield,yield_ctx,out);
+        if(recent==R2_CI_SCHED_YIELDED) {
+            *out=(R2CISchedulerReport){.status=recent};return out->status;
+        }
+        s->recent_turn_due=0;
+        if(recent!=R2_CI_SCHED_IDLE) {out->status=recent;return out->status;}
     }
     int idle_gap_probe=0;
     if(!s->ticks_until_gap) {
@@ -766,6 +817,8 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         if(idle_gap_probe) s->ticks_until_gap=0;
         out->status=R2_CI_SCHED_YIELDED;
     } else {
+        if(out->step.lane==R2_CI_RECURRENT_SOURCE)
+            s->recent_turn_due=out->step.status==R2_CI_RECURRENT_PROGRESS && s->recurrent.turn_scan;
         if(s->ticks_until_feed) s->ticks_until_feed--;
         if(s->ticks_until_gap) s->ticks_until_gap--;
         if(s->ticks_until_intent) s->ticks_until_intent--;

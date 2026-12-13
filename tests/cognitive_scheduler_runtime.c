@@ -511,8 +511,91 @@ static void repair_oversized_turn(R2CISchedulerRuntime *s,sqlite3 *src,
         scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id IN (4001,4003) AND state=5;")==2);
 }
 
+static void create_fixture_log(sqlite3 *src)
+{
+    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);");
+}
+
+static int replaced_bounds(void *source,R2EvidenceBounds *out)
+{
+    int result=bounds(source,out);
+    out->generation.bytes[0]^=1;
+    return result;
+}
+
+static void recent_turns_during_backfill(void)
+{
+    char dir[]="/tmp/r2-ci-recent-XXXXXX";
+    assert(mkdtemp(dir));
+    char work[256],queue[256],index[256];
+    assert(snprintf(work,sizeof(work),"%s/work",dir)>0);
+    assert(snprintf(queue,sizeof(queue),"%s/queue",dir)>0);
+    assert(snprintf(index,sizeof(index),"%s/index",dir)>0);
+    sqlite3 *src=NULL;
+    assert(!sqlite3_open(":memory:",&src));
+    create_fixture_log(src);
+    sql(src,"WITH RECURSIVE ids(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM ids WHERE id<20) "
+        "INSERT INTO r2_log_events SELECT id,'a','a',id,1,'conversation','conversation_turn','turn',NULL,"
+        "'r2_talk',NULL,0 FROM ids;"
+        "INSERT INTO r2_log_pending_conversations SELECT id,'historical','reply' FROM r2_log_events;");
+    R2EvidenceGeneration generation={0};
+    assert(!r2_evidence_generation_ensure(src,&generation));
+    size_t quota[5]={2,2,2,2,2};
+    R2CISchedulerRuntime s={0};
+    R2CISchedulerReport report={0};
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quota)==R2_CI_PREPARE_OK);
+    s.recent_turns_enabled=s.recurrent.pair_maintenance=1;
+#define RECENT_STEP() r2_ci_scheduler_step(&s,bounds,read_source,src,100,8,2,NULL,NULL,&report)
+    assert(RECENT_STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH);
+    int64_t scan=s.recurrent.turn_scan;
+    sql(src,"WITH RECURSIVE ids(id) AS (VALUES(21) UNION ALL SELECT id+1 FROM ids WHERE id<23) "
+        "INSERT INTO r2_log_events SELECT id,'b','b',id,1,'conversation','conversation_turn','turn',NULL,"
+        "'r2_talk',NULL,0 FROM ids;"
+        "INSERT INTO r2_log_pending_conversations VALUES(21,'new turn','reply'),(23,'later turn','reply');");
+    for(int i=0;i<16 && !s.recent_turn_due;i++) assert(RECENT_STEP()>=0);
+    assert(s.recent_turn_due && !s.recent_turns.id);
+    R2CITurnScan initial={0},saved={0};
+    assert(r2_ci_turn_scan_read(s.index,scan,&initial)==1 && initial.after==1 && initial.through==20);
+    int stop=2;
+    assert(r2_ci_scheduler_step(&s,bounds,read_source,src,100,8,2,yield_on_check,&stop,&report)==
+        R2_CI_SCHED_YIELDED && s.recent_turn_due && !s.recent_turns.id);
+    assert(r2_ci_scheduler_step(&s,replaced_bounds,read_source,src,100,8,2,NULL,NULL,&report)==
+        R2_CI_SCHED_FEED_BLOCKED && report.feed==R2_CI_FEED_SOURCE_CHANGED && !s.recent_turns.id);
+    assert(r2_ci_turn_scan_read(s.index,scan,&saved)==1 && saved.after==initial.after &&
+        !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id>20;"));
+    for(int i=0;i<128 && !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=21 AND state=5;");i++)
+        assert(RECENT_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    int64_t first_job=scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=21 AND state=5;");
+    int64_t first_episode=scalar(s.index,"SELECT episode FROM ci_turn_receipt WHERE native_id=21;");
+    assert(first_job>0 && first_episode>0 && r2_ci_turn_scan_read(s.index,scan,&saved)==1 &&
+        saved.after<saved.through && !scalar(s.index,"SELECT count(*) FROM ci_turn_scan_gap;"));
+    r2_ci_scheduler_close(&s);
+    assert(r2_ci_scheduler_open(&s,work,queue,index,quota)==R2_CI_PREPARE_OK);
+    s.recent_turns_enabled=s.recurrent.pair_maintenance=1;
+    assert(!s.recent_turns.id && RECENT_STEP()==R2_CI_SCHED_UNIT && s.recurrent.turn_scan==scan);
+    for(int i=0;i<128 && !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=23 AND state=5;");i++)
+        assert(RECENT_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=23 AND state=5;")==1 &&
+        r2_ci_turn_scan_read(s.index,scan,&saved)==1 && saved.after<saved.through &&
+        !scalar(s.index,"SELECT count(*) FROM ci_turn_scan_gap;"));
+    for(int i=0;i<512 && (r2_ci_scheduler_has_turn_backlog(&s) ||
+        !scalar(s.index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=22;"));i++)
+        assert(RECENT_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==22 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt;")==22 &&
+        scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=21;")==first_job &&
+        scalar(s.index,"SELECT episode FROM ci_turn_receipt WHERE native_id=21;")==first_episode &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=22;")==1);
+    r2_ci_scheduler_close(&s);
+    assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
+#undef RECENT_STEP
+}
+
 int main(void)
 {
+    recent_turns_during_backfill();
     char dir[]="/tmp/r2-ci-scheduler-XXXXXX";assert(mkdtemp(dir));
     char work[256],queue[256],index[256],alias[256];
     assert(snprintf(work,sizeof(work),"%s/work",dir)>0);
@@ -526,10 +609,8 @@ int main(void)
     assert(!unlink(alias));
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK && s.ready);
     assert(scalar(s.work,"PRAGMA foreign_keys;")==1 && scalar(s.queue,"PRAGMA foreign_keys;")==1);
-    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
-        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
-        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
-        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(2,'a','a',2,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+    create_fixture_log(src);
+    sql(src,"INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(2,'a','a',2,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
         "INSERT INTO r2_log_pending_conversations VALUES(1,'one','reply'),(2,'two','reply');");
     R2EvidenceGeneration generation={0};assert(!r2_evidence_generation_ensure(src,&generation));
     R2CISchedulerReport report={0};int stop=1;
