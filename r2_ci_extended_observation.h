@@ -95,12 +95,12 @@ static inline int r2_ci_extended_observation_exact_tx(sqlite3 *db,const unsigned
 
 /* The manifest frame already owns the native key. The delivery receipt
  * adds the exact revision observation returned by the fresh owner read. */
-static inline int r2_ci_extended_observation_append(sqlite3 *db,const unsigned char id[32],int64_t position,
+static inline int r2_ci_extended_observation_append_tx(sqlite3 *db,const unsigned char id[32],int64_t position,
     const R2CIRevision *now,int64_t previous)
 {
     if(!db || !id || !now || position<=0 || previous<0 || previous==INT64_MAX ||
         now->revision<=0 || now->observation<now->revision ||
-        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     int64_t serial=0;
     int ok=!r2_ci_extended_observation_epoch(db,id,&serial) && serial==previous;
     sqlite3_stmt *st=NULL;
@@ -117,7 +117,16 @@ static inline int r2_ci_extended_observation_append(sqlite3 *db,const unsigned c
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1 &&
         !r2_ci_extended_observation_exact_tx(db,id,position,now) &&
         !r2_ci_extended_observation_epoch(db,id,&serial) && serial==previous+1;
-    return r2_ci_finish(db,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_extended_observation_append(sqlite3 *db,const unsigned char id[32],int64_t position,
+    const R2CIRevision *now,int64_t previous)
+{
+    if(!db || !id || !now || position<=0 || previous<0 || previous==INT64_MAX ||
+        now->revision<=0 || now->observation<now->revision ||
+        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(db,!r2_ci_extended_observation_append_tx(db,id,position,now,previous));
 }
 
 static inline int r2_ci_extended_delivery_hash(const char *tag,const unsigned char prior[32],
