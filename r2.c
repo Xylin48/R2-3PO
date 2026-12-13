@@ -8783,16 +8783,7 @@ static char *r2_wrap_retrieved_context(const char *records, int associated,
  * ID against a newly opened source generation. */
 static int r2_cognitive_cue_current(const R2CITurnCueReceipt *cue)
 {
-    if (!cue || !r2_evidence_key_valid(&cue->key) || cue->key.owner!=R2_EVIDENCE_LIFE_LOG)
-        return 0;
-    R2EvidenceScopedPage p={0};
-    R2CIResolution rc=r2_ci_resolve_key(r2_ci_owner_reader,NULL,&cue->key,&p);
-    unsigned char digest[R2_CI_DIGEST_BYTES]={0};
-    int ok=rc==R2_CI_RESOLVED && r2_ci_reasoning_user(p.page.records) &&
-        !r2_ci_digest_record(&cue->key,p.page.records,digest) &&
-        !memcmp(cue->digest,digest,sizeof(digest));
-    r2_evidence_scoped_release(&p);
-    return ok;
+    return r2_ci_turn_formation_cue_current(cue,r2_ci_owner_reader,NULL);
 }
 
 static void r2_cognitive_formation_cue(const R2EvidenceGeneration *generation,
@@ -8891,76 +8882,7 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
         " adoption=%" PRId64 " state=%d extended=%d fresh=%zu/%zu cue=%" PRId64
         " position=%zu.\n", count, rc, v.review.candidate, v.adoption.id, (int)v.adoption.state,
         v.adoption.extended, v.verified, v.sources, v.cue.id, cue_position);
-    if (rc != 1 || !r2_input_is_utf8(v.predicate) || !r2_input_is_utf8(v.scope)) return NULL;
-    struct json_object *predicate = json_object_new_string(v.predicate);
-    struct json_object *scope = json_object_new_string(v.scope);
-    char *result = NULL;
-    if (predicate && scope) {
-        const char *p = json_object_to_json_string_ext(predicate, JSON_C_TO_STRING_PLAIN);
-        const char *s = json_object_to_json_string_ext(scope, JSON_C_TO_STRING_PLAIN);
-        /* Optional metadata never truncates a proposal into a different
-           meaning or displaces an arbitrarily large original record. */
-        if (p && s && strlen(p) <= 1024 && strlen(s) <= 1024 - strlen(p)) {
-            const R2CIMetaReview *m = &v.review.review;
-            const char *state = m->state == R2_CI_META_DISPUTED ? "disputed" :
-                m->state == R2_CI_META_SUPPORT_ONLY ? "support only" :
-                m->state == R2_CI_META_CONTRADICTION_ONLY ? "contradiction only" : "unresolved";
-            const char *basis = m->origin.state == R2_CI_ORIGIN_CURRENT ? "observed current" :
-                m->origin.state == R2_CI_ORIGIN_CHANGED ? "changed" :
-                m->origin.state == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
-            R2CIOriginState effective = r2_ci_meta_basis_state(m);
-            const char *effective_basis = effective == R2_CI_ORIGIN_CURRENT ? "observed current" :
-                effective == R2_CI_ORIGIN_CHANGED ? "changed" :
-                effective == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
-            const char *adoption = v.adoption.state == R2_CI_ADOPTION_CURRENT ? "explicitly adopted working relation" :
-                v.adoption.state == R2_CI_ADOPTION_DISPUTED ? "disputed prior adoption" :
-                v.adoption.state == R2_CI_ADOPTION_RECONSIDER ? "prior adoption requires reconsideration" : "not adopted";
-            int n;
-            if (v.adoption.extended && v.adoption.state == R2_CI_ADOPTION_CURRENT) {
-                struct json_object *note = json_object_new_string(v.synthesis);
-                const char *note_json = note ? json_object_to_json_string_ext(note, JSON_C_TO_STRING_PLAIN) : NULL;
-                n = note_json ? asprintf(&result,
-                    "Related scoped relation %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Extended adoption receipt in index=%" PRId64 "; observed historical roots=%" PRId64 ". "
-                    "Fresh cue and endpoint checks: %zu/%zu. Prior integrated interpretation=%s. "
-                    "Treat this as a revisable working relation.\n",
-                    v.review.candidate, v.cue.id, p, s, v.adoption.id, v.historical_roots,
-                    v.verified, v.sources, note_json) : -1;
-                if (note) json_object_put(note);
-            } else if (v.adoption.extended)
-                n = asprintf(&result,
-                    "Related scoped hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Prior extended adoption receipt=%" PRId64 "; adoption=%s. "
-                    "Fresh cue and endpoint checks: %zu/%zu; observed historical review is not a fresh full-source verification. "
-                    "Prior integrated interpretation is not current evidence.\n",
-                    v.review.candidate, v.cue.id, p, s, v.adoption.id, adoption, v.verified, v.sources);
-            else if (v.verified != v.sources)
-                n = asprintf(&result,
-                    "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Comparison reconciliation pending=%s; older comparison cues outside window=%s. Review incomplete; prior classifications are not current evidence.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption,
-                    v.review.comparison_pending ? "yes" : "no", v.review.comparison_older ? "yes" : "no");
-            else
-                n = asprintf(&result,
-                    "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
-                    "Fresh source checks: %zu/%zu; recorded formation basis=%s; effective basis=%s; adoption=%s; observed classification state=%s; incomplete=%s. "
-                    "Comparison reconciliation pending=%s; older comparison cues outside window=%s. "
-                    "Classification window: %zu rows; older history outside review=%s. "
-                    "Within this window, distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu, historical=%zu. "
-                    "These are recorded interpretations, not established truth or independent observations.\n",
-                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption, state,
-                    m->incomplete ? "yes" : "no", v.review.comparison_pending ? "yes" : "no",
-                    v.review.comparison_older ? "yes" : "no", m->evidence.records, m->evidence.history_before ? "yes" : "no",
-                    m->evidence.supporting, m->evidence.contradicting,
-                    m->evidence.mixed, m->evidence.stale, m->evidence.unavailable, m->evidence.historical);
-            if (n < 0) result = NULL;
-        }
-    }
-    if (predicate) json_object_put(predicate);
-    if (scope) json_object_put(scope);
-    if (result && selected_cue) *selected_cue = v.cue.id;
-    if (result && feedback_anchor) *feedback_anchor=v.feedback_anchor;
-    return result;
+    return rc==1?r2_ci_turn_context_text(&v,selected_cue,feedback_anchor):NULL;
 }
 #endif
 
