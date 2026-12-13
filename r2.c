@@ -210,6 +210,13 @@ typedef struct {
     size_t count;
 } R2RecentExperienceOverlap;
 static _Thread_local const R2RecentExperienceOverlap *ollama_recent_experience_overlap;
+/* Borrowed request-local identities, never reconstructed from headings
+ * or from equal text belonging to another native event. */
+typedef struct {
+    const char *relation;
+    const char *cue;
+} R2LearnedRelationBinding;
+static _Thread_local const R2LearnedRelationBinding *ollama_relation_binding;
 /* Only explicit foreground turns and autonomous reflection may receive live raw imagery. */
 static _Thread_local int ollama_autonomous_sensory_input = 0;
 static _Thread_local int ollama_isolated_request = 0;
@@ -4777,6 +4784,53 @@ static int r2_recent_experience_is_duplicate(const Message *msgs, size_t count,
     return 0;
 }
 
+typedef struct {
+    size_t relation, cue;
+} R2LearnedRelationPair;
+
+/* Only the actual selected native row is eligible. Compact/review
+ * stages copy Message descriptors, not the borrowed content identities. */
+static R2LearnedRelationPair r2_find_bound_relation(const Message *msgs, size_t count)
+{
+    R2LearnedRelationPair pair = {SIZE_MAX, SIZE_MAX};
+    const R2LearnedRelationBinding *binding = ollama_relation_binding;
+    if (!binding || !binding->relation || !binding->cue ||
+        binding->relation == binding->cue) return pair;
+    for (size_t i=0; i<count; ++i) {
+        if (!msgs[i].role || strcmp(msgs[i].role, "system") || !msgs[i].content) continue;
+        if (msgs[i].content == binding->relation && r2_is_learned_relation_context(msgs[i].content))
+            pair.relation = i;
+        else if (msgs[i].content == binding->cue)
+            pair.cue = i;
+    }
+    return pair;
+}
+
+/* Charge both complete sections, including the existing two-byte system
+ * separators. The callers have already reserved a nonempty policy and
+ * the current turn. Zero means leave the original source eligible via
+ * its ordinary path. No expansion of the generation reserve here. */
+static size_t r2_bound_relation_bytes(const Message *msgs, R2LearnedRelationPair pair,
+                                      size_t remaining)
+{
+    if (pair.relation == SIZE_MAX || pair.cue == SIZE_MAX) return 0;
+    size_t cue = strlen(msgs[pair.cue].content), relation = strlen(msgs[pair.relation].content);
+    if (!cue || !relation || cue > remaining || 2U > remaining - cue) return 0;
+    size_t source_bytes = cue + 2U;
+    remaining -= source_bytes;
+    if (relation > remaining || 2U > remaining - relation) return 0;
+    return source_bytes + relation + 2U;
+}
+
+static int r2_bound_relation_complete(const Message *msgs, R2LearnedRelationPair pair,
+    const unsigned char *include, const size_t *limits)
+{
+    return pair.relation != SIZE_MAX && pair.cue != SIZE_MAX &&
+        include[pair.relation] && include[pair.cue] &&
+        limits[pair.relation] == strlen(msgs[pair.relation].content) &&
+        limits[pair.cue] == strlen(msgs[pair.cue].content);
+}
+
 /* Reuse the exact selected interpretation if it fits, without turning
  * it into a historical review or reducing the requested generation budget.
  * This optional section uses room after the newest whole exchange and
@@ -4785,9 +4839,19 @@ static void r2_admit_learned_relation(const Message *msgs, size_t count,
     unsigned char *include, size_t *limits, size_t input_budget,
     size_t *used, size_t *system_count)
 {
+    R2LearnedRelationPair pair = r2_find_bound_relation(msgs, count);
     for (size_t i = 0; i < count; ++i) {
         if (!msgs[i].role || strcmp(msgs[i].role, "system") ||
             !r2_is_learned_relation_context(msgs[i].content)) continue;
+        /* A reviewed or budgeted-out source cannot authorize its prior
+           interpretation. Equal text in an unrelated row is insufficient.
+           Existing unbound internal callers retain their old contract. */
+        if (ollama_relation_binding && msgs[i].content == ollama_relation_binding->relation &&
+            (pair.cue == SIZE_MAX || !include[pair.cue] ||
+             limits[pair.cue] != strlen(msgs[pair.cue].content))) {
+            include[i] = 0; limits[i] = 0;
+            continue;
+        }
         size_t n = strlen(msgs[i].content);
         size_t separator = *system_count ? 2U : 0U;
         size_t remaining = input_budget - *used;
@@ -5486,6 +5550,12 @@ static char *ollama_chat_with_limit(
     if (!r2_selected_dialogue_covers_overlap(msgs, message_order, limits,
                                              ordered_count, current_user_index, overlap))
         overlap = NULL;
+    R2LearnedRelationPair bound_pair = r2_find_bound_relation(msgs, count);
+    int bound_complete = r2_bound_relation_complete(msgs, bound_pair, include, limits);
+    if (bound_pair.relation != SIZE_MAX)
+        fprintf(stderr, "[R2 Context] Bound relation allocation relation=%d native_cue=%d pair=%d.\n",
+            !!include[bound_pair.relation],
+            bound_pair.cue != SIZE_MAX && !!include[bound_pair.cue], bound_complete);
     int translated_visual_inputs = 0;
     int has_input_provenance = 0;
     int current_visual_frames = 0, current_visual_observations = 0;
@@ -5499,7 +5569,8 @@ static char *ollama_chat_with_limit(
         const char *content = msgs[i].content ? msgs[i].content : "";
         size_t content_length = limits[i];
         if (overlap && content == overlap->original_section &&
-            content_length == strlen(content)) {
+            content_length == strlen(content) &&
+            !(bound_complete && i == bound_pair.cue)) {
             content = overlap->section_without_duplicate;
             content_length = strlen(content);
         }
@@ -6644,6 +6715,21 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
             selected[selected_count++] = messages[preferred_visual];
     }
     size_t selection_budget = history_budget - visual_notice_reserved;
+    R2LearnedRelationPair bound_pair = {SIZE_MAX, SIZE_MAX};
+    /* The exact matched cue may occur late in the ordinary source
+       rotation. Reserve its whole interpretation and source together
+       before broad history, but only inside the existing input window
+       after required activity, visual evidence and recent dialogue. */
+    if (!recalled && !reviewed_query && !activity_review_pending && total <= selection_budget) {
+        R2LearnedRelationPair candidate = r2_find_bound_relation(messages, count);
+        size_t bytes = r2_bound_relation_bytes(messages, candidate, selection_budget - total);
+        if (bytes) {
+            bound_pair = candidate;
+            total += bytes;
+            selected[selected_count++] = messages[bound_pair.cue];
+            selected[selected_count++] = messages[bound_pair.relation];
+        }
+    }
 
     /* A requested recall needs its evidence or space to review it. Admit
        complete optional policies only after reserving that input. */
@@ -6671,7 +6757,8 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
             source_index = r2_next_associated_message(messages, count, &schedule);
             if (source_index == SIZE_MAX) goto cleanup;
         }
-        if (source_index == preferred_visual) continue; /* charged and selected exactly once */
+        if (source_index == preferred_visual || source_index == bound_pair.cue ||
+            source_index == bound_pair.relation) continue; /* charged and selected exactly once */
         Message m = messages[source_index];
         if (i == user && reviewed_query) m.content = reviewed_query;
         if (reviewed_results && reviewed_results[source_index])
@@ -6805,6 +6892,10 @@ static char *r2_answer_after_failed_history_review(Message *messages, size_t cou
         }
         break;
     }
+    R2LearnedRelationPair bound_pair = r2_find_bound_relation(messages, count);
+    size_t pair_bytes = r2_bound_relation_bytes(messages, bound_pair, remaining);
+    if (pair_bytes) remaining -= pair_bytes;
+    else bound_pair = (R2LearnedRelationPair){SIZE_MAX, SIZE_MAX};
     /* A notice is useful when it fits. Reserve the answer even when
        the immutable turn already fills the window. */
     if (notice_length <= remaining) {
@@ -6812,7 +6903,7 @@ static char *r2_answer_after_failed_history_review(Message *messages, size_t cou
         remaining -= notice_length;
     }
     for (size_t i = 0; i < count; ++i) {
-        if (i != exact_activity && r2_context_can_be_reviewed(&messages[i])) {
+        if (i != exact_activity && i != bound_pair.cue && r2_context_can_be_reviewed(&messages[i])) {
             size_t length = strlen(messages[i].content);
             if (length > remaining || 2U > remaining - length) continue;
             remaining -= length + 2U;
@@ -6922,6 +7013,16 @@ static char *r2_foreground_chat(Message *messages, size_t count,
             break;
         }
     }
+    /* Keep one exact matched relation/source pair beside the historical
+       review when it fits without consuming most of the review room.
+       Archive the entire original snapshot as before. At least one
+       other reviewable section must remain for the review replacement. */
+    R2LearnedRelationPair bound_pair = {SIZE_MAX, SIZE_MAX};
+    if (optional_history && review_count > 1U + (exact_activity != SIZE_MAX)) {
+        R2LearnedRelationPair candidate = r2_find_bound_relation(messages, count);
+        size_t bytes = r2_bound_relation_bytes(messages, candidate, review_room / 2U);
+        if (bytes) { bound_pair = candidate; review_room -= bytes; }
+    }
     char *snapshot = xstrdup("");
     if (!snapshot) return NULL;
     for (size_t i = 0; i < count; ++i) {
@@ -6980,7 +7081,7 @@ static char *r2_foreground_chat(Message *messages, size_t count,
     size_t used = 0;
     int inserted = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (i != exact_activity && r2_context_can_be_reviewed(&messages[i])) {
+        if (i != exact_activity && i != bound_pair.cue && r2_context_can_be_reviewed(&messages[i])) {
             if (!inserted) {
                 prepared[used++] = (Message){.role = "system", .content = replacement};
                 inserted = 1;
@@ -8705,8 +8806,9 @@ static void r2_cognitive_formation_publish(int64_t turn)
 }
 
 static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
-    const int64_t *ids, size_t count, const R2CITurnCueReceipt *cues)
+    const int64_t *ids, size_t count, const R2CITurnCueReceipt *cues, int64_t *selected_cue)
 {
+    if (selected_cue) *selected_cue = 0;
     if (!count || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_context_ready)) return NULL;
     const char *path = getenv("R2_COGNITIVE_INDEX");
@@ -8796,6 +8898,7 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
     }
     if (predicate) json_object_put(predicate);
     if (scope) json_object_put(scope);
+    if (result && selected_cue) *selected_cue = v.cue.id;
     return result;
 }
 #endif
@@ -9008,6 +9111,7 @@ static char *chat_with_relevant_memories(
     }
 
     R2DialogueOverlap overlap = {0};
+    const char *bound_cue_section = NULL;
     Message *life_rows = NULL;
     size_t life_count = 0;
     const char *recent_topic_sections[R2_TURN_RECENT_EXPERIENCES] = {0};
@@ -9046,13 +9150,20 @@ static char *chat_with_relevant_memories(
                     break;
                 }
             }
+            int64_t selected_cue = 0;
             char *concept = r2_cognitive_turn_metadata(&life_history.cognitive_generation,
-                                                       cue_ids, cue_count,cue_receipts);
+                                                       cue_ids, cue_count,cue_receipts,&selected_cue);
             if (concept) {
-                if (r2_append_association_section(&evidence[RETRIEVED_CONCEPT],
-                        r2_learned_relation_heading,
-                        concept) != 0)
+                /* Bind the verified ID to the exact already materialized
+                   native section, not a later text search or reread. */
+                for (size_t i=0;i<life_count;i++)
+                    if (life_history.ids[i]==selected_cue) {bound_cue_section=life_rows[i].content;break;}
+                if (!bound_cue_section ||
+                    r2_append_association_section(&evidence[RETRIEVED_CONCEPT],
+                        r2_learned_relation_heading, concept) != 0) {
                     history_unavailable = 1;
+                    bound_cue_section = NULL;
+                }
                 free(concept);
             }
 #endif
@@ -9247,6 +9358,9 @@ static char *chat_with_relevant_memories(
     };
     const R2RecentExperienceOverlap *previous_recent_overlap = ollama_recent_experience_overlap;
     ollama_recent_experience_overlap = recent_overlap.count ? &recent_overlap : NULL;
+    R2LearnedRelationBinding relation_binding = {evidence[RETRIEVED_CONCEPT], bound_cue_section};
+    const R2LearnedRelationBinding *previous_relation_binding = ollama_relation_binding;
+    ollama_relation_binding = bound_cue_section && *relation_binding.relation ? &relation_binding : NULL;
     char *reply =
         r2_chat_with_input_source(
             copy,
@@ -9261,6 +9375,7 @@ static char *chat_with_relevant_memories(
     ollama_audit_stage = previous_audit_stage;
     ollama_dialogue_overlap = previous_overlap;
     ollama_recent_experience_overlap = previous_recent_overlap;
+    ollama_relation_binding = previous_relation_binding;
 
     if (reply) {
         char *user_facing = r2_reply_sanitize_with_literals(reply, literal_tool_span);

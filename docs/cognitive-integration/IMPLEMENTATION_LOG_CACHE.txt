@@ -6686,3 +6686,45 @@ V40. Re-run old/new compatibility and remaining Phase F acceptance.
 DNS/loopback environment diagnosis deferred to the next Work Mode
 session at the creator's request. Phase G and physical release gates
 remain open. No main merge, deployment, Alternate Self or Living Colors.
+
+
+### Audit 630 | 2026-12-12 | P5 Phase F | Bind final learned relation allocation to its exact native cue
+
+Continued from d44b5c1 (Audit 629). Traced the full foreground path
+from r2_cognitive_turn_metadata through the compact selector, historical
+review, final allocator and serializer. The original interpretation
+was optional while its selected Life Log source was independently
+budgeted/reviewed. A current relation could thus survive after its
+actual native cue had been dropped or replaced by notes; conversely
+unrelated required retrieval could spend the room before a late cue
+and interpretation were supplied together.
+
+Return the selected verified ID alongside the existing metadata string.
+Bind it to the exact already materialized Life Log Message content
+within this request, not equal text or a later numeric-ID reread.
+The request-local borrowed binding follows existing overlap lifetimes.
+In compact ordinary selection reserve both complete sections after the
+required turn, recent exchange, exact activity and selected visual
+evidence, before broad historical rotation, only within its existing
+budget. Both remain distinct labeled original/derived system sections.
+If the pair does not fit, the original cue stays independently eligible.
+In a staged historical review reserve the complete pair only if it
+fits within half of remaining review room and another source remains
+to review. Archive the entire original native snapshot unchanged.
+Apply the same pair accounting to the historical-review fallback.
+The final allocator never admits bound relation metadata without its
+exact original source included in full; legacy unbound internal callers
+retain their prior contract. If a bound pair is selected, do not replace
+the cue's original native dialogue bytes with the overlap shorthand.
+Log only allocation booleans. No persistent schema or new inference,
+no extra generation expansion for ordinary compact pairing, no change
+to adoption validation or formation, disabled path remains unbound.
+
+Added production serializer regression in inference_request_runtime.c:
+exact pair byte boundary, wrong identity with identical source text,
+compact late source with distractors, unchanged generation reservation,
+no duplicate original source, and orphan relation suppression with
+native source and newest dialogue preserved. These assertions are
+written but the full executable fixture has not yet been run.
+This is an independent context-allocation defect, not a claim that it
+was the sole cause of the original 96-history mixed failure.
