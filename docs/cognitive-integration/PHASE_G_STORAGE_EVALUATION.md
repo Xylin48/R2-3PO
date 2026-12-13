@@ -332,3 +332,66 @@ coverage beyond FK/view checks, application-level role readiness and
 transaction ownership, full scheduler integration and four-file
 contracts remain open. In-memory source clones are an offline assembly
 cost, not a measured runtime layout property.
+
+### Detached shared-file transaction ownership (Audits 721–736)
+
+Workspace checkpoint, queue admission/claim/transition, stage creation,
+append/verification, decision acknowledgment and delivery observation
+now expose caller-owned transaction seams. The legacy wrappers retain
+their physical readiness, commit/rollback and return contracts. The
+transaction helpers do not advance a caller's RAM checkpoint or publish
+an output on behalf of an uncommitted outer transaction. The existing
+queue admission helper still accepts a caller-owned deferred transaction;
+new detached write units explicitly use BEGIN IMMEDIATE. Stage header
+and frame wire validation now occurs within the wrapper's write
+transaction rather than before BEGIN; the lock-duration impact remains
+to be measured, and no legacy SQL text was replaced.
+
+The single-file binding reader can validate all logical identities and
+the externally expected catalog inside an already-open snapshot. The
+detached operation adapter uses that binding before and after its write
+units. It implements checkpoint, queue admission, owned claim and
+deferral, exact historical receipt acknowledgment, and a bounded stage
+transfer. Source and destination are independently addressed even on
+the same handle. Historical result replay and source acknowledgment
+can share a write transaction; new publication remains a separate
+durable boundary before later acknowledgment, preserving restart/replay.
+
+Registry and revision readers have explicit layout-bound variants:
+validate the same logical identity in the initial read snapshot, release
+the transaction before owner I/O, and check the binding inside the
+subsequent write and before its commit. The legacy wrappers do not
+select an alternate layout. The detached delivery step reuses the real
+manifest source observer, observation append, publication and decision
+receipt validators. It checks the exact pending decision, source and
+destination stage epochs, verified destination seal, candidate/identity
+and delivery epochs before and after source I/O. The disposable sweep
+is scoped to a live connection, external catalog/source manifest and
+source epoch; callers discard it on close/reopen. An observation is
+checked after writes even when publication must wait. No verification
+or native callback is performed while holding an unrelated connection's
+transaction. A caller-provided fixture reader is required; the adapter
+does not open production native files or establish a native owner lease.
+
+The read-only C binding probe accepts optional --exercise to run defined
+checkpoint rollback, stale checkpoint, duplicate admission, wrong
+identity, owned deferral/reclaim, historical receipt replay, wrong
+layout before owner callback and absent-decision checks on a private
+SQLite backup only. The synthetic historical receipt and generation
+probe are confined to that copy. This is not a full real manifest
+delivery exercise. The C code remains uncompiled and unexecuted in
+this workload. A separate local strict C/SQLite experiment verified
+BEGIN/BEGIN IMMEDIATE transaction states, shared-file writer BUSY,
+uncommitted update isolation and rollback visibility. All 57 distinct
+non-transaction SQL literal groups in the modified legacy headers
+remain present unchanged (source comparison, not semantic proof).
+
+Remaining: compile the complete detached probe and exercise on an
+actual prepared catalog; exercise full stage/manifest publication and
+fault/restart paths; route further recurrent/scheduler lanes and
+foreground readers explicitly; complete source-role dependency
+inventory and other readiness predicates. The experimental adapter
+revalidates the catalog repeatedly for correctness-first development;
+this is not a proposed hot-path performance policy. No production
+scheduler enrollment, resource improvement or topology equivalence
+has been established.
