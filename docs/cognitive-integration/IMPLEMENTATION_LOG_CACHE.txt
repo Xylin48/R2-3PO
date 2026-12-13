@@ -7461,3 +7461,53 @@ Production commit 3c31e0fb; regression commit 4d701241.
 Full executable integration, real model acceptance and V36-V40
 remain open. No DNS investigation, main merge, physical deployment
 or deferred subsystem work.
+
+
+### Audit 647 | 2026-12-13 | P5 Phase F | Consolidation observed revision readback
+
+Production 122fd002; native fixture ad03fb27. The consolidation
+writer checked the observed source revision before episode and
+receipt publication but did not read it back after destination writes.
+Require a non-regressing refreshed observation relative to the queued
+receipt, and recheck current observed revision/digest and observation
+in the final transaction before and after publication. Later identical
+observations are valid. Exact historical completion replay remains
+independent of current native availability. No schema or public API
+change; additional readback cost is subject to V40 measurement.
+
+The retained reduced destination harness in /tmp/r2-audit647 was
+actually rerun in this session (./after and ASAN_OPTIONS=detect_leaks=1:
+halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./after-asan, with no
+newline inside the ASAN_OPTIONS value). Both exited 0: five changed,
+missing, unavailable or regressing revision scenarios rejected, one
+later identical observation accepted; exact historical replay retained.
+Full consolidation header and complete native fixture were subsequently
+reconstructed and verified in Audit 648 below. Earlier component-only
+evidence is not full R2 executable acceptance.
+
+### Audit 648 | 2026-12-13 | P5 Phase F | Complete consolidation native fixture
+
+Reconstructed entire committed r2_ci_consolidation.h (28629 bytes)
+and tests/cognitive_consolidation_runtime.c (20853 bytes) in
+/tmp/r2-audit648, with seven previously verified prerequisite headers.
+git hash-object confirms exact committed blob IDs:
+4eda129d75a975692f68b4afc4440fc853597627 and
+8ef50b95093b623d218572843e7e7addc24455b6 respectively.
+
+Actual commands executed:
+gcc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/cognitive_consolidation_runtime.c -lsqlite3 -lcrypto -o consolidation
+./consolidation
+gcc -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -I. tests/cognitive_consolidation_runtime.c -lsqlite3 -lcrypto -o consolidation-asan
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./consolidation-asan
+
+Both printed "Cognitive intermediate consolidation fixture passed."
+and exited 0. This is the entire existing consolidation test with
+Audit 647 regressions, not extracted helper-only testing. Exercises
+real queue claims, binding identity, rollback, source corrections,
+atomic successor admission, forked worker exit and file reopen,
+replay without source reads, and older standalone claim fencing.
+No production changes in Audit 648. Daybreak bootstrap returned
+access denied, so no Cloud findings or scan evidence was available.
+Full R2 process acceptance remains open; local libpulse pkg-config
+metadata unavailable. DNS deferred; no merge, deployment or deferred
+subsystem work.
