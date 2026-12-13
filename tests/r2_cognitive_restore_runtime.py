@@ -27,6 +27,7 @@ from r2_cognitive_compatibility import (
 from r2_cognitive_mixed_workload import append_corpus, stop_trial
 from r2_cognitive_restore_layout import REQUIRED, OPTIONAL, digest, fixture_layout
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_topology_inventory import topology_catalog
 
 sys.path.insert(0, str(fixture.REPO / "tools"))
 import audit_r2_databases as audit
@@ -136,7 +137,12 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     assert result["status"] == "restored" and not result["activated"]
     assert result["cognitive_handoffs"]["status"] == "checked", result
     assert audit.verify_snapshot_manifest(detached) == manifest
+    sealed_catalog = topology_catalog({name: detached / f"Cognitive/{name}.db"
+                                       for name in ("workspace", "queue", "index")})
     mapping = fixture_layout(detached, restored_workspace, manifest["present"])
+    relocated_catalog = topology_catalog({name: restored_workspace / f"cognitive-{name}.db"
+                                          for name in ("workspace", "queue", "index")})
+    assert relocated_catalog == sealed_catalog
     assert native_snapshot(restored_workspace) == (original_rows, generation)
     assert native_owner_history(restored_workspace) == original_owners
     assert store_snapshot(restored_workspace) == original_stores
@@ -171,6 +177,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     return {"manifest_format": manifest["format"], "relocated_roles": len(mapping),
             "native_generation": generation.hex(), "original_turns": len(original_rows),
+            "sealed_schema_catalog": sealed_catalog,
             "restored_turns": len(current), "distinct_duplicate_episodes": distinct,
             "live_pending_progress": observed["cohorts"]["pending"],
             "retained_derived_bytes_in_disabled_build": True,

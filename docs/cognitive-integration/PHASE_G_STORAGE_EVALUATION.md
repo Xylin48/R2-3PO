@@ -1,0 +1,97 @@
+# Phase G: physical topology and resource comparison
+
+## Current implementation, not a new deployment choice
+
+The five native databases retain their original owners. The optional cognitive
+architecture has four logical responsibilities, currently three physical files:
+workspace (active state and resumable threads), queue (intermediate work),
+index (episodic and associative/knowledge records together). The native source
+generation, exact revision/digest, workspace token, queue token, target and
+journal are not interchangeable. The current topology remains unchanged.
+
+The actual code demonstrates why CI-22 requires more than file-count changes:
+
+| Existing source | Physical dependency |
+| --- | --- |
+| r2_ci_runtime.h and r2_ci_coordinator.h | Distinct workspace/queue/index connections, role-specific application IDs and per-store transactional checks. |
+| r2_ci_episode_sqlite.h | ci_episode and ci_member reference shared ci_ref; exact native generation/owner/ID is retained. |
+| r2_ci_relation_sqlite.h and r2_ci_association.h | ci_relation references ci_ref; ci_association references ci_relation. |
+| r2_ci_candidate.h and r2_ci_concept_review.h | Candidate subject/object and evidence/root use ci_ref, including actual joins on the same index connection. |
+| r2_ci_formation_result.h and r2_ci_candidate_cues.h | Formation receipt, candidate and source/anchor references share a destination transaction. |
+| r2_ci_knowledge_result.h and r2_ci_extended_result.h | Knowledge results reference candidate, basis, manifest and exact source references. |
+| r2_ci_history_epoch.h | Source revision, owner probe and reference changes invalidate historical/knowledge review via same-file triggers. |
+| r2_ci_inventory_native_state.h | Candidate/evidence/cue/formation changes advance inventory membership epochs. |
+| r2_ci_delivery.h | Owner/revision changes append durable journal records in the same index transaction; workspace acknowledges separately. |
+
+SQLite cannot maintain ordinary foreign keys or persistent triggers across
+different database files as though they were one schema. An ATTACH transaction
+under WAL is not a crash-atomic distributed commit. The existing one-file and
+four-file variants therefore do not yet exist with equivalent semantics. Do not
+route production paths to the same file to simulate the former, or split tables
+by name and call the latter complete.
+
+## Collect concrete schema and resource evidence
+
+After making a sealed disposable snapshot using the production backup tool:
+
+```sh
+python3 tests/r2_cognitive_topology_report.py --snapshot SNAPSHOT
+```
+
+The report reads the actual schema, per-role application IDs and versions,
+page counts, free pages, foreign keys, and SQLite-compiled trigger/view table
+accesses. EXPLAIN compiles statements without executing them; the connection
+is read-only and query-only. Compilation failures and unresolved accesses are
+retained explicitly. Repeating --knowledge-table permits evaluation of a
+proposed exact index partition, not automatic selection. C-level statement
+dependencies and transaction boundaries must still be reviewed separately.
+Schema catalog equality and manifest verification are also checked before
+relocated executable restore. The inventory component does not measure
+retrieval accuracy or certify production equivalence.
+
+Run the existing executable comparison with independent native appends,
+normal reflection cadence, restart, and paired observer windows:
+
+```sh
+python3 tests/r2_cognitive_mixed_workload.py --history 4096 --turns 32 \
+  --batch 4 --context 8192 --concurrent-writes --restart-before-drain \
+  --drain-seconds 180 --drain-observer paired --resource-baseline-window --repeat 2
+```
+
+This compares original retrieval (compile-disabled) and the current three-file
+integration, not the hypothetical one/four-file layouts. Resource sampling
+uses core PID counters, RSS categories, major/minor faults, available I/O
+counters, named role main/WAL/SHM/journal apparent and allocated sizes.
+It performs no SQLite read itself. Foreground, restart and drain are distinct
+process intervals; disabled idle windows have the same requested duration
+but do not perform backfill. Observer-induced SQL polling cost is separately
+reported. No host cache dropping, GPU accounting, real inference timings,
+or SQLite page-cache hit claims.
+
+## Next implementation and acceptance sequence
+
+1. Execute the relocated restore and first-install/rollback gates on exact
+   builds, preserving the original source and detached seal.
+2. Collect the actual complete schema inventory on that fixture and trace
+   application statements joining the proposed boundary. Define per-layer
+   stable identity and version contracts before writing a topology adapter.
+3. For one physical file, preserve logical role tokens and all existing
+   transactions and optional disabled behavior. A single SQLite application
+   ID cannot satisfy the three current role checks unchanged.
+4. For four physical files, keep native ownership, retain exact reference
+   identity, and define durable transfer/replay plus invalidation delivery
+   for every cross-file FK, trigger, atomic publication and dependency
+   read. Do not infer knowledge completion from a copied episodic row.
+5. Prove equivalence against the same native corpus, duplicate IDs, corrections,
+   unavailable evidence, pending operations, revision receipts, context
+   selection, and model request/response boundaries. Crash each commit/ack
+   boundary before comparing resource use.
+6. Compare baseline, one-file and four-file variants on identical semantics,
+   hardware, workload, context and model. Include current three-file layout
+   as the implementation reference. Retain measured variance and negative
+   results. No topology choice before equivalent functionality and measured
+   resource/accuracy evidence.
+
+All of these are Phase G research and acceptance tasks. The existing
+three-file runtime, native database ownership, allocation design, startup
+prompt, and deferred subsystem integration remain unchanged.
