@@ -7683,3 +7683,48 @@ r2_ci_workspace.h 3f194a32fb406b7c86281ab024dcd7699cfc87a2
 tests/cognitive_workspace_runtime.c 54dfe6bdf1b72d3eb1f49f9640dda7dcd2da3c91.
 Connector update results match both blob IDs. No full scheduler or R2
 process test, no main merge, physical deployment or deferred integration.
+
+
+### Audit 653 | 2026-12-13 | P5 Phase F | Workspace handoff and exact retirement evidence
+
+Reconstructed exact baseline workspace handoff header and fixture:
+r2_ci_workspace_handoff.h 90b40be65efbc8ad29cb772658a584e362eb0e22
+tests/cognitive_workspace_handoff_runtime.c ece89b592ac0cbd958399ec456b134cb56316a40.
+Original fixture passed strict compilation and execution. The new
+regressed-observation submission assertion failed on original code
+(exit 134). Workspace submission and retirement used content revision
+equality but did not compare fresh observation against the activation.
+Retirement also did not recheck the acknowledged job or exact target
+receipt after the native source callback. The callback executes
+outside derived transactions, so the initial acknowledgment alone
+cannot justify releasing a workspace activation.
+
+Production c6f4a804; regression 05ca1d65. Use the captured destination
+identity in the existing revision refresh transaction, including its
+post-write binding verification. Require non-regressing observation,
+verify acknowledgment identity before and after the native callback,
+and confirm the exact bound episode receipt again before checkpointing
+retirement. A newer observation with identical content remains valid.
+Do not require the historical job observation to equal the activation,
+but the fresh observation must not predate either receipt. Preserve
+public standalone refresh signature. No global cross-store atomicity
+claim; the existing caller serialization contract still applies.
+No schema migration or new recovery logic.
+
+Native regressions cover regressed submission, replaced destination
+during submission, fresh observation older than acknowledged input,
+target replacement, queue replacement, substituted acknowledgment
+observation, and removed destination receipt during retirement.
+Injected target replacement does not publish a revision under the
+substituted target. Failed retirement leaves RAM and checkpoint equal
+and retains both activations. Original duplicate submission, suspended
+activation, pagination, checkpoint rollback, outage, correction,
+and successful retirement assertions remain unchanged.
+Actual strict and ASan/UBSan/leak-detection executions in
+/tmp/r2-audit652, handoff-after and handoff-after-asan, both exit 0
+and print the complete existing fixture pass message. Local Git blobs
+819b18ea7a859e3a127de1155b287cfdded56585 (header) and
+63c6cc65b4dac5cd6f72da2f6c1ad64f984401a4 (fixture) match commit
+results exactly. No complete coordinator or native R2 process run.
+Added retirement readbacks remain subject to full V40 measurement.
+No merge, deployment, DNS investigation or deferred integration.
