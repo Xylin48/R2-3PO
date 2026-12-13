@@ -7,6 +7,16 @@
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {sqlite3 *source,*index;int on_call,calls;} BindingFault;
+static int replace_target_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    BindingFault *f=ctx;int rc=reader(f->source,owner,after,through,limit,out);
+    if(++f->calls==f->on_call) {
+        assert(!rc && sqlite3_get_autocommit(f->index));
+        sql(f->index,"UPDATE ci_consolidation_meta SET token=randomblob(16);");
+    }
+    return rc;
+}
 static R2CIRevision refresh(sqlite3 *idx,sqlite3 *source,R2EvidenceKey key)
 {
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(idx,&key,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
@@ -25,6 +35,7 @@ int main(void)
     R2CIThread t={0},saved={0};assert(r2_ci_thread_prepare(db,idx,&t)==0);
     R2EvidenceKey k={g,R2_EVIDENCE_MEMORY,1},k2={g,R2_EVIDENCE_MEMORY,2};
     t.deps[0]=refresh(idx,source,k);t.deps[1]=refresh(idx,source,k2);t.count=2;t.stage=3;strcpy(t.note,"unfinished comparison");
+    for(int i=0;i<4;i++) t.deps[0]=refresh(idx,source,k);
     int writes=sqlite3_total_changes(source);
     assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==0 && t.id>0 && t.version==1);
     assert(r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&t));
@@ -71,10 +82,43 @@ int main(void)
     R2CIThread stale=t;t.state=R2_CI_THREAD_ACTIVE;
     assert(r2_ci_thread_save(db,idx,&t,reader,NULL)==1 && t.version==1);
     assert(r2_ci_thread_load(db,t.id,&saved)==1 && saved.state==R2_CI_THREAD_SUSPENDED);
+    R2CIThread original_thread=saved;
+    sql(idx,"UPDATE ci_source_revision SET observation=revision WHERE owner=1 AND native_id=1;");
+    assert(r2_ci_thread_save(db,idx,&t,reader,source)==1 && t.version==1 &&
+        r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&original_thread));
+    R2CIRevision latest={0};
+    do {latest=refresh(idx,source,k);} while(latest.observation<t.deps[0].observation);
+    sql(idx,"CREATE TEMP TABLE saved_target AS SELECT token FROM ci_consolidation_meta;");
+    /* Replace the target first during the owner probe, then during the
+       exact dependency refresh. Neither may activate the thread. */
+    for(int call=1;call<=2;call++) {
+        R2CIRegistryOwner before={0},after={0};
+        int have=r2_ci_registry_read(idx,R2_EVIDENCE_MEMORY,&before);assert(have>=0);
+        assert(r2_ci_revision_read(idx,&k,&latest)==1);
+        BindingFault fault={source,idx,call,0};
+        assert(r2_ci_thread_save(db,idx,&t,replace_target_reader,&fault)==-1 && fault.calls==call && t.version==1 &&
+            r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&original_thread));
+        R2CIRevision observed={0};
+        assert(r2_ci_revision_read(idx,&k,&observed)==1 && observed.observation==latest.observation);
+        if(call==1) assert(r2_ci_registry_read(idx,R2_EVIDENCE_MEMORY,&after)==have && after.observation==before.observation);
+        sql(idx,"UPDATE ci_consolidation_meta SET token=(SELECT token FROM temp.saved_target);");
+    }
     assert(r2_ci_thread_save(db,idx,&t,reader,source)==0 && t.version==2 && t.state==R2_CI_THREAD_ACTIVE);
     assert(sqlite3_open(path,&other)==SQLITE_OK);stale.stage=99;
     assert(r2_ci_thread_save(other,idx,&stale,NULL,NULL)==1);
     t.state=R2_CI_THREAD_WAITING;t.stage=4;
+    /* Simulate damaged restored rows that bypass SQLite CHECK clauses. */
+    sql(db,"PRAGMA ignore_check_constraints=ON;");
+    sql(db,"CREATE TEMP TRIGGER wide_state AFTER UPDATE ON main.ci_thread "
+        "BEGIN UPDATE ci_thread SET state=state+4294967296 WHERE id=new.id; END;");
+    assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==-1 && t.version==2 &&
+        r2_ci_thread_load(db,t.id,&saved)==1 && saved.state==R2_CI_THREAD_ACTIVE);
+    sql(db,"DROP TRIGGER temp.wide_state;");
+    sql(db,"CREATE TEMP TRIGGER wide_owner AFTER INSERT ON main.ci_thread_dep "
+        "BEGIN UPDATE ci_thread_dep SET owner=owner+4294967296 WHERE thread=new.thread AND ordinal=new.ordinal; END;");
+    assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==-1 && t.version==2 &&
+        r2_ci_thread_load(db,t.id,&saved)==1 && saved.state==R2_CI_THREAD_ACTIVE && saved.count==2);
+    sql(db,"DROP TRIGGER temp.wide_owner; PRAGMA ignore_check_constraints=OFF;");
     sql(db,"CREATE TRIGGER alter_thread AFTER UPDATE ON ci_thread BEGIN UPDATE ci_thread SET stage=new.stage+1 WHERE id=new.id; END;");
     assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==-1 && t.version==2);
     assert(r2_ci_thread_load(db,t.id,&saved)==1 && saved.stage==3 && saved.version==2);
