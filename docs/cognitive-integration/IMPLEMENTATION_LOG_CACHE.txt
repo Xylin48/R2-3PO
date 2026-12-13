@@ -7338,3 +7338,42 @@ mixed workload with live drain/restart. V36–V40 and Phase G remain
 open; do not treat prepared observers as acceptance passes. DNS not
 investigated; no main merge, physical deployment, destructive
 migration, Alternate Self Lab or Living Colors work.
+
+
+### Audit 644 | 2026-12-13 | P5 Phase F | Bind feedback fixture before native foreground submission
+
+Commits 7f04dc5e and d845e034. The opt-in V37 runner previously
+installed its scripted reasoning callback only after the foreground
+observer finished polling for the contradictory native turn and
+inspecting the actual model request. The four-second accelerated
+cadence allows a reasoning attempt to begin during that interval.
+Install the callback before sending the turn, scoped to the exact
+published candidate and native generation. Read the original committed
+conversation and its owning event in a single read-only SQLite
+snapshot; obtain its actual event ID rather than inventing an ID
+or trusting the proposed model slot. No decision before native commit.
+Reject wrong reply, duplicate turn and changed owner generation.
+The foreground trace must still identify the same prior adoption.
+Clear the callback on completion and on failure. Only the acceptance
+fixture changes; production scheduling/learning is unmodified.
+
+Actual execution this turn:
+- Reran existing Audit 638/639 local sanitizer-enabled binaries:
+  173 explicit checks each, both exited 0. Audit 641–643 standalone
+  Python suite 29 tests OK, exit 0; Git blob IDs of all six files
+  match committed tree. Existing feedback oracle five tests OK.
+  These are reruns of existing component evidence.
+- /tmp/r2-audit644: python3 -W error::ResourceWarning -m unittest -v
+  r2_cognitive_feedback_oracle_test (single command), 10 methods
+  passed, exit 0, including five new file-backed WAL native-binding
+  cases: no row, uncommitted row, committed row, wrong event/text,
+  missing owning event, wrong reply, duplicate row, generation change.
+  Local whole test file git hash-object c7411c773806b210f2adf99ac65d30a148ccc909
+  matches committed blob. Extracted new helper 1055 ASCII bytes,
+  FNV-1a 5e3bb107, matches committed source; tests import the extracted
+  helper module, not a complete checkout.
+- Environment inspected: no complete local R2 source tree, libpulse
+  runtime library present but development headers/pkg-config absent;
+  sqlite3, json-c, OpenSSL and libcurl development metadata present.
+  No DNS investigation. Full native V36–V40 acceptance still open.
+  No main merge, physical deployment or deferred subsystem work.
