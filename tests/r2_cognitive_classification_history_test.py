@@ -1,4 +1,5 @@
 """Reduced SQLite fixture for the cross-revision classification observer."""
+from contextlib import closing
 import sqlite3
 import unittest
 from r2_cognitive_classification_history import classification_history, verify_classification_history
@@ -138,7 +139,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(len(history['classification_destinations']),1)
 
     def test_empty_legacy(self):
-        with sqlite3.connect(':memory:') as db:
+        with closing(sqlite3.connect(':memory:')) as db, db:
             db.execute('BEGIN')
             self.assertEqual(classification_history(db,'workspace'),{})
             self.assertEqual(classification_history(db,'index'),{})
