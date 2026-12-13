@@ -20,6 +20,11 @@ def identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def name_key(name: str) -> str:
+    """SQLite identifiers are ASCII case-insensitive, not Unicode casefolded."""
+    return name.translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"))
+
+
 def schema_catalog(path: Path) -> dict:
     if not path.is_file() or any(p.is_symlink() for p in (path, *path.parents)):
         raise ValueError("catalog requires a regular detached database")
@@ -32,11 +37,18 @@ def schema_catalog(path: Path) -> dict:
         tables = {name for kind, name, _, _ in objects if kind == "table"}
         triggers = {name: owner for kind, name, owner, _ in objects if kind == "trigger"}
         views = {name for kind, name, _, _ in objects if kind == "view"}
-        source_objects = set(triggers) | views
+        programs = {}
+        for kind, names in (("trigger", triggers), ("view", views)):
+            for name in names:
+                programs.setdefault(name_key(name), []).append((kind, name))
         edges = []
         failures = []
         columns = {}
         accesses = set()
+        unresolved = set()
+        observed = set()
+        unsupported = []
+        physical_objects = {name_key(name): name for name in tables | views}
         for table in sorted(tables):
             cols = db.execute("SELECT name,hidden FROM pragma_table_xinfo(?) ORDER BY cid", (table,)).fetchall()
             columns[table] = [name for name, _ in cols]
@@ -48,9 +60,26 @@ def schema_catalog(path: Path) -> dict:
                               "on_update": on_update, "on_delete": on_delete})
         # Authorizer callbacks reveal resolved trigger/view accesses while
         # SQLite compiles EXPLAIN statements. No payload rows are read.
+        current_sources = set()
+
         def authorizer(action, first, second, schema, source):
-            if action in ACCESS and schema == "main" and source in source_objects and first in tables | views:
-                accesses.add((source, ACCESS[action], first))
+            if source is None:
+                return sqlite3.SQLITE_OK
+            current_sources.add(source)
+            candidates = programs.get(name_key(source), [])
+            if len(candidates) == 1:
+                kind, program = candidates[0]
+                observed.add((kind, program))
+            else:
+                kind, program = "unresolved", source
+                unresolved.add((source, "program", "", "", "ambiguous or unknown schema program"))
+            if action in ACCESS:
+                target = physical_objects.get(name_key(first)) if first else None
+                if kind == "unresolved" or schema != "main" or target is None:
+                    unresolved.add((source, ACCESS[action], first or "", schema or "",
+                                    "unresolved source, schema or target"))
+                else:
+                    accesses.add((kind, program, ACCESS[action], target))
             return sqlite3.SQLITE_OK
         db.set_authorizer(authorizer)
         try:
@@ -68,12 +97,21 @@ def schema_catalog(path: Path) -> dict:
                         assignments = ",".join(f"{identifier(name)}={identifier(name)}" for (name,) in cols)
                         commands.append(("update", f"UPDATE {quoted} SET {assignments}"))
                 for operation, sql in commands:
+                    current_sources.clear()
                     try:
                         # A SELECT on EXPLAIN's instruction stream does not
                         # execute the underlying statement, including triggers.
                         db.execute("EXPLAIN " + sql).fetchall()
                     except sqlite3.Error as exc:
-                        failures.append({"object": table, "operation": operation, "error": str(exc)})
+                        detail = {"object": table, "operation": operation, "error": str(exc)}
+                        # A read-only view need not implement all three write
+                        # operations. Only classify the direct unsupported
+                        # operation, not a failure inside an invoked program.
+                        if (table in views and operation != "select" and not current_sources and
+                                str(exc) == f"cannot modify {table} because it is a view"):
+                            unsupported.append(detail)
+                        else:
+                            failures.append(detail)
         finally:
             db.set_authorizer(None)
         schema_bytes = json.dumps(objects, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -82,8 +120,17 @@ def schema_catalog(path: Path) -> dict:
                 "user_version": db.execute("PRAGMA user_version").fetchone()[0],
                 "tables": sorted(tables), "columns": columns, "triggers": triggers,
                 "views": sorted(views), "foreign_keys": edges,
-                "compiled_accesses": [{"source": s, "operation": op, "target": target}
-                                      for s, op, target in sorted(accesses)],
+                "schema_objects": [{"type": kind, "name": name, "owner": owner}
+                                   for kind, name, owner, _ in objects],
+                "compiled_accesses": [{"source_kind": kind, "source": s, "operation": op, "target": target}
+                                      for kind, s, op, target in sorted(accesses)],
+                "unresolved_schema_accesses": [
+                    {"source": s, "operation": op, "target": target, "schema": schema, "reason": reason}
+                    for s, op, target, schema, reason in sorted(unresolved)],
+                "unobserved_schema_programs": [
+                    {"type": kind, "name": name}
+                    for kind, name in sorted({item for items in programs.values() for item in items} - observed)],
+                "unsupported_view_operations": unsupported,
                 "compile_failures": failures,
                 "page_size": db.execute("PRAGMA page_size").fetchone()[0],
                 "page_count": db.execute("PRAGMA page_count").fetchone()[0],
@@ -95,37 +142,107 @@ def topology_catalog(paths: dict[str, Path]) -> dict:
         raise ValueError("all three existing physical roles must be inspected")
     catalogs = {role: schema_catalog(paths[role]) for role in ROLES}
     table_roles = {}
+    object_roles = {}
     for role, catalog in catalogs.items():
         for table in catalog["tables"]:
-            table_roles.setdefault(table, []).append(role)
+            table_roles.setdefault(name_key(table), []).append(role)
+        for item in catalog["schema_objects"]:
+            # Triggers have their own namespace. Tables, indexes and views
+            # share the other schema namespace, including case variants.
+            namespace = "trigger" if item["type"] == "trigger" else "relation"
+            key = namespace + ":" + name_key(item["name"])
+            object_roles.setdefault(key, []).append({"role": role, **item})
     return {"roles": catalogs,
             "single_file_application_id_conflict": len({c["application_id"] for c in catalogs.values()}) != 1,
+            "single_file_user_version_conflict": len({c["user_version"] for c in catalogs.values()}) != 1,
             "table_name_collisions": {name: owners for name, owners in table_roles.items() if len(owners) > 1},
+            "schema_object_name_collisions": {
+                key: items for key, items in sorted(object_roles.items())
+                if len({item["role"] for item in items}) > 1},
             "scope": "schema, FK and compiled trigger/view accesses only; application SQL and transaction boundaries not covered"}
 
 
 def index_partition(catalog: dict, knowledge_tables) -> dict:
     """Evaluate an explicit proposed index split, never choose it automatically."""
-    knowledge = set(knowledge_tables)
-    tables = set(catalog["tables"])
-    if not knowledge or knowledge == tables or not knowledge <= tables:
+    tables = {name_key(name): name for name in catalog["tables"]}
+    knowledge = {name_key(name) for name in knowledge_tables}
+    if not knowledge or knowledge == set(tables) or not knowledge <= set(tables):
         raise ValueError("partition must explicitly select a nonempty proper subset of index tables")
-    partition = {table: "knowledge" if table in knowledge else "episodic" for table in tables}
-    def layer(table):
-        return partition.get(table)
-    cross_fk = [edge for edge in catalog["foreign_keys"] if layer(edge["source"]) != layer(edge["target"])]
+    partition = {key: "knowledge" if key in knowledge else "episodic" for key in tables}
+    views = {name_key(name): name for name in catalog["views"]}
+    dependencies = {key: set() for key in views}
+    for edge in catalog["compiled_accesses"]:
+        if edge["source_kind"] == "view":
+            dependencies[name_key(edge["source"])].add(name_key(edge["target"]))
+    unobserved = {name_key(item["name"]) for item in catalog["unobserved_schema_programs"]
+                  if item["type"] == "view"}
+    failed_views = {name_key(item["object"]) for item in catalog["compile_failures"]
+                    if item["operation"] == "select"}
+
+    def view_layers(key, visiting):
+        if key in partition:
+            return {partition[key]}, True
+        if key not in views or key in visiting or key in unobserved or key in failed_views:
+            return set(), False
+        layers, complete = set(), True
+        for target in dependencies[key]:
+            found, resolved = view_layers(target, visiting | {key})
+            layers.update(found)
+            complete = complete and resolved
+        # A constant-only view has no natural physical placement.
+        return layers, complete and bool(layers)
+
+    view_placements = {}
+    cross_views = []
+    unresolved_views = []
+    for key, name in sorted(views.items()):
+        layers, complete = view_layers(key, set())
+        detail = {"view": name, "layers": sorted(layers),
+                  "direct_dependencies": sorted(dependencies[key])}
+        if not complete:
+            unresolved_views.append(detail)
+        elif len(layers) > 1:
+            cross_views.append(detail)
+        else:
+            view_placements[key] = next(iter(layers))
+
+    def layer(name):
+        if name is None:
+            return None
+        key = name_key(name)
+        return partition.get(key, view_placements.get(key))
+
+    cross_fk, unresolved_fk = [], []
+    for edge in catalog["foreign_keys"]:
+        # FK targets must be actual tables, not views.
+        left, right = partition.get(name_key(edge["source"])), partition.get(name_key(edge["target"]))
+        if left is None or right is None:
+            unresolved_fk.append(edge)
+        elif left != right:
+            cross_fk.append(edge)
     cross_trigger = []
     unresolved = []
     for edge in catalog["compiled_accesses"]:
+        if edge["source_kind"] == "view":
+            continue
         owner = catalog["triggers"].get(edge["source"])
         left, right = layer(owner), layer(edge["target"])
         if left is None or right is None:
             unresolved.append(edge)
         elif left != right:
             cross_trigger.append({**edge, "trigger_owner": owner})
-    return {"partitions": {name: sorted(t for t, layer_name in partition.items() if layer_name == name)
+    return {"partitions": {name: sorted(tables[key] for key, value in partition.items() if value == name)
                            for name in ("episodic", "knowledge")},
-            "cross_file_foreign_keys": cross_fk, "cross_file_trigger_accesses": cross_trigger,
-            "unresolved_compiled_accesses": unresolved, "compile_failures": catalog["compile_failures"],
-            "requires_explicit_cross_store_contract": bool(cross_fk or cross_trigger),
+            "cross_file_foreign_keys": cross_fk, "unresolved_foreign_keys": unresolved_fk,
+            "cross_file_trigger_accesses": cross_trigger,
+            "view_placements": {views[key]: value for key, value in sorted(view_placements.items())},
+            "cross_file_views": cross_views, "unresolved_views": unresolved_views,
+            "unresolved_compiled_accesses": unresolved,
+            "unresolved_schema_accesses": catalog["unresolved_schema_accesses"],
+            "unobserved_schema_programs": catalog["unobserved_schema_programs"],
+            "compile_failures": catalog["compile_failures"],
+            "requires_explicit_cross_store_contract": bool(
+                cross_fk or unresolved_fk or cross_trigger or cross_views or unresolved_views or unresolved or
+                catalog["unresolved_schema_accesses"] or catalog["unobserved_schema_programs"] or
+                catalog["compile_failures"]),
             "production_equivalence_proven": False}
