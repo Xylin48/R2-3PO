@@ -412,6 +412,11 @@ static inline R2CIBindResult r2_ci_bind_turn_result(sqlite3 *db,const R2Evidence
     rc=r2_ci_revision_refresh_bound(db,&input->key,read,context,
         target?r2_ci_target_bound:NULL,target,&current,&p);
     if (rc) return rc==1?R2_CI_BIND_DEFER:R2_CI_BIND_ERROR;
+    /* A queued observation cannot be newer than the refreshed index
+       observation. Do not publish against a regressed registry. */
+    if (current.observation<input->observation) {
+        r2_evidence_scoped_release(&p);return R2_CI_BIND_ERROR;
+    }
     int resolved=current.status==R2_CI_RESOLVED && p.page.count==1;
     int complete=resolved && r2_ci_turn_valid(p.page.records);
     if (!r2_ci_revision_matches(input,&current) || !complete) {
@@ -428,7 +433,8 @@ static inline R2CIBindResult r2_ci_bind_turn_result(sqlite3 *db,const R2Evidence
     if (sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {r2_evidence_scoped_release(&p);return R2_CI_BIND_ERROR;}
     R2CIRevision latest={0};
     int ok=r2_ci_target_bound(db,target) &&
-        r2_ci_revision_read_tx(db,&input->key,&latest)==1 && r2_ci_revision_matches(input,&latest);
+        r2_ci_revision_read_tx(db,&input->key,&latest)==1 && r2_ci_revision_matches(&current,&latest) &&
+        latest.observation>=current.observation;
     rc=ok?r2_ci_receipt_tx(db,input,&episode):-1;
     ok=rc>=0;
     if (ok && rc==0) {
@@ -441,7 +447,9 @@ static inline R2CIBindResult r2_ci_bind_turn_result(sqlite3 *db,const R2Evidence
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
     int64_t verified=0;
-    if (ok) ok=r2_ci_target_bound(db,target) && r2_ci_receipt_tx(db,input,&verified)==1 && verified==episode;
+    if (ok) ok=r2_ci_target_bound(db,target) && r2_ci_receipt_tx(db,input,&verified)==1 && verified==episode &&
+        r2_ci_revision_read_tx(db,&input->key,&latest)==1 && r2_ci_revision_matches(&current,&latest) &&
+        latest.observation>=current.observation;
     r2_evidence_scoped_release(&p);
     if (r2_ci_finish(db,ok)) return R2_CI_BIND_ERROR;
     *out=episode;return R2_CI_BIND_COMMITTED;
