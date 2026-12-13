@@ -56,7 +56,11 @@ static inline int r2_ci_thread_load_tx(sqlite3 *db,int64_t id,R2CIThread *out)
         const unsigned char *note=sqlite3_column_type(st,4)==SQLITE_TEXT?sqlite3_column_text(st,4):NULL;
         int n=sqlite3_column_bytes(st,4);
         if(!target || !store || !note || n<0 || n>R2_CI_THREAD_NOTE || memchr(note,0,(size_t)n) || sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_type(st,2)!=SQLITE_INTEGER || sqlite3_column_type(st,3)!=SQLITE_INTEGER) rc=SQLITE_ERROR;
-        else {memcpy(t.target.bytes,target,16);memcpy(t.store.bytes,store,16);memcpy(t.note,note,(size_t)n);t.version=sqlite3_column_int64(st,0);t.stage=sqlite3_column_int64(st,2);t.state=sqlite3_column_int(st,3);rc=sqlite3_step(st);}
+        else {
+            int64_t state=sqlite3_column_int64(st,3);
+            if(state<R2_CI_THREAD_SUSPENDED || state>R2_CI_THREAD_ABANDONED) rc=SQLITE_ERROR;
+            else {memcpy(t.target.bytes,target,16);memcpy(t.store.bytes,store,16);memcpy(t.note,note,(size_t)n);t.version=sqlite3_column_int64(st,0);t.stage=sqlite3_column_int64(st,2);t.state=(R2CIThreadState)state;rc=sqlite3_step(st);}
+        }
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if(!found) return 0;
@@ -68,8 +72,9 @@ static inline int r2_ci_thread_load_tx(sqlite3 *db,int64_t id,R2CIThread *out)
         const void *g=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
         const void *d=sqlite3_column_type(st,6)==SQLITE_BLOB && sqlite3_column_bytes(st,6)==32?sqlite3_column_blob(st,6):NULL;
         int ok=g && d;for(int i=2;ok && i<=5;i++) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
-        if(!ok) {rc=SQLITE_ERROR;break;}
-        memcpy(r->key.generation.bytes,g,16);memcpy(r->digest,d,32);r->key.owner=sqlite3_column_int(st,2);r->key.id=sqlite3_column_int64(st,3);r->observation=sqlite3_column_int64(st,4);r->revision=sqlite3_column_int64(st,5);r->status=R2_CI_RESOLVED;r->known=R2_CI_REV_PRESENT;t.count++;
+        int64_t owner=sqlite3_column_int64(st,2);
+        if(!ok || owner<1 || owner>7) {rc=SQLITE_ERROR;break;}
+        memcpy(r->key.generation.bytes,g,16);memcpy(r->digest,d,32);r->key.owner=(R2EvidenceOwner)owner;r->key.id=sqlite3_column_int64(st,3);r->observation=sqlite3_column_int64(st,4);r->revision=sqlite3_column_int64(st,5);r->status=R2_CI_RESOLVED;r->known=R2_CI_REV_PRESENT;t.count++;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_thread_valid(&t) || t.version<=0) return -1;
     *out=t;return 1;
@@ -157,15 +162,15 @@ static inline int r2_ci_thread_save(sqlite3 *db,sqlite3 *index,R2CIThread *t,R2C
         unsigned probed=0;
         for(size_t i=0;i<t->count;i++) {
             const R2CIRevision *r=&t->deps[i];unsigned mask=1u<<r->key.owner;
-            if(!(probed&mask)) {R2CIRegistryOwner o={0};int rc=r2_ci_registry_probe(index,r->key.owner,read,ctx,&o);if(rc) return rc;if(o.status!=R2_CI_RESOLVED || memcmp(o.last_generation.bytes,r->key.generation.bytes,16)) return 1;probed|=mask;}
-            R2CIRevision now={0};R2EvidenceScopedPage p={0};int rc=r2_ci_revision_refresh(index,&r->key,read,ctx,&now,&p);r2_evidence_scoped_release(&p);
+            if(!(probed&mask)) {R2CIRegistryOwner o={0};int rc=r2_ci_registry_probe_bound(index,r->key.owner,read,ctx,r2_ci_target_bound,&target,&o);if(rc) return rc;if(o.status!=R2_CI_RESOLVED || memcmp(o.last_generation.bytes,r->key.generation.bytes,16)) return 1;probed|=mask;}
+            R2CIRevision now={0};R2EvidenceScopedPage p={0};int rc=r2_ci_revision_refresh_bound(index,&r->key,read,ctx,r2_ci_target_bound,&target,&now,&p);r2_evidence_scoped_release(&p);
             if(rc) return rc;
-            if(!r2_ci_revision_matches(r,&now)) return 1;
+            if(!r2_ci_revision_matches(r,&now) || now.observation<r->observation) return 1;
             next.deps[i]=now;
         }
         if(t->count) {R2CIResolution status[R2_CI_THREAD_DEPS];if(r2_ci_registry_dependencies(index,next.deps,next.count,status)) return -1;for(size_t i=0;i<next.count;i++) if(status[i]!=R2_CI_RESOLVED) return 1;}
     }
-    if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!r2_ci_target_bound(index,&target) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int rc=r2_ci_thread_save_tx(db,&next);
     if(rc) {r2_ci_finish(db,0);return rc;}
     if(r2_ci_finish(db,1)) return -1;
