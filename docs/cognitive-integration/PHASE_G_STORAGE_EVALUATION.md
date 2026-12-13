@@ -405,3 +405,88 @@ The detached cooperative scheduler covers nine lanes (maintenance, attention, pr
 Readback at 18744400c7fa32ecd507705d42f28aaaf237e593: 26 commits ahead of Audit 736, zero behind, 23 changed files. Source-string comparison retained all 119 SQL literals/groups counted per modified legacy header (16 headers; excludes transaction strings). A local strict C11 SQLite seam using manually transcribed queue visit helpers and scalar helper passed shared snapshot, legacy transaction refusal, arrival exclusion, disappearing tail, state rounds, idle and null-cursor cases. This is not an exact checkout build. The expanded detached binding probe includes scheduler initialization, yield, empty discovery and durable zero-range scan attachment checks; these definitions remain uncompiled/unexecuted.
 
 Next: obtain an exact checkout, compile the actual fixtures, assemble a sealed prepared full role set and exercise the real detached probe; inspect trigger/view/statement dependencies and full native-reader, claim, gap, replay, scheduler and fault paths. In particular, review whether the boolean exact-gap helper conflates SQL failure with absence in the detached boundary. Finish all missing lanes, complete the four-file topology and compare equivalent workloads before any production decision. Repeated full catalog binding validation is an unmeasured cost. No full R2 launch, migration, main merge or resource equivalence claim.
+
+### Prepared catalog and isolated delivery evidence (Audits 761–768)
+
+The real scheduler initializer produces 45 workspace tables, 4 queue tables,
+and 53 index tables. The three catalogs have 174 triggers, 133 foreign-key
+edges, 757 compiled trigger read/write edges, and no views. The detached
+assembler preserved those edges after normalization, plus two layout metadata
+tables. There were no compilation failures, unresolved accesses or unobserved
+programs in this catalog. The separate synthetic assembler test covers views,
+generated columns, hidden rowids, trigger ordering and AUTOINCREMENT state.
+
+The cumulative manifest header, source, page and immutable operation identity
+tables are independently owned by workspace and index. So is the audit epoch
+table. The assembler assigns each to the existing role namespace. SQLite
+rewrites local foreign keys and trigger bodies on private clones. The three
+cumulative identity trigger names are also role-local. Detached concept page
+reads and adoption/result readback use explicit role bindings. Extended delivery
+uses the index audit epoch, including its identity epoch at scope zero. The
+workspace audit epoch is reserved for workspace traversal and attribution.
+
+The executable fixtures exercise a populated concept page, a populated hypothesis
+page, missing versus failed gap reads, and admission of the actual repaired
+turn. A denied queue acknowledgment leaves the exact episode receipt available
+for replay. An alternate owner cannot release or process the active claim.
+A changed native turn supersedes the old attempt and cannot publish its receipt.
+The real 53-root compatibility fixture supplies a pending accepted manifest
+with a verified workspace stage. On a disposable assembled copy, transfer,
+independent destination verification, native reobservation, resetting the
+disposable sweep, result/proof publication and exact later acknowledgment all
+complete. That gate does not create the exported workspace stage on a
+single-file scheduler, exercise four simultaneous delivery slots, or enroll
+native production ownership.
+
+### Binding validation microbenchmark
+
+Read-only on the same prepared schema and lineage, five alternating rounds of
+500 warmed binding validations were timed with CLOCK_MONOTONIC. The detached
+binding checked its independently supplied full physical catalog hash on each
+iteration. The baseline called the actual three-connection binding snapshot.
+Tracing was enabled on a separate 20-iteration warm-up per topology and disabled
+during timings. On this executor with GCC 15.2.0, SQLite 3.46.1 and OpenSSL
+3.5.5, the median round means were 183.819 microseconds for the three-connection
+binding and 1293.037 microseconds for the detached binding. The ranges were
+166.146–247.929 and 1134.425–1403.309 microseconds respectively. SQLite traced
+17 and 19 statements per validation. These two paths validate different
+physical contracts, so the figures describe current validation overhead only.
+Measure end-to-end behavior and contention before changing either contract.
+In particular, any proposed cache must preserve rejection of changed schemas,
+role lineage, connection attachments and temporary schema changes.
+
+### Four-file dependency probe
+
+For a hypothesis about splitting the current index, retain the 15 tables below
+on the episodic side and classify the other 38 current index tables as
+knowledge. This partition is an input to the inventory probe and does not
+select a production layout.
+
+    ci_change ci_change_meta ci_consolidation_meta ci_episode ci_member
+    ci_owner_probe ci_ref ci_runtime_set_v1 ci_source_revision ci_turn_feed
+    ci_turn_gap_progress ci_turn_receipt ci_turn_scan ci_turn_scan_gap
+    ci_turn_scan_queue
+
+The prepared index has 15 cross-file FK edges in this split, all to ci_ref,
+and 79 compiled cross-file trigger accesses. The FK sources are relation,
+candidate (including evidence and cues), basis reaffirmation, history rotation,
+inventory (including native inventory), and knowledge result source tables.
+The trigger crossings originate in ci_ref, ci_owner_probe, and
+ci_source_revision. They read knowledge membership and update knowledge
+audit, history, or inventory epochs. No schema programs were unobserved in this
+probe. Application statements still require tracing. Direct reference joins
+include candidate, concept sources/review, formation result, history reduction,
+inventory, knowledge result, and native relation paths.
+
+The first four-file design obligation is an explicit canonical-ref projection
+and invalidation receipt. Retain the episodic ref and native identity as the
+authoritative anchor. Preserve complete (generation, owner, native ID) and
+revision/observation evidence at the destination, with an atomic local receipt,
+before acknowledging upstream delivery. Reserve a new placement and version
+contract before permitting index-side SQL to consume such a projection.
+Make owner/revision invalidation a durable source-ordered handoff. Candidate,
+history and inventory reads need a measured behavior while an invalidation is
+pending or the projection has been rewound. Verify duplicate delivery, native
+generation change and process interruption at each local commit. These are
+design requirements drawn from the crossing inventory. Equivalent four-file
+operation and resource comparisons remain open.

@@ -9075,3 +9075,117 @@ OPEN:
 3. Complete concept selection/refresh/manifest export, classification, ordinary knowledge intent, formation, history/inventory, foreground context assembly, and native role/lease integration. Nine-lane detached scheduler is partial. Preserve default three-store APIs and ownership.
 4. Finish actual source/target catalog and all trigger/view/statement dependency mapping. Measure repeated binding validation cost and actual resource workload; no assumed resource gains. Complete equivalent four-file prototype with explicit durable cross-file handoffs/replay/invalidation. Compare same corpus/workload and hardware before selection.
 5. Final integrated acceptance, including deferred Phase F runtime gates, remains open. Do not launch physical R2, merge main, deploy, redesign allocation, or integrate deferred subsystems.
+
+PHASE G CONTINUATION — AUDITS 761–768 — DECEMBER 13, 2026
+Start: a3bdfddf548c6fb98c8b392e478aaecb4c5839cd (760)
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+Audit 761 — 512805e7af17003bdd9b1879af0eec7b32b1e86c
+  tests/r2_cognitive_single_file.py
+  tests/r2_cognitive_single_file_test.py
+
+Audit 762 — 431866d7476c4ad8b535e688b9489b37c22b680f
+  r2_ci_turn_scan.h
+  tests/r2_ci_single_file_feed_experiment.h
+  tests/cognitive_single_file_binding_runtime.c
+
+Audit 763 — eb6204efe7081cdc3ca8ab8cdca4577a9a120b3f
+  tests/cognitive_single_file_prepare.c
+  tests/r2_cognitive_single_file_runtime.py
+  tests/run_cognitive_runtime.py
+
+Audit 764 — 75cf2b478fe4ab04bca6d24e61092d72264b1269
+  tests/r2_cognitive_topology_inventory.py
+
+Audit 765 — efa61dfdf0e1cc0b7550076dc3e36a8ea5847683
+  r2_ci_inventory_native_state.h
+  r2_ci_metacognition.h
+  r2_ci_concept_review.h
+  r2_ci_concept_thread.h
+  r2_ci_concept_sources.h
+  r2_ci_cumulative_manifest.h
+  r2_ci_cumulative_manifest_store.h
+  r2_ci_knowledge_result.h
+  r2_ci_knowledge_attention.h
+  r2_ci_audit_epoch.h
+  r2_ci_extended_transfer.h
+  tests/r2_ci_single_file_delivery_experiment.h
+  tests/r2_ci_single_file_recurrent_experiment.h
+  tests/r2_ci_single_file_scheduler_experiment.h
+  tests/cognitive_single_file_binding_runtime.c
+
+Audits 766–767 — 17b85cd72d13d344063a1502bcd24464ee480ba6
+  tests/cognitive_single_file_binding_runtime.c
+  tests/r2_ci_single_file_recurrent_experiment.h
+  tests/r2_cognitive_single_file_runtime.py
+  tests/run_cognitive_runtime.py
+
+761: Actual scheduler preparation and the sealed assembly wrapper exposed
+a second duplicated set of role-local objects: four cumulative manifest
+tables, three immutable manifest identity triggers and the audit epoch table.
+Independent namespace rewrites now preserve each role's rows, local FKs,
+trigger programs and sequence. Unknown collisions are still refused.
+762: The exact-gap helper conflated missing work with error. Row absence and
+positive repaired-job markers are idle, an unresolved exact row is eligible,
+and a malformed/failed query is an error. Legacy checkpoint readback requires
+1 exactly and still accepts a legacy table without repaired_job.
+763: The full fixture runner had invoked the argument-taking binding probe
+without a sealed candidate. It now prepares the real derived catalogs with
+r2_ci_scheduler_open_native, takes the actual sealed snapshot and locates
+the verifier's expected values in the assembly report. The prepared fixture
+compares edges and isolated role data, including the manifest identity trigger.
+764: SQLite can identify an indirect view input as a table READ with no
+column, schema or originating program. The explicit view probe now retains
+that reachable target. The failing nested JOIN USING inventory case passes.
+A table-level read inside a named program resolves on the same main-only
+connection. No unresolved accesses remain on the prepared catalog.
+765: Single-file concept pages observe the saved thread and review in one
+bound snapshot. Existing separate-file read contracts remain available.
+A populated hypothesis had hit legacy-only review/target validation. Reads
+now use the opted-in transaction binding and, for adoption, the owning index
+manifest and stage namespaces. Delivery uses the index audit epoch and reuses
+the bound review both before and after publication. This is the tenth
+detached lane, concept discovery. Selection/refresh and export still need
+their own bound audit and transaction work.
+766–767: Repaired native input goes through real owned claim, episode and
+exact receipt, denied acknowledgment, and native-read-free replay.
+A second input changed after admission supersedes that attempt without
+creating the old receipt. The compatibility fixture creates an actual
+pending accepted 53-root operation; the sealed candidate then completes
+detached transfer, independent verification, native sweep with disposable
+cursor reset, result/proof before acknowledgment, acknowledgment and idle
+replay. Native reads assert derived autocommit. The supplied databases are
+disposable and opened read-only by the probe; operations use a private backup.
+768: PHASE_G_STORAGE_EVALUATION.md records the prepared catalog comparison,
+isolated warmed binding timings, and an explicit 15-episodic/38-knowledge
+partition probe with 15 cross-file FK edges and 79 trigger accesses.
+Application statement contracts and four-file implementation remain open.
+
+ENVIRONMENT / EVIDENCE
+- GitHub ref and recursive tree verified. Shell git ls-remote still reports
+  Could not resolve host: github.com. Reconstructed from archived ancestor
+  5dedcf16370f07d22316efa29c7eeab077ee4824 plus the nontruncated 91-path
+  comparison and verified all 411 original blob hashes and file modes
+  against GitHub tree ba5eb64c3d470dfb39b6c9b9a5fa98022c1834e2.
+- GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5, PulseAudio 17.0, libcurl
+  8.18.0 and json-c 0.18. Both strict Makefile link modes succeeded.
+- The initial suite passed 53/55 with the semantic fixture exceeding
+  120 seconds and the argumentless binding probe exiting 2. The 360-second
+  fixture interval allowed the semantic fixture to finish on subsequent
+  passes. The standalone semantic fixture needs -ljson-c when linked
+  manually, as the repository fixture runner already specifies.
+- Python single-file assembly and topology regressions pass (4 and 8).
+  The real prepared catalog has 102 source tables, 174 triggers, 133 FK
+  edges, 757 compiled trigger accesses and no unresolved programs.
+  The detached copy adds two metadata tables, and its dependency sets
+  match after explicit namespacing. Synthetic fixtures cover generated
+  columns and views absent from this prepared catalog.
+- Focused ASan/UBSan checks of prepared binding, claim replay, stage
+  topology, knowledge attention, queue scan, and expanded adoption
+  executed with detect_leaks=0 because the sandbox denied LeakSanitizer
+  inspection. No leak result inferred. The final sealed delivery and
+  prepared probes also passed with ASan/UBSan and leak checks disabled.
+- Daybreak history returned security_cloud_access_denied. The local
+  build and GitHub connector work were independent of that failure.
+- See the return handoff for exact commands and phase continuation.
+  Source development remains distinct from deployed-machine acceptance.
