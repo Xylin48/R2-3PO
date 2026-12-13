@@ -415,18 +415,39 @@ static int deny_formation_write(void *context,int action,const char *table,const
 static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2EvidenceGeneration *generation,R2CIGapReader *reader)
 {
-    int64_t id=0,again=0,candidates=0,classifications=0,count=0;
+    int64_t id=0,again=0,candidates=0,classifications=0,count=0,bad=0;
     R2CIFormationOffer offer={0},after={0};
     R2CIFormationResult result={0};
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate;",&candidates) ||
         r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate_evidence;",&classifications) ||
-        r2_ci_single_file_formation_add(db,expected,generation,3,4,&id) || id<=0 ||
+        r2_ci_single_file_formation_add(db,expected,generation,2,4,&bad) || bad<=0 ||
+        r2_ci_single_file_formation_add(db,expected,generation,3,4,&id) || id<=bad ||
         r2_ci_single_file_formation_add(db,expected,generation,3,4,&again) || id!=again ||
         r2_ci_single_file_formation_read(db,expected,id,&offer)!=1 || offer.state!=R2_CI_FORM_PENDING ||
         r2_ci_single_file_formation_finish(db,expected,&offer,R2_CI_FORM_DECIDED,0)!=-1)
         return -1;
+    /* SQLite permits fractional values in a non-STRICT INTEGER
+     * column. Reject the malformed payload without starving the next
+     * raw identity or performing native reads. */
+    char *corrupt=sqlite3_mprintf("UPDATE main.ci_formation_offer SET prior_id=2.5 WHERE id=%lld;",(long long)bad);
+    int mutated=corrupt && sqlite3_exec(db,corrupt,NULL,NULL,NULL)==SQLITE_OK && sqlite3_changes(db)==1;
+    sqlite3_free(corrupt);
+    if(!mutated) return -1;
+    R2CISingleScheduler scheduler={0};
+    if(r2_ci_single_file_scheduler_init(&scheduler,db,expected,generation)) return -1;
+    scheduler.formation_after=bad-1;scheduler.formation_through=id;
     R2CIFormationInput input={0};
     int reads=reader->reads;
+    if(r2_ci_single_file_formation_next(&scheduler,gap_reader,reader,exercise_yield,NULL,&input)!=
+        R2_CI_FORM_NEXT_YIELDED || scheduler.formation_after!=bad-1 || reader->reads!=reads ||
+        r2_ci_single_file_formation_next(&scheduler,gap_reader,reader,NULL,NULL,&input)!=
+        R2_CI_FORM_NEXT_ERROR || scheduler.formation_after!=bad || scheduler.formation_through!=id ||
+        input.offer.id || reader->reads!=reads || !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_formation_next(&scheduler,gap_reader,reader,NULL,NULL,&input)!=
+        R2_CI_FORM_NEXT_INPUT || input.offer.id!=id || scheduler.formation_after!=id ||
+        !r2_ci_formation_input_valid(&input) || !sqlite3_get_autocommit(db)) return -1;
+    r2_ci_single_file_scheduler_reset(&scheduler);
+    reads=reader->reads;
     if(r2_ci_single_file_formation_prepare(db,expected,&offer,gap_reader,reader,exercise_yield,NULL,&input)!=
         R2_CI_FORMATION_YIELDED || input.offer.id || reader->reads!=reads ||
         r2_ci_single_file_formation_prepare(db,expected,&offer,gap_reader,reader,NULL,NULL,&input)!=
