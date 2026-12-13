@@ -7511,3 +7511,37 @@ access denied, so no Cloud findings or scan evidence was available.
 Full R2 process acceptance remains open; local libpulse pkg-config
 metadata unavailable. DNS deferred; no merge, deployment or deferred
 subsystem work.
+
+
+### Audit 649 | 2026-12-13 | P5 Phase F | Exact queue observation and initial state
+
+Production d01668d6; regression a9ffb4d7. A content-revision match
+deliberately ignores observation counter. New job admission, exact
+claim comparison and transition readback were also using that weaker
+equality. Fault injection reproduced a newly admitted job whose
+observation was silently substituted: baseline strict build succeeded,
+new regression assertion failed, process exit 134. No assertion that
+an unmodified physical R2 instance has experienced this fault.
+
+Validate a newly inserted job's actual observation, initial pending
+state, zero attempt, and absent episode. Existing matching content
+revisions remain idempotent, including a later observation of unchanged
+content, without rewriting the original admission. Require original
+observation to survive claim, same-claim matching, deferral and terminal
+acknowledgment. Existing ownership fencing, atomic successor enqueue,
+and historical receipt identity unchanged. No new SQL query, schema
+migration or public API change.
+
+Full native regression adds four injected initial admission faults
+(observation, state, attempt, false acknowledged episode), a claim
+observation substitution, substituted caller receipt, deferred and
+acknowledged observation substitutions, and actual repeated native
+observation with no queue mutation. Actual execution in /tmp/r2-audit648:
+same strict and ASan/UBSan/leak-detection flags as Audit 648. Both
+queue-after and queue-after-asan printed the complete consolidation
+fixture pass message and exited 0. Exact tested Git blob IDs:
+r2_ci_consolidation.h b8eb6972de20dc2370fe0f1146134f772a7f10c6
+tests/cognitive_consolidation_runtime.c af1eafc7328cd3715dee252c6615952c1b6d68c4
+Both connector readbacks matched the local git hash-object results.
+Full executable acceptance remains outstanding. No Daybreak scan,
+main merge, physical deployment or deferred integration.
