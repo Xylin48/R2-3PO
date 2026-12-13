@@ -183,15 +183,14 @@ static inline int r2_ci_reasoning_receipt_same(const R2CIReasoningReceipt *a,con
             x->considered[i].observation!=y->considered[i].observation) return 0;
     return 1;
 }
-static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *r,R2CIReasoningState state)
+static inline int r2_ci_reasoning_ack_tx(sqlite3 *work,const R2CIReasoningReceipt *r,R2CIReasoningState state)
 {
     if(!r || r->id<=0 || r->state!=R2_CI_REASON_PENDING || state<R2_CI_REASON_APPLIED || state>R2_CI_REASON_CAPACITY ||
-        !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
-        !r2_ci_reasoning_decision_valid(&r->decision) ||
-        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        !work || sqlite3_get_autocommit(work) || sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
+        !r2_ci_reasoning_decision_valid(&r->decision)) return -1;
     R2CIReasoningReceipt exact={0};
     if(r2_ci_reasoning_receipt_read_tx(work,r->id-1,r->id,R2_CI_REASON_PENDING,&exact)!=1 ||
-        !r2_ci_reasoning_receipt_same(r,&exact)) return r2_ci_finish(work,0);
+        !r2_ci_reasoning_receipt_same(r,&exact)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"UPDATE main.ci_concept_reasoning SET status=?1 WHERE id=?2 AND thread=?3 AND version=?4 AND status=1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,state);
@@ -202,7 +201,16 @@ static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
     if(ok) ok=r2_ci_reasoning_receipt_read_tx(work,r->id-1,r->id,state,&exact)==1 &&
         r2_ci_reasoning_receipt_same(r,&exact);
-    return r2_ci_finish(work,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *r,R2CIReasoningState state)
+{
+    if(!r || r->id<=0 || r->state!=R2_CI_REASON_PENDING || state<R2_CI_REASON_APPLIED ||
+        state>R2_CI_REASON_CAPACITY || !r2_ci_workspace_db_ready(work) ||
+        !sqlite3_get_autocommit(work) || !r2_ci_reasoning_decision_valid(&r->decision) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(work,!r2_ci_reasoning_ack_tx(work,r,state));
 }
 
 /* Both tokens belong to the destination snapshot that receives the
