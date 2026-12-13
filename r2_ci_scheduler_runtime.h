@@ -718,11 +718,13 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
         return R2_CI_SCHED_IDLE;
     }
     if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
-    if(r2_ci_turn_queue_recent_step(s->queue,s->index,&s->recurrent.maintenance,
-            &current,read,source)) {
+    int offered=r2_ci_turn_queue_recent_step(s->queue,s->index,&s->recurrent.maintenance,
+        &current,read,source);
+    if(offered<0) {
         out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
     }
     s->recent_turns=current;
+    if(offered) s->recurrent.recent_queue_work=1;
     return R2_CI_SCHED_UNIT;
 }
 

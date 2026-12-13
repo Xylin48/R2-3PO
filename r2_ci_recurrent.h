@@ -38,6 +38,7 @@ typedef struct {
     R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
     R2CIRecurrentCursor hypotheses,associations,refresh,concepts;
     int concept_enabled, pair_maintenance;
+    int recent_queue_work; /* one extra paired visit for supplemental admission */
     unsigned narrow_discovery,incomplete_discovery;
     R2CIConceptSelection selection;
 } R2CIRecurrent;
@@ -340,11 +341,13 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     }
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {
         R2CITick t={0};
-        size_t budget=r->pair_maintenance?2:1;
+        size_t budget=1;
+        if(r->pair_maintenance) budget=r->recent_queue_work?4:2;
         if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,budget,yield,yield_ctx,&t)) {
             *out=(R2CIRecurrentStep){0};r->next=lane;return -1;
         }
         out->page.maintenance=t;
+        if(!t.yielded || t.attempted>=2) r->recent_queue_work=0;
         if(t.yielded && !t.attempted) {r->next=lane;out->status=R2_CI_RECURRENT_YIELDED;return 0;}
         int progressed=t.delivery_steps || t.acknowledged || t.deferred || t.superseded;
         out->status=t.blocked?R2_CI_RECURRENT_BLOCKED:

@@ -201,7 +201,7 @@ static inline int r2_ci_turn_scan_direct(sqlite3 *db,const R2EvidenceScopedPage 
 }
 typedef struct {
     int64_t next,gap;
-    int done;
+    int done,visited_turn;
 } R2CITurnObservation;
 
 /* Interpret one exact native-owner observation. Admission can reuse
@@ -215,7 +215,7 @@ static inline int r2_ci_turn_scan_observe(sqlite3 *db,const R2CITurnScan *s,
     int same_generation=!memcmp(p.generation.bytes,s->generation.bytes,R2_EVIDENCE_GENERATION_BYTES);
     int ok=0;
     int64_t next=s->after,gap=0;
-    int done=0;
+    int done=0,visited_turn=0;
     if (same_generation && rc==R2_EVIDENCE_PAYLOAD_TOO_LARGE && !p.page.count && !p.page.records &&
         !p.page.has_more && !p.page.next_after_id && p.oversized.id>s->after &&
         p.oversized.id<=s->through && (p.oversized.conversation_turn==0 || p.oversized.conversation_turn==1)) {
@@ -233,6 +233,7 @@ static inline int r2_ci_turn_scan_observe(sqlite3 *db,const R2CITurnScan *s,
             if (r2_ci_field_text(&r->fields[R2_EVIDENCE_LOG_TYPE],"conversation_turn")) {
                 if (r2_ci_turn_valid(r)) {
                     ok=visit(db,&p,visit_context)==0;
+                    visited_turn=ok;
                 } else gap=r->id;
             }
             done=!p.page.has_more;next=done?s->through:r->id;
@@ -240,7 +241,7 @@ static inline int r2_ci_turn_scan_observe(sqlite3 *db,const R2CITurnScan *s,
     } else ok=0;
     r2_evidence_scoped_release(&p);
     if(!ok) return -1;
-    *out=(R2CITurnObservation){.next=next,.gap=gap,.done=done};
+    *out=(R2CITurnObservation){.next=next,.gap=gap,.done=done,.visited_turn=visited_turn};
     return 0;
 }
 

@@ -60,7 +60,8 @@ static inline int r2_ci_turn_queue_scan_step_bound(sqlite3 *queue,sqlite3 *index
 }
 /* Visit a recent native row through the same revision-bound enqueue.
  * The cursor is disposable. Only the ordinary scan can record coverage
- * or durable gaps. A replay may find the same immutable queue operation. */
+ * or durable gaps. Return 1 after a complete turn was offered to the
+ * queue, 0 for other examined rows, or -1 on failure. */
 static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
     const R2CICoordinator *owner,R2CITurnScan *window,R2CISourceReader read,void *source)
 {
@@ -72,7 +73,7 @@ static inline int r2_ci_turn_queue_recent_step(sqlite3 *queue,sqlite3 *index,
     R2CITurnObservation observed={0};
     if(r2_ci_turn_scan_observe(index,window,read,source,r2_ci_turn_queue_visit,&visit,&observed)) return -1;
     window->after=observed.next;
-    return 0;
+    return observed.visited_turn;
 }
 
 static inline int r2_ci_turn_queue_scan_step(sqlite3 *queue,sqlite3 *index,

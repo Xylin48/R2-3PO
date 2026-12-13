@@ -565,8 +565,13 @@ static void recent_turns_during_backfill(void)
         R2_CI_SCHED_FEED_BLOCKED && report.feed==R2_CI_FEED_SOURCE_CHANGED && !s.recent_turns.id);
     assert(r2_ci_turn_scan_read(s.index,scan,&saved)==1 && saved.after==initial.after &&
         !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id>20;"));
-    for(int i=0;i<128 && !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=21 AND state=5;");i++)
+    int extra_maintenance=0;
+    for(int i=0;i<128 && !scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=21 AND state=5;");i++) {
         assert(RECENT_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+        if(report.step.lane==R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.acknowledged>=2)
+            extra_maintenance=1;
+    }
+    assert(extra_maintenance);
     int64_t first_job=scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=21 AND state=5;");
     int64_t first_episode=scalar(s.index,"SELECT episode FROM ci_turn_receipt WHERE native_id=21;");
     assert(first_job>0 && first_episode>0 && r2_ci_turn_scan_read(s.index,scan,&saved)==1 &&
