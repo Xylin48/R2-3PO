@@ -117,10 +117,13 @@ static inline int r2_ci_native_set_publish(int dir,const R2CICoordinator *owner)
         if(fd<0) return -1;
         int synced=fsync(fd),closed=close(fd);
         if(synced || closed || linkat(dir,R2_CI_NATIVE_SET_PENDING,dir,R2_CI_NATIVE_SET_MARKER,0)) return -1;
-        if(fsync(dir)) return -1;
         state=3;
     }
-    if(state==3 && unlinkat(dir,R2_CI_NATIVE_SET_PENDING,0)) return -1;
+    /* Both names may survive a failed directory sync. Establish the
+     * final link durably before retiring pending, including on retry. */
+    if(state==3) {
+        if(fsync(dir) || unlinkat(dir,R2_CI_NATIVE_SET_PENDING,0)) return -1;
+    }
     if(fsync(dir)) return -1;
     return r2_ci_native_set_read(dir,&saved)==1 && r2_ci_coordinator_same(owner,&saved)?0:-1;
 }
