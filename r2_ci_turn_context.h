@@ -147,6 +147,17 @@ static inline int r2_ci_turn_context_binding_tx(sqlite3 *index,
         !memcmp(t.bytes,target->bytes,16) && !memcmp(j.bytes,journal->bytes,16);
 }
 
+static inline int r2_ci_turn_context_binding_using_tx(sqlite3 *index,
+    const R2EvidenceGeneration *target,const R2EvidenceGeneration *journal,
+    R2CIIndexBinding layout,const void *expected)
+{
+    if(!layout) return r2_ci_turn_context_binding_tx(index,target,journal);
+    R2EvidenceGeneration t={0},j={0};
+    return layout(index,expected) && !r2_ci_consolidation_token_row(index,&t) &&
+        !r2_ci_delivery_token(index,&j) && !memcmp(t.bytes,target->bytes,16) &&
+        !memcmp(j.bytes,journal->bytes,16);
+}
+
 /* 1 selected, 0 no bounded usable review, -1 index error. Snapshot
  * classification and observed native receipts, release the index
  * transaction, then re-read actual sources without modifying registry.
@@ -155,17 +166,18 @@ static inline int r2_ci_turn_context_binding_tx(sqlite3 *index,
  * old counts as current. Only proposal metadata may be returned, with
  * verified< sources explicitly indicating an incomplete fresh review.
  * This is not a global atomic observation or proof of truth. */
-static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const R2EvidenceGeneration *target,
+static inline int r2_ci_turn_concept_context_observed_limit_using(sqlite3 *index,const R2EvidenceGeneration *target,
     const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
     const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,size_t observed_limit,
-    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,
+    R2CITurnConceptContext *out)
 {
     if(!out) return -1;
     *out=(R2CITurnConceptContext){0};
     if(!index || !target || !journal || !ids || !count || !read ||
         ((generation || observed) && !r2_evidence_generation_valid(generation)) ||
         (observed && (!observed_limit || observed_limit>R2_CI_CONTEXT_OBSERVED_CUES)) ||
-        !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
+        !sqlite3_get_autocommit(index) || (!layout && !r2_ci_schema_ready(index))) return -1;
     size_t cue_limit=observed?observed_limit:R2_CI_CONTEXT_DIRECT_CUES;
     if(count>cue_limit) count=cue_limit;
     R2EvidenceKey keys[R2_CI_CONTEXT_OBSERVED_CUES]={0};
@@ -191,7 +203,7 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
     }
     if(!nk) return 0;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=r2_ci_turn_context_binding_tx(index,target,journal);
+    int ok=r2_ci_turn_context_binding_using_tx(index,target,journal,layout,expected);
     R2CIKnowledgeItem items[R2_CI_CONTEXT_CANDIDATES]={0};size_t n=0;
     uint64_t bits[R2_CI_CONTEXT_OBSERVED_CUES]={0};
     for(size_t i=0;i<nk;i++) bits[i]=UINT64_C(1)<<i;
@@ -209,14 +221,15 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
         checks=0;v=(R2CITurnConceptContext){0};
         memset(receipts,0,sizeof(receipts));
         for(size_t i=0;i<nk;i++) cue_positions[i]=SIZE_MAX;
-        ok=r2_ci_concept_sources_tx(index,items[k].id,&s,&review)==1 &&
-            r2_ci_adoption_tx(index,&review,&adoption)>=0;
+        ok=r2_ci_concept_sources_attention_using_tx(index,items[k].id,NULL,-1,&s,&review,layout,expected)==1 &&
+            r2_ci_adoption_using_tx(index,&review,&adoption,layout,expected)>=0;
         if(!ok) break;
         if(!adoption.extended && s.count>R2_CI_CONTEXT_SOURCES) continue;
         if(adoption.extended && adoption.state==R2_CI_ADOPTION_CURRENT) {
             R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};
             R2CIExtendedResultReceipt receipt={0};int64_t result=0;
-            ok=r2_ci_extended_result_read_tx(index,NULL,0,review.candidate,&receipt,&stage,&cursor,&result)==1 &&
+            ok=r2_ci_extended_result_read_named_tx(index,layout?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY,
+                NULL,0,review.candidate,&receipt,&stage,&cursor,&result)==1 &&
                 result==adoption.id;
             if(!ok) break;
             v.historical_roots=stage.header.assessment.done;
@@ -259,7 +272,7 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
             }
         }
     }
-    if(r2_ci_finish(index,ok)) return -1;
+    if(r2_ci_finish(index,ok && r2_ci_turn_context_binding_using_tx(index,target,journal,layout,expected))) return -1;
     if(!selected) return 0;
     v.review=review;v.adoption=adoption;v.sources=checks;
     unsigned char verified[R2_CI_CONTEXT_SOURCES]={0},user_verified[R2_CI_CONTEXT_SOURCES]={0};
@@ -287,14 +300,14 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     /* A competing index rebind is a global failure, even if every
        candidate, classification and source receipt happens to match. */
-    if(!r2_ci_turn_context_binding_tx(index,target,journal)) {
+    if(!r2_ci_turn_context_binding_using_tx(index,target,journal,layout,expected)) {
         (void)r2_ci_finish(index,0);
         return -1;
     }
     R2CIConceptReview after={0};R2CIAdoption adopted={0};
-    int found=r2_ci_concept_review_tx(index,review.candidate,&after);
+    int found=r2_ci_concept_review_using_tx(index,review.candidate,&after,layout,expected);
     int matched=found==1 && r2_ci_concept_same(&review,&after);
-    int status=matched?r2_ci_adoption_tx(index,&after,&adopted):0;
+    int status=matched?r2_ci_adoption_using_tx(index,&after,&adopted,layout,expected):0;
     int exact=1;
     /* An older relevance cue may be outside the canonical review
        fingerprint when an extended adoption already needs reconsideration.
@@ -311,7 +324,8 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
             r2_ci_registry_dependency_tx(index,&now)!=R2_CI_RESOLVED) exact=0;
         if(exact!=1) break;
     }
-    if(r2_ci_finish(index,found>=0 && status>=0 && exact>=0)) return -1;
+    if(r2_ci_finish(index,found>=0 && status>=0 && exact>=0 &&
+        r2_ci_turn_context_binding_using_tx(index,target,journal,layout,expected))) return -1;
     if(!exact) return 0;
     if(!matched || adopted.id!=adoption.id || adopted.extended!=adoption.extended || adopted.state!=adoption.state) return 0;
     memcpy(v.predicate,s.predicate,sizeof(v.predicate));memcpy(v.scope,s.scope,sizeof(v.scope));
@@ -332,6 +346,15 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
     }
     r2_ci_turn_feedback_anchor(&v,&s,receipts,user_verified,checks);
     *out=v;return 1;
+}
+
+static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,size_t observed_limit,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    return r2_ci_turn_concept_context_observed_limit_using(index,target,journal,generation,ids,count,
+        observed,observed_limit,read,source,NULL,NULL,out);
 }
 
 /* The legacy observed API accepts a history count larger than the
