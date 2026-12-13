@@ -564,12 +564,33 @@ int main(void)
     assert(!memcmp(original_queue.bytes,s.recurrent.maintenance.queue.bytes,16));
     assert(scalar(s.queue,"SELECT id FROM ci_job WHERE native_id=1;")==original_job);
     assert(scalar(s.index,"SELECT count(*) FROM ci_turn_feed;")==1);
+    /* A pending job keeps the slice eligible even before the historical
+       scan is reattached. A foreground arrival between paired units
+       leaves consolidation for the next visit. */
+    assert(!s.recurrent.turn_scan && r2_ci_scheduler_has_turn_backlog(&s));
     assert(STEP()==R2_CI_SCHED_UNIT && report.feed==R2_CI_FEED_ATTACH && s.recurrent.turn_scan==scan);
+    s.recurrent.pair_maintenance=1;
+    int between_units=6;
+    assert(r2_ci_scheduler_step(&s,scheduler_bounds,scheduler_read,&source,100,3,2,
+        yield_on_check,&between_units,&report)>=0 &&
+        report.step.lane==R2_CI_RECURRENT_MAINTENANCE &&
+        report.step.page.maintenance.attempted==1 && report.step.page.maintenance.yielded &&
+        scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=1;")==1);
+    s.recurrent.next=R2_CI_RECURRENT_MAINTENANCE;
+    assert(STEP()==R2_CI_SCHED_UNIT && report.step.status==R2_CI_RECURRENT_PROGRESS &&
+        report.step.page.maintenance.attempted==2 && report.step.page.maintenance.acknowledged==1);
+    s.recurrent.pair_maintenance=0;
+    int queue_only=0;
     for(int i=0;i<160;i++) {
         assert(STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED && report.step.status!=R2_CI_RECURRENT_BLOCKED);
-        if(!s.recurrent.turn_scan && scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==2) break;
+        if(!s.recurrent.turn_scan) {
+            if(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==2) break;
+            assert(r2_ci_scheduler_has_turn_backlog(&s));
+            queue_only=1;
+        }
         assert(i<159);
     }
+    assert(queue_only && !r2_ci_scheduler_has_turn_backlog(&s));
     assert(scalar(s.index,"SELECT count(*) FROM ci_episode;")==2);
     assert(sqlite3_total_changes(src)==source_changes);
     /* Keep the real turn feed backlogged while the maintenance lanes

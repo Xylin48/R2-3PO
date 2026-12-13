@@ -18011,15 +18011,16 @@ static void *post_turn_scheduler(void *opaque)
                     r2_cognitive_formation_tick, r2_cognitive_reasoning_tick);
                 if (used) {cognitive_maintenance_due = 1;continue;}
             }
-            /* A source scan visits one native row per recurrent rotation.
-               Give unfinished scans bounded extra idle units while retaining
-               lane order, the model cadence and the yield at each boundary.
-               An idle, blocked or completed scan uses the ordinary cadence. */
-            const unsigned max_scan_units = 32;
-            const uint64_t scan_slice_ms = 20;
-            const uint64_t scan_started = r2_log_elapsed_ms();
+            /* Pair delivery and consolidation while there is turn work.
+               Retain the bounded idle slice after source admission finishes
+               so queued turns can reach the destination at the same cadence. */
+            const unsigned max_turn_units = 32;
+            const uint64_t turn_slice_ms = 20;
+            const uint64_t turn_slice_started = r2_log_elapsed_ms();
             const time_t wall = time(NULL);
+            int turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
             for (unsigned unit = 0; wall != (time_t)-1; ++unit) {
+                cognitive.recurrent.pair_maintenance = turn_backlog;
                 R2CISchedulerReport report = {0};
                 R2CISchedulerStatus result = r2_ci_scheduler_step_select(&cognitive,
                     r2_cognitive_scheduler_bounds, r2_ci_owner_reader, NULL,
@@ -18060,11 +18061,15 @@ static void *post_turn_scheduler(void *opaque)
                     fprintf(stderr, "[R2 Cognitive] Concept selection failed for thread %" PRId64 ".\n",
                         report.selection_thread);
 
-                if (issue || result == R2_CI_SCHED_YIELDED || !cognitive.recurrent.turn_scan ||
-                    unit + 1 >= max_scan_units)
+                if (issue || result == R2_CI_SCHED_YIELDED ||
+                    (report.step.lane == R2_CI_RECURRENT_MAINTENANCE && report.step.page.maintenance.yielded) ||
+                    unit + 1 >= max_turn_units)
                     break;
                 const uint64_t elapsed = r2_log_elapsed_ms();
-                if (elapsed < scan_started || elapsed - scan_started >= scan_slice_ms)
+                if (elapsed < turn_slice_started || elapsed - turn_slice_started >= turn_slice_ms)
+                    break;
+                turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
+                if (!turn_backlog)
                     break;
             }
         }

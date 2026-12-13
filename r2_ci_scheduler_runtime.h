@@ -672,6 +672,17 @@ static inline int r2_ci_scheduler_formation_accept(R2CISchedulerRuntime *s,
     return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,out->candidate);
 }
 
+/* The existing ready index makes this an existence probe, even with a
+ * long retained history. Claim recovery and deferred retries keep their
+ * ordinary pacing when no turn scan or pending consolidation remains. */
+static inline int r2_ci_scheduler_has_turn_backlog(const R2CISchedulerRuntime *s)
+{
+    if(!s || !s->ready) return 0;
+    int64_t pending=0;
+    return s->recurrent.turn_scan ||
+        (!r2_ci_scalar(s->queue,"SELECT EXISTS(SELECT 1 FROM main.ci_job WHERE state=1);",&pending) && pending==1);
+}
+
 /* Feed admission has a separate bounded unit. Existing unfinished
  * ranges are reattached by the durable feed selection; admission never
  * resets them to zero. A missing/rewound source does not prevent other

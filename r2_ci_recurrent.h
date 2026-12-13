@@ -9,7 +9,7 @@
 #include "r2_ci_concept_selection.h"
 
 /* Optional extension of the existing cooperative coordinator. One call
- * attempts at most one maintenance unit or discovery page. The caller
+ * attempts one discovery page or an optionally paired maintenance visit. The caller
  * owns scheduling, foreground priority, all connections and the result.
  * No new worker, inference, action execution or reminder consumption.
  * Cursors are disposable; durable threads and triggers remain in work. */
@@ -37,7 +37,7 @@ typedef struct {
     int64_t turn_scan; /* optional durable scan ID; no new source owner */
     R2CIKnowledgeKind knowledge_next; /* zero: original coordinator contract */
     R2CIRecurrentCursor hypotheses,associations,refresh,concepts;
-    int concept_enabled;
+    int concept_enabled, pair_maintenance;
     unsigned narrow_discovery,incomplete_discovery;
     R2CIConceptSelection selection;
 } R2CIRecurrent;
@@ -340,12 +340,15 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     }
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {
         R2CITick t={0};
-        if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,1,yield,yield_ctx,&t)) {
+        size_t budget=r->pair_maintenance?2:1;
+        if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,budget,yield,yield_ctx,&t)) {
             *out=(R2CIRecurrentStep){0};r->next=lane;return -1;
         }
         out->page.maintenance=t;
         if(t.yielded && !t.attempted) {r->next=lane;out->status=R2_CI_RECURRENT_YIELDED;return 0;}
-        out->status=t.blocked?R2_CI_RECURRENT_BLOCKED:t.idle?R2_CI_RECURRENT_IDLE:R2_CI_RECURRENT_PROGRESS;
+        int progressed=t.delivery_steps || t.acknowledged || t.deferred || t.superseded;
+        out->status=t.blocked?R2_CI_RECURRENT_BLOCKED:
+            progressed?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
         return 0;
     }
     R2CIRecurrentCursor *saved=lane==R2_CI_RECURRENT_ATTENTION?&r->attention:&r->prospective;
