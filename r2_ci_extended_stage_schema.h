@@ -47,7 +47,9 @@ static inline int r2_ci_extended_stage_init(sqlite3 *db)
         "manifest BLOB PRIMARY KEY NOT NULL CHECK(typeof(manifest)='blob' AND length(manifest)=32),"
         "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0)) WITHOUT ROWID;"
         R2_CI_STAGE_MUTATIONS("ci_extended_manifest_v1","id")
-        R2_CI_STAGE_MUTATIONS("ci_extended_frame_v1","manifest")
+        R2_CI_STAGE_MUTATIONS("ci_extended_frame_v1","manifest"),
+        NULL,NULL,NULL)==SQLITE_OK;
+    if(ok) ok=sqlite3_exec(db,
         "CREATE TRIGGER IF NOT EXISTS main.ci_extended_verify_header_i_v1 AFTER INSERT ON ci_extended_manifest_v1 "
         "BEGIN DELETE FROM ci_extended_verify_v1 WHERE manifest=new.id; END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_extended_frame_integer_i_v1 BEFORE INSERT ON ci_extended_frame_v1 "
