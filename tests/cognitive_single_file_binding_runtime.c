@@ -128,6 +128,10 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
         payload.page.count || reader->calls!=reads) {
         r2_evidence_scoped_release(&payload);return -1;
     }
+    R2CIExtendedOffer no_offer={0};unsigned char zero[32]={0};
+    if(r2_ci_single_file_selection_offer(&selected,&no_offer)!=0 ||
+        memcmp(no_offer.manifest,zero,32) || memcmp(no_offer.seal,zero,32) ||
+        reader->calls!=reads || !sqlite3_get_autocommit(db)) return -1;
     if(r2_ci_single_file_begin_write(db,expected)) return -1;
     thread.state=R2_CI_THREAD_COMPLETED;
     if(r2_ci_single_file_finish_write(db,expected,!r2_ci_thread_save_tx(db,&thread))) return -1;
@@ -594,6 +598,7 @@ static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *ex
     if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
     R2CIExtendedStage preserved={0};R2CIExtendedPending pending={0};
+    R2CIConceptReview review={0};R2CIExtendedOffer offer={0};
     int64_t now=0;
     ok=r2_ci_single_file_current_tx(db,expected) &&
         r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_WORKSPACE,id,&staged)==1 && staged.sealed &&
@@ -605,6 +610,14 @@ static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *ex
         cursor.disputed==old.cursor.disputed &&
         !memcmp(staged.header.assessment.session.seed,old.header.assessment.session.seed,32) &&
         !memcmp(staged.header.synthesis,old.header.synthesis,32) &&
+        r2_ci_extended_decision_after_synthesis_tx(db,&staged.header)==1 &&
+        r2_ci_decision_thread_pending_query(db,thread)==1 &&
+        r2_ci_concept_review_using_tx(db,staged.header.assessment.session.candidate,
+            &review,r2_ci_single_file_index_layout,expected)==1 &&
+        r2_ci_extended_manifest_eligible(&staged.header,&cursor,&review) &&
+        r2_ci_extended_offer_shared_tx(db,&expected->lineage,thread,version,&review,
+            r2_ci_single_file_index_layout,expected,&offer)==0 &&
+        !memcmp(offer.manifest,empty,32) && !memcmp(offer.seal,empty,32) &&
         r2_ci_extended_decision_read_range_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
             &expected->lineage,receipt-1,receipt,R2_CI_KINTENT_PENDING,&pending,&preserved)==1 &&
         !memcmp(original.operation,pending.operation,32) && !memcmp(old.seal,preserved.seal,32) &&
