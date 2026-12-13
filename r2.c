@@ -8091,6 +8091,14 @@ static char *r2_associative_prioritize(char *combined,const char *query,
         if(!copies[i]) goto done;
         counts[i]=extract_memory_keywords(copies[i],words[i]);
     }
+    /* Without an antecedent, reserve literal coverage at both ends of
+       the request. An opening greeting can otherwise spend all of the
+       first provider's slots before the subject at the end is tried. */
+    if(!counts[2] && !counts[3] && !counts[4] && !counts[5] && counts[0]>2) {
+        const char *last=words[0][counts[0]-1];
+        memmove(&words[0][2],&words[0][1],(counts[0]-2)*sizeof(words[0][0]));
+        words[0][1]=last;
+    }
     /* Two literal and two interpreted opportunities, then a chance for
        each earlier exchange. Exhausted or duplicate groups cost no slot. */
     static const unsigned order[]={0,0,1,2,1,3,4,5};
@@ -8636,7 +8644,7 @@ static int r2_format_recent_experiences(Message recent[], size_t *count,
             break;
         }
         char *content = NULL;
-        if (asprintf(&content, "%s (dated historical evidence):\n%.*s",
+        if (asprintf(&content, "%s (historical):\n%.*s",
                      r2_recent_experiences_heading, (int)record.length,
                      batch.text + record.offset) < 0) {
             rc = -1;
