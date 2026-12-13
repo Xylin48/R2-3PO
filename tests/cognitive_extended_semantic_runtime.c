@@ -849,7 +849,8 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         (long long)historical,(long long)historical);
     assert(edit);sql(src,edit);sqlite3_free(edit);
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
-        context.adoption.state==R2_CI_ADOPTION_CURRENT);
+        context.adoption.state==R2_CI_ADOPTION_CURRENT && context.feedback_anchor.key.id==1);
+    R2CITurnCueReceipt feedback=context.feedback_anchor;
     char new_event[400];
     assert(snprintf(new_event,sizeof(new_event),
         "INSERT INTO r2_log_events VALUES(%d,'b','b',%d,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
@@ -857,6 +858,38 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         roots+1,roots+1,roots+1)>0);
     sql(src,new_event);
     R2EvidenceKey contrary={g,R2_EVIDENCE_LIFE_LOG,roots+1};
+    /* Exercise the actual existing formation queue with the verified
+       endpoint from the older-root recall. Even a null proposal creates
+       a comparison opportunity, not an automatic contradictory vote. */
+    int64_t feedback_offer=0;
+    int64_t classifications=scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;");
+    assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&feedback.key.generation,
+        feedback.key.id,contrary.id,&feedback_offer) && feedback_offer>0);
+    R2CIFormationInput feedback_input={0};
+    R2CIFormationNext next=R2_CI_FORM_NEXT_IDLE;
+    for(int i=0;i<8 && next!=R2_CI_FORM_NEXT_INPUT;i++) {
+        next=r2_ci_scheduler_formation_next(s,reader,src,&feedback_input);
+        assert(next!=R2_CI_FORM_NEXT_ERROR);
+    }
+    assert(next==R2_CI_FORM_NEXT_INPUT && feedback_input.offer.id==feedback_offer &&
+        feedback_input.offer.prior==1 && feedback_input.offer.turn==contrary.id &&
+        !memcmp(feedback_input.receipts[0].digest,feedback.digest,R2_CI_DIGEST_BYTES) &&
+        !strcmp(feedback_input.user[0],"reported preference 1") &&
+        !strcmp(feedback_input.user[1],"I changed my preference"));
+    R2CIFormationDecision no_proposal={0};R2CIFormationResult feedback_result={0};
+    assert(!r2_ci_scheduler_formation_accept(s,&feedback_input,&no_proposal,reader,src,&feedback_result) &&
+        !feedback_result.candidate);
+    assert(scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications);
+    char *linked=sqlite3_mprintf(
+        "SELECT count(*) FROM ci_candidate_cue q JOIN ci_ref a ON a.id=q.anchor JOIN ci_ref n ON n.id=q.source "
+        "WHERE q.candidate=%lld AND q.offer=%lld AND a.native_id=1 AND n.native_id=%lld;",
+        (long long)formed.candidate,(long long)feedback_offer,(long long)contrary.id);
+    assert(linked && scalar(s->index,linked)==1);sqlite3_free(linked);
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
+        context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_RECONSIDER &&
+        !context.synthesis[0] && !r2_evidence_key_valid(&context.feedback_anchor.key));
+    /* The existing explicit classification step, not recall or the null
+       formation decision, is what records a contradictory interpretation. */
     assert(!r2_ci_candidate_add(s->index,formed.candidate,&contrary,-1,reader,src));
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.extended && context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED &&

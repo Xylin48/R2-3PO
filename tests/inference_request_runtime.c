@@ -599,7 +599,8 @@ static void check_bound_relation_feedback_budget(void)
         {.role="user",.content=(char *)query}
     };
     const size_t n=sizeof(turn)/sizeof(turn[0]);
-    R2LearnedRelationBinding binding={relation,cue};
+    int delivered=0;
+    R2LearnedRelationBinding binding={.relation=relation,.cue=cue,.delivered=&delivered};
     const R2LearnedRelationBinding *old_binding=ollama_relation_binding;
     ollama_relation_binding=&binding;
     R2LearnedRelationPair pair=r2_find_bound_relation(turn,n);
@@ -631,7 +632,7 @@ static void check_bound_relation_feedback_budget(void)
     set_response("The source and relation remain distinct.","stop",1);
     int before=perform_count;
     char *answer=r2_compact_foreground_chat(turn,n,6,query,512,60,capacity);
-    assert(answer && perform_count==before+1 && captured_contains(relation) &&
+    assert(answer && perform_count==before+1 && delivered && captured_contains(relation) &&
         captured_contains(cue) && captured_contains(prior) && captured_contains(reply_text) &&
         captured_contains(query) && !captured_contains("UNRELATED-LARGE-FIXTURE") &&
         !captured_contains("UNRELATED-SMALL-FIXTURE"));
@@ -649,10 +650,26 @@ static void check_bound_relation_feedback_budget(void)
     Message orphan[]={turn[0],{.role="system",.content=equal},turn[4],turn[5],turn[6]};
     set_response("Only the original evidence is supplied.","stop",1);
     before=perform_count;
+    delivered=0;
     answer=r2_foreground_chat(orphan,5,"Complete fixture contract.",query,512,60);
-    assert(answer && perform_count==before+1 && !captured_contains(relation) &&
+    assert(answer && perform_count==before+1 && !delivered && !captured_contains(relation) &&
         captured_contains(equal) && captured_contains(query) && captured_contains(prior));
     free(answer);
+    /* No delivery from preparation, failed transport, reviewed user or
+       isolated planner calls, even if they have the same borrowed pair. */
+    r2_record_bound_relation_delivery(1,1,1,NULL);
+    r2_record_bound_relation_delivery(1,1,1,"");
+    r2_record_bound_relation_delivery(1,1,0,"answer");
+    r2_record_bound_relation_delivery(0,1,1,"answer");
+    r2_record_bound_relation_delivery(1,0,1,"answer");
+    ollama_audit_stage="association-planner";
+    r2_record_bound_relation_delivery(1,1,1,"answer");
+    ollama_audit_stage="conversation-answer";
+    int old_isolated=ollama_isolated_request;
+    ollama_isolated_request=1;
+    r2_record_bound_relation_delivery(1,1,1,"answer");
+    ollama_isolated_request=old_isolated;
+    assert(!delivered);
     ollama_relation_binding=old_binding;
     ollama_authoritative_user_query=old_query;ollama_audit_stage=old_stage;
     free(relation);free(cue);free(equal);free(broad);free(small);

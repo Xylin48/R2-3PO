@@ -215,6 +215,7 @@ static _Thread_local const R2RecentExperienceOverlap *ollama_recent_experience_o
 typedef struct {
     const char *relation;
     const char *cue;
+    int *delivered;
 } R2LearnedRelationBinding;
 static _Thread_local const R2LearnedRelationBinding *ollama_relation_binding;
 /* Only explicit foreground turns and autonomous reflection may receive live raw imagery. */
@@ -558,6 +559,7 @@ typedef struct {
     size_t count;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     R2CITurnCueReceipt formation_cue;
+    int relation_feedback;
 #endif
 } R2TurnContextReviews;
 static _Thread_local R2TurnContextReviews *r2_turn_context_reviews;
@@ -4831,6 +4833,20 @@ static int r2_bound_relation_complete(const Message *msgs, R2LearnedRelationPair
         limits[pair.cue] == strlen(msgs[pair.cue].content);
 }
 
+/* Only a successful foreground answer request that actually supplied
+ * the complete original cue, learned relation and exact current user
+ * text can give the adopted relation priority in subsequent formation.
+ * A prepared allocation or a nested planner/review is not delivery. */
+static void r2_record_bound_relation_delivery(int complete,int relation,int exact_turn,
+    const char *result)
+{
+    const R2LearnedRelationBinding *binding=ollama_relation_binding;
+    if(binding && binding->delivered && complete && relation && exact_turn &&
+        result && *result && !ollama_isolated_request && ollama_audit_stage &&
+        !strcmp(ollama_audit_stage,"conversation-answer"))
+        *binding->delivered=1;
+}
+
 /* Reuse the exact selected interpretation if it fits, without turning
  * it into a historical review or reducing the requested generation budget.
  * This optional section uses room after the newest whole exchange and
@@ -5797,6 +5813,7 @@ static char *ollama_chat_with_limit(
     /* A failed response is a failed inference, not authorization to
        regenerate it. Durable post-turn work owns its own persistence lifecycle. */
     char *result = ollama_submit_chat(payload, num_ctx, num_predict, timeout_seconds);
+    r2_record_bound_relation_delivery(bound_complete,audit_learned_relation,audit_exact_user_turn,result);
     json_object_put(root);
     return result;
 }
@@ -8776,6 +8793,20 @@ static void r2_cognitive_formation_cue(const R2EvidenceGeneration *generation,
     }
 }
 
+/* A relation delivered to an actual answer can direct the one existing
+ * formation opportunity back to its verified original endpoint. This
+ * is only relevance for later evaluation, not a classification. Keep
+ * the first successfully supplied eligible relation across tool phases. */
+static void r2_cognitive_formation_feedback(const R2CITurnCueReceipt *anchor,int delivered)
+{
+    R2TurnContextReviews *scope=r2_turn_context_reviews;
+    if(!scope || !delivered || scope->relation_feedback ||
+        !atomic_load(&cognitive_formation_ready) || !anchor ||
+        !r2_evidence_key_valid(&anchor->key) || anchor->key.owner!=R2_EVIDENCE_LIFE_LOG) return;
+    scope->formation_cue=*anchor;
+    scope->relation_feedback=1;
+}
+
 /* The authoritative Life Log commit precedes this optional derived
  * admission. A failure cannot undo the accepted turn or invent a cue.
  * The scheduler is the sole model/index writer; this short foreground
@@ -8803,12 +8834,17 @@ static void r2_cognitive_formation_publish(int64_t turn)
     if (queue) sqlite3_close(queue);
     if (rc)
         fprintf(stderr, "[R2 Cognitive] Formation opportunity not admitted for committed turn %" PRId64 ". Original experience retained.\n", turn);
+    else if (scope->relation_feedback && offer>0)
+        fprintf(stderr, "[R2 Cognitive] Relation feedback offer=%" PRId64 " endpoint=%" PRId64 " turn=%" PRId64 ".\n",
+            offer,scope->formation_cue.key.id,turn);
 }
 
 static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
-    const int64_t *ids, size_t count, const R2CITurnCueReceipt *cues, int64_t *selected_cue)
+    const int64_t *ids, size_t count, const R2CITurnCueReceipt *cues, int64_t *selected_cue,
+    R2CITurnCueReceipt *feedback_anchor)
 {
     if (selected_cue) *selected_cue = 0;
+    if (feedback_anchor) *feedback_anchor=(R2CITurnCueReceipt){0};
     if (!count || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_context_ready)) return NULL;
     const char *path = getenv("R2_COGNITIVE_INDEX");
@@ -8899,6 +8935,7 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
     if (predicate) json_object_put(predicate);
     if (scope) json_object_put(scope);
     if (result && selected_cue) *selected_cue = v.cue.id;
+    if (result && feedback_anchor) *feedback_anchor=v.feedback_anchor;
     return result;
 }
 #endif
@@ -9117,6 +9154,9 @@ static char *chat_with_relevant_memories(
 
     R2DialogueOverlap overlap = {0};
     const char *bound_cue_section = NULL;
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    R2CITurnCueReceipt feedback_anchor={0};
+#endif
     uint64_t relation_lookup_ms = 0;
     size_t observed_cues = 0, late_observed_cues = 0;
     Message *life_rows = NULL;
@@ -9170,7 +9210,7 @@ static char *chat_with_relevant_memories(
             int64_t selected_cue = 0;
             uint64_t relation_started_ms = r2_log_elapsed_ms();
             char *concept = r2_cognitive_turn_metadata(&life_history.cognitive_generation,
-                                                       cue_ids, cue_count,cue_receipts,&selected_cue);
+                                                       cue_ids, cue_count,cue_receipts,&selected_cue,&feedback_anchor);
             uint64_t relation_ended_ms = r2_log_elapsed_ms();
             relation_lookup_ms = relation_ended_ms >= relation_started_ms ?
                 relation_ended_ms - relation_started_ms : 0;
@@ -9382,7 +9422,10 @@ static char *chat_with_relevant_memories(
     };
     const R2RecentExperienceOverlap *previous_recent_overlap = ollama_recent_experience_overlap;
     ollama_recent_experience_overlap = recent_overlap.count ? &recent_overlap : NULL;
-    R2LearnedRelationBinding relation_binding = {evidence[RETRIEVED_CONCEPT], bound_cue_section};
+    int relation_delivered=0;
+    R2LearnedRelationBinding relation_binding = {
+        .relation=evidence[RETRIEVED_CONCEPT], .cue=bound_cue_section, .delivered=&relation_delivered
+    };
     const R2LearnedRelationBinding *previous_relation_binding = ollama_relation_binding;
     ollama_relation_binding = bound_cue_section && *relation_binding.relation ? &relation_binding : NULL;
     char *reply =
@@ -9406,6 +9449,9 @@ static char *chat_with_relevant_memories(
         free(reply);
         reply = user_facing;
     }
+#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
+    if(reply && *reply) r2_cognitive_formation_feedback(&feedback_anchor,relation_delivered);
+#endif
 
     for (size_t i = 0; i < RETRIEVED_COUNT; ++i) free(evidence[i]);
     r2_free_associated_messages(memory_rows, memory_count);

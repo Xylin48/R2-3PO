@@ -6875,3 +6875,50 @@ absence of an anchor for stale/disputed results. Full native build and
 suite not yet executed. This commit exposes the bounded anchor only;
 the accepted-turn routing is the subsequent workload. No on-disk or
 legacy comparison schema changes. P5/V36–V40 remain open.
+
+Audit 633 local verification (actually executed): extracted exact
+r2_ci_turn_feedback_anchor from committed 2c27bdd (1772 ASCII bytes,
+FNV-1a dbd71bdc). GCC strict C11 with ASan/UBSan, leak inspection
+disabled, exit 0. A fixture wrapper for key/receipt types exercised
+23 selection/refusal calls: older root to subject, direct subject and
+object preference, missing/non-user or unresolved endpoint, same ID
+wrong generation, wrong owner, non-endpoint, incomplete checks,
+reconsideration/dispute, mismatched candidate, invalid cue, invalid
+array sizes and missing flags. Exact digest copied from the eligible
+receipt; zeroed on refusal. No actual native owner/index exercised
+by this extracted helper test.
+
+### Audit 634 | 2026-12-12 | P5 Phase F | Route committed experience to the delivered relation's endpoint
+
+Use the Audit 633 feedback anchor only when the actual foreground
+answer serialization includes the exact bound relation and native cue,
+exact current user message, and successful nonempty model response.
+Nested planner/review and isolated requests cannot mark delivery.
+Record request-local delivery, not proof of model understanding.
+If the reply remains usable, prefer that anchor for the existing
+single formation opportunity over the ordinary first-two cue; retain
+the first successful relation feedback across action phases. No
+eligible delivered relation leaves existing formation behavior intact.
+The authoritative native turn commit still precedes publication,
+including the existing fresh digest/generation check and queue binding.
+Do not add classification, another queue entry, new schema, or
+inference call. Log the actual admitted offer and native IDs only.
+The existing comparison machinery can then reconsider the original
+adopted relation using the new original user utterance, not its prior
+interpretation as evidence. A question or shared topic is not itself
+contradiction. The later formation/classification decision determines
+meaning; a null proposal supplies only comparison material.
+
+Authored serializer assertions for actual delivery, orphan refusal,
+and failed/isolated/planner/reviewed request boundaries. Extended
+native fixture now enqueues the actual newly appended contradictory
+utterance with the verified original endpoint from older-root recall,
+reads the actual two original users through the scheduler, accepts a
+null proposal and requires one correctly attributed comparison cue
+with no new classification. Requires old adoption reconsideration,
+then retains existing explicit contradictory-classification test and
+historical destination receipt check. Full native fixture unexecuted;
+the direct classification remains component-level, not proof of a
+real autonomous semantic decision. No changes to durable schema or
+model cadence. New routing priority is an implementation decision
+consistent with the existing one-offer budget. P5 remains open.
