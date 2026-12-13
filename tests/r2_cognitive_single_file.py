@@ -117,9 +117,23 @@ def check_integrity(db):
         raise ValueError("foreign key check failed")
 
 
+def validate_local_dependencies(db):
+    """Do not let an absent local parent become valid via another role."""
+    catalog = objects(db)
+    tables = {name_key(name) for kind, name, _, _ in catalog if kind == "table"}
+    for kind, name, owner, _ in catalog:
+        if kind == "table":
+            for (target,) in db.execute('SELECT "table" FROM pragma_foreign_key_list(?)', (name,)):
+                if name_key(target) not in tables:
+                    raise ValueError(f"foreign key parent absent from original role: {name}/{target}")
+        elif kind == "view":
+            db.execute(f"EXPLAIN SELECT * FROM main.{identifier(name)} LIMIT 0").fetchall()
+
+
 def clone_role(source, clone, role):
     source.backup(clone)
     check_integrity(clone)
+    validate_local_dependencies(clone)
     names = {name: kind for kind, name, _, _ in objects(clone)}
     if any(name_key(name).startswith(("r2w_", "r2i_")) for name in names):
         raise ValueError("source contains reserved prototype namespace")
@@ -142,6 +156,7 @@ def clone_role(source, clone, role):
         clone.rollback()
         raise
     check_integrity(clone)
+    validate_local_dependencies(clone)
 
 
 def renamed_trigger(sql, old, new):
@@ -249,7 +264,8 @@ def build(stores, dest, source_seal):
     """Build on a blank disposable connection. Caller owns source leases."""
     if set(stores) != set(ROLES) or type(source_seal) is not bytes or len(source_seal) != 32:
         raise ValueError("complete sealed source required")
-    if dest.in_transaction or objects(dest) or exactly_one(dest, "PRAGMA application_id")[0] or exactly_one(dest, "PRAGMA user_version")[0]:
+    if (dest.in_transaction or dest.execute("SELECT count(*) FROM main.sqlite_schema").fetchone()[0] or
+            exactly_one(dest, "PRAGMA application_id")[0] or exactly_one(dest, "PRAGMA user_version")[0]):
         raise ValueError("destination must be blank")
     identity = source_identity(stores)
     digests = {role: schema_digest(stores[role]) for role in ROLES}
@@ -304,8 +320,12 @@ def build(stores, dest, source_seal):
             dest.execute(f"PRAGMA main.user_version={VERSION}")
             expected = {(kind, name, owner) for _, kind, name, owner, _ in catalog}
             expected.update({("table", META_TABLE, META_TABLE), ("table", SEAL_TABLE, SEAL_TABLE)})
-            if {(kind, name, owner) for kind, name, owner, _ in objects(dest)} != expected:
+            actual_catalog = {(kind, name, owner): ddl for kind, name, owner, ddl in objects(dest)}
+            if set(actual_catalog) != expected:
                 raise ValueError("destination schema inventory differs")
+            for _, kind, name, owner, ddl in catalog:
+                if actual_catalog[(kind, name, owner)] != ddl:
+                    raise ValueError(f"destination DDL differs: {kind}/{name}")
             if role_identity(dest, dest, dest) != identity:
                 raise ValueError("destination cognitive lineage differs")
             check_integrity(dest)
