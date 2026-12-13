@@ -25,11 +25,6 @@ typedef struct {
     R2CIExtendedFreshness freshness;
 } R2CISingleDeliverySweep;
 
-static inline int r2_ci_single_file_index_layout(sqlite3 *db,const void *context)
-{
-    return r2_ci_single_file_current_tx(db,context);
-}
-
 /* A complete observed boundary, read in one SQLite snapshot. Return 2
  * for a historical committed result awaiting source acknowledgment, 0
  * if the pending decision or its independent verification is absent,
