@@ -11,7 +11,7 @@ static inline int r2_ci_extended_audit_epochs(sqlite3 *work,sqlite3 *index,
     const R2CIExtendedAudit *audit,R2CIExtendedAuditEpoch *out)
 {
     if(!out || !audit || !work || !index || (audit->shared_layout &&
-        (work!=index || sqlite3_get_autocommit(work)))) return -1;
+        (work!=index || audit->work.db!=work || audit->index.db!=index || sqlite3_get_autocommit(work)))) return -1;
     R2CIStageNames w=audit->shared_layout?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY;
     R2CIStageNames i=audit->shared_layout?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY;
     return r2_ci_audit_epoch_named(work,w,audit->expected.session.thread,&out->work) ||
@@ -70,6 +70,8 @@ static inline int r2_ci_extended_audit_cursor_hash(const R2CIExtendedAudit *audi
 static inline int r2_ci_extended_audit_resume_tx(sqlite3 *work,R2CIExtendedAudit *audit,
     const R2CIExtendedAuditEpoch *epoch)
 {
+    if(!work || !audit || !epoch || (audit->shared_layout &&
+        (audit->work.db!=work || audit->index.db!=work || sqlite3_get_autocommit(work)))) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "SELECT catalog_after,visited,assessed,through_count,progress FROM main.ci_extended_audit_cursor "
@@ -112,6 +114,9 @@ static inline int r2_ci_extended_audit_resume_tx(sqlite3 *work,R2CIExtendedAudit
 static inline int r2_ci_extended_audit_save_tx(sqlite3 *work,const R2CIExtendedAudit *audit,
     const R2CIExtendedAuditEpoch *epoch)
 {
+    if(!work || !audit || !epoch || (audit->shared_layout &&
+        (audit->work.db!=work || audit->index.db!=work || sqlite3_get_autocommit(work) ||
+         sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE))) return -1;
     unsigned char digest[32];
     if(r2_ci_extended_audit_cursor_hash(audit,epoch,digest)) return -1;
     sqlite3_stmt *st=NULL;
