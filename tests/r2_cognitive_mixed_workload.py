@@ -24,6 +24,7 @@ import time
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_drain_observation import observe_live_drain
+from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                       preserve_history, ro, store_snapshot)
 
@@ -45,23 +46,6 @@ def append_corpus(workspace: Path, cohort: str, first: int, count: int) -> set[i
             ids.add(event)
     assert len(ids) == count
     return ids
-
-
-def resources(pid: int, workspace: Path) -> dict:
-    fields = {}
-    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-        name, _, value = line.partition(":")
-        if name in {"VmRSS", "VmHWM"}:
-            fields[name + "_KiB"] = int(value.split()[0])
-    stat = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
-    fields["cpu_seconds"] = (int(stat[11]) + int(stat[12])) / os.sysconf("SC_CLK_TCK")
-    fields["sqlite_bytes"] = 0
-    for path in workspace.rglob("*.db*"):
-        try:
-            fields["sqlite_bytes"] += path.stat().st_size
-        except FileNotFoundError:
-            pass  # SQLite can remove an ephemeral WAL/SHM during sampling.
-    return fields
 
 
 def latency(values: list[float]) -> dict:
@@ -206,6 +190,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                        input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
     historical = append_corpus(workspace, "historical", 0, args.history)
     original, _ = native_snapshot(workspace)
+    initial_storage = storage_snapshot(workspace)
     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
     runtime_env = fixture.runtime_environment(workspace, url, args.context)
     if enabled:
@@ -229,6 +214,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
         try:
             await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
             startup_ms = (time.monotonic() - process_started) * 1000
+            ready_resources = resources(process.pid, workspace)
+            foreground_started = time.monotonic()
             for i in range(args.turns):
                 marker = f"Mixed foreground turn {i:08d}."
                 assert process.stdin is not None
@@ -291,9 +278,15 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             assert all(native_turns[row[-2]][0] == key for key, row in actual)
             native_timing = summarize_native_timing(native_turns)
             before_drain = progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None
+            foreground_resources = resources(process.pid, workspace)
+            foreground_resource_elapsed_ms = (time.monotonic() - foreground_started) * 1000
+            foreground_resource_delta = resource_delta(ready_resources, foreground_resources)
             if args.restart_before_drain:
-                restart_resources = resources(process.pid, workspace)
+                restart_resources = foreground_resources
+                restart_shutdown_started = time.monotonic()
                 stop_trial(process)
+                restart_shutdown_ms = (time.monotonic() - restart_shutdown_started) * 1000
+                restart_closed_storage = storage_snapshot(workspace)
                 previous_log = log_path.read_text(errors="replace")
                 assert "[R2-3PO shut down.]" in previous_log
                 previous_scheduler = scheduler_metrics(previous_log, enabled)
@@ -309,12 +302,16 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                         stdin=subprocess.PIPE, stdout=restart_log, stderr=subprocess.STDOUT, text=True)
                 await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
                 restart_ms = (time.monotonic() - started) * 1000
+                restart_ready_resources = resources(process.pid, workspace)
                 new_rows, new_generation = native_snapshot(workspace)
                 assert new_generation == old_generation
                 assert all(new_rows.get(key) == value for key, value in old_rows.items())
                 assert store_snapshot(workspace) == old_stores
                 preserve_history(old_history, durable_history(workspace), "mixed-workload/restart")
                 restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
+                           "previous_shutdown_ms": restart_shutdown_ms,
+                           "previous_closed_storage": restart_closed_storage,
+                           "ready_resources": restart_ready_resources,
                            "previous_scheduler": previous_scheduler,
                            "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
             # Keep all foreground checkpoints and the corpus identical.
@@ -328,10 +325,29 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                          resources(process.pid, workspace)),
                 lambda: process.poll() is None,
                 interval_seconds=interval, fixed_window=fixed_window) if enabled else None)
+            baseline_window = None
+            if not enabled and getattr(args, "resource_baseline_window", False):
+                # Match the requested wall interval, without polling any
+                # SQLite table. This is idle native activity, not backfill.
+                idle_started = time.monotonic()
+                idle_first = resources(process.pid, workspace)
+                remaining = max(0, args.drain_seconds - (time.monotonic() - idle_started))
+                try:
+                    process.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    pass
+                else:
+                    raise AssertionError("disabled baseline exited during idle resource window")
+                idle_last = resources(process.pid, workspace)
+                baseline_window = {"requested_duration_ms": args.drain_seconds * 1000,
+                                   "elapsed_ms": (time.monotonic() - idle_started) * 1000,
+                                   "first": idle_first, "last": idle_last,
+                                   **resource_delta(idle_first, idle_last)}
             final_resources = resources(process.pid, workspace)
             shutdown_started = time.monotonic()
             stop_trial(process)
             shutdown_ms = (time.monotonic() - shutdown_started) * 1000
+            closed_storage = storage_snapshot(workspace)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -363,6 +379,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             "checkpoints": checkpoints, "before_drain": before_drain,
             "restart": restart, "final_progress": final, "live_drain": live_drain,
             "resources": final_resources, "shutdown_ms": shutdown_ms,
+            "resource_scope": "named native/derived/device roles; core PID only; sampled Linux counters; no GPU or SQLite cache-hit counts",
+            "initial_storage": initial_storage, "ready_resources": ready_resources,
+            "foreground_resources": foreground_resources,
+            "foreground_resource_elapsed_ms": foreground_resource_elapsed_ms,
+            "foreground_resource_delta": foreground_resource_delta,
+            "disabled_idle_window": baseline_window, "closed_storage": closed_storage,
             "drained": all(c["remaining"] == 0 for c in final["cohorts"].values()) if final else None,
             "drained_at_last_live_sample": live_drain["complete_at_last_sample"] if live_drain else None}
 
@@ -389,9 +411,13 @@ def main() -> int:
     parser.add_argument("--concurrent-writes", action="store_true",
                         help="Offer a separate native write transaction during each foreground turn")
     parser.add_argument("--repeat", type=int, default=1, help="Number of isolated trials per mode")
+    parser.add_argument("--resource-baseline-window", action="store_true",
+                        help="observe disabled idle process over the same requested drain duration; use paired fixed windows for comparison")
     parser.add_argument("--restart-before-drain", action="store_true",
                         help="Restart the executable between the foreground workload and backlog drain")
     args = parser.parse_args()
+    if args.resource_baseline_window and args.drain_observer not in ("paired", "endpoints"):
+        parser.error("--resource-baseline-window requires a fixed-window observer")
     if (min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or
             not math.isfinite(args.drain_seconds) or args.drain_seconds < 0 or
             not math.isfinite(args.drain_interval) or args.drain_interval <= 0):

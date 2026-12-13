@@ -177,6 +177,20 @@ class DrainTest(unittest.TestCase):
         self.assertEqual(state['first_seen']['admitted']['previous_negative_sample_started_ms'],68)
         self.assertFalse(state['last_stages']['acknowledged'])
 
+    def test_resource_intervals_distinguish_counter_and_storage_change(self):
+        obs = DrainObservation()
+        for elapsed, cpu, disk in ((10,1,200),(20,2,300),(30,3,100)):
+            obs.record(elapsed,1,{'cohorts':{'history':{'total':1,'acknowledged':0,
+                'remaining':1,'historical_only':0}}},
+                {'process_start_ticks':7,'cpu_seconds':cpu,'sqlite_bytes':disk})
+        report = obs.report()
+        self.assertEqual(report['resource_delta']['counter_delta'],{'cpu_seconds':2})
+        self.assertEqual(report['resource_delta']['storage_delta_bytes'],{'sqlite_bytes':-100})
+        self.assertEqual(report['resource_peaks']['sqlite_bytes'],300)
+        self.assertNotIn('process_start_ticks',report['resource_peaks'])
+        self.assertEqual(report['resource_first']['sqlite_bytes'],200)
+        self.assertEqual(report['resource_last']['sqlite_bytes'],100)
+
     def test_bounded_summary(self):
         obs = DrainObservation()
         for t in range(1,10001): sample(obs,t,0)

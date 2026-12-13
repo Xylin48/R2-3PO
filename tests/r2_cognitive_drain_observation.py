@@ -2,6 +2,8 @@
 import math
 import time
 
+from r2_cognitive_resource_observation import resource_delta
+
 
 class DrainObservation:
     """Only describes observed samples; it cannot prove absence of starvation.
@@ -20,6 +22,8 @@ class DrainObservation:
         self.observer_max_ms = 0.0
         self.cohorts = {}
         self.resource_peaks = {}
+        self.resource_first = None
+        self.resource_last = None
         self.events = None
         self.previous_sample_started_ms = None
 
@@ -126,7 +130,14 @@ class DrainObservation:
         self.previous_sample_started_ms = elapsed_ms - observer_ms
         for key, value in resources.items():
             assert type(value) in (int, float) and math.isfinite(value) and value >= 0
-            self.resource_peaks[key] = max(self.resource_peaks.get(key, 0), value)
+            if key not in ("process_start_ticks", "io_counters_available"):
+                self.resource_peaks[key] = max(self.resource_peaks.get(key, 0), value)
+        if self.resource_first is None:
+            self.resource_first = dict(resources)
+        else:
+            # Validate every interval, not just the final reported delta.
+            resource_delta(self.resource_last, resources)
+        self.resource_last = dict(resources)
         self.samples += 1
         self.last_ms = elapsed_ms
         self.observer_sum_ms += observer_ms
@@ -144,6 +155,9 @@ class DrainObservation:
             'event_stage_scope': 'first sampled visibility of exact revision; not actual commit timestamps',
             'event_stages': self.events,
             'resource_peaks': dict(self.resource_peaks),
+            'resource_first': dict(self.resource_first),
+            'resource_last': dict(self.resource_last),
+            'resource_delta': resource_delta(self.resource_first, self.resource_last),
             'complete_at_last_sample': all(not state['last_remaining'] for state in self.cohorts.values()),
             'cohorts': {name: {key: value for key, value in state.items()
                                if key != 'pending_since_progress_ms'}
