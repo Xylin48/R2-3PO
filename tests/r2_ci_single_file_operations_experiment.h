@@ -1,6 +1,7 @@
 #ifndef R2_CI_SINGLE_FILE_OPERATIONS_EXPERIMENT_H
 #define R2_CI_SINGLE_FILE_OPERATIONS_EXPERIMENT_H
 #include "r2_ci_single_file_binding_experiment.h"
+#include "r2_ci_extended_transfer.h"
 
 /* Detached operations only. One connection owns each complete unit.
  * These are not a scheduler, native ownership lease, or permission to
@@ -93,4 +94,89 @@ static inline int r2_ci_single_file_job_defer(sqlite3 *db,const R2CISingleFileEx
         job,R2_CI_JOB_DEFERRED,0,NULL,owner);
     return r2_ci_single_file_finish_write(db,expected,n>=0)?-1:n;
 }
+
+/* Historical receipt replay needs no native I/O. In the shared file the
+ * receipt, exact claim and terminal update can be checked atomically.
+ * An interrupted previous owner may be acknowledged by the serialized
+ * test caller; no new claim or owner token is invented. */
+static inline int r2_ci_single_file_job_replay_ack(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CIJob *job)
+{
+    if(!job || job->state!=R2_CI_JOB_CLAIMED ||
+        r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2CIJob current={0};
+    int64_t episode=0,verified=0;
+    int ok=r2_ci_job_read_using_tx(db,job->id,r2_ci_single_file_queue_identity,expected,&current)==1 &&
+        r2_ci_job_same_claim(job,&current);
+    int found=ok?r2_ci_receipt_tx(db,&job->input,&episode):-1;
+    if(found==1) ok=!r2_ci_job_transition_using_tx(db,r2_ci_single_file_queue_identity,expected,
+        job,R2_CI_JOB_ACKED,episode,NULL,NULL) &&
+        r2_ci_receipt_tx(db,&job->input,&verified)==1 && verified==episode;
+    else ok=found==0;
+    return r2_ci_single_file_finish_write(db,expected,ok)?-1:found;
+}
+
+typedef enum {
+    R2_CI_SINGLE_TRANSFER_ERROR=-1,
+    R2_CI_SINGLE_TRANSFER_IDLE=0,
+    R2_CI_SINGLE_TRANSFER_PROGRESS=1,
+    R2_CI_SINGLE_TRANSFER_NEEDS_SOURCE=2,
+    R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED=3
+} R2CISingleTransferResult;
+
+/* A bounded detached unit operates entirely inside one physical write
+ * transaction. Keep original decision and independent destination
+ * verification identities. It never asserts current native evidence
+ * or creates a result from a verified stage alone. */
+static inline R2CISingleTransferResult r2_ci_single_file_stage_transfer(sqlite3 *db,
+    const R2CISingleFileExpected *expected,int64_t after,int64_t through,int64_t *receipt)
+{
+    if(!receipt) return R2_CI_SINGLE_TRANSFER_ERROR;
+    *receipt=0;
+    if(after<0 || through<after || r2_ci_single_file_begin_write(db,expected))
+        return R2_CI_SINGLE_TRANSFER_ERROR;
+    R2CIExtendedPending p={0};
+    R2CIExtendedStage source={0},dest={0};
+    int found=r2_ci_extended_decision_read_range_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
+        &expected->lineage,after,through,R2_CI_KINTENT_PENDING,&p,&source);
+    R2CISingleTransferResult result=R2_CI_SINGLE_TRANSFER_ERROR;
+    if(found==0) result=R2_CI_SINGLE_TRANSFER_IDLE;
+    else if(found==1) {
+        int64_t source_epoch=0,final_epoch=0;
+        int ok=!r2_ci_stage_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,p.offer.manifest,&source_epoch);
+        int replay=ok?r2_ci_extended_result_replay_named_tx(db,R2_CI_STAGE_NAMES_INDEX,&p,&source):-1;
+        if(replay==1) {
+            if(r2_ci_extended_pending_finish_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,&p,R2_CI_KINTENT_APPLIED)==1 &&
+                r2_ci_extended_result_replay_named_tx(db,R2_CI_STAGE_NAMES_INDEX,&p,&source)==1)
+                result=R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED;
+        } else if(replay==0) {
+            int n=r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_INDEX,p.offer.manifest,&dest);
+            if(n==0) {
+                if(!r2_ci_stage_begin_named_tx(db,R2_CI_STAGE_NAMES_INDEX,&source.header))
+                    result=R2_CI_SINGLE_TRANSFER_PROGRESS;
+            } else if(n==1 && dest.position<source.position) {
+                R2CIExtendedFrame frame={0};
+                int64_t pos=dest.position+1;
+                if(r2_ci_stage_read_named(db,R2_CI_STAGE_NAMES_WORKSPACE,p.offer.manifest,pos,&frame)==1 &&
+                    r2_ci_stage_append_expected_named_tx(db,R2_CI_STAGE_NAMES_INDEX,p.offer.manifest,pos,
+                        &frame,p.offer.seal)==1) result=R2_CI_SINGLE_TRANSFER_PROGRESS;
+            } else if(n==1 && dest.position==source.position && dest.sealed &&
+                !memcmp(source.seal,dest.seal,32)) {
+                n=r2_ci_stage_verify_durable_named_tx(db,R2_CI_STAGE_NAMES_INDEX,p.offer.manifest);
+                if(n==1) result=R2_CI_SINGLE_TRANSFER_PROGRESS;
+                else if(n==0 && !r2_ci_stage_extent_named(db,R2_CI_STAGE_NAMES_INDEX,&dest))
+                    result=R2_CI_SINGLE_TRANSFER_NEEDS_SOURCE;
+            }
+        }
+        if(result>=0 && (r2_ci_stage_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,p.offer.manifest,&final_epoch) ||
+            final_epoch!=source_epoch ||
+            r2_ci_extended_decision_evidence_exact_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,&p,
+                result==R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_PENDING)))
+            result=R2_CI_SINGLE_TRANSFER_ERROR;
+    }
+    if(r2_ci_single_file_finish_write(db,expected,result>=0)) return R2_CI_SINGLE_TRANSFER_ERROR;
+    if(found==1) *receipt=p.receipt;
+    return result;
+}
+
 #endif
