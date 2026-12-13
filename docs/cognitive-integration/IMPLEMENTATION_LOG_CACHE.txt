@@ -9391,3 +9391,81 @@ as an inference authorization. Complete four-file equivalent
 implementation and comparable resource measurements before topology
 selection. No live R2 execution, production enrollment, main merge,
 deployment, allocation redesign or deferred subsystem integration.
+
+PHASE G CONTINUATION — AUDITS 790–804
+Start HEAD: e0db6608a3b6f39005ee011822acf03194f47d69
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+790 7ec601379400d5e110e1f3e41f9b82dd52d966f4
+  r2_ci_concept_thread.h: owned shared checkpoint CAS and receipt
+  callback with exact readback and current review.
+791 aa91b599f416c4340cd0e8492ddfb646d45fb8b7
+  r2_ci_reasoning_pending.h: extract exact acknowledgment transaction.
+792 33b41af8703c5710ab3a8a1bae3a74c1176c1b03
+  tests/r2_ci_single_file_reasoning_experiment.h: original classification
+  receipt bound across native refresh, destination append and replay.
+793 782609d6abf6f4ef0f51505c660a85032e26d4a3
+  r2_ci_extended_assessment.h: namespaced workspace audit/disposition
+  mutation, assessment, deferral and retry paths, legacy wrappers.
+794 577412cfce1eeee2a8d34aaa85c98d1d62c32f86
+  r2_ci_extended_synthesis.h: namespaced synthesis append.
+795 a258a1f46514a53e544badf6ecebf65dbc32cf01
+  r2_ci_cumulative_manifest_store.h: fixed role-local INSERT queries
+  and exact named manifest readback.
+796 239da8c7013d8d1ec3f8f37ffac694442282a1d1
+  r2_ci_reasoning_receipt.h: append context binds correct workspace
+  namespace for actual reasoning, disposition and manifest append.
+797 926993d7af439e6ed904b610fa4aa11c0c33ac4d
+  tests/r2_ci_single_file_reasoning_experiment.h: explicit shared
+  reasoning save including scope, native quote/revision checks,
+  gap validation, plans, eligible offer and atomic receipt/checkpoint.
+798 cd74e2b9499f685851cca405fe654d6d83906d8a
+  r2_ci_knowledge_pending.h: named read of pending/terminal knowledge
+  intent, exact operation identity comparison and acknowledgment.
+799 185ba23287365c26cc9414a82bfbe9101ddbb000
+  r2_ci_knowledge_result.h: bound index result creation/replay, manifest
+  and adoption checks with correct index namespace.
+800 cb30206c8aabb1203dadebde646fd04ae7c30fac
+  r2_ci_knowledge_pending.h: logical binding around native utterance
+  and quote verification.
+801 3402c0cb947feb6c0a0f1f69c0565125c0f141e2
+  tests/r2_ci_single_file_reasoning_experiment.h: exact knowledge intent
+  delivery and bounded cumulative source sweep; result then acknowledgment.
+802 bf79f97a0eee1e480054becd77e4ab9af49311a5
+  tests/r2_ci_single_file_scheduler_experiment.h: classification and
+  ordinary knowledge lanes, finite visits and yield/cumulative progress.
+803 d65862792c72ddedf3d507611bb3b7ecf2aed3ff
+  tests/cognitive_single_file_binding_runtime.c: actual selected native
+  classification fixture, checkpoint rollback on denied receipt,
+  destination publication before failed acknowledgment, replay without
+  source reads; update concept lane successor assertion.
+804 2ceb24c6f333add7088b92c39758796f6dc55717
+    67285f52e9254a9895b2dd745898c43d5148dcb7
+  Boolean extended append guard returns false for invalid namespace;
+  initial stale selection distinguished from database error.
+    29ab4fef91d21bde75eb37bbfcea358dcec8b637
+  Update Phase G scope document.
+
+EVIDENCE:
+- GitHub comparison at Audit 804 before documentation: 16 ahead,
+  zero behind, eleven files changed, no removals. Source reads and
+  successful commits, not compiled/runtime verification.
+- No local checkout, compilation or fixture execution in this
+  workload. Prior Work Mode evidence remains historical. Previously
+  documented DNS/libpulse limitations were not rechecked in this
+  workload. New regression definitions are unexecuted.
+- Preserve existing result-before-acknowledgment boundary despite
+  shared physical file. Ordinary legacy knowledge acknowledgment
+  now also verifies exact persisted operation fields before and after
+  state update; requires regression review. Fixed role-local cumulative
+  INSERTs preserve original statement semantics. Current-head
+  compatibility and resource costs are unverified.
+
+NEXT: exact-head compile and all outstanding detached fixture checks;
+  positive explicit reasoning save, extended audit/stage/offer and
+  classification/ordinary/cumulative knowledge failure/replay/mutation
+  cases. Complete actual reasoning input/foreground context generation
+  and formation/history/inventory, then equivalent four-file delivery
+  and comparative resources. Twelve-lane scheduler remains a detached
+  experiment. No main merge, deployment, production topology enrollment,
+  physical R2 launch, allocation redesign or deferred subsystem work.
