@@ -29,6 +29,7 @@ typedef struct {
     unsigned ticks_until_feed,ticks_until_gap;
     int recent_turns_enabled,recent_turn_due;
     R2CITurnScan recent_turns; /* disposable window; retains its position across feed ranges */
+    int recent_manual; /* explicitly attached independent scan, not the append feed */
     int reasoning_enabled;
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,pending_through,formation_after,formation_through,knowledge_after,knowledge_through;
@@ -780,28 +781,36 @@ static inline int r2_ci_scheduler_has_turn_backlog(const R2CISchedulerRuntime *s
  * carry unexamined recent work forward rather than treating a newly
  * pinned high-water mark as coverage. Only the historical scan can
  * certify coverage or write gaps. Never regress either position. */
-static inline int r2_ci_scheduler_recent_anchor(R2CISchedulerRuntime *s,R2CITurnScan *out)
+static inline int r2_ci_scheduler_recent_anchor(R2CISchedulerRuntime *s,R2CITurnScan *out,
+    int *manual_out)
 {
-    if(!s || !out || !r2_ci_scheduler_binding_matches(s)) return -1;
-    int64_t id=0;
-    if(r2_ci_turn_feed_selected_tx(s->index,&s->recurrent.maintenance.queue,&id)!=1 ||
-        (s->recurrent.turn_scan && id!=s->recurrent.turn_scan)) return -1;
+    if(!s || !out || !manual_out || !r2_ci_scheduler_binding_matches(s)) return -1;
+    int64_t selected=0;
+    int found=r2_ci_turn_feed_selected_tx(s->index,&s->recurrent.maintenance.queue,&selected);
+    if(found<0) return -1;
+    /* Explicitly attached historical rescans remain supported. Their
+       independent coverage does not become the normal append watermark. */
+    int64_t id=s->recurrent.turn_scan?s->recurrent.turn_scan:
+        found?selected:s->recent_turns.id;
+    if(id<=0) return -1;
+    int manual=!found || id!=selected;
     R2CITurnScan durable={0};
     if(r2_ci_turn_scan_read(s->index,id,&durable)!=1 ||
         r2_ci_turn_scan_mode(s->index,id,&s->recurrent.maintenance.queue)) return -1;
     R2CITurnScan current=s->recent_turns;
-    if(!current.id) {
+    if(current.id && (current.after<0 || current.through<current.after ||
+        memcmp(current.generation.bytes,durable.generation.bytes,16))) return -1;
+    if(!current.id || (current.id!=id && (manual || s->recent_manual))) {
         current=durable;
         current.after=current.through;
     } else {
-        if(current.id>id || current.after<0 || current.through<current.after ||
-            memcmp(current.generation.bytes,durable.generation.bytes,16)) return -1;
+        if(current.id>id) return -1;
         current.id=id;
         if(current.after<durable.after) current.after=durable.after;
         if(current.through<durable.through) current.through=durable.through;
     }
     current.done=0;
-    *out=current;return 0;
+    *out=current;*manual_out=manual;return 0;
 }
 
 /* Seed the recent boundary even if the native feed is empty. The native
@@ -821,11 +830,11 @@ static inline R2CIFeedResult r2_ci_scheduler_feed_attach(R2CISchedulerRuntime *s
     }
     R2CIFeedResult result=r2_ci_turn_feed_attach(&s->recurrent,s->work,s->queue,s->index,bounds);
     if(s->recent_turns_enabled && (result==R2_CI_FEED_ATTACH || result==R2_CI_FEED_IDLE)) {
-        R2CITurnScan current={0};
-        if(r2_ci_scheduler_recent_anchor(s,&current) ||
+        R2CITurnScan current={0};int manual=0;
+        if(r2_ci_scheduler_recent_anchor(s,&current,&manual) || manual ||
             memcmp(current.generation.bytes,bounds->generation.bytes,16) ||
             current.through>bounds->through) return R2_CI_FEED_ERROR;
-        s->recent_turns=current;
+        s->recent_turns=current;s->recent_manual=manual;
     }
     return result;
 }
@@ -837,8 +846,8 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
     R2CIBoundsReader bounds,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,
     R2CISchedulerReport *out)
 {
-    R2CITurnScan current={0};
-    if(r2_ci_scheduler_recent_anchor(s,&current)) return R2_CI_SCHED_ERROR;
+    R2CITurnScan current={0};int manual=0;
+    if(r2_ci_scheduler_recent_anchor(s,&current,&manual)) return R2_CI_SCHED_ERROR;
     if(current.after==current.through) {
         R2EvidenceBounds native={0};
         out->bounds_status=bounds(source,&native);
@@ -857,7 +866,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
         current.through=native.through;
     }
     if(current.after==current.through) {
-        s->recent_turns=current;
+        s->recent_turns=current;s->recent_manual=manual;
         return R2_CI_SCHED_IDLE;
     }
     if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
@@ -866,7 +875,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
     if(offered<0 || !r2_ci_scheduler_binding_matches(s)) {
         out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
     }
-    s->recent_turns=current;
+    s->recent_turns=current;s->recent_manual=manual;
     out->recent_visited=1;out->recent_offered=offered!=0;
     if(offered) s->recurrent.recent_queue_work=1;
     return R2_CI_SCHED_UNIT;

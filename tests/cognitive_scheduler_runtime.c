@@ -738,6 +738,29 @@ static void recent_feed_rollover(void)
         assert(ROLLOVER_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
     assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==20 &&
         scalar(s.index,"SELECT count(*) FROM ci_turn_receipt;")==20);
+    /* An explicit independent scan is not a replacement append-feed
+       selection. Its supplemental lane still works, and returning to
+       the older normal selection cannot duplicate a turn. */
+    assert(!s.recurrent.turn_scan);
+    int64_t manual=0;sql(s.index,"BEGIN IMMEDIATE;");
+    assert(!r2_ci_turn_scan_begin_range_tx(s.index,&generation,19,20,&s.recurrent.maintenance.queue,&manual)
+        && !r2_ci_finish(s.index,1));
+    assert(!r2_ci_recurrent_attach_turn_scan(&s.recurrent,s.work,s.queue,s.index,manual));
+    sql(src,"INSERT INTO r2_log_events VALUES(21,'a','a',21,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(21,'live after explicit scan','reply');");
+    report=(R2CISchedulerReport){0};
+    assert(r2_ci_scheduler_recent_turn(&s,bounds,read_source,src,NULL,NULL,&report)==R2_CI_SCHED_UNIT &&
+        s.recent_manual && s.recent_turns.id==manual && s.recent_turns.after==21 &&
+        report.recent_visited && report.recent_offered);
+    s.recurrent.next=R2_CI_RECURRENT_SOURCE;s.recent_turn_due=0;
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && !s.recurrent.turn_scan && s.recent_turn_due);
+    s.ticks_until_feed=100;
+    assert(ROLLOVER_STEP()==R2_CI_SCHED_UNIT && !s.recent_manual && s.recent_turns.id==second &&
+        s.recent_turns.after==21 && scalar(s.queue,"SELECT count(*) FROM ci_job WHERE native_id=21;")==1);
+    for(int i=0;i<128 && r2_ci_scheduler_has_turn_backlog(&s);i++)
+        assert(ROLLOVER_STEP()>=0 && report.status!=R2_CI_SCHED_FEED_BLOCKED);
+    assert(scalar(s.queue,"SELECT count(*) FROM ci_job WHERE state=5;")==21 &&
+        scalar(s.index,"SELECT count(*) FROM ci_turn_receipt;")==21);
     r2_ci_scheduler_close(&s);
     assert(!sqlite3_close(src) && !unlink(work) && !unlink(queue) && !unlink(index) && !rmdir(dir));
 #undef ROLLOVER_STEP
@@ -754,6 +777,19 @@ static void bounded_scheduler_pacing(void)
     assert(r2_ci_scheduler_pause_ms(0,0,1,0)==1000);
     assert(r2_ci_scheduler_pause_ms(0,1,0,0)==1000);
     assert(r2_ci_scheduler_pause_ms(0,1,1,1)==1000);
+    R2CISchedulerMetrics metrics={0};
+    R2CISchedulerReport report={.recent_visited=1,.recent_offered=1};
+    r2_ci_scheduler_metrics_record(&metrics,R2_CI_SCHED_UNIT,&report);
+    report=(R2CISchedulerReport){.step={.lane=R2_CI_RECURRENT_MAINTENANCE,.status=R2_CI_RECURRENT_PROGRESS}};
+    report.step.page.maintenance.acknowledged=2;
+    report.step.page.maintenance.delivery_steps=1;
+    report.step.page.maintenance.yielded=1;
+    r2_ci_scheduler_metrics_record(&metrics,R2_CI_SCHED_UNIT,&report);
+    report=(R2CISchedulerReport){.step={.lane=R2_CI_RECURRENT_SOURCE,.status=R2_CI_RECURRENT_BLOCKED}};
+    r2_ci_scheduler_metrics_record(&metrics,R2_CI_SCHED_UNIT,&report);
+    assert(metrics.units==3 && metrics.recent_visits==1 && metrics.recent_offers==1 &&
+        metrics.acknowledged==2 && metrics.delivery==1 && metrics.yielded==1 && metrics.blocked==1 &&
+        metrics.lanes[R2_CI_RECURRENT_MAINTENANCE]==1 && metrics.lanes[R2_CI_RECURRENT_SOURCE]==1);
 }
 
 int main(void)

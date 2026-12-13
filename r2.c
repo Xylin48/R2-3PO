@@ -18304,7 +18304,12 @@ static void *post_turn_scheduler(void *opaque)
                opportunity merely because it returned successfully. Yield
                before that opportunity if foreground work has arrived. */
             if (r2_cognitive_scheduler_yield(NULL)) {
-                if (cognitive_trace) cognitive_metrics.foreground_skips++;
+                if (cognitive_trace) {
+                    cognitive_metrics.foreground_skips++;
+                    const uint64_t finished = r2_log_elapsed_ms();
+                    if (finished >= cognitive_started)
+                        cognitive_metrics.work_ms += finished - cognitive_started;
+                }
                 continue;
             }
             const unsigned max_turn_units = R2_CI_TICK_MAX;

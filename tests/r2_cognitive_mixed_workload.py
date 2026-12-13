@@ -176,7 +176,7 @@ SCHEDULER_KEYS = set(("units slices fast_slices work_ms foreground_skips optiona
 
 
 def scheduler_metrics(log: str, enabled: bool) -> dict | None:
-    lines = re.findall(r"^\[R2 Cognitive Scheduler\] (.+)$", log, re.MULTILINE)
+    lines = re.findall(r"\[R2 Cognitive Scheduler\] ([^\r\n]+)", log)
     if not enabled:
         assert not lines, lines
         return None
@@ -223,12 +223,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
         fixture.LocalOllama.requests.clear()
     log_path = base / "trial.log"
     with log_path.open("w") as log, ThreadPoolExecutor(max_workers=1) as writer:
-        started = time.monotonic()
+        process_started = time.monotonic()
         process = subprocess.Popen([str(binary)], cwd=workspace, env=runtime_env,
                                    stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True)
         try:
             await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
-            startup_ms = (time.monotonic() - started) * 1000
+            startup_ms = (time.monotonic() - process_started) * 1000
             for i in range(args.turns):
                 marker = f"Mixed foreground turn {i:08d}."
                 assert process.stdin is not None
@@ -251,7 +251,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 turn_log = new_log.split(visible_reply, 1)[0]
                 native_turns[marker] = measured_turn(turn_log)
                 foreground_observations.append({"marker": marker, "event": native_turns[marker][0],
-                    "sent_ms": (sent - started) * 1000, "reply_observed_ms": (answered - started) * 1000,
+                    "sent_ms": (sent - process_started) * 1000,
+                    "reply_observed_ms": (answered - process_started) * 1000,
                     "archive_ms": native_turns[marker][1]})
                 topic_samples.append(measured_topic(turn_log, enabled))
                 prompt_bytes.append(foreground_trace(marker))
@@ -266,8 +267,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     current, _ = native_snapshot(workspace)
                     appended_original.update({k: current[k] for k in new_ids})
                     cohorts["foreground"] = {k for k, v in current.items() if v[-2].startswith("Mixed foreground turn ")}
-                    checkpoints.append({"turn": i + 1, "resources": resources(process.pid, workspace),
-                                        "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None})
+                    sample_started = time.monotonic()
+                    checkpoint = {"turn": i + 1, "resources": resources(process.pid, workspace),
+                                  "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
+                    checkpoint.update(sample_started_ms=(sample_started - process_started) * 1000,
+                                      sample_completed_ms=(time.monotonic() - process_started) * 1000)
+                    checkpoints.append(checkpoint)
             if args.concurrent_writes:
                 new_ids = collect_appends(writes, cohorts, write_windows, wait=True)
                 current, _ = native_snapshot(workspace)
