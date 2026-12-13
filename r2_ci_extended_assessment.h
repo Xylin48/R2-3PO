@@ -194,10 +194,11 @@ static inline int r2_ci_extended_progress_cache_refresh(sqlite3 *work,int64_t ve
  * The old full aggregate was validated in this same write transaction.
  * Exactly one audit increment, unchanged base/fence, a valid suffix
  * and the reverse deferral collision probe establish the new aggregate. */
-static inline int r2_ci_extended_gap_advance_tx(sqlite3 *work,int64_t version,
+static inline int r2_ci_extended_gap_advance_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
     const R2CIInventoryItem *item,int64_t fence,int64_t epoch)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!work || sqlite3_get_autocommit(work) || !prior || !item ||
         epoch<0 || item->ref<=prior->traversed_after ||
         prior->done<0 || prior->done>prior->session.total ||
@@ -205,7 +206,7 @@ static inline int r2_ci_extended_gap_advance_tx(sqlite3 *work,int64_t version,
         prior->deferred<0 || prior->deferred>=prior->session.total-prior->done-prior->gaps) return -1;
     int64_t after=0,actual_fence=0;
     R2CIExtendedProgress p={0};
-    if(r2_ci_audit_epoch(work,prior->session.thread,&after) || after<=epoch || after-epoch!=1 ||
+    if(r2_ci_audit_epoch_named(work,names,prior->session.thread,&after) || after<=epoch || after-epoch!=1 ||
         r2_ci_extended_progress_base_tx(work,prior->session.thread,version,review,&p)!=1 ||
         r2_ci_extended_pass_fence_tx(work,&p,version,&actual_fence) || actual_fence!=fence ||
         (prior->gaps && prior->gap_fence!=fence) ||
@@ -218,8 +219,13 @@ static inline int r2_ci_extended_gap_advance_tx(sqlite3 *work,int64_t version,
     if(r2_ci_extended_gap_scan_tx(work,version,&p,1) ||
         p.gaps!=prior->gaps+1 || p.traversed_after!=item->ref ||
         r2_ci_extended_disposition_conflict_tx(work,&p,fence,item,1,0)!=0) return -1;
-    return r2_ci_extended_progress_cache_publish_tx(work,version,&p);
+    return r2_ci_extended_progress_cache_publish_named_tx(work,names,version,&p);
 }
+
+static inline int r2_ci_extended_gap_advance_tx(sqlite3 *work,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
+    const R2CIInventoryItem *item,int64_t fence,int64_t epoch)
+{return r2_ci_extended_gap_advance_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,review,prior,item,fence,epoch);}
 /* Optimization is available only in an upgraded audited workspace
  * and only after the original reader has established a nonempty gap
  * or deferral history. Legacy initialization retains the cold path. */
@@ -228,16 +234,17 @@ typedef struct {
     int64_t epoch,fence,schema;
 } R2CIExtendedAppendGuard;
 
-static inline int r2_ci_extended_append_guard_tx(sqlite3 *work,int64_t version,
+static inline int r2_ci_extended_append_guard_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIExtendedProgress *p,R2CIExtendedAppendGuard *guard)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     *guard=(R2CIExtendedAppendGuard){0};
     if(!p->gaps && !p->deferred) return 0;
     int64_t installed=0;
     if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' "
         "AND name='ci_extended_progress_cache_v1';",&installed)) return -1;
     if(!installed) return 0;
-    if(r2_ci_audit_epoch(work,p->session.thread,&guard->epoch) ||
+    if(r2_ci_audit_epoch_named(work,names,p->session.thread,&guard->epoch) ||
         r2_ci_extended_pass_fence_tx(work,p,version,&guard->fence) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&guard->schema) ||
         (p->gaps && p->gap_fence!=guard->fence) ||
@@ -245,27 +252,37 @@ static inline int r2_ci_extended_append_guard_tx(sqlite3 *work,int64_t version,
     guard->enabled=1;return 0;
 }
 
-static inline int r2_ci_extended_append_guard_current_tx(sqlite3 *work,int64_t version,
+static inline int r2_ci_extended_append_guard_tx(sqlite3 *work,int64_t version,
+    const R2CIExtendedProgress *p,R2CIExtendedAppendGuard *guard)
+{return r2_ci_extended_append_guard_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,p,guard);}
+
+static inline int r2_ci_extended_append_guard_current_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIExtendedProgress *p,const R2CIExtendedAppendGuard *guard,int delta)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     int64_t epoch=0,fence=0,schema=0;
     return guard->enabled && delta>=0 &&
-        !r2_ci_audit_epoch(work,p->session.thread,&epoch) &&
+        !r2_ci_audit_epoch_named(work,names,p->session.thread,&epoch) &&
         epoch>=guard->epoch && epoch-guard->epoch==delta &&
         !r2_ci_extended_pass_fence_tx(work,p,version,&fence) && fence==guard->fence &&
         !r2_ci_scalar(work,"PRAGMA main.schema_version;",&schema) && schema==guard->schema;
 }
 
+static inline int r2_ci_extended_append_guard_current_tx(sqlite3 *work,int64_t version,
+    const R2CIExtendedProgress *p,const R2CIExtendedAppendGuard *guard,int delta)
+{return r2_ci_extended_append_guard_current_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,p,guard,delta);}
+
 /* Recheck the independently planned session and assessment tail at the
  * new checkpoint. Copy only the already validated disposition fields.
  * The guard and new-row checks below justify retaining these fields. */
-static inline int r2_ci_extended_append_base_tx(sqlite3 *work,int64_t version,
+static inline int r2_ci_extended_append_base_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIConceptReview *review,const R2CIExtendedProgress *want,
     const R2CIExtendedAppendGuard *guard,int delta,R2CIExtendedProgress *out)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedProgress p={0};
     if(r2_ci_extended_progress_base_tx(work,want->session.thread,version,review,&p)!=1 ||
-        !r2_ci_extended_append_guard_current_tx(work,version,&p,guard,delta)) return -1;
+        !r2_ci_extended_append_guard_current_named_tx(work,names,version,&p,guard,delta)) return -1;
     p.gaps=want->gaps;p.gap_fence=want->gap_fence;
     p.deferred=want->deferred;p.deferred_after=want->deferred_after;
     p.deferred_fence=want->deferred_fence;p.traversed_after=want->traversed_after;
@@ -273,24 +290,36 @@ static inline int r2_ci_extended_append_base_tx(sqlite3 *work,int64_t version,
     *out=p;return 0;
 }
 
+static inline int r2_ci_extended_append_base_tx(sqlite3 *work,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *want,
+    const R2CIExtendedAppendGuard *guard,int delta,R2CIExtendedProgress *out)
+{return r2_ci_extended_append_base_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,review,want,guard,delta,out);}
+
 /* A new assessment is already hash/receipt verified, but may conflict
  * with older gaps or deferrals. Their original aggregate exclusion
  * is symmetric once the new root has been independently checked. */
-static inline int r2_ci_extended_assessment_advance_tx(sqlite3 *work,int64_t version,
+static inline int r2_ci_extended_assessment_advance_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
     const R2CIInventoryItem *item,const R2CIExtendedAssessment *a,
     const R2CIExtendedAppendGuard *guard)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedProgress want=*prior,p={0};
     if(a->ordinal!=prior->done+1 || a->ref!=item->ref || a->ref<=prior->traversed_after ||
         a->version!=version || !r2_evidence_key_equal(&a->source.key,&item->key)) return -1;
     want.done=a->ordinal;want.after=a->ref;want.last_receipt=a->receipt;
     want.last_version=a->version;want.traversed_after=a->ref;memcpy(want.chain,a->chain,32);
-    if(r2_ci_extended_append_base_tx(work,version,review,&want,guard,1+(prior->session.start==version),&p) ||
+    if(r2_ci_extended_append_base_named_tx(work,names,version,review,&want,guard,1+(prior->session.start==version),&p) ||
         r2_ci_extended_disposition_conflict_tx(work,&p,guard->fence,item,0,0)!=0 ||
         r2_ci_extended_disposition_conflict_tx(work,&p,guard->fence,item,1,a->receipt)!=0) return -1;
-    return r2_ci_extended_progress_cache_publish_tx(work,version,&p);
+    return r2_ci_extended_progress_cache_publish_named_tx(work,names,version,&p);
 }
+
+static inline int r2_ci_extended_assessment_advance_tx(sqlite3 *work,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
+    const R2CIInventoryItem *item,const R2CIExtendedAssessment *a,
+    const R2CIExtendedAppendGuard *guard)
+{return r2_ci_extended_assessment_advance_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,review,prior,item,a,guard);}
 
 /* Before the first assessment there is only a proposed session, so a
  * deferral advances its prospective start without creating a session
@@ -326,30 +355,42 @@ static inline int r2_ci_extended_advance_prospective_tx(sqlite3 *work,int64_t ve
 /* A reasoning receipt that makes no extended disposition can move the
  * thread checkpoint, but must never consume a root or a retry budget.
  * Retain the aggregate only under a zero historical mutation delta. */
-static inline int r2_ci_extended_idle_advance_tx(sqlite3 *work,int64_t version,
+static inline int r2_ci_extended_idle_advance_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
     const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
     const R2CIExtendedAppendGuard *guard)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedProgress want=*prior,p={0};
     if(r2_ci_extended_advance_prospective_tx(work,version,&want) ||
-        r2_ci_extended_append_base_tx(work,version,review,&want,guard,0,&p)) return -1;
-    return r2_ci_extended_progress_cache_publish_tx(work,version,&p);
+        r2_ci_extended_append_base_named_tx(work,names,version,review,&want,guard,0,&p)) return -1;
+    return r2_ci_extended_progress_cache_publish_named_tx(work,names,version,&p);
+}
+
+static inline int r2_ci_extended_idle_advance_tx(sqlite3 *work,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
+    const R2CIExtendedAppendGuard *guard)
+{return r2_ci_extended_idle_advance_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,review,prior,guard);}
+
+static inline int r2_ci_extended_deferral_advance_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
+    const R2CIInventoryItem *item,int64_t fence,const R2CIExtendedAppendGuard *guard)
+{
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
+    if(version==INT64_MAX || fence!=guard->fence || item->ref<=prior->traversed_after) return -1;
+    R2CIExtendedProgress want=*prior,p={0};
+    if(r2_ci_extended_advance_prospective_tx(work,version,&want) ||
+        r2_ci_extended_append_base_named_tx(work,names,version,review,&want,guard,2,&p)) return -1;
+    p.deferred_fence=fence;
+    if(r2_ci_extended_deferred_scan_tx(work,version,&p,1) ||
+        p.deferred!=prior->deferred+1 || p.deferred_after!=item->ref ||
+        p.traversed_after!=item->ref) return -1;
+    return r2_ci_extended_progress_cache_publish_named_tx(work,names,version,&p);
 }
 
 static inline int r2_ci_extended_deferral_advance_tx(sqlite3 *work,int64_t version,
     const R2CIConceptReview *review,const R2CIExtendedProgress *prior,
     const R2CIInventoryItem *item,int64_t fence,const R2CIExtendedAppendGuard *guard)
-{
-    if(version==INT64_MAX || fence!=guard->fence || item->ref<=prior->traversed_after) return -1;
-    R2CIExtendedProgress want=*prior,p={0};
-    if(r2_ci_extended_advance_prospective_tx(work,version,&want) ||
-        r2_ci_extended_append_base_tx(work,version,review,&want,guard,2,&p)) return -1;
-    p.deferred_fence=fence;
-    if(r2_ci_extended_deferred_scan_tx(work,version,&p,1) ||
-        p.deferred!=prior->deferred+1 || p.deferred_after!=item->ref ||
-        p.traversed_after!=item->ref) return -1;
-    return r2_ci_extended_progress_cache_publish_tx(work,version,&p);
-}
+{return r2_ci_extended_deferral_advance_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,review,prior,item,fence,guard);}
 
 static inline int r2_ci_extended_attention_same(const R2CIExtendedAttention *a,const R2CIExtendedAttention *b)
 {
@@ -423,21 +464,22 @@ static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t 
 /* Append the exact next root on the checkpoint that actually supplied
  * its utterance. The caller checks catalog membership before entering
  * the workspace transaction. No index/native access in this callback. */
-static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CIThread *t,
+static inline int r2_ci_extended_assessment_append_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIThread *t,
     const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
     size_t slot,int kind,const char *note)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!kind) return note && !note[0]?0:-1;
     if(!work || sqlite3_get_autocommit(work) || !t || !review || !expected || !source || !note ||
         !expected->next.ref || !r2_evidence_key_equal(&source->key,&expected->next.key) ||
         t->version<=1 || t->id!=expected->progress.session.thread ||
         !r2_ci_extended_session_matches(&expected->progress.session,review)) return -1;
     R2CIExtendedProgress p={0};
-    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
+    if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress) || p.done+p.gaps+p.deferred>=p.session.total ||
         expected->next.ref<=p.traversed_after) return -1;
     R2CIExtendedAppendGuard guard={0};
-    if(r2_ci_extended_append_guard_tx(work,t->version-1,&p,&guard)) return -1;
+    if(r2_ci_extended_append_guard_named_tx(work,names,t->version-1,&p,&guard)) return -1;
     if(p.session.start==t->version && r2_ci_extended_session_write_tx(work,&p.session)) return -1;
     if(strlen(note)>R2_CI_EXTENDED_NOTE) return -1;
     R2CIExtendedAssessment a={.ordinal=p.done+1,.ref=expected->next.ref,.version=t->version,
@@ -472,17 +514,22 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
     R2CIExtendedAssessment saved={0};
     if(r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal,&saved)!=1 ||
         memcmp(a.chain,saved.chain,32)) return -1;
-    if(guard.enabled) return r2_ci_extended_assessment_advance_tx(work,t->version,review,&p,
+    if(guard.enabled) return r2_ci_extended_assessment_advance_named_tx(work,names,t->version,review,&p,
         &expected->next,&saved,&guard);
     if(p.gaps || p.deferred) {
         R2CIExtendedProgress current={0};
-        if(r2_ci_extended_progress_tx(work,t->id,t->version,review,&current)!=1 ||
+        if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version,review,&current)!=1 ||
             current.done!=p.done+1 || current.gaps!=p.gaps || current.deferred!=p.deferred ||
             current.traversed_after!=a.ref ||
-            r2_ci_extended_progress_cache_publish_tx(work,t->version,&current)) return -1;
+            r2_ci_extended_progress_cache_publish_named_tx(work,names,t->version,&current)) return -1;
     }
     return 0;
 }
+
+static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
+    size_t slot,int kind,const char *note)
+{return r2_ci_extended_assessment_append_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,t,review,expected,source,slot,kind,note);}
 typedef struct {
     int64_t fence,ref,ordinal,version,receipt,slot;
 } R2CIExtendedDeferral;
@@ -567,10 +614,11 @@ static inline int r2_ci_extended_deferral_seal_insert_tx(sqlite3 *work,const R2C
  * receipt and checkpoint as an assessment. The old semantic chain remains
  * untouched. A later review basis starts a new traversal; no automatic
  * interpretation is fabricated to make this session complete. */
-static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThread *t,
+static inline int r2_ci_extended_deferred_append_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIThread *t,
     const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
     size_t slot,const char *note)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!work || sqlite3_get_autocommit(work) || !t || !review || !expected || !source || !note ||
         !*note || strlen(note)>R2_CI_EXTENDED_NOTE || !r2_input_is_utf8(note) ||
         slot<1 || slot>3 || !expected->next.ref || t->version<=1 ||
@@ -579,11 +627,11 @@ static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThre
         source->known!=R2_CI_REV_PRESENT || source->revision<=0 || source->observation<source->revision ||
         !r2_ci_extended_session_matches(&expected->progress.session,review)) return -1;
     R2CIExtendedProgress p={0};
-    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
+    if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress) ||
         p.done+p.gaps+p.deferred>=p.session.total || expected->next.ref<=p.traversed_after) return -1;
     R2CIExtendedAppendGuard guard={0};
-    if(r2_ci_extended_append_guard_tx(work,t->version-1,&p,&guard)) return -1;
+    if(r2_ci_extended_append_guard_named_tx(work,names,t->version-1,&p,&guard)) return -1;
     int64_t fence=p.deferred_fence;
     if(!p.deferred && r2_ci_extended_pass_fence_tx(work,&p,t->version-1,&fence)) return -1;
     R2CIExtendedDeferral row={.fence=fence,.ref=expected->next.ref,.ordinal=p.deferred+1,
@@ -626,14 +674,19 @@ static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThre
         if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
         if(step==1 && r2_ci_extended_deferral_seal_insert_tx(work,&p.session,&row,source,note)) return -1;
     }
-    if(guard.enabled) return r2_ci_extended_deferral_advance_tx(work,t->version,review,&p,
+    if(guard.enabled) return r2_ci_extended_deferral_advance_named_tx(work,names,t->version,review,&p,
         &expected->next,fence,&guard);
     R2CIExtendedProgress saved={0};
-    return r2_ci_extended_progress_tx(work,t->id,t->version,review,&saved)==1 &&
+    return r2_ci_extended_progress_named_tx(work,names,t->id,t->version,review,&saved)==1 &&
         saved.done==p.done && saved.gaps==p.gaps && saved.deferred==p.deferred+1 &&
         saved.traversed_after==expected->next.ref &&
-        !r2_ci_extended_progress_cache_publish_tx(work,t->version,&saved)?0:-1;
+        !r2_ci_extended_progress_cache_publish_named_tx(work,names,t->version,&saved)?0:-1;
 }
+
+static inline int r2_ci_extended_deferred_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
+    size_t slot,const char *note)
+{return r2_ci_extended_deferred_append_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,t,review,expected,source,slot,note);}
 /* A second pass is a bounded, explicit choice. Observation gaps still
  * require changed evidence; a retry does not make them disappear. */
 static inline int r2_ci_extended_retry_allowed(const R2CIExtendedAttention *a)
@@ -691,14 +744,15 @@ static inline int r2_ci_extended_retry_deferrals_tx(sqlite3 *work,const R2CIExte
         rc==SQLITE_DONE && seen==p->deferred?0:-1;
 }
 
-static inline int r2_ci_extended_retry_append_tx(sqlite3 *work,const R2CIThread *t,
+static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIThread *t,
     const R2CIConceptReview *review,const R2CIExtendedAttention *expected)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!work || sqlite3_get_autocommit(work) || !t || !review ||
         !r2_ci_extended_retry_allowed(expected) || t->version<=1 || t->version==INT64_MAX ||
         t->id!=expected->progress.session.thread) return -1;
     R2CIExtendedProgress p={0};
-    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
+    if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress)) return -1;
     int64_t basis=0;
     if(r2_ci_extended_gap_fence_tx(work,&p.session,t->version-1,&basis)) return -1;
@@ -720,15 +774,19 @@ static inline int r2_ci_extended_retry_append_tx(sqlite3 *work,const R2CIThread 
     /* The marker must not mutate the first pass, even via an insert
        trigger. The previous checkpoint cannot see the new marker. */
     R2CIExtendedProgress before={0},saved={0};
-    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&before)!=1 ||
+    if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&before)!=1 ||
         !r2_ci_extended_progress_same(&p,&before)) return -1;
-    return r2_ci_extended_progress_tx(work,t->id,t->version,review,&saved)==1 &&
+    return r2_ci_extended_progress_named_tx(work,names,t->id,t->version,review,&saved)==1 &&
         saved.retry.version==t->version && saved.retry.basis_fence==basis &&
         saved.retry.prior_start==(p.done?p.session.start:0) &&
         saved.retry.prior_done==p.done && saved.retry.prior_deferred==p.deferred &&
         saved.session.start==t->version+1 && !saved.done && !saved.gaps && !saved.deferred &&
         !saved.traversed_after?0:-1;
 }
+
+static inline int r2_ci_extended_retry_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIExtendedAttention *expected)
+{return r2_ci_extended_retry_append_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,t,review,expected);}
 /* A retry reconsiders the actual previous disposition, not a fresh
  * invented history. The immutable earlier receipt remains authoritative
  * about what the model chose, never about the truth of the source. */
