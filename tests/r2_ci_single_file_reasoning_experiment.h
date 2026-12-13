@@ -2,6 +2,7 @@
 #define R2_CI_SINGLE_FILE_REASONING_EXPERIMENT_H
 #include "r2_ci_single_file_manifest_experiment.h"
 #include "r2_ci_reasoning_pending.h"
+#include "r2_ci_reasoning_model.h"
 
 /* A pending classification is bound to the original exact workspace
  * receipt, not merely the currently selected candidate. Registry writes
@@ -190,6 +191,116 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current(const R
     return R2_CI_CONCEPT_OK;
 }
 
+
+
+/* Read all plan families in the same validated physical snapshot.
+ * The two logical roles are still addressed independently. */
+static inline int r2_ci_single_file_reasoning_plan_tx(const R2CISingleSelection *v,
+    R2CIThread *t,R2CIReasoningInput *out)
+{
+    *out=(R2CIReasoningInput){0};*t=(R2CIThread){0};
+    if(!v || !v->db || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return -1;
+    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
+    R2CIConceptReview current={0};
+    if(r2_ci_single_file_selection_current_tx(db,v)!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
+        r2_ci_decision_thread_pending_query(db,s->thread)!=0 ||
+        r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_selection_layout,v,&current)!=
+            R2_CI_CONCEPT_REFRESH_COMPLETE ||
+        !r2_ci_concept_same(&current,&s->review) ||
+        r2_ci_thread_load_tx(db,s->thread,t)!=1 || t->version!=s->version ||
+        t->state>=R2_CI_THREAD_COMPLETED) return -1;
+    R2CIReasoningInput p={.thread=s->thread,.version=s->version,.review=current,
+        .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
+    if(p.total>R2_CI_CONCEPT_SOURCE_MAX || r2_ci_cumulative_plan_tx(db,s,&p.cumulative)<0) return -1;
+    if(p.cumulative.start && p.cumulative.done==p.cumulative.total &&
+        r2_ci_synthesis_plan_tx(db,s,&p.cumulative,&p.synthesis)<0) return -1;
+    int n=r2_ci_extended_attention_shared_tx(db,s->thread,s->version,&current,0,
+        r2_ci_single_file_selection_layout,v,&p.extended);
+    if((n!=0 && n!=1) || !r2_ci_extended_attention_same(&p.extended,&s->extended)) return -1;
+    if(n==1 && !p.extended.next.ref && !p.extended.progress.gaps && !p.extended.progress.deferred &&
+        r2_ci_extended_synthesis_plan_tx(db,&p.extended.progress,s->version,&p.extended_synthesis)!=1)
+        return -1;
+    *out=p;return 0;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_single_file_reasoning_payload(const void *context,size_t position,
+    R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
+{return r2_ci_single_file_selection_payload(context,position,read,source,out);}
+
+static inline int r2_ci_single_file_reasoning_gap(const void *context,size_t position,R2CIExtendedGapReason reason)
+{return r2_ci_single_file_selection_record_gap(context,position,reason);}
+
+static inline int r2_ci_single_file_reasoning_plans_same(const R2CIReasoningInput *a,const R2CIReasoningInput *b)
+{
+    return a->thread==b->thread && a->version==b->version && a->total==b->total &&
+        r2_ci_concept_same(&a->review,&b->review) && r2_ci_reasoning_scope_same(&a->scope,&b->scope) &&
+        r2_ci_cumulative_same(&a->cumulative,&b->cumulative) &&
+        a->synthesis.start==b->synthesis.start &&
+        (!a->synthesis.start || r2_ci_synthesis_same(&a->synthesis,&b->synthesis)) &&
+        r2_ci_extended_attention_same(&a->extended,&b->extended) &&
+        (!a->extended.progress.session.start || a->extended.next.ref ||
+         a->extended.progress.gaps || a->extended.progress.deferred ||
+         r2_ci_extended_synthesis_same(&a->extended_synthesis,&b->extended_synthesis));
+}
+
+/* Reuse the original bounded slot collector and JSON encoder. No native
+ * callback occurs within either derived read snapshot. The second
+ * snapshot revalidates the plans and supplies only current offers. */
+static inline int r2_ci_single_file_reasoning_input(const R2CISingleSelection *v,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIReasoningInput *out)
+{
+    if(!out) return -1;
+    *out=(R2CIReasoningInput){0};
+    if(!v || !v->db || !read) return -1;
+    if(yield && yield(yield_ctx)) return R2_CI_REASON_YIELDED;
+    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
+    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIThread t={0};R2CIReasoningInput in={0};
+    int ok=!r2_ci_single_file_reasoning_plan_tx(v,&t,&in);
+    if(r2_ci_finish(db,ok)) return -1;
+    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,
+        v,read,source,yield,yield_ctx,&in);
+    if(n!=1) return n;
+    if(yield && yield(yield_ctx)) {r2_ci_reasoning_input_release(&in);return R2_CI_REASON_YIELDED;}
+    if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto fail;
+    R2CIReasoningInput fresh={0};
+    ok=!r2_ci_single_file_reasoning_plan_tx(v,&t,&fresh) &&
+        r2_ci_single_file_reasoning_plans_same(&in,&fresh) &&
+        r2_ci_adoption_using_tx(db,&in.review,&in.adoption,r2_ci_single_file_index_layout,&v->expected)>=0;
+    R2CIRevision considered[R2_CI_REASON_INPUT_MAX]={0};
+    for(size_t i=0;i<in.count;i++) considered[i]=in.items[i].receipt;
+    if(ok && in.extended.progress.retry.version && in.extended_slot)
+        ok=r2_ci_extended_prior_read_tx(db,&in.extended.progress,&in.review,&in.extended.next,
+            &considered[in.extended_slot-1],&in.extended_prior)==1;
+    if(ok) {
+        in.reaffirm_allowed=!s->refresh.sources.history_before && !s->refresh.sources.comparison_pending &&
+            !s->refresh.sources.comparison_older && in.endpoint_slots[0] && in.endpoint_slots[1] &&
+            in.endpoint_slots[0]!=in.endpoint_slots[1] && r2_ci_meta_basis_state(&in.review.review)!=R2_CI_ORIGIN_CURRENT;
+        in.adopt_allowed=in.adoption.state!=R2_CI_ADOPTION_CURRENT &&
+            r2_ci_meta_learning_eligibility(&in.review.review)==R2_CI_LEARN_ELIGIBLE &&
+            r2_ci_knowledge_complete_input(&s->refresh.sources,considered,in.count);
+    }
+    if(ok && in.adoption.state!=R2_CI_ADOPTION_CURRENT && in.synthesis.start && !in.synthesis.count &&
+        in.synthesis.after==in.synthesis.total) {
+        R2CICumulativeManifest manifest={0};
+        n=r2_ci_manifest_export_tx(db,s,&manifest);
+        ok=n>=0;
+        if(n==1 && r2_ci_manifest_eligible(&manifest,&in.review)) {
+            in.cumulative_adopt_allowed=1;memcpy(in.manifest_digest,manifest.digest,32);
+        }
+    }
+    if(ok && in.adoption.state!=R2_CI_ADOPTION_CURRENT && in.extended.progress.session.start &&
+        in.extended_synthesis.last.through==in.extended.progress.session.total) {
+        n=r2_ci_extended_offer_shared_tx(db,&v->expected.lineage,s->thread,s->version,&in.review,
+            r2_ci_single_file_selection_layout,v,&in.extended_offer);
+        ok=n>=0;if(ok) in.extended_adopt_allowed=n;
+    }
+    if(r2_ci_finish(db,ok)) goto fail;
+    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;
+    *out=in;return 1;
+fail:
+    r2_ci_reasoning_input_release(&in);return -1;
+}
 
 /* The caller supplies a decision parsed from its actual bounded input.
  * Re-read the exact native evidence before taking the write snapshot.
