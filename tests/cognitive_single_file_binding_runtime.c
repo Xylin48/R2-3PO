@@ -282,6 +282,69 @@ static int deny_reasoning_operation(void *context,int action,const char *table,c
         !strcmp(table,"ci_concept_reasoning")?SQLITE_DENY:SQLITE_OK;
 }
 
+
+/* Drive the actual input encoder and response parser, rather than
+ * inventing a decision from the selected registry rows. */
+static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,const R2CIThread *original,
+    R2CIGapReader *reader,R2CIThread *saved)
+{
+    sqlite3 *db=v->db;
+    R2CIReasoningInput in={0};
+    struct json_object *response=NULL,*request=NULL,*rows=NULL,*row=NULL,*text=NULL,*classification=NULL;
+    int ok=0,action=SQLITE_INSERT,reads=reader->reads;
+    int64_t before=0,after=0;
+    R2CIThread current={0};
+    if(r2_ci_single_file_reasoning_input(v,gap_reader,reader,exercise_yield,NULL,&in)!=R2_CI_REASON_YIELDED ||
+        in.count || in.json || reader->reads!=reads ||
+        r2_ci_single_file_reasoning_input(v,gap_reader,reader,NULL,NULL,&in)!=1 ||
+        in.count!=2 || !in.json || !sqlite3_get_autocommit(db)) goto done;
+    request=json_tokener_parse(in.json);
+    if(!request || !json_object_object_get_ex(request,"utterances",&rows) ||
+        !json_object_is_type(rows,json_type_array) || json_object_array_length(rows)!=in.count) goto done;
+    for(size_t i=0;i<in.count;i++) {
+        row=json_object_array_get_idx(rows,i);
+        struct json_object *slot=NULL,*native=NULL;
+        if(!row || !json_object_object_get_ex(row,"slot",&slot) ||
+            json_object_get_int64(slot)!=(int64_t)i+1 ||
+            !json_object_object_get_ex(row,"native_event",&native) ||
+            json_object_get_int64(native)!=in.items[i].receipt.key.id ||
+            !json_object_object_get_ex(row,"user_text",&text) ||
+            json_object_get_string_len(text)!=(int)in.items[i].length ||
+            memcmp(json_object_get_string(text),in.items[i].text,in.items[i].length)) goto done;
+    }
+    response=json_tokener_parse("{\"wait\":true,\"note\":\"Fixture explicit classification.\","
+        "\"classification\":{\"slot\":4,\"polarity\":1,\"quote\":\"invalid\"}}");
+    if(!response || !json_object_object_get_ex(response,"classification",&classification) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&before)) goto done;
+    reads=reader->reads;
+    if(r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved)!=R2_CI_CONCEPT_ERROR ||
+        saved->id || reader->reads!=reads) goto done;
+    if(r2_ci_reasoning_json_add(classification,"slot",json_object_new_int(1)) ||
+        r2_ci_reasoning_json_add(classification,"quote",json_object_new_string_len(in.items[0].text,1)))
+        goto done;
+    if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) goto done;
+    R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved);
+    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(rc!=R2_CI_CONCEPT_ERROR || cleared!=SQLITE_OK || saved->id ||
+        !sqlite3_get_autocommit(db) || r2_ci_thread_load_tx(db,original->id,&current)!=1 ||
+        !r2_ci_thread_equal(&current,original) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || before!=after)
+        goto done;
+    if(r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved)!=R2_CI_CONCEPT_OK ||
+        saved->id!=original->id || saved->version!=original->version+1 ||
+        saved->state!=R2_CI_THREAD_WAITING || r2_ci_single_file_selection_current(v)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || after!=before+1)
+        goto done;
+    if(r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,&current)!=R2_CI_CONCEPT_RETRY ||
+        current.id || !sqlite3_get_autocommit(db)) goto done;
+    ok=1;
+done:
+    if(request) json_object_put(request);
+    if(response) json_object_put(response);
+    r2_ci_reasoning_input_release(&in);
+    return ok?0:-1;
+}
+
 static int exercise_selected_classification(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2CIThread *original,R2CIGapReader *reader)
 {
@@ -293,34 +356,9 @@ static int exercise_selected_classification(sqlite3 *db,const R2CISingleFileExpe
         if(n!=(i+1==v.selection.refresh.sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS))
             return -1;
     }
-    R2CIReasoningDecision d={.wait=1,.polarity=1,.length=1};
-    d.scope=r2_ci_reasoning_scope(&v.selection.refresh.sources);
-    memcpy(d.note,"Fixture explicit classification.",sizeof("Fixture explicit classification."));
-    for(size_t i=0;i<v.selection.refresh.sources.count;i++) {
-        const R2CIConceptObservation *o=&v.selection.refresh.observations[i];
-        if(!o->exact_observation || o->status!=R2_CI_RESOLVED || d.considered_count>=R2_CI_REASON_INPUT_MAX)
-            return -1;
-        d.considered[d.considered_count++]=o->receipt;
-    }
-    if(!d.considered_count) return -1;
-    d.source=d.considered[0];
-    R2CIThread saved={0},current={0};
-    int64_t before=0,after=0;
-    if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&before)) return -1;
-    int action=SQLITE_INSERT;
-    if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) return -1;
-    R2CIConceptResult rc=r2_ci_single_file_reasoning_save(&v,&d,gap_reader,reader,&saved);
-    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
-    if(rc!=R2_CI_CONCEPT_ERROR || cleared!=SQLITE_OK || saved.id ||
-        !sqlite3_get_autocommit(db) || r2_ci_thread_load_tx(db,original->id,&current)!=1 ||
-        !r2_ci_thread_equal(&current,original) ||
-        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || before!=after)
-        return -1;
-    if(r2_ci_single_file_reasoning_save(&v,&d,gap_reader,reader,&saved)!=R2_CI_CONCEPT_OK ||
-        saved.id!=original->id || saved.version!=original->version+1 ||
-        saved.state!=R2_CI_THREAD_WAITING || r2_ci_single_file_selection_current(&v)!=R2_CI_CONCEPT_REFRESH_RETRY ||
-        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || after!=before+1)
-        return -1;
+    R2CIThread saved={0};
+    if(exercise_selected_reasoning_publish(&v,original,reader,&saved)) return -1;
+    int action=0,cleared=0;
     int64_t receipt=0;
     if(r2_ci_scalar(db,"SELECT max(id) FROM main.ci_concept_reasoning;",&receipt) || receipt<=0) return -1;
     R2CIReasoningReceipt pending={0},delivered={0};
