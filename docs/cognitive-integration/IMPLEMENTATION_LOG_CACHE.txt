@@ -7147,3 +7147,54 @@ were executed, not native source resolution or full R2 inference.
 No complete native test pass, V36/V37/V40 acceptance or deployment
 claimed. DNS still deferred; no main merge or deferred integration.
 
+
+### Audit 640 | 2026-12-13 | P5 Phase F | Native experience-driven revision acceptance fixture
+
+Fixture commits b2448552, bffbae7f, 5fd97c9c, 502f0490.
+The existing mixed-history runner checked recall of published adoption
+and a correction of an old native record before publication. Neither
+proves a genuinely new foreground experience can dispute an already
+adopted relation. Add opt-in --feedback-revision. The contradictory
+utterance is itself the current-adoption recall request, avoiding a
+separate earlier recall-only feedback opportunity. Native foreground
+commit, original endpoint queue admission, null formation decision,
+candidate comparison, selected exact native utterance, scripted negative
+classification, destination receipt and workspace acknowledgment must
+all occur through the real process. Verify actual formation and reasoning
+model input, exact native key/revision/digest/quote/slot/cue, one direct
+classification, and later disputed rather than current model context.
+Check old native observations and durable accepted history survive and
+the feedback receipt remains identical after ordinary shutdown.
+
+The opt-in scripted model callback accepts only the new event and its
+actual supplied comparison slot, never inserts a classification or
+manufactures a derived receipt. The test intentionally accelerates
+THINK_INTERVAL to four seconds through the existing fixture build flag
+and disables scripted reflection actions. This is a functional test,
+NOT a production cadence V40 measurement or independent real-model
+semantic acceptance. Default mixed runner cadence unchanged.
+Retained failure diagnostics include formation and reasoning inputs.
+
+Actual local execution: extracted the exact committed feedback helpers
+from 5fd97c9c, 8554 ASCII bytes/FNV-1a 571293e2. Ran the reduced
+SQLite observer and script-selection harness with 66 explicit checks,
+exit 0. Includes malformed/incorrect inputs, wrong endpoint/identity,
+premature acknowledgment, wrong quote/revision/digest/polarity,
+duplicate classification and missing or changed actual model inputs.
+Then reconstructed committed standalone test file from 502f0490,
+10460 ASCII bytes/FNV-1a 5764cf03, and ran it with the fingerprint-
+matched extracted helpers and existing read-only connection semantics
+in /tmp/r2-audit640. python r2_cognitive_feedback_oracle_test.py -v:
+5 unittest methods (including table-driven subtests), all OK, exit 0.
+Reduced schemas are deliberately synthetic observer tests; no complete
+repository import, native executable, actual native writer, scheduler,
+or independent model executed here. Component evidence only.
+
+Native V37 acceptance is authored, NOT passed:
+python3 tests/r2_cognitive_mixed_extended.py --history 96 --turns 8 --feedback-revision --crowd-recall --keep-failure
+Run ordinary-cadence V36/V40 separately. Original mixed workload
+failure still open. No production implementation changes in this
+audit, no new schema or deployment. Full native gates remain blocked
+by absent local checkout and unavailable libpulse development package;
+DNS remains deferred as requested. No main merge or deferred subsystem
+integration.
