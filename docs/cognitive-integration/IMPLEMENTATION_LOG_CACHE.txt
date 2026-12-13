@@ -7728,3 +7728,59 @@ and print the complete existing fixture pass message. Local Git blobs
 results exactly. No complete coordinator or native R2 process run.
 Added retirement readbacks remain subject to full V40 measurement.
 No merge, deployment, DNS investigation or deferred integration.
+
+
+### Audit 654 | 2026-12-13 | P5 Phase F | Durable thread dependency and target continuity
+
+Reconstructed the exact original thread header and native fixture:
+r2_ci_thread.h 0ecef3691d8b7e5b7512a1fbeaa6627c201c3ff7
+tests/cognitive_thread_runtime.c fc0949dab8f6d7024bd34dfe5fa6c2b900de24fa.
+Original fixture passed strict compilation and execution. New regression
+reproduced a failure (exit 134) when active thread resumption accepted
+a matching-content observation older than the durable dependency.
+Production 206f3e0a; regression 3e08204f. Bind owner probe and exact
+dependency refresh to the captured target using existing transaction
+helpers, require non-regressing observations, and reconfirm target before
+workspace checkpoint. Validate full-width stored thread state and
+dependency owner before enum conversion. No schema or API change and
+no new recovery mechanism. Existing version, terminal state and
+workspace identity checks retained. This is not a cross-store global
+atomicity guarantee; existing serialized caller contract remains.
+
+Native regression checks regressed dependency resumption, target
+replacement during owner probe and exact dependency read, and two
+malformed full-width integer writes (CHECK clauses deliberately disabled
+only in disposable test). Prior durable thread and workspace survive
+failure. Original foreground displacement, restart, source outage,
+correction, stale version, terminal state, and pagination tests retained.
+Actual strict and ASan/UBSan/leak-detection builds and executions of
+thread-after and thread-after-asan in /tmp/r2-audit652 passed (exit 0).
+Local full-file Git blobs match commit results:
+r2_ci_thread.h 587f74ed90284ef845b3afc29366ff525bfce75e
+tests/cognitive_thread_runtime.c d6f8d993e0378225f1a343ec055c376635e957f7.
+
+Final regression sweep: compiled and executed all thirteen complete
+native fixtures reconstructed in /tmp/r2-audit652, each strict and
+ASan/UBSan with leak detection, using Audit 648 flags. All 26 executions
+passed, including evidence, payload budget, identity, scoped snapshot,
+episode, revision, registry, historical turn scan, consolidation,
+workspace, handoff, durable thread and mixed consolidation. Local
+git hash-object output for 13 headers and 13 test files matched 26/26
+paths in the non-truncated Git tree of 3e08204f. The mixed fixture again
+reported history=4096 appended=128 foreground=32 episodes=4256
+receipts=4259 old_revisions=3 source_reads=17097; strict phase times
+4.789 / 0.161 / 0.216 seconds, sanitizer phase times
+8.095 / 0.297 / 0.586 seconds. Fixture-directed schedule; not a full
+R2 process benchmark. Across Audits 652-654: three successful original
+fixture runs, six successful corrected fixture runs, 26 successful
+final sweep runs (35 successes including reruns), three separately
+recorded deliberately failing baseline regressions.
+
+Next dependency chain inspected, not reconstructed or executed yet:
+r2_ci_page_fault.h, r2_ci_thread_reconcile.h, r2_ci_delivery.h,
+r2_ci_coordinator.h, then turn bridge/feed and recurrent scheduler.
+No complete local checkout or libpulse development metadata available;
+no DNS investigation, main merge, physical deployment, destructive
+migration or deferred subsystem integration. Full V36-V40 and Phase G
+remain outstanding. Do not equate component execution with full
+native acceptance or autonomous model reasoning.
