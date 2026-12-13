@@ -64,21 +64,25 @@ static inline int r2_ci_extended_rebuild_load_tx(sqlite3 *work,int64_t version,i
     return found;
 }
 
-static inline int r2_ci_extended_rebuild_current_tx(sqlite3 *work,int64_t version,int64_t epoch,
+static inline int r2_ci_extended_rebuild_current_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,int64_t epoch,
     const unsigned char scope[32],const R2CIExtendedProgress *p)
 {
     int64_t now=0;unsigned char actual[32];
-    return !r2_ci_audit_epoch(work,p->session.thread,&now) && now==epoch &&
-        !r2_ci_extended_progress_cache_scope(work,version,p,actual) && !memcmp(scope,actual,32);
+    return !r2_ci_audit_epoch_named(work,names,p->session.thread,&now) && now==epoch &&
+        !r2_ci_extended_progress_cache_scope_named(work,names,version,p,actual) && !memcmp(scope,actual,32);
 }
 
-static inline int r2_ci_extended_rebuild_save_tx(sqlite3 *work,int64_t version,int64_t epoch,
+static inline int r2_ci_extended_rebuild_current_tx(sqlite3 *work,int64_t version,int64_t epoch,
+    const unsigned char scope[32],const R2CIExtendedProgress *p)
+{return r2_ci_extended_rebuild_current_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,epoch,scope,p);}
+
+static inline int r2_ci_extended_rebuild_save_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,int64_t epoch,
     int64_t fence,const unsigned char scope[32],int phase,const R2CIExtendedProgress *p)
 {
     unsigned char proof[32];
     if(!r2_ci_extended_rebuild_valid(version,phase,fence,p) ||
         r2_ci_extended_rebuild_proof(scope,epoch,version,phase,p,proof) ||
-        !r2_ci_extended_rebuild_current_tx(work,version,epoch,scope,p)) return -1;
+        !r2_ci_extended_rebuild_current_named_tx(work,names,version,epoch,scope,p)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"INSERT INTO main.ci_extended_progress_rebuild_v1(thread,scope,epoch,version,phase,"
         "gaps,gap_fence,deferred,deferred_after,deferred_fence,traversed_after,proof) "
@@ -98,8 +102,12 @@ static inline int r2_ci_extended_rebuild_save_tx(sqlite3 *work,int64_t version,i
     R2CIExtendedProgress saved=*p;int saved_phase=0;
     return r2_ci_extended_rebuild_load_tx(work,version,epoch,fence,scope,&saved_phase,&saved)==1 &&
         saved_phase==phase && r2_ci_extended_progress_cache_fields_same(p,&saved) &&
-        r2_ci_extended_rebuild_current_tx(work,version,epoch,scope,p)?0:-1;
+        r2_ci_extended_rebuild_current_named_tx(work,names,version,epoch,scope,p)?0:-1;
 }
+
+static inline int r2_ci_extended_rebuild_save_tx(sqlite3 *work,int64_t version,int64_t epoch,
+    int64_t fence,const unsigned char scope[32],int phase,const R2CIExtendedProgress *p)
+{return r2_ci_extended_rebuild_save_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,epoch,fence,scope,phase,p);}
 
 static inline int r2_ci_extended_rebuild_clear_tx(sqlite3 *work,int64_t thread)
 {
@@ -198,9 +206,9 @@ static inline int r2_ci_extended_rebuild_lane_tx(sqlite3 *work,int64_t version,
  * already checked for an exact cache hit. A cold proof can be resumed
  * across restart, but never across an epoch, schema, review, pass or
  * assessment change. Read and publish within the same transaction. */
-static inline int r2_ci_extended_rebuild_step_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
+static inline int r2_ci_extended_rebuild_step_named_tx(sqlite3 *work,R2CIStageNames names,int64_t version,R2CIExtendedProgress *p)
 {
-    if(!work || sqlite3_get_autocommit(work) || !p || version<=0 ||
+    if((names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) || !work || sqlite3_get_autocommit(work) || !p || version<=0 ||
         p->session.thread<=0 || p->done<0 || p->done>p->session.total ||
         p->gaps || p->deferred) return -1;
     int64_t installed=0,epoch=0,fence=0;unsigned char scope[32];
@@ -208,7 +216,7 @@ static inline int r2_ci_extended_rebuild_step_tx(sqlite3 *work,int64_t version,R
         "AND name='ci_extended_progress_rebuild_v1';",&installed)) return -1;
     if(!installed) return r2_ci_extended_gap_progress_tx(work,version,p) ||
         r2_ci_extended_deferred_progress_tx(work,version,p) ||
-        r2_ci_extended_progress_cache_publish_tx(work,version,p)?-1:1;
+        r2_ci_extended_progress_cache_publish_named_tx(work,names,version,p)?-1:1;
     p->traversed_after=p->after;
     /* Ordinary all-assessed sessions need neither a rebuild cursor nor
        a historical fence search when neither ledger has this review. */
@@ -216,9 +224,9 @@ static inline int r2_ci_extended_rebuild_step_tx(sqlite3 *work,int64_t version,R
     int deferred=r2_ci_extended_rebuild_review_rows_tx(work,p,R2_CI_EXT_REBUILD_DEFERRED);
     if(gaps<0 || deferred<0) return -1;
     if(!gaps && !deferred) return 1;
-    if(r2_ci_audit_epoch(work,p->session.thread,&epoch) ||
+    if(r2_ci_audit_epoch_named(work,names,p->session.thread,&epoch) ||
         r2_ci_extended_pass_fence_tx(work,p,version,&fence) ||
-        r2_ci_extended_progress_cache_scope(work,version,p,scope)) return -1;
+        r2_ci_extended_progress_cache_scope_named(work,names,version,p,scope)) return -1;
     int phase=R2_CI_EXT_REBUILD_GAPS;
     int loaded=r2_ci_extended_rebuild_load_tx(work,version,epoch,fence,scope,&phase,p);
     if(loaded<0) return -1;
@@ -226,16 +234,19 @@ static inline int r2_ci_extended_rebuild_step_tx(sqlite3 *work,int64_t version,R
         int n=r2_ci_extended_rebuild_lane_tx(work,version,p,phase,fence);
         if(n<0) return -1;
         if(n==R2_CI_EXT_PROGRESS_PENDING)
-            return r2_ci_extended_rebuild_save_tx(work,version,epoch,fence,scope,phase,p)?-1:n;
+            return r2_ci_extended_rebuild_save_named_tx(work,names,version,epoch,fence,scope,phase,p)?-1:n;
         phase=R2_CI_EXT_REBUILD_DEFERRED;
     }
     int n=r2_ci_extended_rebuild_lane_tx(work,version,p,phase,fence);
     if(n<0) return -1;
     if(n==R2_CI_EXT_PROGRESS_PENDING)
-        return r2_ci_extended_rebuild_save_tx(work,version,epoch,fence,scope,phase,p)?-1:n;
+        return r2_ci_extended_rebuild_save_named_tx(work,names,version,epoch,fence,scope,phase,p)?-1:n;
     if((loaded && r2_ci_extended_rebuild_clear_tx(work,p->session.thread)) ||
-        !r2_ci_extended_rebuild_current_tx(work,version,epoch,scope,p) ||
-        r2_ci_extended_progress_cache_publish_tx(work,version,p)) return -1;
+        !r2_ci_extended_rebuild_current_named_tx(work,names,version,epoch,scope,p) ||
+        r2_ci_extended_progress_cache_publish_named_tx(work,names,version,p)) return -1;
     return 1;
 }
+
+static inline int r2_ci_extended_rebuild_step_tx(sqlite3 *work,int64_t version,R2CIExtendedProgress *p)
+{return r2_ci_extended_rebuild_step_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,version,p);}
 #endif
