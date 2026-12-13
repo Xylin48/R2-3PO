@@ -9189,3 +9189,44 @@ ENVIRONMENT / EVIDENCE
   build and GitHub connector work were independent of that failure.
 - See the return handoff for exact commands and phase continuation.
   Source development remains distinct from deployed-machine acceptance.
+
+PHASE G CONTINUATION — AUDIT 769 — DECEMBER 13, 2026
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+Start: 2e1119c7027484b35d2023812a708fc74bcc519c
+Implementation: ab349eafc42972545dad8302cbc443b172e843ce
+
+Scoped trace:
+- r2_ci_concept_selection.h:22–64, r2_ci_concept_thread.h
+  continuation_work_tx/continuation, r2_ci_concept_rotation_gap.h
+  traversal_read_tx/read, and r2_ci_concept_comparison_cursor.h read_tx/read.
+  The initial workspace observation was released before the index review.
+  Selection then read rotation and comparison in two workspace transactions.
+  A writer could advance the selected thread during index review and the
+  old version could be returned as a usable refresh preparation.
+- Under one workspace read transaction, re-read the bound workspace
+  checkpoint, compare its version and saved candidate to the reviewed
+  continuation, and only then read the two cursor families. Finish the
+  transaction before starting the existing index refresh and extended
+  attention path. Version disagreement returns RETRY with empty output.
+  SQL failures remain errors. Existing standalone cursor readers retain
+  their contracts and transaction ownership.
+- tests/cognitive_concept_continuation_runtime.c wires a second connection
+  to advance the persisted thread while the index review statement runs.
+  Baseline fails the new assertion. Fixed code returns RETRY, releases the
+  workspace transaction and accepts an explicit selection of the new
+  version. Existing stale-step and payload revalidation still execute.
+
+Evidence:
+- The scratch source was checked against all 413 starting GitHub blobs
+  and file modes. All 413 implementation-tree blobs and modes matched
+  the build/test inputs. Strict Makefile links passed with COGNITIVE=0/1.
+- Isolated native fixtures passed: concept continuation, comparison
+  rotation, accumulating classification history. Concept continuation also
+  passed ASan/UBSan with leak detection disabled. The extended semantic fixture passed its explicit choice, restart,
+  changed-membership and revision-aware recall checks.
+- Scoped inspection covers the selection bootstrap and cursor reads,
+  along with the downstream refresh and extended-attention entry points.
+  The detached selection integration and its audit/identity scope are open.
+  Next: reuse both transaction-owned cursor readers with the shared-file
+  review/source inventory, revalidate after native reads, and exercise
+  actual bound selection on a disposable sealed candidate. No live R2 run.

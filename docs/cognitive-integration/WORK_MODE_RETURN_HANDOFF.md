@@ -1,13 +1,13 @@
 # R2-3PO Work Mode return handoff
 
-December 13, 2026 · P5, Phase G · Audit 768
+December 13, 2026 · P5, Phase G · Audit 769
 
 Continue `Xylin48/R2-3PO` on `phase-g/migration-resource-evaluation-2026-12-13`.
 Starting commit was `a3bdfddf548c6fb98c8b392e478aaecb4c5839cd` (Audit 760).
-Latest implementation commit is `17b85cd72d13d344063a1502bcd24464ee480ba6`
-(Audits 766–767). The Audit 768 logging commit immediately before this handoff
-is `fda471b6f2196050bad1e896a88b62780cb03d89`. Resolve the current branch ref and advance
-from it. See [the current implementation log](IMPLEMENTATION_LOG_CACHE.txt),
+Latest implementation commit is `ab349eafc42972545dad8302cbc443b172e843ce` (Audit 769).
+The incoming branch HEAD was `2e1119c7027484b35d2023812a708fc74bcc519c`,
+which already contained the Audit 768 handoff. Its content matched the
+saved copy. Resolve the current branch ref and advance from it. See [the current implementation log](IMPLEMENTATION_LOG_CACHE.txt),
 [the Phase G catalog and resource record](PHASE_G_STORAGE_EVALUATION.md),
 and [the five-volume workbook index](READ_FIRST.txt). The old Phase F return
 handoff is preserved at the starting commit. Its historical V38/V39 rollback
@@ -25,6 +25,7 @@ results and V37 restart evidence also appear in Audits 665–674 of the log.
 | 765 (continued) | `r2_ci_cumulative_manifest.h`, `r2_ci_cumulative_manifest_store.h`, `r2_ci_extended_transfer.h`, `r2_ci_knowledge_attention.h`, `r2_ci_knowledge_result.h`. Parameterize readback and adoption assessment so populated detached hypotheses and publication use the actual index manifest, stage and audit scope. |
 | 765 (continued) | `tests/r2_ci_single_file_delivery_experiment.h`, `tests/r2_ci_single_file_recurrent_experiment.h`, `tests/r2_ci_single_file_scheduler_experiment.h`, `tests/cognitive_single_file_binding_runtime.c`. Add the tenth detached lane for nonterminal concept discovery and exercise a populated concept and hypothesis. |
 | 766–767 · `17b85cd72d13d344063a1502bcd24464ee480ba6` | `tests/cognitive_single_file_binding_runtime.c`, `tests/r2_ci_single_file_recurrent_experiment.h`, `tests/r2_cognitive_single_file_runtime.py`, `tests/run_cognitive_runtime.py`. Actual owned-claim consolidation, failed ACK after commit, exact replay without native I/O, revised-input supersession, and sealed detached extended delivery of a real pending fixture. The sweep discards its disposable state mid-pass, then publishes one result and one proof before later acknowledging the exact receipt. |
+| 769 · `ab349eafc42972545dad8302cbc443b172e843ce` | `r2_ci_concept_selection.h`, `r2_ci_concept_rotation_gap.h`, `r2_ci_concept_comparison_cursor.h`, `tests/cognitive_concept_continuation_runtime.c`. After the separate index review, explicit selection revalidates the saved workspace checkpoint and reads both traversal cursor families in one transaction. A stale selection returns retry before publishing a refresh plan. The cursor readers have transaction-owned forms and retain their original standalone wrappers. |
 
 The observed full catalog, the four-file dependency probe and the isolated
 binding measurement are recorded at Audit 768. Directly invoking
@@ -35,7 +36,21 @@ injecting the ACK failure because binding deliberately refuses temporary
 schema objects. The final regression uses a single-operation SQLite
 authorizer to deny the queue state update without altering the catalog.
 
-## Reproduce verified checks
+## Audit 769 verification
+
+All 413 tracked paths and modes in the implementation commit were matched
+against the verified build inputs. A second workspace connection advances
+the thread while the index review runs. The new regression fails against
+the Audit 768 implementation. With the fix, selection returns retry with an
+empty plan, the read transaction closes, and selecting the updated version
+succeeds. Strict legacy and cognitive Makefile link modes passed. The focused
+concept continuation, comparison rotation, and accumulating classification
+history fixtures passed. The continuation fixture also passed ASan/UBSan
+with leak detection disabled. The extended semantic fixture passed its explicit choice, restart,
+changed-membership and revision-aware recall checks.
+No live R2 process was launched.
+
+## Reproduce Audit 768 checks
 
 From the exact implementation tree, build both link modes in scratch:
 
@@ -118,6 +133,8 @@ fast-forward updates succeeded. Daybreak returned
 - [x] Detached transfer, verification and reobservation of an already exported
   real fixture stage. A volatile sweep reset is exercised.
 - [x] First binding-cost sample and explicit four-file dependency inventory.
+- [x] Selection cursor snapshot and stale-version regression on the existing
+  workspace/index path. The transaction-owned readers are ready for the bound path.
 - [ ] Full single-file selection, refresh, native manifest export, reasoning,
   classification, ordinary knowledge writes, formation, history/inventory
   and foreground context parity.
@@ -133,13 +150,13 @@ fast-forward updates succeeded. Daybreak returned
 
 ## Continue in dependency order
 
-1. Extend the bound concept continuation from discovery to explicit
-   selection. Trace `r2_ci_concept_selection_begin`, rotation/comparison
-   cursors and the root/gap/rank verification lanes. Use the namespaced
-   workspace audit epoch and index audit/identity epochs. A complete native
-   observation runs outside a derived transaction; pin thread version and
-   source inventory, then revalidate exact revisions before advancing. Reuse
-   the strict physical legacy wrappers and the introduced bound review helpers.
+1. Extend bound concept discovery to explicit selection. Reuse the
+   transaction-owned rotation and comparison cursor reads added in Audit 769
+   with the existing bound continuation, review and source inventory reads.
+   Use the namespaced workspace audit epoch and index audit/identity epochs
+   across root/gap/rank verification. Run native observations outside derived
+   transactions, then revalidate the selected version and exact revisions.
+   Exercise a populated selection on a disposable sealed candidate.
 2. Adapt `r2_ci_extended_audit_begin/current`, the durable cursor and
    `r2_ci_extended_manifest_export_begin/next` before the detached stage
    builder. The Audit 767 seed starts with a real workspace stage made by
