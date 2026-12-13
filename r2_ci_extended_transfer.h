@@ -39,9 +39,10 @@ static inline int r2_ci_extended_pending_sources_tx(sqlite3 *work,int64_t receip
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *count>0?0:-1;
 }
 
-static inline int r2_ci_extended_decision_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
+static inline int r2_ci_extended_decision_read_range_named_tx(sqlite3 *work,R2CIStageNames names,const R2CICoordinator *binding,int64_t after,int64_t through,
     R2CIKnowledgeIntentState state,R2CIExtendedPending *p,R2CIExtendedStage *s)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(after<0 || through<after || state<R2_CI_KINTENT_PENDING || state>R2_CI_KINTENT_OBSOLETE) return -1;
     *p=(R2CIExtendedPending){.workspace=binding->workspace,.target=binding->target,.journal=binding->journal};
     sqlite3_stmt *st=NULL;
@@ -71,7 +72,7 @@ static inline int r2_ci_extended_decision_read_range_tx(sqlite3 *work,const R2CI
             !r2_ci_extended_blob(st,2,p->offer.seal,32) && !r2_ci_extended_blob(st,3,p->operation,32) &&
             !r2_ci_extended_blob(st,9,target,16) && !r2_ci_extended_blob(st,10,journal,16) &&
             !r2_ci_extended_blob(st,11,review,32) && !memcmp(target,binding->target.bytes,16) &&
-            !memcmp(journal,binding->journal.bytes,16) && r2_ci_stage_load(work,p->offer.manifest,s)==1 && s->sealed;
+            !memcmp(journal,binding->journal.bytes,16) && r2_ci_stage_load_named(work,names,p->offer.manifest,s)==1 && s->sealed;
         const R2CIExtendedSession *session=&s->header.assessment.session;
         ok=ok && !memcmp(s->header.workspace.bytes,binding->workspace.bytes,16) &&
             session->candidate==sqlite3_column_int64(st,8) && !memcmp(review,session->review,32) &&
@@ -85,12 +86,18 @@ static inline int r2_ci_extended_decision_read_range_tx(sqlite3 *work,const R2CI
     if(!found) return 0;
     unsigned char digest[32];
     R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
-    if(r2_ci_stage_extent(work,s) ||
-        r2_ci_stage_verified_cursor(work,s,&pos,&cursor,&verified) || !verified ||
+    if(r2_ci_stage_extent_named(work,names,s) ||
+        r2_ci_stage_verified_cursor_named(work,names,s,&pos,&cursor,&verified) || !verified ||
         r2_ci_extended_pending_sources_tx(work,p->receipt,p->sources,&p->count) ||
         r2_ci_extended_operation_hash(&binding->workspace,p->receipt,p->version,s->seal,p->note,p->sources,p->count,digest) ||
         memcmp(digest,p->operation,32)) return -1;
     return 1;
+}
+
+static inline int r2_ci_extended_decision_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
+    R2CIKnowledgeIntentState state,R2CIExtendedPending *p,R2CIExtendedStage *s)
+{
+    return r2_ci_extended_decision_read_range_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,binding,after,through,state,p,s);
 }
 
 static inline int r2_ci_extended_pending_read_range_tx(sqlite3 *work,const R2CICoordinator *binding,int64_t after,int64_t through,
@@ -108,6 +115,7 @@ static inline int r2_ci_extended_pending_read_tx(sqlite3 *work,const R2CICoordin
 typedef struct {
     int64_t receipt,position;
     int64_t candidate_epoch,identity_epoch,delivery_epoch,stage_epoch,sources;
+    R2CIStageNames stage_names;
     unsigned char operation[32],chain[32];
 } R2CIExtendedFreshness;
 
@@ -115,25 +123,33 @@ typedef struct {
  * sealed manifest and ordered source slots, not merely a matching
  * decision row. Reuse the bounded durable reader in the source write
  * transaction before and after changing state. No native owner read. */
-static inline int r2_ci_extended_decision_evidence_exact_tx(sqlite3 *work,const R2CIExtendedPending *p,
+static inline int r2_ci_extended_decision_evidence_exact_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIExtendedPending *p,
     R2CIKnowledgeIntentState state)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!p || p->receipt<=0 || sqlite3_get_autocommit(work)) return -1;
     R2CICoordinator binding={.workspace=p->workspace,.target=p->target,.journal=p->journal};
     R2CIExtendedPending saved={0};R2CIExtendedStage stage={0};
     return !r2_ci_extended_decision_exact_tx(work,p->receipt,&p->workspace,&p->offer,p->note,p->operation,state) &&
-        r2_ci_extended_decision_read_range_tx(work,&binding,p->receipt-1,p->receipt,state,&saved,&stage)==1 &&
+        r2_ci_extended_decision_read_range_named_tx(work,names,&binding,p->receipt-1,p->receipt,state,&saved,&stage)==1 &&
         saved.receipt==p->receipt && saved.thread==p->thread && saved.version==p->version &&
         saved.count==p->count && !memcmp(saved.offer.manifest,p->offer.manifest,32) &&
         !memcmp(saved.offer.seal,p->offer.seal,32) && !memcmp(saved.operation,p->operation,32) &&
         !strcmp(saved.note,p->note)?0:-1;
 }
 
-static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
+static inline int r2_ci_extended_decision_evidence_exact_tx(sqlite3 *work,const R2CIExtendedPending *p,
+    R2CIKnowledgeIntentState state)
 {
+    return r2_ci_extended_decision_evidence_exact_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,p,state);
+}
+
+static inline int r2_ci_extended_pending_finish_named(sqlite3 *work,R2CIStageNames names,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
+{
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!work || !p || (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
         !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=!r2_ci_extended_decision_evidence_exact_tx(work,p,R2_CI_KINTENT_PENDING);
+    int ok=!r2_ci_extended_decision_evidence_exact_named_tx(work,names,p,R2_CI_KINTENT_PENDING);
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(work,"UPDATE main.ci_extended_decision_v1 SET state=?3 "
         "WHERE receipt=?1 AND state=1 AND operation=?2;",-1,&st,NULL):SQLITE_ERROR;
@@ -142,26 +158,33 @@ static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtended
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
-        !r2_ci_extended_decision_evidence_exact_tx(work,p,state);
+        !r2_ci_extended_decision_evidence_exact_named_tx(work,names,p,state);
     return r2_ci_finish(work,ok)?-1:1;
+}
+
+static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtendedPending *p,R2CIKnowledgeIntentState state)
+{
+    return r2_ci_extended_pending_finish_named(work,R2_CI_STAGE_NAMES_LEGACY,p,state);
 }
 
 /* Read one native dependency after destination verification. A recoverable
  * outage leaves both the operation and the current source position pending.
  * Cached observations never substitute for these delivery-time reads. */
-static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
+static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames work_names,sqlite3 *index,R2CIStageNames index_names,
     const R2CIExtendedPending *p,const R2CIExtendedStage *dest,R2CIExtendedFreshness *fresh,
     R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state)
 {
+    if(!((work_names==R2_CI_STAGE_NAMES_LEGACY && index_names==R2_CI_STAGE_NAMES_LEGACY) ||
+         (work_names==R2_CI_STAGE_NAMES_WORKSPACE && index_names==R2_CI_STAGE_NAMES_INDEX))) return -1;
     int64_t candidate=dest->header.assessment.session.candidate;
     int64_t epoch=0,identity=0,delivery=0,stage=0;
     if(r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
         r2_ci_extended_observation_epoch(index,dest->header.digest,&delivery) ||
-        r2_ci_stage_epoch(index,dest->header.digest,&stage)) return -1;
-    if(fresh->receipt!=p->receipt || memcmp(fresh->operation,p->operation,32) ||
+        r2_ci_stage_epoch_named(index,index_names,dest->header.digest,&stage)) return -1;
+    if(fresh->stage_names!=index_names || fresh->receipt!=p->receipt || memcmp(fresh->operation,p->operation,32) ||
         fresh->candidate_epoch!=epoch || fresh->identity_epoch!=identity || fresh->delivery_epoch!=delivery ||
         fresh->stage_epoch!=stage) {
-        *fresh=(R2CIExtendedFreshness){.receipt=p->receipt,.candidate_epoch=epoch,.identity_epoch=identity,
+        *fresh=(R2CIExtendedFreshness){.stage_names=index_names,.receipt=p->receipt,.candidate_epoch=epoch,.identity_epoch=identity,
             .delivery_epoch=delivery,.stage_epoch=stage};
         memcpy(fresh->operation,p->operation,32);
         memcpy(fresh->chain,p->operation,32);
@@ -172,11 +195,11 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
     if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int64_t snapshot_epoch=0,verified_position=0;int verified=0;
     R2CIExtendedFrame frame={0};R2CIExtendedManifestCursor cursor={0};
-    int status=r2_ci_stage_epoch(index,dest->header.digest,&snapshot_epoch);
+    int status=r2_ci_stage_epoch_named(index,index_names,dest->header.digest,&snapshot_epoch);
     if(!status && snapshot_epoch==stage)
-        status=r2_ci_stage_verified_cursor(index,dest,&verified_position,&cursor,&verified);
+        status=r2_ci_stage_verified_cursor_named(index,index_names,dest,&verified_position,&cursor,&verified);
     int current=!status && snapshot_epoch==stage && verified && verified_position==dest->position;
-    int read_frame=current?r2_ci_stage_read(index,dest->header.digest,fresh->position+1,&frame):0;
+    int read_frame=current?r2_ci_stage_read_named(index,index_names,dest->header.digest,fresh->position+1,&frame):0;
     /* Missing/invalidated verification is retryable; corrupt verification
        or an unreadable epoch remains an actual error. */
     if(r2_ci_finish(index,!status && read_frame>=0)) return -1;
@@ -190,7 +213,7 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
            A changed manifest invalidates even a negative observation;
            it cannot retire an accepted operation on the wrong frame. */
         int64_t current_stage=0;
-        if(r2_ci_stage_epoch(index,dest->header.digest,&current_stage)) return -1;
+        if(r2_ci_stage_epoch_named(index,index_names,dest->header.digest,&current_stage)) return -1;
         if(current_stage!=stage) {
             *fresh=(R2CIExtendedFreshness){0};
             return 0;
@@ -198,7 +221,7 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
         if(!n) {
             *state=R2_CI_KINTENT_OBSOLETE;
             *fresh=(R2CIExtendedFreshness){0};
-            return r2_ci_extended_pending_finish(work,p,*state);
+            return r2_ci_extended_pending_finish_named(work,work_names,p,*state);
         }
         unsigned char chain[32];
         if(now.observation<frame.data.source.observed.observation ||
@@ -213,35 +236,51 @@ static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
     return 1;
 }
 
-static inline int r2_ci_extended_result_replay_tx(sqlite3 *index,const R2CIExtendedPending *p,
+static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
+    const R2CIExtendedPending *p,const R2CIExtendedStage *dest,R2CIExtendedFreshness *fresh,
+    R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state)
+{
+    return r2_ci_extended_fresh_step_named(work,R2_CI_STAGE_NAMES_LEGACY,index,R2_CI_STAGE_NAMES_LEGACY,
+        p,dest,fresh,read,source,state);
+}
+
+static inline int r2_ci_extended_result_replay_named_tx(sqlite3 *index,R2CIStageNames names,const R2CIExtendedPending *p,
     const R2CIExtendedStage *source)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
     R2CIExtendedResultReceipt r={0};R2CIExtendedStage saved={0};
     R2CIExtendedManifestCursor cursor={0};int64_t id=0;
-    int n=r2_ci_extended_result_read_tx(index,&source->header.workspace,p->receipt,
+    int n=r2_ci_extended_result_read_named_tx(index,names,&source->header.workspace,p->receipt,
         source->header.assessment.session.candidate,&r,&saved,&cursor,&id);
     if(n!=1) return n;
     return memcmp(r.operation,p->operation,32) || memcmp(r.manifest,p->offer.manifest,32)?-1:1;
 }
 
+static inline int r2_ci_extended_result_replay_tx(sqlite3 *index,const R2CIExtendedPending *p,
+    const R2CIExtendedStage *source)
+{
+    return r2_ci_extended_result_replay_named_tx(index,R2_CI_STAGE_NAMES_LEGACY,p,source);
+}
+
 /* Check the current review and verified destination in the same index
  * transaction as publication. This is an observed boundary after a
  * sequential native sweep. Native owners retain their write authority. */
-static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPending *p,
+static inline int r2_ci_extended_publish_named_tx(sqlite3 *index,R2CIStageNames names,const R2CIExtendedPending *p,
     const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
     R2CIExtendedStage actual={0};R2CIExtendedManifestCursor cursor={0};
     if(!index || sqlite3_get_autocommit(index) || !p || !dest || !fresh) return -1;
     int64_t position=0,epoch=0,identity=0,delivery=0,stage=0;int verified=0;
     int64_t candidate=dest->header.assessment.session.candidate;
-    if(fresh->receipt!=p->receipt || fresh->position!=dest->position ||
+    if(fresh->stage_names!=names || fresh->receipt!=p->receipt || fresh->position!=dest->position ||
         memcmp(fresh->operation,p->operation,32) ||
         r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
-        r2_ci_stage_load(index,p->offer.manifest,&actual)!=1 || !actual.sealed ||
+        r2_ci_stage_load_named(index,names,p->offer.manifest,&actual)!=1 || !actual.sealed ||
         actual.position!=dest->position || memcmp(actual.seal,p->offer.seal,32) ||
-        r2_ci_stage_verified_cursor(index,&actual,&position,&cursor,&verified) || !verified ||
+        r2_ci_stage_verified_cursor_named(index,names,&actual,&position,&cursor,&verified) || !verified ||
         r2_ci_extended_observation_epoch(index,p->offer.manifest,&delivery) ||
-        r2_ci_stage_epoch(index,p->offer.manifest,&stage)) return -1;
+        r2_ci_stage_epoch_named(index,names,p->offer.manifest,&stage)) return -1;
     /* An actual intervening mutation invalidates the disposable sweep,
        not the accepted decision. Avoid starting result insertion when
        the existing observed boundary is already stale. */
@@ -266,22 +305,28 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
     memcpy(r.manifest,p->offer.manifest,32);memcpy(r.seal,p->offer.seal,32);
     memcpy(r.operation,p->operation,32);memcpy(r.note,p->note,sizeof(r.note));
     memcpy(r.sources,p->sources,sizeof(r.sources));
-    if(fresh->sources!=actual.header.sources || r2_ci_stage_extent(index,&actual) ||
+    if(fresh->sources!=actual.header.sources || r2_ci_stage_extent_named(index,names,&actual) ||
         r2_ci_extended_observation_extent_tx(index,r.manifest,actual.position) ||
         r2_ci_extended_result_insert_tx(index,&actual,&r) ||
         r2_ci_extended_delivery_proof_tx(index,r.manifest,r.operation,fresh->chain,fresh->delivery_epoch,fresh->sources) ||
-        r2_ci_extended_result_replay_tx(index,p,&actual)!=1) return -1;
+        r2_ci_extended_result_replay_named_tx(index,names,p,&actual)!=1) return -1;
     /* The final writes must not invalidate the observed boundary
        through a trigger, even if result readback itself is valid. */
     int64_t after_epoch=0,after_identity=0,after_stage=0,after_delivery=0;
     R2CIConceptReview after_review={0};
     if(r2_ci_audit_epoch(index,candidate,&after_epoch) || after_epoch!=epoch ||
         r2_ci_audit_epoch(index,0,&after_identity) || after_identity!=identity ||
-        r2_ci_stage_epoch(index,r.manifest,&after_stage) || after_stage!=stage ||
+        r2_ci_stage_epoch_named(index,names,r.manifest,&after_stage) || after_stage!=stage ||
         r2_ci_extended_observation_epoch(index,r.manifest,&after_delivery) || after_delivery!=delivery ||
         r2_ci_concept_review_tx(index,candidate,&after_review)!=1 ||
         !r2_ci_extended_manifest_eligible(&actual.header,&cursor,&after_review)) return -1;
     return 1;
+}
+
+static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPending *p,
+    const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh)
+{
+    return r2_ci_extended_publish_named_tx(index,R2_CI_STAGE_NAMES_LEGACY,p,dest,fresh);
 }
 
 /* Copy at most one frame, or verify one destination row. Separate store
