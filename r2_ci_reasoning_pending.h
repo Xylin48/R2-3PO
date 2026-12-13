@@ -21,7 +21,7 @@ static inline int r2_ci_reasoning_pending_comparison(sqlite3 *work,R2CIReasoning
         R2CIComparisonCue v={.id=sqlite3_column_int64(st,0)};
         const void *g=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
         v.key.owner=R2_EVIDENCE_LIFE_LOG;v.key.id=sqlite3_column_int64(st,2);
-        int reason=sqlite3_column_int(st,6);int64_t slot=sqlite3_column_int64(st,5);
+        int64_t reason=sqlite3_column_int64(st,6),slot=sqlite3_column_int64(st,5);
         int ok=g && sqlite3_column_type(st,0)==SQLITE_INTEGER && v.id>0 &&
             sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
             sqlite3_column_int64(st,3)==r->review.candidate && sqlite3_column_type(st,4)==SQLITE_INTEGER &&
@@ -35,7 +35,11 @@ static inline int r2_ci_reasoning_pending_comparison(sqlite3 *work,R2CIReasoning
             if(r2_evidence_key_equal(&v.key,&r->decision.considered[i].key)) matched=i+1;
         if(ok) ok=reason==0?(sqlite3_column_type(st,5)==SQLITE_INTEGER && slot>0 && (uint64_t)slot==matched):
             (sqlite3_column_type(st,5)==SQLITE_NULL && !matched);
-        if(ok) r->comparison=v;
+        if(ok) {
+            r->comparison=v;
+            r->decision.scope.comparison_cue=v.id;
+            r->decision.comparison_gap=(R2CIAttentionGap)reason;
+        }
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
@@ -44,26 +48,31 @@ static inline int r2_ci_reasoning_pending_comparison(sqlite3 *work,R2CIReasoning
 /* Pending receipts are immutable except for their acknowledgment status.
  * This is a cache-to-index delivery boundary, not a second learning
  * process. Every replay uses the originally selected evidence revision. */
-static inline int r2_ci_reasoning_pending_read_range(sqlite3 *work,int64_t after,int64_t through,R2CIReasoningReceipt *out)
+static inline int r2_ci_reasoning_receipt_read_tx(sqlite3 *work,int64_t after,int64_t through,
+    R2CIReasoningState state,R2CIReasoningReceipt *out)
 {
     if(!out) return -1;
     *out=(R2CIReasoningReceipt){0};
-    if(after<0 || through<after || !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work)) return -1;
+    if(!work || after<0 || through<after || sqlite3_get_autocommit(work) ||
+        state<R2_CI_REASON_PENDING || state>R2_CI_REASON_CAPACITY) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,"SELECT r.id,r.thread,r.version,r.wait,r.note,r.polarity,r.generation,r.native_id,r.observation,r.revision,r.digest,r.quote_offset,r.quote_length,c.candidate,c.target,c.journal,c.digest,EXISTS(SELECT 1 FROM main.ci_concept_reasoning_source s WHERE s.receipt=r.id AND s.generation=r.generation AND s.native_id=r.native_id AND s.observation=r.observation AND s.revision=r.revision AND s.digest=r.digest) "
+    int rc=sqlite3_prepare_v2(work,"SELECT r.id,r.thread,r.version,r.wait,r.note,r.polarity,r.generation,r.native_id,r.observation,r.revision,r.digest,r.quote_offset,r.quote_length,c.candidate,c.target,c.journal,c.digest,EXISTS(SELECT 1 FROM main.ci_concept_reasoning_source s WHERE s.receipt=r.id AND s.generation=r.generation AND s.native_id=r.native_id AND s.observation=r.observation AND s.revision=r.revision AND s.digest=r.digest),r.status "
         "FROM main.ci_concept_reasoning r LEFT JOIN main.ci_concept_checkpoint c USING(thread,version) "
-        "WHERE r.status=1 AND r.id>?1 AND r.id<=?2 ORDER BY r.id LIMIT 1;",-1,&st,NULL);
+        "WHERE r.status=?3 AND r.id>?1 AND r.id<=?2 ORDER BY r.id LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;R2CIReasoningReceipt v={.state=R2_CI_REASON_PENDING};
+    int found=rc==SQLITE_ROW;R2CIReasoningReceipt v={.state=state};
     if(found) {
         int ok=1;const int ints[]={0,1,2,3,5,7,8,9,11,12,13};
         for(size_t i=0;i<sizeof(ints)/sizeof(ints[0]);i++)
             if(sqlite3_column_type(st,ints[i])!=SQLITE_INTEGER) ok=0;
         v.id=sqlite3_column_int64(st,0);v.thread=sqlite3_column_int64(st,1);v.version=sqlite3_column_int64(st,2);
         R2CIReasoningDecision *d=&v.decision;
-        d->wait=sqlite3_column_int(st,3);d->polarity=sqlite3_column_int(st,5);
+        int64_t wait=sqlite3_column_int64(st,3),polarity=sqlite3_column_int64(st,5);
+        if((wait!=0 && wait!=1) || (polarity!=-1 && polarity!=1)) ok=0;
+        d->wait=(int)wait;d->polarity=(int)polarity;
         const void *note=sqlite3_column_type(st,4)==SQLITE_TEXT?sqlite3_column_text(st,4):NULL;
         int bytes=sqlite3_column_bytes(st,4);
         const int cols[]={6,10,14,15,16};
@@ -84,7 +93,8 @@ static inline int r2_ci_reasoning_pending_read_range(sqlite3 *work,int64_t after
         v.review.candidate=sqlite3_column_int64(st,13);
         if(v.id<=after || v.id>through || v.thread<=0 || v.version<=0 || v.review.candidate<=0 || !d->polarity ||
             !r2_evidence_generation_valid(&v.review.target) || !r2_evidence_generation_valid(&v.review.journal) ||
-            !r2_ci_reasoning_intent_valid(d) || sqlite3_column_type(st,17)!=SQLITE_INTEGER || sqlite3_column_int(st,17)!=1) ok=0;
+            !r2_ci_reasoning_intent_valid(d) || sqlite3_column_type(st,17)!=SQLITE_INTEGER || sqlite3_column_int(st,17)!=1 ||
+            sqlite3_column_type(st,18)!=SQLITE_INTEGER || sqlite3_column_int64(st,18)!=state) ok=0;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
@@ -107,8 +117,22 @@ static inline int r2_ci_reasoning_pending_read_range(sqlite3 *work,int64_t after
         memcpy(p->key.generation.bytes,g,16);memcpy(p->digest,digest,32);
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_reasoning_decision_valid(&v.decision) ||
-        r2_ci_reasoning_pending_comparison(work,&v)) return -1;
+        r2_ci_reasoning_pending_comparison(work,&v) || !r2_ci_reasoning_decision_valid(&v.decision)) return -1;
     *out=v;return 1;
+}
+
+/* All parts of one receipt must come from one workspace snapshot. */
+static inline int r2_ci_reasoning_pending_read_range(sqlite3 *work,int64_t after,int64_t through,R2CIReasoningReceipt *out)
+{
+    if(!out) return -1;
+    *out=(R2CIReasoningReceipt){0};
+    if(after<0 || through<after || !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
+        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIReasoningReceipt v={0};
+    int rc=r2_ci_reasoning_receipt_read_tx(work,after,through,R2_CI_REASON_PENDING,&v);
+    if(r2_ci_finish(work,rc>=0)) return -1;
+    if(rc==1) *out=v;
+    return rc;
 }
 
 static inline int r2_ci_reasoning_pending_read(sqlite3 *work,int64_t after,R2CIReasoningReceipt *out)
@@ -137,10 +161,37 @@ static inline int r2_ci_reasoning_classified_tx(sqlite3 *index,const R2CIReasoni
     if(found) rc=sqlite3_step(st);
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
 }
+/* Compare only the fields that the durable classification receipt owns.
+ * A new observation of identical bytes is not the original receipt. */
+static inline int r2_ci_reasoning_receipt_same(const R2CIReasoningReceipt *a,const R2CIReasoningReceipt *b)
+{
+    if(!a || !b || a->id!=b->id || a->thread!=b->thread || a->version!=b->version ||
+        a->review.candidate!=b->review.candidate ||
+        memcmp(a->review.target.bytes,b->review.target.bytes,16) ||
+        memcmp(a->review.journal.bytes,b->review.journal.bytes,16) ||
+        memcmp(a->review.digest,b->review.digest,32) ||
+        a->comparison.id!=b->comparison.id ||
+        (a->comparison.id && !r2_evidence_key_equal(&a->comparison.key,&b->comparison.key))) return 0;
+    const R2CIReasoningDecision *x=&a->decision,*y=&b->decision;
+    if(x->wait!=y->wait || strcmp(x->note,y->note) || x->polarity!=y->polarity ||
+        x->offset!=y->offset || x->length!=y->length ||
+        x->comparison_gap!=y->comparison_gap ||
+        !r2_ci_revision_matches(&x->source,&y->source) || x->source.observation!=y->source.observation ||
+        x->considered_count!=y->considered_count || x->considered_count>R2_CI_REASON_INPUT_MAX) return 0;
+    for(size_t i=0;i<x->considered_count;i++)
+        if(!r2_ci_revision_matches(&x->considered[i],&y->considered[i]) ||
+            x->considered[i].observation!=y->considered[i].observation) return 0;
+    return 1;
+}
 static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *r,R2CIReasoningState state)
 {
-    if(!r || r->state!=R2_CI_REASON_PENDING || state<R2_CI_REASON_APPLIED || state>R2_CI_REASON_CAPACITY ||
+    if(!r || r->id<=0 || r->state!=R2_CI_REASON_PENDING || state<R2_CI_REASON_APPLIED || state>R2_CI_REASON_CAPACITY ||
+        !r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
+        !r2_ci_reasoning_decision_valid(&r->decision) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIReasoningReceipt exact={0};
+    if(r2_ci_reasoning_receipt_read_tx(work,r->id-1,r->id,R2_CI_REASON_PENDING,&exact)!=1 ||
+        !r2_ci_reasoning_receipt_same(r,&exact)) return r2_ci_finish(work,0);
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"UPDATE main.ci_concept_reasoning SET status=?1 WHERE id=?2 AND thread=?3 AND version=?4 AND status=1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,state);
@@ -148,7 +199,10 @@ static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,r->thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,r->version);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    return r2_ci_finish(work,sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1);
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
+    if(ok) ok=r2_ci_reasoning_receipt_read_tx(work,r->id-1,r->id,state,&exact)==1 &&
+        r2_ci_reasoning_receipt_same(r,&exact);
+    return r2_ci_finish(work,ok);
 }
 
 /* 1 examined one receipt (including an unavailable one), 0 no pending
