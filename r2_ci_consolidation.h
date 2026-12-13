@@ -474,20 +474,47 @@ static inline int r2_ci_consolidation_bound(sqlite3 *db,const void *context)
         (!b->additional || b->additional(db,b->expected));
 }
 
+/* Alternate layouts use an explicit physical and logical identity
+ * predicate inside the same snapshot. The additional predicate is
+ * still independent, e.g. exact current claim ownership. */
+typedef struct {
+    R2CIConsolidationBinding legacy;
+    R2CIIndexBinding layout;
+    const void *layout_expected;
+} R2CIConsolidationLayoutBinding;
+
+static inline int r2_ci_consolidation_layout_bound(sqlite3 *db,const void *context)
+{
+    const R2CIConsolidationLayoutBinding *b=context;
+    if(!b) return 0;
+    if(!b->layout) return r2_ci_consolidation_bound(db,&b->legacy);
+    R2EvidenceGeneration actual={0};
+    return !sqlite3_get_autocommit(db) && b->layout(db,b->layout_expected) &&
+        (!b->legacy.target || (!r2_ci_consolidation_token_row(db,&actual) &&
+            !memcmp(actual.bytes,b->legacy.target->bytes,16))) &&
+        (!b->legacy.additional || b->legacy.additional(db,b->legacy.expected));
+}
+
 /* Read the receipt and all required index identities in one snapshot. */
-static inline int r2_ci_receipt_read_checked(sqlite3 *db,const R2EvidenceGeneration *target,
-    const R2CIRevision *input,R2CIIndexBinding additional,const void *expected,int64_t *out)
+static inline int r2_ci_receipt_read_using(sqlite3 *db,const R2EvidenceGeneration *target,
+    const R2CIRevision *input,R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding additional,const void *expected,int64_t *out)
 {
     if(!out) return -1;
     *out=0;
-    if(!target && !additional) return r2_ci_receipt_read(db,input,out);
-    if(!r2_ci_job_input_valid(input) || !r2_ci_schema_ready(db) ||
+    if(!layout && !target && !additional) return r2_ci_receipt_read(db,input,out);
+    if(!db || !r2_ci_job_input_valid(input) || (!layout && !r2_ci_schema_ready(db)) ||
         !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2CIConsolidationBinding b={target,additional,expected};
+    R2CIConsolidationLayoutBinding b={{target,additional,expected},layout,layout_expected};
     int64_t episode=0;
-    int found=r2_ci_consolidation_bound(db,&b)?r2_ci_receipt_tx(db,input,&episode):-1;
-    if(r2_ci_finish(db,found>=0 && r2_ci_consolidation_bound(db,&b))) return -1;
+    int found=r2_ci_consolidation_layout_bound(db,&b)?r2_ci_receipt_tx(db,input,&episode):-1;
+    if(r2_ci_finish(db,found>=0 && r2_ci_consolidation_layout_bound(db,&b))) return -1;
     *out=episode;return found;
+}
+static inline int r2_ci_receipt_read_checked(sqlite3 *db,const R2EvidenceGeneration *target,
+    const R2CIRevision *input,R2CIIndexBinding additional,const void *expected,int64_t *out)
+{
+    return r2_ci_receipt_read_using(db,target,input,NULL,NULL,additional,expected,out);
 }
 static inline int r2_ci_receipt_read_bound(sqlite3 *db,const R2EvidenceGeneration *target,
     const R2CIRevision *input,int64_t *out)
@@ -502,20 +529,21 @@ typedef enum {R2_CI_BIND_ERROR=-1,R2_CI_BIND_COMMITTED=0,R2_CI_BIND_DEFER,
  * For new work, refresh exact input, then verify the observed revision
  * inside the episode+receipt transaction. No queue transaction held
  * while resolving a source. This is not a globally atomic source read. */
-static inline R2CIBindResult r2_ci_bind_turn_result_checked(sqlite3 *db,const R2EvidenceGeneration *target,
+static inline R2CIBindResult r2_ci_bind_turn_result_using(sqlite3 *db,const R2EvidenceGeneration *target,
     const R2CIRevision *input,R2CISourceReader read,void *context,int64_t *out,
-    R2CIRevision *replacement,R2CIIndexBinding additional,const void *expected)
+    R2CIRevision *replacement,R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding additional,const void *expected)
 {
     if(replacement) *replacement=(R2CIRevision){0};
     if (!out) return R2_CI_BIND_ERROR;
     *out=0;int64_t episode=0;
-    R2CIConsolidationBinding b={target,additional,expected};
-    int rc=r2_ci_receipt_read_checked(db,target,input,additional,expected,&episode);
+    R2CIConsolidationLayoutBinding b={{target,additional,expected},layout,layout_expected};
+    int rc=r2_ci_receipt_read_using(db,target,input,layout,layout_expected,additional,expected,&episode);
     if (rc<0 || !read) return R2_CI_BIND_ERROR;
     if (rc==1) {*out=episode;return R2_CI_BIND_COMMITTED;}
     R2CIRevision current={0};R2EvidenceScopedPage p={0};
-    rc=r2_ci_revision_refresh_bound(db,&input->key,read,context,
-        (target || additional)?r2_ci_consolidation_bound:NULL,&b,&current,&p);
+    rc=r2_ci_revision_refresh_using(db,&input->key,read,context,layout,layout_expected,
+        (layout || target || additional)?r2_ci_consolidation_layout_bound:NULL,&b,&current,&p);
     if (rc) return rc==1?R2_CI_BIND_DEFER:R2_CI_BIND_ERROR;
     /* A queued observation cannot be newer than the refreshed index
        observation. Do not publish against a regressed registry. */
@@ -537,13 +565,13 @@ static inline R2CIBindResult r2_ci_bind_turn_result_checked(sqlite3 *db,const R2
     }
     if (sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {r2_evidence_scoped_release(&p);return R2_CI_BIND_ERROR;}
     R2CIRevision latest={0};
-    int ok=r2_ci_consolidation_bound(db,&b) &&
+    int ok=r2_ci_consolidation_layout_bound(db,&b) &&
         r2_ci_revision_read_tx(db,&input->key,&latest)==1 && r2_ci_revision_matches(&current,&latest) &&
         latest.observation>=current.observation;
     rc=ok?r2_ci_receipt_tx(db,input,&episode):-1;
     ok=rc>=0;
     if (ok && rc==0) {
-        ok=r2_ci_ingest_turn_tx(db,&p,NULL,&episode)==0 && episode>0;
+        ok=r2_ci_ingest_turn_using_tx(db,&p,NULL,layout,layout_expected,&episode)==0 && episode>0;
         sqlite3_stmt *st=NULL;
         rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_receipt VALUES(?1,?2,?3,?4,?5,1,?6);",-1,&st,NULL):SQLITE_ERROR;
         if (rc==SQLITE_OK) rc=r2_ci_job_bind(st,input);
@@ -554,10 +582,17 @@ static inline R2CIBindResult r2_ci_bind_turn_result_checked(sqlite3 *db,const R2
     int64_t verified=0;
     if (ok) ok=r2_ci_receipt_tx(db,input,&verified)==1 && verified==episode &&
         r2_ci_revision_read_tx(db,&input->key,&latest)==1 && r2_ci_revision_matches(&current,&latest) &&
-        latest.observation>=current.observation && r2_ci_consolidation_bound(db,&b);
+        latest.observation>=current.observation && r2_ci_consolidation_layout_bound(db,&b);
     r2_evidence_scoped_release(&p);
     if (r2_ci_finish(db,ok)) return R2_CI_BIND_ERROR;
     *out=episode;return R2_CI_BIND_COMMITTED;
+}
+
+static inline R2CIBindResult r2_ci_bind_turn_result_checked(sqlite3 *db,const R2EvidenceGeneration *target,
+    const R2CIRevision *input,R2CISourceReader read,void *context,int64_t *out,
+    R2CIRevision *replacement,R2CIIndexBinding additional,const void *expected)
+{
+    return r2_ci_bind_turn_result_using(db,target,input,read,context,out,replacement,NULL,NULL,additional,expected);
 }
 
 static inline R2CIBindResult r2_ci_bind_turn_result(sqlite3 *db,const R2EvidenceGeneration *target,
