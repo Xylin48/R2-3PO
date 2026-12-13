@@ -166,3 +166,36 @@ rather than bypass these contracts by passing one shared handle. The
 four-file variant must implement explicit cross-layer read, reference,
 receipt, invalidation and recovery semantics. A catalog report is a
 prerequisite, not either equivalent production prototype.
+
+### Confirmed shared-stage namespace conflict
+
+The source initializer graph calls r2_ci_extended_stage_init for both
+workspace and index. The identical schema definitions do not designate
+one logical copy. The stage tables ci_extended_manifest_v1,
+ci_extended_frame_v1, ci_extended_verify_v1 and
+ci_extended_stage_epoch_v1 and their triggers represent independently
+durable progress, exact payload and verification state in each role.
+r2_ci_extended_stage_step stages and verifies the workspace copy;
+the destination uses its own explicit publication and verification.
+Passing two separate SQLite connections to a single unchanged schema
+does not preserve these roles. In particular, an insert made through the
+workspace handle is immediately visible through the index handle,
+and mutation epochs cease to be independently owned.
+
+tests/cognitive_stage_topology_runtime.c exercises the actual stage
+schema initializer, two separate in-memory stores, and two separate
+connections to one disposable physical file (including close/reopen).
+The experiment reproduces the collision, not a valid new topology.
+It also exercises rollback after refusal of the final additive trigger
+on a fresh schema and on a synthetic legacy schema with existing rows.
+A long concatenated DDL string was split into three guarded SQL groups
+inside the original transaction; no trigger definition or commit
+boundary changed.
+
+The next one-file adapter design must provide independent namespaces
+or equivalent explicit role keys for both stage copies, preserving
+their local foreign keys, triggers, exact replay and verification
+epochs. It must also adapt role-specific metadata, all same-name
+objects, and contention/transaction ownership, before any resource
+comparison is called equivalent. Do not use CREATE IF NOT EXISTS as
+an implicit table coalescing or migration mechanism.
