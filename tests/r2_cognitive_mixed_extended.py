@@ -121,15 +121,20 @@ def feedback_choice(payload: str, candidate: int, query: str, event: int) -> str
         data = json.loads(payload)
     except (ValueError, TypeError):
         return None
-    if not isinstance(data, dict) or data.get("candidate") != candidate:
+    if not isinstance(data, dict) or type(data.get("candidate")) is not int or data["candidate"] != candidate:
         return None
-    if data.get("adoption_state") == "disputed" or data.get("observed_contradicting_roots", 0) > 0:
+    contradicting = data.get("observed_contradicting_roots", 0)
+    if type(contradicting) is not int or contradicting < 0:
+        return None
+    if data.get("adoption_state") == "disputed" or contradicting > 0:
         return json.dumps({"wait": True, "note": "Retain the recorded disagreement.", "classification": None})
     rows = data.get("utterances", [])
     if not isinstance(rows, list):
         return None
     matching = [row for row in rows if isinstance(row, dict)
-                and row.get("native_event") == event and row.get("user_text") == query
+                and type(row.get("native_event")) is int and row["native_event"] == event
+                and row.get("user_text") == query
+                and type(row.get("source_revision")) is int and row["source_revision"] > 0
                 and row.get("retrieval_comparison") is True and row.get("rotating_comparison") is True]
     cue = data.get("selected_comparison_cue")
     if (len(matching) == 1 and type(cue) is int and cue > 0
@@ -174,13 +179,13 @@ def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event:
         if not cues:
             return None
         ((cue,),) = cues
-        classified = db.execute("SELECT e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,e.polarity "
+        classified = db.execute("SELECT e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,e.polarity,e.root=e.evidence "
                                 "FROM ci_candidate_evidence e JOIN ci_ref s ON s.id=e.evidence "
-                                "WHERE e.candidate=? AND e.root=e.evidence AND s.generation=? "
+                                "WHERE e.candidate=? AND s.generation=? "
                                 "AND s.owner=2 AND s.native_id=?", (candidate, generation, event)).fetchall()
     if not classified:
         return None
-    assert classified == [(revision, revision, digest, digest, -1)], classified
+    assert classified == [(revision, revision, digest, digest, -1, 1)], classified
     with closing(ro(workspace / "cognitive-workspace.db")) as db, db:
         db.execute("BEGIN")
         receipts = db.execute("SELECT r.id,r.status,r.revision,r.digest,r.quote_offset,r.quote_length,"
@@ -205,6 +210,41 @@ def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event:
         return None
     return {"offer": offer, "anchor": anchor, "event": event, "cue": cue,
             "reasoning_receipt": receipt, "source_revision": revision, "slot": slot}
+
+
+def verify_feedback_model_input(requests: list[dict], receipt: dict, candidate: int,
+                                query: str, anchor_text: str) -> None:
+    """Require actual formation and reasoning input matching the delivered identity."""
+    formation = reasoning = False
+    for request in requests:
+        messages = request.get("messages", [])
+        if not messages:
+            continue
+        policy = messages[0].get("content", "")
+        if not policy.startswith(("Consider whether these two historical utterances", REASONING_PREFIX)):
+            continue
+        try:
+            data = json.loads(messages[-1]["content"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if policy.startswith("Consider whether these two historical utterances"):
+            formation |= (data.get("prior_event") == receipt["anchor"]
+                          and data.get("prior_user_text") == anchor_text
+                          and data.get("current_event") == receipt["event"]
+                          and data.get("current_user_text") == query)
+        else:
+            choice = feedback_choice(messages[-1]["content"], candidate, query, receipt["event"])
+            expected = {"slot": receipt["slot"], "polarity": -1, "quote": query}
+            if choice is None or json.loads(choice)["classification"] != expected:
+                continue
+            reasoning |= (data.get("selected_comparison_cue") == receipt["cue"]
+                          and any(row.get("slot") == receipt["slot"]
+                                  and row.get("source_revision") == receipt["source_revision"]
+                                  for row in data["utterances"] if isinstance(row, dict)))
+    assert formation, "No actual formation input matched the delivered native pair"
+    assert reasoning, "No actual reasoning input matched the delivered comparison receipt"
 
 
 def seed_recall_pressure(workspace: Path) -> set[int]:
@@ -378,6 +418,10 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     await_condition(process, log_path, completed, timeout=args.wait_seconds,
                                     poll_interval=0.5)
                     query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None
+                    if args.feedback_revision:
+                        before_feedback = durable_history(workspace)
+                        with fixture.LocalOllama.lock:
+                            feedback_request_start = len(fixture.LocalOllama.requests)
                     recall_receipt = verify_foreground_recall(
                         process, log_path, workspace, expected, args.crowd_recall, query=query)
                     if args.feedback_revision:
@@ -385,7 +429,6 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                         event = recall_receipt["event"]
                         candidate = recall_receipt["candidate"]
                         assert event not in original
-                        before_feedback = durable_history(workspace)
                         fixture.LocalOllama.compatibility_reasoning = (
                             lambda payload: feedback_choice(payload, candidate, query, event))
                         def revised():
@@ -398,11 +441,17 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                         trace = log_path.read_text(errors="replace")
                         assert (f"Relation feedback offer={feedback_receipt['offer']} "
                                 f"endpoint={feedback_receipt['anchor']} turn={event}." in trace)
+                        with fixture.LocalOllama.lock:
+                            feedback_requests = fixture.LocalOllama.requests[feedback_request_start:]
+                        verify_feedback_model_input(feedback_requests, feedback_receipt, candidate,
+                                                    query, original[feedback_receipt["anchor"]][-2])
                         verify_foreground_recall(process, log_path, workspace, OBSOLETE,
                                                  query=DISPUTED_QUERY, disputed_receipt=recall_receipt)
                         preserve_history(before_feedback, durable_history(workspace), "feedback-revision")
                         markers.update((query, DISPUTED_QUERY))
                         refresh_foreground(workspace, markers, cohorts)
+                        await_condition(process, log_path, lambda: not progress(workspace, cohorts)["cohorts"]["foreground"]["remaining"],
+                                        timeout=args.wait_seconds, poll_interval=0.5)
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: extended_status(workspace)[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -430,6 +479,11 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
         assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
     final = extended_status(workspace)
+    if args.feedback_revision:
+        assert recall_receipt is not None and feedback_receipt is not None and query is not None
+        assert rows[feedback_receipt["event"]][-2:] == (query, fixture.REPLY)
+        assert feedback_delivery(workspace, generation, recall_receipt["candidate"],
+                                 feedback_receipt["event"], query) == feedback_receipt
     if expected == APPLIED:
         assert final == (APPLIED, 1, 53)
     else:
