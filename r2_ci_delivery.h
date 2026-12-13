@@ -120,9 +120,10 @@ static inline int r2_ci_delivery_workspace_init(sqlite3 *db,sqlite3 *index)
 }
 /* CAS cursor, after the thread checkpoint commits. Replay is harmless
  * because WAITING reconciliation does not write again. */
-static inline int r2_ci_delivery_checkpoint(sqlite3 *db,const R2CIDelivery *old,const R2CIDelivery *next)
+static inline int r2_ci_delivery_checkpoint_tx(sqlite3 *db,const R2CIDelivery *old,const R2CIDelivery *next)
 {
-    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || !old || !next || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIDelivery actual={0};int ok=!r2_ci_delivery_cursor_tx(db,&actual) && r2_ci_delivery_equal(old,&actual);
     sqlite3_stmt *st=NULL;int rc=ok?sqlite3_prepare_v2(db,"UPDATE main.ci_delivery SET done=?1,active=?2,through_id=?3,after_id=?4 WHERE id=1;",-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next->done);
@@ -132,7 +133,14 @@ static inline int r2_ci_delivery_checkpoint(sqlite3 *db,const R2CIDelivery *old,
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     if(ok) ok=!r2_ci_delivery_cursor_tx(db,&actual) && r2_ci_delivery_equal(next,&actual);
-    return r2_ci_finish(db,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_delivery_checkpoint(sqlite3 *db,const R2CIDelivery *old,const R2CIDelivery *next)
+{
+    if(!db || !old || !next || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(db,!r2_ci_delivery_checkpoint_tx(db,old,next));
 }
 typedef enum {
     R2_CI_DELIVERY_FAULT_NONE=0,R2_CI_DELIVERY_FAULT_BINDING,
@@ -147,14 +155,20 @@ typedef struct {R2CIDeliveryFaultStage stage;int64_t event,thread;} R2CIDelivery
  * New dependencies admitted behind the cursor require fresh activation
  * validation; this is not a globally atomic or full coverage scan.
  * Fault metadata is diagnostic only; it never permits cursor advancement. */
-static inline int r2_ci_delivery_step_observed(sqlite3 *db,sqlite3 *index,R2CIDeliveryFault *fault)
+static inline int r2_ci_delivery_step_using(sqlite3 *db,sqlite3 *index,R2CIDeliveryFault *fault,
+    R2CIIndexBinding layout,const void *expected)
 {
     R2CIDeliveryFault local={0};
     if(!fault) fault=&local;
     *fault=(R2CIDeliveryFault){.stage=R2_CI_DELIVERY_FAULT_BINDING};
     R2CIDelivery old={0};R2EvidenceGeneration target={0},journal={0};
-    if(!r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) || !index || !sqlite3_get_autocommit(index) ||
-        r2_ci_delivery_cursor_tx(db,&old) || r2_ci_consolidation_token(index,&target) || r2_ci_delivery_token(index,&journal) ||
+    if(!db || !index ||
+        (layout?(db!=index || sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE ||
+                 !layout(db,expected)):
+                (!r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) || !sqlite3_get_autocommit(index))) ||
+        r2_ci_delivery_cursor_tx(db,&old) ||
+        (layout?r2_ci_consolidation_token_row(index,&target):r2_ci_consolidation_token(index,&target)) ||
+        r2_ci_delivery_token(index,&journal) ||
         memcmp(old.target.bytes,target.bytes,16) || memcmp(old.journal.bytes,journal.bytes,16)) return -1;
     /* Check the acknowledged boundary even while new work is available.
        The journal is not pruned; a missing boundary indicates an
@@ -176,21 +190,31 @@ static inline int r2_ci_delivery_step_observed(sqlite3 *db,sqlite3 *index,R2CIDe
     } else {
         R2CIThreadPage p={0};R2CIPageFault failed={0};
         fault->stage=R2_CI_DELIVERY_FAULT_DEPENDENT;
-        if(r2_ci_thread_dependents_observed(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p,&failed)) {
+        int scan=layout?
+            r2_ci_thread_dependents_tx(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p,&failed):
+            r2_ci_thread_dependents_observed(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p,&failed);
+        if(scan) {
             fault->thread=failed.id;return -1;
         }
         if(p.count) {
             fault->thread=p.items[0].id;fault->stage=R2_CI_DELIVERY_FAULT_RECONCILE;
             R2CIThread out={0};R2CIThreadReview review={0};
-            R2CIThreadReconcile result=r2_ci_thread_reconcile(db,index,&p.items[0],&out,&review);
+            R2CIThreadReconcile result=layout?
+                r2_ci_thread_reconcile_using_tx(db,layout,expected,&p.items[0],&out,&review):
+                r2_ci_thread_reconcile(db,index,&p.items[0],&out,&review);
             if(result!=R2_CI_RECONCILE_WAITING && result!=R2_CI_RECONCILE_UNCHANGED) return -1;
             next.after=p.next_after;
         }
         if(!p.has_more) {next.done=old.active;next.active=next.through=next.after=0;}
     }
     fault->stage=R2_CI_DELIVERY_FAULT_CHECKPOINT;
-    if(r2_ci_delivery_checkpoint(db,&old,&next)) return -1;
+    if(layout?r2_ci_delivery_checkpoint_tx(db,&old,&next):r2_ci_delivery_checkpoint(db,&old,&next)) return -1;
     *fault=(R2CIDeliveryFault){0};return 1;
+}
+
+static inline int r2_ci_delivery_step_observed(sqlite3 *db,sqlite3 *index,R2CIDeliveryFault *fault)
+{
+    return r2_ci_delivery_step_using(db,index,fault,NULL,NULL);
 }
 
 static inline int r2_ci_delivery_step(sqlite3 *db,sqlite3 *index)
