@@ -96,6 +96,15 @@ int main(void)
     do {assert(r2_ci_inventory_page(s.index,&v,cursor,5,&p)==1);cursor=p.next;} while(!p.complete);
     assert(cursor.visited==53);
     R2CIInventoryNativeState n={0};
+    sql(s.index,"CREATE TRIGGER invalidate_seed AFTER INSERT ON ci_inventory_native_pass BEGIN "
+        "UPDATE ci_history_epoch SET serial=serial+1 WHERE id=1;"
+        "UPDATE ci_history_epoch_barrier SET serial=(SELECT serial FROM ci_history_epoch WHERE id=1) WHERE id=1; END;");
+    int64_t seed_epoch=scalar(s.index,"SELECT serial FROM ci_history_epoch;");
+    assert(r2_ci_inventory_native_step(s.index,candidate,1000,reader,src,&n)==R2_CI_INV_SWEEP_ERROR);
+    assert(!n.pass && sqlite3_get_autocommit(s.index));
+    assert(!scalar(s.index,"SELECT count(*) FROM ci_inventory_native_pass;"));
+    assert(scalar(s.index,"SELECT serial FROM ci_history_epoch;")==seed_epoch);
+    sql(s.index,"DROP TRIGGER invalidate_seed;");
     assert(r2_ci_inventory_native_step(s.index,candidate,1000,reader,src,&n)==R2_CI_INV_SWEEP_PROGRESS);
     assert(n.phase==R2_CI_INV_NATIVE_READ && n.visited==0);
     int64_t pass=n.pass;
@@ -106,6 +115,16 @@ int main(void)
     assert(scalar(s.index,"SELECT count(*) FROM ci_inventory_native_source;")==4);
     assert(scalar(s.index,"SELECT visited FROM ci_inventory_native_pass;")==4);
     sql(s.index,"DROP TRIGGER fail_native_pass;");
+    sql(s.index,"CREATE TRIGGER invalidate_native_progress AFTER UPDATE ON ci_inventory_native_pass "
+        "WHEN NEW.visited>OLD.visited BEGIN UPDATE ci_history_epoch SET serial=serial+1 WHERE id=1;"
+        "UPDATE ci_history_epoch_barrier SET serial=(SELECT serial FROM ci_history_epoch WHERE id=1) WHERE id=1; END;");
+    int64_t barrier=scalar(s.index,"SELECT serial FROM ci_history_epoch_barrier;");
+    assert(r2_ci_inventory_native_step(s.index,candidate,1000,reader,src,&n)==R2_CI_INV_SWEEP_ERROR);
+    assert(!n.pass && sqlite3_get_autocommit(s.index));
+    assert(scalar(s.index,"SELECT count(*) FROM ci_inventory_native_source;")==4);
+    assert(scalar(s.index,"SELECT visited FROM ci_inventory_native_pass;")==4);
+    assert(scalar(s.index,"SELECT serial FROM ci_history_epoch_barrier;")==barrier);
+    sql(s.index,"DROP TRIGGER invalidate_native_progress;");
     r2_ci_scheduler_close(&s);
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK);
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected statement' WHERE event_id=38;"
@@ -120,6 +139,16 @@ int main(void)
     assert(n.phase==R2_CI_INV_NATIVE_VALIDATE && n.visited==53 && n.resolved==52 && n.admissible==50);
     for(int i=0;i<3;i++)assert(r2_ci_inventory_native_step(s.index,candidate,1000,reader,src,&n)==R2_CI_INV_SWEEP_PROGRESS);
     assert(n.checked==3);
+    sql(s.index,"CREATE TRIGGER invalidate_validation AFTER UPDATE ON ci_inventory_native_pass "
+        "WHEN NEW.checked>OLD.checked BEGIN UPDATE ci_history_epoch SET serial=serial+1 WHERE id=1;"
+        "INSERT INTO ci_history_candidate_epoch(candidate,serial) VALUES(NEW.candidate,"
+        "(SELECT serial FROM ci_history_epoch WHERE id=1)) ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial; END;");
+    int64_t validation_epoch=scalar(s.index,"SELECT serial FROM ci_history_epoch;");
+    assert(r2_ci_inventory_native_step(s.index,candidate,1000,reader,src,&n)==R2_CI_INV_SWEEP_ERROR);
+    assert(!n.pass && sqlite3_get_autocommit(s.index));
+    assert(scalar(s.index,"SELECT checked FROM ci_inventory_native_pass;")==3);
+    assert(scalar(s.index,"SELECT serial FROM ci_history_epoch;")==validation_epoch);
+    sql(s.index,"DROP TRIGGER invalidate_validation;");
     /* A correction to a previously visited root invalidates validation,
        not the completed native traversal. */
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='corrected endpoint' WHERE event_id=1;");
