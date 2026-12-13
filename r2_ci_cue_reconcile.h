@@ -319,28 +319,30 @@ static inline int r2_ci_cue_visit_tx(sqlite3 *db,int64_t global,int64_t *candida
  * remains atomic. Only the visit cursor may advance on a candidate
  * failure; its event cursor and materialized evidence never do.
  * No native reads, inference or classification. */
-static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
+static inline int r2_ci_cue_reconcile_step_using(sqlite3 *db,R2CIIndexBinding layout,
+    const void *expected,R2CICueReconcile *out)
 {
     if(!out) return -1;
     *out=(R2CICueReconcile){0};
-    if(!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+    if(!db || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2EvidenceGeneration q={0};int64_t offer=0,global=0;int done=0;
     R2CICueReconcile v={0};
-    int ok=!r2_ci_cue_state_tx(db,&q,&offer,&done,&global);
+    int ok=(!layout || layout(db,expected)) && !r2_ci_cue_state_tx(db,&q,&offer,&done,&global);
     if(ok && !done) {
         ok=!r2_ci_cue_bootstrap_tx(db,q,offer,&v);
-        if(r2_ci_finish(db,ok)) return -1;
+        if(r2_ci_finish(db,ok && (!layout || layout(db,expected)))) return -1;
         *out=v;return 1;
     }
     if(ok) ok=!r2_ci_cue_visit_tx(db,global,&v.candidate);
-    if(r2_ci_finish(db,ok)) return -1;
+    if(r2_ci_finish(db,ok && (!layout || layout(db,expected)))) return -1;
     if(!v.candidate) return 0;
     /* Expose the failed visit's identity without claiming event progress. */
     out->candidate=v.candidate;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3_stmt *st=NULL;int rc=SQLITE_OK;
     R2EvidenceKey endpoints[2]={0};R2CICueEvent events[R2_CI_CUE_RECONCILE_BATCH]={0};
+    ok=!layout || layout(db,expected);
     if(ok && v.candidate) {
         ok=r2_ci_cue_candidate_tx(db,v.candidate,endpoints,&v.after)==1 &&
             !r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&v.through) &&
@@ -362,7 +364,9 @@ static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
                 r2_evidence_key_equal(&saved[0],&endpoints[0]) && r2_evidence_key_equal(&saved[1],&endpoints[1]);
         }
     }
-    if(r2_ci_finish(db,ok)) return -1;
+    if(r2_ci_finish(db,ok && (!layout || layout(db,expected)))) return -1;
     *out=v;return 1;
 }
+static inline int r2_ci_cue_reconcile_step(sqlite3 *db,R2CICueReconcile *out)
+{return r2_ci_cue_reconcile_step_using(db,NULL,NULL,out);}
 #endif
