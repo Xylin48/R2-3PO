@@ -9303,3 +9303,91 @@ writes remain open. Four-file equivalent prototype and resource
 comparison still required. No main merge, production enrollment,
 deployment, live R2 execution, allocation redesign or deferred subsystem
 integration. Return handoff from Work Mode preserved as received.
+
+PHASE G CONTINUATION — AUDITS 779–789
+Start HEAD: 623fc7a2ec29ad54c7dac6119b5b2343104688e3
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+779 5e5a7d426d8df4b10beeae45fbd46d5c3fdb2f25
+  r2_ci_extended_audit.h: shared transaction audit beginning and
+  original dependency/synthesis checks with explicit transaction mode.
+780 b3f95a1843008d6c6e640f32de5e15d992553f75
+  r2_ci_extended_audit_cursor.h: separate workspace/index epochs,
+  shared lookup key and proof domain. One durable audit unit with
+  exact readback and current chain/role validation.
+781 918f5cb8984b2cddb197e45a42e10741da09e1c8
+  r2_ci_extended_manifest.h: reconstruct shared export from completed
+  durable audit; use existing frame hashing/acceptance.
+782 59ad2d0b5fc2e7dd14ab6e6eb5ef69435477e254
+  tests/r2_ci_single_file_manifest_experiment.h: audit-step and stage
+  build adapters, actual ledger-derived header/frame, independent
+  sealed replay, recheck manifest identity after writes.
+783 9727177dd766ef700e8578d81ec25f6c08ebc774
+  r2_ci_extended_stage.h: exact empty stage extent. Missing nonzero
+  tail, stray zero/negative row or extra tail remain errors.
+784 57686a7a77a368c56c0341eda0543744f023a3c9
+  tests/cognitive_single_file_binding_runtime.c: prepared semantic
+  fixture re-audit, write-fault rollback, legacy decision preservation,
+  workspace-only stage rebuild, complete independent replay.
+785 6d26aeabb40ee9e37da69cb01f8eec59ad45a818
+  r2_ci_extended_decision.h: shared metadata-only offer, pending
+  ownership and historical synthesis-tail decision suppression.
+786 24a4d8755bdb5fbe2818ff2dd7570556a889647f
+  r2_ci_scheduler_runtime.h: reuse byte-identical original pending
+  ownership SQL now in extended_decision.h.
+787 5e04302c9d8b8e01390b32c9633967250645abc4
+  tests/r2_ci_single_file_manifest_experiment.h: completed explicit
+  selection and fresh registry/checkpoint required for offer metadata.
+788 09c2435c31bd842c1ba58d1cb68582b3c5182b79
+  tests/cognitive_single_file_binding_runtime.c: regression definitions
+  for unavailable selection and previously accepted synthesis offer.
+789 4e3130d3eaa9188cf51b143a39ab9e1570c68fb2
+    b48e0fe371ae5c85342f35ae1a0e4f70e7b87ec3
+  r2_ci_extended_audit.h and audit_cursor.h: shared audit helpers
+  require original connection and owned transaction; cursor save
+  requires write state.
+    4f3d516564ac2fece4b73e126ef8fa8de3753081
+  Phase G storage evaluation scope updated.
+
+EVIDENCE:
+- GitHub comparison before docs: 12 ahead, 0 behind, eight files
+  changed, no removed files. Source-text comparison retained 30/30
+  original nontransaction SQL literal groups counted across six
+  changed legacy headers, including scheduler predicate moved intact.
+- Local strict C11 manually transcribed extent function/actual extent
+  SQL seam with minimal struct and prepare adapter:
+  cc -std=c11 -Wall -Wextra -Werror -pedantic extent.c -lsqlite3
+  Nine checks passed: exact empty, missing nonzero tail, valid tail,
+  unexpected frame at zero, independent index namespace, sparse
+  extra tail, negative frame with valid tail, negative-only frame,
+  missing table. ASan/UBSan same checks passed with
+  ASAN_OPTIONS=detect_leaks=0. Not an exact full-header build.
+- Isolated Python SQLite 3.46.1 exact pending and synthesis-tail SQL
+  checks passed on minimal synthetic ledger: three pending lanes,
+  thread isolation, applied/obsolete decision still suppresses same
+  synthesis, newer synthesis and unrelated thread not suppressed,
+  exact existing manifest suppressed.
+- Local environment: getent hosts github.com returned no address;
+  cc 14.2.0; pkg-config sqlite3 3.46.1, openssl 3.5.7, libcurl 8.10.1,
+  json-c 0.18; libpulse unavailable. No complete local checkout found.
+- Full updated C fixtures and exact-head build not performed. The
+  earlier Work Mode results remain historical. Do not claim current
+  full runtime acceptance.
+- Engineering choices: distinct shared audit key/proof domain;
+  reconstitute header within each bounded stage transaction; refuse
+  duplicate offers after a previously accepted synthesis even when
+  migration rekeys its transport. The last policy is deliberately
+  conservative and only used by experimental shared paths. It is not
+  production decision authorization. Binding and contention costs
+  remain unmeasured.
+
+NEXT: exact-head source compilation; run previous/new fixture
+definitions including populated selection, proof restart/invalidation,
+real prepared 53-root audit/build/replay, positive offer with no prior
+decision. Wire actual shared reasoning/checkpoint receipt and extended
+decision save, classification and ordinary knowledge delivery, then
+formation/history/inventory/foreground context. Do not treat an offer
+as an inference authorization. Complete four-file equivalent
+implementation and comparable resource measurements before topology
+selection. No live R2 execution, production enrollment, main merge,
+deployment, allocation redesign or deferred subsystem integration.
