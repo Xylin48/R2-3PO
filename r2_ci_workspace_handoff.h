@@ -13,16 +13,16 @@ typedef struct {
     int has_more;
 } R2CIJobPage;
 
-static inline int r2_ci_job_page(sqlite3 *db,R2CIJobState state,int64_t after,int64_t through,
-    size_t limit,R2CIJobPage *out)
+static inline int r2_ci_job_page_using(sqlite3 *db,R2CIJobState state,int64_t after,int64_t through,
+    size_t limit,R2CIQueueIdentityReader identity,const void *expected,R2CIJobPage *out)
 {
     if (!out) return -1;
     *out=(R2CIJobPage){0};
-    if (!db || state<R2_CI_JOB_PENDING || state>R2_CI_JOB_ACKED || after<0 || through<after ||
+    if (!db || !identity || state<R2_CI_JOB_PENDING || state>R2_CI_JOB_ACKED || after<0 || through<after ||
         !limit || limit>R2_EVIDENCE_MAX_PAGE || !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2EvidenceGeneration queue={0},target={0};
-    int ok=r2_ci_queue_token(db,&queue,&target)==0;
+    int ok=identity(db,expected,&queue,&target)==0;
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(db,"SELECT id FROM main.ci_job WHERE state=?1 AND id>?2 AND id<=?3 ORDER BY id LIMIT ?4;",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,state);
@@ -35,12 +35,18 @@ static inline int r2_ci_job_page(sqlite3 *db,R2CIJobState state,int64_t after,in
         if (sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=page.next_after || id>through) {rc=SQLITE_ERROR;break;}
         if (page.count==limit) {page.has_more=1;rc=SQLITE_DONE;break;}
         R2CIJob *j=&page.jobs[page.count];
-        if (r2_ci_job_read_tx(db,id,j)!=1 || j->state!=state || memcmp(j->queue.bytes,queue.bytes,16) || memcmp(j->target.bytes,target.bytes,16)) {rc=SQLITE_ERROR;break;}
+        if (r2_ci_job_read_using_tx(db,id,identity,expected,j)!=1 || j->state!=state || memcmp(j->queue.bytes,queue.bytes,16) || memcmp(j->target.bytes,target.bytes,16)) {rc=SQLITE_ERROR;break;}
         page.count++;page.next_after=id;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if (r2_ci_finish(db,ok)) return -1;
     *out=page;return 0;
+}
+
+static inline int r2_ci_job_page(sqlite3 *db,R2CIJobState state,int64_t after,int64_t through,
+    size_t limit,R2CIJobPage *out)
+{
+    return r2_ci_job_page_using(db,state,after,through,limit,r2_ci_queue_legacy_identity,NULL,out);
 }
 
 static inline const R2CIActivation *r2_ci_workspace_find(const R2CIWorkspace *w,int64_t id)
@@ -82,14 +88,15 @@ typedef enum {R2_CI_HANDOFF_ERROR=-1,R2_CI_HANDOFF_OK=0,R2_CI_HANDOFF_STALE,
 /* Refresh the activation's observed revision and verify that it is a
  * complete recorded conversation. This does not reactivate, retire or
  * otherwise change workspace state. Only source-backed references qualify. */
-static inline R2CIHandoffResult r2_ci_handoff_refresh_bound(sqlite3 *index,const R2EvidenceGeneration *target,
-    const R2CIActivation *a,R2CISourceReader read,void *context,R2CIRevision *out)
+static inline R2CIHandoffResult r2_ci_handoff_refresh_using(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2CIActivation *a,R2CISourceReader read,void *context,R2CIIndexBinding layout,
+    const void *expected,R2CIRevision *out)
 {
     if (!out) return R2_CI_HANDOFF_ERROR;
     *out=(R2CIRevision){0};
-    if (!a || a->receipt.key.owner!=R2_EVIDENCE_LIFE_LOG || !read) return R2_CI_HANDOFF_ERROR;
+    if (!a || a->receipt.key.owner!=R2_EVIDENCE_LIFE_LOG || !read || (layout && target)) return R2_CI_HANDOFF_ERROR;
     R2CIRevision now={0};R2EvidenceScopedPage p={0};
-    int rc=r2_ci_revision_refresh_bound(index,&a->receipt.key,read,context,
+    int rc=r2_ci_revision_refresh_using(index,&a->receipt.key,read,context,layout,expected,
         target?r2_ci_target_bound:NULL,target,&now,&p);
     if (rc) return rc==1?R2_CI_HANDOFF_RETRY:R2_CI_HANDOFF_ERROR;
     int valid=r2_ci_revision_matches(&a->receipt,&now) && now.observation>=a->receipt.observation &&
@@ -98,6 +105,12 @@ static inline R2CIHandoffResult r2_ci_handoff_refresh_bound(sqlite3 *index,const
     if (!valid) return now.status==R2_CI_RESOLVED || now.status==R2_CI_MISSING || now.status==R2_CI_GENERATION_CHANGED
         ?R2_CI_HANDOFF_STALE:R2_CI_HANDOFF_UNAVAILABLE;
     *out=now;return R2_CI_HANDOFF_OK;
+}
+
+static inline R2CIHandoffResult r2_ci_handoff_refresh_bound(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2CIActivation *a,R2CISourceReader read,void *context,R2CIRevision *out)
+{
+    return r2_ci_handoff_refresh_using(index,target,a,read,context,NULL,NULL,out);
 }
 
 static inline R2CIHandoffResult r2_ci_handoff_refresh(sqlite3 *index,const R2CIActivation *a,
