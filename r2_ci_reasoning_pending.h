@@ -205,6 +205,44 @@ static inline int r2_ci_reasoning_ack(sqlite3 *work,const R2CIReasoningReceipt *
     return r2_ci_finish(work,ok);
 }
 
+/* Both tokens belong to the destination snapshot that receives the
+ * classification, not just the coordinator's earlier discovery. */
+static inline int r2_ci_reasoning_index_bound_tx(sqlite3 *index,const R2CICoordinator *binding)
+{
+    R2EvidenceGeneration target={0},journal={0};
+    return index && binding && !sqlite3_get_autocommit(index) &&
+        !r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(target.bytes,binding->target.bytes,16) && !memcmp(journal.bytes,binding->journal.bytes,16);
+}
+
+/* 1 current observed basis, 0 known changed, 2 currently unavailable,
+ * -1 invalid snapshot. A later refresh of identical bytes is fine, but
+ * an older observation cannot stand in for the actual fresh receipt.
+ * No owner callback runs inside this transaction. */
+static inline int r2_ci_reasoning_basis_current_tx(sqlite3 *index,const R2CIRevision *fresh,size_t count)
+{
+    if(!index || sqlite3_get_autocommit(index) || !fresh || !count || count>R2_CI_REASON_INPUT_MAX) return -1;
+    for(size_t i=0;i<count;i++)
+        if(!r2_evidence_key_valid(&fresh[i].key) || fresh[i].key.owner!=R2_EVIDENCE_LIFE_LOG ||
+            fresh[i].status!=R2_CI_RESOLVED || fresh[i].known!=R2_CI_REV_PRESENT ||
+            fresh[i].revision<=0 || fresh[i].observation<fresh[i].revision) return -1;
+    R2CIRegistryOwner owner={0};
+    int n=r2_ci_registry_read_tx(index,R2_EVIDENCE_LIFE_LOG,&owner);
+    if(n<0) return -1;
+    if(!n || owner.status!=R2_CI_RESOLVED) return 2;
+    int unavailable=0;
+    for(size_t i=0;i<count;i++) {
+        if(memcmp(owner.last_generation.bytes,fresh[i].key.generation.bytes,16)) return 0;
+        R2CIRevision current={0};
+        n=r2_ci_revision_read_tx(index,&fresh[i].key,&current);
+        if(n!=1 || current.observation<fresh[i].observation) return -1;
+        if(current.status==R2_CI_MISSING || current.status==R2_CI_GENERATION_CHANGED) return 0;
+        if(current.status!=R2_CI_RESOLVED) {unavailable=1;continue;}
+        if(!r2_ci_revision_matches(&fresh[i],&current)) return 0;
+    }
+    return unavailable?2:1;
+}
+
 /* 1 examined one receipt (including an unavailable one), 0 no pending
  * ID above the cursor, -1 DB failure. Advance the caller's disposable
  * cursor after examination so one temporarily unavailable source does
@@ -224,56 +262,80 @@ static inline int r2_ci_reasoning_pending_step_range(const R2CICoordinator *bind
     if(memcmp(r.review.target.bytes,binding->target.bytes,16) ||
         memcmp(r.review.journal.bytes,binding->journal.bytes,16)) return -1;
     R2CIReasoningState result=R2_CI_REASON_PENDING;
-    int exists=r2_ci_reasoning_classified_tx(index,&r);
-    if(exists<0) return -1;
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int exists=r2_ci_reasoning_index_bound_tx(index,binding)?r2_ci_reasoning_classified_tx(index,&r):-1;
+    if(r2_ci_finish(index,exists>=0)) return -1;
     if(exists) result=R2_CI_REASON_APPLIED;
     else {
-        R2CIRevision now={0};int ready=1;
+        R2CIRevision now={0},observed[R2_CI_REASON_INPUT_MAX]={0};int ready=1;
         /* The quoted record alone is not the reasoning basis. Recheck all
            supplied utterances (at most three), including unclassified ones. */
         for(size_t i=0;i<r.decision.considered_count;i++) {
             const R2CIRevision *expected=&r.decision.considered[i];
             R2CIRevision current={0};
-            R2CITurnResult fresh=r2_ci_turn_refresh(index,&expected->key,read,source,&current);
+            R2CITurnResult fresh=r2_ci_turn_refresh_bound(index,&binding->target,&expected->key,read,source,&current);
             if(fresh==R2_CI_TURN_ERROR) return -1;
             if(fresh==R2_CI_TURN_STALE || fresh==R2_CI_TURN_INCOMPLETE ||
                 (fresh==R2_CI_TURN_OK && !r2_ci_revision_matches(expected,&current))) {
                 result=R2_CI_REASON_OBSOLETE;ready=0;break;
             }
             if(fresh!=R2_CI_TURN_OK) ready=0;
-            else if(r2_evidence_key_equal(&expected->key,&r.decision.source.key)) now=current;
+            else {
+                observed[i]=current;
+                if(r2_evidence_key_equal(&expected->key,&r.decision.source.key)) now=current;
+            }
         }
         if(ready && r2_ci_revision_matches(&r.decision.source,&now)) {
             /* Verify the reviewed basis and insert the pinned classification
                in one index transaction, with no native owner locks held. */
             if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-            R2CIConceptReview current={0};found=r2_ci_concept_review_tx(index,r.review.candidate,&current);
-            exists=r2_ci_reasoning_classified_tx(index,&r);
-            int ok=found>=0 && exists>=0,comparison_current=1;
-            if(ok && !exists && r.comparison.id) {
-                R2CIComparisonCue cue={0};
-                int n=r2_ci_candidate_cue_next_tx(index,r.review.candidate,r.comparison.id-1,r.comparison.id,&cue);
-                ok=n>=0;
-                comparison_current=n==1 && cue.id==r.comparison.id &&
-                    r2_evidence_key_equal(&cue.key,&r.comparison.key);
-            }
+            exists=r2_ci_reasoning_index_bound_tx(index,binding)?r2_ci_reasoning_classified_tx(index,&r):-1;
+            int ok=exists>=0;
             if(ok && exists) result=R2_CI_REASON_APPLIED;
-            else if(ok && (!found || !comparison_current || !r2_ci_concept_same(&r.review,&current))) result=R2_CI_REASON_OBSOLETE;
             else if(ok) {
-                R2CILineage v={.evidence=now,.root=now,.basis=R2_CI_LINEAGE_DIRECT};
-                int rc=r2_ci_candidate_add_lineage_tx(index,r.review.candidate,&v,r.decision.polarity);
-                if(rc<0) ok=0;
-                else if(rc==1) result=R2_CI_REASON_CAPACITY;
-                else result=R2_CI_REASON_APPLIED;
+                int basis=r2_ci_reasoning_basis_current_tx(index,observed,r.decision.considered_count);
+                if(basis<0) ok=0;
+                else if(basis==0) result=R2_CI_REASON_OBSOLETE;
+                else if(basis==1) {
+                    R2CIConceptReview current={0};
+                    found=r2_ci_concept_review_tx(index,r.review.candidate,&current);
+                    ok=found>=0;
+                    int comparison_current=1;
+                    if(ok && found && r.comparison.id) {
+                        R2CIComparisonCue cue={0};
+                        int n=r2_ci_candidate_cue_next_tx(index,r.review.candidate,r.comparison.id-1,r.comparison.id,&cue);
+                        ok=n>=0;
+                        comparison_current=n==1 && cue.id==r.comparison.id &&
+                            r2_evidence_key_equal(&cue.key,&r.comparison.key);
+                    }
+                    if(ok && (!found || !comparison_current || !r2_ci_concept_same(&r.review,&current)))
+                        result=R2_CI_REASON_OBSOLETE;
+                    else if(ok) {
+                        R2CILineage v={.evidence=now,.root=now,.basis=R2_CI_LINEAGE_DIRECT};
+                        int rc=r2_ci_candidate_add_lineage_tx(index,r.review.candidate,&v,r.decision.polarity);
+                        if(rc<0) ok=0;
+                        else if(rc==1) result=R2_CI_REASON_CAPACITY;
+                        else {
+                            /* The append and all its premises must still
+                               agree after any destination-side writes. */
+                            ok=r2_ci_reasoning_classified_tx(index,&r)==1 &&
+                                r2_ci_reasoning_basis_current_tx(index,observed,r.decision.considered_count)==1;
+                            if(ok) result=R2_CI_REASON_APPLIED;
+                        }
+                    }
+                }
             }
+            if(ok) ok=r2_ci_reasoning_index_bound_tx(index,binding);
             /* A capacity refusal may have touched reference rows; roll back
                that attempt. The workspace receipt still records the outcome. */
-            if(result==R2_CI_REASON_CAPACITY) {
+            if(ok && result==R2_CI_REASON_CAPACITY) {
                 if(sqlite3_exec(index,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
             } else if(r2_ci_finish(index,ok)) return -1;
         }
     }
-    if(result!=R2_CI_REASON_PENDING && r2_ci_reasoning_ack(work,&r,result)) return -1;
+    if(result!=R2_CI_REASON_PENDING &&
+        (r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
+         r2_ci_reasoning_ack(work,&r,result))) return -1;
     r.state=result;*out=r;return 1;
 }
 
