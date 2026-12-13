@@ -241,4 +241,29 @@ static inline int r2_ci_single_file_process_claim(sqlite3 *db,const R2CISingleFi
     }
     return r2_ci_single_file_finish_write(db,expected,result>=0)?-1:result;
 }
+
+/* Release a completed local attempt only if it has no committed
+ * destination receipt and still carries this serialized test owner.
+ * A prior owner's abandoned attempt is never automatically reclaimed. */
+static inline int r2_ci_single_file_release_uncommitted(sqlite3 *db,
+    const R2CISingleFileExpected *expected,const R2CIJob *job,const R2EvidenceGeneration *owner)
+{
+    if(!job || !r2_evidence_generation_valid(owner) ||
+        r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2CISingleClaimBinding binding={expected,job,owner};
+    R2CIJob current={0};int64_t episode=0;
+    int found=r2_ci_job_read_using_tx(db,job->id,r2_ci_single_file_queue_identity,expected,&current);
+    int n=-1;
+    if(found==1 && r2_ci_job_same_claim(job,&current)) {
+        int owned=r2_ci_job_owner_tx(db,current.id,current.attempt,owner,0);
+        if(!owned) n=0;
+        else if(owned==1 && r2_ci_single_file_claim_bound(db,&binding)) {
+            int receipt=r2_ci_receipt_tx(db,&job->input,&episode);
+            if(receipt==1) n=0;
+            else if(receipt==0 && !r2_ci_job_transition_using_tx(db,
+                r2_ci_single_file_queue_identity,expected,job,R2_CI_JOB_DEFERRED,0,NULL,owner)) n=1;
+        }
+    } else if(found>=0) n=0;
+    return r2_ci_single_file_finish_write(db,expected,n>=0)?-1:n;
+}
 #endif
