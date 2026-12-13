@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 from r2_cognitive_mixed_extended import (
-    FEEDBACK_QUERY, REASONING_PREFIX, feedback_choice, feedback_delivery,
+    FEEDBACK_QUERY, REASONING_PREFIX, feedback_choice, feedback_choice_from_native, feedback_delivery,
     verify_feedback_model_input,
 )
 
@@ -104,6 +104,81 @@ class FeedbackInputTest(unittest.TestCase):
                 changed[index]["messages"][-1]["content"] = json.dumps(data)
                 with self.assertRaises(AssertionError):
                     verify_feedback_model_input(changed, receipt, CANDIDATE, QUERY, ANCHOR_TEXT)
+
+
+class NativeFeedbackChoiceTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.workspace = Path(temp.name)
+        (self.workspace / "R2").mkdir()
+        self.db = sqlite3.connect(self.workspace / "R2" / "r2_memory.db")
+        self.addCleanup(self.db.close)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript("""
+            CREATE TABLE r2_ci_store_identity(id,generation);
+            CREATE TABLE r2_log_events(id);
+            CREATE TABLE r2_log_conversations(event_id,user_text,assistant_text);
+        """)
+        with self.db:
+            self.db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (GENERATION,))
+
+    def choice(self, data=None, generation=GENERATION):
+        data = reasoning_input() if data is None else data
+        result = feedback_choice_from_native(json.dumps(data), self.workspace, generation,
+                                             CANDIDATE, QUERY, "Actual reply")
+        return json.loads(result) if result is not None else None
+
+    def turn(self, event=EVENT, text=QUERY, reply="Actual reply"):
+        self.db.execute("INSERT INTO r2_log_events VALUES(?)", (event,))
+        self.db.execute("INSERT INTO r2_log_conversations VALUES(?,?,?)", (event, text, reply))
+
+    def test_before_foreground_observer(self):
+        # Separate reader sees only committed native evidence, even
+        # when the fixture callback is installed before sending the turn.
+        self.assertIsNone(self.choice())
+        self.db.execute("BEGIN")
+        self.turn()
+        self.assertIsNone(self.choice())
+        self.db.commit()
+        self.assertEqual(self.choice()["classification"],
+                         {"slot": 2, "polarity": -1, "quote": QUERY})
+
+    def test_wrong_event_and_text(self):
+        with self.db:
+            self.turn(event=EVENT + 1)
+        self.assertIsNone(self.choice()["classification"])
+        data = reasoning_input()
+        data["utterances"][0]["native_event"] = EVENT + 1
+        self.assertEqual(self.choice(data)["classification"]["polarity"], -1)
+        with self.db:
+            self.db.execute("UPDATE r2_log_conversations SET user_text='different'")
+        self.assertIsNone(self.choice(data))
+
+    def test_missing_event_owner(self):
+        with self.db:
+            self.turn()
+            self.db.execute("DELETE FROM r2_log_events")
+        self.assertIsNone(self.choice())
+
+    def test_duplicate_turn_and_wrong_reply(self):
+        with self.db:
+            self.turn(reply="Wrong reply")
+        with self.assertRaises(AssertionError):
+            self.choice()
+        with self.db:
+            self.db.execute("UPDATE r2_log_conversations SET assistant_text='Actual reply'")
+            self.turn(event=EVENT + 1)
+        with self.assertRaises(AssertionError):
+            self.choice()
+
+    def test_generation_change(self):
+        with self.db:
+            self.turn()
+            self.db.execute("UPDATE r2_ci_store_identity SET generation=?", (TOKEN,))
+        with self.assertRaises(AssertionError):
+            self.choice()
+        self.assertEqual(self.choice(generation=TOKEN)["classification"]["polarity"], -1)
 
 
 class FeedbackReceiptTest(unittest.TestCase):
