@@ -761,8 +761,171 @@ def audit_cognitive_binding(paths: dict[str, Path],
     return result
 
 
+def audit_cognitive_handoffs(paths: dict[str, Path], binding: dict[str, Any]) -> dict[str, Any]:
+    """Offline read-only cross-store checks, not a new owner or migration.
+
+    Use one query-only connection over detached files so joins compare exact
+    identities without loading entire archives into Python. Old generations,
+    pending claims, unresolved source observations, and unvisited coverage
+    are not corruption merely because they have not completed.
+    """
+    result: dict[str, Any] = {"status": "checked", "checks": {}, "error": None}
+    if binding["status"] != "bound":
+        return {**result, "status": "not_checked", "reason": "no complete bound cognitive set"}
+    db = sqlite3.connect(":memory:", uri=True, timeout=2.0)
+    db.row_factory = sqlite3.Row
+    try:
+        for alias, name in zip(("work", "queue", "idx", "native"),
+                               (*COGNITIVE_DATABASES, "r2_memory.db")):
+            path = paths[name]
+            if _path_has_symlink_component(path) or not path.is_file():
+                raise ValueError(f"invalid detached role: {name}")
+            db.execute(f"ATTACH DATABASE ? AS {alias}", (path.resolve().as_uri() + "?mode=ro",))
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        queue_token = bytes.fromhex(binding["identities"]["queue"])
+        # Count violations and retain at most eight numeric identifiers.
+        # No source text or model payload is returned by these queries.
+        def check(name: str, query: str, args: tuple = ()) -> None:
+            count = db.execute("SELECT count(*) FROM (" + query + ")", args).fetchone()[0]
+            samples = [row[0] for row in db.execute(query + " LIMIT 8", args)]
+            result["checks"][name] = {"status": "invalid" if count else "ok",
+                                      "violations": count, "sample_ids": samples}
+
+        def table_exists(schema: str, table: str) -> bool:
+            return db.execute(f"SELECT count(*) FROM {schema}.sqlite_schema "
+                              "WHERE type='table' AND name=? COLLATE NOCASE", (table,)).fetchone()[0] == 1
+
+        check("job_observation", """
+            SELECT j.id FROM queue.ci_job j
+            LEFT JOIN idx.ci_source_revision r ON r.generation=j.generation
+              AND r.owner=j.owner AND r.native_id=j.native_id
+            WHERE r.native_id IS NULL OR r.observation<j.observation OR r.revision<j.revision
+               OR (r.revision=j.revision AND (r.known<>1 OR r.digest IS NOT j.digest))
+            ORDER BY j.id
+        """)
+        check("acknowledged_turn_receipt", """
+            SELECT j.id FROM queue.ci_job j LEFT JOIN idx.ci_turn_receipt r
+              ON r.generation=j.generation AND r.owner=j.owner AND r.native_id=j.native_id
+              AND r.revision=j.revision AND r.digest=j.digest AND r.method=j.method
+            WHERE j.state=5 AND (r.episode IS NULL OR r.episode IS NOT j.episode)
+            ORDER BY j.id
+        """)
+        check("turn_receipt_anchor", """
+            SELECT r.native_id FROM idx.ci_turn_receipt r
+            LEFT JOIN idx.ci_episode e ON e.id=r.episode AND e.kind='conversation_turn'
+            LEFT JOIN idx.ci_ref a ON a.id=e.anchor_ref
+            LEFT JOIN idx.ci_member m ON m.episode_id=e.id AND m.ref_id=e.anchor_ref AND m.role=1
+            WHERE e.id IS NULL OR a.id IS NULL OR m.ref_id IS NULL OR a.generation IS NOT r.generation
+               OR a.owner IS NOT r.owner OR a.native_id IS NOT r.native_id
+            ORDER BY r.native_id
+        """)
+        # Delivery may be interrupted between starting and finishing a
+        # change. Its active event is the next actual journal ID, not done+1.
+        delivery = db.execute("SELECT done,active,through_id,after_id FROM work.ci_delivery WHERE id=1").fetchone()
+        if delivery is None:
+            raise ValueError("missing workspace delivery checkpoint")
+        done, active, through, after = delivery
+        valid = (all(type(value) is int for value in delivery) and done >= 0 and after >= 0 and
+                 through >= after and (active > done if active else through == after == 0))
+        if valid and done:
+            valid = db.execute("SELECT 1 FROM idx.ci_change WHERE id=?", (done,)).fetchone() is not None
+        if valid and active:
+            following = db.execute("SELECT min(id) FROM idx.ci_change WHERE id>?", (done,)).fetchone()[0]
+            valid = following == active
+        result["checks"]["delivery_checkpoint"] = {
+            "status": "ok" if valid else "invalid", "done": done, "active": active,
+            "through": through, "after": after,
+        }
+
+        # All seven current core evidence adapters share the native memory
+        # store. Older source generations are retained, not rewritten.
+        generation = None
+        if table_exists("native", "r2_ci_store_identity"):
+            rows = db.execute("SELECT id,generation FROM native.r2_ci_store_identity LIMIT 2").fetchall()
+            if (len(rows) != 1 or rows[0][0] != 1 or not isinstance(rows[0][1], bytes)
+                    or len(rows[0][1]) != 16 or not any(rows[0][1])):
+                raise ValueError("invalid native evidence generation")
+            generation = rows[0][1]
+        result["native_generation"] = generation.hex() if generation else None
+        result["source_revision_counts"] = [
+            {"owner": row[0], "current_generation": row[1], "historical_generation": row[2]}
+            for row in db.execute("SELECT owner,sum(generation IS ?),sum(generation IS NOT ?) "
+                                  "FROM idx.ci_source_revision GROUP BY owner ORDER BY owner",
+                                  (generation, generation))
+        ]
+        result["job_states"] = {str(row[0]): row[1] for row in db.execute(
+            "SELECT state,count(*) FROM queue.ci_job GROUP BY state ORDER BY state")}
+
+        if table_exists("idx", "ci_turn_feed"):
+            selected = db.execute("""
+                SELECT f.scan_id,s.generation,s.through_id,s.after_id,s.done,q.queue
+                FROM idx.ci_turn_feed f LEFT JOIN idx.ci_turn_scan s ON s.id=f.scan_id
+                LEFT JOIN idx.ci_turn_scan_queue q ON q.scan_id=f.scan_id WHERE f.queue=?
+            """, (queue_token,)).fetchone()
+            if selected is None:
+                result["checks"]["native_feed"] = {"status": "not_selected"}
+            else:
+                scan, source_generation, high, cursor, finished, scan_queue = selected
+                native_high = (db.execute("SELECT coalesce(max(id),0) FROM native.r2_log_events WHERE id>0").fetchone()[0]
+                               if table_exists("native", "r2_log_events") else None)
+                valid = (scan_queue == queue_token and generation is not None and source_generation == generation and
+                         all(type(value) is int for value in (scan, high, cursor, finished, native_high)) and
+                         scan > 0 and 0 <= cursor <= high <= native_high and finished in (0,1) and
+                         (not finished or cursor == high))
+                result["checks"]["native_feed"] = {"status": "ok" if valid else "invalid",
+                    "scan": scan, "pinned_through": high, "examined_through": cursor,
+                    "done": finished, "native_through": native_high,
+                    "generation_matches": generation is not None and source_generation == generation}
+            if table_exists("idx", "ci_turn_scan_gap"):
+                columns = {row[1] for row in db.execute("PRAGMA idx.table_info(ci_turn_scan_gap)")}
+                if "repaired_job" in columns:
+                    check("queue_bound_gap_repair", """
+                        SELECT g.native_id FROM idx.ci_turn_scan_gap g
+                        JOIN idx.ci_turn_scan_queue q ON q.scan_id=g.scan_id
+                        JOIN idx.ci_turn_scan s ON s.id=g.scan_id
+                        LEFT JOIN queue.ci_job j ON j.id=g.repaired_job
+                        WHERE q.queue=? AND g.repaired_job IS NOT NULL
+                          AND (j.id IS NULL OR j.owner<>2 OR j.native_id IS NOT g.native_id
+                               OR j.generation IS NOT s.generation)
+                        ORDER BY g.scan_id,g.native_id
+                    """, (queue_token,))
+                    result["unrepaired_gaps"] = db.execute(
+                        "SELECT count(*) FROM idx.ci_turn_scan_gap WHERE repaired_job IS NULL").fetchone()[0]
+                else:
+                    result["checks"]["queue_bound_gap_repair"] = {"status": "not_checked", "reason": "legacy schema"}
+        else:
+            result["checks"]["native_feed"] = {"status": "not_checked", "reason": "legacy schema"}
+
+        if table_exists("idx", "ci_formation_result") and table_exists("queue", "ci_formation_offer"):
+            check("formation_result_offer", """
+                SELECT r.offer FROM idx.ci_formation_result r
+                LEFT JOIN queue.ci_formation_offer o ON o.id=r.offer
+                WHERE r.queue=? AND (o.id IS NULL OR o.generation IS NOT r.generation
+                    OR o.prior_id IS NOT r.prior_id OR o.turn_id IS NOT r.turn_id
+                    OR (o.state=2 AND o.candidate IS NOT r.candidate))
+                ORDER BY r.offer
+            """, (queue_token,))
+            # Earlier decision APIs predate formation-result metadata.
+            # Do not fabricate their origin or fail them solely for absence.
+            result["decisions_without_origin"] = db.execute("""
+                SELECT count(*) FROM queue.ci_formation_offer o LEFT JOIN idx.ci_formation_result r
+                    ON r.queue=? AND r.offer=o.id WHERE o.state=2 AND r.offer IS NULL
+            """, (queue_token,)).fetchone()[0]
+        else:
+            result["checks"]["formation_result_offer"] = {"status": "not_checked", "reason": "legacy schema"}
+        if any(check_result["status"] == "invalid" for check_result in result["checks"].values()):
+            result.update(status="invalid", error="cognitive handoff or native feed inconsistency")
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        result.update(status="invalid", error=str(exc))
+    finally:
+        db.close()
+    return result
+
+
 def audit_root(root: Path, *, gameboy_root: Path | None = None,
-               cognitive_paths: dict[str, Path] | None = None) -> dict[str, Any]:
+               cognitive_paths: dict[str, Path] | None = None,
+               verify_handoffs: bool = False) -> dict[str, Any]:
     reports: dict[str, dict[str, Any]] = {}
     paths = _database_paths(root, gameboy_root, cognitive_paths)
     path_error = None
@@ -806,6 +969,8 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None,
     elif marker_present and missing:
         marker_error = "initialized native set is missing required stores"
     cognitive = audit_cognitive_binding(paths, reports) if cognitive_paths is not None else None
+    handoffs = (audit_cognitive_handoffs(paths, cognitive) if verify_handoffs and cognitive is not None
+                and not path_error and not reports["r2_memory.db"]["error"] else None)
     relationship_failures = [
         item for item in relationships
         if item["status"] == "error" or item.get("orphan_count", 0) > 0
@@ -823,6 +988,7 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None,
         "initialized_marker": {"present": marker_present, "error": marker_error},
         "path_error": path_error,
         "cognitive": cognitive,
+        "cognitive_handoffs": handoffs,
         "summary": {
             "found": len(required_existing),
             "expected": len(DATABASES),
@@ -960,11 +1126,12 @@ def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: boo
         raise ValueError("snapshot manifest is not verified: " + str(manifest["error"]))
     paths = ({name: root / name for name in COGNITIVE_DATABASES}
              if manifest["cognitive_configured"] else None)
-    report = audit_root(root, cognitive_paths=paths)
+    report = audit_root(root, cognitive_paths=paths, verify_handoffs=True)
     summary = report["summary"]
     if (summary["integrity_failures"] or summary["relationship_failures"] or
             report["path_error"] or report["initialized_marker"]["error"] or
             (report["cognitive"] and report["cognitive"]["error"]) or
+            (report["cognitive_handoffs"] and report["cognitive_handoffs"]["error"]) or
             (summary["missing"] and not (legacy_memory_only and _recognized_legacy_memory(report)))):
         raise ValueError("snapshot logical audit failed; preserve original set for review")
     # An established native set must also satisfy the core's table
@@ -1038,7 +1205,8 @@ def restore_snapshot_set(source: Path, destination: Path, *,
             if (_snapshot_digest(stage / SNAPSHOT_MANIFEST) != original_manifest or
                     _snapshot_digest(source / SNAPSHOT_MANIFEST) != original_manifest or
                     verify_snapshot_manifest(source) != manifest or
-                    restored_manifest != manifest or restored["cognitive"] != original["cognitive"]):
+                    restored_manifest != manifest or restored["cognitive"] != original["cognitive"] or
+                    restored["cognitive_handoffs"] != original["cognitive_handoffs"]):
                 raise ValueError("source or restored set changed during capture")
             # Integrity audits must not have changed captured bytes.
             if verify_snapshot_manifest(stage) != manifest:
@@ -1053,7 +1221,8 @@ def restore_snapshot_set(source: Path, destination: Path, *,
             if stage is not None and not published:
                 shutil.rmtree(stage)
     return {"status": "restored", "destination": str(destination), "manifest": manifest,
-            "cognitive": restored["cognitive"], "activated": False}
+            "cognitive": restored["cognitive"], "cognitive_handoffs": restored["cognitive_handoffs"],
+            "activated": False}
 
 
 def main() -> int:
@@ -1141,7 +1310,8 @@ def main() -> int:
                               if (snapshot_created and cognitive_paths is not None) or
                               (manifest and manifest["cognitive_configured"] is True) else cognitive_paths)
     report = audit_root(audit_root_path, gameboy_root=None if snapshot_created else args.gameboy_root,
-                        cognitive_paths=report_cognitive_paths)
+                        cognitive_paths=report_cognitive_paths,
+                        verify_handoffs=bool(manifest and manifest["status"] == "verified"))
     report["snapshot_manifest"] = manifest
     summary = report["summary"]
     recognized_legacy = args.legacy_memory_only and snapshot_created and _recognized_legacy_memory(report)
@@ -1191,6 +1361,11 @@ def main() -> int:
             print(f"Cognitive set: {cognitive['status']}")
             if cognitive["error"]:
                 print(f"  COGNITIVE ERROR: {cognitive['error']}")
+        if report["cognitive_handoffs"] is not None:
+            handoffs = report["cognitive_handoffs"]
+            print(f"Cognitive handoffs: {handoffs['status']}")
+            if handoffs["error"]:
+                print(f"  HANDOFF ERROR: {handoffs['error']}")
         summary = report["summary"]
         print(f"Summary: {summary['found']}/{summary['expected']} required database files found; "
               f"{summary['optional_found']}/{summary['optional_expected']} optional device database files found; "
@@ -1229,6 +1404,7 @@ def main() -> int:
                   (manifest and manifest["status"] != "verified") or
                   report["path_error"] or report["initialized_marker"]["error"] or
                   (report["cognitive"] and report["cognitive"]["error"]) or
+                  (report["cognitive_handoffs"] and report["cognitive_handoffs"]["error"]) or
                   report.get("visual_archive", {}).get("error")) else 0
 
 

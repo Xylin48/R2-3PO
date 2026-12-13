@@ -252,16 +252,40 @@ class DatabasePreflightTests(unittest.TestCase):
                 if path == w:
                     db.execute("CREATE TABLE ci_workspace_meta(id INTEGER PRIMARY KEY,store BLOB)")
                     db.execute("INSERT INTO ci_workspace_meta VALUES(1,?)", (workspace,))
-                    db.execute("CREATE TABLE ci_delivery(id INTEGER PRIMARY KEY,target BLOB,journal BLOB)")
-                    db.execute("INSERT INTO ci_delivery VALUES(1,?,?)", (target,journal))
+                    db.execute("CREATE TABLE ci_delivery(id INTEGER PRIMARY KEY,target BLOB,journal BLOB,"
+                               "done INTEGER,active INTEGER,through_id INTEGER,after_id INTEGER)")
+                    db.execute("INSERT INTO ci_delivery VALUES(1,?,?,0,0,0,0)", (target,journal))
                 elif path == q:
                     db.execute("CREATE TABLE ci_queue_meta(id INTEGER PRIMARY KEY,token BLOB,target BLOB)")
                     db.execute("INSERT INTO ci_queue_meta VALUES(1,?,?)", (queue,target))
+                    db.execute("CREATE TABLE ci_job(id INTEGER PRIMARY KEY,generation BLOB,owner INTEGER,"
+                               "native_id INTEGER,revision INTEGER,digest BLOB,observation INTEGER,method INTEGER,"
+                               "state INTEGER,attempt INTEGER,episode INTEGER)")
+                    db.execute("CREATE TABLE ci_formation_offer(id INTEGER PRIMARY KEY,generation BLOB,"
+                               "prior_id INTEGER,turn_id INTEGER,state INTEGER,candidate INTEGER)")
                 else:
                     db.execute("CREATE TABLE ci_consolidation_meta(id INTEGER PRIMARY KEY,token BLOB)")
                     db.execute("INSERT INTO ci_consolidation_meta VALUES(1,?)", (target,))
                     db.execute("CREATE TABLE ci_change_meta(id INTEGER PRIMARY KEY,token BLOB)")
                     db.execute("INSERT INTO ci_change_meta VALUES(1,?)", (journal,))
+                    db.executescript("""
+                        CREATE TABLE ci_change(id INTEGER PRIMARY KEY);
+                        CREATE TABLE ci_source_revision(generation BLOB,owner INTEGER,native_id INTEGER,
+                            observation INTEGER,revision INTEGER,known INTEGER,digest BLOB,
+                            PRIMARY KEY(generation,owner,native_id));
+                        CREATE TABLE ci_ref(id INTEGER PRIMARY KEY,generation BLOB,owner INTEGER,native_id INTEGER);
+                        CREATE TABLE ci_episode(id INTEGER PRIMARY KEY,anchor_ref INTEGER,kind TEXT);
+                        CREATE TABLE ci_member(episode_id INTEGER,ref_id INTEGER,role INTEGER);
+                        CREATE TABLE ci_turn_receipt(generation BLOB,owner INTEGER,native_id INTEGER,
+                            revision INTEGER,digest BLOB,method INTEGER,episode INTEGER);
+                        CREATE TABLE ci_turn_scan(id INTEGER PRIMARY KEY,generation BLOB,through_id INTEGER,
+                            after_id INTEGER,done INTEGER);
+                        CREATE TABLE ci_turn_scan_queue(scan_id INTEGER PRIMARY KEY,queue BLOB);
+                        CREATE TABLE ci_turn_feed(queue BLOB PRIMARY KEY,scan_id INTEGER);
+                        CREATE TABLE ci_turn_scan_gap(scan_id INTEGER,native_id INTEGER,repaired_job INTEGER);
+                        CREATE TABLE ci_formation_result(queue BLOB,offer INTEGER,generation BLOB,
+                            prior_id INTEGER,turn_id INTEGER,candidate INTEGER);
+                    """)
         return paths
 
     def test_configured_cognitive_set_snapshot_and_binding(self):
@@ -369,6 +393,68 @@ class DatabasePreflightTests(unittest.TestCase):
             os.mkfifo(work, 0o600)
             self.assertIn("invalid snapshot file", audit.verify_snapshot_manifest(first)["error"])
             work.unlink()
+
+    def test_detached_handoffs_distinguish_pending_from_impossible_acknowledgment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in audit.DATABASES:
+                sqlite3.connect(root / name).close()
+            paths = self._cognitive_set(root)
+            native = root / "r2_memory.db"
+            generation, digest, queue_token = bytes([8])*16, bytes([9])*32, bytes([2])*16
+            work, queue, index = paths.values()
+            with contextlib.closing(sqlite3.connect(native)) as db, db:
+                db.executescript("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB);"
+                                 "CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY);"
+                                 "INSERT INTO r2_log_events VALUES(9);")
+                db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (generation,))
+            with contextlib.closing(sqlite3.connect(index)) as db, db:
+                db.execute("INSERT INTO ci_source_revision VALUES(?,2,9,2,1,1,?)", (generation,digest))
+                db.execute("INSERT INTO ci_ref VALUES(1,?,2,9)", (generation,))
+                db.execute("INSERT INTO ci_episode VALUES(7,1,'conversation_turn')")
+                db.execute("INSERT INTO ci_member VALUES(7,1,1)")
+                db.execute("INSERT INTO ci_turn_receipt VALUES(?,2,9,1,?,1,7)", (generation,digest))
+                db.execute("INSERT INTO ci_turn_scan VALUES(1,?,9,5,0)", (generation,))
+                db.execute("INSERT INTO ci_turn_scan_queue VALUES(1,?)", (queue_token,))
+                db.execute("INSERT INTO ci_turn_feed VALUES(?,1)", (queue_token,))
+                db.execute("INSERT INTO ci_change VALUES(2),(6)")
+                db.execute("INSERT INTO ci_turn_scan_gap VALUES(1,9,1)")
+                db.execute("INSERT INTO ci_formation_result VALUES(?,2,?,3,9,NULL)", (queue_token,generation))
+            with contextlib.closing(sqlite3.connect(queue)) as db, db:
+                db.execute("INSERT INTO ci_job VALUES(1,?,2,9,1,?,1,1,2,1,NULL)", (generation,digest))
+                db.execute("INSERT INTO ci_formation_offer VALUES(2,?,3,9,1,NULL)", (generation,))
+            with contextlib.closing(sqlite3.connect(work)) as db, db:
+                db.execute("UPDATE ci_delivery SET done=2,active=6,through_id=7,after_id=4")
+            def observe():
+                return audit.audit_root(root, cognitive_paths=paths, verify_handoffs=True)["cognitive_handoffs"]
+            self.assertEqual(observe()["status"], "checked")
+            self.assertEqual(observe()["job_states"], {"2":1})
+            self.assertEqual(observe()["checks"]["native_feed"]["examined_through"], 5)
+            # A receipt with an unacknowledged claim is valid crash recovery.
+            # An acknowledgment for the wrong episode is not.
+            with contextlib.closing(sqlite3.connect(queue)) as db, db:
+                db.execute("UPDATE ci_job SET state=5,episode=8")
+            self.assertEqual(observe()["checks"]["acknowledged_turn_receipt"]["violations"], 1)
+            with contextlib.closing(sqlite3.connect(queue)) as db, db:
+                db.execute("UPDATE ci_job SET episode=7")
+            with contextlib.closing(sqlite3.connect(index)) as db, db:
+                db.execute("UPDATE ci_source_revision SET observation=0")
+                db.execute("DELETE FROM ci_member")
+            bad = observe()["checks"]
+            self.assertEqual(bad["job_observation"]["violations"], 1)
+            self.assertEqual(bad["turn_receipt_anchor"]["violations"], 1)
+            with contextlib.closing(sqlite3.connect(index)) as db, db:
+                db.execute("UPDATE ci_source_revision SET observation=2")
+                db.execute("INSERT INTO ci_member VALUES(7,1,1)")
+                db.execute("DELETE FROM ci_change WHERE id=6")
+                db.execute("UPDATE ci_turn_scan SET through_id=10")
+                db.execute("UPDATE ci_turn_scan_gap SET repaired_job=99")
+                db.execute("UPDATE ci_formation_result SET prior_id=4")
+            bad = observe()["checks"]
+            self.assertEqual(bad["delivery_checkpoint"]["status"], "invalid")
+            self.assertEqual(bad["native_feed"]["status"], "invalid")
+            self.assertEqual(bad["queue_bound_gap_repair"]["violations"], 1)
+            self.assertEqual(bad["formation_result_offer"]["violations"], 1)
 
     def test_detached_restore_preserves_exact_set_and_never_replaces(self):
         with tempfile.TemporaryDirectory() as directory:

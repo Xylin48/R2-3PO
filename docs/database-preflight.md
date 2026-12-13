@@ -205,3 +205,26 @@ assets remain separate. A structured memory-only legacy snapshot requires
 explicit `--legacy-memory-only` to restore; absent native roles stay absent
 until the existing migration code provisions them. Never use this command
 to overwrite historical data or automatically activate the core.
+
+
+### Detached cross-store handoff audit
+
+Sealed snapshot verification and detached restoration additionally inspect
+the scheduler's actual durable handoffs using read-only attached SQLite
+files. They verify queue observations against the revision registry,
+acknowledged jobs against exact turn receipts and episode anchors, the
+workspace delivery cursor against real journal events, the selected native
+feed against its original generation and current native high-water mark,
+and current-queue gap repair and formation-result references.
+
+An unfinished scan, pending claim with an already committed receipt, or
+pending formation offer with a result is not itself corruption. Those
+are valid restart states. Historical generations and older decisions
+without formation-origin metadata are retained and reported, not
+rewritten. Older schemas that lack optional handoff tables are reported
+as not checked. A contradictory selected native feed or handoff blocks
+normal detached restoration, but capture still preserves the source set.
+This audit does not verify every native payload digest, semantic inference,
+or all extended knowledge dependencies; it verifies the listed durable
+handoff invariants. It runs on detached snapshot verification, not each
+foreground or recurrent scheduler visit.
