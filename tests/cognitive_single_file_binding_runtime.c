@@ -506,7 +506,8 @@ static int exercise_formation_admission(sqlite3 *db,const R2CISingleFileExpected
     r2_evidence_scoped_release(&page);
     if(!ok) return -1;
     int64_t ids[2]={2,3};
-    R2CITurnCueReceipt cues[2]={{0},cue},selected={0},stale=cue;
+    R2CITurnCueReceipt cues[2]={0},selected={0},stale=cue;
+    cues[1]=cue;
     stale.digest[0]^=1;
     if(r2_ci_turn_formation_cue_select(generation,ids,2,cues,gap_reader,reader,&selected)!=1 ||
         !r2_evidence_key_equal(&selected.key,&cue.key) || memcmp(selected.digest,cue.digest,32)) return -1;
