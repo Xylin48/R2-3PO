@@ -62,4 +62,33 @@ static inline int r2_ci_single_file_stage_build(sqlite3 *db,const R2CISingleFile
     if(e.scan.shared_layout) memcpy(manifest,e.header.digest,32);
     return n;
 }
+
+/* Only an explicitly completed current selection can expose a proposed
+ * extended offer. No receipt, intent, or learned relation is written.
+ * This does not itself permit inference or a subsequent decision save. */
+static inline int r2_ci_single_file_selection_offer(const R2CISingleSelection *v,R2CIExtendedOffer *out)
+{
+    if(!out) return -1;
+    *out=(R2CIExtendedOffer){0};
+    if(!v || !v->db || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE ||
+        !sqlite3_get_autocommit(v->db) ||
+        sqlite3_exec(v->db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    const R2CIConceptSelection *s=&v->selection;
+    R2CIConceptRefreshResult status=r2_ci_single_file_selection_current_tx(v->db,v);
+    R2CIExtendedOffer offer={0};
+    int n=status==R2_CI_CONCEPT_REFRESH_ERROR?-1:0;
+    if(status==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        R2CIConceptReview current={0};
+        status=r2_ci_concept_refresh_finish_using_tx(v->db,&s->refresh,
+            r2_ci_single_file_selection_layout,v,&current);
+        if(status==R2_CI_CONCEPT_REFRESH_ERROR) n=-1;
+        else if(status==R2_CI_CONCEPT_REFRESH_COMPLETE && r2_ci_concept_same(&s->review,&current)) {
+            n=r2_ci_extended_offer_shared_tx(v->db,&v->expected.lineage,s->thread,s->version,
+                &current,r2_ci_single_file_selection_layout,v,&offer);
+        }
+    }
+    if(r2_ci_finish(v->db,n>=0)) return -1;
+    if(n==1) *out=offer;
+    return n;
+}
 #endif
