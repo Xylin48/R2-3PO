@@ -46,13 +46,14 @@ static inline int r2_ci_formation_queue_init(sqlite3 *queue)
     if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
     return r2_ci_finish(queue,ok);
 }
-static inline int r2_ci_formation_offer_read_tx(sqlite3 *queue,int64_t id,int next,R2CIFormationOffer *out)
+static inline int r2_ci_formation_offer_read_using_tx(sqlite3 *queue,int64_t id,int next,
+    R2CIQueueIdentityReader identity,const void *context,R2CIFormationOffer *out)
 {
     if(!out) return -1;
     *out=(R2CIFormationOffer){0};
     R2CIFormationOffer v={0};
-    if(!queue || id<0 || (!next && !id) ||
-        r2_ci_queue_token(queue,&v.queue,&v.target)) return -1;
+    if(!queue || !identity || id<0 || (!next && !id) ||
+        identity(queue,context,&v.queue,&v.target)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(queue,next?
         "SELECT id,generation,prior_id,turn_id,state,candidate FROM main.ci_formation_offer WHERE state=1 AND id>?1 ORDER BY id LIMIT 1;":
@@ -81,6 +82,9 @@ static inline int r2_ci_formation_offer_read_tx(sqlite3 *queue,int64_t id,int ne
     if(found) *out=v;
     return found;
 }
+
+static inline int r2_ci_formation_offer_read_tx(sqlite3 *queue,int64_t id,int next,R2CIFormationOffer *out)
+{return r2_ci_formation_offer_read_using_tx(queue,id,next,r2_ci_queue_legacy_identity,NULL,out);}
 static inline int r2_ci_formation_offer_same(const R2CIFormationOffer *a,const R2CIFormationOffer *b)
 {
     return r2_ci_formation_offer_valid(a) && r2_ci_formation_offer_valid(b) &&
@@ -95,18 +99,18 @@ static inline int r2_ci_formation_offer_same(const R2CIFormationOffer *a,const R
  * The scheduler remains the sole consumer. Repeating the offer returns
  * the same ID, including previously decided/deferred/obsolete offers.
  * No hidden retry or overwrite on lock contention. */
-static inline int r2_ci_formation_offer_add(sqlite3 *queue,
+static inline int r2_ci_formation_offer_add_using_tx(sqlite3 *queue,R2CIQueueIdentityReader identity,const void *context,
     const R2EvidenceGeneration *expected_queue,const R2EvidenceGeneration *expected_target,
     const R2EvidenceGeneration *generation,int64_t prior,int64_t turn,int64_t *out)
 {
     if(!out) return -1;
     *out=0;
-    if(!queue || !r2_evidence_generation_valid(expected_queue) ||
+    if(!queue || !identity || !r2_evidence_generation_valid(expected_queue) ||
         !r2_evidence_generation_valid(expected_target) || !r2_evidence_generation_valid(generation) ||
-        prior<=0 || turn<=prior || !sqlite3_get_autocommit(queue) ||
-        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        prior<=0 || turn<=prior || sqlite3_get_autocommit(queue) ||
+        sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE) return -1;
     R2EvidenceGeneration q={0},t={0};
-    int ok=!r2_ci_queue_token(queue,&q,&t) &&
+    int ok=!identity(queue,context,&q,&t) &&
         !memcmp(q.bytes,expected_queue->bytes,16) && !memcmp(t.bytes,expected_target->bytes,16);
     sqlite3_stmt *st=NULL;int64_t id=0;
     for(int pass=0;ok && pass<2;pass++) {
@@ -123,25 +127,39 @@ static inline int r2_ci_formation_offer_add(sqlite3 *queue,
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;st=NULL;
     }
     R2CIFormationOffer v={0};
-    if(ok) ok=id>0 && r2_ci_formation_offer_read_tx(queue,id,0,&v)==1 &&
+    if(ok) ok=id>0 && r2_ci_formation_offer_read_using_tx(queue,id,0,identity,context,&v)==1 &&
         v.prior==prior && v.turn==turn && !memcmp(v.generation.bytes,generation->bytes,16);
-    if(r2_ci_finish(queue,ok)) return -1;
+    if(!ok) return -1;
+    *out=id;return 0;
+}
+
+static inline int r2_ci_formation_offer_add(sqlite3 *queue,
+    const R2EvidenceGeneration *expected_queue,const R2EvidenceGeneration *expected_target,
+    const R2EvidenceGeneration *generation,int64_t prior,int64_t turn,int64_t *out)
+{
+    if(!out) return -1;
+    *out=0;
+    if(!queue || !sqlite3_get_autocommit(queue) ||
+        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t id=0;
+    if(r2_ci_finish(queue,!r2_ci_formation_offer_add_using_tx(queue,r2_ci_queue_legacy_identity,NULL,
+        expected_queue,expected_target,generation,prior,turn,&id))) return -1;
     *out=id;return 0;
 }
 /* The caller verifies an actual index receipt before DECIDED. Other
  * terminal states mean source identity disappeared or input was deferred,
  * not a model decision. A result may be acknowledged without a candidate. */
-static inline int r2_ci_formation_offer_finish(sqlite3 *queue,const R2CIFormationOffer *expected,
+static inline int r2_ci_formation_offer_finish_using_tx(sqlite3 *queue,R2CIQueueIdentityReader identity,const void *context,const R2CIFormationOffer *expected,
     R2CIFormationState state,int64_t candidate)
 {
-    if(!queue || !r2_ci_formation_offer_valid(expected) || expected->state!=R2_CI_FORM_PENDING ||
+    if(!queue || !identity || !r2_ci_formation_offer_valid(expected) || expected->state!=R2_CI_FORM_PENDING ||
         state<R2_CI_FORM_DECIDED || state>R2_CI_FORM_DEFERRED || candidate<0 ||
-        (state!=R2_CI_FORM_DECIDED && candidate) || !sqlite3_get_autocommit(queue) ||
-        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        (state!=R2_CI_FORM_DECIDED && candidate) || sqlite3_get_autocommit(queue) ||
+        sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIFormationOffer old={0};
-    int ok=r2_ci_formation_offer_read_tx(queue,expected->id,0,&old)==1 &&
+    int ok=r2_ci_formation_offer_read_using_tx(queue,expected->id,0,identity,context,&old)==1 &&
         r2_ci_formation_offer_same(expected,&old);
-    if(ok && old.state==state && old.candidate==candidate) return r2_ci_finish(queue,1);
+    if(ok && old.state==state && old.candidate==candidate) return 0;
     ok=ok && old.state==R2_CI_FORM_PENDING;
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(queue,"UPDATE main.ci_formation_offer SET state=?1,candidate=?2 WHERE id=?3 AND state=1;",-1,&st,NULL):SQLITE_ERROR;
@@ -151,8 +169,17 @@ static inline int r2_ci_formation_offer_finish(sqlite3 *queue,const R2CIFormatio
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(queue)==1;
     R2CIFormationOffer saved={0};
-    if(ok) ok=r2_ci_formation_offer_read_tx(queue,expected->id,0,&saved)==1 &&
+    if(ok) ok=r2_ci_formation_offer_read_using_tx(queue,expected->id,0,identity,context,&saved)==1 &&
         r2_ci_formation_offer_same(expected,&saved) && saved.state==state && saved.candidate==candidate;
-    return r2_ci_finish(queue,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_formation_offer_finish(sqlite3 *queue,const R2CIFormationOffer *expected,
+    R2CIFormationState state,int64_t candidate)
+{
+    if(!queue || !sqlite3_get_autocommit(queue) ||
+        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(queue,!r2_ci_formation_offer_finish_using_tx(queue,r2_ci_queue_legacy_identity,
+        NULL,expected,state,candidate));
 }
 #endif
