@@ -182,14 +182,15 @@ static inline int r2_ci_basis_insert_tx(sqlite3 *db,const R2CIKnowledgeOperation
 
 /* Exact replay, including all source receipts and the actual basis row.
  * A later correction or adoption does not change this historical result. */
-static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
-    R2CIKnowledgeResult *out)
+static inline int r2_ci_knowledge_result_read_using_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIIndexBinding layout,const void *expected,R2CIKnowledgeResult *out)
 {
     if(!out) return -1;
     *out=(R2CIKnowledgeResult){0};
-    if(!db || !r2_ci_knowledge_operation_valid(o)) return -1;
+    if(!db || !r2_ci_knowledge_operation_valid(o) ||
+        (layout && (sqlite3_get_autocommit(db) || !layout(db,expected)))) return -1;
     R2EvidenceGeneration target={0},journal={0};
-    if(r2_ci_consolidation_token(db,&target) || r2_ci_delivery_token(db,&journal) ||
+    if((layout?r2_ci_consolidation_token_row(db,&target):r2_ci_consolidation_token(db,&target)) || r2_ci_delivery_token(db,&journal) ||
         memcmp(target.bytes,o->review.target.bytes,16) || memcmp(journal.bytes,o->review.journal.bytes,16)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
@@ -234,11 +235,16 @@ static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledge
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || n!=o->count ||
         (v.basis && r2_ci_basis_exact_tx(db,o,v.basis))) return -1;
     R2CIManifestOperation expanded={0};
-    int manifest=r2_ci_knowledge_manifest_tx(db,&o->workspace,o->receipt,&expanded);
+    int manifest=r2_ci_knowledge_manifest_named_tx(db,layout?R2_CI_MANIFEST_NAMES_INDEX:R2_CI_MANIFEST_NAMES_LEGACY,
+        &o->workspace,o->receipt,&expanded);
     if(manifest<0 || (manifest!=0)!=(o->expanded.receipt!=0) ||
         (manifest && memcmp(expanded.digest,o->expanded.digest,32))) return -1;
     *out=v;return 1;
 }
+
+static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIKnowledgeResult *out)
+{return r2_ci_knowledge_result_read_using_tx(db,o,NULL,NULL,out);}
 
 /* Query the most recent adopted revision only. The proposition is still
  * owned by ci_candidate and the original sources. An observed change
@@ -368,17 +374,18 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
 /* Caller owns an index write transaction and has freshly resolved every
  * original supplied native utterance. Return 0 committed/replayed, 1
  * obsolete/ineligible, -1 failure. Caller rolls back nonzero results. */
-static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
-    R2CIKnowledgeResult *out)
+static inline int r2_ci_knowledge_result_commit_using_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIIndexBinding layout,const void *expected,R2CIKnowledgeResult *out)
 {
     if(!out) return -1;
     *out=(R2CIKnowledgeResult){0};
-    if(!db || sqlite3_get_autocommit(db) || !r2_ci_knowledge_operation_valid(o)) return -1;
-    R2CIKnowledgeResult v={0};int found=r2_ci_knowledge_result_read_tx(db,o,&v);
+    if(!db || sqlite3_get_autocommit(db) || !r2_ci_knowledge_operation_valid(o) ||
+        (layout && (sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !layout(db,expected)))) return -1;
+    R2CIKnowledgeResult v={0};int found=r2_ci_knowledge_result_read_using_tx(db,o,layout,expected,&v);
     if(found<0) return -1;
     if(found) {*out=v;return 0;}
     R2CIConceptSources s={0};R2CIConceptReview current={0};
-    found=r2_ci_concept_sources_tx(db,o->review.candidate,&s,&current);
+    found=r2_ci_concept_sources_attention_using_tx(db,o->review.candidate,NULL,-1,&s,&current,layout,expected);
     if(found<0) return -1;
     if(!found || !r2_ci_concept_same(&o->review,&current)) return 1;
     for(size_t i=0;i<o->count;i++) {
@@ -403,12 +410,12 @@ static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowled
     } else {
         if(r2_ci_meta_learning_eligibility(&current.review)!=R2_CI_LEARN_ELIGIBLE) return 1;
         if(o->expanded.receipt) {
-            int n=r2_ci_manifest_current_tx(db,&o->expanded.manifest);
+            int n=r2_ci_manifest_current_using_tx(db,&o->expanded.manifest,layout,expected);
             if(n<0) return -1;
             if(!n || !r2_ci_manifest_eligible(&o->expanded.manifest,&current)) return 1;
         } else if(!r2_ci_knowledge_complete_input(&s,o->sources,o->count)) return 1;
         R2CIAdoption existing={0};
-        if(r2_ci_adoption_tx(db,&current,&existing)<0) return -1;
+        if(r2_ci_adoption_using_tx(db,&current,&existing,layout,expected)<0) return -1;
         if(existing.state==R2_CI_ADOPTION_CURRENT) return 1;
     }
     sqlite3_stmt *st=NULL;
@@ -443,10 +450,15 @@ static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowled
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK) return -1;
     if(o->expanded.receipt) {
         int64_t manifest=0;
-        if(r2_ci_manifest_store_put_tx(db,&o->expanded,&manifest) || manifest<=0) return -1;
+        if(r2_ci_manifest_store_put_named_tx(db,layout?R2_CI_MANIFEST_NAMES_INDEX:R2_CI_MANIFEST_NAMES_LEGACY,
+            &o->expanded,&manifest) || manifest<=0) return -1;
     }
     R2CIKnowledgeResult saved={0};
-    if(r2_ci_knowledge_result_read_tx(db,o,&saved)!=1 || saved.id!=v.id || saved.basis!=v.basis) return -1;
+    if(r2_ci_knowledge_result_read_using_tx(db,o,layout,expected,&saved)!=1 || saved.id!=v.id || saved.basis!=v.basis) return -1;
     *out=v;return 0;
 }
+
+static inline int r2_ci_knowledge_result_commit_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIKnowledgeResult *out)
+{return r2_ci_knowledge_result_commit_using_tx(db,o,NULL,NULL,out);}
 #endif
