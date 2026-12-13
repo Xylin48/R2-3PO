@@ -65,10 +65,19 @@ def schema_catalog(path: Path) -> dict:
         # Authorizer callbacks reveal resolved trigger/view accesses while
         # SQLite compiles EXPLAIN statements. No payload rows are read.
         current_sources = set()
+        selected_view = None
 
         def authorizer(action, first, second, schema, source):
+            # SQLite emits a table-level READ with an empty column and no
+            # origin for some view inputs (for example, the right side of
+            # JOIN USING when only the left column is projected). The
+            # explicit view probe establishes reachability, not which
+            # nested view introduced that input.
+            table_read = action == sqlite3.SQLITE_READ and second == "" and schema is None
             if source is None:
-                return sqlite3.SQLITE_OK
+                if not table_read or selected_view is None:
+                    return sqlite3.SQLITE_OK
+                source = selected_view
             current_sources.add(source)
             candidates = programs.get(name_key(source), [])
             if len(candidates) == 1:
@@ -79,7 +88,10 @@ def schema_catalog(path: Path) -> dict:
                 unresolved.add((source, "program", "", "", "ambiguous or unknown schema program"))
             if action in ACCESS:
                 target = physical_objects.get(name_key(first)) if first else None
-                if kind == "unresolved" or schema != "main" or target is None:
+                # This fresh connection has only the persistent main
+                # catalog. SQLite may omit its name for a table-level READ.
+                main_access = schema == "main" or table_read
+                if kind == "unresolved" or not main_access or target is None:
                     unresolved.add((source, ACCESS[action], first or "", schema or "",
                                     "unresolved source, schema or target"))
                 else:
@@ -106,6 +118,7 @@ def schema_catalog(path: Path) -> dict:
                         commands.append(("update", f"UPDATE {quoted} SET {assignments}"))
                 for operation, sql in commands:
                     current_sources.clear()
+                    selected_view = table if operation == "select" else None
                     try:
                         # A SELECT on EXPLAIN's instruction stream does not
                         # execute the underlying statement, including triggers.
