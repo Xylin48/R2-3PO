@@ -9469,3 +9469,89 @@ NEXT: exact-head compile and all outstanding detached fixture checks;
   and comparative resources. Twelve-lane scheduler remains a detached
   experiment. No main merge, deployment, production topology enrollment,
   physical R2 launch, allocation redesign or deferred subsystem work.
+
+PHASE G CONTINUATION — AUDITS 805–818
+Start HEAD: 852f6e817cf4d9f9c439e99d58cb5301bb3d182b
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+805 17ec0acb9765a08b09703a31d74b0f890ee12b1e
+  r2_ci_formation_queue.h: explicit queue identity for owned offer
+  admission/read/finish transactions, legacy wrappers.
+806 291a1a33e633cd4e111c2ee6ea4ca9c9b5f4bbdc
+  r2_ci_candidate.h: candidate_create_using_tx retains original
+  proposal SQL under validated shared index binding.
+807 e5d7da8798e6e913d7eb46875cba314cb14f5bf2
+  r2_ci_formation_result.h: shared source preparation and historical
+  result read using explicit layout binding.
+808 82d1faad680575040e283df3ab89429f4f520e21
+  r2_ci_formation_result.h: shared owned publication of proposal,
+  original endpoint receipts and comparison cue; final basis check.
+809 a277e9277ab3b465379916ffa7cec0adcdeb940c
+  tests/r2_ci_single_file_formation_experiment.h: detached offer
+  admission, bounded source preparation, explicit accept and result
+  replay before exact acknowledgment.
+810 e63faca3b098ad483b8e2604da1bec31f577aa07
+  tests/r2_ci_single_file_scheduler_experiment.h: formation visit,
+  finite round, yield restoration, request-local explicit input.
+811 1103c1db5df66debbe6a248fb9d9d223aa556e29
+  r2_ci_inventory_build.h: explicit index binding for catalog seed
+  and step; observed boundary rechecked after derived writes.
+812 21bed94b4145a9883f22ac554e05ac28456ea998
+  r2_ci_inventory_native.h: bound source refresh, native pass and
+  validation cursor commits, legacy wrapper preserved.
+813 d7f51ed69c5270fb46363b0d147901ca68b53f02
+  r2_ci_history_reduce.h: bound whole-history reduction and rotation
+  readiness; epoch/window recheck after reduction writes.
+814 459ae0f7501b3405103782c8716e0e54b3a7dce0
+  r2_ci_candidate_history.h: exact ordered history page in
+  caller-owned snapshot.
+815 6d205b1af8621d16debce6f2a178be17a0b32581
+  r2_ci_history_scan.h: owned coverage CAS and bound native source
+  observation, legacy wrapper.
+816 65601ba04bb84fbe266ce06a88dc7b30fe982e48
+  tests/r2_ci_single_file_history_experiment.h: exact captured
+  historical row and coverage cursor across source callbacks and
+  before/after coverage commit.
+817 3d04038f03cc8bb0bc8448bcd558f207b8092c66
+  tests/r2_ci_single_file_scheduler_experiment.h: independent history
+  and inventory lanes; original finite-round/periodic behavior.
+818 213ba7e69cbbce0d98b430876f19c6093fa336b4
+  tests/cognitive_single_file_binding_runtime.c: formation fixture
+  definitions for admission identity, missing result rejection, yield,
+  failed destination insert rollback and failed ack historical replay.
+    4fab76323007f7cd95cc02a06d591e30a8be4241
+  Phase G scope documentation.
+
+EVIDENCE:
+- Actual branch comparison at Audit 818 before docs: 14 ahead,
+  zero behind, 12 files changed, no removals.
+- Source-text comparison of 46 original nontransaction SQL literal
+  groups across eight changed legacy headers: 46 retained, zero
+  missing. This does not verify full call graph or behavior.
+- Local inspection: getent hosts github.com returned no address;
+  no checkout at inspected /mnt/data, /tmp/r2*, /workspace* or
+  /home/oai/share/* locations; pkg-config reports libpulse missing.
+  No local exact-head compilation or updated C fixture execution.
+  Earlier Work Mode verification remains historical.
+- Design decisions: preserve the separate formation result/ack
+  durable boundaries; strengthen post-publication source checks;
+  keep the native history scan's captured high-water mark and
+  periodic schedule; no autonomous inference in formation lane.
+  These are source changes, not production acceptance.
+
+NEXT:
+  Establish exact checkout and compile actual full dependency graph;
+  verify the prior and new fixtures, particularly extended offer
+  positive save, ordinary/cumulative knowledge delivery and
+  formation rollback/replay. Check history/inventory restart,
+  mutation, yield and currentness across all passes. Complete actual
+  reasoning input and output parsing, foreground context, cue
+  reconciliation, automatic formation admission and production-
+  equivalent dispatch. Check the formation selector's behavior on
+  corrupt offers so a failed payload does not pin a finite round.
+  Verify post-callback membership/epoch/registry boundaries and
+  trigger effects, including native inventory progress updates.
+  Implement equivalent four-file topology and comparable resource
+  workloads before selecting any production layout.
+  No main merge, physical R2 run/deploy, production enrollment,
+  allocation redesign, Alternate Self Lab or Living Colors integration.
