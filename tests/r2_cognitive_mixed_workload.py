@@ -23,6 +23,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                       preserve_history, ro, store_snapshot)
 
@@ -280,14 +281,14 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                 preserve_history(old_history, durable_history(workspace), "mixed-workload/restart")
                 restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
                            "progress": progress(workspace, cohorts) if enabled else None}
-            deadline = time.monotonic() + args.drain_seconds
-            if enabled:
-                while process.poll() is None and time.monotonic() < deadline:
-                    if all(c["remaining"] == 0 for c in progress(workspace, cohorts)["cohorts"].values()):
-                        break
-                    time.sleep(.25)
+            live_drain = (observe_live_drain(
+                args.drain_seconds,
+                lambda: (progress(workspace, cohorts), resources(process.pid, workspace)),
+                lambda: process.poll() is None) if enabled else None)
             final_resources = resources(process.pid, workspace)
+            shutdown_started = time.monotonic()
             stop_trial(process)
+            shutdown_ms = (time.monotonic() - shutdown_started) * 1000
         finally:
             if process.poll() is None:
                 process.kill()
@@ -315,9 +316,10 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args) -> dict:
                               "transactions_overlapping_foreground": overlapping},
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
             "checkpoints": checkpoints, "before_drain": before_drain,
-            "restart": restart, "final_progress": final,
-            "resources": final_resources,
-            "drained": all(c["remaining"] == 0 for c in final["cohorts"].values()) if final else None}
+            "restart": restart, "final_progress": final, "live_drain": live_drain,
+            "resources": final_resources, "shutdown_ms": shutdown_ms,
+            "drained": all(c["remaining"] == 0 for c in final["cohorts"].values()) if final else None,
+            "drained_at_last_live_sample": live_drain["complete_at_last_sample"] if live_drain else None}
 
 
 def main() -> int:
@@ -333,7 +335,8 @@ def main() -> int:
     parser.add_argument("--restart-before-drain", action="store_true",
                         help="Restart the executable between the foreground workload and backlog drain")
     args = parser.parse_args()
-    if min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or args.drain_seconds < 0:
+    if (min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or
+            not math.isfinite(args.drain_seconds) or args.drain_seconds < 0):
         parser.error("positive workload sizes and nonnegative drain time required")
     with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
         root = Path(tmp)
@@ -360,7 +363,9 @@ def main() -> int:
     if args.concurrent_writes and any(not result["native_writer"]["transactions_overlapping_foreground"]
                                       for result in results):
         return 2
-    return 0 if all(result["drained"] for result in results if result["enabled"]) else 2
+    # Completion observed only after shutdown is not live-drain acceptance.
+    return 0 if all(result["drained"] and result["drained_at_last_live_sample"]
+                    for result in results if result["enabled"]) else 2
 
 
 if __name__ == "__main__":
