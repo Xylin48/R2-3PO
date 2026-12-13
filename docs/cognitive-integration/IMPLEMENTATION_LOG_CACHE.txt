@@ -6952,3 +6952,30 @@ Corrected the prior local anchor check count to 22 (not 23).
 Audit 635 — extended-history feedback regression: reasoning delivery, not a direct classification insert
 - Replaced the final direct contradictory classification in explicit_choice with the existing comparison reconciliation, selected reasoning input, parsed negative decision, immutable pending receipt, and actual cache-to-index delivery. Requires the exact new utterance to be selected, no classification at recall/formation/save, matching thread/version/candidate/comparison/source receipt, exactly one classification after delivery, no pending reasoning receipt afterward, and the existing disputed-adoption/historical-only checks.
 - This is a test-only strengthening; no new production code, schema, model call or automatic classification rule. APIs checked against the native reasoning and comparison-rotation fixtures at parent f78f6ed7. The complete native build and execution of this expanded fixture remain UNVERIFIED in this session; do not count V37 as passed on the basis of this authored regression. DNS remains deferred.
+
+### Audit 636 | 2026-12-12 | P5 Phase F | Retain accepted feedback through restart
+
+Implementation checkpoint 625be76241a1ba1923d51fc3b23d0d76db2072d2.
+Extend the Audit 635 native explicit-choice fixture across an actual
+scheduler close/reopen of workspace, queue and index between accepted
+negative reasoning and destination delivery. Require pending ownership
+before and after restart, the same thread/version/candidate/comparison/
+native source/polarity, and no early classification or change from
+reconsideration to dispute. After delivery require precisely one new
+classification and no remaining pending ownership. Existing destination-
+only historical recall checks remain intact. Test only: no production
+code, schema, inference cadence or compatibility contract changed.
+
+Verification actually performed: fetched and inspected the committed
+diff; checked scheduler_thread_pending's existing SQL against the
+fixture's intended ownership states. Ran that exact SQL on a temporary
+file-backed SQLite database with a minimal synthetic schema: 12
+assertions across classification, knowledge and extended pending lanes,
+connection reopen, acknowledged classification and unrelated threads
+passed. This is a predicate-level check, not execution of the new C
+fixture or the real scheduler. Full native build/test remains UNVERIFIED;
+local pkg-config reports libpulse unavailable and no local checkout was
+present. DNS intentionally not investigated. V37/V40 and Phase F remain
+open, including the mixed 96-history/8-turn model case and cumulative
+cost measurements. No main merge, deployment or deferred subsystem work.
+
