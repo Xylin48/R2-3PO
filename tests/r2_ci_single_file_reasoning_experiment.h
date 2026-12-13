@@ -206,9 +206,11 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingl
     const R2CIConceptSelection *selection=&v->selection;
     if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
         return R2_CI_CONCEPT_ERROR;
-    int pending=r2_ci_single_file_selection_layout(db,v)?r2_ci_decision_thread_pending_query(db,selection->thread):-1;
-    if(r2_ci_finish(db,pending>=0)) return R2_CI_CONCEPT_ERROR;
-    if(pending) return R2_CI_CONCEPT_RETRY;
+    R2CIConceptRefreshResult initial=r2_ci_single_file_selection_current_tx(db,v);
+    int pending=initial==R2_CI_CONCEPT_REFRESH_PROGRESS?
+        r2_ci_decision_thread_pending_query(db,selection->thread):0;
+    if(r2_ci_finish(db,initial!=R2_CI_CONCEPT_REFRESH_ERROR && pending>=0)) return R2_CI_CONCEPT_ERROR;
+    if(initial!=R2_CI_CONCEPT_REFRESH_PROGRESS || pending) return R2_CI_CONCEPT_RETRY;
     const R2CIConceptSources *sources=&selection->refresh.sources;
     R2CIReasoningScope scope=r2_ci_reasoning_scope(sources);
     if(!r2_ci_reasoning_scope_same(&scope,&d->scope)) return R2_CI_CONCEPT_RETRY;
