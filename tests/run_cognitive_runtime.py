@@ -8,6 +8,8 @@ import shlex
 import subprocess
 import tempfile
 
+from r2_cognitive_single_file_runtime import run_prepared
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -60,8 +62,17 @@ def main():
             try:
                 subprocess.run(compiler + flags + [str(fixture), "-o", str(binary), "-lsqlite3", "-lcrypto", "-ljson-c", *wraps],
                                cwd=isolated, check=True, timeout=args.timeout, env=env)
-                subprocess.run([str(binary)], cwd=isolated, check=True, timeout=args.timeout, env=env)
-            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                if name == "cognitive_single_file_binding_runtime":
+                    prepare_source = ROOT / "tests/cognitive_single_file_prepare.c"
+                    prepare = isolated / "prepare"
+                    print(f"INPUT {prepare_source.relative_to(ROOT)} {blob(prepare_source)}", flush=True)
+                    subprocess.run(compiler + flags + [str(prepare_source), "-o", str(prepare),
+                                   "-lsqlite3", "-lcrypto", "-ljson-c"],
+                                   cwd=isolated, check=True, timeout=args.timeout, env=env)
+                    run_prepared(isolated, prepare, binary, env=env, timeout=args.timeout)
+                else:
+                    subprocess.run([binary], cwd=isolated, check=True, timeout=args.timeout, env=env)
+            except (OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 failed.append(name)
                 print(f"FAIL {name}: {error}", flush=True)
             else:
