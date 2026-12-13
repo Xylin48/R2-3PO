@@ -2,6 +2,7 @@
 #define R2_CI_TURN_CONTEXT_H
 #include "r2_ci_knowledge_attention.h"
 #include "r2_ci_concept_sources.h"
+#include "r2_ci_reasoning_receipt.h"
 
 /* Optional foreground metadata from a genuinely selected native cue.
  * No additional inference, workspace activation, classification, or
@@ -36,7 +37,48 @@ typedef struct {
     size_t sources,verified;
     int64_t historical_roots;
     char synthesis[R2_CI_EXTENDED_SYNTH_NOTE+1];
+    /* A freshly verified native endpoint, not an additional observation
+       or a classification. May be absent even for a current adoption. */
+    R2CITurnCueReceipt feedback_anchor;
 } R2CITurnConceptContext;
+
+/* The existing formation/comparison lane recognizes original candidate
+ * endpoints. An older classified root can legitimately cue an adoption
+ * without being an endpoint. Preserve one actual endpoint receipt from
+ * the same completed fresh review for later foreground feedback.
+ * Prefer the recalled endpoint itself, then subject, then object.
+ * Never fabricate an observed receipt from just the candidate identity. */
+static inline void r2_ci_turn_feedback_anchor(R2CITurnConceptContext *v,
+    const R2CIConceptSources *s,const R2CIRevision receipts[R2_CI_CONTEXT_SOURCES],
+    const unsigned char user_verified[R2_CI_CONTEXT_SOURCES],size_t checks)
+{
+    if(!v) return;
+    v->feedback_anchor=(R2CITurnCueReceipt){0};
+    if(!s || !receipts || !user_verified || !checks || checks>R2_CI_CONTEXT_SOURCES ||
+        s->count>R2_CI_CONCEPT_SOURCE_MAX || v->review.candidate<=0 ||
+        v->review.candidate!=s->candidate || v->adoption.id<=0 ||
+        v->adoption.state!=R2_CI_ADOPTION_CURRENT || v->sources!=checks ||
+        v->verified!=checks || !r2_evidence_key_valid(&v->cue) ||
+        v->cue.owner!=R2_EVIDENCE_LIFE_LOG) return;
+    for(unsigned pass=0;pass<3;pass++) {
+        for(size_t i=0;i<s->count;i++) {
+            const R2CIConceptSource *endpoint=&s->sources[i];
+            if(!(endpoint->roles&(R2_CI_CONCEPT_SUBJECT|R2_CI_CONCEPT_OBJECT)) ||
+                !r2_evidence_key_valid(&endpoint->key) || endpoint->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+                memcmp(endpoint->key.generation.bytes,v->cue.generation.bytes,16) ||
+                (!pass && !r2_evidence_key_equal(&endpoint->key,&v->cue)) ||
+                (pass==1 && !(endpoint->roles&R2_CI_CONCEPT_SUBJECT)) ||
+                (pass==2 && !(endpoint->roles&R2_CI_CONCEPT_OBJECT))) continue;
+            for(size_t j=0;j<checks;j++) {
+                if(!user_verified[j] || receipts[j].status!=R2_CI_RESOLVED ||
+                    !r2_evidence_key_equal(&endpoint->key,&receipts[j].key)) continue;
+                v->feedback_anchor.key=receipts[j].key;
+                memcpy(v->feedback_anchor.digest,receipts[j].digest,R2_CI_DIGEST_BYTES);
+                return;
+            }
+        }
+    }
+}
 
 static inline int r2_ci_turn_context_key(R2CISourceReader read,void *source,int64_t id,R2EvidenceKey *out)
 {
@@ -220,15 +262,20 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
     if(r2_ci_finish(index,ok)) return -1;
     if(!selected) return 0;
     v.review=review;v.adoption=adoption;v.sources=checks;
-    unsigned char verified[R2_CI_CONTEXT_SOURCES]={0};
+    unsigned char verified[R2_CI_CONTEXT_SOURCES]={0},user_verified[R2_CI_CONTEXT_SOURCES]={0};
     for(size_t i=0;i<checks;i++) {
         if(receipts[i].status!=R2_CI_RESOLVED) continue;
         R2EvidenceScopedPage p={0};unsigned char digest[32]={0};
         R2CIResolution rc=r2_ci_resolve_key(read,source,&receipts[i].key,&p);
         int same=rc==R2_CI_RESOLVED && !r2_ci_digest_record(&receipts[i].key,p.page.records,digest) &&
             !memcmp(receipts[i].digest,digest,32);
+        if(same) {
+            v.verified++;verified[i]=1;
+            /* The same native read already used for freshness. Do not
+               queue non-conversation or oversized/invalid utterances. */
+            user_verified[i]=r2_ci_reasoning_admissible_user(r2_ci_reasoning_user(p.page.records));
+        }
         r2_evidence_scoped_release(&p);
-        if(same) {v.verified++;verified[i]=1;}
     }
     /* Prefer the first actually verified selected cue, not the ordering
        of endpoints or the first merely registry-current receipt. */
@@ -283,6 +330,7 @@ static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const
     if(v.adoption.state!=R2_CI_ADOPTION_CURRENT) {
         v.historical_roots=0;memset(v.synthesis,0,sizeof(v.synthesis));
     }
+    r2_ci_turn_feedback_anchor(&v,&s,receipts,user_verified,checks);
     *out=v;return 1;
 }
 

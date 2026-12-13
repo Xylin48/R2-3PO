@@ -697,8 +697,13 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.extended && context.adoption.state==R2_CI_ADOPTION_CURRENT &&
         context.historical_roots==roots && context.verified==context.sources &&
-        strstr(context.synthesis,"revisable scoped pattern"));
+        strstr(context.synthesis,"revisable scoped pattern") &&
+        context.feedback_anchor.key.id==1);
     int64_t adopted=context.adoption.id;
+    /* A directly recalled original object is preferred over the subject. */
+    int64_t object_cue=2;
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&object_cue,1,reader,src,&context)==1 &&
+        context.adoption.id==adopted && context.feedback_anchor.key.id==2);
     /* Select an actual historical root which the complete catalog knows
        but the recent/focus review does not enumerate. The learned result
        must return to ordinary recall from that exact native experience. */
@@ -719,7 +724,13 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&historical,1,reader,src,&context)==1 &&
         context.cue.id==historical && context.adoption.id==adopted &&
         context.adoption.state==R2_CI_ADOPTION_CURRENT && context.historical_roots==roots &&
-        context.sources==3 && context.verified==3 && strstr(context.synthesis,"revisable scoped pattern"));
+        context.sources==3 && context.verified==3 && strstr(context.synthesis,"revisable scoped pattern") &&
+        context.feedback_anchor.key.id==1);
+    R2EvidenceScopedPage feedback_native={0};unsigned char feedback_digest[R2_CI_DIGEST_BYTES]={0};
+    assert(r2_ci_resolve_key(reader,src,&context.feedback_anchor.key,&feedback_native)==R2_CI_RESOLVED &&
+        !r2_ci_digest_record(&context.feedback_anchor.key,feedback_native.page.records,feedback_digest) &&
+        !memcmp(context.feedback_anchor.digest,feedback_digest,sizeof(feedback_digest)));
+    r2_evidence_scoped_release(&feedback_native);
     assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
     /* New topic matches ahead of the historical root must not crowd out
        an already selected, source-bound cue. Its receipt still specifies
@@ -778,7 +789,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         R2_CI_CONTEXT_CUES+1,late_observed,reader,src,&context)==1 &&
         context.cue.id==historical && context.adoption.id==adopted &&
         context.adoption.state==R2_CI_ADOPTION_CURRENT && context.verified==context.sources &&
-        context.sources<=R2_CI_CONTEXT_SOURCES);
+        context.sources<=R2_CI_CONTEXT_SOURCES && context.feedback_anchor.key.id==1);
     late_observed[R2_CI_CONTEXT_CUES].digest[0]^=1;
     assert(r2_ci_turn_concept_context_observed_counted(s->index,&b->target,&b->journal,&g,late_ids,
         R2_CI_CONTEXT_CUES+1,late_observed,reader,src,&context)==0 && !context.adoption.id);
@@ -827,7 +838,8 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     int64_t cues[2]={historical,1};
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,cues,2,reader,src,&context)==1 &&
         context.cue.id==1 && context.verified<context.sources && context.adoption.id==adopted &&
-        context.adoption.state==R2_CI_ADOPTION_RECONSIDER && !context.historical_roots && !context.synthesis[0]);
+        context.adoption.state==R2_CI_ADOPTION_RECONSIDER && !context.historical_roots && !context.synthesis[0] &&
+        !r2_evidence_key_valid(&context.feedback_anchor.key));
     assert(scalar(s->index,"SELECT count(*) FROM ci_source_revision;")==source_rows &&
         scalar(s->index,"SELECT count(*) FROM ci_change;")==journal_rows &&
         sqlite3_total_changes(s->index)==index_writes);
@@ -847,7 +859,8 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     R2EvidenceKey contrary={g,R2_EVIDENCE_LIFE_LOG,roots+1};
     assert(!r2_ci_candidate_add(s->index,formed.candidate,&contrary,-1,reader,src));
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
-        context.adoption.extended && context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED);
+        context.adoption.extended && context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED &&
+        !r2_evidence_key_valid(&context.feedback_anchor.key));
     assert(!sqlite3_close(s->work));s->work=NULL;assert(!unlink(work_path));
     sqlite3 *standalone=NULL;
     assert(sqlite3_open_v2(sqlite3_db_filename(s->index,"main"),&standalone,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);

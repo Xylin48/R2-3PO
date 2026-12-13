@@ -6845,3 +6845,33 @@ resource measurements on identical repeated V40 corpora before Phase
 F acceptance. Do not expand the configured context solely to pass.
 DNS remains deferred to the next Work Mode session at creator request.
 No main merge, deployment or deferred subsystem integration.
+
+
+### Audit 633 | 2026-12-12 | P5 Phase F | Preserve verified endpoint for later comparison feedback
+
+Continued from 862a271 (Audit 632). The reverse path is not equivalent
+to foreground recall: r2_cognitive_formation_cue takes the first two
+ordinary topic rows, while ci_candidate_cues_add_tx and durable cue
+reconciliation attach comparison events only to original candidate
+endpoints. A relation recalled through a historical classified root
+outside the endpoint window therefore can lose its new experience to
+unrelated formation routing. Do not widen the persisted comparison
+membership contract or create another evidence owner.
+
+Extend the transient turn-context result with a possible feedback
+anchor: a freshly verified original Life Log endpoint in the same
+generation as the selected actual cue. Reuse the existing dependency
+reads and final index verification, require the complete fresh plan and
+current adopted result, and require an admissible original user
+utterance from the same native read. Prefer the recalled endpoint
+itself, then subject, then object. No fabricated receipt from IDs,
+no new native reads, no classifier invocation or storage writes. The
+existing metadata result can still be supplied without an eligible
+feedback anchor. Old observed and ID-only call limits unchanged.
+
+Authored native regression assertions for direct endpoints, an older
+non-endpoint root and late observed root, exact endpoint digest and
+absence of an anchor for stale/disputed results. Full native build and
+suite not yet executed. This commit exposes the bounded anchor only;
+the accepted-turn routing is the subsequent workload. No on-disk or
+legacy comparison schema changes. P5/V36–V40 remain open.
