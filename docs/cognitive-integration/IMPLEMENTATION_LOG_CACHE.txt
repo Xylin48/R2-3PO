@@ -6609,3 +6609,15 @@ thirteen-entry path, and rejects an out-of-range counted request.
 This repairs the API compatibility introduced by the Audit 626
 extension. Complete native verification remains open; no on-disk
 change or change to fresh dependency or candidate limits.
+
+Audit 628 local verification: exact committed initial array/key
+selection section (1841 ASCII bytes, FNV-1a 31e78d0f) and all four
+wrapper functions (2335 bytes, FNV-1a d39e7cd0) compiled under strict
+C11 warnings, ASan and UBSan with a real in-memory SQLite connection
+and a fixture downstream consumer. An actual twelve-entry receipt
+array with count=31 stayed within twelve; counted 30 read exactly
+30; counted 31, zero and missing observations failed before access;
+ID-only count=31 retained two reads; wrong generation and mismatched
+native ID were excluded. No sanitizer errors. This verifies input
+extent/control flow, not the downstream production adoption review.
+Full native and mixed executable gates remain open.
