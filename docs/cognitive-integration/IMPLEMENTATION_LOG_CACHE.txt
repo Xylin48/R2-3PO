@@ -8738,3 +8738,63 @@ needs explicit cross-layer contracts. Keep the current three derived
 stores intact until equivalent implementations and measurements exist.
 V37/V40 final runtime gates and full migration/rollback/acceptance
 remain open. No production topology selection or resource results.
+
+Phase G continuation — Audits 703–707 (2026-12-13)
+Starting verified HEAD f6e2e7af5022ccbf0385c7bee4e8ff11cfd735ba.
+
+703 9890b5feaabcc3ce8ec0cd67caebeb892efc95a7
+  Derive legacy, workspace-prefixed and index-prefixed stage schemas
+  from a single compile-time DDL definition. Preserve the legacy
+  initializer and its transaction boundary; namespace selection is
+  explicit and fixed, never an arbitrary SQL name.
+
+704 871508ee95909dbc5bf265b63bbd4d984fd7475d
+    fe621829fa6bf06cc05015112b119109d5730fbf
+  Add fixed SQL variants for all nine durable stage statements.
+  Pass explicit namespace through the existing stage algorithms,
+  retaining old entry points as legacy wrappers. Header/frame wire
+  validation, checksums, replay and mutation fences are unchanged.
+  The fresh independent verifier and existing scheduler continue to
+  use the legacy interfaces.
+
+705 a7a0b5ae16028e9b1f1d0c5a8f5008bb4642214e
+  Add test-only stage-pair physical initializer, separate application
+  ID 0x52325347 and workspace/index stage versions. Preserve all four
+  lineage tokens; the queue token does not mean queue tables exist.
+  Create both namespaces and metadata atomically on a blank file.
+  Read-only validation compares exact expected noninternal catalog,
+  identity and foreign keys. No repair or replacement during validation.
+
+706 91557739fe29132b2e6e07c1777f0bcbfc7c2f4f
+  Extend actual schema fixture with namespaced statement preparation,
+  independent foreign keys and mutation invalidation, late DDL
+  rollback, reopen, wrong identity, absent trigger and shared-file
+  writer contention.
+
+707 0e975fe3189623bfffd4d5aa4294102b8480ef21
+  Extend semantic fixture to replay an actual sealed source manifest
+  through workspace and index namespaces in a disposable file.
+  Exercise exact replay, destination rollback, midway reopen,
+  independent durable verification and mutation invalidation.
+    94a6457eb0d41b25179f4b45b9fbed5568fbf7ea
+  Document scope and remaining dependencies.
+
+Verification in this workload: connector readback and source comparison
+confirmed all nine original SQL statement texts exactly match the new
+legacy literal variants; all nine call sites use the new dispatch.
+Comparison against starting HEAD reports seven commits ahead and zero
+behind before this log entry. No new compilation or fixture execution
+in this workload; both expanded fixtures remain unexecuted. Earlier
+component results are historical evidence only. The shared-file stage
+prototype does not yet implement the complete workspace, queue, index,
+scheduler, independent fresh verifier, or downstream knowledge result
+and observation paths. The physical ID and namespace names are
+experimental engineering choices, not approved production formats.
+
+Next: trace direct stage references in downstream result/observation,
+decision and transfer code and resolve other role-local schema
+collisions; specify role readiness and transaction ownership before
+enrolling any runtime topology. Preserve existing three-file production
+behavior and original native owners. No resource comparison, topology
+selection, full runtime acceptance, live R2 launch, main merge,
+physical deployment, allocation redesign or deferred integration.
