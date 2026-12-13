@@ -6339,3 +6339,97 @@ were consolidated. Leak inspection was disabled and this run used
 the same supplemental file-IPC transport. Real HTTP verification,
 mixed semantic reconsideration/adoption, and timely destination
 publication for newer turns under a sustained backlog remain open.
+
+
+### Audit 621 | 2026-12-12 | P5 Phase F | Match ordinary consolidation pacing to the turn feed
+
+Resumed verified branch 6726889 using the matching isolated tree.
+The existing checkout had its earlier local edits and was preserved.
+Audit 620's medium workload admitted all 132 turns but left 59
+ordinary queue jobs pending. Traced r2_ci_recurrent_step into
+r2_ci_coordinator_tick: one recurrent maintenance visit alternated
+delivery and consolidation, while the source lane could admit work
+on every rotation. The application also stopped its bounded idle
+slice after source discovery finished even while queue jobs remained.
+
+a1e8414 pairs the existing delivery and consolidation units while a
+turn scan or an indexed pending-turn check reports backlog. The same
+idle slice continues when admission finishes and pending turns remain.
+Ordinary idle, deferred-only and recovery-only behavior keeps its
+previous cadence. The coordinator still checks foreground yield
+between the paired units and reports an interrupted visit to the
+outer loop. No schema, worker, queue order or acknowledgment rule changed.
+
+The native scheduler fixture exercises a yield between the two units,
+an exact acknowledgment on the subsequent visit, and detection of
+pending work with no attached source scan. Strict builds passed in
+both modes. The full native suite passed 44/44 with --timeout 420 and
+the focused scheduler passed ASan/UBSan with leak inspection disabled.
+In the 96/24/12 restart workload, 92 historical turns were admitted and
+all 92 acknowledged. In the 4096/32/32 workload, 108 were admitted and
+107 acknowledged, versus 52 historical acknowledgments in the logged
+Audit 617 trial. Both newer cohorts still had zero admissions. That
+identified the pinned historical source range as the next boundary.
+
+
+### Audit 622 | 2026-12-12 | P5 Phase F | Admit newer turns alongside a pinned historical range
+
+4eb35ec starts the existing historical feed during enrolled scheduler
+startup, before publishing readiness. A later arrival can pass through
+the same owner read, exact revision and queue-binding checks after an
+ordinary historical source visit. Its window begins beyond the
+pinned historical high-water ID; the historical cursor and its gap
+ledger keep their own ordinary coverage. The supplemental cursor is
+disposable. On reopen an incomplete historical scan reattaches with
+its original high-water and cursor; newer work can be observed again
+and the corresponding durable queue operation remains idempotent.
+Native database generation, target and queue identity are checked.
+The bounds check rejects unavailable, changed or rewound sources
+before extending the window.
+No new persistent tables, heuristic priority or native owner writes.
+
+Native assertions verify foreground yield at the supplemental boundary,
+generation replacement rejection, exact acknowledgment of recent turns
+before historical completion, replay and preservation of job and
+episode IDs across close and reopen, and durable gap recording only
+when the ordinary historical scan encounters the incomplete record.
+The focused native fixture passed normally and under ASan/UBSan.
+The full normal native suite passed 44/44 with --timeout 420. The
+real executable native-owner matrix against the tree of Audit 620
+passed all eight transitions with the supplemental file-IPC model
+transport, preserving exact diaries, files, conversations and receipts.
+
+With the 60-second window, the 96/24/12 restart trial acknowledged
+all 36 newer IDs while still advancing the historical scan. The
+4096/32/32 trial admitted all 64 newer turns and acknowledged 44
+(20 appended and 24 foreground), while also acknowledging 31
+historical turns. The ordinary queue again had 53 pending jobs.
+Admission was now proceeding in both ranges, with two sources feeding
+a single paired maintenance visit.
+
+
+### Audit 623 | 2026-12-12 | P5 Phase F | Match consolidation capacity to both admission paths
+
+b6396c7 permits a second paired delivery/consolidation visit only
+when supplemental admission has offered a complete turn. The shared
+source reader distinguishes a valid offer from an examined non-turn or
+gap. A partial foreground yield retains the existing interval and
+does not discard a paired visit before it starts. Four
+cooperative maintenance units are the per-visit maximum; the same
+outer idle-slice limit and per-unit foreground checks still apply.
+Native scheduler assertions verified two acknowledgments from one
+eligible maintenance visit while the historical scan remained active.
+The strict enabled build and focused normal and ASan/UBSan scheduler
+fixtures passed.
+
+The 4096/32/32 run acknowledged all 64 newer turns within the same
+60-second drain, with 65 historical acknowledgments and two historical
+jobs pending/deferred. Historical cursor 84/4119 continued advancing.
+The 96/24/12 restart run acknowledged all 36 newer turns and 85
+historical turns, leaving two admitted historical jobs unacknowledged
+and nine historical rows still to admit. Both workloads retain
+historical work, so the runner properly exited 2. The large enabled
+polling p50/p95 were 101.2/150.6 ms for 32 turns in this run; CPU was
+2.97 s and sampled RSS 27432 KiB. The workloads used disposable
+stores and the file-IPC model fixture. Real loopback initialization
+still returns EPERM in this environment.
