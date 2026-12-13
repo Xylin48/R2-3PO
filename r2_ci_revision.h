@@ -136,14 +136,33 @@ static inline int r2_ci_revision_read(sqlite3 *db,const R2EvidenceKey *key,R2CIR
  * Return the exact payload associated with a committed resolved receipt.
  * This detects competing refreshes, not unobserved source changes or restores. */
 typedef int (*R2CIIndexBinding)(sqlite3 *db,const void *expected);
-static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *key,
-    R2CISourceReader read,void *context,R2CIIndexBinding bound,
-    const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+
+/* A nonlegacy layout predicate must validate the actual role inside the
+ * same SQLite snapshot as the read. NULL keeps the original physical
+ * readiness path. The predicate must not open or finish transactions. */
+static inline int r2_ci_revision_read_using(sqlite3 *db,const R2EvidenceKey *key,
+    R2CIIndexBinding layout,const void *layout_expected,R2CIRevision *out)
+{
+    if(!layout) return r2_ci_revision_read(db,key,out);
+    if(!out) return -1;
+    *out=(R2CIRevision){0};
+    if(!db || !r2_evidence_key_valid(key) || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIRevision value={0};
+    int found=layout(db,layout_expected)?r2_ci_revision_read_tx(db,key,&value):-1;
+    if(r2_ci_finish(db,found>=0)) return -1;
+    if(found==1) *out=value;
+    return found;
+}
+
+static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding bound,const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
 {
     if (!out || !payload) return -1;
     *out=(R2CIRevision){0};*payload=(R2EvidenceScopedPage){0};
     R2CIRevision old={0};
-    int found=r2_ci_revision_read(db,key,&old);
+    int found=r2_ci_revision_read_using(db,key,layout,layout_expected,&old);
     if (found<0 || !read || old.observation==INT64_MAX) return -1;
     R2CIRevision next=old;
     next.key=*key;
@@ -162,7 +181,7 @@ static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *
     if (changed) {if (next.revision==INT64_MAX) goto fail;next.revision++;}
     if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) goto fail;
     R2CIRevision current={0};int now=r2_ci_revision_read_tx(db,key,&current);
-    if (now<0 || (bound && !bound(db,expected))) {r2_ci_finish(db,0);goto fail;}
+    if (now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) {r2_ci_finish(db,0);goto fail;}
     if (now!=found || current.observation!=old.observation) {
         r2_ci_finish(db,0);r2_evidence_scoped_release(payload);return 1;
     }
@@ -181,11 +200,19 @@ static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *
     R2CIRevision receipt={0};
     if (ok) ok=r2_ci_revision_read_tx(db,key,&receipt)==1 && receipt.observation==next.observation &&
         receipt.revision==next.revision && receipt.status==next.status && receipt.known==next.known && !memcmp(receipt.digest,next.digest,sizeof(next.digest));
+    if(ok && layout) ok=layout(db,layout_expected);
     if (ok && bound) ok=bound(db,expected);
     if (r2_ci_finish(db,ok)) goto fail;
     *out=receipt;return 0;
 fail:
     r2_evidence_scoped_release(payload);return -1;
+}
+
+static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CIIndexBinding bound,
+    const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+{
+    return r2_ci_revision_refresh_using(db,key,read,context,NULL,NULL,bound,expected,out,payload);
 }
 
 static inline int r2_ci_revision_refresh(sqlite3 *db,const R2EvidenceKey *key,
