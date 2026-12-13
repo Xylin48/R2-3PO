@@ -11,23 +11,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import audit_r2_databases as audit
 
 
+def verified_topology_catalog(snapshot: Path, knowledge_tables=()) -> dict:
+    """Hold the same cooperating locks as detached restoration."""
+    snapshot = snapshot.absolute()
+    paths = {name: snapshot / f"Cognitive/{name}.db" for name in ROLES}
+    with audit._exclusive_native_directory(snapshot) as native_fd, audit._exclusive_snapshot_directories(
+            native_fd, snapshot, paths) as validate:
+        manifest = audit.verify_snapshot_manifest(snapshot)
+        if manifest["status"] != "verified" or not manifest["cognitive_configured"]:
+            raise ValueError("a verified detached snapshot with cognitive scope is required")
+        if not all(f"Cognitive/{name}.db" in manifest["present"] for name in ROLES):
+            raise ValueError("all three derived roles must be present")
+        report = topology_catalog(paths)
+        if knowledge_tables:
+            report["proposed_index_partition"] = index_partition(report["roles"]["index"], knowledge_tables)
+        validate()
+        if audit.verify_snapshot_manifest(snapshot) != manifest:
+            raise ValueError("snapshot changed during schema catalog inspection")
+        report["snapshot_manifest_sha256"] = manifest["manifest_sha256"]
+        return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, required=True)
     parser.add_argument("--knowledge-table", action="append", default=[],
                         help="explicit proposed knowledge-layer table; repeat for the entire partition")
     args = parser.parse_args()
-    manifest = audit.verify_snapshot_manifest(args.snapshot)
-    if manifest["status"] != "verified" or not manifest["cognitive_configured"]:
-        parser.error("a verified detached snapshot with cognitive scope is required")
-    paths = {name: args.snapshot / f"Cognitive/{name}.db" for name in ROLES}
-    if not all(f"Cognitive/{name}.db" in manifest["present"] for name in ROLES):
-        parser.error("all three derived roles must be present")
-    report = topology_catalog(paths)
-    if args.knowledge_table:
-        report["proposed_index_partition"] = index_partition(report["roles"]["index"], args.knowledge_table)
-    if audit.verify_snapshot_manifest(args.snapshot) != manifest:
-        raise RuntimeError("snapshot changed during schema catalog inspection")
+    try:
+        report = verified_topology_catalog(args.snapshot, args.knowledge_table)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 
