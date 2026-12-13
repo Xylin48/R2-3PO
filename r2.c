@@ -8804,11 +8804,8 @@ static void r2_cognitive_formation_cue(const R2EvidenceGeneration *generation,
 static void r2_cognitive_formation_feedback(const R2CITurnCueReceipt *anchor,int delivered)
 {
     R2TurnContextReviews *scope=r2_turn_context_reviews;
-    if(!scope || !delivered || scope->relation_feedback ||
-        !atomic_load(&cognitive_formation_ready) || !anchor ||
-        !r2_evidence_key_valid(&anchor->key) || anchor->key.owner!=R2_EVIDENCE_LIFE_LOG) return;
-    scope->formation_cue=*anchor;
-    scope->relation_feedback=1;
+    if(!scope || !atomic_load(&cognitive_formation_ready)) return;
+    (void)r2_ci_turn_formation_feedback(&scope->formation_cue,&scope->relation_feedback,anchor,delivered);
 }
 
 /* The authoritative Life Log commit precedes this optional derived
