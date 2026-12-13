@@ -174,20 +174,20 @@ static inline int r2_ci_inventory_native_source_write_tx(sqlite3 *db,const R2CII
 /* Return 0 actual attempted observation, 1 concurrent registry retry,
  * -1 source/transaction error. Never hold an index transaction during
  * the owner callbacks. A gap is not a semantic assessment. */
-static inline int r2_ci_inventory_native_refresh(sqlite3 *db,const R2CIInventoryItem *item,
-    R2CISourceReader read,void *source,R2CIInventoryNativeObservation *out)
+static inline int r2_ci_inventory_native_refresh_using(sqlite3 *db,const R2CIInventoryItem *item,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,R2CIInventoryNativeObservation *out)
 {
     *out=(R2CIInventoryNativeObservation){0};
     if(!read || !sqlite3_get_autocommit(db)) return -1;
     R2CIRegistryOwner owner={0};
-    int n=r2_ci_registry_probe(db,item->key.owner,read,source,&owner);
+    int n=r2_ci_registry_probe_using(db,item->key.owner,read,source,layout,expected,NULL,NULL,&owner);
     if(n) return n<0?-1:1;
     R2CIInventoryNativeObservation v={.status=owner.status};
     if(owner.status==R2_CI_RESOLVED) {
         if(memcmp(owner.last_generation.bytes,item->key.generation.bytes,16)) v.status=R2_CI_GENERATION_CHANGED;
         else {
             R2CIRevision receipt={0};R2EvidenceScopedPage p={0};
-            n=r2_ci_revision_refresh(db,&item->key,read,source,&receipt,&p);
+            n=r2_ci_revision_refresh_using(db,&item->key,read,source,layout,expected,NULL,NULL,&receipt,&p);
             if(!n) {
                 v.status=receipt.status;
                 if(v.status==R2_CI_RESOLVED) {
@@ -205,24 +205,29 @@ static inline int r2_ci_inventory_native_refresh(sqlite3 *db,const R2CIInventory
     *out=v;return 0;
 }
 
+static inline int r2_ci_inventory_native_refresh(sqlite3 *db,const R2CIInventoryItem *item,
+    R2CISourceReader read,void *source,R2CIInventoryNativeObservation *out)
+{return r2_ci_inventory_native_refresh_using(db,item,read,source,NULL,NULL,out);}
+
 /* One seed, one native dependency read, or one receipt validation.
  * A changed observed epoch resets validation, not the native cursor.
  * A changed membership boundary requires a new catalog/pass. Periodic
  * revisits use the same existing 900-second history cadence. */
-static inline R2CIInventorySweepResult r2_ci_inventory_native_step(sqlite3 *db,int64_t candidate,int64_t now,
-    R2CISourceReader read,void *source,R2CIInventoryNativeState *out)
+static inline R2CIInventorySweepResult r2_ci_inventory_native_step_using(sqlite3 *db,int64_t candidate,int64_t now,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,R2CIInventoryNativeState *out)
 {
     if(!out) return R2_CI_INV_SWEEP_ERROR;
     *out=(R2CIInventoryNativeState){0};
     if(!db || candidate<=0 || now<0 || !read || !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_INV_SWEEP_ERROR;
+    if(layout && !layout(db,expected)) goto error;
     R2CIInventoryBoundary b={0};
     int n=r2_ci_inventory_boundary_tx(db,candidate,&b);
     if(n!=1 || !b.extended || b.pending)
-        return r2_ci_finish(db,n>=0)?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_IDLE;
+        return r2_ci_finish(db,n>=0 && (!layout || layout(db,expected)))?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_IDLE;
     R2CIInventoryNativeState old={0};
     int found=r2_ci_inventory_native_read_tx(db,candidate,&old);
-    int bound=found==1?r2_ci_inventory_native_binding_tx(db,&b,&old):found;
+    int bound=found==1?r2_ci_inventory_native_binding_using_tx(db,&b,&old,layout,expected):found;
     if(found<0 || bound<0) goto error;
     if(bound && old.phase!=R2_CI_INV_NATIVE_COMPLETE) {
         int frozen=r2_ci_inventory_native_catalog_tx(db,&old);
@@ -232,10 +237,10 @@ static inline R2CIInventorySweepResult r2_ci_inventory_native_step(sqlite3 *db,i
     if(!bound || old.phase==R2_CI_INV_NATIVE_COMPLETE) {
         R2CIInventoryState catalog={0};n=r2_ci_inventory_observed_tx(db,candidate,&catalog);
         if(n<0) goto error;
-        if(!n) return r2_ci_finish(db,1)?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_NEED_CATALOG;
+        if(!n) return r2_ci_finish(db,!layout || layout(db,expected))?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_NEED_CATALOG;
         if(bound && old.checked_epoch==b.epoch && old.total==catalog.sources &&
             (now<old.completed_at || now-old.completed_at<900)) {
-            if(r2_ci_finish(db,1)) return R2_CI_INV_SWEEP_ERROR;
+            if(r2_ci_finish(db,!layout || layout(db,expected))) return R2_CI_INV_SWEEP_ERROR;
             *out=old;return R2_CI_INV_SWEEP_IDLE;
         }
         if(found && old.pass==INT64_MAX) goto error;
@@ -244,9 +249,9 @@ static inline R2CIInventorySweepResult r2_ci_inventory_native_step(sqlite3 *db,i
             .total=catalog.sources,.phase=R2_CI_INV_NATIVE_READ};
         memcpy(next.catalog_digest,catalog.digest,32);
         if(r2_ci_inventory_membership_tx(db,candidate,&next.membership) ||
-            r2_ci_consolidation_token(db,&next.target) || r2_ci_delivery_token(db,&next.journal) ||
+            (layout?r2_ci_consolidation_token_row(db,&next.target):r2_ci_consolidation_token(db,&next.target)) || r2_ci_delivery_token(db,&next.journal) ||
             r2_ci_inventory_native_write_tx(db,&next)) goto error;
-        if(r2_ci_finish(db,1)) return R2_CI_INV_SWEEP_ERROR;
+        if(r2_ci_finish(db,!layout || layout(db,expected))) return R2_CI_INV_SWEEP_ERROR;
         *out=next;return R2_CI_INV_SWEEP_PROGRESS;
     }
     R2CIInventoryItem item={0};
@@ -264,26 +269,27 @@ static inline R2CIInventorySweepResult r2_ci_inventory_native_step(sqlite3 *db,i
         next.check_after=item.ref;next.checked++;
         if(next.checked==next.total) {next.phase=R2_CI_INV_NATIVE_COMPLETE;next.completed_at=now;}
         if(r2_ci_inventory_native_write_tx(db,&next)) goto error;
-        if(r2_ci_finish(db,1)) return R2_CI_INV_SWEEP_ERROR;
+        if(r2_ci_finish(db,!layout || layout(db,expected))) return R2_CI_INV_SWEEP_ERROR;
         *out=next;return R2_CI_INV_SWEEP_PROGRESS;
     }
     if(r2_ci_inventory_native_next_tx(db,&old,old.after,old.visited,&item)) goto error;
-    if(r2_ci_finish(db,1)) return R2_CI_INV_SWEEP_ERROR;
+    if(r2_ci_finish(db,!layout || layout(db,expected))) return R2_CI_INV_SWEEP_ERROR;
     R2CIInventoryNativeObservation observation={0};
-    n=r2_ci_inventory_native_refresh(db,&item,read,source,&observation);
+    n=r2_ci_inventory_native_refresh_using(db,&item,read,source,layout,expected,&observation);
     if(n) return n<0?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_RETRY;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_INV_SWEEP_ERROR;
+    if(layout && !layout(db,expected)) goto error;
     R2CIInventoryNativeState actual={0};R2CIInventoryItem current={0};
     n=r2_ci_inventory_boundary_tx(db,candidate,&b);
     if(n<0) goto error;
-    bound=n==1?r2_ci_inventory_native_binding_tx(db,&b,&old):0;
+    bound=n==1?r2_ci_inventory_native_binding_using_tx(db,&b,&old,layout,expected):0;
     if(bound<0) goto error;
     n=r2_ci_inventory_native_read_tx(db,candidate,&actual);
     if(n<0) goto error;
     int frozen=bound?r2_ci_inventory_native_catalog_tx(db,&old):0;
     if(frozen<0) goto error;
     if(!bound || !frozen || n!=1 || !r2_ci_inventory_native_same(&old,&actual))
-        return r2_ci_finish(db,1)?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_RETRY;
+        return r2_ci_finish(db,!layout || layout(db,expected))?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_RETRY;
     if(r2_ci_inventory_native_next_tx(db,&old,old.after,old.visited,&current) ||
         !r2_ci_inventory_native_item_same(&item,&current)) goto error;
     if(r2_ci_inventory_native_source_write_tx(db,&old,&item,&observation)) goto error;
@@ -292,9 +298,12 @@ static inline R2CIInventorySweepResult r2_ci_inventory_native_step(sqlite3 *db,i
     next.admissible+=observation.admissible;
     if(next.visited==next.total) {next.phase=R2_CI_INV_NATIVE_VALIDATE;next.checked_epoch=b.epoch;}
     if(r2_ci_inventory_native_write_tx(db,&next)) goto error;
-    if(r2_ci_finish(db,1)) return R2_CI_INV_SWEEP_ERROR;
+    if(r2_ci_finish(db,!layout || layout(db,expected))) return R2_CI_INV_SWEEP_ERROR;
     *out=next;return R2_CI_INV_SWEEP_PROGRESS;
 error:
     (void)r2_ci_finish(db,0);return R2_CI_INV_SWEEP_ERROR;
 }
+static inline R2CIInventorySweepResult r2_ci_inventory_native_step(sqlite3 *db,int64_t candidate,int64_t now,
+    R2CISourceReader read,void *source,R2CIInventoryNativeState *out)
+{return r2_ci_inventory_native_step_using(db,candidate,now,read,source,NULL,NULL,out);}
 #endif
