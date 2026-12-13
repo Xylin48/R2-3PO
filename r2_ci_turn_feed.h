@@ -238,18 +238,38 @@ static inline int r2_ci_turn_gap_pending(sqlite3 *index)
     return (int)pending;
 }
 
+/* Bind the repair bookmark to the original target and change journal
+ * in the same index transaction. */
+static inline int r2_ci_turn_gap_index_bound(sqlite3 *index,const R2CICoordinator *owner)
+{
+    R2EvidenceGeneration journal={0};
+    return index && owner && r2_ci_target_bound(index,&owner->target) &&
+        !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(journal.bytes,owner->journal.bytes,16);
+}
+static inline int r2_ci_turn_gap_owner_bound(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner)
+{
+    R2EvidenceGeneration token={0},target={0};
+    return owner && r2_ci_handoff_binding(queue,index,&token,&target) &&
+        !memcmp(token.bytes,owner->queue.bytes,16) &&
+        !memcmp(target.bytes,owner->target.bytes,16) &&
+        r2_ci_turn_gap_index_bound(index,owner);
+}
+
 /* The scheduler reads native bounds before opening this transaction.
  * Check them against the selected feed in the same transaction that
  * advances the visit. Exact source resolution and admission are later. */
 static inline int r2_ci_turn_gap_visit(sqlite3 *index,const R2CICoordinator *owner,
     const R2EvidenceBounds *bounds,R2CIFeedResult *feed_state,R2CITurnGapCursor *out)
 {
+    if(!out || !feed_state) return -1;
     *out=(R2CITurnGapCursor){0};
     *feed_state=R2_CI_FEED_IDLE;
     int64_t feed=0;
-    if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
+    if(!index || !owner || !sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
         return -1;
-    int selected=r2_ci_target_bound(index,&owner->target)?
+    int selected=r2_ci_turn_gap_index_bound(index,owner)?
         r2_ci_turn_feed_selected_tx(index,&owner->queue,&feed):-1;
     if(selected<=0) return r2_ci_finish(index,!selected)?-1:0;
     if(bounds) {
@@ -277,7 +297,7 @@ static inline int r2_ci_turn_gap_visit(sqlite3 *index,const R2CICoordinator *own
     }
     int64_t current_feed=0;
     int ok=found>=0 && (!found || !r2_ci_turn_gap_checkpoint_tx(index,&owner->queue,&cursor)) &&
-        r2_ci_target_bound(index,&owner->target) &&
+        r2_ci_turn_gap_index_bound(index,owner) &&
         r2_ci_turn_feed_selected_tx(index,&owner->queue,&current_feed)==1 && current_feed==feed;
     if(r2_ci_finish(index,ok)) return -1;
     if(owned) *out=cursor;
@@ -289,7 +309,9 @@ static inline int r2_ci_turn_gap_visit(sqlite3 *index,const R2CICoordinator *own
 static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owner,
     R2CITurnGapCursor *out)
 {
+    if(!out) return -1;
     *out=(R2CITurnGapCursor){0};
+    if(!index || !owner) return -1;
     int pending=r2_ci_turn_gap_pending(index);
     R2CIFeedResult feed_state;
     return pending<=0?pending:r2_ci_turn_gap_visit(index,owner,NULL,&feed_state,out);
@@ -300,10 +322,13 @@ static inline int r2_ci_turn_gap_next(sqlite3 *index,const R2CICoordinator *owne
 static inline int r2_ci_turn_gap_save(sqlite3 *index,const R2CICoordinator *owner,
     const R2CITurnGapCursor *cursor,const R2EvidenceKey *key,int64_t job)
 {
-    if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
+    if(!index || !owner || !cursor || cursor->scan<=0 || cursor->native<=0 ||
+        !r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG ||
+        key->id!=cursor->native || job<=0 || !sqlite3_get_autocommit(index) ||
+        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK)
         return -1;
     R2CITurnScan scan={0};
-    int bound=r2_ci_target_bound(index,&owner->target) &&
+    int bound=r2_ci_turn_gap_index_bound(index,owner) &&
         !r2_ci_turn_scan_mode(index,cursor->scan,&owner->queue) &&
         r2_ci_turn_scan_read_tx(index,cursor->scan,&scan)==1 && scan.after>=key->id &&
         !memcmp(scan.generation.bytes,key->generation.bytes,16);
@@ -325,7 +350,7 @@ static inline int r2_ci_turn_gap_save(sqlite3 *index,const R2CICoordinator *owne
         rc=sqlite3_step(st);
     else rc=SQLITE_ERROR;
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE &&
-        r2_ci_target_bound(index,&owner->target) && !r2_ci_turn_scan_mode(index,cursor->scan,&owner->queue) &&
+        r2_ci_turn_gap_index_bound(index,owner) && !r2_ci_turn_scan_mode(index,cursor->scan,&owner->queue) &&
         r2_ci_turn_scan_read_tx(index,cursor->scan,&scan)==1 && scan.after>=key->id &&
         !memcmp(scan.generation.bytes,key->generation.bytes,16);
     return r2_ci_finish(index,ok);
@@ -334,6 +359,8 @@ static inline int r2_ci_turn_gap_save(sqlite3 *index,const R2CICoordinator *owne
 static inline int r2_ci_turn_gap_repair(sqlite3 *queue,sqlite3 *index,const R2CICoordinator *owner,
     const R2CITurnGapCursor *cursor,const R2EvidenceBounds *bounds,R2CISourceReader read,void *source)
 {
+    if(!queue || !index || !owner || !cursor || cursor->scan<=0 || cursor->native<=0 ||
+        !bounds || !read || !r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     int64_t selected=0;
     int found=r2_ci_turn_feed_selected_tx(index,&owner->queue,&selected);
     if(found<=0) return found;
@@ -349,10 +376,12 @@ static inline int r2_ci_turn_gap_repair(sqlite3 *queue,sqlite3 *index,const R2CI
     R2CIResolution resolution=r2_ci_resolve_key(read,source,&key,&page);
     int complete=resolution==R2_CI_RESOLVED && r2_ci_turn_valid(page.page.records);
     r2_evidence_scoped_release(&page);
+    if(!r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     if(!complete) return 0;
     R2CITurnBridge admitted={0};
     R2CITurnResult result=r2_ci_turn_publish_bound(queue,index,&owner->queue,&owner->target,
         &key,read,source,&admitted);
+    if(!r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     if(result!=R2_CI_TURN_OK) return result==R2_CI_TURN_ERROR?-1:0;
     return r2_ci_turn_gap_save(index,owner,cursor,&key,admitted.job);
 }

@@ -704,6 +704,15 @@ static inline int r2_ci_scheduler_has_turn_backlog(const R2CISchedulerRuntime *s
         (!r2_ci_scalar(s->queue,"SELECT EXISTS(SELECT 1 FROM main.ci_job WHERE state=1);",&pending) && pending==1);
 }
 
+/* Native bounds callbacks run outside derived-store transactions. Do
+ * not consume returned bounds if a coordinator identity changed. */
+static inline int r2_ci_scheduler_binding_matches(const R2CISchedulerRuntime *s)
+{
+    R2CICoordinator actual={0};
+    return s && !r2_ci_coordinator_binding(s->work,s->queue,s->index,&actual) &&
+        r2_ci_coordinator_same(&s->recurrent.maintenance,&actual);
+}
+
 /* While a historical range is pinned, admit a newer native record
  * after each historical source visit. The historical cursor stays
  * authoritative, including after restart and for gaps. */
@@ -721,7 +730,9 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
         R2EvidenceBounds native={0};
         out->bounds_status=bounds(source,&native);
         if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
-        if(out->bounds_status || native.owner!=R2_EVIDENCE_LIFE_LOG || native.excluded_nonpositive<0) {
+        if(out->bounds_status || !r2_ci_scheduler_binding_matches(s) ||
+            native.owner!=R2_EVIDENCE_LIFE_LOG || native.excluded_nonpositive<0 ||
+            native.through<0 || !r2_evidence_generation_valid(&native.generation)) {
             out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
         }
         if(memcmp(native.generation.bytes,current.generation.bytes,16)) {
@@ -739,7 +750,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
     if(yield && yield(yield_ctx)) return R2_CI_SCHED_YIELDED;
     int offered=r2_ci_turn_queue_recent_step(s->queue,s->index,&s->recurrent.maintenance,
         &current,read,source);
-    if(offered<0) {
+    if(offered<0 || !r2_ci_scheduler_binding_matches(s)) {
         out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
     }
     s->recent_turns=current;
@@ -815,6 +826,11 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
                 return out->status;
             }
             if(out->bounds_status) {
+                out->status=R2_CI_SCHED_FEED_BLOCKED;
+                return out->status;
+            }
+            if(!r2_ci_scheduler_binding_matches(s)) {
+                out->feed=R2_CI_FEED_ERROR;
                 out->status=R2_CI_SCHED_FEED_BLOCKED;
                 return out->status;
             }

@@ -360,6 +360,78 @@ static int replacement_bounds(void *ctx,R2EvidenceBounds *out)
     return rc;
 }
 
+typedef struct {
+    sqlite3 *source,*changed;
+    const char *update;
+    R2EvidenceGeneration original;
+    int bounds_calls,read_calls;
+} BoundsIdentityRace;
+
+static void set_identity(sqlite3 *db,const char *query,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_prepare_v2(db,query,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 &&
+        sqlite3_finalize(st)==SQLITE_OK);
+}
+static int changed_bounds(void *ctx,R2EvidenceBounds *out)
+{
+    BoundsIdentityRace *race=ctx;
+    int rc=bounds(race->source,out);
+    race->bounds_calls++;
+    if(!rc) {
+        R2EvidenceGeneration replacement=race->original;
+        replacement.bytes[0]^=128;
+        if(!r2_evidence_generation_valid(&replacement)) replacement.bytes[1]=1;
+        set_identity(race->changed,race->update,&replacement);
+    }
+    return rc;
+}
+static int counted_bounds_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    BoundsIdentityRace *race=ctx;race->read_calls++;
+    return read_source(race->source,owner,after,through,limit,out);
+}
+static void bounds_identity_races(R2CISchedulerRuntime *s,sqlite3 *src,int recent)
+{
+    BoundsIdentityRace races[]={
+        { .source=src,.changed=s->work,.update="UPDATE ci_workspace_meta SET store=?1 WHERE id=1;",
+          .original=s->recurrent.maintenance.workspace },
+        { .source=src,.changed=s->queue,.update="UPDATE ci_queue_meta SET token=?1 WHERE id=1;",
+          .original=s->recurrent.maintenance.queue },
+        { .source=src,.changed=s->index,.update="UPDATE ci_change_meta SET token=?1 WHERE id=1;",
+          .original=s->recurrent.maintenance.journal },
+        { .source=src,.changed=s->index,.update="UPDATE ci_consolidation_meta SET token=?1 WHERE id=1;",
+          .original=s->recurrent.maintenance.target }
+    };
+    int64_t jobs=scalar(s->queue,"SELECT count(*) FROM ci_job;");
+    int64_t visits=scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;");
+    int64_t native=scalar(src,"SELECT count(*) FROM r2_log_events;");
+    R2CITurnScan window=s->recent_turns;
+    unsigned feed=s->ticks_until_feed,gap=s->ticks_until_gap;
+    int due=s->recent_turn_due;
+    for(size_t i=0;i<sizeof(races)/sizeof(races[0]);i++) {
+        BoundsIdentityRace *race=&races[i];R2CISchedulerReport report={0};
+        s->ticks_until_feed=1;s->ticks_until_gap=0;
+        s->recent_turn_due=recent;
+        assert(r2_ci_scheduler_step(s,changed_bounds,counted_bounds_read,race,100,3,2,NULL,NULL,&report)==
+            R2_CI_SCHED_FEED_BLOCKED && report.feed==R2_CI_FEED_ERROR &&
+            race->bounds_calls==1 && !race->read_calls);
+        assert(scalar(s->queue,"SELECT count(*) FROM ci_job;")==jobs &&
+            scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;")==visits &&
+            scalar(src,"SELECT count(*) FROM r2_log_events;")==native &&
+            s->recent_turns.id==window.id && s->recent_turns.after==window.after &&
+            s->recent_turns.through==window.through);
+        set_identity(race->changed,race->update,&race->original);
+        R2CICoordinator actual={0};
+        assert(!r2_ci_coordinator_binding(s->work,s->queue,s->index,&actual) &&
+            r2_ci_coordinator_same(&s->recurrent.maintenance,&actual));
+    }
+    s->ticks_until_feed=feed;s->ticks_until_gap=gap;s->recent_turn_due=due;
+}
+
 static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const char *work,
     const char *queue,const char *index,const size_t q[5])
 {
@@ -379,6 +451,7 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     s->ticks_until_feed=1;
     s->ticks_until_gap=0;
     R2CISchedulerReport blocked_bounds={0};
+    bounds_identity_races(s,src,0);
     int gap_stop=2,gap_index_writes=sqlite3_total_changes(s->index),gap_queue_writes=sqlite3_total_changes(s->queue);
     assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,yield_on_check,&gap_stop,&blocked_bounds)==
         R2_CI_SCHED_YIELDED && !s->ticks_until_gap && s->ticks_until_feed==1 &&
@@ -418,7 +491,13 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     assert(r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&rejected)==-1 &&
         !rejected.scan && !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;") &&
         r2_ci_target_bound(s->index,&s->recurrent.maintenance.target));
-    sql(s->index,"DROP TRIGGER temp.replace_gap_target;");
+    sql(s->index,"DROP TRIGGER temp.replace_gap_target;"
+        "CREATE TEMP TRIGGER replace_gap_journal AFTER INSERT ON main.ci_turn_gap_progress "
+        "BEGIN UPDATE ci_change_meta SET token=randomblob(16); END;");
+    assert(r2_ci_turn_gap_next(s->index,&s->recurrent.maintenance,&rejected)==-1 &&
+        !rejected.scan && !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;") &&
+        r2_ci_turn_gap_index_bound(s->index,&s->recurrent.maintenance));
+    sql(s->index,"DROP TRIGGER temp.replace_gap_journal;");
     int blocked=0;
     /* Each process lasts for one gap visit. Restarting must not pin any
        later repair behind its first permanently incomplete native row. */
@@ -556,6 +635,7 @@ static void recent_turns_during_backfill(void)
         "INSERT INTO r2_log_pending_conversations VALUES(21,'new turn','reply'),(23,'later turn','reply');");
     for(int i=0;i<16 && !s.recent_turn_due;i++) assert(RECENT_STEP()>=0);
     assert(s.recent_turn_due && !s.recent_turns.id);
+    bounds_identity_races(&s,src,1);
     R2CITurnScan initial={0},saved={0};
     assert(r2_ci_turn_scan_read(s.index,scan,&initial)==1 && initial.after==1 && initial.through==20);
     int stop=2;
