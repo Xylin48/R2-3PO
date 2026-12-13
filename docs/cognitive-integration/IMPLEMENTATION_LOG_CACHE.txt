@@ -7377,3 +7377,46 @@ Actual execution this turn:
   sqlite3, json-c, OpenSSL and libcurl development metadata present.
   No DNS investigation. Full native V36–V40 acceptance still open.
   No main merge, physical deployment or deferred subsystem work.
+
+
+### Audit 645 | 2026-12-13 | P5 Phase F | Exact native evidence and revision component verification
+
+Reconstructed an isolated subset of current HEAD 437fdf8f via the
+GitHub connector (not a full checkout). Each entire local source
+file matches the committed Git blob SHA, not merely an extracted
+function fingerprint. Seven production headers:
+r2_evidence.h 2699e2479d21c0109c8e6d296a12894ae0a1f132
+r2_evidence_identity.h 19822fa0a6d4aa4dcea358db93311656eb0e4c6e
+r2_evidence_sqlite.h a1cc90b904353c6b17a8e72b74ed3028d57f2a13
+r2_evidence_identity_sqlite.h 16ddb63ea51891ba750eeef720da196f90101a17
+r2_ci_episode_sqlite.h 8fb5bd93f8f032ae2f35b2610c2822a09c77d4ae
+r2_ci_resolve.h 9f069c6bc00ff879a580ba5ab20ab5eeaaa54716
+r2_ci_revision.h 0b06d0210400fe254f037792d1971938125a867a
+
+Six unmodified committed native fixtures, all in tests/:
+cognitive_evidence_runtime.c bbb09f60eeda170925f0602c33f1a5dd60a86142
+cognitive_evidence_budget_runtime.c 3895304ab782e81a87c62b8dd7398784bc9760f6
+cognitive_evidence_identity_runtime.c 35e0093407f644bb2913b2305dfaae9a586844d7
+cognitive_evidence_scoped_runtime.c 06bd04c6b61447f35796e37ac66058432933e693
+cognitive_episode_runtime.c ae1be963a622567bebd03353e0c545010c48c3b9
+cognitive_revision_runtime.c 40e250f8d0e25891e5f753203ced3d423bdd1aff
+
+Actual compilation and execution in /tmp/r2-audit645:
+gcc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/<fixture>.c -lsqlite3 -o bin/<fixture>
+(with -lcrypto for episode/revision). Also compile each with
+-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie
+in place of -O2; ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
+UBSAN_OPTIONS=halt_on_error=1 for the sanitized execution.
+All six strict builds and six sanitized builds succeeded. All 12
+runs printed their existing pass messages and exited 0.
+These execute actual production headers without substitute type
+declarations, reduced functions or transaction adapters. The native
+fixtures themselves use disposable SQLite schemas and reader callbacks.
+Coverage: original bytes including embedded NUL/blob, owner identity,
+generation enrollment/reopen and concurrent WAL snapshot, 8 MiB budget
+boundary, episode identity and exact original turn resolution,
+pending-to-archived representation, rollback, missing/unavailable
+source, source revision/digest change and competing refresh.
+Do not infer real model or full process behavior. No full source
+checkout or PulseAudio development package; DNS deferred.
+No production edit, main merge or physical deployment in this audit.
