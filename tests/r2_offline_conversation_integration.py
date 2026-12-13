@@ -487,7 +487,7 @@ def runtime_environment(workspace: Path, url: str, context: int) -> dict[str, st
     env["DISPLAY"] = ""
     # Scope the optional derived stores and native enrollment to the
     # isolated fixture. Ignore any host-level cognitive path overrides.
-    for key in ("WORKSPACE", "QUEUE", "INDEX", "ENROLL", "REASONING"):
+    for key in ("WORKSPACE", "QUEUE", "INDEX", "ENROLL", "REASONING", "SCHEDULER_TRACE"):
         env.pop("R2_COGNITIVE_" + key, None)
     if cognitive_fixture_enabled():
         for key in ("WORKSPACE", "QUEUE", "INDEX"):

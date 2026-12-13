@@ -32,6 +32,7 @@ def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=())
     are observations, not proof of an unobserved physical source change.
     The fixture separately preserves exact native records at shutdown.
     """
+    trace_cohorts = tuple(trace_cohorts)
     assert all(name in cohorts for name in trace_cohorts)
     traced = set().union(*(cohorts[name] for name in trace_cohorts))
     generation = generation_of(workspace)

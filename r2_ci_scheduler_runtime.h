@@ -61,7 +61,39 @@ typedef struct {
     R2CIInventorySweepResult inventory_sweep;
     int64_t selection_thread; /* nonzero only when a concept offer was attempted */
     R2CIConceptRefreshResult selection_result;
+    int recent_visited,recent_offered;
 } R2CISchedulerReport;
+
+/* Optional diagnostics are bounded aggregate counters, not a second
+ * observer, a durable receipt or a measurement of SQLite lock time. */
+typedef struct {
+    uint64_t units,lanes[R2_CI_RECURRENT_CONCEPT_SOURCE+1];
+    uint64_t recent_visits,recent_offers,feed_attaches;
+    uint64_t delivery,acknowledged,deferred,superseded;
+    uint64_t blocked,yielded,foreground_skips,optional_units;
+    uint64_t slices,fast_slices,work_ms;
+} R2CISchedulerMetrics;
+static inline void r2_ci_scheduler_metrics_record(R2CISchedulerMetrics *m,
+    R2CISchedulerStatus status,const R2CISchedulerReport *r)
+{
+    if(!m || !r) return;
+    m->units++;
+    if(r->step.lane>=R2_CI_RECURRENT_MAINTENANCE &&
+        r->step.lane<=R2_CI_RECURRENT_CONCEPT_SOURCE) m->lanes[r->step.lane]++;
+    m->recent_visits+=r->recent_visited!=0;
+    m->recent_offers+=r->recent_offered!=0;
+    m->feed_attaches+=r->feed==R2_CI_FEED_ATTACH;
+    int yielded=status==R2_CI_SCHED_YIELDED;
+    if(r->step.lane==R2_CI_RECURRENT_MAINTENANCE) {
+        const R2CITick *t=&r->step.page.maintenance;
+        m->delivery+=t->delivery_steps;m->acknowledged+=t->acknowledged;
+        m->deferred+=t->deferred;m->superseded+=t->superseded;
+        yielded|=t->yielded!=0;
+    }
+    m->yielded+=yielded!=0;
+    m->blocked+=status==R2_CI_SCHED_ERROR || status==R2_CI_SCHED_FEED_BLOCKED ||
+        r->step.status==R2_CI_RECURRENT_BLOCKED;
+}
 
 /* Native callbacks run outside derived-store transactions. Keep their
  * results tied to the same coordinator before the next operation. */
@@ -835,6 +867,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_recent_turn(R2CISchedulerRunti
         out->feed=R2_CI_FEED_ERROR;return R2_CI_SCHED_FEED_BLOCKED;
     }
     s->recent_turns=current;
+    out->recent_visited=1;out->recent_offered=offered!=0;
     if(offered) s->recurrent.recent_queue_work=1;
     return R2_CI_SCHED_UNIT;
 }

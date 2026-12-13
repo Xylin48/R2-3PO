@@ -169,6 +169,26 @@ def collect_appends(futures: deque[Future[tuple[set[int], float, float]]],
     return new_ids
 
 
+SCHEDULER_KEYS = set(("units slices fast_slices work_ms foreground_skips optional blocked yielded "
+                      "feed recent recent_offers delivery acknowledged deferred superseded "
+                      "maintenance attention prospective historical knowledge refresh concept "
+                      "concept_source").split())
+
+
+def scheduler_metrics(log: str, enabled: bool) -> dict | None:
+    lines = re.findall(r"^\[R2 Cognitive Scheduler\] (.+)$", log, re.MULTILINE)
+    if not enabled:
+        assert not lines, lines
+        return None
+    assert len(lines) == 1, lines
+    pairs = [word.split("=", 1) for word in lines[0].split()]
+    result = {key: int(value) for key, value in pairs}
+    assert len(pairs) == len(result) and result.keys() == SCHEDULER_KEYS
+    assert all(value >= 0 for value in result.values())
+    assert result["fast_slices"] <= result["slices"] and result["recent_offers"] <= result["recent"]
+    return result
+
+
 def stop_trial(process: subprocess.Popen) -> None:
     assert process.stdin is not None and process.poll() is None
     process.stdin.write("exit\n")
@@ -187,8 +207,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     historical = append_corpus(workspace, "historical", 0, args.history)
     original, _ = native_snapshot(workspace)
     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
+    runtime_env = fixture.runtime_environment(workspace, url, args.context)
+    if enabled:
+        runtime_env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
     samples, prompt_bytes, checkpoints = [], [], []
+    foreground_observations = []
     appended_original = {}
     native_turns = {}
     topic_samples = []
@@ -200,7 +224,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     log_path = base / "trial.log"
     with log_path.open("w") as log, ThreadPoolExecutor(max_workers=1) as writer:
         started = time.monotonic()
-        process = subprocess.Popen([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, args.context),
+        process = subprocess.Popen([str(binary)], cwd=workspace, env=runtime_env,
                                    stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True)
         try:
             await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
@@ -226,6 +250,9 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 new_log = log_path.read_text(errors="replace")[len(prior_log):]
                 turn_log = new_log.split(visible_reply, 1)[0]
                 native_turns[marker] = measured_turn(turn_log)
+                foreground_observations.append({"marker": marker, "event": native_turns[marker][0],
+                    "sent_ms": (sent - started) * 1000, "reply_observed_ms": (answered - started) * 1000,
+                    "archive_ms": native_turns[marker][1]})
                 topic_samples.append(measured_topic(turn_log, enabled))
                 prompt_bytes.append(foreground_trace(marker))
                 if (i + 1) % args.batch == 0 or i + 1 == args.turns:
@@ -240,7 +267,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     appended_original.update({k: current[k] for k in new_ids})
                     cohorts["foreground"] = {k for k, v in current.items() if v[-2].startswith("Mixed foreground turn ")}
                     checkpoints.append({"turn": i + 1, "resources": resources(process.pid, workspace),
-                                        "progress": progress(workspace, cohorts) if enabled else None})
+                                        "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None})
             if args.concurrent_writes:
                 new_ids = collect_appends(writes, cohorts, write_windows, wait=True)
                 current, _ = native_snapshot(workspace)
@@ -258,11 +285,13 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             cohorts["foreground"] = {k for k, _ in actual}
             assert all(native_turns[row[-2]][0] == key for key, row in actual)
             native_timing = summarize_native_timing(native_turns)
-            before_drain = progress(workspace, cohorts) if enabled else None
+            before_drain = progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None
             if args.restart_before_drain:
                 restart_resources = resources(process.pid, workspace)
                 stop_trial(process)
-                assert "[R2-3PO shut down.]" in log_path.read_text(errors="replace")
+                previous_log = log_path.read_text(errors="replace")
+                assert "[R2-3PO shut down.]" in previous_log
+                previous_scheduler = scheduler_metrics(previous_log, enabled)
                 old_stores = store_snapshot(workspace)
                 old_history = durable_history(workspace)
                 old_rows, old_generation = native_snapshot(workspace)
@@ -271,7 +300,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 with log_path.open("w") as restart_log:
                     process = subprocess.Popen(
                         [str(binary)], cwd=workspace,
-                        env=fixture.runtime_environment(workspace, url, args.context),
+                        env=runtime_env,
                         stdin=subprocess.PIPE, stdout=restart_log, stderr=subprocess.STDOUT, text=True)
                 await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
                 restart_ms = (time.monotonic() - started) * 1000
@@ -281,7 +310,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 assert store_snapshot(workspace) == old_stores
                 preserve_history(old_history, durable_history(workspace), "mixed-workload/restart")
                 restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
-                           "progress": progress(workspace, cohorts) if enabled else None}
+                           "previous_scheduler": previous_scheduler,
+                           "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
             # Keep all foreground checkpoints and the corpus identical.
             # Only the live drain observation policy differs between the
             # paired trials; endpoints performs no intervening SQL polls.
@@ -314,12 +344,13 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
         assert not native.execute("PRAGMA foreign_key_check").fetchall()
     stores = store_snapshot(workspace)
     assert bool(stores) == enabled
-    final = progress(workspace, cohorts) if enabled else None
+    final = progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None
     overlapping = sum(any(start < reply and finish > sent for sent, reply in foreground_windows)
                       for start, finish in write_windows)
     return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
             "startup_ms": startup_ms, "latency": latency(samples),
-            "native_timing": native_timing,
+            "native_timing": native_timing, "foreground_observations": foreground_observations,
+            "scheduler": scheduler_metrics(log_text, enabled),
             "topic_timing": summarize_topic(topic_samples),
             "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
                               "transactions_overlapping_foreground": overlapping},

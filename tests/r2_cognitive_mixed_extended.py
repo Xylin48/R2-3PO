@@ -18,7 +18,8 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import await_condition, durable_history, native_snapshot, preserve_history, ro
-from r2_cognitive_mixed_workload import append_corpus, measured_topic, progress, stop_trial, timed_append
+from r2_cognitive_mixed_workload import append_corpus, measured_topic, progress, scheduler_metrics, stop_trial, timed_append
+from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
 
 PENDING, APPLIED, OBSOLETE = 1, 2, 3
@@ -339,12 +340,14 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
         start = len(fixture.LocalOllama.requests)
     query = query or (PRESSURE_QUERY if crowd_recall else RECALL_QUERY)
     log_start = len(log_path.read_text(errors="replace").splitlines())
+    sent = time.monotonic()
     process.stdin.write("talk " + query + "\n")
     process.stdin.flush()
     def recorded():
         rows, _ = native_snapshot(workspace)
         return [row[-1] for row in rows.values() if row[-2] == query] == [fixture.REPLY]
     await_condition(process, log_path, recorded)
+    visible_ms = (time.monotonic() - sent) * 1000
     with fixture.LocalOllama.lock:
         recalls = [request["messages"] for request in fixture.LocalOllama.requests[start:]
                    if request["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES)
@@ -367,7 +370,8 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
         if crowd_recall:
             assert timing["late"] > 0, timing
         ((event, _),) = [(key, row) for key, row in rows.items() if row[-2] == query]
-        return {**verified, "topic_timing": timing, "event": event}
+        return {**verified, "topic_timing": timing, "event": event,
+                "native_visible_ms": visible_ms}
     if disputed_receipt is not None:
         result = disputed_receipt["result"]
         candidate = disputed_receipt["candidate"]
@@ -380,6 +384,12 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
         assert "Original user message: reported preference" in supplied
     assert "Extended adoption receipt in index=" not in supplied
     assert "A revisable scoped pattern across the supplied preferences." not in supplied
+    if disputed_receipt is not None:
+        rows, _ = native_snapshot(workspace)
+        ((event, row),) = [(key, row) for key, row in rows.items() if row[-2] == query]
+        assert row[-1] == fixture.REPLY
+        return {"event": event, "candidate": disputed_receipt["candidate"],
+                "result": disputed_receipt["result"], "native_visible_ms": visible_ms}
     return None
 
 
@@ -412,8 +422,11 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     overlaps = 0
     recall_receipt = None
     feedback_receipt = None
+    disputed_followup = None
+    scheduler_reports = []
     os.environ["R2_TEST_COGNITIVE"] = "1"
     env = fixture.runtime_environment(workspace, url, 8192)
+    env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     for phase, turns in enumerate((2, args.turns)):
         log_path = base / f"phase-{phase}.log"
         with log_path.open("w") as output:
@@ -474,13 +487,30 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                             feedback_requests = fixture.LocalOllama.requests[feedback_request_start:]
                         verify_feedback_model_input(feedback_requests, feedback_receipt, candidate,
                                                     query, original[feedback_receipt["anchor"]][-2])
-                        verify_foreground_recall(process, log_path, workspace, OBSOLETE,
-                                                 query=DISPUTED_QUERY, disputed_receipt=recall_receipt)
+                        disputed_followup = verify_foreground_recall(
+                            process, log_path, workspace, OBSOLETE,
+                            query=DISPUTED_QUERY, disputed_receipt=recall_receipt)
+                        assert disputed_followup is not None
                         preserve_history(before_feedback, durable_history(workspace), "feedback-revision")
                         markers.update((query, DISPUTED_QUERY))
                         refresh_foreground(workspace, markers, cohorts)
-                        await_condition(process, log_path, lambda: not progress(workspace, cohorts)["cohorts"]["foreground"]["remaining"],
-                                        timeout=args.wait_seconds, poll_interval=0.5)
+                        final_event = disputed_followup["event"]
+                        assert final_event != event and final_event in cohorts["foreground"]
+                        # The exact final turn has a separate cohort so a
+                        # completed aggregate cannot conceal its absence.
+                        pending = {"followup": {final_event},
+                                   "earlier_foreground": cohorts["foreground"] - {final_event}}
+                        drain = observe_live_drain(args.wait_seconds,
+                            lambda: (progress(workspace, pending, trace_cohorts=("followup",)), {}),
+                            lambda: process.poll() is None, interval_seconds=.5)
+                        disputed_followup["drain"] = drain
+                        # Preserve stage observations even when the deadline
+                        # is missed and the fixture retains its failure.
+                        (base / "feedback-drain.json").write_text(
+                            json.dumps(disputed_followup, indent=2) + "\n", encoding="utf-8")
+                        assert not drain["process_exited"] and drain["complete_at_last_sample"], disputed_followup
+                        stage = drain["event_stages"][final_event]
+                        assert stage["available_at_last_sample"] and stage["last_stages"]["acknowledged"], stage
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: extended_status(workspace)[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -494,7 +524,9 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     process.wait()
                 if process.stdin is not None:
                     process.stdin.close()
-        assert "[R2-3PO shut down.]" in log_path.read_text(errors="replace")
+        phase_log = log_path.read_text(errors="replace")
+        assert "[R2-3PO shut down.]" in phase_log
+        scheduler_reports.append(scheduler_metrics(phase_log, True))
         preserve_history(accepted, durable_history(workspace), f"mixed-adoption/phase-{phase}")
         if not phase:
             at_restart = extended_status(workspace)
@@ -514,6 +546,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     if args.feedback_revision:
         assert recall_receipt is not None and feedback_receipt is not None and query is not None
         assert rows[feedback_receipt["event"]][-2:] == (query, fixture.REPLY)
+        assert disputed_followup is not None and rows[disputed_followup["event"]][-2:] == (DISPUTED_QUERY, fixture.REPLY)
         assert feedback_delivery(workspace, generation, recall_receipt["candidate"],
                                  feedback_receipt["event"], query) == feedback_receipt
     if expected == APPLIED:
@@ -524,6 +557,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
             "foreground_recall_receipt": recall_receipt,
             "feedback_revision_receipt": feedback_receipt,
+            "disputed_followup": disputed_followup, "scheduler_reports": scheduler_reports,
             "feedback_revision_scripted": args.feedback_revision,
             "progress": progress(workspace, cohorts)}
 
