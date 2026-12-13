@@ -842,8 +842,38 @@ static void native_set_continuity(void)
     assert(!close(lock) && !rmdir(dir));
 }
 
+static void external_store_ownership(void)
+{
+    char root[]="/tmp/r2-ci-lock-root-XXXXXX",other[]="/tmp/r2-ci-lock-other-XXXXXX";
+    char derived[]="/tmp/r2-ci-lock-derived-XXXXXX";
+    assert(mkdtemp(root) && mkdtemp(other) && mkdtemp(derived));
+    char paths[3][256];
+    for(int i=0;i<3;i++) assert(snprintf(paths[i],sizeof(paths[i]),"%s/role%d",derived,i)>0);
+    int a=open(root,O_RDONLY|O_DIRECTORY),b=open(other,O_RDONLY|O_DIRECTORY);
+    assert(a>=0 && b>=0 && !flock(a,LOCK_EX|LOCK_NB) && !flock(b,LOCK_EX|LOCK_NB));
+    R2CISchedulerRuntime first={0},second={0};
+    size_t q[5]={2,2,2,2,2};
+    assert(r2_ci_scheduler_open_native(&first,paths[0],paths[1],paths[2],q,a)==R2_CI_PREPARE_OK);
+    assert(first.derived_locks.count==1);
+    assert(r2_ci_scheduler_open_native(&second,paths[0],paths[1],paths[2],q,b)==R2_CI_PREPARE_PREFLIGHT);
+    assert(!second.ready && !second.derived_locks.count);
+    assert(r2_ci_native_set_read(b,&(R2CICoordinator){0})==0);
+    int probe=open(derived,O_RDONLY|O_DIRECTORY);
+    assert(probe>=0 && flock(probe,LOCK_EX|LOCK_NB)==-1 && errno==EWOULDBLOCK);
+    r2_ci_scheduler_close(&first);
+    assert(!flock(probe,LOCK_EX|LOCK_NB));
+    assert(!close(probe));
+    /* A normal restart of the same native root can reacquire the lease. */
+    assert(r2_ci_scheduler_open_native(&first,paths[0],paths[1],paths[2],q,a)==R2_CI_PREPARE_OK);
+    r2_ci_scheduler_close(&first);
+    for(int i=0;i<3;i++) assert(!unlink(paths[i]));
+    assert(!unlinkat(a,R2_CI_NATIVE_SET_MARKER,0));
+    assert(!close(a) && !close(b) && !rmdir(root) && !rmdir(other) && !rmdir(derived));
+}
+
 int main(void)
 {
+    external_store_ownership();
     native_set_continuity();
     bounded_scheduler_pacing();
     recent_feed_rollover();

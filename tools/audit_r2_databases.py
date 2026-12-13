@@ -201,9 +201,73 @@ def _exclusive_native_directory(root: Path):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise OSError("R2 native database directory is in use; stop the core before snapshot") from exc
-        yield
+        yield fd
     finally:
         os.close(fd)
+
+
+@contextmanager
+def _exclusive_snapshot_directories(native_fd: int, root: Path,
+                                    cognitive_paths: dict[str, Path] | None, destination: Path):
+    """Same parent-directory flock contract as the cooperating scheduler.
+
+    The destination is also locked against concurrent snapshot publication.
+    An absent configured parent remains an absent role; it must not appear
+    during this capture. Independent device writers still require shutdown.
+    """
+    native = os.fstat(native_fd)
+    held = {(native.st_dev, native.st_ino)}
+    observations = {root.absolute(): (native.st_dev, native.st_ino)}
+    descriptors = []
+    parents = [path.parent.absolute() for path in (cognitive_paths or {}).values()]
+    parents.append(destination.absolute())
+
+    def validate():
+        for path, expected in observations.items():
+            if _path_has_symlink_component(path):
+                raise OSError(f"snapshot directory became symlinked: {path}")
+            try:
+                info = path.stat()
+            except FileNotFoundError:
+                if expected is None:
+                    continue
+                raise OSError(f"locked snapshot directory disappeared: {path}")
+            if not stat.S_ISDIR(info.st_mode) or (info.st_dev, info.st_ino) != expected:
+                raise OSError(f"snapshot directory identity changed: {path}")
+
+    try:
+        for path in parents:
+            if path in observations:
+                continue
+            if _path_has_symlink_component(path):
+                raise OSError(f"refusing symlinked snapshot directory: {path}")
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            except FileNotFoundError:
+                if path == destination.absolute():
+                    raise
+                observations[path] = None
+                continue
+            try:
+                info = os.fstat(fd)
+                identity = (info.st_dev, info.st_ino)
+                if identity not in held:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError as exc:
+                        raise OSError(f"R2 derived or snapshot directory is in use: {path}") from exc
+                    held.add(identity)
+                    descriptors.append(fd)
+                    fd = None
+                observations[path] = identity
+            finally:
+                if fd is not None:
+                    os.close(fd)
+        validate()
+        yield validate
+    finally:
+        for fd in reversed(descriptors):
+            os.close(fd)
 
 
 def _native_provision_state(root: Path) -> dict[str, Any]:
@@ -546,14 +610,16 @@ def create_snapshot_set(root: Path, snapshot_dir: Path, *,
     _reject_snapshot_symlink_components(snapshot_dir)
     snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     _reject_snapshot_symlink_components(snapshot_dir)
-    with _exclusive_native_directory(root):
-        return _create_snapshot_set_locked(root, snapshot_dir, gameboy_root, cognitive_paths, seal_empty)
+    with _exclusive_native_directory(root) as native_fd:
+        with _exclusive_snapshot_directories(native_fd, root, cognitive_paths, snapshot_dir) as validate:
+            return _create_snapshot_set_locked(root, snapshot_dir, gameboy_root, cognitive_paths, seal_empty, validate)
 
 
 def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
                                 gameboy_root: Path | None,
                                 cognitive_paths: dict[str, Path] | None,
-                                seal_empty: bool) -> list[Path]:
+                                seal_empty: bool, validate_directories) -> list[Path]:
+    validate_directories()
     paths = _database_paths(root, gameboy_root, cognitive_paths)
     conflicts = [path for name in (*ALL_DATABASES, *COGNITIVE_DATABASES, INITIALIZED_MARKER,
                                      NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING, *PROVISION_MARKERS,
@@ -651,6 +717,7 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
                 destination = snapshot_dir / name
                 _copy_marker(root / name, destination)
                 marker_copies.append(destination)
+        validate_directories()
         if created or marker_copies or seal_empty:
             _publish_snapshot_manifest(snapshot_dir, cognitive_paths is not None,
                                        set(sources) | {path.name for path in marker_copies}, space)

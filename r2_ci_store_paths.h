@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <unistd.h>
 #include <string.h>
 
@@ -22,15 +23,14 @@ typedef struct {
 static inline int r2_ci_store_same_file(const struct stat *a,const struct stat *b)
 {return a->st_dev==b->st_dev && a->st_ino==b->st_ino;}
 
-static inline int r2_ci_store_path_check(const char *path,R2CIStorePath *out)
+/* Open the exact parent without following symlinks. The caller owns
+ * the returned directory descriptor, never a descriptor of a SQLite file. */
+static inline int r2_ci_store_parent_open(const char *path,char leaf[R2_CI_PATH_NAME_MAX+1])
 {
-    if(!out) return -1;
-    *out=(R2CIStorePath){0};
-    if(!path || path[0]!='/' || !path[1]) return -1;
+    if(!path || path[0]!='/' || !path[1] || !leaf) return -1;
     int dir=open("/",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
     if(dir<0) return -1;
-    const char *p=path+1;int result=-1;
-    char leaf[R2_CI_PATH_NAME_MAX+1];
+    const char *p=path+1;
     for(;;) {
         while(*p=='/') p++;
         const char *end=strchr(p,'/');
@@ -42,8 +42,20 @@ static inline int r2_ci_store_path_check(const char *path,R2CIStorePath *out)
         if(next<0) goto done;
         close(dir);dir=next;p=end+1;
     }
-    if(!strcmp(leaf,".") || !strcmp(leaf,"..") ||
-        fstat(dir,&out->parent) || !S_ISDIR(out->parent.st_mode) ||
+    if(!strcmp(leaf,".") || !strcmp(leaf,"..")) goto done;
+    return dir;
+done:
+    close(dir);return -1;
+}
+
+static inline int r2_ci_store_path_check(const char *path,R2CIStorePath *out)
+{
+    if(!out) return -1;
+    *out=(R2CIStorePath){0};
+    char leaf[R2_CI_PATH_NAME_MAX+1];
+    int dir=r2_ci_store_parent_open(path,leaf),result=-1;
+    if(dir<0) return -1;
+    if(fstat(dir,&out->parent) || !S_ISDIR(out->parent.st_mode) ||
         faccessat(dir,".",W_OK|X_OK,AT_EACCESS)) goto done;
     static const char *const suffixes[R2_CI_SQLITE_PATHS]={"","-wal","-shm","-journal"};
     for(size_t i=0;i<R2_CI_SQLITE_PATHS;i++) {
@@ -91,5 +103,52 @@ static inline int r2_ci_store_paths_same_main(const R2CIStorePath *old,
         (old->present[0]?(current->present[0] &&
             r2_ci_store_same_file(&old->files[0],&current->files[0])):
             (allow_created || !current->present[0]));
+}
+/* Production cooperative ownership spans the native directory and all
+ * configured derived parents. Borrow the native lock, never release it.
+ * Independent installations sharing a derived parent are serialized.
+ * Acquire without waiting so reversed directory orders cannot deadlock.
+ * No separate replaceable lockfile or SQLite file descriptor is used. */
+typedef struct {
+    size_t count;
+    int fd[R2_CI_STORE_ROLES];
+    struct stat parent[R2_CI_STORE_ROLES];
+} R2CIStoreLocks;
+
+static inline void r2_ci_store_locks_release(R2CIStoreLocks *locks)
+{
+    if(!locks) return;
+    while(locks->count) close(locks->fd[--locks->count]);
+    *locks=(R2CIStoreLocks){0};
+}
+
+static inline int r2_ci_store_locks_acquire(const char *const paths[R2_CI_STORE_ROLES],
+    const R2CIStorePath checked[R2_CI_STORE_ROLES],int native,R2CIStoreLocks *out)
+{
+    if(!paths || !checked || !out || out->count) return -1;
+    struct stat root;
+    if(fstat(native,&root) || !S_ISDIR(root.st_mode)) return -1;
+    for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
+        char leaf[R2_CI_PATH_NAME_MAX+1];
+        struct stat parent;
+        int fd=r2_ci_store_parent_open(paths[i],leaf);
+        if(fd<0) goto fail;
+        if(fstat(fd,&parent) || !S_ISDIR(parent.st_mode) ||
+            !r2_ci_store_same_file(&parent,&checked[i].parent) || strcmp(leaf,checked[i].name[0])) {
+            close(fd);goto fail;
+        }
+        int held=r2_ci_store_same_file(&root,&parent);
+        for(size_t j=0;!held && j<out->count;j++)
+            held=r2_ci_store_same_file(&out->parent[j],&parent);
+        if(held) {close(fd);continue;}
+        int rc;
+        do {rc=flock(fd,LOCK_EX|LOCK_NB);} while(rc<0 && errno==EINTR);
+        if(rc<0) {close(fd);goto fail;}
+        out->parent[out->count]=parent;
+        out->fd[out->count++]=fd;
+    }
+    return 0;
+fail:
+    r2_ci_store_locks_release(out);return -1;
 }
 #endif

@@ -340,6 +340,51 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertEqual(report["cognitive"]["status"], "incomplete")
             self.assertFalse((snapshot / audit.COGNITIVE_DATABASES[0]).exists())
 
+    def test_snapshot_refuses_derived_and_destination_locks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            root, derived, destination = (parent / name for name in ("native", "derived", "capture"))
+            for path in (root, derived, destination):
+                path.mkdir()
+            with contextlib.closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
+                db.execute("CREATE TABLE memories(id INTEGER PRIMARY KEY)")
+            paths = self._cognitive_set(derived)
+            for blocked in (derived, destination):
+                fd = os.open(blocked, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    with self.assertRaisesRegex(OSError, "derived or snapshot directory is in use"):
+                        audit.create_snapshot_set(root, destination, cognitive_paths=paths)
+                    self.assertEqual(list(destination.iterdir()), [])
+                finally:
+                    os.close(fd)
+                # A failed acquisition must release the borrowed-operation
+                # native lock and any earlier derived locks.
+                for path in (root, derived, destination):
+                    probe = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    finally:
+                        os.close(probe)
+            audit.create_snapshot_set(root, destination, cognitive_paths=paths)
+            self.assertEqual(audit.verify_snapshot_manifest(destination)["status"], "verified")
+
+    def test_snapshot_absent_derived_parent_cannot_appear_mid_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            root, destination = parent / "native", parent / "capture"
+            root.mkdir()
+            destination.mkdir()
+            absent = parent / "not-created"
+            paths = {name: absent / Path(name).name for name in audit.COGNITIVE_DATABASES}
+            with audit._exclusive_native_directory(root) as fd:
+                with audit._exclusive_snapshot_directories(fd, root, paths, destination) as validate:
+                    validate()
+                    absent.mkdir()
+                    with self.assertRaisesRegex(OSError, "directory identity changed"):
+                        validate()
+            self.assertEqual(list(destination.iterdir()), [])
+
     def test_snapshot_refuses_active_native_lock_and_aliases(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

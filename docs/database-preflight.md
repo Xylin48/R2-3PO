@@ -292,3 +292,26 @@ into initialized SQLite headers. Restoring a provisional set requires explicit
 `--allow-native-provision`; it remains detached and must pass the normal native
 startup checks before it could be used. Existing reserved roles cannot be
 recreated if absent. No production activation is authorized by these changes.
+
+
+### Shared derived-directory ownership
+
+Production cognitive startup now retains an exclusive nonblocking flock on
+each distinct configured derived parent directory, in addition to the
+native directory lock. A parent equal to the native directory is borrowed,
+not locked again. The existing path checks are repeated under the locks
+before opening writable SQLite handles; the scheduler retains its owned
+descriptors until its derived connections close. Standalone component APIs
+still require a serialized caller. This prevents two cooperating cores
+with different native directories from sharing one derived set.
+
+Snapshot capture acquires the same derived-parent locks and also owns the
+destination directory until manifest publication. An absent configured
+parent may be captured as absent, but an appearance or changed directory
+identity during capture aborts publication. Contention aborts without
+creating database copies or changing source files. Independent sets in one
+derived parent are deliberately serialized; use separate parent directories
+for independent installations. These are cooperative Linux directory locks,
+not protection against older/noncooperating processes, arbitrary external
+renames, or independent device writers. Stop those writers before capture.
+No native or derived ownership, schema, or database path is relocated.
