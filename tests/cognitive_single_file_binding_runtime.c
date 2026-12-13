@@ -511,6 +511,16 @@ static int exercise_formation_admission(sqlite3 *db,const R2CISingleFileExpected
     stale.digest[0]^=1;
     if(r2_ci_turn_formation_cue_select(generation,ids,2,cues,gap_reader,reader,&selected)!=1 ||
         !r2_evidence_key_equal(&selected.key,&cue.key) || memcmp(selected.digest,cue.digest,32)) return -1;
+    /* A merely retrieved/formatted relation does not redirect the cue.
+     * The first delivered anchor wins, even across later tool phases. */
+    R2CITurnCueReceipt retained=selected,anchor=selected;
+    anchor.digest[0]^=1;
+    int feedback=0;
+    if(r2_ci_turn_formation_feedback(&retained,&feedback,&anchor,0) || feedback ||
+        memcmp(retained.digest,selected.digest,32) ||
+        r2_ci_turn_formation_feedback(&retained,&feedback,&selected,1)!=1 || !feedback ||
+        r2_ci_turn_formation_feedback(&retained,&feedback,&anchor,1) ||
+        memcmp(retained.digest,selected.digest,32)) return -1;
     int64_t count=0,after=0,offer=0;
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_formation_offer;",&count)) return -1;
     R2CISingleFileExpected wrong=*expected;wrong.catalog[0]^=1;
