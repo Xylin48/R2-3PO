@@ -26,6 +26,35 @@ static inline int r2_ci_workspace_refresh_index_bound(sqlite3 *index,const void 
         !r2_ci_delivery_token(index,&journal) && !memcmp(journal.bytes,binding->journal.bytes,16);
 }
 
+/* Observation is shared between layouts; it never modifies the
+ * activation or holds a destination transaction across a native read. */
+static inline int r2_ci_workspace_refresh_observe_using(sqlite3 *index,const R2CICoordinator *binding,
+    R2CIIndexBinding layout,const void *layout_expected,R2CISourceReader read,void *source,
+    R2CICueRefresh *v,int *revised_turn)
+{
+    if(!v || !revised_turn || !binding || !read) return -1;
+    R2CIRegistryOwner owner={0};
+    int rc=r2_ci_registry_probe_using(index,v->expected.key.owner,read,source,layout,layout_expected,
+        layout?NULL:r2_ci_workspace_refresh_index_bound,binding,&owner);
+    *revised_turn=0;
+    if(!rc) {
+        if(owner.status!=R2_CI_RESOLVED) v->observed=owner.status;
+        else if(memcmp(owner.last_generation.bytes,v->expected.key.generation.bytes,16))
+            v->observed=R2_CI_GENERATION_CHANGED;
+        else {
+            R2EvidenceScopedPage p={0};
+            rc=r2_ci_revision_refresh_using(index,&v->expected.key,read,source,layout,layout_expected,
+                layout?NULL:r2_ci_workspace_refresh_index_bound,binding,&v->latest,&p);
+            *revised_turn=!rc && v->latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
+                v->latest.status==R2_CI_RESOLVED && p.page.count==1 &&
+                r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&v->expected,&v->latest);
+            r2_evidence_scoped_release(&p);
+            if(!rc) rc=r2_ci_registry_dependencies_using(index,&v->expected,1,layout,layout_expected,&v->observed);
+        }
+    }
+    return rc;
+}
+
 /* 1 observed one cue; 0 no active cue in the finite range; -1 error.
  * Source unavailability is an observation, not a failed unit. No source
  * payload escapes this interface and no workspace transaction is held
@@ -51,25 +80,8 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
     if(!a) {*out=v;return 0;}
     v.activation=a->id;v.expected=a->receipt;
     if(fault) fault->id=a->id;
-    R2CIRegistryOwner owner={0};
-    int rc=r2_ci_registry_probe_bound(index,a->receipt.key.owner,read,source,
-        r2_ci_workspace_refresh_index_bound,binding,&owner);
     int revised_turn=0;
-    if(!rc) {
-        if(owner.status!=R2_CI_RESOLVED) v.observed=owner.status;
-        else if(memcmp(owner.last_generation.bytes,a->receipt.key.generation.bytes,16))
-            v.observed=R2_CI_GENERATION_CHANGED;
-        else {
-            R2EvidenceScopedPage p={0};
-            rc=r2_ci_revision_refresh_bound(index,&a->receipt.key,read,source,
-                r2_ci_workspace_refresh_index_bound,binding,&v.latest,&p);
-            revised_turn=!rc && v.latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
-                v.latest.status==R2_CI_RESOLVED && p.page.count==1 &&
-                r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&a->receipt,&v.latest);
-            r2_evidence_scoped_release(&p);
-            if(!rc) rc=r2_ci_registry_dependencies(index,&a->receipt,1,&v.observed);
-        }
-    }
+    int rc=r2_ci_workspace_refresh_observe_using(index,binding,NULL,NULL,read,source,&v,&revised_turn);
     /* A replacement binding is a global lane failure, even when no
        revised conversation was produced or the native probe failed.
        Do not skip a disposable cue visit or report progress against
