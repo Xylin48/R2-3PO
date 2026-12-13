@@ -127,3 +127,42 @@ acknowledgment through the runtime's original checks; the latter require ownersh
 reconciliation before retry across a lock-domain change. A current attempt owner
 record is not proof that a process stopped. Historical owner attempts are retained.
 No ownership transfer, retry, or database mutation is performed by this report.
+
+### Schema placement and sealed-source identity
+
+The schema inventory now distinguishes SQLite's case-insensitive ASCII
+identifier matching from Unicode case folding. Tables, explicit indexes
+and views share a namespace; triggers have their own. Single-file
+catalogs must preserve every role's original application and schema
+version identity even where physical user_version values differ.
+Collision results identify the exact role and object, not only table names.
+
+For a proposed episodic/knowledge split, view placement follows observed
+transitive dependencies, including views that read other views. A view
+that reaches both layers needs an explicit cross-store read contract.
+Constant-only views, unresolved access, failed compilation, cyclic views,
+and schema programs not observed by the EXPLAIN probes remain undecided.
+A trigger attached to a view is traced using that view's resolved layer;
+its owner spelling is resolved using SQLite identifier rules. Unsupported
+direct view writes are separate from compilation failures in invoked
+programs. The inventory never asserts that absence of a captured edge is
+proof of production equivalence.
+
+The topology report now holds the native and configured derived directory
+leases for the complete observation and binds its output to the SHA-256
+digest of the exact verified manifest bytes. A same-inventory reseal,
+including different bytes that parse to the same JSON, cannot pass the
+before/after equality check. These checks coordinate current cooperating
+processes and detect ordinary external changes, not malicious concurrent
+filesystem modification or forged manifests.
+
+No runtime layout has changed. Before writing a physical-layout adapter,
+also inspect the actual initializer graph: r2_ci_runtime_prepare requires
+distinct serialized handles, role-specific classification and three
+independent schema initialization sequences; r2_ci_coordinator_binding_snapshot
+requires independent autocommit/read snapshots. The one-file variant must
+retain each logical role's identity/version and transaction boundaries,
+rather than bypass these contracts by passing one shared handle. The
+four-file variant must implement explicit cross-layer read, reference,
+receipt, invalidation and recovery semantics. A catalog report is a
+prerequisite, not either equivalent production prototype.
