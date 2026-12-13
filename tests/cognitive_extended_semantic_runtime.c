@@ -934,10 +934,40 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         r2_evidence_key_equal(&feedback_receipt.comparison.key,&contrary) &&
         r2_evidence_key_equal(&feedback_receipt.decision.source.key,&contrary) &&
         feedback_receipt.decision.polarity==-1);
+    /* An accepted feedback decision must survive a restart before it
+       reaches the destination. Reopen all three stores, not just the
+       pending receipt reader, and verify the old adoption is still
+       reconsidered but has not yet been classified. */
+    assert(r2_ci_scheduler_thread_pending(s,saved.id)==1);
+    queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
+    index_path=strdup(sqlite3_db_filename(s->index,"main"));
+    assert(queue_path && index_path);
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(s));
+    free(queue_path);free(index_path);
+    b=&s->recurrent.maintenance;
+    assert(r2_ci_scheduler_thread_pending(s,saved.id)==1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications);
+    R2CIReasoningReceipt restarted_feedback={0};
+    assert(r2_ci_reasoning_pending_read(s->work,0,&restarted_feedback)==1 &&
+        restarted_feedback.thread==feedback_receipt.thread &&
+        restarted_feedback.version==feedback_receipt.version &&
+        restarted_feedback.review.candidate==feedback_receipt.review.candidate &&
+        restarted_feedback.comparison.id==feedback_receipt.comparison.id &&
+        r2_evidence_key_equal(&restarted_feedback.comparison.key,&feedback_receipt.comparison.key) &&
+        r2_evidence_key_equal(&restarted_feedback.decision.source.key,&feedback_receipt.decision.source.key) &&
+        restarted_feedback.decision.polarity==feedback_receipt.decision.polarity);
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
+        context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_RECONSIDER &&
+        !context.synthesis[0] && !r2_evidence_key_valid(&context.feedback_anchor.key));
+    feedback_receipt=restarted_feedback;
     assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,reader,src,&feedback_receipt)==1 &&
         feedback_receipt.state==R2_CI_REASON_APPLIED &&
         scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications+1);
-    assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==0);
+    assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==0 &&
+        r2_ci_scheduler_thread_pending(s,saved.id)==0 &&
+        scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications+1);
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.extended && context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED &&
         !r2_evidence_key_valid(&context.feedback_anchor.key));
