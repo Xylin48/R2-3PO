@@ -598,3 +598,56 @@ intent and formation/history/inventory/context paths. The detached offer
 is not yet authorized for reasoning save, nor enrolled in production.
 Measure binding and write contention before topology selection; four-file
 parity and integrated acceptance remain open.
+
+### Detached reasoning publication and decision delivery (Audits 790–804)
+
+The single-file experiment now connects the selected native evidence to
+an explicit reasoning decision and commits the thread CAS, review
+checkpoint, reasoning receipt, ordered source slots, attention traversal,
+assessment/synthesis and optional knowledge intent in one write
+transaction. Native payload validation is outside that transaction.
+Selection, pending decision ownership, complete review, actual cumulative
+and extended plans and offered seal are rechecked before the write.
+The post-write binding uses physical/logical roles rather than the old
+selection version (which deliberately advances). Legacy reasoning APIs
+retain their original namespace through the default append context.
+
+Workspace disposition mutations and cumulative manifest writes now have
+explicit role-local paths. Shared classification and ordinary knowledge
+delivery retain the original result-before-acknowledgment boundary, even
+though the two logical roles occupy one physical file. Exact pending
+receipts/operations bind source observations, and terminal acknowledgment
+checks the original identity before and after the state update. A
+committed historical result can be acknowledged without another native
+read. Cumulative delivery retains a disposable bounded dependency sweep;
+a complete result still requires actual current registry/manifest checks.
+
+The experimental cooperative scheduler has twelve lanes including
+classification and ordinary knowledge. Its finite visit cursors,
+pre-operation yield restoration and progressing cumulative sweep policy
+reuse existing scheduling semantics. These paths deliver explicit
+decisions only, not autonomous inference. Formation, history/inventory
+processing, complete reasoning input/context construction, production
+enrollment and four-file equivalence remain open.
+
+The updated private-copy regression defines an actual selected native
+classification, denial of receipt insertion with exact old checkpoint
+preservation, denial of acknowledgment after destination publication,
+and historical replay without additional native reads. The fixture and
+new headers have not been compiled or executed in this workload. The
+branch comparison at 67285f52e9254a9895b2dd745898c43d5148dcb7 was sixteen
+commits ahead, zero behind, eleven changed files and no removals.
+This is repository/source evidence, not current-head acceptance.
+
+Engineering choices: retain separate result/acknowledgment commits in
+the experimental single-file layout to preserve known replay semantics;
+use role-local fixed INSERT statements for cumulative manifests;
+strengthen ordinary knowledge acknowledgment to compare all persisted
+operation fields before and after updating state. The last change also
+applies to the legacy wrapper. The new scheduler policy remains
+experimental; resource and contention costs have not been measured.
+Next, compile and exercise the current exact-source fixtures, cover
+ordinary/cumulative knowledge delivery failure, restart and mutation,
+complete the reasoning-input and formation/history/inventory/context
+paths, then implement comparable four-file delivery and resource
+evaluation. No production enrollment or live machine execution.
