@@ -7027,3 +7027,16 @@ minimal synthetic schema and local r2_ci_finish transaction adapter
 are not the full native scheduler/owner build. Do not infer end-to-end
 acceptance or actual model behavior from this component result.
 
+### Audit 638 verification correction | 2026-12-13
+
+The 20 SQL assertions and 33 C assertions described in Audit 637
+have no recorded tool execution in their originating conversation.
+Withdraw those claimed passes, as well as the previously withdrawn
+12 assertions in Audit 636. The authored test code and committed
+diffs remain valid evidence of implementation only, not passing
+execution. The current session actually checked the local environment:
+gcc is present; pkg-config cannot resolve libpulse; no checkout was
+present at the known local checkout paths. No DNS investigation.
+Subsequent verification must include actual execution and exit status,
+with clear distinction between component and native acceptance.
+
