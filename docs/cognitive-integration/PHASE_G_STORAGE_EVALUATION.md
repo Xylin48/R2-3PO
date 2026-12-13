@@ -272,3 +272,63 @@ actual stage manifest/frame table definitions reproduced expected
 role-specific foreign-key rejection, source-frame-kind rejection,
 frozen observation/proof mutation refusal and unchanged delivery epoch.
 It did not run the C regression suite or the complete R2 executable.
+
+### Detached complete-role assembly and coordinator binding (Audits 712–720)
+
+The experimental single-file builder is tests/r2_cognitive_single_file.py.
+It takes a verified detached snapshot, not the running machine's files,
+holds the existing source directory leases, checks its manifest before
+and after assembly, and publishes only a new output path. It copies all
+three catalogs and ordinary table rows, not just stage tables. SQLite
+rewrites stage dependencies on private clones; known duplicated trigger
+names receive fixed role prefixes. Unresolved collisions, unknown internal
+catalogs, unsupported table kinds and missing role-local FK parents are
+refused. Original views must compile. Source connection transactions must
+be committed before backup. Data transfer preserves row IDs, generated
+column readback, SQLite value types, AUTOINCREMENT sequences, and relative
+trigger creation order. Triggers are installed only after row copy.
+The resulting DDL, integrity, foreign keys and four actual lineage
+tokens are checked. The source manifest and original schema hashes are
+recorded alongside a physical catalog hash.
+
+Example offline command:
+  python3 tests/r2_cognitive_single_file.py --snapshot SNAPSHOT --output NEW_EXPERIMENT.db
+
+The physical application ID 0x52324347 distinguishes this format from
+both the stage-only experiment and all production roles. The original
+workspace/queue/index application IDs and versions remain in logical
+role metadata. The assembly report records their schema hashes, source
+manifest SHA-256, physical catalog SHA-256 and the four lineage tokens
+(workspace, queue, target, journal). These are the external expectations
+for the C binding probe; never derive expectations from the candidate
+being checked.
+
+tests/r2_ci_single_file_binding_experiment.h validates actual role
+metadata and workspace state, queue target, destination, delivery cursor,
+journal and runtime-set witness in one read snapshot, against that
+external report. The shared metadata hash uses SHA-256 over a domain tag
+and sorted noninternal catalog text fields with unsigned eight-byte
+big-endian lengths. The ordinary queue/index readiness wrappers still
+enforce their original physical IDs. The new reader is experimental and
+does not make a scheduler-ready connection. The read-only probe source is
+tests/cognitive_single_file_binding_runtime.c. No production readiness
+predicate was relaxed.
+
+The independent fresh stage verifier now retains the chosen namespace
+and performs a final physical version check after terminal extent
+validation. A write to either role can invalidate the shared-file
+reader even if the other role's durable epochs have not changed.
+This is a conservative observed-state fence; contention and progress
+effects still need measurement.
+
+Local verification: exact reconstructed Python builder and synthetic
+assembly test file matched committed blob hashes, and four tests passed
+under SQLite 3.46.1 using the actual identifier helpers and a stub for
+the unused snapshot-wrapper import. This exercises the builder's core,
+not the sealed-directory wrapper, a prepared full R2 catalog, C probe,
+scheduler, or production runtime. No actual R2 snapshot was assembled.
+The C fixture changes are unexecuted. Trigger program dependency
+coverage beyond FK/view checks, application-level role readiness and
+transaction ownership, full scheduler integration and four-file
+contracts remain open. In-memory source clones are an offline assembly
+cost, not a measured runtime layout property.
