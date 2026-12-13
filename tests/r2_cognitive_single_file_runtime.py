@@ -87,6 +87,22 @@ def run_prepared(root: Path, prepare: Path, probe: Path, *, env, timeout):
     verify_role_rows(candidate)
     if audit.verify_snapshot_manifest(snapshot)["manifest_sha256"] != assembly["source_manifest_sha256"]:
         raise ValueError("assembly report does not name the verified source")
+    run_probe(root, probe, candidate, assembly, ["--exercise"], env, timeout)
+
+
+def run_probe(root, probe, candidate, assembly, options, env, timeout):
     subprocess.run([probe, candidate, assembly["source_manifest_sha256"], assembly["physical_catalog_sha256"],
                     *(assembly["source_schema_sha256"][role] for role in ROLES), *assembly["lineage"],
-                    "--exercise"], cwd=root, env=env, timeout=timeout, check=True)
+                    *options], cwd=root, env=env, timeout=timeout, check=True)
+
+
+def run_extended_delivery(root: Path, seed: Path, probe: Path, *, env, timeout):
+    fixture = root / "extended"
+    fixture.mkdir()
+    subprocess.run([seed, "--seed-compatibility", fixture, "1"], cwd=root, env=env, timeout=timeout, check=True)
+    snapshot = root / "extended-sealed"
+    paths = {f"Cognitive/{role}.db": fixture / ("work" if role == "workspace" else role) for role in ROLES}
+    audit.create_snapshot_set(fixture, snapshot, cognitive_paths=paths)
+    candidate = root / "extended-detached.db"
+    assembly = from_snapshot(snapshot, candidate)
+    run_probe(root, probe, candidate, assembly, ["--exercise-delivery", fixture / "native.db"], env, timeout)

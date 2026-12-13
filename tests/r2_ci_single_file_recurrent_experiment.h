@@ -116,7 +116,7 @@ static inline int r2_ci_single_file_maintenance(sqlite3 *db,const R2CISingleFile
 
 /* Use the original finite high-water cursor and page fault narrowing.
  * These lanes produce metadata; no result is a decision or action.
- * Concept discovery/selection remains a separate unadapted lane. */
+ * Concept discovery only offers threads for explicit selection. */
 static inline int r2_ci_single_file_high_water(sqlite3 *db,const R2CISingleFileExpected *expected,
     const char *sql,int64_t *out)
 {

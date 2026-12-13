@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import tempfile
 
-from r2_cognitive_single_file_runtime import run_prepared
+from r2_cognitive_single_file_runtime import run_extended_delivery, run_prepared
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -70,6 +70,12 @@ def main():
                                    "-lsqlite3", "-lcrypto", "-ljson-c"],
                                    cwd=isolated, check=True, timeout=args.timeout, env=env)
                     run_prepared(isolated, prepare, binary, env=env, timeout=args.timeout)
+                    seed_source = ROOT / "tests/cognitive_extended_semantic_runtime.c"
+                    seed = isolated / "seed"
+                    subprocess.run(compiler + flags + [str(seed_source), "-o", str(seed),
+                                   "-lsqlite3", "-lcrypto", "-ljson-c"],
+                                   cwd=isolated, check=True, timeout=args.timeout, env=env)
+                    run_extended_delivery(isolated, seed, binary, env=env, timeout=args.timeout)
                 else:
                     subprocess.run([binary], cwd=isolated, check=True, timeout=args.timeout, env=env)
             except (OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:

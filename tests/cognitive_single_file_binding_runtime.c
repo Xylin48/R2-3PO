@@ -179,6 +179,65 @@ static int deny_gap_read(void *context,int action,const char *table,const char *
     return SQLITE_OK;
 }
 
+static int deny_job_ack(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)source;
+    if(action==SQLITE_UPDATE && table && column && schema && !strcmp(schema,"main") &&
+        !strcmp(table,"ci_job") && !strcmp(column,"state")) {
+        ++*(int *)context;
+        return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+/* Prove the real publication boundary using a recovered native turn,
+ * including a failed queue acknowledgment after the receipt commits. */
+static int exercise_claim_publication(sqlite3 *db,const R2CISingleFileExpected *expected,
+    int64_t repaired,R2CIGapReader *reader)
+{
+    R2EvidenceGeneration owner={0},other={0};
+    owner.bytes[0]=7;other.bytes[0]=8;
+    R2CIJob claim={0},current={0};
+    if(r2_ci_single_file_job_claim(db,expected,repaired,R2_CI_JOB_PENDING,&owner,&claim)) return -1;
+    int reads=reader->reads;
+    if(r2_ci_single_file_process_claim(db,expected,&claim,&other,gap_reader,reader,1)!=-1 ||
+        r2_ci_single_file_release_uncommitted(db,expected,&claim,&other)!=0 ||
+        reader->reads!=reads || !sqlite3_get_autocommit(db)) return -1;
+    int denied=0;
+    if(sqlite3_set_authorizer(db,deny_job_ack,&denied)!=SQLITE_OK) return -1;
+    int rc=r2_ci_single_file_process_claim(db,expected,&claim,&owner,gap_reader,reader,1);
+    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(rc!=-1 || cleared!=SQLITE_OK || denied!=1 || reader->reads<=reads || !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_job_read(db,expected,repaired,&current)!=1 ||
+        !r2_ci_job_same_claim(&claim,&current)) return -1;
+    int64_t episode=0;
+    if(r2_ci_receipt_read_using(db,&expected->lineage.target,&claim.input,r2_ci_single_file_index_layout,
+            expected,NULL,NULL,&episode)!=1 || episode<=0 ||
+        r2_ci_single_file_release_uncommitted(db,expected,&claim,&owner)!=0) return -1;
+    reads=reader->reads;
+    if(r2_ci_single_file_job_replay_ack(db,expected,&claim)!=1 ||
+        r2_ci_single_file_job_replay_ack(db,expected,&claim)!=-1 ||
+        r2_ci_single_file_job_read(db,expected,repaired,&current)!=1 ||
+        current.state!=R2_CI_JOB_ACKED || current.episode!=episode ||
+        reader->reads!=reads || !sqlite3_get_autocommit(db)) return -1;
+
+    if(sqlite3_exec(reader->source,
+        "INSERT INTO r2_log_events VALUES(4,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(4,'first','reply');",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2EvidenceKey key=claim.input.key;key.id=4;
+    R2CITurnBridge offered={0};
+    if(r2_ci_single_file_turn_publish(db,expected,&key,gap_reader,reader,&offered)!=R2_CI_TURN_OK ||
+        r2_ci_single_file_job_claim(db,expected,offered.job,R2_CI_JOB_PENDING,&owner,&claim) ||
+        sqlite3_exec(reader->source,"UPDATE r2_log_pending_conversations SET assistant_text='changed' WHERE event_id=4;",
+            NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_single_file_process_claim(db,expected,&claim,&owner,gap_reader,reader,1)!=2 ||
+        r2_ci_single_file_job_read(db,expected,offered.job,&current)!=1 || current.state!=R2_CI_JOB_SUPERSEDED ||
+        r2_ci_receipt_read_using(db,&expected->lineage.target,&claim.input,r2_ci_single_file_index_layout,
+            expected,NULL,NULL,&episode)!=0 || episode || !sqlite3_get_autocommit(db)) return -1;
+    return 0;
+}
+
 static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected)
 {
     sqlite3 *source=NULL;
@@ -228,22 +287,35 @@ static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expecte
         ok=r2_ci_single_file_gap_repair(db,expected,&cursor,&bounds,gap_reader,&reader)==0 &&
             reader.reads==reads && sqlite3_get_autocommit(db);
     }
+    if(ok) ok=!exercise_claim_publication(db,expected,repaired,&reader);
     if(sqlite3_close(source)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }
 
-static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
+/* All exercises use a private copy of the assembled candidate. */
+static sqlite3 *exercise_private_copy(sqlite3 *source)
 {
     sqlite3 *db=NULL;
     if(sqlite3_open(":memory:",&db)!=SQLITE_OK) {
         if(db) sqlite3_close(db);
-        return -1;
+        return NULL;
     }
     sqlite3_backup *backup=sqlite3_backup_init(db,"main",source,"main");
     int rc=backup?sqlite3_backup_step(backup,-1):SQLITE_ERROR;
     int done=backup?sqlite3_backup_finish(backup):SQLITE_ERROR;
-    int ok=rc==SQLITE_DONE && done==SQLITE_OK &&
-        sqlite3_exec(db,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)==SQLITE_OK;
+    if(rc!=SQLITE_DONE || done!=SQLITE_OK ||
+        sqlite3_exec(db,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK) {
+        sqlite3_close(db);
+        return NULL;
+    }
+    return db;
+}
+
+static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
+{
+    sqlite3 *db=exercise_private_copy(source);
+    if(!db) return -1;
+    int ok=1;
     R2CICoordinator binding={0};R2CIWorkspace before={0};
     if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&binding,&before) &&
         before.generation<INT64_MAX;
@@ -349,11 +421,72 @@ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
     return ok?0:-1;
 }
 
+static int exercise_extended_pending(sqlite3 *db,const R2CISingleFileExpected *expected,R2CIGapReader *reader)
+{
+    int64_t receipt=0;
+    if(r2_ci_scalar(db,"SELECT receipt FROM main.ci_extended_decision_v1 WHERE state=1;",&receipt) || receipt<=0)
+        return -1;
+    R2CISingleDeliverySweep sweep={0};
+    int progressed=0,restarted=0;
+    /* The provided compatibility fixture has 53 roots plus its
+       synthesis pages. Bound the regression in case work stalls. */
+    for(int unit=0;unit<1024;unit++) {
+        int64_t selected=0;
+        R2CISingleTransferResult transfer=r2_ci_single_file_stage_transfer(db,expected,receipt-1,receipt,&selected);
+        if(transfer<=R2_CI_SINGLE_TRANSFER_IDLE || selected!=receipt || !sqlite3_get_autocommit(db))
+            return -1;
+        if(transfer==R2_CI_SINGLE_TRANSFER_PROGRESS) continue;
+        if(transfer!=R2_CI_SINGLE_TRANSFER_NEEDS_SOURCE) return -1;
+        R2CISingleSweepResult delivery=r2_ci_single_file_delivery_step(db,expected,receipt,&sweep,gap_reader,reader);
+        if(delivery==R2_CI_SINGLE_SWEEP_PROGRESS) {
+            progressed++;
+            if(!restarted && sweep.freshness.sources>=3) {
+                /* Lose the disposable sweep while retaining the
+                   durable stage and previously observed rows. */
+                sweep=(R2CISingleDeliverySweep){0};
+                restarted=1;
+            }
+            continue;
+        }
+        if(delivery!=R2_CI_SINGLE_SWEEP_PUBLISHED || !restarted || progressed<=3 || !reader->reads)
+            return -1;
+        int64_t state=0,results=0,proofs=0;
+        if(r2_ci_scalar(db,"SELECT state FROM main.ci_extended_decision_v1;",&state) ||
+            state!=R2_CI_KINTENT_PENDING ||
+            r2_ci_scalar(db,"SELECT count(*) FROM main.ci_extended_result_v1;",&results) || results!=1 ||
+            r2_ci_scalar(db,"SELECT count(*) FROM main.ci_extended_delivery_proof_v1;",&proofs) || proofs!=1)
+            return -1;
+        int reads=reader->reads;
+        if(r2_ci_single_file_stage_transfer(db,expected,receipt-1,receipt,&selected)!=R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED ||
+            selected!=receipt || r2_ci_scalar(db,"SELECT state FROM main.ci_extended_decision_v1;",&state) ||
+            state!=R2_CI_KINTENT_APPLIED ||
+            r2_ci_single_file_stage_transfer(db,expected,receipt-1,receipt,&selected)!=R2_CI_SINGLE_TRANSFER_IDLE ||
+            selected || reader->reads!=reads || !sqlite3_get_autocommit(db)) return -1;
+        return 0;
+    }
+    return -1;
+}
+
+static int exercise_extended(sqlite3 *source,const R2CISingleFileExpected *expected,const char *path)
+{
+    sqlite3 *db=exercise_private_copy(source);
+    if(!db) return -1;
+    sqlite3 *native=NULL;
+    int rc=sqlite3_open_v2(path,&native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL);
+    R2CIGapReader r={db,native,0};
+    int result=rc==SQLITE_OK?exercise_extended_pending(db,expected,&r):-1;
+    if(native && sqlite3_close(native)!=SQLITE_OK) result=-1;
+    if(sqlite3_close(db)!=SQLITE_OK) result=-1;
+    return result;
+}
+
 int main(int argc,char **argv)
 {
     int exercise=argc==12 && !strcmp(argv[11],"--exercise");
-    if(argc!=11 && !exercise) {
-        fprintf(stderr,"usage: %s FILE MANIFEST_SHA CATALOG_SHA WORK_SCHEMA QUEUE_SCHEMA INDEX_SCHEMA WORK QUEUE TARGET JOURNAL [--exercise]\n",argv[0]);
+    int delivery=argc==13 && !strcmp(argv[11],"--exercise-delivery");
+    if(argc!=11 && !exercise && !delivery) {
+        fprintf(stderr,"usage: %s FILE MANIFEST_SHA CATALOG_SHA WORK_SCHEMA QUEUE_SCHEMA INDEX_SCHEMA WORK QUEUE TARGET JOURNAL "
+            "[--exercise | --exercise-delivery FIXTURE_NATIVE_DB]\n",argv[0]);
         return 2;
     }
     R2CISingleFileExpected expected={0};
@@ -388,8 +521,10 @@ int main(int argc,char **argv)
             !r2_evidence_generation_valid(&rejected_workspace.store);
     }
     if(ok && exercise) ok=!exercise_copy(db,&expected);
+    if(ok && delivery) ok=!exercise_extended(db,&expected,argv[12]);
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
-    if(ok) puts(exercise?"Detached binding and disposable operation exercise verified.":"Detached single-file role binding verified; legacy readiness rejected.");
+    if(ok && delivery) puts("Detached manifest transfer, sweep restart, publication and exact acknowledgment verified.");
+    else if(ok) puts(exercise?"Detached binding and disposable operation exercise verified.":"Detached single-file role binding verified; legacy readiness rejected.");
     else fputs("Detached single-file role binding failed.\n",stderr);
     return ok?0:1;
 }
