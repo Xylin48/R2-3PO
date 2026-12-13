@@ -8122,3 +8122,156 @@ recurrent scheduler/formation/reasoning and foreground feedback.
 V36-V40, disabled/full native builds and Phase G remain outstanding.
 No main merge, deployment, destructive migration or deferred subsystem
 integration. Do not infer phase completion from the narrow harness.
+
+### Audit 663 | 2026-12-13 | P5 Phase F | Formation store identity
+
+Production and fixture f2d9e782e7a043f4f261b01c0f9864d538cf6c62. Formation refreshed native
+registry and revision state without the original journal binding and
+reread exact utterance bytes before offering them to inference. A
+journal replacement at the probe, exact observation or payload read
+could leave the offer eligible against a different store. Bind both
+the target and journal through native observation and the result
+transaction, recheck the scheduler coordinator before use or queue
+acknowledgment, and read back the exact queue acknowledgment in its
+transaction. Standalone formation remains target-only. The queue
+and index still commit independently. A committed candidate is
+reused after interrupted acknowledgment.
+
+Expanded tests/cognitive_formation_runtime.c failed on the original
+code (exit 134, probe replacement). With the index correction but the
+original queue header, the acknowledgment replacement also failed
+(exit 134). Final strict and ASan/UBSan fixture executions passed
+(exit 0, LeakSanitizer disabled by the test environment). Tested the
+last native payload callback, a result trigger mutating the journal,
+queue rebind rollback and restart replay of the same committed result.
+Five additional sanitizer fixtures passed: scheduler, reasoning,
+knowledge attention, concept continuation and recurrent coordinator.
+No new schema, model call or domain write.
+
+### Audit 664 | 2026-12-13 | P5 Phase F | Exact formation receipt on model return
+
+Production and fixture cc82e08bb4caf8f693d57a51b7d14365d71e36fb. Same-revision text
+comparison omitted the observation order, so an older restored source
+observation could authorize a newer inference. Reject the regressed
+observation and keep the pending offer. After candidate and cue writes,
+verify stored source keys, revisions, original observations, digests
+and both quote spans before committing the result. A receipt whose
+candidate ID is unchanged can still be wrong.
+
+The expanded fixture failed on Audit 663 (exit 134, restored
+observation). After the observation correction alone it failed at
+the valid-looking altered receipt (exit 134). Final strict and
+ASan/UBSan formation fixture, with leak detection disabled, passed.
+Both native make builds (COGNITIVE=0 TARGET=r2 and COGNITIVE=1
+TARGET=r2-cognitive) passed at this exact code tree.
+
+### Audit 665 | 2026-12-13 | P5 Phase F | Foreground experience and direct cue continuity
+
+Production 84b715149848585470ffb4e98d9d0eb38950eb1a. The existing real request fixture with a
+wrapped libcurl transport failed in both build modes at 2,048 tokens.
+The larger experience was correctly skipped; the smaller complete row
+needed 271 bytes plus its separator, and 264 bytes remained after the
+compact policy, status and original dialogue. The header repeated the
+date/evidence labeling already carried by the native record. Use a
+short historical label and preserve every original record byte and
+the 512-token output reservation. This is scoped rendering, with no
+allocator, startup prompt, or model changes.
+
+The next pre-existing assertion showed the exact literal subject
+'pocket' reached only position 10 in the search plan, after the
+first six searches. When no earlier utterance contributes search
+terms, reserve the two literal opportunities for the beginning and
+end of the current utterance. Keep remaining literal terms and prior
+exchange scheduling. The regression's relationship and object cues
+both reach the first six and planner cues remain present. No terms
+are hardcoded by this change.
+
+Both full tests/inference_request_runtime.c executions (disabled and
+enabled build flags, real request/reader/serializer path with simulated
+model response) exit 0. Direct legacy Life Log schema fixture also
+passed using disposable data, including a deliberately failed
+migration followed by preservation and a writable reopen.
+Both Makefile builds passed against the exact source tree.
+
+### Audit 666 | 2026-12-13 | P5 Phase F | Native acceptance and repeatable checkpoints
+
+Starting HEAD 5dedcf16370f07d22316efa29c7eeab077ee4824, with all 377
+tracked file hashes and executable modes independently matched to an
+untruncated GitHub tree. Recreated the exact Git commit and immutable
+archive of this head and the comparison baseline d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc.
+The older diverged worktree and its pre-existing changes were preserved.
+git ls-remote for github.com failed DNS. GitHub connector read and
+fast-forward writes worked. Daybreak reported workspace access denied.
+GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5, json-c 0.18,
+PulseAudio/libpulse-simple 17.0, libcurl 8.18.0.
+AF_INET socket creation failed EPERM independently of GitHub DNS.
+
+At the starting HEAD both strict production builds passed. Default
+python3 tests/run_cognitive_runtime.py passed 47/48; the complete
+extended semantic fixture exceeded 120 seconds. Actual regression
+fixtures for scheduler, native bridge, queue scanner and feed all
+passed, including both scheduler bounds paths with all four store
+identities, registry/exact native journal replacement, cursor/feed
+and repair marker rollback, original queued-job reuse, and legacy
+scanner operation without a journal. The default --sanitize sweep
+exited unsuccessful due to LeakSanitizer initialization errors in
+47 fixtures and the same extended semantic 120-second timeout.
+LSAN_OPTIONS=detect_leaks=0 with --sanitize retained ASan/UBSan and
+passed 47/48, including the four Audit 661-662 fixtures. On f2d9e782e7a043f4f261b01c0f9864d538cf6c62
+the strict suite likewise passed 47/48 with the extended test timing
+out. Separate strict and ASan/UBSan 480-second standalone extended
+runs exhausted their allowances. Timing alone does not establish a
+deadlock. The native V36/V37 positive path run in isolation at Audit
+665 with the existing scenario 1 body passed in strict and ASan/UBSan
+runs (leak checks disabled). It verified native adoption after
+restart, reuse from an exact late historical cue, attribution to the
+original endpoint, a new contradictory utterance, stable historical
+receipt, and one dispute after acknowledgment fault and replay.
+
+The five pending-operation compatibility cases between d6c9e13
+and the starting head passed in strict and ASan/UBSan modes
+(LeakSanitizer disabled for the latter), covering accepted, copied,
+verified and both acknowledgment directions after destination commit.
+The normal V38/V39 runner built all four executables but failed
+before the first transition because the loopback fixture could not
+open a socket. The normal mixed extended and V40 runners failed
+at the same setup boundary.
+
+Direct component performance at the starting head:
+tests/cognitive_consolidation_mixed_runtime.c --coordinator processed
+4096 historical, 128 appended and 32 foreground records, kept 4256
+episodes and 4259 acknowledged receipts, and preserved three old
+revisions while reconciling three affected and one unaffected thread.
+409 ticks, 12941 units, 8534 delivery steps, 17105 source reads.
+Under shared load 36.85 s elapsed, 10.68 s user CPU, 1.27 s system
+CPU and 13400 KiB peak RSS. This has no actual foreground model timing.
+The focused knowledge-discovery benchmark passed 960 exact comparisons
+and used 12x fewer statement preparations in its batched path.
+Its elapsed times varied with shared CPU contention. Thirty-nine
+offline Python comparison and observation tests passed.
+
+An independent optimized -O2 build of the complete, unmodified
+extended semantic fixture at 5dedcf1 passed all eleven scenarios in
+401.36 wall seconds, 208.07 user CPU seconds and 31.75 system CPU
+seconds, under shared load. A separate diagnostic driver reporting
+scenario entry/exit confirmed all eleven completed. This identifies
+the default suite failure as a runtime-budget issue in the tested
+starting tree, with no failing assertion in the longer run.
+
+The already existing Audit 617 filesystem transport harness is
+available for supplemental real-executable acceptance with the
+scripted model handler. Used local copies rebuilt from the old
+harness, SHA-256
+  model_fixture_transport.c 9d8fac8517e65e96b9cc8a2df70c0ad54e8d68712f75d738a6f64c39d97ba28f
+  run_file_model_fixture.py 50d9564edd585def3e2be99150567c2eb3c47a58286584aa255300cfb6c8297f
+under /tmp/r2-a665-ipc.woQWe7, against Audit 665 in a disposable checkout.
+The shim replaces model transport during the fixture only. It opens
+no socket. Actual local R2 processes, native archives, owner writes,
+scheduler and model request attribution still execute.
+
+Started three runs against the exact Audit 665 code: full cross-
+revision owner compatibility, mixed extended feedback/revision on a
+crowded cue with two restarts, and a mixed 4096-row V40 corpus with
+concurrent writes and restart. At this checkpoint the compatibility
+legacy-disabled transition had passed and the remaining executable
+runs were still in progress. Final results follow in the return handoff.
