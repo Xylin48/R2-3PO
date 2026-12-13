@@ -146,6 +146,25 @@ def feedback_choice(payload: str, candidate: int, query: str, event: int) -> str
     return json.dumps({"wait": False, "note": "Continue considering native comparisons.", "classification": None})
 
 
+def feedback_choice_from_native(payload: str, workspace: Path, generation: bytes,
+                                candidate: int, query: str, reply: str) -> str | None:
+    """Bind a scripted response to a committed native turn, even if
+    reasoning starts before the foreground observer finishes polling.
+    Never assume the new event ID from a sequence counter or the model.
+    """
+    with closing(ro(workspace / "R2" / "r2_memory.db")) as db, db:
+        db.execute("BEGIN")
+        assert db.execute("SELECT generation FROM r2_ci_store_identity WHERE id=1").fetchall() == [(generation,)]
+        turns = db.execute("SELECT c.event_id,c.assistant_text FROM r2_log_conversations c "
+                           "JOIN r2_log_events e ON e.id=c.event_id WHERE c.user_text=?", (query,)).fetchall()
+        if not turns:
+            return None
+        assert len(turns) == 1, turns
+        event, answer = turns[0]
+        assert type(event) is int and event > 0 and answer == reply, turns
+    return feedback_choice(payload, candidate, query, event)
+
+
 def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event: int,
                       query: str) -> dict | None:
     """Observe the real cross-store path. Never create a derived receipt."""
@@ -419,24 +438,34 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                                     poll_interval=0.5)
                     query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None
                     if args.feedback_revision:
+                        assert query is not None
                         before_feedback = durable_history(workspace)
+                        with closing(ro(workspace / "cognitive-index.db")) as db:
+                            ((expected_result, expected_candidate),) = db.execute(
+                                "SELECT id,candidate FROM ci_extended_result_v1").fetchall()
+                        # Install before sending the new experience. The
+                        # four-second fixture cadence can otherwise reach
+                        # reasoning before the foreground observer returns.
                         with fixture.LocalOllama.lock:
                             feedback_request_start = len(fixture.LocalOllama.requests)
+                            fixture.LocalOllama.compatibility_reasoning = (
+                                lambda payload: feedback_choice_from_native(
+                                    payload, workspace, generation, expected_candidate, query, fixture.REPLY))
                     recall_receipt = verify_foreground_recall(
                         process, log_path, workspace, expected, args.crowd_recall, query=query)
                     if args.feedback_revision:
                         assert recall_receipt is not None and query is not None
                         event = recall_receipt["event"]
                         candidate = recall_receipt["candidate"]
+                        assert (recall_receipt["result"], candidate) == (expected_result, expected_candidate)
                         assert event not in original
-                        fixture.LocalOllama.compatibility_reasoning = (
-                            lambda payload: feedback_choice(payload, candidate, query, event))
                         def revised():
                             nonlocal feedback_receipt
                             feedback_receipt = feedback_delivery(workspace, generation, candidate, event, query)
                             return feedback_receipt is not None
                         await_condition(process, log_path, revised, timeout=args.wait_seconds, poll_interval=0.5)
-                        fixture.LocalOllama.compatibility_reasoning = None
+                        with fixture.LocalOllama.lock:
+                            fixture.LocalOllama.compatibility_reasoning = None
                         assert feedback_receipt is not None
                         trace = log_path.read_text(errors="replace")
                         assert (f"Relation feedback offer={feedback_receipt['offer']} "
@@ -457,6 +486,9 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                                     timeout=args.wait_seconds, poll_interval=0.5)
                 stop_trial(process)
             finally:
+                if args.feedback_revision:
+                    with fixture.LocalOllama.lock:
+                        fixture.LocalOllama.compatibility_reasoning = None
                 if process.poll() is None:
                     process.kill()
                     process.wait()
