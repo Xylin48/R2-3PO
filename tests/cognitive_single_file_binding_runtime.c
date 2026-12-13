@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_ci_single_file_scheduler_experiment.h"
-#include "r2_ci_single_file_selection_experiment.h"
+#include "r2_ci_single_file_manifest_experiment.h"
 #include "r2_evidence_identity_sqlite.h"
 #include <stdio.h>
 
@@ -507,6 +507,113 @@ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
     return ok?0:-1;
 }
 
+/* Inject failure without creating a temporary schema object (the
+ * shared-file layout deliberately forbids temp schema substitutions). */
+static int deny_proof_write(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)column;(void)source;
+    const char *name=context;
+    return (action==SQLITE_INSERT || action==SQLITE_UPDATE) && table && schema &&
+        !strcmp(schema,"main") && !strcmp(table,name)?SQLITE_DENY:SQLITE_OK;
+}
+
+/* The prepared compatibility fixture already contains a real completed
+ * semantic chain and a legacy pending decision. Re-audit its actual
+ * ledger, not a fabricated manifest. Preserve that original decision
+ * and stage while building the distinct shared proof. */
+static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *expected)
+{
+    int64_t receipt=0,thread=0,version=0,stages=0,index_stages=0,decisions=0;
+    if(r2_ci_scalar(db,"SELECT receipt FROM main.ci_extended_decision_v1 WHERE state=1;",&receipt) || receipt<=0 ||
+        r2_ci_scalar(db,"SELECT r.thread FROM main.ci_extended_decision_v1 d JOIN main.ci_concept_reasoning r "
+            "ON r.id=d.receipt WHERE d.state=1;",&thread) || thread<=0 ||
+        r2_ci_scalar(db,"SELECT t.version FROM main.ci_extended_decision_v1 d JOIN main.ci_concept_reasoning r "
+            "ON r.id=d.receipt JOIN main.ci_thread t ON t.id=r.thread WHERE d.state=1;",&version) || version<=0 ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.r2w_ci_extended_manifest_v1;",&stages) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.r2i_ci_extended_manifest_v1;",&index_stages) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_extended_decision_v1;",&decisions) ||
+        stages<1 || decisions!=1) return -1;
+    if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIExtendedPending original={0};R2CIExtendedStage old={0};
+    R2CIExtendedAudit a={0};R2CIExtendedAuditEpoch epoch={0};
+    int ok=r2_ci_single_file_current_tx(db,expected) &&
+        r2_ci_extended_decision_read_range_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
+            &expected->lineage,receipt-1,receipt,R2_CI_KINTENT_PENDING,&original,&old)==1 &&
+        r2_ci_extended_audit_begin_shared_tx(db,&expected->lineage,thread,version,
+            r2_ci_single_file_index_layout,expected,&a)==R2_CI_EXT_AUDIT_PROGRESS &&
+        !r2_ci_extended_audit_epochs(db,db,&a,&epoch) &&
+        r2_ci_extended_audit_resume_tx(db,&a,&epoch)==0;
+    if(r2_ci_finish(db,ok)) return -1;
+    int advanced=0;
+    unsigned char id[32]={0},empty[32]={0};
+    if(r2_ci_single_file_stage_build(db,expected,thread,version,id)!=0 ||
+        memcmp(id,empty,32) || !sqlite3_get_autocommit(db)) return -1;
+    R2CISingleFileExpected wrong=*expected;wrong.catalog[0]^=1;
+    if(r2_ci_single_file_audit_step(db,&wrong,thread,version,&advanced)!=R2_CI_EXT_AUDIT_ERROR ||
+        advanced || !sqlite3_get_autocommit(db)) return -1;
+    if(sqlite3_set_authorizer(db,deny_proof_write,(void *)"ci_extended_audit_cursor")!=SQLITE_OK) return -1;
+    R2CIExtendedAuditResult state=r2_ci_single_file_audit_step(db,expected,thread,version,&advanced);
+    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(state!=R2_CI_EXT_AUDIT_ERROR || advanced || cleared!=SQLITE_OK || !sqlite3_get_autocommit(db)) return -1;
+    /* Failed insert leaves the imported cursor unchanged and still a
+       cache miss for the shared proof domain. */
+    if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    ok=r2_ci_extended_audit_begin_shared_tx(db,&expected->lineage,thread,version,
+            r2_ci_single_file_index_layout,expected,&a)==R2_CI_EXT_AUDIT_PROGRESS &&
+        !r2_ci_extended_audit_epochs(db,db,&a,&epoch) &&
+        r2_ci_extended_audit_resume_tx(db,&a,&epoch)==0;
+    if(r2_ci_finish(db,ok)) return -1;
+    int units=0;
+    do {
+        state=r2_ci_single_file_audit_step(db,expected,thread,version,&advanced);
+        if((state!=R2_CI_EXT_AUDIT_PROGRESS && state!=R2_CI_EXT_AUDIT_COMPLETE) ||
+            !advanced || !sqlite3_get_autocommit(db) || ++units>1024) return -1;
+    } while(state!=R2_CI_EXT_AUDIT_COMPLETE);
+    if(units<2 || r2_ci_single_file_audit_step(db,expected,thread,version,&advanced)!=R2_CI_EXT_AUDIT_COMPLETE ||
+        advanced || r2_ci_single_file_stage_build(db,expected,thread,version,id)!=1 ||
+        !memcmp(id,old.header.digest,32) || !memcmp(id,empty,32)) return -1;
+
+    /* The stage now owns an empty extent. A failed first frame cannot
+       move its cursor or write any index-role stage. */
+    if(sqlite3_set_authorizer(db,deny_proof_write,(void *)"r2w_ci_extended_frame_v1")!=SQLITE_OK) return -1;
+    unsigned char check[32];
+    int n=r2_ci_single_file_stage_build(db,expected,thread,version,check);
+    cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    R2CIExtendedStage staged={0};
+    if(n!=-1 || cleared!=SQLITE_OK || memcmp(check,empty,32) ||
+        !sqlite3_get_autocommit(db) ||
+        r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_WORKSPACE,id,&staged)!=1 ||
+        staged.position || staged.sealed || r2_ci_stage_extent_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&staged))
+        return -1;
+    units=0;
+    do {
+        n=r2_ci_single_file_stage_build(db,expected,thread,version,check);
+        if(n<0 || memcmp(check,id,32) || !sqlite3_get_autocommit(db) || ++units>1024) return -1;
+    } while(n);
+    if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
+    R2CIExtendedStage preserved={0};R2CIExtendedPending pending={0};
+    int64_t now=0;
+    ok=r2_ci_single_file_current_tx(db,expected) &&
+        r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_WORKSPACE,id,&staged)==1 && staged.sealed &&
+        !r2_ci_stage_extent_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&staged) &&
+        !r2_ci_stage_verified_cursor_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&staged,&pos,&cursor,&verified) &&
+        verified && pos==staged.position && pos==old.position &&
+        cursor.roots==old.cursor.roots && cursor.visited==old.cursor.visited &&
+        cursor.support==old.cursor.support && cursor.later_support==old.cursor.later_support &&
+        cursor.disputed==old.cursor.disputed &&
+        !memcmp(staged.header.assessment.session.seed,old.header.assessment.session.seed,32) &&
+        !memcmp(staged.header.synthesis,old.header.synthesis,32) &&
+        r2_ci_extended_decision_read_range_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
+            &expected->lineage,receipt-1,receipt,R2_CI_KINTENT_PENDING,&pending,&preserved)==1 &&
+        !memcmp(original.operation,pending.operation,32) && !memcmp(old.seal,preserved.seal,32) &&
+        !r2_ci_scalar(db,"SELECT count(*) FROM main.r2w_ci_extended_manifest_v1;",&now) && now==stages+1 &&
+        !r2_ci_scalar(db,"SELECT count(*) FROM main.r2i_ci_extended_manifest_v1;",&now) && now==index_stages &&
+        !r2_ci_scalar(db,"SELECT count(*) FROM main.ci_extended_decision_v1;",&now) && now==decisions;
+    return r2_ci_finish(db,ok);
+}
+
 static int exercise_extended_pending(sqlite3 *db,const R2CISingleFileExpected *expected,R2CIGapReader *reader)
 {
     int64_t receipt=0;
@@ -560,7 +667,7 @@ static int exercise_extended(sqlite3 *source,const R2CISingleFileExpected *expec
     sqlite3 *native=NULL;
     int rc=sqlite3_open_v2(path,&native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL);
     R2CIGapReader r={db,native,0};
-    int result=rc==SQLITE_OK?exercise_extended_pending(db,expected,&r):-1;
+    int result=rc==SQLITE_OK && !exercise_shared_manifest(db,expected)?exercise_extended_pending(db,expected,&r):-1;
     if(native && sqlite3_close(native)!=SQLITE_OK) result=-1;
     if(sqlite3_close(db)!=SQLITE_OK) result=-1;
     return result;
