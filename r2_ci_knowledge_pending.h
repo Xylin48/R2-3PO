@@ -157,16 +157,17 @@ typedef struct {
 
 /* Refresh a real native dependency, including the sensory-index mirror.
  * A resolved mirror is not read as a second user utterance. */
-static inline int r2_ci_knowledge_manifest_source_observe(sqlite3 *index,const R2CIRevision *expected,
-    R2CISourceReader read,void *source,R2CIRevision *receipt)
+static inline int r2_ci_knowledge_manifest_source_observe_using(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,R2CIRevision *receipt)
 {
+    if(!expected) return -1;
     R2CIRegistryOwner owner={0};
-    int n=r2_ci_registry_probe(index,expected->key.owner,read,source,&owner);
+    int n=r2_ci_registry_probe_using(index,expected->key.owner,read,source,layout,layout_expected,NULL,NULL,&owner);
     if(n<0) return -1;
     if(n || owner.status!=R2_CI_RESOLVED) return 2;
     if(memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return 0;
     R2CIRevision now={0};R2EvidenceScopedPage p={0};
-    n=r2_ci_revision_refresh(index,&expected->key,read,source,&now,&p);
+    n=r2_ci_revision_refresh_using(index,&expected->key,read,source,layout,layout_expected,NULL,NULL,&now,&p);
     int result=2;
     if(n<0) result=-1;
     else if(!n) {
@@ -182,11 +183,17 @@ static inline int r2_ci_knowledge_manifest_source_observe(sqlite3 *index,const R
     r2_evidence_scoped_release(&p);
     if(result==1) {
         R2CIResolution observed=R2_CI_NOT_REQUESTED;
-        if(r2_ci_registry_dependencies(index,&now,1,&observed)) return -1;
+        if(r2_ci_registry_dependencies_using(index,&now,1,layout,layout_expected,&observed)) return -1;
         if(observed!=R2_CI_RESOLVED) return 2;
         if(receipt) *receipt=now;
     }
     return result;
+}
+
+static inline int r2_ci_knowledge_manifest_source_observe(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source,R2CIRevision *receipt)
+{
+    return r2_ci_knowledge_manifest_source_observe_using(index,expected,read,source,NULL,NULL,receipt);
 }
 
 static inline int r2_ci_knowledge_manifest_source_current(sqlite3 *index,const R2CIRevision *expected,
