@@ -888,9 +888,56 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_RECONSIDER &&
         !context.synthesis[0] && !r2_evidence_key_valid(&context.feedback_anchor.key));
-    /* The existing explicit classification step, not recall or the null
-       formation decision, is what records a contradictory interpretation. */
-    assert(!r2_ci_candidate_add(s->index,formed.candidate,&contrary,-1,reader,src));
+    /* Finish materializing comparison events before selecting reasoning.
+       Neither recall nor the null formation decision is a classification.
+       Use the existing reasoning input, parser and pending-delivery path,
+       not a direct contradictory insert into the destination. */
+    R2CICueReconcile feedback_reconcile={0};
+    for(int i=0;i<32;i++) {
+        assert(r2_ci_cue_reconcile_step(s->index,&feedback_reconcile)>=0);
+        assert(r2_ci_concept_review(s->index,formed.candidate,&review)==1);
+        if(!review.comparison_pending) break;
+    }
+    assert(!review.comparison_pending && review.comparisons==1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications);
+    assert(r2_ci_thread_load(s->work,t.id,&saved)==1);
+    t=saved;
+    prepare(s,src,&t,&sel,&in);
+    assert(!in.comparison_gap &&
+        r2_evidence_key_equal(&sel.refresh.sources.comparison_selected.key,&contrary));
+    size_t feedback_slot=0;
+    for(size_t i=0;i<in.count;i++) {
+        if(r2_evidence_key_equal(&in.items[i].receipt.key,&contrary)) {
+            assert(!feedback_slot && !strcmp(in.items[i].text,"I changed my preference"));
+            feedback_slot=i+1;
+        }
+    }
+    assert(feedback_slot && in.json && strstr(in.json,"I changed my preference"));
+    char feedback_response[320];
+    int feedback_length=snprintf(feedback_response,sizeof(feedback_response),
+        "{\"wait\":true,\"note\":\"The new report contradicts the prior interpretation.\","
+        "\"classification\":{\"slot\":%zu,\"polarity\":-1,\"quote\":\"I changed my preference\"}}",
+        feedback_slot);
+    assert(feedback_length>0 && (size_t)feedback_length<sizeof(feedback_response));
+    assert(!parse(&in,feedback_response,&d) && d.polarity==-1 &&
+        r2_evidence_key_equal(&d.source.key,&contrary));
+    int64_t comparison_id=sel.refresh.sources.comparison_selected.id;
+    assert(comparison_id>0 &&
+        r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
+    r2_ci_reasoning_input_release(&in);
+    assert(scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications);
+    R2CIReasoningReceipt feedback_receipt={0};
+    assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==1 &&
+        feedback_receipt.thread==saved.id && feedback_receipt.version==saved.version &&
+        feedback_receipt.review.candidate==formed.candidate &&
+        feedback_receipt.comparison.id==comparison_id &&
+        r2_evidence_key_equal(&feedback_receipt.comparison.key,&contrary) &&
+        r2_evidence_key_equal(&feedback_receipt.decision.source.key,&contrary) &&
+        feedback_receipt.decision.polarity==-1);
+    assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,reader,src,&feedback_receipt)==1 &&
+        feedback_receipt.state==R2_CI_REASON_APPLIED &&
+        scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications+1);
+    assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==0);
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.extended && context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED &&
         !r2_evidence_key_valid(&context.feedback_anchor.key));

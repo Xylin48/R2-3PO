@@ -6947,3 +6947,8 @@ not a complete native owner, scheduler, or real model invocation.
 Initial manual queue extraction differed in line wrapping; corrected
 it and matched all exact source fingerprints before the final run.
 Corrected the prior local anchor check count to 22 (not 23).
+
+
+Audit 635 — extended-history feedback regression: reasoning delivery, not a direct classification insert
+- Replaced the final direct contradictory classification in explicit_choice with the existing comparison reconciliation, selected reasoning input, parsed negative decision, immutable pending receipt, and actual cache-to-index delivery. Requires the exact new utterance to be selected, no classification at recall/formation/save, matching thread/version/candidate/comparison/source receipt, exactly one classification after delivery, no pending reasoning receipt afterward, and the existing disputed-adoption/historical-only checks.
+- This is a test-only strengthening; no new production code, schema, model call or automatic classification rule. APIs checked against the native reasoning and comparison-rotation fixtures at parent f78f6ed7. The complete native build and execution of this expanded fixture remain UNVERIFIED in this session; do not count V37 as passed on the basis of this authored regression. DNS remains deferred.
