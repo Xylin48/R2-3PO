@@ -176,3 +176,32 @@ The provisional reserve is not a reservation and cannot prevent subsequent
 disk exhaustion or failures from concurrent external writers. Snapshot
 destinations must share the snapshot root filesystem. Restoring to live
 paths remains manual until the staged restore procedure is implemented.
+
+
+### Detached coordinated restore
+
+Restore a sealed snapshot to a **new** directory, never an existing
+installation:
+
+```sh
+python3 tools/audit_r2_databases.py --root SNAPSHOT_DIRECTORY \
+  --restore-dir NEW_DETACHED_DIRECTORY --json
+```
+
+The restore verifies the original manifest, native integrity and relationships,
+the initialized-set table contract, and cognitive binding. It copies exact
+closed files and the original manifest into a private sibling staging directory,
+verifies the staged set again, and publishes it using Linux atomic no-replace
+directory rename. An existing destination (even an empty directory) is refused.
+The parent must exist and have sufficient free space. A failed pre-publication
+attempt removes only its own temporary directory; an interruption may leave
+an unpublished `.r2-restore-*` directory for review. If the final parent sync
+fails after publication, preserve and reverify the destination rather than
+assuming no files were published.
+
+The output is detached data, not a live installation or automatic path
+reconfiguration. External Visual archive files and other non-database
+assets remain separate. A structured memory-only legacy snapshot requires
+explicit `--legacy-memory-only` to restore; absent native roles stay absent
+until the existing migration code provisions them. Never use this command
+to overwrite historical data or automatically activate the core.

@@ -370,6 +370,65 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertIn("invalid snapshot file", audit.verify_snapshot_manifest(first)["error"])
             work.unlink()
 
+    def test_detached_restore_preserves_exact_set_and_never_replaces(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            root.mkdir()
+            expected = ("r2_reality_self", "r2_fridge_items", "memories", "reward_events", "addiction_events")
+            for name, table in zip(audit.DATABASES, expected):
+                with contextlib.closing(sqlite3.connect(root / name)) as db, db:
+                    db.execute(f"CREATE TABLE {table}(id INTEGER PRIMARY KEY,value TEXT)")
+                    db.executemany(f"INSERT INTO {table} VALUES(?,?)", [(7,"same"),(19,"same")])
+            (root / audit.INITIALIZED_MARKER).touch()
+            paths = self._cognitive_set(root)
+            sealed, restored = root.parent / "sealed", root.parent / "restored"
+            audit.create_snapshot_set(root, sealed, cognitive_paths=paths)
+            before = audit.verify_snapshot_manifest(sealed)
+            result = audit.restore_snapshot_set(sealed, restored)
+            self.assertEqual(result["status"], "restored")
+            self.assertFalse(result["activated"])
+            self.assertEqual(audit.verify_snapshot_manifest(restored), before)
+            self.assertEqual(audit.verify_snapshot_manifest(sealed), before)
+            with contextlib.closing(sqlite3.connect(restored / "r2_memory.db")) as db:
+                self.assertEqual(db.execute("SELECT id,value FROM memories ORDER BY id").fetchall(),
+                                 [(7,"same"),(19,"same")])
+            with self.assertRaises(FileExistsError):
+                audit.restore_snapshot_set(sealed, restored)
+            empty = root.parent / "empty"
+            empty.mkdir()
+            with self.assertRaises(FileExistsError):
+                audit.restore_snapshot_set(sealed, empty)
+            self.assertEqual(list(empty.iterdir()), [])
+            failed = root.parent / "failed"
+            with patch.object(audit, "_rename_new_directory", side_effect=OSError("injected publication failure")):
+                with self.assertRaisesRegex(OSError, "publication failure"):
+                    audit.restore_snapshot_set(sealed, failed)
+            self.assertFalse(failed.exists())
+            self.assertEqual(list(root.parent.glob(".r2-restore-*")), [])
+            self.assertEqual(audit.verify_snapshot_manifest(sealed), before)
+
+    def test_detached_restore_rejects_incomplete_and_modified_sets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            root.mkdir()
+            with contextlib.closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
+                db.execute("CREATE TABLE r2_fridge_items(name TEXT, qty INTEGER)")
+                db.execute("INSERT INTO r2_fridge_items VALUES('old',3)")
+            sealed = root.parent / "sealed"
+            audit.create_snapshot_set(root, sealed)
+            restored = root.parent / "restored"
+            with self.assertRaisesRegex(ValueError, "logical audit failed"):
+                audit.restore_snapshot_set(sealed, restored)
+            self.assertFalse(restored.exists())
+            result = audit.restore_snapshot_set(sealed, restored, legacy_memory_only=True)
+            self.assertEqual(result["status"], "restored")
+            self.assertFalse((restored / "r2_fridge.db").exists())
+            with contextlib.closing(sqlite3.connect(sealed / "r2_memory.db")) as db, db:
+                db.execute("UPDATE r2_fridge_items SET qty=9")
+            with self.assertRaisesRegex(ValueError, "manifest is not verified"):
+                audit.restore_snapshot_set(sealed, root.parent / "invalid", legacy_memory_only=True)
+            self.assertFalse((root.parent / "invalid").exists())
+
     def test_snapshot_space_failure_precedes_copy_and_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

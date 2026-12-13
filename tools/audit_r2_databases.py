@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+import ctypes
+import errno
 import fcntl
 import hashlib
 import json
@@ -20,6 +22,7 @@ import shutil
 import sqlite3
 import stat
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -941,12 +944,126 @@ def audit_visual_archive(database: Path, library: Path) -> dict[str, Any]:
     return report
 
 
+def _recognized_legacy_memory(report: dict[str, Any]) -> bool:
+    memory_tables = report["databases"]["r2_memory.db"]["tables"]
+    return (not report["initialized_marker"]["present"] and
+            set(report["summary"]["missing"]) == set(DATABASES) - {"r2_memory.db"} and
+            ({"name", "container", "quantity"} <= set(
+                memory_tables.get("r2_reality_objects", {}).get("columns", [])) or
+             ("name" in memory_tables.get("r2_fridge_items", {}).get("columns", []) and
+              bool({"quantity", "qty", "amount"} & set(
+                  memory_tables.get("r2_fridge_items", {}).get("columns", []))))))
+
+
+def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: bool) -> dict[str, Any]:
+    if manifest["status"] != "verified":
+        raise ValueError("snapshot manifest is not verified: " + str(manifest["error"]))
+    paths = ({name: root / name for name in COGNITIVE_DATABASES}
+             if manifest["cognitive_configured"] else None)
+    report = audit_root(root, cognitive_paths=paths)
+    summary = report["summary"]
+    if (summary["integrity_failures"] or summary["relationship_failures"] or
+            report["path_error"] or report["initialized_marker"]["error"] or
+            (report["cognitive"] and report["cognitive"]["error"]) or
+            (summary["missing"] and not (legacy_memory_only and _recognized_legacy_memory(report)))):
+        raise ValueError("snapshot logical audit failed; preserve original set for review")
+    # An established native set must also satisfy the core's table
+    # existence contract. An earlier unmarked installation is left to
+    # the existing additive native migration path, not repaired here.
+    expected = dict(zip(DATABASES, ("r2_reality_self", "r2_fridge_items", "memories",
+                                   "reward_events", "addiction_events")))
+    if report["initialized_marker"]["present"]:
+        for name, table in expected.items():
+            if table not in report["databases"][name]["tables"]:
+                raise ValueError(f"initialized native role lacks expected table: {name}/{table}")
+    return report
+
+
+def _rename_new_directory(source: Path, destination: Path) -> None:
+    """Linux atomic publication, explicitly without replacing even an empty directory."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
+        raise OSError(errno.ENOSYS, "atomic no-replace directory publication unavailable")
+    renameat2.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    renameat2.restype = ctypes.c_int
+    at_fdcwd, rename_noreplace = -100, 1
+    if renameat2(at_fdcwd, os.fsencode(source), at_fdcwd, os.fsencode(destination), rename_noreplace):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(destination))
+
+
+def restore_snapshot_set(source: Path, destination: Path, *,
+                         legacy_memory_only: bool = False) -> dict[str, Any]:
+    """Restore an exact sealed set into a new directory, never a live installation.
+
+    A private sibling staging directory is published as one directory rename.
+    This does not reconfigure native paths, activate R2, restore external
+    Visual archives, or migrate any database. No existing destination is used.
+    """
+    source, destination = source.absolute(), destination.absolute()
+    _reject_snapshot_symlink_components(source)
+    _reject_snapshot_symlink_components(destination)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"restore destination already exists: {destination}")
+    if not destination.parent.is_dir():
+        raise OSError("restore destination parent must already exist")
+    if source.resolve() in destination.resolve().parents:
+        raise ValueError("restore destination must be outside the source snapshot")
+    stage = None
+    published = False
+    with _exclusive_native_directory(source):
+        manifest = verify_snapshot_manifest(source)
+        original = _restore_audit(source, manifest, legacy_memory_only)
+        original_manifest = _snapshot_digest(source / SNAPSHOT_MANIFEST)
+        names = [*manifest["present"], SNAPSHOT_MANIFEST]
+        # This copies closed SQLite bytes, not SQLite transactions. The
+        # only additional space is filesystem metadata and copy overhead.
+        needed = sum((source / name).stat().st_size for name in names) + 1024 * 1024
+        if shutil.disk_usage(destination.parent).free < needed:
+            raise OSError(f"insufficient restore space: estimated {needed} bytes")
+        try:
+            stage = Path(tempfile.mkdtemp(prefix=".r2-restore-", dir=destination.parent))
+            for name in names:
+                path = stage / name
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                _copy_marker(source / name, path)
+                # Flush directory entries bottom-up before publication.
+                parent = path.parent
+                while parent != stage:
+                    _sync_directory(parent)
+                    parent = parent.parent
+            restored_manifest = verify_snapshot_manifest(stage)
+            restored = _restore_audit(stage, restored_manifest, legacy_memory_only)
+            if (_snapshot_digest(stage / SNAPSHOT_MANIFEST) != original_manifest or
+                    _snapshot_digest(source / SNAPSHOT_MANIFEST) != original_manifest or
+                    verify_snapshot_manifest(source) != manifest or
+                    restored_manifest != manifest or restored["cognitive"] != original["cognitive"]):
+                raise ValueError("source or restored set changed during capture")
+            # Integrity audits must not have changed captured bytes.
+            if verify_snapshot_manifest(stage) != manifest:
+                raise ValueError("restored bytes changed during logical audit")
+            _sync_directory(stage)
+            _rename_new_directory(stage, destination)
+            published = True
+            # Do not delete a published set if the final directory sync
+            # fails: it is complete but publication durability is unknown.
+            _sync_directory(destination.parent)
+        finally:
+            if stage is not None and not published:
+                shutil.rmtree(stage)
+    return {"status": "restored", "destination": str(destination), "manifest": manifest,
+            "cognitive": restored["cognitive"], "activated": False}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True,
                         help="R2 data directory containing SQLite database files")
     parser.add_argument("--snapshot-dir", type=Path,
                         help="optional destination for non-overwriting SQLite snapshots")
+    parser.add_argument("--restore-dir", type=Path,
+                        help="restore a sealed snapshot to a new detached directory")
     parser.add_argument("--gameboy-root", type=Path,
                         help="installed Game Boy directory when it is outside --root")
     parser.add_argument("--cognitive-workspace", type=Path)
@@ -966,6 +1083,22 @@ def main() -> int:
                         help="emit machine-readable JSON")
     args = parser.parse_args()
     cognitive_values = (args.cognitive_workspace, args.cognitive_queue, args.cognitive_index)
+    if args.restore_dir is not None:
+        if (args.snapshot_dir is not None or args.gameboy_root is not None or
+                args.visual_library is not None or args.visual_db is not None or
+                args.cognitive_snapshot or args.verify_snapshot or any(value is not None for value in cognitive_values)):
+            parser.error("--restore-dir uses only the sealed snapshot's recorded paths")
+        try:
+            result = restore_snapshot_set(args.root, args.restore_dir, legacy_memory_only=args.legacy_memory_only)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            result = {"status": "error", "error": str(exc), "activated": False}
+        if args.json:
+            print(json.dumps(result, indent=2, sort_keys=True))
+        elif result["status"] == "restored":
+            print(f"Detached snapshot restored: {result['destination']}. R2 was not activated.")
+        else:
+            print(f"RESTORE ERROR: {result['error']}")
+        return 0 if result["status"] == "restored" else 2
     if args.verify_snapshot and (args.snapshot_dir is not None or args.gameboy_root is not None or
                                  any(value is not None for value in cognitive_values)):
         parser.error("--verify-snapshot requires a detached snapshot with canonical role paths")
@@ -1011,22 +1144,7 @@ def main() -> int:
                         cognitive_paths=report_cognitive_paths)
     report["snapshot_manifest"] = manifest
     summary = report["summary"]
-    memory_tables = report["databases"]["r2_memory.db"]["tables"]
-    legacy_missing = set(DATABASES) - {"r2_memory.db"}
-    recognized_legacy = (
-        args.legacy_memory_only and snapshot_created
-        and not report["initialized_marker"]["present"]
-        and set(summary["missing"]) == legacy_missing
-        and (
-            {"name", "container", "quantity"} <= set(
-                memory_tables.get("r2_reality_objects", {}).get("columns", []))
-            or (
-                "name" in memory_tables.get("r2_fridge_items", {}).get("columns", [])
-                and bool({"quantity", "qty", "amount"} & set(
-                    memory_tables.get("r2_fridge_items", {}).get("columns", [])))
-            )
-        )
-    )
+    recognized_legacy = args.legacy_memory_only and snapshot_created and _recognized_legacy_memory(report)
     summary["legacy_memory_only"] = recognized_legacy
     report["source_root"] = str(args.root.resolve())
     report["snapshot_errors"] = snapshot_errors
