@@ -7240,3 +7240,51 @@ all exit 0. These are reruns, not additional independent coverage.
 Full native V36–V40 acceptance remains outstanding; libpulse
 development package and local source checkout unavailable. DNS not
 investigated. No main merge or physical deployment.
+
+
+### Audit 642 | 2026-12-13 | P5 Phase F | Revision-aware V40 progress observation
+
+Commits c4bfceb7, 4b5027c8, 699458be, fa9397bd, 31789279.
+Previous mixed-workload progress counted an ID as finished if any
+historical acknowledged job had an exact matching destination
+receipt. This can falsely finish an ID after a later source revision
+is observed or its current source becomes unavailable. The new
+read-only observer checks the latest observed canonical revision,
+digest, resolved status and non-regressing observation counter.
+Require every acknowledged historical job to retain its exact
+destination episode and native anchor. Distinguish historical
+admission/publication/acknowledgment from the latest observed
+revision; report historical-only backlog separately. A later
+observation of identical content does not require a new job.
+An unobserved physical source change is outside the observer's
+knowledge; the full fixture checks native records independently.
+
+Read queue before index; a concurrent publication after the queue
+snapshot can conservatively undercount until the next sample, never
+produce a false acknowledged completion. Assert target identity and
+native generation stability; reject ambiguous duplicate receipts,
+malformed revisions, missing/incorrect episode anchors and lost
+acknowledged destinations. Both existing mixed runners use the
+same helper via the preserved progress import. No production changes.
+Extra observer work is fixture measurement overhead, not runtime
+scheduler cost.
+
+Actual local execution in /tmp/r2-audit641:
+python3 -W error::ResourceWarning -m unittest -q
+  r2_cognitive_classification_history_test r2_cognitive_workload_progress_test
+(above is one command). 19 tests, exit 0, 0.657 seconds for that run.
+11 progress tests include actual file-backed SQLite, deterministic
+two-thread WAL publication race, changed/missing/unavailable
+revision, repeated identical observation, missing/incorrect/duplicate
+destination, generation separation, read-only file preservation,
+and 4096+128+32=4256 synthetic records. All three cohorts correctly
+reopen one outstanding ID after observed revision changes.
+The legacy observer test now explicitly closes its empty connection.
+Verified local git hash-object equals committed blob IDs:
+progress e235b0579597871d3e5761ebfdf8165210755356;
+progress tests 3cfb131fdc169146dc195bcf40746bcc36933e52;
+classification test cleanup d242eaee4262c702a8b9594a4eee51b0cc2f99ac.
+Reduced schemas and simulated writer are not real R2 execution or
+V40 performance acceptance. Native executable and real-model tests
+remain outstanding; no checkout or PulseAudio dev package here.
+No DNS investigation, main merge, deployment or deferred integration.
