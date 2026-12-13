@@ -347,6 +347,13 @@ cd "$R2_ROOT" || {
 echo "[preflight] Checking the SQLite stores for final activation..."
 R2_DATABASE_AUDIT="$R2_SOURCE/tools/audit_r2_databases.py"
 AUDIT_ARGS=(--root "$R2_SOURCE" --gameboy-root "$R2_GAMEBOY_ROOT")
+# Cognitive paths are explicit deployment configuration, even when the
+# current build is disabled. Never silently omit retained configured stores.
+if [[ -n "${R2_COGNITIVE_WORKSPACE:-}${R2_COGNITIVE_QUEUE:-}${R2_COGNITIVE_INDEX:-}" ]]; then
+    AUDIT_ARGS+=(--cognitive-workspace "${R2_COGNITIVE_WORKSPACE:-}"
+        --cognitive-queue "${R2_COGNITIVE_QUEUE:-}"
+        --cognitive-index "${R2_COGNITIVE_INDEX:-}")
+fi
 if [[ "${1:-}" == "--legacy-memory-only" ]]; then
     if ! SNAPSHOT_DIR="$(run_as_r2 mktemp -d "$R2_ROOT/audit-snapshot-desktop.XXXXXX")"; then
         echo "ERROR: Could not create the database snapshot directory. R2 was not launched."

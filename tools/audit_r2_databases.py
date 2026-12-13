@@ -10,9 +10,12 @@ cross-database-consistent snapshot, stop R2 before running this tool.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import time
@@ -30,6 +33,13 @@ OPTIONAL_DATABASES = (
     "Devices/GameBoyAdvance/State/console_state.db",
 )
 ALL_DATABASES = DATABASES + OPTIONAL_DATABASES
+# Snapshot names are deliberately independent of the configured live paths.
+# No default path is inferred for an optional cognitive installation.
+COGNITIVE_DATABASES = (
+    "Cognitive/workspace.db", "Cognitive/queue.db", "Cognitive/index.db",
+)
+COGNITIVE_APP_IDS = dict(zip(COGNITIVE_DATABASES, (1379021655, 1379021656, 1379021641)))
+INITIALIZED_MARKER = ".r2-database-set-initialized"
 LEGACY_PHANTOM_DESCRIPTION = (
     "Guaranteed filling burger generated because the fridge was empty"
 )
@@ -114,12 +124,40 @@ def snapshot_database(source: Path, destination: Path) -> None:
             target_db.close()
 
 
-def _database_paths(root: Path, gameboy_root: Path | None) -> dict[str, Path]:
+def _database_paths(root: Path, gameboy_root: Path | None,
+                    cognitive_paths: dict[str, Path] | None = None) -> dict[str, Path]:
     paths = {name: root / name for name in ALL_DATABASES}
     if gameboy_root is not None:
         for name in OPTIONAL_DATABASES:
             paths[name] = gameboy_root / Path(name).relative_to("Devices/GameBoyAdvance")
+    if cognitive_paths is not None:
+        if set(cognitive_paths) != set(COGNITIVE_DATABASES):
+            raise ValueError("all three cognitive roles must be specified together")
+        paths.update({name: cognitive_paths[name] for name in COGNITIVE_DATABASES})
     return paths
+
+
+def _distinct_database_paths(paths: dict[str, Path]) -> None:
+    """Check all main paths and sidecar identities before opening SQLite."""
+    names: dict[Path, str] = {}
+    identities: dict[tuple[int, int], str] = {}
+    for name, path in paths.items():
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            candidate = path.with_name(path.name + suffix)
+            normalized = Path(os.path.abspath(candidate))
+            role = name + suffix
+            if normalized in names:
+                raise OSError(f"database paths alias: {names[normalized]} and {role}")
+            names[normalized] = role
+            if not candidate.exists() and not candidate.is_symlink():
+                continue
+            info = candidate.lstat()
+            if suffix and info.st_nlink != 1:
+                raise OSError(f"SQLite sidecar is hard-linked: {role}")
+            identity = (info.st_dev, info.st_ino)
+            if identity in identities:
+                raise OSError(f"database files alias: {identities[identity]} and {role}")
+            identities[identity] = role
 
 
 def _path_has_symlink_component(path: Path) -> bool:
@@ -134,20 +172,62 @@ def _reject_snapshot_symlink_components(path: Path) -> None:
             raise OSError(f"refusing symlinked snapshot destination: {component}")
 
 
+@contextmanager
+def _exclusive_native_directory(root: Path):
+    """Use the same directory flock as the core, without creating a lockfile."""
+    if _path_has_symlink_component(root):
+        raise OSError("refusing symlinked native database directory")
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise OSError("R2 native database directory is in use; stop the core before snapshot") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def _copy_marker(source: Path, destination: Path) -> None:
+    """Preserve the native initialized-set witness, not a replacement marker."""
+    created = False
+    try:
+        with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC), "rb") as reader:
+            fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                         os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            created = True
+            with os.fdopen(fd, "wb") as writer:
+                shutil.copyfileobj(reader, writer)
+                writer.flush()
+                os.fsync(writer.fileno())
+    except Exception:
+        if created:
+            destination.unlink()
+        raise
+
+
 def create_snapshot_set(root: Path, snapshot_dir: Path, *,
-                        gameboy_root: Path | None = None) -> list[Path]:
-    """Create snapshots for required and present optional DBs, never overwriting."""
+                        gameboy_root: Path | None = None,
+                        cognitive_paths: dict[str, Path] | None = None) -> list[Path]:
+    """Snapshot under the native core lock. Independent device writers must also be stopped."""
     _reject_snapshot_symlink_components(snapshot_dir)
     snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     _reject_snapshot_symlink_components(snapshot_dir)
-    conflicts = [path for name in ALL_DATABASES
+    with _exclusive_native_directory(root):
+        return _create_snapshot_set_locked(root, snapshot_dir, gameboy_root, cognitive_paths)
+
+
+def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
+                                gameboy_root: Path | None,
+                                cognitive_paths: dict[str, Path] | None) -> list[Path]:
+    paths = _database_paths(root, gameboy_root, cognitive_paths)
+    conflicts = [path for name in (*paths, INITIALIZED_MARKER)
                  for path in _existing_sqlite_paths(snapshot_dir / name)]
     if conflicts:
         joined = ", ".join(str(path.relative_to(snapshot_dir)) for path in conflicts)
         raise FileExistsError(f"refusing to mix with existing snapshot file(s): {joined}")
 
     # Refuse a database or parent-directory symlink before reading/copying it.
-    paths = _database_paths(root, gameboy_root)
     linked_sources = [name for name, path in paths.items() if _path_has_symlink_component(path)]
     if linked_sources:
         joined = ", ".join(linked_sources)
@@ -162,7 +242,18 @@ def create_snapshot_set(root: Path, snapshot_dir: Path, *,
         if existing:
             sources.append(name)
 
+    _distinct_database_paths(paths)
+    marker = root / INITIALIZED_MARKER
+    marker_present = marker.exists() or marker.is_symlink()
+    if marker_present and (marker.is_symlink() or not marker.is_file()):
+        raise OSError("invalid native initialized-set marker")
+    # No destination may coincide with any configured source or its sidecar,
+    # even when that source is currently absent.
+    _distinct_database_paths({**paths, **{
+        f"snapshot:{name}": snapshot_dir / name for name in paths}})
     created: list[Path] = []
+    marker_destination = snapshot_dir / INITIALIZED_MARKER
+    marker_created = False
     try:
         for name in sources:
             destination = snapshot_dir / name
@@ -171,8 +262,11 @@ def create_snapshot_set(root: Path, snapshot_dir: Path, *,
             _reject_snapshot_symlink_components(destination.parent)
             snapshot_database(paths[name], destination)
             created.append(destination)
+        if marker_present:
+            _copy_marker(marker, marker_destination)
+            marker_created = True
     except Exception:
-        for path in created:
+        for path in [*created, *([marker_destination] if marker_created else [])]:
             try:
                 path.unlink()
             except OSError:
@@ -419,10 +513,66 @@ def audit_relationships(
     return output
 
 
-def audit_root(root: Path, *, gameboy_root: Path | None = None) -> dict[str, Any]:
+def _identity_row(db: sqlite3.Connection, table: str, columns: tuple[str, ...]) -> tuple[bytes, ...]:
+    # All identifiers are fixed by the internal callers, not by CLI input.
+    rows = db.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE id=1").fetchall()
+    if len(rows) != 1:
+        raise ValueError(f"{table}: missing or ambiguous identity")
+    values = tuple(rows[0])
+    if any(not isinstance(value, bytes) or len(value) != 16 or not any(value) for value in values):
+        raise ValueError(f"{table}: invalid identity")
+    return values
+
+
+def audit_cognitive_binding(paths: dict[str, Path],
+                            reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    present = [name for name in COGNITIVE_DATABASES if reports[name]["exists"]]
+    result: dict[str, Any] = {"status": "not_initialized", "present": present, "error": None}
+    if not present:
+        return result
+    if len(present) != len(COGNITIVE_DATABASES):
+        return {**result, "status": "incomplete", "error": "partial cognitive store set; preserve for review"}
+    if any(reports[name]["error"] or reports[name]["integrity"] != ["ok"] or
+           reports[name]["foreign_key_violations"] for name in present):
+        return {**result, "status": "invalid", "error": "cognitive store integrity or access failure"}
+    connections: list[sqlite3.Connection] = []
+    try:
+        for name in COGNITIVE_DATABASES:
+            db = _readonly_connection(paths[name])
+            connections.append(db)
+            db.execute("BEGIN")
+            if (db.execute("PRAGMA application_id").fetchone()[0] != COGNITIVE_APP_IDS[name] or
+                    db.execute("PRAGMA user_version").fetchone()[0] != 1):
+                raise ValueError(f"{name}: unexpected application ID or schema version")
+        work, queue, index = connections
+        (workspace,) = _identity_row(work, "ci_workspace_meta", ("store",))
+        queue_token, queue_target = _identity_row(queue, "ci_queue_meta", ("token", "target"))
+        work_target, work_journal = _identity_row(work, "ci_delivery", ("target", "journal"))
+        (target,) = _identity_row(index, "ci_consolidation_meta", ("token",))
+        (journal,) = _identity_row(index, "ci_change_meta", ("token",))
+        if queue_target != target or work_target != target or work_journal != journal:
+            raise ValueError("cognitive workspace/queue/index binding mismatch")
+        result.update(status="bound", identities={"workspace": workspace.hex(), "queue": queue_token.hex(),
+                                                  "target": target.hex(), "journal": journal.hex()})
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        result.update(status="invalid", error=str(exc))
+    finally:
+        for db in connections:
+            db.close()
+    return result
+
+
+def audit_root(root: Path, *, gameboy_root: Path | None = None,
+               cognitive_paths: dict[str, Path] | None = None) -> dict[str, Any]:
     reports: dict[str, dict[str, Any]] = {}
-    for name, path in _database_paths(root, gameboy_root).items():
-        if _path_has_symlink_component(path):
+    paths = _database_paths(root, gameboy_root, cognitive_paths)
+    path_error = None
+    try:
+        _distinct_database_paths(paths)
+    except OSError as exc:
+        path_error = str(exc)
+    for name, path in paths.items():
+        if path_error or _path_has_symlink_component(path):
             reports[name] = {
                 "path": str(path),
                 "exists": True,
@@ -430,7 +580,7 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None) -> dict[str, Any
                 "tables": {},
                 "legacy_phantom_food_records": [],
                 "foreign_key_violations": [],
-                "error": "database path traverses a symlink; refusing to follow it",
+                "error": path_error or "database path traverses a symlink; refusing to follow it",
             }
         else:
             reports[name] = audit_database(path)
@@ -449,6 +599,14 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None) -> dict[str, Any
     missing = [name for name, item in required.items() if not item["exists"]]
     optional_missing = [name for name, item in optional.items() if not item["exists"]]
     relationships = audit_relationships(root, reports)
+    marker = root / INITIALIZED_MARKER
+    marker_present = marker.exists() or marker.is_symlink()
+    marker_error = None
+    if marker_present and (marker.is_symlink() or not marker.is_file()):
+        marker_error = "invalid native initialized-set marker"
+    elif marker_present and missing:
+        marker_error = "initialized native set is missing required stores"
+    cognitive = audit_cognitive_binding(paths, reports) if cognitive_paths is not None else None
     relationship_failures = [
         item for item in relationships
         if item["status"] == "error" or item.get("orphan_count", 0) > 0
@@ -463,6 +621,9 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None) -> dict[str, Any
         "read_only": True,
         "databases": reports,
         "relationships": relationships,
+        "initialized_marker": {"present": marker_present, "error": marker_error},
+        "path_error": path_error,
+        "cognitive": cognitive,
         "summary": {
             "found": len(required_existing),
             "expected": len(DATABASES),
@@ -592,6 +753,11 @@ def main() -> int:
                         help="optional destination for non-overwriting SQLite snapshots")
     parser.add_argument("--gameboy-root", type=Path,
                         help="installed Game Boy directory when it is outside --root")
+    parser.add_argument("--cognitive-workspace", type=Path)
+    parser.add_argument("--cognitive-queue", type=Path)
+    parser.add_argument("--cognitive-index", type=Path)
+    parser.add_argument("--cognitive-snapshot", action="store_true",
+                        help="audit the three canonical Cognitive/ files inside a detached snapshot")
     parser.add_argument("--legacy-memory-only", action="store_true",
                         help="allow a snapshotted memory-only installation with structured legacy state")
     parser.add_argument("--visual-library", type=Path,
@@ -601,6 +767,15 @@ def main() -> int:
     parser.add_argument("--json", action="store_true",
                         help="emit machine-readable JSON")
     args = parser.parse_args()
+    cognitive_values = (args.cognitive_workspace, args.cognitive_queue, args.cognitive_index)
+    if args.cognitive_snapshot and any(value is not None for value in cognitive_values):
+        parser.error("--cognitive-snapshot cannot be combined with explicit cognitive paths")
+    if any(value is not None for value in cognitive_values) and not all(value is not None and
+                                                                     value.is_absolute() for value in cognitive_values):
+        parser.error("all three absolute cognitive paths are required")
+    cognitive_paths = (dict(zip(COGNITIVE_DATABASES, cognitive_values)) if all(cognitive_values) else
+                       {name: args.root / name for name in COGNITIVE_DATABASES}
+                       if args.cognitive_snapshot else None)
     if args.visual_db is not None and args.visual_library is None:
         parser.error("--visual-db requires --visual-library")
 
@@ -612,7 +787,8 @@ def main() -> int:
     snapshot_created = False
     if args.snapshot_dir is not None:
         try:
-            created = create_snapshot_set(args.root, args.snapshot_dir, gameboy_root=args.gameboy_root)
+            created = create_snapshot_set(args.root, args.snapshot_dir, gameboy_root=args.gameboy_root,
+                                          cognitive_paths=cognitive_paths)
             if created:
                 audit_root_path = args.snapshot_dir
                 snapshot_created = True
@@ -622,12 +798,16 @@ def main() -> int:
             # accidentally treating an old/partial snapshot as current data.
             audit_root_path = args.root
 
-    report = audit_root(audit_root_path, gameboy_root=None if snapshot_created else args.gameboy_root)
+    report_cognitive_paths = ({name: audit_root_path / name for name in COGNITIVE_DATABASES}
+                              if snapshot_created and cognitive_paths is not None else cognitive_paths)
+    report = audit_root(audit_root_path, gameboy_root=None if snapshot_created else args.gameboy_root,
+                        cognitive_paths=report_cognitive_paths)
     summary = report["summary"]
     memory_tables = report["databases"]["r2_memory.db"]["tables"]
     legacy_missing = set(DATABASES) - {"r2_memory.db"}
     recognized_legacy = (
         args.legacy_memory_only and snapshot_created
+        and not report["initialized_marker"]["present"]
         and set(summary["missing"]) == legacy_missing
         and (
             {"name", "container", "quantity"} <= set(
@@ -656,7 +836,7 @@ def main() -> int:
             print(f"Source: {args.root.resolve()}")
         for name, item in report["databases"].items():
             if not item["exists"]:
-                label = "OPTIONAL MISSING" if name in OPTIONAL_DATABASES else "MISSING"
+                label = "OPTIONAL MISSING" if name in (*OPTIONAL_DATABASES, *COGNITIVE_DATABASES) else "MISSING"
                 print(f"  {label}  {name}")
                 continue
             integrity = ", ".join(item["integrity"] or []) or "unavailable"
@@ -673,6 +853,14 @@ def main() -> int:
                       f"row(s) in {record['table']}")
         for error in snapshot_errors:
             print(f"SNAPSHOT ERROR: {error}")
+        for error in (report["path_error"], report["initialized_marker"]["error"]):
+            if error:
+                print(f"SET ERROR: {error}")
+        if report["cognitive"] is not None:
+            cognitive = report["cognitive"]
+            print(f"Cognitive set: {cognitive['status']}")
+            if cognitive["error"]:
+                print(f"  COGNITIVE ERROR: {cognitive['error']}")
         summary = report["summary"]
         print(f"Summary: {summary['found']}/{summary['expected']} required database files found; "
               f"{summary['optional_found']}/{summary['optional_expected']} optional device database files found; "
@@ -708,6 +896,8 @@ def main() -> int:
     return 2 if (report["summary"]["integrity_failures"] or
                   report["summary"]["relationship_failures"] or
                   (summary["missing"] and not recognized_legacy) or snapshot_errors or
+                  report["path_error"] or report["initialized_marker"]["error"] or
+                  (report["cognitive"] and report["cognitive"]["error"]) or
                   report.get("visual_archive", {}).get("error")) else 0
 
 

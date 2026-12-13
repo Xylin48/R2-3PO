@@ -1,4 +1,5 @@
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
@@ -239,6 +240,85 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertTrue(report["exists"])
             self.assertIsNotNone(report["error"])
 
+
+    def _cognitive_set(self, root):
+        paths = {name: root / ("configured-" + Path(name).name) for name in audit.COGNITIVE_DATABASES}
+        w, q, i = paths.values()
+        workspace, queue, target, journal = (bytes([n]) * 16 for n in range(1, 5))
+        for name, path in paths.items():
+            with contextlib.closing(sqlite3.connect(path)) as db, db:
+                db.execute(f"PRAGMA application_id={audit.COGNITIVE_APP_IDS[name]}")
+                db.execute("PRAGMA user_version=1")
+                if path == w:
+                    db.execute("CREATE TABLE ci_workspace_meta(id INTEGER PRIMARY KEY,store BLOB)")
+                    db.execute("INSERT INTO ci_workspace_meta VALUES(1,?)", (workspace,))
+                    db.execute("CREATE TABLE ci_delivery(id INTEGER PRIMARY KEY,target BLOB,journal BLOB)")
+                    db.execute("INSERT INTO ci_delivery VALUES(1,?,?)", (target,journal))
+                elif path == q:
+                    db.execute("CREATE TABLE ci_queue_meta(id INTEGER PRIMARY KEY,token BLOB,target BLOB)")
+                    db.execute("INSERT INTO ci_queue_meta VALUES(1,?,?)", (queue,target))
+                else:
+                    db.execute("CREATE TABLE ci_consolidation_meta(id INTEGER PRIMARY KEY,token BLOB)")
+                    db.execute("INSERT INTO ci_consolidation_meta VALUES(1,?)", (target,))
+                    db.execute("CREATE TABLE ci_change_meta(id INTEGER PRIMARY KEY,token BLOB)")
+                    db.execute("INSERT INTO ci_change_meta VALUES(1,?)", (journal,))
+        return paths
+
+    def test_configured_cognitive_set_snapshot_and_binding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            root.mkdir()
+            for name in audit.DATABASES:
+                sqlite3.connect(root / name).close()
+            paths = self._cognitive_set(root)
+            marker = root / audit.INITIALIZED_MARKER
+            marker.write_bytes(b"")
+            before = {path: path.read_bytes() for path in paths.values()}
+            snapshot = root.parent / "snapshot"
+            created = audit.create_snapshot_set(root, snapshot, cognitive_paths=paths)
+            self.assertEqual(len(created), 8)
+            report = audit.audit_root(snapshot, cognitive_paths={name: snapshot / name for name in paths})
+            self.assertEqual(report["cognitive"]["status"], "bound")
+            self.assertTrue(report["initialized_marker"]["present"])
+            self.assertEqual((snapshot / audit.INITIALIZED_MARKER).read_bytes(), b"")
+            self.assertEqual(stat.S_IMODE((snapshot / audit.INITIALIZED_MARKER).stat().st_mode), 0o600)
+            self.assertEqual({path: path.read_bytes() for path in paths.values()}, before)
+            self.assertEqual(audit.audit_root(root, cognitive_paths=paths)["cognitive"], report["cognitive"])
+            with contextlib.closing(sqlite3.connect(snapshot / audit.COGNITIVE_DATABASES[2])) as db, db:
+                db.execute("UPDATE ci_change_meta SET token=randomblob(16)")
+            bad = audit.audit_root(snapshot, cognitive_paths={name: snapshot / name for name in paths})
+            self.assertEqual(bad["cognitive"]["status"], "invalid")
+            self.assertIn("binding mismatch", bad["cognitive"]["error"])
+
+    def test_partial_cognitive_set_is_preserved_but_not_reported_bound(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._cognitive_set(root)
+            paths[audit.COGNITIVE_DATABASES[0]].unlink()
+            snapshot = root / "snapshot"
+            created = audit.create_snapshot_set(root, snapshot, cognitive_paths=paths)
+            self.assertEqual(len(created), 2)
+            report = audit.audit_root(snapshot, cognitive_paths={name: snapshot / name for name in paths})
+            self.assertEqual(report["cognitive"]["status"], "incomplete")
+            self.assertFalse((snapshot / audit.COGNITIVE_DATABASES[0]).exists())
+
+    def test_snapshot_refuses_active_native_lock_and_aliases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._cognitive_set(root)
+            snapshot = root / "snapshot"
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaisesRegex(OSError, "directory is in use"):
+                    audit.create_snapshot_set(root, snapshot, cognitive_paths=paths)
+            finally:
+                os.close(fd)
+            self.assertEqual(list(snapshot.iterdir()), [])
+            os.link(paths[audit.COGNITIVE_DATABASES[0]], root / "r2_memory.db")
+            with self.assertRaisesRegex(OSError, "files alias"):
+                audit.create_snapshot_set(root, snapshot, cognitive_paths=paths)
+            self.assertEqual(list(snapshot.iterdir()), [])
 
     def test_snapshot_covers_all_five_persistent_database_files(self):
         with tempfile.TemporaryDirectory() as directory:

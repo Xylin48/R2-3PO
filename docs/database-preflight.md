@@ -98,3 +98,40 @@ each store's expected table. A partially missing multi-store layout is
 refused even if the marker is absent. Fresh workspaces and historical
 memory-only layouts follow the existing provisioning path. Keep the marker
 with the data directory during backup and restoration.
+
+
+## Phase G: configured cognitive database sets
+
+The cognitive integration has three explicitly configured derived stores. They
+are separate from the five native owner stores and may reside outside the R2
+data directory. Supply all three absolute paths when auditing or snapshotting an
+installation that uses them, including when starting a legacy/disabled build
+that will retain those files:
+
+```sh
+python3 tools/audit_r2_databases.py --root /home/x/R2_Home/R2 \
+  --cognitive-workspace /absolute/path/to/workspace.db \
+  --cognitive-queue /absolute/path/to/queue.db \
+  --cognitive-index /absolute/path/to/index.db \
+  --snapshot-dir /home/x/R2_Home/database-preflight-snapshot
+```
+
+These are placeholders, not new installation defaults. The desktop launcher
+and overnight bootstrap pass the three configured environment paths when any
+are supplied. Stop external device writers as well as the core. The snapshot
+takes the core's native directory flock during capture, refuses a live core,
+and copies the native initialized-set marker if present. It never overwrites an
+existing snapshot file. It refuses main/sidecar aliases and keeps configured
+cognitive copies under `Cognitive/workspace.db`, `Cognitive/queue.db`,
+`Cognitive/index.db` in the snapshot. Audit a detached copy with
+`--root SNAPSHOT_DIRECTORY --cognitive-snapshot`.
+
+No cognitive paths are guessed from unrelated files. With explicit paths,
+three absent stores represent an uninitialized optional integration; a partial
+set is copied for preservation but reported as incomplete. A complete set must
+have the expected application IDs and versions, valid identities, and matching
+workspace/queue target and workspace journal. These binding checks are not a
+complete logical restore validation or proof of native evidence coverage.
+Independent writers not using the native directory lock still must be stopped.
+No automatic restore, replacement, schema migration, or activation occurs in
+this audit. The Visual JPEG archive remains a separate backup responsibility.

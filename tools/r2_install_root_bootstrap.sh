@@ -285,6 +285,13 @@ SNAPSHOT_DIR="$R2_ROOT/audit-snapshot-$(date '+%Y%m%d-%H%M%S')"
 log "Creating a private SQLite snapshot and checking database integrity..."
 AUDIT_ARGS=(--root "$R2_SOURCE" --snapshot-dir "$SNAPSHOT_DIR"
     --gameboy-root "$R2_ROOT/Devices/GameBoyAdvance")
+# Cognitive paths are explicit deployment configuration, even when the
+# current build is disabled. Never silently omit retained configured stores.
+if [[ -n "${R2_COGNITIVE_WORKSPACE:-}${R2_COGNITIVE_QUEUE:-}${R2_COGNITIVE_INDEX:-}" ]]; then
+    AUDIT_ARGS+=(--cognitive-workspace "${R2_COGNITIVE_WORKSPACE:-}"
+        --cognitive-queue "${R2_COGNITIVE_QUEUE:-}"
+        --cognitive-index "${R2_COGNITIVE_INDEX:-}")
+fi
 if [[ "${2:-}" == "--legacy-memory-only" ]]; then
     AUDIT_ARGS+=(--legacy-memory-only)
 fi
