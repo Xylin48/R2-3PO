@@ -199,34 +199,43 @@ class Event:
     digest: bytes
 
 
-def read_next(db, binding, after):
-    """One immutable source event, in the source's own read snapshot.
+def head_tx(db):
+    """Validate the retained stream tail inside the owned source snapshot."""
+    if not db.in_transaction:
+        raise ValueError("source snapshot required")
+    head, = one(db, f"SELECT COALESCE(max(sequence),0) FROM main.{EVENT}")
+    high = db.execute("SELECT seq FROM main.sqlite_sequence WHERE name=?", (EVENT,)).fetchall()
+    if (type(head) is not int or head < 0 or
+            (high != [(head,)] if head else high not in ([], [(0,)]))):
+        raise ValueError("source stream rewind or missing tail")
+    return head
 
-    A malformed event or missing sequence is a blocked prefix, not idle.
-    No cursor is modified by this reader. A later destination receipt and
-    source acknowledgment protocol must own advancement independently.
-    """
-    if type(after) is not int or after < 0:
-        raise ValueError("invalid stream cursor")
+
+def read_next_tx(db, binding, after):
+    if not db.in_transaction or type(after) is not int or after < 0:
+        raise ValueError("invalid source snapshot or stream cursor")
+    bound(db, binding)
+    head = head_tx(db)
+    if head < after:
+        raise ValueError("source stream rewind")
+    row = db.execute(f"SELECT sequence,entity,operation,before_row,after_row FROM main.{EVENT} "
+                     "WHERE sequence>? ORDER BY sequence LIMIT 1", (after,)).fetchone()
+    if row is None:
+        if head != after:
+            raise ValueError("missing stream suffix")
+        return None
+    sequence, entity, operation, old, new = row
+    if (type(sequence) is not int or sequence != after + 1 or sequence > head or entity not in TABLES or
+            (operation, old is None, new is None) not in
+            (("insert", True, False), ("update", False, False), ("delete", False, True))):
+        raise ValueError("invalid projection event identity")
+    before, current = decode_row(entity, old), decode_row(entity, new)
+    payload = json.dumps(row, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    digest = hashlib.sha256(b"R2-CI-projection-event-v1\0" + b"".join(binding.tokens()) + payload).digest()
+    return Event(sequence, entity, operation, before, current, digest)
+
+
+def read_next(db, binding, after):
+    """Read one immutable source event; do not advance either role."""
     with transaction(db):
-        bound(db, binding)
-        head, = one(db, f"SELECT COALESCE(max(sequence),0) FROM main.{EVENT}")
-        high = db.execute("SELECT seq FROM main.sqlite_sequence WHERE name=?", (EVENT,)).fetchall()
-        if (type(head) is not int or head < after or
-                (high != [(head,)] if head else high not in ([], [(0,)]))):
-            raise ValueError("source stream rewind or missing tail")
-        row = db.execute(f"SELECT sequence,entity,operation,before_row,after_row FROM main.{EVENT} "
-                         "WHERE sequence>? ORDER BY sequence LIMIT 1", (after,)).fetchone()
-        if row is None:
-            if head != after:
-                raise ValueError("missing stream suffix")
-            return None
-        sequence, entity, operation, old, new = row
-        if (type(sequence) is not int or sequence != after + 1 or sequence > head or entity not in TABLES or
-                (operation, old is None, new is None) not in
-                (("insert", True, False), ("update", False, False), ("delete", False, True))):
-            raise ValueError("invalid projection event identity")
-        before, current = decode_row(entity, old), decode_row(entity, new)
-        payload = json.dumps(row, separators=(",", ":"), ensure_ascii=True).encode("ascii")
-        digest = hashlib.sha256(b"R2-CI-projection-event-v1\0" + b"".join(binding.tokens()) + payload).digest()
-        return Event(sequence, entity, operation, before, current, digest)
+        return read_next_tx(db, binding, after)
