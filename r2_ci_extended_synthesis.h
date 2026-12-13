@@ -189,15 +189,16 @@ static inline int r2_ci_extended_synthesis_same(const R2CIExtendedSynthesisPlan 
         a->page[i].receipt!=b->page[i].receipt || a->page[i].slot!=b->page[i].slot) return 0;
     return 1;
 }
-static inline int r2_ci_extended_synthesis_append_tx(sqlite3 *work,const R2CIThread *t,
+static inline int r2_ci_extended_synthesis_append_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIThread *t,
     const R2CIConceptReview *review,const R2CIExtendedProgress *expected,
     const R2CIExtendedSynthesisPlan *plan,const char *note)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     if(!note || !*note) return 0;
     if(!work || sqlite3_get_autocommit(work) || !t || !review || !expected || !plan ||
         t->version<=1 || strlen(note)>R2_CI_EXTENDED_SYNTH_NOTE) return -1;
     R2CIExtendedProgress p={0};R2CIExtendedSynthesisPlan current={0};
-    if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&p)!=1 ||
+    if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,expected) ||
         r2_ci_extended_synthesis_plan_tx(work,&p,t->version-1,&current)!=1 ||
         !current.count || !r2_ci_extended_synthesis_same(&current,plan)) return -1;
@@ -230,4 +231,9 @@ static inline int r2_ci_extended_synthesis_append_tx(sqlite3 *work,const R2CIThr
     return r2_ci_extended_synthesis_read_tx(work,&p,v.through,&saved)==1 &&
         !memcmp(v.chain,saved.chain,32)?0:-1;
 }
+
+static inline int r2_ci_extended_synthesis_append_tx(sqlite3 *work,const R2CIThread *t,
+    const R2CIConceptReview *review,const R2CIExtendedProgress *expected,
+    const R2CIExtendedSynthesisPlan *plan,const char *note)
+{return r2_ci_extended_synthesis_append_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,t,review,expected,plan,note);}
 #endif
