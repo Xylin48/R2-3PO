@@ -37,10 +37,16 @@ static inline int r2_ci_trigger_read_tx(sqlite3 *db,int64_t id,R2CITrigger *out)
     int found=rc==SQLITE_ROW;R2CITrigger v={.id=id};
     if(found) {
         int ok=1;for(int i=0;i<9;i++) if(i!=6 && sqlite3_column_type(st,i)!=SQLITE_INTEGER) ok=0;
-        v.thread=sqlite3_column_int64(st,0);v.checkpoint=sqlite3_column_int64(st,1);v.kind=sqlite3_column_int(st,2);v.state=sqlite3_column_int(st,3);v.due=sqlite3_column_int64(st,4);v.baseline=sqlite3_column_int64(st,5);v.key.owner=sqlite3_column_int(st,7);v.key.id=sqlite3_column_int64(st,8);
+        int64_t kind=sqlite3_column_int64(st,2),state=sqlite3_column_int64(st,3),owner=sqlite3_column_int64(st,7);
+        ok=ok && kind>=R2_CI_TRIGGER_TIME && kind<=R2_CI_TRIGGER_REVISION &&
+            state>=R2_CI_TRIGGER_ARMED && state<=R2_CI_TRIGGER_REVIEWED && owner>=0 && owner<=7;
+        v.thread=sqlite3_column_int64(st,0);v.checkpoint=sqlite3_column_int64(st,1);
+        if(ok) {v.kind=(R2CITriggerKind)kind;v.state=(R2CITriggerState)state;v.key.owner=(R2EvidenceOwner)owner;}
+        v.due=sqlite3_column_int64(st,4);v.baseline=sqlite3_column_int64(st,5);v.key.id=sqlite3_column_int64(st,8);
         const void *g=sqlite3_column_type(st,6)==SQLITE_BLOB && sqlite3_column_bytes(st,6)==16?sqlite3_column_blob(st,6):NULL;
         const void *s=sqlite3_column_type(st,9)==SQLITE_BLOB && sqlite3_column_bytes(st,9)==16?sqlite3_column_blob(st,9):NULL;
-        if(g) memcpy(v.key.generation.bytes,g,16);else if(sqlite3_column_type(st,6)!=SQLITE_NULL) ok=0;
+        if(kind==R2_CI_TRIGGER_TIME) ok=ok && sqlite3_column_type(st,6)==SQLITE_NULL;
+        else if(g) memcpy(v.key.generation.bytes,g,16);else ok=0;
         if(s) memcpy(v.store.bytes,s,16);else ok=0;
         rc=ok && r2_ci_trigger_valid(&v)?sqlite3_step(st):SQLITE_ERROR;
     }
@@ -112,10 +118,18 @@ static inline R2CIProspect r2_ci_trigger_condition_tx(sqlite3 *index,const R2CIT
                 result=r2_ci_registry_dependency_tx(index,&w->items[i].receipt)==R2_CI_RESOLVED?R2_CI_PROSPECT_RECONSIDER:R2_CI_PROSPECT_UNKNOWN;break;
             }
         } else {
+            const R2CIRevision *baseline=NULL;
+            for(size_t i=0;i<thread->count;i++) if(r2_evidence_key_equal(&thread->deps[i].key,&t->key) &&
+                thread->deps[i].revision==t->baseline) baseline=&thread->deps[i];
+            if(!baseline) return R2_CI_PROSPECT_ERROR;
             R2CIRevision r={0};int found=r2_ci_revision_read_tx(index,&t->key,&r);
             if(found<0) return R2_CI_PROSPECT_ERROR;
-            else if(!found || r2_ci_registry_dependency_tx(index,&r)!=R2_CI_RESOLVED || r.revision<t->baseline) result=R2_CI_PROSPECT_UNKNOWN;
-            else if(r.revision>t->baseline) result=R2_CI_PROSPECT_RECONSIDER;
+            else if(!found || r2_ci_registry_dependency_tx(index,&r)!=R2_CI_RESOLVED ||
+                r.revision<baseline->revision || r.observation<baseline->observation ||
+                (r.revision==baseline->revision && !r2_ci_revision_matches(baseline,&r)) ||
+                (r.revision>baseline->revision && r.observation-baseline->observation<r.revision-baseline->revision))
+                result=R2_CI_PROSPECT_UNKNOWN;
+            else if(r.revision>baseline->revision) result=R2_CI_PROSPECT_RECONSIDER;
         }
     }
     return result;
