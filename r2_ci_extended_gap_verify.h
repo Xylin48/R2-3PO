@@ -221,4 +221,38 @@ static inline int r2_ci_extended_gap_work_current(sqlite3 *work,int64_t thread,c
     if(r2_ci_extended_gap_epoch(work,thread,&current)) return -1;
     return current==c->epoch;
 }
+
+/* Shared-file selection owns the validated write transaction. Index
+ * membership and workspace proof readback share that snapshot. A
+ * partial prefix is durable only after the caller commits. */
+static inline int r2_ci_extended_gap_verify_shared_tx(sqlite3 *db,
+    const R2CIExtendedProgress *p,const R2CIInventoryState *catalog,R2CIExtendedGapCursor *out)
+{
+    if(!out) return -1;
+    *out=(R2CIExtendedGapCursor){0};
+    if(!db || !p || !catalog || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+    R2CIExtendedGapCursor c={.observed=p->gaps};
+    int64_t thread=p->session.thread,audit=0,after=0,now=0;
+    if(c.observed<0 || r2_ci_extended_gap_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,p,c.scope) ||
+        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&audit) ||
+        r2_ci_extended_gap_epoch(db,thread,&c.epoch)) return -1;
+    R2CIInventoryItem items[R2_CI_INVENTORY_PAGE_MAX];size_t count=0;
+    if(c.observed && r2_ci_extended_gap_resume_tx(db,thread,&c)) return -1;
+    if(c.checked<c.observed && r2_ci_extended_gap_page_tx(db,p,&c,items,&count)) return -1;
+    int n=r2_ci_extended_gap_index_tx(db,catalog,items,count);
+    if(n!=1) return n;
+    if(count) {
+        R2CIExtendedGapCursor saved=c;saved.checked=0;
+        if(r2_ci_extended_gap_save_tx(db,thread,&c) ||
+            r2_ci_extended_gap_resume_tx(db,thread,&saved) || saved.checked!=c.checked) return -1;
+    }
+    unsigned char scope[32];
+    if(r2_ci_extended_gap_epoch(db,thread,&now) || now!=c.epoch ||
+        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&after) || after!=audit ||
+        r2_ci_extended_gap_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,p,scope) ||
+        memcmp(scope,c.scope,32)) return -1;
+    if(c.checked!=c.observed) return 0;
+    *out=c;return 1;
+}
 #endif
