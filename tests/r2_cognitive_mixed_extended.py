@@ -121,8 +121,19 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
     if expected == APPLIED:
         with closing(ro(workspace / "cognitive-index.db")) as db:
             ((result_id,),) = db.execute("SELECT id FROM ci_extended_result_v1").fetchall()
-        assert f"Extended adoption receipt in index={result_id}; observed historical roots=53." in supplied
-        assert "A revisable scoped pattern across the supplied preferences." in supplied
+        receipt = f"Extended adoption receipt in index={result_id}; observed historical roots=53."
+        if receipt not in supplied or "A revisable scoped pattern across the supplied preferences." not in supplied:
+            # Report the actual boundary, not a generic missing substring.
+            # Distinguish a missing/invalid native cue, reconsideration,
+            # and an interpretation omitted by the final input allocator.
+            diagnostic = [line for line in log_path.read_text(errors="replace").splitlines()
+                          if "Foreground relation lookup" in line or
+                             "stage=conversation-answer" in line][-12:]
+            raise AssertionError(
+                f"Missing current adoption {result_id}; "
+                f"prior_reconsideration={'Prior extended adoption receipt=' in supplied}; "
+                f"native_evidence={'Original user message: reported preference' in supplied}; "
+                f"diagnostics={diagnostic!r}")
     else:
         assert "Extended adoption receipt in index=" not in supplied
         assert "A revisable scoped pattern across the supplied preferences." not in supplied

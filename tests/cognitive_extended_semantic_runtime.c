@@ -741,6 +741,40 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         observed,reader,src,&context)==1 && context.cue.id==historical && context.adoption.id==adopted &&
         context.adoption.state==R2_CI_ADOPTION_CURRENT && context.sources==3 && context.verified==3);
     assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
+    /* Reproduce a full positional prefix of unrelated topic records.
+       The next actually selected native search result must still be
+       discoverable, without widening the fresh dependency budget. */
+    int64_t late_ids[R2_CI_CONTEXT_CUES+1]={0};
+    R2CITurnCueReceipt late_observed[R2_CI_CONTEXT_CUES+1]={0};
+    for(size_t i=0;i<R2_CI_CONTEXT_CUES;i++) {
+        int64_t id=1100+(int64_t)i;
+        char *insert=sqlite3_mprintf(
+            "INSERT INTO r2_log_events VALUES(%lld,'b','b',%lld,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+            "INSERT INTO r2_log_pending_conversations VALUES(%lld,'unrelated prior topic','reply');",
+            (long long)id,(long long)id,(long long)id);
+        assert(insert);sql(src,insert);sqlite3_free(insert);
+        late_ids[i]=id;
+    }
+    late_ids[R2_CI_CONTEXT_CUES]=historical;
+    for(size_t i=0;i<R2_CI_CONTEXT_CUES+1;i++) {
+        R2EvidenceScopedPage page={0};
+        late_observed[i].key=(R2EvidenceKey){g,R2_EVIDENCE_LIFE_LOG,late_ids[i]};
+        assert(r2_ci_resolve_key(reader,src,&late_observed[i].key,&page)==R2_CI_RESOLVED &&
+            !r2_ci_digest_record(&late_observed[i].key,page.page.records,late_observed[i].digest));
+        r2_evidence_scoped_release(&page);
+    }
+    native_writes=sqlite3_total_changes(src);
+    assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,late_ids,
+        R2_CI_CONTEXT_CUES,late_observed,reader,src,&context)==0 && !context.adoption.id);
+    assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,late_ids,
+        R2_CI_CONTEXT_CUES+1,late_observed,reader,src,&context)==1 &&
+        context.cue.id==historical && context.adoption.id==adopted &&
+        context.adoption.state==R2_CI_ADOPTION_CURRENT && context.verified==context.sources &&
+        context.sources<=R2_CI_CONTEXT_SOURCES);
+    late_observed[R2_CI_CONTEXT_CUES].digest[0]^=1;
+    assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,late_ids,
+        R2_CI_CONTEXT_CUES+1,late_observed,reader,src,&context)==0 && !context.adoption.id);
+    assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
     sqlite3 *foreground=NULL;
     assert(sqlite3_open_v2(sqlite3_db_filename(s->index,"main"),&foreground,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
     sql(foreground,"PRAGMA foreign_keys=ON;");

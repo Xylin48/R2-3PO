@@ -11,7 +11,14 @@
 /* Discovery may look past recent dialogue in the existing topic results.
  * Keep direct callers and native freshness checks on their prior bound. */
 #define R2_CI_CONTEXT_CUES 12
+/* Keep the original positional prefix, plus one exact selected record
+ * per later native search (16 ordinary + two supplemental searches).
+ * The discovery bitset, candidate cap and fresh source cap still bound
+ * work. ID-only callers retain their original two-cue contract. */
+#define R2_CI_CONTEXT_LATE_CUES 18
+#define R2_CI_CONTEXT_OBSERVED_CUES (R2_CI_CONTEXT_CUES+R2_CI_CONTEXT_LATE_CUES)
 #define R2_CI_CONTEXT_DIRECT_CUES 2
+_Static_assert(R2_CI_CONTEXT_OBSERVED_CUES<=64,"observed cue bitset capacity");
 #define R2_CI_CONTEXT_SOURCES 6
 #define R2_CI_CONTEXT_CANDIDATES 4
 /* A transient fingerprint of a native record actually selected by the
@@ -116,10 +123,10 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     if(!index || !target || !journal || !ids || !count || !read ||
         ((generation || observed) && !r2_evidence_generation_valid(generation)) ||
         !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
-    size_t cue_limit=observed?R2_CI_CONTEXT_CUES:R2_CI_CONTEXT_DIRECT_CUES;
+    size_t cue_limit=observed?R2_CI_CONTEXT_OBSERVED_CUES:R2_CI_CONTEXT_DIRECT_CUES;
     if(count>cue_limit) count=cue_limit;
-    R2EvidenceKey keys[R2_CI_CONTEXT_CUES]={0};
-    const R2CITurnCueReceipt *selected_receipts[R2_CI_CONTEXT_CUES]={0};
+    R2EvidenceKey keys[R2_CI_CONTEXT_OBSERVED_CUES]={0};
+    const R2CITurnCueReceipt *selected_receipts[R2_CI_CONTEXT_OBSERVED_CUES]={0};
     size_t nk=0;
     for(size_t i=0;i<count;i++) {
         R2EvidenceKey key={0};
@@ -143,13 +150,13 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int ok=r2_ci_turn_context_binding_tx(index,target,journal);
     R2CIKnowledgeItem items[R2_CI_CONTEXT_CANDIDATES]={0};size_t n=0;
-    uint64_t bits[R2_CI_CONTEXT_CUES]={0};
+    uint64_t bits[R2_CI_CONTEXT_OBSERVED_CUES]={0};
     for(size_t i=0;i<nk;i++) bits[i]=UINT64_C(1)<<i;
     if(ok) ok=!r2_ci_knowledge_collect_many(index,R2_CI_KNOWLEDGE_HYPOTHESIS,keys,bits,nk,
         0,INT64_MAX,R2_CI_CONTEXT_CANDIDATES,items,&n);
     R2CIConceptSources s={0};R2CIConceptReview review={0};R2CIAdoption adoption={0};
     R2CIRevision receipts[R2_CI_CONTEXT_SOURCES]={0};
-    size_t cue_positions[R2_CI_CONTEXT_CUES]={0},checks=0;
+    size_t cue_positions[R2_CI_CONTEXT_OBSERVED_CUES]={0},checks=0;
     R2CITurnConceptContext v={0};int selected=0;
     /* Consider a small bounded prefix of exact-key matches. An oversized
        or unavailable first review cannot suppress a later usable one.

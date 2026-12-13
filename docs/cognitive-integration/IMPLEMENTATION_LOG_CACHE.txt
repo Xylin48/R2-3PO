@@ -6489,3 +6489,46 @@ the fixture. V36/V40 are still open at the mixed-scale retrieval boundary.
 Direct Git still cannot resolve github.com, and local TCP socket creation
 returns EPERM. Production code and isolated native stores were tested with
 filesystem IPC at the model boundary.
+
+
+### Audit 626 | 2026-12-12 | P5 Phase F | Preserve later native topic observations for associative lookup
+
+Continued from f0df746 (Audit 625). The failed large mixed trial
+published and acknowledged its result but omitted it from the first
+follow-up. Source trace found a distinct bounded coverage defect:
+r2_collect_life_history_cue sets its observation allowance to zero
+once the global accumulated rendered row count reaches 12. Later
+queries still materialize original native records, but no identity/
+digest is captured for them. Thus the relation lookup cannot use a
+later source even when it is present in the same answer context.
+The earlier supplemental search also stopped at that positional cap.
+
+Preserve the original 12 positional observations and formation's
+original first two cues. Each later bounded native search may capture
+one additional emitted record within its original owner snapshot.
+At most 18 extra receipts (16 ordinary searches + 2 older searches)
+are admitted, with exact selected ID and generation correspondence.
+Generation mismatch clears both arrays. The observed discovery API
+accepts up to 30 cues, below its existing 64-bit mask capacity; the
+ID-only interface, four-candidate cap and six-source freshness
+budget are unchanged. No new native search count, owner mutation,
+model request, persistent store or learned conclusion is introduced.
+The extra observations and bounded index probes require measurement;
+30 is a maximum derived from the current search count, not a claim
+of a measured latency optimum.
+
+Native regression adds 12 distinct unrelated exact observed rows
+before an actual older adoption member, verifies that the prefix
+alone yields no relation, that the later member supplies the exact
+current adoption, and that altering its observed digest suppresses
+it. No native or index writes during recall. The foreground lookup
+now logs cue count, return code, candidate, adoption state and fresh
+check counts without printing native text. Mixed fixture failures
+include these diagnostics and the existing final prompt audit so
+retrieval and final allocation failures are distinguishable.
+
+This is a source-traced repair of one concrete omission path, not
+proof that it caused the original 96-history/8-turn failure. Native
+compilation, the complete fixture and actual mixed executable rerun
+remain required. DNS and local model transport limitations have not
+been re-investigated at the creator's request. P5 remains open.
