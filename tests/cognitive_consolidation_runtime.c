@@ -88,11 +88,32 @@ int main(void)
         !r2_ci_queue_token(queue,&actual_q,&actual_t) &&
         !memcmp(qt.bytes,actual_q.bytes,16) && !memcmp(it.bytes,actual_t.bytes,16));
     sql(queue,"DROP TRIGGER replace_binding;");
+    /* New admission must retain its exact observation and initial state.
+       Re-admission of an existing content revision is a different case. */
+    const char *admission_faults[]={
+        "UPDATE ci_job SET observation=observation+1 WHERE id=new.id;",
+        "UPDATE ci_job SET state=3 WHERE id=new.id;",
+        "UPDATE ci_job SET attempt=attempt+1 WHERE id=new.id;",
+        "UPDATE ci_job SET state=5,episode=999 WHERE id=new.id;"
+    };
+    for(size_t i=0;i<sizeof(admission_faults)/sizeof(admission_faults[0]);i++) {
+        char *trigger=sqlite3_mprintf("CREATE TEMP TRIGGER distort_admission AFTER INSERT ON main.ci_job BEGIN %s END;",admission_faults[i]);
+        assert(trigger);sql(queue,trigger);sqlite3_free(trigger);
+        assert(r2_ci_job_enqueue_bound(queue,&qt,&it,&a,&id)==-1 && !id &&
+            sqlite3_get_autocommit(queue) && !scalar(queue,"SELECT count(*) FROM ci_job;"));
+        sql(queue,"DROP TRIGGER temp.distort_admission;");
+    }
     assert(r2_ci_job_enqueue_bound(queue,&qt,&it,&a,&id)==0 && id>0);
     int changes=sqlite3_total_changes(queue);
     assert(r2_ci_job_enqueue(queue,&a,&again)==0 && again==id && sqlite3_total_changes(queue)==changes);
     assert(r2_ci_job_enqueue(queue,&b,&id2)==0 && id2!=id);
     R2CIJob job={0},stale={0},current={0};
+    R2CIRevision observed_again=refresh(index,source,&k2);
+    changes=sqlite3_total_changes(queue);
+    assert(observed_again.observation>b.observation && r2_ci_revision_matches(&b,&observed_again) &&
+        !r2_ci_job_enqueue(queue,&observed_again,&again) && again==id2 && sqlite3_total_changes(queue)==changes &&
+        r2_ci_job_read(queue,id2,&current)==1 && current.input.observation==b.observation &&
+        current.state==R2_CI_JOB_PENDING && !current.attempt);
     assert(r2_ci_job_claim_bound(queue,id,&qt,&wrong,R2_CI_JOB_PENDING,&job)==-1 && !job.id);
     assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_DEFERRED,&job)==-1 && !job.id);
     sql(queue,"CREATE TRIGGER replace_claim_target AFTER UPDATE OF state ON ci_job "
@@ -107,7 +128,23 @@ int main(void)
         r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_PENDING && !current.attempt &&
         !scalar(queue,"SELECT count(*) FROM ci_job_claim_owner;"));
     sql(queue,"DROP TRIGGER temp.alter_owner;");
+    sql(queue,"CREATE TEMP TRIGGER distort_claim_observation AFTER UPDATE OF state ON main.ci_job "
+        "WHEN new.state=2 BEGIN UPDATE ci_job SET observation=observation+1 WHERE id=new.id; END;");
+    assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_PENDING,&job)==-1 && !job.id &&
+        sqlite3_get_autocommit(queue) && r2_ci_job_read(queue,id,&current)==1 &&
+        current.state==R2_CI_JOB_PENDING && !current.attempt && current.input.observation==a.observation);
+    sql(queue,"DROP TRIGGER temp.distort_claim_observation;");
     assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_PENDING,&job)==0 && job.attempt==1);
+    R2CIJob substituted=job;
+    ++substituted.input.observation;
+    assert(!r2_ci_job_same_claim(&job,&substituted) && r2_ci_job_defer(queue,&substituted)==-1 &&
+        r2_ci_job_read(queue,id,&current)==1 && r2_ci_job_same_claim(&job,&current));
+    sql(queue,"CREATE TEMP TRIGGER distort_transition_observation AFTER UPDATE OF state ON main.ci_job "
+        "WHEN new.state=3 BEGIN UPDATE ci_job SET observation=observation+1 WHERE id=new.id; END;");
+    assert(r2_ci_job_defer(queue,&job)==-1 && sqlite3_get_autocommit(queue) &&
+        r2_ci_job_read(queue,id,&current)==1 && r2_ci_job_same_claim(&job,&current) &&
+        current.input.observation==job.input.observation);
+    sql(queue,"DROP TRIGGER temp.distort_transition_observation;");
     assert(r2_ci_job_claim(queue,id,&stale)==-1 && r2_ci_job_ack(queue,index,&job)==-1);
     assert(sqlite3_open(":memory:",&other)==SQLITE_OK && r2_ci_init(other)==0 && r2_ci_revision_init(other)==0 && r2_ci_consolidation_init(other)==0);
     assert(r2_ci_queue_init(queue,other)==-1 && r2_ci_job_process(queue,other,&job,reader,source)==-1 && sqlite3_close(other)==SQLITE_OK);
@@ -168,7 +205,14 @@ int main(void)
     assert(scalar(index,"SELECT count(*) FROM ci_episode;")==1 && scalar(index,"SELECT count(*) FROM ci_turn_receipt;")==1);
     assert(r2_ci_receipt_read(index,&a,&episode)==1 && episode>0);
     assert(r2_ci_job_read(queue,id,&current)==1 && current.state==R2_CI_JOB_CLAIMED);
-    sql(queue,"DROP TRIGGER block_ack;");stale=job;
+    sql(queue,"DROP TRIGGER block_ack;");
+    sql(queue,"CREATE TEMP TRIGGER distort_ack_observation AFTER UPDATE OF state ON main.ci_job "
+        "WHEN new.state=5 BEGIN UPDATE ci_job SET observation=observation+1 WHERE id=new.id; END;");
+    changes=sqlite3_total_changes(index);
+    assert(r2_ci_job_ack(queue,index,&job)==-1 && sqlite3_get_autocommit(queue) &&
+        r2_ci_job_read(queue,id,&current)==1 && r2_ci_job_same_claim(&job,&current) &&
+        current.input.observation==job.input.observation && sqlite3_total_changes(index)==changes);
+    sql(queue,"DROP TRIGGER temp.distort_ack_observation;");stale=job;
     assert(sqlite3_close(queue)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK);
     assert(sqlite3_open(qpath,&queue)==SQLITE_OK && sqlite3_open(ipath,&index)==SQLITE_OK && r2_ci_init(index)==0 && r2_ci_consolidation_init(index)==0 && r2_ci_queue_init(queue,index)==0);
     /* Explicit recovery after old worker stopped. Receipt survives both file reopens. */
