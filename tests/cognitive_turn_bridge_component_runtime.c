@@ -60,6 +60,22 @@ int main(void)
     do {assert(r2_ci_turn_refresh(index,&a,reader,src,&observed)==R2_CI_TURN_OK);} while(observed.observation<ack.input.observation);
     sql(queue,"CREATE TEMP TABLE saved_queue AS SELECT * FROM ci_queue_meta;");
     sql(index,"CREATE TEMP TABLE saved_journal AS SELECT * FROM ci_change_meta;CREATE TEMP TABLE saved_receipts AS SELECT * FROM ci_turn_receipt;");
+    /* A journal replacement in the exact native read must roll back
+       the attempted revision, not merely reject activation afterward. */
+    int64_t old_observation=scalar(index,"SELECT observation FROM ci_source_revision WHERE owner=2 AND native_id=1;");
+    Fault journal_fault={src,index,"UPDATE ci_change_meta SET token=randomblob(16);",0};
+    assert(r2_ci_turn_reactivate(&c,work,queue,index,first.job,R2_CI_FOCUS_DIALOGUE,fault_reader,&journal_fault,&again)==R2_CI_TURN_ERROR &&
+        journal_fault.fired && !again.activation &&
+        scalar(index,"SELECT observation FROM ci_source_revision WHERE owner=2 AND native_id=1;")==old_observation);
+    sql(index,"UPDATE ci_change_meta SET token=(SELECT token FROM temp.saved_journal);");
+    assert_workspace(work,&before);
+    /* The same transaction fence must also protect initial publication. */
+    int64_t old_jobs=scalar(queue,"SELECT count(*) FROM ci_job;");
+    journal_fault=(Fault){src,index,"UPDATE ci_change_meta SET token=randomblob(16);",0};
+    assert(r2_ci_turn_publish_checked(queue,index,&c.queue,&c.target,&c.journal,&a,fault_reader,&journal_fault,&again)==R2_CI_TURN_ERROR &&
+        journal_fault.fired && !again.job && scalar(queue,"SELECT count(*) FROM ci_job;")==old_jobs &&
+        scalar(index,"SELECT observation FROM ci_source_revision WHERE owner=2 AND native_id=1;")==old_observation);
+    sql(index,"UPDATE ci_change_meta SET token=(SELECT token FROM temp.saved_journal);");
     struct {sqlite3 *db;const char *mutate,*restore;R2CITurnResult expected;} faults[]={
         {queue,"UPDATE ci_queue_meta SET token=randomblob(16);","UPDATE ci_queue_meta SET token=(SELECT token FROM temp.saved_queue);",R2_CI_TURN_ERROR},
         {index,"UPDATE ci_change_meta SET token=randomblob(16);","UPDATE ci_change_meta SET token=(SELECT token FROM temp.saved_journal);",R2_CI_TURN_ERROR},

@@ -76,7 +76,8 @@ static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3
         sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FEED_ERROR;
     int64_t old=0,id=0,start=0;
     R2CIFeedResult result=R2_CI_FEED_ERROR;
-    if(!r2_ci_target_bound(index,&target)) goto finish;
+    R2CITurnIndexBinding binding={.target=&target,.journal=owner?&owner->journal:NULL};
+    if(!r2_ci_turn_index_bound(index,&binding)) goto finish;
     int found=r2_ci_turn_feed_selected_tx(index,&token,&old);
     if(found<0) goto finish;
     if(found) {
@@ -106,7 +107,7 @@ static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3
         memcmp(saved.generation.bytes,bounds->generation.bytes,16)) goto finish;
     result=saved.done?R2_CI_FEED_IDLE:R2_CI_FEED_ATTACH;
 finish:
-    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR && r2_ci_target_bound(index,&target)))
+    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR && r2_ci_turn_index_bound(index,&binding)))
         return R2_CI_FEED_ERROR;
     if(result==R2_CI_FEED_ATTACH) *scan=id;
     return result;
@@ -242,10 +243,9 @@ static inline int r2_ci_turn_gap_pending(sqlite3 *index)
  * in the same index transaction. */
 static inline int r2_ci_turn_gap_index_bound(sqlite3 *index,const R2CICoordinator *owner)
 {
-    R2EvidenceGeneration journal={0};
-    return index && owner && r2_ci_target_bound(index,&owner->target) &&
-        !r2_ci_delivery_token(index,&journal) &&
-        !memcmp(journal.bytes,owner->journal.bytes,16);
+    if(!index || !owner) return 0;
+    R2CITurnIndexBinding binding={.target=&owner->target,.journal=&owner->journal};
+    return r2_ci_turn_index_bound(index,&binding);
 }
 static inline int r2_ci_turn_gap_owner_bound(sqlite3 *queue,sqlite3 *index,
     const R2CICoordinator *owner)
@@ -379,8 +379,8 @@ static inline int r2_ci_turn_gap_repair(sqlite3 *queue,sqlite3 *index,const R2CI
     if(!r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     if(!complete) return 0;
     R2CITurnBridge admitted={0};
-    R2CITurnResult result=r2_ci_turn_publish_bound(queue,index,&owner->queue,&owner->target,
-        &key,read,source,&admitted);
+    R2CITurnResult result=r2_ci_turn_publish_checked(queue,index,&owner->queue,&owner->target,
+        &owner->journal,&key,read,source,&admitted);
     if(!r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     if(result!=R2_CI_TURN_OK) return result==R2_CI_TURN_ERROR?-1:0;
     return r2_ci_turn_gap_save(index,owner,cursor,&key,admitted.job);

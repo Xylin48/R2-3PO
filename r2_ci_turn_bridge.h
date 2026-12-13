@@ -16,23 +16,39 @@ typedef struct {
     int64_t job,episode,activation;
 } R2CITurnBridge;
 
-static inline R2CITurnResult r2_ci_turn_refresh_bound(sqlite3 *index,
-    const R2EvidenceGeneration *target,const R2EvidenceKey *key,
+/* A coordinator-owned operation belongs to both index identities.
+ * Standalone callers can still request target-only or unbound refresh. */
+typedef struct {
+    const R2EvidenceGeneration *target,*journal;
+} R2CITurnIndexBinding;
+static inline int r2_ci_turn_index_bound(sqlite3 *index,const void *expected)
+{
+    const R2CITurnIndexBinding *binding=expected;
+    R2EvidenceGeneration journal={0};
+    return binding && r2_evidence_generation_valid(binding->target) &&
+        r2_ci_target_bound(index,binding->target) &&
+        (!binding->journal || (r2_evidence_generation_valid(binding->journal) &&
+            !r2_ci_delivery_token(index,&journal) &&
+            !memcmp(journal.bytes,binding->journal->bytes,16)));
+}
+
+static inline R2CITurnResult r2_ci_turn_refresh_checked(sqlite3 *index,
+    const R2CITurnIndexBinding *binding,const R2EvidenceKey *key,
     R2CISourceReader read,void *source,R2CIRevision *out)
 {
     if(!out) return R2_CI_TURN_ERROR;
     *out=(R2CIRevision){0};
-    if(!r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG || !read)
-        return R2_CI_TURN_ERROR;
+    if(!r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG || !read ||
+        (binding && !r2_ci_turn_index_bound(index,binding))) return R2_CI_TURN_ERROR;
     R2CIRegistryOwner owner={0};
     int rc=r2_ci_registry_probe_bound(index,key->owner,read,source,
-        target?r2_ci_target_bound:NULL,target,&owner);
+        binding?r2_ci_turn_index_bound:NULL,binding,&owner);
     if(rc) return rc==1?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     if(owner.status!=R2_CI_RESOLVED) return R2_CI_TURN_UNAVAILABLE;
     if(memcmp(owner.last_generation.bytes,key->generation.bytes,16)) return R2_CI_TURN_STALE;
     R2CIRevision r={0};R2EvidenceScopedPage p={0};
     rc=r2_ci_revision_refresh_bound(index,key,read,source,
-        target?r2_ci_target_bound:NULL,target,&r,&p);
+        binding?r2_ci_turn_index_bound:NULL,binding,&r,&p);
     int valid=!rc && r.status==R2_CI_RESOLVED && p.page.count==1 && r2_ci_turn_valid(p.page.records);
     r2_evidence_scoped_release(&p);
     if(rc) return rc==1?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
@@ -44,6 +60,13 @@ static inline R2CITurnResult r2_ci_turn_refresh_bound(sqlite3 *index,
     if(status!=R2_CI_RESOLVED) return R2_CI_TURN_RETRY;
     *out=r;return R2_CI_TURN_OK;
 }
+static inline R2CITurnResult r2_ci_turn_refresh_bound(sqlite3 *index,
+    const R2EvidenceGeneration *target,const R2EvidenceKey *key,
+    R2CISourceReader read,void *source,R2CIRevision *out)
+{
+    R2CITurnIndexBinding binding={.target=target};
+    return r2_ci_turn_refresh_checked(index,target?&binding:NULL,key,read,source,out);
+}
 static inline R2CITurnResult r2_ci_turn_refresh(sqlite3 *index,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CIRevision *out)
 {
@@ -54,8 +77,9 @@ static inline R2CITurnResult r2_ci_turn_refresh(sqlite3 *index,
  * record or owner scan, not model-generated identifiers. Repeating the
  * same observed revision reuses the queue operation. The owner may change
  * between snapshots; the existing worker revalidates before binding. */
-static inline R2CITurnResult r2_ci_turn_publish_bound(sqlite3 *queue,sqlite3 *index,
+static inline R2CITurnResult r2_ci_turn_publish_checked(sqlite3 *queue,sqlite3 *index,
     const R2EvidenceGeneration *expected_queue,const R2EvidenceGeneration *expected_target,
+    const R2EvidenceGeneration *expected_journal,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CITurnBridge *out)
 {
     if(!out) return R2_CI_TURN_ERROR;
@@ -66,11 +90,18 @@ static inline R2CITurnResult r2_ci_turn_publish_bound(sqlite3 *queue,sqlite3 *in
         memcmp(q.bytes,expected_queue->bytes,16) || memcmp(target.bytes,expected_target->bytes,16))
         return R2_CI_TURN_ERROR;
     R2CITurnBridge b={0};
-    R2CITurnResult rc=r2_ci_turn_refresh_bound(index,&target,key,read,source,&b.receipt);
+    R2CITurnIndexBinding binding={.target=&target,.journal=expected_journal};
+    R2CITurnResult rc=r2_ci_turn_refresh_checked(index,&binding,key,read,source,&b.receipt);
     if(rc!=R2_CI_TURN_OK) return rc;
-    if(!r2_ci_handoff_index_matches(index,&target) ||
+    if(!r2_ci_turn_index_bound(index,&binding) ||
         r2_ci_job_enqueue_bound(queue,&q,&target,&b.receipt,&b.job)) return R2_CI_TURN_ERROR;
     *out=b;return R2_CI_TURN_OK;
+}
+static inline R2CITurnResult r2_ci_turn_publish_bound(sqlite3 *queue,sqlite3 *index,
+    const R2EvidenceGeneration *expected_queue,const R2EvidenceGeneration *expected_target,
+    const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CITurnBridge *out)
+{
+    return r2_ci_turn_publish_checked(queue,index,expected_queue,expected_target,NULL,key,read,source,out);
 }
 static inline R2CITurnResult r2_ci_turn_publish(sqlite3 *queue,sqlite3 *index,
     const R2EvidenceKey *key,R2CISourceReader read,void *source,R2CITurnBridge *out)
@@ -107,7 +138,8 @@ static inline R2CITurnResult r2_ci_turn_reactivate(const R2CICoordinator *bindin
     found=r2_ci_receipt_read_bound(index,&binding->target,&j.input,&b.episode);
     if(found<0) return R2_CI_TURN_ERROR;
     if(!found || b.episode!=j.episode) return R2_CI_TURN_INCOMPLETE;
-    R2CITurnResult rc=r2_ci_turn_refresh_bound(index,&binding->target,&j.input.key,read,source,&b.receipt);
+    R2CITurnIndexBinding identity={.target=&binding->target,.journal=&binding->journal};
+    R2CITurnResult rc=r2_ci_turn_refresh_checked(index,&identity,&j.input.key,read,source,&b.receipt);
     if(rc!=R2_CI_TURN_OK) return rc;
     if(!r2_ci_revision_matches(&j.input,&b.receipt) || b.receipt.observation<j.input.observation)
         return R2_CI_TURN_STALE;

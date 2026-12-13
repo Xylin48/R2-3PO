@@ -53,6 +53,24 @@ int main(void)
     assert(r2_ci_turn_queue_recent_step(queue,index,&owner,&recent,reader,source)==0 && recent.after==1);
     cursor(index,scan,0,0);
     assert(!r2_ci_turn_queue_scan_step_bound(queue,index,&owner,scan,reader,source));cursor(index,scan,1,0);
+    /* Enroll the optional journal only after exercising the legacy
+       queue/target-only API above. Coordinator scans now bind it too. */
+    assert(!r2_ci_delivery_init(index) && !r2_ci_delivery_token(index,&owner.journal));
+    sql(index,"CREATE TEMP TABLE saved_journal AS SELECT token FROM ci_change_meta;");
+    const char *journal_change="UPDATE ci_change_meta SET token=randomblob(16);";
+    const char *journal_restore="UPDATE ci_change_meta SET token=(SELECT token FROM temp.saved_journal);";
+    f=(Fault){source,index,journal_change,0};
+    assert(r2_ci_turn_queue_scan_step_bound(queue,index,&owner,scan,fault_reader,&f)==-1 && f.calls==1);
+    cursor(index,scan,1,0);assert(!scalar(index,"SELECT count(*) FROM ci_turn_scan_gap;"));sql(index,journal_restore);
+    f=(Fault){source,index,journal_change,0};
+    assert(r2_ci_turn_queue_recent_step(queue,index,&owner,&recent,fault_reader,&f)==-1 && recent.after==1);
+    sql(index,journal_restore);
+    sql(index,"CREATE TEMP TRIGGER change_scan_journal AFTER UPDATE ON main.ci_turn_scan "
+        "BEGIN UPDATE ci_change_meta SET token=randomblob(16); END;");
+    assert(r2_ci_turn_queue_scan_step_bound(queue,index,&owner,scan,reader,source)==-1);
+    cursor(index,scan,1,0);assert(!scalar(index,"SELECT count(*) FROM ci_turn_scan_gap;") &&
+        !scalar(index,"SELECT count(*) FROM ci_change_meta WHERE token<>(SELECT token FROM temp.saved_journal);"));
+    sql(index,"DROP TRIGGER temp.change_scan_journal;");
     /* An incomplete conversation must not commit a gap under the wrong binding. */
     f=(Fault){source,queue,replace,0};
     assert(r2_ci_turn_queue_scan_step_bound(queue,index,&owner,scan,fault_reader,&f)==-1 && f.calls==1);
