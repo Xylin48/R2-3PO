@@ -702,3 +702,44 @@ foreground context, cue maintenance and admission parity, then build
 and compare the four-file alternative on identical workloads. Do not
 treat these experimental adapters as production enrollment or final
 acceptance. No physical R2 execution or deployment.
+
+
+### Detached reasoning-input construction and comparison reconciliation (Audits 823–830)
+
+The shared-file experiment now supplies the original bounded reasoning
+utterance collector with storage-specific exact-payload and observed-gap
+callbacks. The legacy entry point uses adapters to the original calls;
+slot ordering, gap distinction, six-read cap, three-slot cap, synthesis
+slot limit, source admissibility and the JSON encoder/parser remain
+shared. The detached adapter validates the selected checkpoint and reads
+the cumulative/extended plans in one derived snapshot, releases it for
+native reads, and revalidates the plans and role-local adoption offers in
+a second snapshot. Gap advancement has a shared workspace audit namespace
+and does not create a fictitious reasoning checkpoint.
+
+The explicit parsed-result entry point accepts the retained actual input,
+checks its selected source positions, receipts and exact bytes, rechecks
+the plans and offered seals, then uses the existing atomic reasoning
+checkpoint/receipt save. No model invocation is introduced by this entry
+point. Additional native rereads and full binding checks are conservative
+experimental costs and have not been measured.
+
+Comparison reconciliation uses the original SQL with an explicit logical
+index binding at each owned transaction boundary, keeping the global
+visit commit distinct from the candidate evidence commit. The new
+detached cue lane is the sixteenth enumerated scheduler lane. Existing
+lane numeric values are unchanged. Regression definitions use the actual
+prepared-role binding fixture for yielded input, exact encoded slots,
+invalid output, failed receipt write, successful explicit classification,
+stale checkpoint rejection, cue lane yield and round wrap.
+
+All new C definitions remain uncompiled and unexecuted. The local
+environment still fails GitHub DNS lookup and lacks libpulse.pc; no exact
+checkout is available. Source comparison at Audit 830: eight commits
+ahead, zero behind, six modified source/fixture files, +400/-64; all
+36 counted original cue-reconciliation SQL string fragments retained.
+This is not acceptance of full single-file equivalence. Foreground
+context assembly and automatic formation admission parity, populated
+cue reconciliation and extended input/gap/offer runtime regression,
+equivalent four-file implementation and matched resource evaluation
+remain open. Production remains on the existing topology.
