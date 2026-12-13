@@ -78,10 +78,10 @@ static inline int r2_ci_coordinator_same(const R2CICoordinator *a,const R2CICoor
  * than reporting idle while earlier pending work still exists.
  * This is a visit cursor, not an acknowledgment or a recovery policy.
  * The coordinator has already checked the serialized queue binding. */
-static inline int r2_ci_coordinator_job_next(sqlite3 *queue,R2CIJobState state,
+static inline int r2_ci_coordinator_job_next_query(sqlite3 *queue,R2CIJobState state,
     int64_t *cursor_after,int64_t *cursor_through,int64_t *out)
 {
-    if(!queue || !out || !sqlite3_get_autocommit(queue) ||
+    if(!queue || !out || !cursor_after || !cursor_through ||
         *cursor_after<0 || *cursor_through<*cursor_after ||
         (*cursor_through && *cursor_after==*cursor_through)) return -1;
     *out=0;
@@ -120,6 +120,13 @@ static inline int r2_ci_coordinator_job_next(sqlite3 *queue,R2CIJobState state,
     }
     /* A fresh nonempty high-water range with no matching ID is not idle. */
     return -1;
+}
+
+static inline int r2_ci_coordinator_job_next(sqlite3 *queue,R2CIJobState state,
+    int64_t *cursor_after,int64_t *cursor_through,int64_t *out)
+{
+    if(!queue || !sqlite3_get_autocommit(queue)) return -1;
+    return r2_ci_coordinator_job_next_query(queue,state,cursor_after,cursor_through,out);
 }
 static inline int r2_ci_coordinator_pending_next(R2CICoordinator *c,sqlite3 *queue,int64_t *out)
 {
