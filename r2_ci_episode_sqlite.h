@@ -161,6 +161,17 @@ static inline int r2_ci_member(sqlite3 *db,int64_t episode,int64_t ref,R2CIMembe
     return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
 }
 
+/* Read only stored references, never cached factual prose. The caller must
+ * resolve them against current source generations and availability. */
+typedef struct {
+    int64_t id, revision;
+    R2EvidenceKey anchor, sensory;
+    int has_sensory;
+} R2CITurnEpisode;
+
+/* Internal statement snapshot, also usable by the owning writer. */
+static inline int r2_ci_read_turn_snapshot(sqlite3 *db,int64_t id,R2CITurnEpisode *out);
+
 /* Ingest a single genuine turn and optionally its sensory index row. The
  * caller supplies actual scoped snapshots, not model-proposed IDs. No
  * source writes. Repeated notification and archive publication retain IDs.
@@ -185,7 +196,7 @@ static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *t
         index = (R2EvidenceKey){sensory->generation,R2_EVIDENCE_SENSORY_INDEX,r->id};
     }
     if (!db || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
-    int64_t ref = 0, episode = 0, member = 0;
+    int64_t ref = 0, episode = 0, member = 0, revision = 0;
     int ok = r2_ci_ref(db,&anchor,&ref) == 0;
     sqlite3_stmt *st = NULL;
     int rc = ok ? sqlite3_prepare_v2(db,"INSERT INTO main.ci_episode(anchor_ref,kind) SELECT ?1,'conversation_turn' WHERE NOT EXISTS(SELECT 1 FROM main.ci_episode WHERE anchor_ref=?1);",-1,&st,NULL) : SQLITE_ERROR;
@@ -194,18 +205,23 @@ static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *t
     int created = rc == SQLITE_DONE && sqlite3_changes(db) == 1;
     ok = sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE;
     st = NULL;
-    rc = ok ? sqlite3_prepare_v2(db,"SELECT id FROM main.ci_episode WHERE anchor_ref=?1 AND kind='conversation_turn';",-1,&st,NULL) : SQLITE_ERROR;
+    rc = ok ? sqlite3_prepare_v2(db,"SELECT id,revision FROM main.ci_episode WHERE anchor_ref=?1 AND kind='conversation_turn';",-1,&st,NULL) : SQLITE_ERROR;
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st,1,ref);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (rc == SQLITE_ROW && sqlite3_column_type(st,0) == SQLITE_INTEGER && sqlite3_column_int64(st,0)>0) {
+    if (rc == SQLITE_ROW && sqlite3_column_type(st,0) == SQLITE_INTEGER && sqlite3_column_int64(st,0)>0 &&
+        sqlite3_column_type(st,1) == SQLITE_INTEGER && sqlite3_column_int64(st,1)>0) {
         episode = sqlite3_column_int64(st,0);
+        revision = sqlite3_column_int64(st,1);
         rc = sqlite3_step(st);
+        if (created && revision!=1) rc=SQLITE_ERROR;
     } else rc = SQLITE_ERROR;
     ok = sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE;
     int added = 0, extra = 0;
     if (ok) ok = r2_ci_member(db,episode,ref,R2_CI_TURN_ANCHOR,&added) == 0;
     if (ok && sensory) ok = r2_ci_ref(db,&index,&member) == 0 && r2_ci_member(db,episode,member,R2_CI_SENSORY_INDEX_MEMBER,&extra) == 0;
     if (ok && !created && (added || extra)) {
+        if (revision==INT64_MAX) return -1;
+        ++revision;
         st = NULL;
         rc = sqlite3_prepare_v2(db,"UPDATE main.ci_episode SET revision=revision+1 WHERE id=?1 AND revision<9223372036854775807;",-1,&st,NULL);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st,1,episode);
@@ -213,7 +229,13 @@ static inline int r2_ci_ingest_turn_tx(sqlite3 *db,const R2EvidenceScopedPage *t
         ok = rc == SQLITE_DONE && sqlite3_changes(db) == 1;
         if (sqlite3_finalize(st) != SQLITE_OK) ok = 0;
     }
-    if (!ok) return -1;
+    /* Validate the actual membership and exact revision in this same
+       transaction. A successful INSERT or UPDATE count is not a receipt. */
+    R2CITurnEpisode exact={0};
+    if (!ok || r2_ci_read_turn_snapshot(db,episode,&exact)!=1 || exact.revision!=revision ||
+        !r2_evidence_key_equal(&anchor,&exact.anchor) ||
+        (sensory && (!exact.has_sensory || !r2_evidence_key_equal(&index,&exact.sensory))) ||
+        (created && !sensory && exact.has_sensory)) return -1;
     *episode_out = episode;
     return 0;
 }
@@ -231,20 +253,13 @@ static inline int r2_ci_ingest_turn(sqlite3 *db,const R2EvidenceScopedPage *turn
     *episode_out=episode;return 0;
 }
 
-/* Read only stored references, never cached factual prose. The caller must
- * resolve them against current source generations and availability. */
-typedef struct {
-    int64_t id, revision;
-    R2EvidenceKey anchor, sensory;
-    int has_sensory;
-} R2CITurnEpisode;
-
-/* 1 found, 0 absent, -1 invalid/unavailable; one statement snapshot. */
-static inline int r2_ci_read_turn(sqlite3 *db,int64_t id,R2CITurnEpisode *out)
+/* 1 found, 0 absent, -1 invalid/unavailable; one statement snapshot.
+ * Caller owns the transaction or has checked the public read contract. */
+static inline int r2_ci_read_turn_snapshot(sqlite3 *db,int64_t id,R2CITurnEpisode *out)
 {
     if (!out) return -1;
     *out = (R2CITurnEpisode){0};
-    if (!db || id <= 0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    if (!db || id <= 0) return -1;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(db,"SELECT e.revision,e.anchor_ref,m.ref_id,m.role,r.generation,r.owner,r.native_id "
         "FROM main.ci_episode e LEFT JOIN main.ci_member m ON m.episode_id=e.id "
@@ -282,6 +297,14 @@ static inline int r2_ci_read_turn(sqlite3 *db,int64_t id,R2CITurnEpisode *out)
     if (!count) return 0;
     *out=value;
     return 1;
+}
+
+static inline int r2_ci_read_turn(sqlite3 *db,int64_t id,R2CITurnEpisode *out)
+{
+    if (!out) return -1;
+    *out=(R2CITurnEpisode){0};
+    if (!db || id<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    return r2_ci_read_turn_snapshot(db,id,out);
 }
 
 #endif
