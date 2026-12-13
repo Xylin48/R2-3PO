@@ -983,8 +983,31 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         r2_ci_reasoning_classified_tx(s->index,&feedback_receipt)==1);
     assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
         context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED);
-    /* Closing the scheduler drops the injected TEMP trigger. Retry
-       from durable state, with no native owner access available. */
+    /* Scoped comparison identity is part of the accepted receipt.
+       Even after destination commit an acknowledgement cannot rewrite
+       or remove that exact comparison operation. */
+    sql(s->work,"DROP TRIGGER temp.fail_feedback_ack;");
+    const char *comparison_faults[]={
+        "UPDATE ci_concept_comparison_receipt SET cue=cue+1 WHERE receipt=new.id;",
+        "DELETE FROM ci_concept_comparison_receipt WHERE receipt=new.id;"
+    };
+    for(size_t i=0;i<sizeof(comparison_faults)/sizeof(comparison_faults[0]);i++) {
+        char *trigger=sqlite3_mprintf("CREATE TEMP TRIGGER distort_feedback_ack AFTER UPDATE OF status ON main.ci_concept_reasoning "
+            "BEGIN %s END;",comparison_faults[i]);
+        assert(trigger);sql(s->work,trigger);sqlite3_free(trigger);
+        int blocked_reads=0;
+        int64_t blocked_writes=sqlite3_total_changes64(s->index);
+        assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,
+            feedback_unavailable_reader,&blocked_reads,&feedback_receipt)==-1 &&
+            !blocked_reads && sqlite3_get_autocommit(s->work) &&
+            sqlite3_total_changes64(s->index)==blocked_writes);
+        sql(s->work,"DROP TRIGGER temp.distort_feedback_ack;");
+        assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==1 &&
+            r2_ci_reasoning_receipt_same(&restarted_feedback,&feedback_receipt) &&
+            r2_ci_scheduler_thread_pending(s,saved.id)==1);
+    }
+    /* Retry from durable state after an ordinary scheduler restart,
+       with no native owner access available. */
     queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
     index_path=strdup(sqlite3_db_filename(s->index,"main"));
     assert(queue_path && index_path);
