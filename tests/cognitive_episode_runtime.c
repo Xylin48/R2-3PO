@@ -52,6 +52,18 @@ int main(void)
     R2CITurnEpisode view={0};
     int64_t id=0,again=0,second=0;
     get(source,R2_EVIDENCE_LIFE_LOG,1,&t);
+    /* A successful INSERT count is not a durable membership receipt. */
+    sql(index,"CREATE TEMP TRIGGER lose_anchor AFTER INSERT ON main.ci_member WHEN NEW.role=1 "
+        "BEGIN DELETE FROM ci_member WHERE episode_id=NEW.episode_id AND ref_id=NEW.ref_id AND role=1; END;");
+    assert(r2_ci_ingest_turn(index,&t,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
+    assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_episode;") &&
+        !scalar(index,"SELECT count(*) FROM ci_member;"));
+    sql(index,"DROP TRIGGER temp.lose_anchor;");
+    sql(index,"CREATE TEMP TRIGGER distort_episode_revision AFTER INSERT ON main.ci_episode "
+        "BEGIN UPDATE ci_episode SET revision=7 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_turn(index,&t,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
+    assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_episode;"));
+    sql(index,"DROP TRIGGER temp.distort_episode_revision;");
     assert(r2_ci_ingest_turn(index,&t,NULL,&id)==0 && id>0);
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==1 && !view.has_sensory);
     int changes=sqlite3_total_changes(source);
@@ -69,6 +81,18 @@ int main(void)
     assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again);
     assert(scalar(index,"SELECT count(*) FROM ci_ref;")==1);
     sql(index,"DROP TRIGGER reject_member;");
+    sql(index,"CREATE TEMP TRIGGER lose_sensory AFTER INSERT ON main.ci_member WHEN NEW.role=2 "
+        "BEGIN DELETE FROM ci_member WHERE episode_id=NEW.episode_id AND ref_id=NEW.ref_id AND role=2; END;");
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again && sqlite3_get_autocommit(index));
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==1 && !view.has_sensory &&
+        scalar(index,"SELECT count(*) FROM ci_ref;")==1);
+    sql(index,"DROP TRIGGER temp.lose_sensory;");
+    sql(index,"CREATE TEMP TRIGGER distort_member_revision AFTER UPDATE OF revision ON main.ci_episode "
+        "BEGIN UPDATE ci_episode SET revision=revision+1 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again && sqlite3_get_autocommit(index));
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==1 && !view.has_sensory &&
+        scalar(index,"SELECT count(*) FROM ci_ref;")==1);
+    sql(index,"DROP TRIGGER temp.distort_member_revision;");
     assert(r2_ci_ingest_turn(index,&t,&s,&again)==0 && again==id);
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
     assert(view.anchor.id==1 && view.sensory.id==1 && view.anchor.owner!=view.sensory.owner);
