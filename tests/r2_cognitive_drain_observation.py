@@ -1,5 +1,6 @@
 """Bounded-memory summary of sampled V40 backlog drain observations."""
 import math
+import time
 
 
 class DrainObservation:
@@ -95,3 +96,29 @@ class DrainObservation:
                                if key != 'pending_since_progress_ms'}
                         for name, state in self.cohorts.items()},
         }
+
+
+def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sleep=time.sleep):
+    """Sample a live phase once even for a zero drain budget.
+
+    The last sample may finish after the requested deadline; its measured
+    overhead and actual elapsed time are reported. Never count shutdown
+    progress as a live observation.
+    """
+    assert math.isfinite(seconds) and seconds >= 0
+    started = clock()
+    deadline = started + seconds
+    observer = DrainObservation()
+    while is_running():
+        before = clock()
+        progress, resources = sample()
+        after = clock()
+        observer.record((after - started) * 1000, (after - before) * 1000,
+                        progress, resources)
+        if all(not values['remaining'] for values in progress['cohorts'].values()):
+            break
+        remaining = deadline - after
+        if remaining <= 0:
+            break
+        sleep(min(.25, remaining))
+    return observer.report()
