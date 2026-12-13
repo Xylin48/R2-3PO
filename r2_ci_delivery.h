@@ -45,6 +45,15 @@ static inline int r2_ci_delivery_token(sqlite3 *db,R2EvidenceGeneration *out)
     if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     *out=g;return 0;
 }
+/* Additional index-lineage predicate for the consolidation transaction.
+ * Its caller separately validates the consolidation target. */
+static inline int r2_ci_delivery_journal_bound(sqlite3 *db,const void *expected)
+{
+    const R2EvidenceGeneration *journal=expected;R2EvidenceGeneration actual={0};
+    return r2_evidence_generation_valid(journal) && !r2_ci_delivery_token(db,&actual) &&
+        !memcmp(journal->bytes,actual.bytes,16);
+}
+
 typedef struct {int64_t id;R2EvidenceOwner owner;R2EvidenceKey key;int exact;} R2CIChange;
 /* Fetch next event or exact active event. No source access. */
 static inline int r2_ci_delivery_read(sqlite3 *db,int64_t after,int64_t exact,R2CIChange *out)

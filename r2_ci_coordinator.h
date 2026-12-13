@@ -147,10 +147,21 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
     if(yield && yield(yield_ctx)) {out->yielded=1;return 0;}
     R2CICoordinator actual={0};
     if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(c,&actual)) return -1;
+    int recheck_after_source=0;
     while(out->attempted<budget) {
         unsigned stopped=out->idle|out->blocked;
         if(stopped==(R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION)) break;
         if(yield && yield(yield_ctx)) {out->yielded=1;break;}
+        /* A native callback runs outside the index transaction. Before
+           visiting another lane, recheck the complete coordinator; a
+           prior valid commit is not permission to use a changed workspace. */
+        if(recheck_after_source) {
+            if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(c,&actual)) {
+                out->blocked|=R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION;
+                break;
+            }
+            recheck_after_source=0;
+        }
         unsigned lane=c->next_lane;
         if(stopped&lane) lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
         c->next_lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
@@ -191,7 +202,7 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
                     memcmp(claimed.target.bytes,c->target.bytes,16))) found=-1;
                 int rc=0;
                 if(found==1 && claimed.state==R2_CI_JOB_CLAIMED)
-                    rc=r2_ci_job_replay_ack(queue,index,&claimed);
+                    rc=r2_ci_job_replay_ack_checked(queue,index,&claimed,r2_ci_delivery_journal_bound,&c->journal);
                 if(rc==0 && found==1 && claimed.state==R2_CI_JOB_CLAIMED &&
                     r2_evidence_generation_valid(&c->claim_owner)) {
                     int owned=r2_ci_job_owner_tx(queue,id,claimed.attempt,&c->claim_owner,0);
@@ -210,7 +221,9 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
             if(r2_ci_job_claim_owned(queue,id,&c->queue,&c->target,expected,owner,&claimed)) {
                 out->blocked|=lane;out->failed_job=id;continue;
             }
-            int rc=r2_ci_job_process_revised(queue,index,&claimed,read,source,c->retry_deferred);
+            int rc=r2_ci_job_process_revised_checked(queue,index,&claimed,read,source,c->retry_deferred,
+                r2_ci_delivery_journal_bound,&c->journal);
+            recheck_after_source=1;
             if(rc==0) out->acknowledged++;
             else if(rc==1) out->deferred++;
             else if(rc==2) out->superseded++;
@@ -221,7 +234,8 @@ static inline int r2_ci_coordinator_tick(R2CICoordinator *c,sqlite3 *work,sqlite
                    committed. A failed ack keeps its original attempt. */
                 int64_t episode=0;
                 if(c->retry_deferred &&
-                    r2_ci_receipt_read_bound(index,&claimed.target,&claimed.input,&episode)==0)
+                    r2_ci_receipt_read_checked(index,&claimed.target,&claimed.input,
+                        r2_ci_delivery_journal_bound,&c->journal,&episode)==0)
                     (void)r2_ci_job_defer(queue,&claimed);
             }
         }

@@ -77,9 +77,75 @@ static void binding_snapshots(void)
     assert(!sqlite3_close(ww) && !sqlite3_close(iw) && !sqlite3_close(work) && !sqlite3_close(index) && !sqlite3_close(queue) &&
         !unlink(wp) && !unlink(ip));
 }
+typedef struct {Source source;sqlite3 *index;int changed;} JournalRead;
+static int replace_journal_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    JournalRead *r=ctx;int rc=reader(&r->source,owner,after,through,limit,out);
+    if(!r->changed++) sql(r->index,"UPDATE ci_change_meta SET token=randomblob(16);");
+    return rc;
+}
+static void consolidation_journal_binding(void)
+{
+    sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
+    assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(":memory:",&idx) &&
+        !sqlite3_open(":memory:",&queue) && !sqlite3_open(":memory:",&work));
+    sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
+        "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
+        "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
+        "INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(1,'original','reply');");
+    R2EvidenceGeneration g={0};assert(!r2_evidence_generation_ensure(src,&g));
+    assert(!r2_ci_init(idx) && !r2_ci_revision_init(idx) && !r2_ci_registry_init(idx) &&
+        !r2_ci_consolidation_init(idx) && !r2_ci_delivery_init(idx) && !r2_ci_queue_init(queue,idx));
+    size_t q[5]={1,1,1,1,1};assert(!r2_ci_workspace_db_init(work,q) &&
+        !r2_ci_thread_init(work) && !r2_ci_thread_reconcile_init(work) && !r2_ci_delivery_workspace_init(work,idx));
+    Source source={src,0};int64_t id=submit(idx,queue,&source,g,1);
+    R2CICoordinator c={0};R2CITick tick={0};R2CIJob job={0};
+    assert(!r2_ci_coordinator_init(&c,work,queue,idx) && r2_ci_job_read(queue,id,&job)==1);
+    int64_t observation=job.input.observation;
+    c.next_lane=R2_CI_LANE_CONSOLIDATION;c.retry_deferred=1;
+    JournalRead race={{src,0},idx,0};
+    assert(!r2_ci_coordinator_tick(&c,work,queue,idx,replace_journal_read,&race,1,NULL,NULL,&tick));
+    assert(race.changed==1 && tick.blocked==R2_CI_LANE_CONSOLIDATION && !tick.acknowledged &&
+        r2_ci_job_read(queue,id,&job)==1 && job.state==R2_CI_JOB_CLAIMED);
+    assert(scalar(idx,"SELECT observation FROM ci_source_revision WHERE native_id=1;")==observation &&
+        !scalar(idx,"SELECT count(*) FROM ci_episode;"));
+    restore_token(idx,"UPDATE ci_change_meta SET token=?1;",&c.journal);
+    /* A trigger during final publication may not commit either the
+       receipt or the replacement journal. Earlier valid observation
+       transactions are independent and may remain committed. */
+    sql(idx,"CREATE TEMP TRIGGER swap_journal AFTER INSERT ON main.ci_turn_receipt "
+        "BEGIN UPDATE ci_change_meta SET token=randomblob(16); END;");
+    assert(r2_ci_job_process_revised_checked(queue,idx,&job,reader,&source,1,
+        r2_ci_delivery_journal_bound,&c.journal)==-1);
+    assert(r2_ci_delivery_journal_bound(idx,&c.journal) &&
+        !scalar(idx,"SELECT count(*) FROM ci_episode;") &&
+        !scalar(idx,"SELECT count(*) FROM ci_turn_receipt;"));
+    sql(idx,"DROP TRIGGER temp.swap_journal;");
+    /* A committed receipt remains available for exact replay after an
+       interrupted acknowledgment, but not under a different journal. */
+    sql(queue,"CREATE TEMP TRIGGER block_ack BEFORE UPDATE ON main.ci_job WHEN new.state=5 "
+        "BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_job_process_revised_checked(queue,idx,&job,reader,&source,1,
+        r2_ci_delivery_journal_bound,&c.journal)==-1);
+    assert(scalar(idx,"SELECT count(*) FROM ci_turn_receipt;")==1 &&
+        r2_ci_job_read(queue,id,&job)==1 && job.state==R2_CI_JOB_CLAIMED);
+    sql(queue,"DROP TRIGGER temp.block_ack;");
+    sql(idx,"UPDATE ci_change_meta SET token=randomblob(16);");
+    assert(r2_ci_job_replay_ack_checked(queue,idx,&job,r2_ci_delivery_journal_bound,&c.journal)==-1 &&
+        r2_ci_job_read(queue,id,&job)==1 && job.state==R2_CI_JOB_CLAIMED);
+    restore_token(idx,"UPDATE ci_change_meta SET token=?1;",&c.journal);
+    int reads=source.reads;
+    assert(r2_ci_job_replay_ack_checked(queue,idx,&job,r2_ci_delivery_journal_bound,&c.journal)==1 &&
+        r2_ci_job_read(queue,id,&job)==1 && job.state==R2_CI_JOB_ACKED &&
+        source.reads==reads && scalar(idx,"SELECT count(*) FROM ci_episode;")==1);
+    assert(!sqlite3_close(src) && !sqlite3_close(idx) && !sqlite3_close(queue) && !sqlite3_close(work));
+}
 int main(void)
 {
     binding_snapshots();
+    consolidation_journal_binding();
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL,*wrong=NULL;
     assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(":memory:",&idx) && !sqlite3_open(":memory:",&queue) && !sqlite3_open(":memory:",&work));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
