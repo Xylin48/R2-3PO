@@ -174,8 +174,8 @@ static inline int r2_ci_knowledge_page_observed_using(sqlite3 *work,sqlite3 *ind
         p.next_after=item->id;
         if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) {
             R2CIConceptReview review={0};
-            ok=r2_ci_concept_review_tx(index,item->id,&review)==1 &&
-                r2_ci_adoption_tx(index,&review,&item->adoption)>=0;
+            ok=r2_ci_concept_review_using_tx(index,item->id,&review,layout,expected)==1 &&
+                r2_ci_adoption_using_tx(index,&review,&item->adoption,layout,expected)>=0;
             if(ok) {
                 item->review.hypothesis=review.review;
                 item->comparison_pending=review.comparison_pending;item->comparison_older=review.comparison_older;

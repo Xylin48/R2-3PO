@@ -243,13 +243,14 @@ static inline int r2_ci_manifest_export(sqlite3 *work,const R2CIConceptSelection
 /* Validate a preserved manifest against the complete current registry
  * snapshot. This is not a native refresh. The delivery owner must still
  * visit every dependency outside a destination write transaction. */
-static inline int r2_ci_manifest_current_tx(sqlite3 *index,const R2CICumulativeManifest *m)
+static inline int r2_ci_manifest_current_using_tx(sqlite3 *index,const R2CICumulativeManifest *m,
+    R2CIIndexBinding layout,const void *expected)
 {
     unsigned char digest[32];
     if(!index || sqlite3_get_autocommit(index) || r2_ci_manifest_hash(m,digest) ||
         memcmp(digest,m->digest,32)) return -1;
     R2CIConceptSources s={0};R2CIConceptReview review={0};
-    int n=r2_ci_concept_sources_tx(index,m->candidate,&s,&review);
+    int n=r2_ci_concept_sources_attention_using_tx(index,m->candidate,NULL,-1,&s,&review,layout,expected);
     if(n!=1) return n;
     if(memcmp(review.target.bytes,m->target.bytes,16) || memcmp(review.journal.bytes,m->journal.bytes,16) ||
         memcmp(review.digest,m->review,32) || s.count!=m->count ||
@@ -263,6 +264,9 @@ static inline int r2_ci_manifest_current_tx(sqlite3 *index,const R2CICumulativeM
     }
     return 1;
 }
+
+static inline int r2_ci_manifest_current_tx(sqlite3 *index,const R2CICumulativeManifest *m)
+{return r2_ci_manifest_current_using_tx(index,m,NULL,NULL);}
 
 /* Eligibility is separate from adoption. A contradiction or uncertain
  * assessment requires reconsideration even if prior classification

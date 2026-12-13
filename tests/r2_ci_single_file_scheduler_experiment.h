@@ -12,7 +12,8 @@ typedef enum {
     R2_CI_SINGLE_LANE_MAINTENANCE=1,R2_CI_SINGLE_LANE_ATTENTION,
     R2_CI_SINGLE_LANE_PROSPECTIVE,R2_CI_SINGLE_LANE_HYPOTHESIS,
     R2_CI_SINGLE_LANE_ASSOCIATION,R2_CI_SINGLE_LANE_REFRESH,
-    R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED
+    R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED,
+    R2_CI_SINGLE_LANE_CONCEPT
 } R2CISingleLane;
 
 typedef struct {
@@ -141,14 +142,14 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     *out=(R2CISingleSchedulerReport){0};
     if(!s || !s->db || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
         limit>R2_CI_TRIGGER_PAGE_MAX || s->next<R2_CI_SINGLE_LANE_MAINTENANCE ||
-        s->next>R2_CI_SINGLE_LANE_EXTENDED) return -1;
+        s->next>R2_CI_SINGLE_LANE_CONCEPT) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CICoordinator actual={0};
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_EXTENDED?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
+    s->next=lane==R2_CI_SINGLE_LANE_CONCEPT?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
         R2CITick tick={0};
@@ -159,10 +160,12 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
         else if(tick.yielded && !tick.attempted) n=2;
         else if(tick.blocked) n=-1;
         else n=tick.delivery_steps || tick.acknowledged || tick.deferred || tick.superseded;
-    } else if(lane>=R2_CI_SINGLE_LANE_ATTENTION && lane<=R2_CI_SINGLE_LANE_REFRESH) {
+    } else if((lane>=R2_CI_SINGLE_LANE_ATTENTION && lane<=R2_CI_SINGLE_LANE_REFRESH) ||
+              lane==R2_CI_SINGLE_LANE_CONCEPT) {
         R2CIRecurrentLane kind=lane==R2_CI_SINGLE_LANE_ATTENTION?R2_CI_RECURRENT_ATTENTION:
             lane==R2_CI_SINGLE_LANE_PROSPECTIVE?R2_CI_RECURRENT_PROSPECTIVE:
-            lane==R2_CI_SINGLE_LANE_REFRESH?R2_CI_RECURRENT_REFRESH:R2_CI_RECURRENT_KNOWLEDGE;
+            lane==R2_CI_SINGLE_LANE_REFRESH?R2_CI_RECURRENT_REFRESH:
+            lane==R2_CI_SINGLE_LANE_CONCEPT?R2_CI_RECURRENT_CONCEPT:R2_CI_RECURRENT_KNOWLEDGE;
         R2CIKnowledgeKind knowledge=lane==R2_CI_SINGLE_LANE_ASSOCIATION?
             R2_CI_KNOWLEDGE_ASSOCIATION:R2_CI_KNOWLEDGE_HYPOTHESIS;
         if(r2_ci_single_file_discovery(s->db,&s->expected,&s->recurrent,kind,knowledge,

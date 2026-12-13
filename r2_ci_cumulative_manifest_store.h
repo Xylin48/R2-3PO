@@ -136,22 +136,47 @@ static inline int r2_ci_manifest_ints(sqlite3_stmt *st,const int *cols,size_t n)
     return 1;
 }
 
+typedef enum {
+    R2_CI_MANIFEST_NAMES_LEGACY,R2_CI_MANIFEST_NAMES_WORKSPACE,R2_CI_MANIFEST_NAMES_INDEX,
+    R2_CI_MANIFEST_NAMES_COUNT
+} R2CIManifestStoreNames;
+
+static const struct {
+    const char *present,*identity_exists,*identity,*header,*source,*page;
+} r2_ci_manifest_read_sql[R2_CI_MANIFEST_NAMES_COUNT]={
+#define R2_CI_MANIFEST_READ(P) { \
+    "SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='" P "ci_cumulative_manifest';", \
+    "SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='" P "ci_cumulative_manifest_identity';", \
+    "SELECT operation_digest FROM main." P "ci_cumulative_manifest_identity WHERE workspace=?1 AND receipt=?2;", \
+    "SELECT id,thread,version,start_version,candidate,target,journal,review,inventory,chain,digest,source_count,root_count,page_count,decision_note,operation_digest " \
+    "FROM main." P "ci_cumulative_manifest WHERE workspace=?1 AND receipt=?2;", \
+    "SELECT ordinal,generation,owner,native_id,roles,observation,revision,digest," \
+    "assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest,assessment_observation " \
+    "FROM main." P "ci_cumulative_manifest_source WHERE manifest=?1 ORDER BY ordinal LIMIT 82;", \
+    "SELECT ordinal,receipt,version,from_count,through_count,prior_receipt,prior_digest,note,digest " \
+    "FROM main." P "ci_cumulative_manifest_page WHERE manifest=?1 ORDER BY ordinal LIMIT 22;" }
+    [R2_CI_MANIFEST_NAMES_LEGACY]=R2_CI_MANIFEST_READ(""),
+    [R2_CI_MANIFEST_NAMES_WORKSPACE]=R2_CI_MANIFEST_READ("r2w_"),
+    [R2_CI_MANIFEST_NAMES_INDEX]=R2_CI_MANIFEST_READ("r2i_"),
+#undef R2_CI_MANIFEST_READ
+};
+
 /* Exact operation identity in an upgraded store. Legacy read-only
  * indexes without this additive table retain their old read contract. */
-static inline int r2_ci_manifest_identity_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+static inline int r2_ci_manifest_identity_named_tx(sqlite3 *db,R2CIManifestStoreNames names,
+    const R2EvidenceGeneration *workspace,
     int64_t receipt,int *installed,unsigned char digest[32])
 {
     if(!installed || !digest) return -1;
     *installed=0;memset(digest,0,32);
-    if(!db || sqlite3_get_autocommit(db) || !r2_evidence_generation_valid(workspace) || receipt<=0) return -1;
+    if(names<0 || names>=R2_CI_MANIFEST_NAMES_COUNT || !db || sqlite3_get_autocommit(db) || !r2_evidence_generation_valid(workspace) || receipt<=0) return -1;
     int64_t exists=0;
-    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cumulative_manifest_identity';",&exists) ||
+    if(r2_ci_scalar(db,r2_ci_manifest_read_sql[names].identity_exists,&exists) ||
         (exists!=0 && exists!=1)) return -1;
     if(!exists) return 0;
     *installed=1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"SELECT operation_digest FROM main.ci_cumulative_manifest_identity "
-        "WHERE workspace=?1 AND receipt=?2;",-1,&st,NULL);
+    int rc=sqlite3_prepare_v2(db,r2_ci_manifest_read_sql[names].identity,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,workspace->bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,receipt);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -162,20 +187,20 @@ static inline int r2_ci_manifest_identity_tx(sqlite3 *db,const R2EvidenceGenerat
 
 /* Read a complete copy and verify its canonical digest, independent of
  * the original workspace. Never deserialize native C struct padding. */
-static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+static inline int r2_ci_manifest_store_read_named_tx(sqlite3 *db,R2CIManifestStoreNames names,
+    const R2EvidenceGeneration *workspace,
     int64_t receipt,R2CIManifestOperation *out,int64_t *local_id)
 {
     if(!out || !local_id) return -1;
     *out=(R2CIManifestOperation){0};*local_id=0;
-    if(!db || sqlite3_get_autocommit(db) || !r2_evidence_generation_valid(workspace) || receipt<=0) return -1;
+    if(names<0 || names>=R2_CI_MANIFEST_NAMES_COUNT || !db || sqlite3_get_autocommit(db) || !r2_evidence_generation_valid(workspace) || receipt<=0) return -1;
     int installed=0;unsigned char identity[32];
-    int marked=r2_ci_manifest_identity_tx(db,workspace,receipt,&installed,identity);
+    int marked=r2_ci_manifest_identity_named_tx(db,names,workspace,receipt,&installed,identity);
     if(marked<0) return -1;
     R2CIManifestOperation *o=out;R2CICumulativeManifest *m=&o->manifest;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
-        "SELECT id,thread,version,start_version,candidate,target,journal,review,inventory,chain,digest,source_count,root_count,page_count,decision_note,operation_digest "
-        "FROM main.ci_cumulative_manifest WHERE workspace=?1 AND receipt=?2;",-1,&st,NULL);
+        r2_ci_manifest_read_sql[names].header,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,workspace->bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,receipt);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -206,9 +231,7 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
     if(installed && (!marked || memcmp(identity,o->digest,32))) goto fail;
     st=NULL;
     rc=sqlite3_prepare_v2(db,
-        "SELECT ordinal,generation,owner,native_id,roles,observation,revision,digest,"
-        "assessment_receipt,assessment_version,assessment_slot,kind,note,rationale_digest,assessment_observation "
-        "FROM main.ci_cumulative_manifest_source WHERE manifest=?1 ORDER BY ordinal LIMIT 82;",-1,&st,NULL);
+        r2_ci_manifest_read_sql[names].source,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
     size_t n=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
@@ -243,8 +266,7 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || n!=m->count) goto fail;
     st=NULL;
     rc=sqlite3_prepare_v2(db,
-        "SELECT ordinal,receipt,version,from_count,through_count,prior_receipt,prior_digest,note,digest "
-        "FROM main.ci_cumulative_manifest_page WHERE manifest=?1 ORDER BY ordinal LIMIT 22;",-1,&st,NULL);
+        r2_ci_manifest_read_sql[names].page,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
     n=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
@@ -270,6 +292,14 @@ static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGener
 fail:
     *out=(R2CIManifestOperation){0};return -1;
 }
+
+static inline int r2_ci_manifest_identity_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+    int64_t receipt,int *installed,unsigned char digest[32])
+{return r2_ci_manifest_identity_named_tx(db,R2_CI_MANIFEST_NAMES_LEGACY,workspace,receipt,installed,digest);}
+
+static inline int r2_ci_manifest_store_read_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+    int64_t receipt,R2CIManifestOperation *out,int64_t *local_id)
+{return r2_ci_manifest_store_read_named_tx(db,R2_CI_MANIFEST_NAMES_LEGACY,workspace,receipt,out,local_id);}
 
 /* Caller owns transaction; roll back on any failure. Readback checks the
  * exact transferred digest. A retry recognizes only the same operation,

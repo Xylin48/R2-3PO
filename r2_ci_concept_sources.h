@@ -56,12 +56,13 @@ static inline int r2_ci_concept_text(sqlite3_stmt *st,int col,char *out,size_t c
 }
 /* Read canonical inputs in the same index snapshot as their review.
  * 1 found, 0 absent, -1 invalid. No implicit semantic classifications. */
-static inline int r2_ci_concept_sources_attention_tx(sqlite3 *db,int64_t candidate,
-    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review)
+static inline int r2_ci_concept_sources_attention_using_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review,
+    R2CIIndexBinding layout,const void *expected)
 {
     if(!out || !review) return -1;
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
-    R2CIConceptReview v={0};int found=r2_ci_concept_review_tx(db,candidate,&v);
+    R2CIConceptReview v={0};int found=r2_ci_concept_review_using_tx(db,candidate,&v,layout,expected);
     if(found!=1) return found;
     R2CIConceptSources s={.candidate=candidate,.target=v.target,.journal=v.journal,
         .history_before=v.review.evidence.history_before,.history_through=v.review.evidence.history_through,
@@ -143,6 +144,10 @@ static inline int r2_ci_concept_sources_attention_tx(sqlite3 *db,int64_t candida
     }
     *out=s;*review=v;return 1;
 }
+static inline int r2_ci_concept_sources_attention_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review)
+{return r2_ci_concept_sources_attention_using_tx(db,candidate,after,comparison_after,out,review,NULL,NULL);}
+
 static inline int r2_ci_concept_sources_scoped_tx(sqlite3 *db,int64_t candidate,const int64_t *after,
     R2CIConceptSources *out,R2CIConceptReview *review)
 {

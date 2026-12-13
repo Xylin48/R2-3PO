@@ -64,15 +64,17 @@ static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2
  * observed source and canonical root revisions are part of the receipt.
  * This does not assert that the original endpoints were pinned when the
  * candidate was first created. It pins the particular review being saved. */
-static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out)
+static inline int r2_ci_concept_review_using_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out,
+    R2CIIndexBinding layout,const void *expected)
 {
     if(!out) return -1;
     *out=(R2CIConceptReview){0};
-    if(!db || candidate<=0 || sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    if(!db || candidate<=0 || sqlite3_get_autocommit(db)) return -1;
     R2CIConceptReview v={.candidate=candidate};
-    int found=r2_ci_meta_review_tx(db,candidate,&v.review);
+    int found=r2_ci_meta_review_using_tx(db,candidate,&v.review,layout,expected);
     if(found!=1) return found;
-    if(r2_ci_consolidation_token(db,&v.target) || r2_ci_delivery_token(db,&v.journal)) return -1;
+    if((layout?r2_ci_consolidation_token_row(db,&v.target):r2_ci_consolidation_token(db,&v.target)) ||
+        r2_ci_delivery_token(db,&v.journal)) return -1;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
     if(!ctx) return -1;
     const char domain[]="R2-CI-concept-review-v1";
@@ -219,7 +221,7 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
         int n=r2_ci_inventory_observed_tx(db,candidate,&v.inventory);
         ok=n>=0;
         if(ok && n==1) {
-            int native=r2_ci_inventory_native_observed_tx(db,&v.inventory,&v.native_inventory);
+            int native=r2_ci_inventory_native_observed_using_tx(db,&v.inventory,&v.native_inventory,layout,expected);
             ok=native>=0;
             const char tag[]="full-observed-inventory-v1";
             const R2CIInventoryState *i=&v.inventory;
@@ -240,6 +242,9 @@ static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConc
     if(!ok) return -1;
     *out=v;return 1;
 }
+static inline int r2_ci_concept_review_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out)
+{return r2_ci_concept_review_using_tx(db,candidate,out,NULL,NULL);}
+
 static inline int r2_ci_concept_review(sqlite3 *db,int64_t candidate,R2CIConceptReview *out)
 {
     if(!out) return -1;

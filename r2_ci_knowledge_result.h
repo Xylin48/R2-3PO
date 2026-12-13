@@ -78,19 +78,25 @@ static inline int r2_ci_knowledge_result_init(sqlite3 *db)
 }
 
 /* Legacy read-only indexes may predate the optional cumulative ledger. */
-static inline int r2_ci_knowledge_manifest_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
-    int64_t receipt,R2CIManifestOperation *out)
+static inline int r2_ci_knowledge_manifest_named_tx(sqlite3 *db,R2CIManifestStoreNames names,
+    const R2EvidenceGeneration *workspace,int64_t receipt,R2CIManifestOperation *out)
 {
     *out=(R2CIManifestOperation){0};
     int64_t present=0,id=0;
-    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cumulative_manifest';",&present)) return -1;
-    if(present) return r2_ci_manifest_store_read_tx(db,workspace,receipt,out,&id);
+    if(names<0 || names>=R2_CI_MANIFEST_NAMES_COUNT ||
+        r2_ci_scalar(db,r2_ci_manifest_read_sql[names].present,&present)) return -1;
+    if(present) return r2_ci_manifest_store_read_named_tx(db,names,workspace,receipt,out,&id);
+    if(names!=R2_CI_MANIFEST_NAMES_LEGACY) return -1;
     /* A missing optional table is legitimate on an older read-only index,
        but not for an operation whose independent identity survived. */
     int installed=0;unsigned char digest[32];
-    int marked=r2_ci_manifest_identity_tx(db,workspace,receipt,&installed,digest);
+    int marked=r2_ci_manifest_identity_named_tx(db,names,workspace,receipt,&installed,digest);
     return marked==0?0:-1;
 }
+
+static inline int r2_ci_knowledge_manifest_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+    int64_t receipt,R2CIManifestOperation *out)
+{return r2_ci_knowledge_manifest_named_tx(db,R2_CI_MANIFEST_NAMES_LEGACY,workspace,receipt,out);}
 
 static inline int r2_ci_knowledge_bind_operation(sqlite3_stmt *st,const R2CIKnowledgeOperation *o)
 {
@@ -237,11 +243,13 @@ static inline int r2_ci_knowledge_result_read_tx(sqlite3 *db,const R2CIKnowledge
 /* Query the most recent adopted revision only. The proposition is still
  * owned by ci_candidate and the original sources. An observed change
  * requires reconsideration, not erasure or automatic re-adoption. */
-static inline int r2_ci_bounded_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+static inline int r2_ci_bounded_adoption_using_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out,
+    R2CIIndexBinding layout,const void *expected)
 {
     if(!out) return -1;
     *out=(R2CIAdoption){0};
-    if(!db || sqlite3_get_autocommit(db) || !review || review->candidate<=0) return -1;
+    if(!db || sqlite3_get_autocommit(db) || !review || review->candidate<=0 ||
+        (layout && !layout(db,expected))) return -1;
     int64_t exists=0;
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_knowledge_result';",&exists)) return -1;
     if(!exists) return 0;
@@ -300,7 +308,8 @@ static inline int r2_ci_bounded_adoption_tx(sqlite3 *db,const R2CIConceptReview 
         }
         if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || n!=count) return -1;
         R2CIManifestOperation expanded={0};
-        int has=r2_ci_knowledge_manifest_tx(db,&workspace,receipt,&expanded);
+        int has=r2_ci_knowledge_manifest_named_tx(db,layout?R2_CI_MANIFEST_NAMES_INDEX:R2_CI_MANIFEST_NAMES_LEGACY,
+            &workspace,receipt,&expanded);
         if(has<0) return -1;
         if(has) {
             const R2CICumulativeManifest *m=&expanded.manifest;
@@ -314,13 +323,13 @@ static inline int r2_ci_bounded_adoption_tx(sqlite3 *db,const R2CIConceptReview 
                 if(!matched) return -1;
             }
             if(v.state==R2_CI_ADOPTION_CURRENT) {
-                int n=r2_ci_manifest_current_tx(db,m);
+                int n=r2_ci_manifest_current_using_tx(db,m,layout,expected);
                 if(n<0) return -1;
                 if(!n || !r2_ci_manifest_eligible(m,review)) v.state=R2_CI_ADOPTION_RECONSIDER;
             }
         } else if(v.state==R2_CI_ADOPTION_CURRENT) {
             R2CIConceptSources s={0};R2CIConceptReview current={0};
-            if(r2_ci_concept_sources_tx(db,review->candidate,&s,&current)!=1 ||
+            if(r2_ci_concept_sources_attention_using_tx(db,review->candidate,NULL,-1,&s,&current,layout,expected)!=1 ||
                 !r2_ci_concept_same(review,&current) || !r2_ci_knowledge_complete_input(&s,receipts,count)) return -1;
             for(size_t i=0;i<count;i++)
                 if(r2_ci_candidate_receipt_current_tx(db,&receipts[i])!=1 ||
@@ -330,15 +339,20 @@ static inline int r2_ci_bounded_adoption_tx(sqlite3 *db,const R2CIConceptReview 
     *out=v;return found;
 }
 
+static inline int r2_ci_bounded_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+{return r2_ci_bounded_adoption_using_tx(db,review,out,NULL,NULL);}
+
 /* A separate publication ledger keeps old binaries from interpreting an
  * extended result as adoption based solely on the three decision slots. */
-static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+static inline int r2_ci_adoption_using_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out,
+    R2CIIndexBinding layout,const void *expected)
 {
-    int bounded=r2_ci_bounded_adoption_tx(db,review,out);
+    int bounded=r2_ci_bounded_adoption_using_tx(db,review,out,layout,expected);
     if(bounded<0 || out->state==R2_CI_ADOPTION_CURRENT) return bounded;
     R2CIExtendedResultReceipt receipt={0};
     R2CIExtendedStage stage={0};R2CIExtendedManifestCursor cursor={0};int64_t id=0;
-    int found=r2_ci_extended_result_read_tx(db,NULL,0,review->candidate,&receipt,&stage,&cursor,&id);
+    int found=r2_ci_extended_result_read_named_tx(db,layout?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY,
+        NULL,0,review->candidate,&receipt,&stage,&cursor,&id);
     if(found!=1) return found<0?-1:bounded;
     *out=(R2CIAdoption){.id=id,.extended=1,.state=R2_CI_ADOPTION_RECONSIDER};
     if(r2_ci_meta_learning_eligibility(&review->review)==R2_CI_LEARN_DISPUTED)
@@ -347,6 +361,9 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
         out->state=R2_CI_ADOPTION_CURRENT;
     return 1;
 }
+
+static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,R2CIAdoption *out)
+{return r2_ci_adoption_using_tx(db,review,out,NULL,NULL);}
 
 /* Caller owns an index write transaction and has freshly resolved every
  * original supplied native utterance. Return 0 committed/replayed, 1

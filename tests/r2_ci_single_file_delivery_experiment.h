@@ -54,7 +54,8 @@ static inline int r2_ci_single_file_delivery_boundary_tx(sqlite3 *db,
     int64_t candidate=b.dest.header.assessment.session.candidate;
     if(r2_ci_stage_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,b.pending.offer.manifest,&b.source_epoch) ||
         r2_ci_stage_epoch_named(db,R2_CI_STAGE_NAMES_INDEX,b.pending.offer.manifest,&b.stage_epoch) ||
-        r2_ci_audit_epoch(db,candidate,&b.candidate_epoch) || r2_ci_audit_epoch(db,0,&b.identity_epoch) ||
+        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_INDEX,candidate,&b.candidate_epoch) ||
+        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_INDEX,0,&b.identity_epoch) ||
         r2_ci_extended_observation_epoch(db,b.pending.offer.manifest,&b.delivery_epoch)) return -1;
     *out=b;return 1;
 }
@@ -169,8 +170,8 @@ static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
             next.position+1);
         if(ok && selected) next.position++;
         if(ok && next.position==current.dest.position) {
-            int published=r2_ci_extended_publish_named_tx(db,R2_CI_STAGE_NAMES_INDEX,
-                &current.pending,&current.dest,&next);
+            int published=r2_ci_extended_publish_using_tx(db,R2_CI_STAGE_NAMES_INDEX,
+                &current.pending,&current.dest,&next,r2_ci_single_file_index_layout,expected);
             if(published==1) result=R2_CI_SINGLE_SWEEP_PUBLISHED;
             else if(published==0) result=R2_CI_SINGLE_SWEEP_WAIT;
             else if(published==2 && r2_ci_extended_pending_finish_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
@@ -187,8 +188,9 @@ static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
             stage!=current.stage_epoch ||
             r2_ci_extended_observation_epoch(db,current.pending.offer.manifest,&delivery) ||
             delivery!=next.delivery_epoch ||
-            r2_ci_audit_epoch(db,current.dest.header.assessment.session.candidate,&epoch) ||
-            epoch!=current.candidate_epoch || r2_ci_audit_epoch(db,0,&identity) || identity!=current.identity_epoch ||
+            r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_INDEX,current.dest.header.assessment.session.candidate,&epoch) ||
+            epoch!=current.candidate_epoch ||
+            r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_INDEX,0,&identity) || identity!=current.identity_epoch ||
             (selected && observed && frame.kind==R2_CI_MANIFEST_SOURCE &&
                 r2_ci_extended_observation_exact_tx(db,current.pending.offer.manifest,next.position,&now)) ||
             (result==R2_CI_SINGLE_SWEEP_PUBLISHED &&

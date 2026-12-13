@@ -64,6 +64,59 @@ static int exercise_yield(void *context)
     (void)context;return 1;
 }
 
+static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *expected,
+    R2CISingleScheduler *scheduler,R2CIExerciseReader *reader)
+{
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2EvidenceKey subject={.owner=R2_EVIDENCE_LIFE_LOG,.id=9001},object={.owner=R2_EVIDENCE_LIFE_LOG,.id=9002};
+    subject.generation.bytes[0]=9;object.generation=subject.generation;
+    int64_t ref=0,candidate=0;
+    int ok=!r2_ci_ref(db,&subject,&ref) && !r2_ci_ref(db,&object,&ref) &&
+        sqlite3_exec(db,"INSERT INTO main.ci_candidate(subject,object,predicate,scope) "
+            "SELECT a.id,b.id,'fixture','fixture' FROM ci_ref a JOIN ci_ref b ON a.generation=b.generation "
+            "WHERE a.native_id=9001 AND b.native_id=9002 AND a.owner=b.owner AND a.owner=2;",
+            NULL,NULL,NULL)==SQLITE_OK && sqlite3_changes(db)==1;
+    if(ok) candidate=sqlite3_last_insert_rowid(db);
+    R2CIConceptReview review={0};
+    R2CIThread thread={.store=expected->lineage.workspace,.target=expected->lineage.target,
+        .state=R2_CI_THREAD_WAITING};
+    if(ok) ok=r2_ci_concept_review_using_tx(db,candidate,&review,r2_ci_single_file_index_layout,expected)==1 &&
+        !r2_ci_thread_save_tx(db,&thread) && !r2_ci_concept_checkpoint_insert_tx(db,&thread,&review);
+    R2CIWorkspace workspace={0};int64_t activation=0;
+    R2CIRevision receipt={.key=subject,.observation=1,.revision=1,.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT};
+    memset(receipt.digest,0x5a,sizeof(receipt.digest));
+    if(ok) ok=!r2_ci_workspace_load_tx(db,&workspace) &&
+        !r2_ci_workspace_activate_observed(&workspace,&receipt,&receipt,R2_CI_FOCUS_DIALOGUE,&activation) &&
+        activation>0 && !r2_ci_workspace_checkpoint_tx(db,&workspace);
+    if(r2_ci_single_file_finish_write(db,expected,ok)) return -1;
+
+    R2CIKnowledgePage hypotheses={0};
+    if(r2_ci_knowledge_page_observed_using(db,db,R2_CI_KNOWLEDGE_HYPOTHESIS,0,candidate,1,&hypotheses,NULL,
+            r2_ci_single_file_index_layout,expected) || hypotheses.count!=1 ||
+        hypotheses.items[0].id!=candidate || hypotheses.items[0].matched!=1 ||
+        hypotheses.items[0].adoption.id || !sqlite3_get_autocommit(db)) return -1;
+
+    R2CISingleSchedulerReport report={0};
+    scheduler->next=R2_CI_SINGLE_LANE_CONCEPT;
+    int reads=reader->calls;
+    if(r2_ci_single_file_scheduler_step(scheduler,exercise_reader,NULL,NULL,reader,0,1,NULL,NULL,&report) ||
+        report.status!=R2_CI_RECURRENT_PROGRESS || report.recurrent.page.concepts.count!=1 ||
+        scheduler->next!=R2_CI_SINGLE_LANE_MAINTENANCE || reader->calls!=reads) return -1;
+    const R2CIConceptCue *cue=&report.recurrent.page.concepts.items[0];
+    if(cue->thread!=thread.id || cue->version!=thread.version || cue->candidate!=candidate ||
+        cue->state!=R2_CI_THREAD_WAITING || cue->checkpoint_changed || cue->candidate_missing ||
+        cue->review_changed || !sqlite3_get_autocommit(db)) return -1;
+
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    thread.state=R2_CI_THREAD_COMPLETED;
+    if(r2_ci_single_file_finish_write(db,expected,!r2_ci_thread_save_tx(db,&thread))) return -1;
+    scheduler->next=R2_CI_SINGLE_LANE_CONCEPT;
+    if(r2_ci_single_file_scheduler_step(scheduler,exercise_reader,NULL,NULL,reader,0,1,NULL,NULL,&report) ||
+        report.status!=R2_CI_RECURRENT_IDLE || report.recurrent.page.concepts.count ||
+        reader->calls!=reads || !sqlite3_get_autocommit(db)) return -1;
+    return 0;
+}
+
 static int exercise_scheduler(sqlite3 *db,const R2CISingleFileExpected *expected)
 {
     R2CISingleScheduler scheduler={0};R2EvidenceGeneration owner={0};
@@ -95,6 +148,7 @@ static int exercise_scheduler(sqlite3 *db,const R2CISingleFileExpected *expected
         report.lane!=R2_CI_SINGLE_LANE_FEED || report.scan!=scan ||
         scheduler.recurrent.turn_scan || scheduler.next!=R2_CI_SINGLE_LANE_GAP ||
         reader.calls || !sqlite3_get_autocommit(db)) return -1;
+    if(exercise_concept_discovery(db,expected,&scheduler,&reader)) return -1;
     r2_ci_single_file_scheduler_reset(&scheduler);
     return scheduler.db?-1:0;
 }

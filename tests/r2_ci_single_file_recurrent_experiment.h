@@ -151,6 +151,10 @@ static inline int r2_ci_single_file_discovery(sqlite3 *db,const R2CISingleFileEx
     } else if(lane==R2_CI_RECURRENT_KNOWLEDGE && kind==R2_CI_KNOWLEDGE_ASSOCIATION) {
         saved=&r->associations;mask=R2_CI_DISCOVERY_ASSOCIATION;
         maximum="SELECT coalesce(max(edge_ref),0) FROM main.ci_relation;";
+    } else if(lane==R2_CI_RECURRENT_CONCEPT) {
+        if(r->selection.thread) {out->status=R2_CI_RECURRENT_IDLE;return 0;}
+        saved=&r->concepts;mask=R2_CI_DISCOVERY_CONCEPT;
+        maximum="SELECT coalesce(max(thread),0) FROM main.ci_concept_checkpoint;";
     } else if(lane==R2_CI_RECURRENT_REFRESH && read) {
         saved=&r->refresh;mask=R2_CI_DISCOVERY_REFRESH;
         maximum="SELECT next_id-1 FROM main.ci_workspace_meta WHERE id=1;";
@@ -186,6 +190,14 @@ static inline int r2_ci_single_file_discovery(sqlite3 *db,const R2CISingleFileEx
         ok=!rc && p.kind==kind && r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,
             scan,p.next_after,p.count,cap,p.has_more);
         if(ok) {out->page.knowledge=p;count=p.count;next=p.next_after;more=p.has_more;}
+        else if(!rc) fault=(R2CIPageFault){0};
+    } else if(lane==R2_CI_RECURRENT_CONCEPT) {
+        R2CIConceptPage p={0};
+        int rc=r2_ci_concept_page_observed_using(&r->maintenance,db,db,db,scan.after,scan.through,cap,
+            &p,&fault,r2_ci_single_file_index_layout,expected);
+        ok=!rc && r2_ci_recurrent_page_valid(&r->maintenance,&p.workspace,&p.target,
+            scan,p.next_after,p.count,cap,p.has_more);
+        if(ok) {out->page.concepts=p;count=p.count;next=p.next_after;more=p.has_more;}
         else if(!rc) fault=(R2CIPageFault){0};
     } else {
         cap=1;

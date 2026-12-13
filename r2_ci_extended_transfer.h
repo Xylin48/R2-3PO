@@ -188,7 +188,8 @@ static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames w
          (work_names==R2_CI_STAGE_NAMES_WORKSPACE && index_names==R2_CI_STAGE_NAMES_INDEX))) return -1;
     int64_t candidate=dest->header.assessment.session.candidate;
     int64_t epoch=0,identity=0,delivery=0,stage=0;
-    if(r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
+    if(r2_ci_audit_epoch_named(index,index_names,candidate,&epoch) ||
+        r2_ci_audit_epoch_named(index,index_names,0,&identity) ||
         r2_ci_extended_observation_epoch(index,dest->header.digest,&delivery) ||
         r2_ci_stage_epoch_named(index,index_names,dest->header.digest,&stage)) return -1;
     if(fresh->stage_names!=index_names || fresh->receipt!=p->receipt || memcmp(fresh->operation,p->operation,32) ||
@@ -275,17 +276,19 @@ static inline int r2_ci_extended_result_replay_tx(sqlite3 *index,const R2CIExten
 /* Check the current review and verified destination in the same index
  * transaction as publication. This is an observed boundary after a
  * sequential native sweep. Native owners retain their write authority. */
-static inline int r2_ci_extended_publish_named_tx(sqlite3 *index,R2CIStageNames names,const R2CIExtendedPending *p,
-    const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh)
+static inline int r2_ci_extended_publish_using_tx(sqlite3 *index,R2CIStageNames names,const R2CIExtendedPending *p,
+    const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh,R2CIIndexBinding layout,const void *expected)
 {
-    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
+    if(names!=(layout?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY)) return -1;
     R2CIExtendedStage actual={0};R2CIExtendedManifestCursor cursor={0};
-    if(!index || sqlite3_get_autocommit(index) || !p || !dest || !fresh) return -1;
+    if(!index || sqlite3_get_autocommit(index) || !p || !dest || !fresh ||
+        (layout && !layout(index,expected))) return -1;
     int64_t position=0,epoch=0,identity=0,delivery=0,stage=0;int verified=0;
     int64_t candidate=dest->header.assessment.session.candidate;
     if(fresh->stage_names!=names || fresh->receipt!=p->receipt || fresh->position!=dest->position ||
         memcmp(fresh->operation,p->operation,32) ||
-        r2_ci_audit_epoch(index,candidate,&epoch) || r2_ci_audit_epoch(index,0,&identity) ||
+        r2_ci_audit_epoch_named(index,names,candidate,&epoch) ||
+        r2_ci_audit_epoch_named(index,names,0,&identity) ||
         r2_ci_stage_load_named(index,names,p->offer.manifest,&actual)!=1 || !actual.sealed ||
         actual.position!=dest->position || memcmp(actual.seal,p->offer.seal,32) ||
         r2_ci_stage_verified_cursor_named(index,names,&actual,&position,&cursor,&verified) || !verified ||
@@ -297,14 +300,14 @@ static inline int r2_ci_extended_publish_named_tx(sqlite3 *index,R2CIStageNames 
     if(epoch!=fresh->candidate_epoch || identity!=fresh->identity_epoch ||
         delivery!=fresh->delivery_epoch || stage!=fresh->stage_epoch) return 0;
     R2CIConceptReview review={0};R2CIAdoption adoption={0};
-    int n=r2_ci_concept_review_tx(index,candidate,&review);
+    int n=r2_ci_concept_review_using_tx(index,candidate,&review,layout,expected);
     if(n<0) return -1;
     if(!n) return 2;
     /* Missing current coverage can recover after the inventory lane runs.
        A complete but different review cannot authorize the old decision. */
     if(!review.inventory.complete) return 0;
     if(!r2_ci_extended_manifest_eligible(&actual.header,&cursor,&review)) return 2;
-    if(r2_ci_adoption_tx(index,&review,&adoption)<0) return -1;
+    if(r2_ci_adoption_using_tx(index,&review,&adoption,layout,expected)<0) return -1;
     if(adoption.state==R2_CI_ADOPTION_CURRENT) return 2;
     for(size_t i=0;i<p->count;i++) {
         int current=r2_ci_candidate_receipt_current_tx(index,&p->sources[i]);
@@ -324,11 +327,11 @@ static inline int r2_ci_extended_publish_named_tx(sqlite3 *index,R2CIStageNames 
        through a trigger, even if result readback itself is valid. */
     int64_t after_epoch=0,after_identity=0,after_stage=0,after_delivery=0;
     R2CIConceptReview after_review={0};
-    if(r2_ci_audit_epoch(index,candidate,&after_epoch) || after_epoch!=epoch ||
-        r2_ci_audit_epoch(index,0,&after_identity) || after_identity!=identity ||
+    if(r2_ci_audit_epoch_named(index,names,candidate,&after_epoch) || after_epoch!=epoch ||
+        r2_ci_audit_epoch_named(index,names,0,&after_identity) || after_identity!=identity ||
         r2_ci_stage_epoch_named(index,names,r.manifest,&after_stage) || after_stage!=stage ||
         r2_ci_extended_observation_epoch(index,r.manifest,&after_delivery) || after_delivery!=delivery ||
-        r2_ci_concept_review_tx(index,candidate,&after_review)!=1 ||
+        r2_ci_concept_review_using_tx(index,candidate,&after_review,layout,expected)!=1 ||
         !r2_ci_extended_manifest_eligible(&actual.header,&cursor,&after_review)) return -1;
     return 1;
 }
@@ -336,7 +339,7 @@ static inline int r2_ci_extended_publish_named_tx(sqlite3 *index,R2CIStageNames 
 static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPending *p,
     const R2CIExtendedStage *dest,const R2CIExtendedFreshness *fresh)
 {
-    return r2_ci_extended_publish_named_tx(index,R2_CI_STAGE_NAMES_LEGACY,p,dest,fresh);
+    return r2_ci_extended_publish_using_tx(index,R2_CI_STAGE_NAMES_LEGACY,p,dest,fresh,NULL,NULL);
 }
 
 /* Copy at most one frame, or verify one destination row. Separate store

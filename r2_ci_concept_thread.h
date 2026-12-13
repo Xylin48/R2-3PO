@@ -201,10 +201,29 @@ static inline R2CIConceptResult r2_ci_concept_thread_begin(const R2CICoordinator
     *out=t;return R2_CI_CONCEPT_OK;
 }
 
-/* Read persisted continuation and current review in separate snapshots.
- * A changed thread version (including dependency delivery) is distinct
- * from a changed concept review. Missing candidates remain explicit.
- * Terminal threads remain historical, never automatically resumed. */
+/* Read the persisted half in the caller's snapshot. A changed thread
+ * version is distinct from a changed candidate review. */
+static inline int r2_ci_concept_continuation_work_tx(const R2CICoordinator *binding,
+    sqlite3 *work,int64_t thread,R2CIConceptContinuation *v)
+{
+    int found=r2_ci_concept_checkpoint_latest_tx(work,thread,&v->saved);
+    if(found!=1) return found;
+    return r2_ci_thread_load_tx(work,thread,&v->thread)==1 && v->saved.version<=v->thread.version &&
+        !memcmp(v->thread.store.bytes,binding->workspace.bytes,16) &&
+        !memcmp(v->thread.target.bytes,binding->target.bytes,16) &&
+        !memcmp(v->saved.target.bytes,binding->target.bytes,16) &&
+        !memcmp(v->saved.journal.bytes,binding->journal.bytes,16)?1:-1;
+}
+
+static inline void r2_ci_concept_continuation_observed(R2CIConceptContinuation *v,int found)
+{
+    v->checkpoint_changed=v->saved.version!=v->thread.version;
+    v->candidate_missing=!found;
+    v->review_changed=!found || !r2_ci_concept_checkpoint_matches(&v->saved,&v->current);
+}
+
+/* Legacy workspace and index observations retain separate snapshots.
+ * A terminal thread remains historical, never automatically resumed. */
 static inline R2CIConceptResult r2_ci_concept_continuation(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t thread,R2CIConceptContinuation *out)
 {
@@ -214,27 +233,20 @@ static inline R2CIConceptResult r2_ci_concept_continuation(const R2CICoordinator
         !r2_ci_coordinator_same(binding,&actual) ||
         sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_ERROR;
     R2CIConceptContinuation v={0};
-    int found=r2_ci_concept_checkpoint_latest_tx(work,thread,&v.saved);
-    int tf=found==1?r2_ci_thread_load_tx(work,thread,&v.thread):0;
-    int ok=found>=0 && (found==0 || (tf==1 && v.saved.version<=v.thread.version &&
-        !memcmp(v.thread.store.bytes,binding->workspace.bytes,16) &&
-        !memcmp(v.thread.target.bytes,binding->target.bytes,16) &&
-        !memcmp(v.saved.target.bytes,binding->target.bytes,16) &&
-        !memcmp(v.saved.journal.bytes,binding->journal.bytes,16)));
-    if(r2_ci_finish(work,ok)) return R2_CI_CONCEPT_ERROR;
+    int found=r2_ci_concept_continuation_work_tx(binding,work,thread,&v);
+    if(r2_ci_finish(work,found>=0)) return R2_CI_CONCEPT_ERROR;
     if(!found) return R2_CI_CONCEPT_ABSENT;
     found=r2_ci_concept_review(index,v.saved.candidate,&v.current);
     if(found<0) return R2_CI_CONCEPT_ERROR;
-    v.checkpoint_changed=v.saved.version!=v.thread.version;
-    v.candidate_missing=!found;
-    v.review_changed=!found || !r2_ci_concept_checkpoint_matches(&v.saved,&v.current);
+    r2_ci_concept_continuation_observed(&v,found);
     *out=v;return R2_CI_CONCEPT_OK;
 }
 
 /* Bounded discovery of saved concept work. Include only nonterminal
  * threads; do not mistake a changed review for authorization to resume.
  * The page returns no old note or dependency payload. Each item is a
- * sequential observed review, not a globally atomic multi-store snapshot. */
+ * sequential observed review on legacy stores. A shared layout supplies
+ * an explicit binding predicate and uses one read transaction. */
 typedef struct {
     int64_t thread,version,candidate,reviewed_version,stage;
     R2CIThreadState state;
@@ -248,16 +260,27 @@ typedef struct {
     int has_more;
     R2CIConceptCue items[R2_CI_THREAD_PAGE_MAX];
 } R2CIConceptPage;
-static inline int r2_ci_concept_page_observed(const R2CICoordinator *binding,
+static inline int r2_ci_concept_page_observed_using(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
-    R2CIConceptPage *out,R2CIPageFault *fault)
+    R2CIConceptPage *out,R2CIPageFault *fault,R2CIIndexBinding layout,const void *expected)
 {
     if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CIConceptPage){0};
     R2CICoordinator actual={0};
-    if(!binding || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
-        r2_ci_coordinator_binding(work,queue,index,&actual) ||
+    if(!binding || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX) return -1;
+    if(layout) {
+        if(!work || work!=index || work!=queue || !sqlite3_get_autocommit(work) ||
+            sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        R2CIWorkspace snapshot={0};R2EvidenceGeneration qtarget={0};
+        if(!layout(work,expected) || r2_ci_workspace_load_tx(work,&snapshot) ||
+            r2_ci_queue_token_row(queue,&actual.queue,&qtarget) ||
+            r2_ci_consolidation_token_row(index,&actual.target) ||
+            r2_ci_delivery_token(index,&actual.journal)) return r2_ci_finish(work,0);
+        actual.workspace=snapshot.store;
+        if(!r2_ci_coordinator_same(binding,&actual) || memcmp(qtarget.bytes,actual.target.bytes,16))
+            return r2_ci_finish(work,0);
+    } else if(r2_ci_coordinator_binding(work,queue,index,&actual) ||
         !r2_ci_coordinator_same(binding,&actual)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT t.id FROM main.ci_thread t "
@@ -273,13 +296,22 @@ static inline int r2_ci_concept_page_observed(const R2CICoordinator *binding,
         if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through || n>=limit+1) {rc=SQLITE_ERROR;break;}
         ids[n++]=id;prev=id;
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE)
+        return layout?r2_ci_finish(work,0):-1;
     R2CIConceptPage p={.workspace=binding->workspace,.target=binding->target,.next_after=after};
     p.has_more=n>limit;p.count=p.has_more?limit:n;
     for(size_t i=0;i<p.count;i++) {
         R2CIConceptContinuation v={0};
-        if(r2_ci_concept_continuation(binding,work,queue,index,ids[i],&v)!=R2_CI_CONCEPT_OK ||
-            v.thread.state>=R2_CI_THREAD_COMPLETED) {
+        int found=0;
+        if(layout) {
+            if(r2_ci_concept_continuation_work_tx(binding,work,ids[i],&v)==1) {
+                int n=r2_ci_concept_review_using_tx(index,v.saved.candidate,&v.current,layout,expected);
+                found=n>=0;
+                if(found) r2_ci_concept_continuation_observed(&v,n);
+            }
+        } else found=r2_ci_concept_continuation(binding,work,queue,index,ids[i],&v)==R2_CI_CONCEPT_OK;
+        if(!found || v.thread.state>=R2_CI_THREAD_COMPLETED) {
+            if(layout) (void)r2_ci_finish(work,0);
             if(fault && sqlite3_get_autocommit(work) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(index))
                 *fault=(R2CIPageFault){.id=ids[i],.before=i};
             return -1;
@@ -290,8 +322,15 @@ static inline int r2_ci_concept_page_observed(const R2CICoordinator *binding,
             .candidate_missing=v.candidate_missing,.review=v.current.review};
         p.next_after=ids[i];
     }
+    if(layout && r2_ci_finish(work,layout(work,expected))) return -1;
     *out=p;return 0;
 }
+
+static inline int r2_ci_concept_page_observed(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
+    R2CIConceptPage *out,R2CIPageFault *fault)
+{return r2_ci_concept_page_observed_using(binding,work,queue,index,after,through,limit,out,fault,NULL,NULL);}
+
 static inline int r2_ci_concept_page(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
     R2CIConceptPage *out)

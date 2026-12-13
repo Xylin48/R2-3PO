@@ -1,6 +1,6 @@
 #ifndef R2_CI_AUDIT_EPOCH_H
 #define R2_CI_AUDIT_EPOCH_H
-#include "r2_ci_episode_sqlite.h"
+#include "r2_ci_extended_stage_schema.h"
 
 /* Each guard lives in the same transaction as the data it protects.
  * The durable scanner also pins the canonical catalog/revision epoch.
@@ -227,11 +227,19 @@ static inline int r2_ci_audit_workspace_init(sqlite3 *work)
     return r2_ci_finish(work,ok);
 }
 
-static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
+static inline int r2_ci_audit_epoch_named(sqlite3 *db,R2CIStageNames names,int64_t scope,int64_t *out)
 {
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"SELECT serial FROM main.ci_extended_audit_epoch WHERE scope=?1;",-1,&st,NULL);
+    if(!out) return -1;
     *out=0;
+    const char *sql=names==R2_CI_STAGE_NAMES_LEGACY?
+        "SELECT serial FROM main.ci_extended_audit_epoch WHERE scope=?1;":
+        names==R2_CI_STAGE_NAMES_WORKSPACE?
+        "SELECT serial FROM main.r2w_ci_extended_audit_epoch WHERE scope=?1;":
+        names==R2_CI_STAGE_NAMES_INDEX?
+        "SELECT serial FROM main.r2i_ci_extended_audit_epoch WHERE scope=?1;":NULL;
+    if(!db || !sql) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,scope);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
@@ -240,6 +248,9 @@ static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && *out>=0?0:-1;
 }
+static inline int r2_ci_audit_epoch(sqlite3 *db,int64_t scope,int64_t *out)
+{return r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_LEGACY,scope,out);}
+
 #undef R2_CI_GAP_EPOCH_BUMP
 #undef R2_CI_ROOT_EPOCH_RECORD
 #undef R2_CI_ROOT_EPOCH_REPLACE
