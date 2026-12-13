@@ -76,12 +76,28 @@ static inline int r2_ci_registry_read(sqlite3 *db,R2EvidenceOwner owner,R2CIRegi
  * Never enroll, enumerate history, or hold a destination lock over owner
  * access. 0 recorded, 1 competing probe won, -1 error. Availability is
  * observed at probe time, not a promise of current source health. */
-static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+static inline int r2_ci_registry_read_using(sqlite3 *db,R2EvidenceOwner owner,R2CIIndexBinding layout,
+    const void *layout_expected,R2CIRegistryOwner *out)
+{
+    if(!layout) return r2_ci_registry_read(db,owner,out);
+    if(!out) return -1;
+    *out=(R2CIRegistryOwner){0};
+    if(!db || !r2_ci_registry_caps(owner) || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIRegistryOwner value={0};
+    int found=layout(db,layout_expected)?r2_ci_registry_read_tx(db,owner,&value):-1;
+    if(r2_ci_finish(db,found>=0)) return -1;
+    if(found==1) *out=value;
+    return found;
+}
+
+static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+    R2CIIndexBinding layout,const void *layout_expected,
     R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
 {
     if (!out) return -1;
     *out=(R2CIRegistryOwner){0};R2CIRegistryOwner old={0};
-    int found=r2_ci_registry_read(db,owner,&old);
+    int found=r2_ci_registry_read_using(db,owner,layout,layout_expected,&old);
     if (found<0 || !read || old.observation==INT64_MAX) return -1;
     R2CIRegistryOwner next=old;next.owner=owner;next.observation++;
     R2EvidenceScopedPage p={0};int rc=read(ctx,owner,0,0,1,&p);
@@ -92,7 +108,7 @@ static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R
     r2_evidence_scoped_release(&p);
     if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIRegistryOwner current={0};int now=r2_ci_registry_read_tx(db,owner,&current);
-    if (now<0 || (bound && !bound(db,expected))) return r2_ci_finish(db,0);
+    if (now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) return r2_ci_finish(db,0);
     if (now!=found || current.observation!=old.observation) {r2_ci_finish(db,0);return 1;}
     sqlite3_stmt *st=NULL;rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_owner_probe VALUES(?1,?2,?3,?4) ON CONFLICT(owner) DO UPDATE SET observation=excluded.observation,status=excluded.status,generation=excluded.generation;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,owner);
@@ -103,10 +119,17 @@ static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     R2CIRegistryOwner receipt={0};
     if (ok) ok=r2_ci_registry_read_tx(db,owner,&receipt)==1 && receipt.observation==next.observation && receipt.status==next.status && !memcmp(receipt.last_generation.bytes,next.last_generation.bytes,16);
+    if(ok && layout) ok=layout(db,layout_expected);
     if (ok && bound) ok=bound(db,expected);
     if (r2_ci_finish(db,ok)) return -1;
     *out=receipt;return 0;
 }
+static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+    R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
+{
+    return r2_ci_registry_probe_using(db,owner,read,ctx,NULL,NULL,bound,expected,out);
+}
+
 static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,R2CIRegistryOwner *out)
 {
     return r2_ci_registry_probe_bound(db,owner,read,ctx,NULL,NULL,out);
@@ -133,15 +156,23 @@ static inline R2CIResolution r2_ci_registry_dependency_tx(sqlite3 *db,const R2CI
 #define R2_CI_DEPENDENCY_MAX 64
 /* One consistent index snapshot for a bounded group of dependencies.
  * Returns observed statuses only; fresh source reads remain mandatory. */
-static inline int r2_ci_registry_dependencies(sqlite3 *db,const R2CIRevision *refs,size_t count,R2CIResolution *out)
+static inline int r2_ci_registry_dependencies_using(sqlite3 *db,const R2CIRevision *refs,size_t count,
+    R2CIIndexBinding layout,const void *layout_expected,R2CIResolution *out)
 {
     if (!out || count>R2_CI_DEPENDENCY_MAX) return -1;
     for (size_t i=0;i<count;i++) out[i]=R2_CI_NOT_REQUESTED;
-    if (!db || !refs || !count || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if (!db || !refs || !count || !sqlite3_get_autocommit(db) ||
+        (!layout && !r2_ci_schema_ready(db)) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(layout && !layout(db,layout_expected)) return r2_ci_finish(db,0);
     R2CIResolution status[R2_CI_DEPENDENCY_MAX]={0};
     for (size_t i=0;i<count;i++) status[i]=r2_ci_registry_dependency_tx(db,&refs[i]);
     if (r2_ci_finish(db,1)) return -1;
     memcpy(out,status,count*sizeof(*out));return 0;
+}
+
+static inline int r2_ci_registry_dependencies(sqlite3 *db,const R2CIRevision *refs,size_t count,R2CIResolution *out)
+{
+    return r2_ci_registry_dependencies_using(db,refs,count,NULL,NULL,out);
 }
 
 #endif
