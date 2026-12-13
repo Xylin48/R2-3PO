@@ -9622,3 +9622,79 @@ NEXT:
   Verify final feedback, sustained acceptance, restoration and rollback.
   No live R2, main merge, deployment, production topology enrollment,
   allocation redesign or deferred subsystem integration.
+
+
+PHASE G CONTINUATION — AUDITS 823–830
+Start HEAD: 88dcc8ec9dcdccd8c44fe85762022bef35546d04
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+823 d6facdbb888680108928e7544581d62966a630f7
+  tests/r2_ci_single_file_selection_experiment.h: deterministic shared
+  gap insertion and disposition advance with workspace audit identity,
+  selected checkpoint, current review and post-write epoch verification.
+824 ccdffc6c63923da4e994fa28d6c341a9747e4769
+  r2_ci_reasoning_model.h: extract the original bounded native utterance
+  collection into one shared function with layout-specific payload and
+  gap callbacks. Legacy adapters call the same original operations.
+825 4b13ec6242cfbf7383e8a7c17699deefe79a2530
+  tests/r2_ci_single_file_reasoning_experiment.h: actual detached input
+  construction, two validated derived snapshots around native reads,
+  original JSON encoder, role-local adoption and synthesis plans.
+826 f7219e208ad85e7d3f5b97c0210c913311577eed
+  tests/r2_ci_single_file_reasoning_experiment.h: explicit parser/save
+  adapter revalidates supplied slots, actual native bytes, cumulative
+  and extended plans, offered manifests/seals before existing atomic
+  receipt and checkpoint publication.
+827 60f6f2c33a8bbb940bdf054ee83c65993adafcd2
+  tests/cognitive_single_file_binding_runtime.c: prepared classification
+  fixture uses the actual encoded input and parsed response; defines
+  yield, invalid slot, denied receipt rollback, valid publication and
+  stale checkpoint replay cases.
+828 7745908183b398f0d372e1cb78bbb881d513027c
+  r2_ci_cue_reconcile.h: explicit index-layout binding for bootstrap,
+  global visit and candidate materialization transactions; legacy
+  entry point remains a wrapper with original SQL unchanged.
+829 803d66d8cc1ece1e8d0afac73491408e590dbe8b
+  tests/r2_ci_single_file_scheduler_experiment.h: independent cue
+  reconciliation lane appended after existing 15 lanes; preserves
+  prior numeric values and restores lane on pre-operation yield.
+830 90a67f1ac1a5971cfd71a175681433a7c5c08efe
+  tests/cognitive_single_file_binding_runtime.c: defines prepared cue
+  lane yield, no native reads and round-wrap regression.
+
+Scope document: 6f5767a8ef83a3c6dc4004d5cb763013386ba646
+  docs/cognitive-integration/PHASE_G_STORAGE_EVALUATION.md
+
+EVIDENCE:
+- Actual GitHub comparison starting HEAD to Audit 830: eight ahead,
+  zero behind, six modified source/fixture files, 400 additions and
+  64 deletions, no removed files. All 36 counted original SQL string
+  fragments retained in cue reconciliation.
+- Reviewed current return handoff and relevant source; historical
+  complete cache-log review from the previous workload remains open.
+- Local commands: getent hosts github.com exited 2, no address;
+  pkg-config --modversion libpulse exited 1, missing libpulse.pc;
+  cc --version reported Debian 14.2.0. Inspected /mnt/data, /tmp/r2*,
+  /workspace*: no exact checkout found. No build or fixture execution.
+  All new C regression definitions remain unexecuted. Prior verified
+  runtime results do not apply to this head.
+- Decisions: use existing collector/encoder/parser rather than parallel
+  semantics; two shared snapshots around native reads; conservative
+  extra post-inference rereads before atomic save; append cue lane
+  without changing old lane values. Added overhead is unmeasured.
+- No production enrollment, physical R2 launch, main merge, deployment,
+  topology choice, allocation redesign or deferred subsystem integration.
+
+NEXT:
+  Audit 831: exact-tree compile and execute prepared native fixtures;
+  examine shared gap/extended input and positive extended adoption,
+  ordinary/cumulative learning, cue reconciliation under populated
+  history, and trigger effects at all owned commit boundaries. Check
+  include dependencies, return contracts, source/receipt identities and
+  stack/duplicate-read costs introduced by current input adapter.
+  Complete foreground context construction and automatic formation
+  admission parity, full single-file semantic equivalence, then
+  four-file prototype and matched workload evaluation, compatibility,
+  restore/rollback and sustained acceptance. Complete remaining
+  historical cache-log review. Do not treat source milestones as
+  acceptance or select a physical topology before evidence supports it.
