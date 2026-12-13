@@ -157,6 +157,35 @@ int main(void)
     assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,src,&receipt)==-1);
     assert(scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==1 && scalar(work,"SELECT status FROM ci_concept_reasoning;")==R2_CI_REASON_PENDING);
     sql(work,"DROP TRIGGER block_ack;");
+    /* The destination already committed. An acknowledgement must not
+       rewrite the exact historical decision or any supplied premise. */
+    R2CIReasoningReceipt original={0},restored={0};
+    assert(r2_ci_reasoning_pending_read(work,0,&original)==1);
+    const char *ack_faults[]={
+        "UPDATE ci_concept_reasoning SET status=3 WHERE id=new.id;",
+        "UPDATE ci_concept_reasoning SET note='changed note' WHERE id=new.id;",
+        "UPDATE ci_concept_reasoning SET quote_offset=quote_offset+1 WHERE id=new.id;",
+        "UPDATE ci_concept_reasoning_source SET observation=observation+1 WHERE receipt=new.id AND slot=2;",
+        "UPDATE ci_concept_reasoning_source SET digest=randomblob(32) WHERE receipt=new.id AND slot=2;"
+    };
+    for(size_t i=0;i<sizeof(ack_faults)/sizeof(ack_faults[0]);i++) {
+        char *trigger=sqlite3_mprintf("CREATE TEMP TRIGGER distort_reason_ack AFTER UPDATE OF status ON main.ci_concept_reasoning BEGIN %s END;",ack_faults[i]);
+        assert(trigger);sql(work,trigger);sqlite3_free(trigger);
+        int64_t index_writes=sqlite3_total_changes64(idx);
+        assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,NULL,&receipt)==-1 &&
+            sqlite3_get_autocommit(work) && sqlite3_total_changes64(idx)==index_writes);
+        sql(work,"DROP TRIGGER temp.distort_reason_ack;");
+        assert(r2_ci_reasoning_pending_read(work,0,&restored)==1 &&
+            r2_ci_reasoning_receipt_same(&original,&restored) &&
+            scalar(work,"SELECT status FROM ci_concept_reasoning;")==R2_CI_REASON_PENDING);
+    }
+    /* A changed valid receipt after the delivery read is not the
+       original decision; the older caller cannot acknowledge it. */
+    sql(work,"UPDATE ci_concept_reasoning SET note='changed between transactions';");
+    assert(r2_ci_reasoning_ack(work,&original,R2_CI_REASON_APPLIED)==-1 &&
+        sqlite3_get_autocommit(work) && scalar(work,"SELECT status FROM ci_concept_reasoning;")==R2_CI_REASON_PENDING);
+    sql(work,"UPDATE ci_concept_reasoning SET note='tentative comparison';");
+    assert(r2_ci_reasoning_pending_read(work,0,&restored)==1 && r2_ci_reasoning_receipt_same(&original,&restored));
     sql(src,"UPDATE r2_log_pending_conversations SET user_text='I like different apples' WHERE event_id=1;");
     assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,src,&receipt)==1 && receipt.state==R2_CI_REASON_APPLIED);
     assert(scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==1);
