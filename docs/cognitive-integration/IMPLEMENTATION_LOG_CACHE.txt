@@ -7990,3 +7990,66 @@ existing runtime-dependent full queue scan fixture. Oversized page
 guard added by same reader path; not separately fault-tested here.
 No main merge, physical deployment, database migration or deferred
 integration. No full V36-V40 acceptance claimed.
+
+
+### Audit 660 | 2026-12-13 | P5 Phase F | Native attention and prospective dependency continuity
+
+Reconstructed exact original attention and prospective headers and
+fixtures in /tmp/r2-audit659. Unchanged attention header
+9e0003a427a6cc0a8560e0a681ad0b4eeb316296 and fixture
+05787f8ed4d3bc1c69e60306aebc8f185b393b98 passed strict and ASan/UBSan
+with leak detection; no production attention edit. Preserved ranking,
+pagination, stale cue masks, dependency status and no-write contract.
+Original prospective header 56f4f705296f3a5529d4d80ada3e976425242176,
+scan header e77b2e0a30b0f188f2af09fc9c227fde67aa7b7f and fixture
+6b7075a91d7792c2e787e0a93f0b97dad967fb72 matched complete local files.
+Original full prospective fixture passed strict build and execution.
+
+New native regression reproduced failure at line 52 (exit 134):
+a revision reminder compared only the revision number and accepted
+an observation older than its saved thread dependency as WAIT.
+Production 09e4590a: resolve the original thread dependency by exact
+key and baseline revision. Absent matching dependency is malformed
+reminder error; observation regression, same-revision digest mismatch,
+lower revision or impossible revision/observation delta return UNKNOWN.
+A later valid content revision still requests reconsideration rather
+than executing or resuming a thought. Validate full-width SQLite kind,
+state and owner before enum conversion, and canonical NULL generation
+for time-only reminders. No new SQL query, schema, public interface,
+clock policy or automatic reminder action.
+
+Regression 5a43e64e covers regressed observation with identical
+content, divergent same-revision digest, altered baseline including
+precise page fault, later identical observation, four malformed
+persisted integer/generation cases, and newer revision with an older
+observation followed by valid refresh. Original cancellation, restart,
+read-only evaluation, context cue, pagination, correction and outage
+cases retained. Actual strict and ASan/UBSan/leak-detection executions
+of prospect-after and prospect-after-asan in /tmp/r2-audit659 both
+printed the fixture pass message and exited 0. Exact tested blobs:
+r2_ci_prospective.h 5f10ed813d42e1dc8a5c713a0b594c33320c4fef
+tests/cognitive_prospective_runtime.c 2c9030e480de22bb156e9128c1d5d0e83a426753.
+Both match connector commit results.
+
+Final regression sweep: all 21 reconstructed complete C fixtures
+compiled and executed with strict -std=c11 -Wall -Wextra -Werror -O2
+-I. -lsqlite3 -lcrypto and then with -O1 -g -fsanitize=address,undefined
+-fno-sanitize-recover=all -no-pie instead of -O2, ASAN_OPTIONS=
+detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1.
+All 42 executions exit 0. Git hash-object for 23 production headers
+and 21 fixtures matches 44/44 exact paths in non-truncated Git tree
+5a43e64e. Default component-scale mixed workload retained 4256
+episodes, 4259 receipts, three historical revisions and 17097 source
+reads; strict phase times 4.928 / 0.175 / 0.252 seconds; sanitized
+7.793 / 0.275 / 0.519. These runs used default fixture-directed mode,
+not a new coordinator-mode or full R2 process benchmark. This session
+51 successful fixture executions including the Audit 658 reruns
+and pre/post and final sweep runs; three failed baseline executions
+(two queue scanner, including accidental rerun after patch-script
+error, and one prospective), not included in successes.
+
+Full runtime-dependent queue scan, knowledge attention, concept
+selection, recurrent scheduler, incremental feed and V36-V40 remain
+outstanding. Local full checkout and libpulse development metadata
+unavailable. No DNS investigation, main merge, deployment, destructive
+migration or Alternate Self Lab/Living Colors integration.
