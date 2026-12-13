@@ -38,25 +38,34 @@ static inline int r2_ci_turn_scan_init(sqlite3 *db)
 
 static inline int r2_ci_turn_scan_mode(sqlite3 *db,int64_t id,const R2EvidenceGeneration *queue);
 static inline int r2_ci_turn_scan_read_tx(sqlite3 *db,int64_t id,R2CITurnScan *out);
+static inline int r2_ci_turn_scan_read_using_tx(sqlite3 *db,int64_t id,R2CIIndexBinding layout,
+    const void *expected,R2CITurnScan *out);
+
+static inline int r2_ci_turn_scan_exact_using_tx(sqlite3 *db,int64_t id,const R2EvidenceGeneration *generation,
+    int64_t after,int64_t through,int done,R2CIIndexBinding layout,const void *expected)
+{
+    R2CITurnScan actual={0};
+    return r2_ci_turn_scan_read_using_tx(db,id,layout,expected,&actual)==1 && actual.after==after && actual.through==through &&
+        actual.done==done && !memcmp(actual.generation.bytes,generation->bytes,16);
+}
 
 static inline int r2_ci_turn_scan_exact_tx(sqlite3 *db,int64_t id,const R2EvidenceGeneration *generation,
     int64_t after,int64_t through,int done)
 {
-    R2CITurnScan actual={0};
-    return r2_ci_turn_scan_read_tx(db,id,&actual)==1 && actual.after==after && actual.through==through &&
-        actual.done==done && !memcmp(actual.generation.bytes,generation->bytes,16);
+    return r2_ci_turn_scan_exact_using_tx(db,id,generation,after,through,done,NULL,NULL);
 }
 
 /* Transaction-owned range admission: used by the existing explicit scan
  * and the incremental feed. Caller must roll back on error. */
-static inline int r2_ci_turn_scan_begin_range_tx(sqlite3 *db,const R2EvidenceGeneration *generation,
-    int64_t after,int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
+static inline int r2_ci_turn_scan_begin_range_using_tx(sqlite3 *db,const R2EvidenceGeneration *generation,
+    int64_t after,int64_t through,const R2EvidenceGeneration *queue,R2CIIndexBinding layout,
+    const void *expected,int64_t *out)
 {
     if (!out) return -1;
     *out=0;
     if (!db || !r2_evidence_generation_valid(generation) || after<0 || through<after ||
         (queue && !r2_evidence_generation_valid(queue)) ||
-        sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+        sqlite3_get_autocommit(db) || (layout?!layout(db,expected):!r2_ci_schema_ready(db))) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_scan(generation,through_id,after_id,done) VALUES(?1,?2,?3,?2=?3);",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,generation->bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
@@ -73,10 +82,16 @@ static inline int r2_ci_turn_scan_begin_range_tx(sqlite3 *db,const R2EvidenceGen
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
     if(ok) ok=!r2_ci_turn_scan_mode(db,id,queue) &&
-        r2_ci_turn_scan_exact_tx(db,id,generation,after,through,after==through);
+        r2_ci_turn_scan_exact_using_tx(db,id,generation,after,through,after==through,layout,expected);
     if(!ok) return -1;
     *out=id;
     return 0;
+}
+
+static inline int r2_ci_turn_scan_begin_range_tx(sqlite3 *db,const R2EvidenceGeneration *generation,
+    int64_t after,int64_t through,const R2EvidenceGeneration *queue,int64_t *out)
+{
+    return r2_ci_turn_scan_begin_range_using_tx(db,generation,after,through,queue,NULL,NULL,out);
 }
 
 /* A new explicit scan is deliberate: later rescans can examine corrected
@@ -124,11 +139,12 @@ static inline int r2_ci_turn_scan_mode(sqlite3 *db,int64_t id,const R2EvidenceGe
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 
-static inline int r2_ci_turn_scan_read_tx(sqlite3 *db,int64_t id,R2CITurnScan *out)
+static inline int r2_ci_turn_scan_read_using_tx(sqlite3 *db,int64_t id,R2CIIndexBinding layout,
+    const void *expected,R2CITurnScan *out)
 {
     if (!out) return -1;
     *out=(R2CITurnScan){0};
-    if (!db || id<=0 || !r2_ci_schema_ready(db)) return -1;
+    if (!db || id<=0 || (layout?(sqlite3_get_autocommit(db) || !layout(db,expected)):!r2_ci_schema_ready(db))) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT generation,through_id,after_id,done FROM main.ci_turn_scan WHERE id=?1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
@@ -150,6 +166,11 @@ static inline int r2_ci_turn_scan_read_tx(sqlite3 *db,int64_t id,R2CITurnScan *o
     if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if (found) *out=s;
     return found;
+}
+
+static inline int r2_ci_turn_scan_read_tx(sqlite3 *db,int64_t id,R2CITurnScan *out)
+{
+    return r2_ci_turn_scan_read_using_tx(db,id,NULL,NULL,out);
 }
 
 /* Preserve the original standalone reader's transaction contract. */
@@ -182,15 +203,15 @@ static inline int r2_ci_turn_scan_gap_exact_tx(sqlite3 *db,int64_t scan,int64_t 
 
 /* Atomically record the examined position and any invalid-turn gap.
  * A stale scan reader cannot overwrite a newer checkpoint. */
-static inline int r2_ci_turn_scan_checkpoint_checked(sqlite3 *db,const R2CITurnScan *s,
+static inline int r2_ci_turn_scan_checkpoint_using_tx(sqlite3 *db,const R2CITurnScan *s,
     int64_t next,int done,int64_t gap,const R2EvidenceGeneration *queue,int check_mode,
-    R2CIIndexBinding bound,const void *expected)
+    R2CIIndexBinding layout,const void *layout_expected,R2CIIndexBinding bound,const void *expected)
 {
     if (!db || !s || s->id<=0 || s->done || s->after<0 || s->through<s->after ||
         !r2_evidence_generation_valid(&s->generation) || (done!=0 && done!=1) ||
         next<s->after || next>s->through || (done && next!=s->through) ||
         (!done && next==s->after) || (gap && (gap<=s->after || gap>next)) ||
-        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(db) || (layout && !layout(db,layout_expected))) return -1;
     sqlite3_stmt *st=NULL;
     int rc=(!check_mode || !r2_ci_turn_scan_mode(db,s->id,queue)) && (!bound || bound(db,expected))?
         sqlite3_prepare_v2(db,"UPDATE main.ci_turn_scan SET after_id=?1,done=?2 WHERE id=?3 AND after_id=?4 AND done=0 AND generation=?5 AND through_id=?6;",-1,&st,NULL):SQLITE_ERROR;
@@ -209,11 +230,24 @@ static inline int r2_ci_turn_scan_checkpoint_checked(sqlite3 *db,const R2CITurnS
         if (rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
-    if(ok) ok=r2_ci_turn_scan_exact_tx(db,s->id,&s->generation,next,s->through,done) &&
+    if(ok) ok=r2_ci_turn_scan_exact_using_tx(db,s->id,&s->generation,next,s->through,done,layout,layout_expected) &&
         (!gap || r2_ci_turn_scan_gap_exact_tx(db,s->id,gap));
     if(ok && check_mode) ok=!r2_ci_turn_scan_mode(db,s->id,queue);
     if(ok && bound) ok=bound(db,expected);
-    return r2_ci_finish(db,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_turn_scan_checkpoint_checked(sqlite3 *db,const R2CITurnScan *s,
+    int64_t next,int done,int64_t gap,const R2EvidenceGeneration *queue,int check_mode,
+    R2CIIndexBinding bound,const void *expected)
+{
+    if (!db || !s || s->id<=0 || s->done || s->after<0 || s->through<s->after ||
+        !r2_evidence_generation_valid(&s->generation) || (done!=0 && done!=1) ||
+        next<s->after || next>s->through || (done && next!=s->through) ||
+        (!done && next==s->after) || (gap && (gap<=s->after || gap>next)) ||
+        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(db,!r2_ci_turn_scan_checkpoint_using_tx(db,s,next,done,gap,queue,check_mode,
+        NULL,NULL,bound,expected));
 }
 /* Standalone checkpoint callers retain their original contract. The
  * actual scanner always checks its original direct/queue mode inside
