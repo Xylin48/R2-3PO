@@ -110,17 +110,16 @@ static inline int r2_ci_history_scan_same(const R2CIHistoryScan *a,const R2CIHis
 /* Compare-and-set a durable progress receipt. A completed pass stays
  * readable until the owner explicitly starts another pass. No cache
  * transaction spans native owner reads or an index transaction. */
-static inline int r2_ci_history_scan_write(sqlite3 *work,const R2CICoordinator *b,
+static inline int r2_ci_history_scan_write_tx(sqlite3 *work,const R2CICoordinator *b,
     const R2CIHistoryScan *expected,const R2CIHistoryScan *next)
 {
     if(!work || !b || !r2_ci_history_scan_valid(next) ||
-        !sqlite3_get_autocommit(work) ||
-        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(work) || sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIHistoryScan old={0};
     int found=r2_ci_history_scan_read(work,b,next->candidate,&old);
-    if(found<0) return r2_ci_finish(work,0);
+    if(found<0) return -1;
     if(expected?(found!=1 || !r2_ci_history_scan_same(expected,&old)):found!=0) {
-        r2_ci_finish(work,0);return 1;
+        return 1;
     }
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
@@ -153,7 +152,20 @@ static inline int r2_ci_history_scan_write(sqlite3 *work,const R2CICoordinator *
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
         if(ok) ok=r2_ci_history_completed_read(work,b,next->candidate,&saved)==1 && r2_ci_history_scan_same(&saved,next);
     }
-    return r2_ci_finish(work,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_history_scan_write(sqlite3 *work,const R2CICoordinator *b,
+    const R2CIHistoryScan *expected,const R2CIHistoryScan *next)
+{
+    if(!work || !sqlite3_get_autocommit(work) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int rc=r2_ci_history_scan_write_tx(work,b,expected,next);
+    if(rc) {
+        if(sqlite3_exec(work,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        return rc;
+    }
+    return r2_ci_finish(work,1);
 }
 
 /* Get current ledger boundary without counting its whole history. */
@@ -167,22 +179,26 @@ static inline int r2_ci_history_scan_boundary(sqlite3 *index,int64_t candidate,i
 /* 0 current, 1 changed/missing, 2 unavailable, 3 competing observation,
  * -1 error. Source receipt is the original classified revision. Probe
  * and refresh its actual owner through the existing registry. */
-static inline int r2_ci_history_scan_source(sqlite3 *index,const R2CIRevision *expected,
-    R2CISourceReader read,void *source)
+static inline int r2_ci_history_scan_source_using(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *context)
 {
     R2CIRegistryOwner owner={0};
-    int rc=r2_ci_registry_probe(index,expected->key.owner,read,source,&owner);
+    int rc=r2_ci_registry_probe_using(index,expected->key.owner,read,source,layout,context,NULL,NULL,&owner);
     if(rc) return rc<0?-1:3;
     if(owner.status!=R2_CI_RESOLVED) return 2;
     if(memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return 2;
     R2CIRevision now={0};R2EvidenceScopedPage p={0};
-    rc=r2_ci_revision_refresh(index,&expected->key,read,source,&now,&p);
+    rc=r2_ci_revision_refresh_using(index,&expected->key,read,source,layout,context,NULL,NULL,&now,&p);
     r2_evidence_scoped_release(&p);
     if(rc) return rc<0?-1:3;
     if(now.status==R2_CI_MISSING) return 1;
     if(now.status!=R2_CI_RESOLVED) return 2;
     return r2_ci_revision_matches(expected,&now)?0:1;
 }
+
+static inline int r2_ci_history_scan_source(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source)
+{return r2_ci_history_scan_source_using(index,expected,read,source,NULL,NULL);}
 
 typedef enum {
     R2_CI_HISTORY_ERROR=-1,R2_CI_HISTORY_IDLE=0,R2_CI_HISTORY_PROGRESS,
