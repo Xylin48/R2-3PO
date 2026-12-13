@@ -48,14 +48,14 @@ static inline int r2_ci_history_row_read(sqlite3_stmt *st,R2CIHistoryRow *out)
     memcpy(a->digest,ad,32);memcpy(b->digest,bd,32);
     *out=row;return 0;
 }
-static inline int r2_ci_candidate_history_page(sqlite3 *db,int64_t candidate,
-    int64_t after,int64_t through,size_t limit,R2CIHistoryPage *out)
+static inline int r2_ci_candidate_history_page_using_tx(sqlite3 *db,int64_t candidate,
+    int64_t after,int64_t through,size_t limit,R2CIIndexBinding layout,const void *expected,R2CIHistoryPage *out)
 {
     if(!out) return -1;
     *out=(R2CIHistoryPage){0};
     if(!db || candidate<=0 || after<0 || through<after || !limit ||
-        limit>R2_CI_CANDIDATE_LIMIT || !sqlite3_get_autocommit(db) ||
-        !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        limit>R2_CI_CANDIDATE_LIMIT || sqlite3_get_autocommit(db) ||
+        (layout?!layout(db,expected):!r2_ci_schema_ready(db))) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT 1 FROM main.ci_candidate WHERE id=?1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
@@ -63,10 +63,7 @@ static inline int r2_ci_candidate_history_page(sqlite3 *db,int64_t candidate,
     int found=rc==SQLITE_ROW;
     if(found) rc=sqlite3_step(st);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if(!ok || !found) {
-        if(r2_ci_finish(db,ok)) return -1;
-        return 0;
-    }
+    if(!ok || !found) return ok?0:-1;
     R2CIHistoryPage p={.candidate=candidate,.after=after,.through=through,.next_after=after};
     st=NULL;
     rc=sqlite3_prepare_v2(db,
@@ -90,7 +87,21 @@ static inline int r2_ci_candidate_history_page(sqlite3 *db,int64_t candidate,
         p.rows[p.count++]=row;p.next_after=row.id;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if(r2_ci_finish(db,ok)) return -1;
+    if(!ok || (layout && !layout(db,expected))) return -1;
     *out=p;return 1;
+}
+
+static inline int r2_ci_candidate_history_page(sqlite3 *db,int64_t candidate,
+    int64_t after,int64_t through,size_t limit,R2CIHistoryPage *out)
+{
+    if(!out) return -1;
+    *out=(R2CIHistoryPage){0};
+    if(!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIHistoryPage p={0};
+    int n=r2_ci_candidate_history_page_using_tx(db,candidate,after,through,limit,NULL,NULL,&p);
+    if(r2_ci_finish(db,n>=0)) return -1;
+    if(n==1) *out=p;
+    return n;
 }
 #endif
