@@ -7644,3 +7644,42 @@ component-scale completion for independent model knowledge revision
 or full system performance acceptance. No main merge, physical
 deployment, DNS investigation, destructive migrations, Alternate
 Self Lab or Living Colors integration.
+
+
+### Audit 652 | 2026-12-13 | P5 Phase F | Workspace restored-observation and enum integrity
+
+Reconstructed exact committed r2_ci_workspace.h (15069 bytes,
+915808cfcce5cc457a9b0f6fc85595e7c70f4a21) and
+tests/cognitive_workspace_runtime.c (5309 bytes,
+1dab9ce8e0adf3bfa684694b0e7d0cc75b4e78ab) in /tmp/r2-audit652
+using previously verified prerequisite headers. Original full workspace
+fixture passed strict compilation and execution. New native regression
+reproduced failure (exit 134): an active workspace receipt with a newer
+observation was treated as valid for reactivation against a regressed
+index observation of identical bytes. Matching content does not establish
+non-regressing observation identity. Suspended rebinding could also
+replace the saved observation with an older one. The payload resolver
+previously did not check the observation against its saved activation.
+Require non-regressing observed counter relative to the existing
+activation, preserve the previous workspace on failure, release payload
+and return STALE for a matching but regressed fresh observation.
+Same-content later observations remain valid. No recovery loop added to
+production; test explicitly refreshes the source to demonstrate recovery.
+Also read and validate full-width SQLite owner, priority and state
+before narrowing to C enums, preventing checkpoint readback from
+accepting invalid wide integers that alias legitimate values.
+No new SQL query, schema or public API change.
+
+Production 00016bb7; regression fa89b06c. Actual strict build and
+ASan/UBSan/leak-detection build and execution in /tmp/r2-audit652 using
+Audit 648 compiler/link flags; workspace-after and workspace-after-asan
+both printed "Cognitive revision-aware workspace fixture passed." and
+exited 0. Tests cover rejected active/suspended rebind, stale payload,
+later non-regressing refresh, and two malformed wide-integer checkpoint
+writes with rollback to the previous durable active state. The command's
+trailing unrelated grep returned 1; both compiler and fixture executions
+completed successfully before that grep. Exact tested local Git blobs:
+r2_ci_workspace.h 3f194a32fb406b7c86281ab024dcd7699cfc87a2
+tests/cognitive_workspace_runtime.c 54dfe6bdf1b72d3eb1f49f9640dda7dcd2da3c91.
+Connector update results match both blob IDs. No full scheduler or R2
+process test, no main merge, physical deployment or deferred integration.
