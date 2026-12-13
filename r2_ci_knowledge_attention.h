@@ -129,25 +129,28 @@ static inline int r2_ci_knowledge_collect_key(sqlite3 *index,R2CIKnowledgeKind k
  * source payload from this page. Resolve fresh native evidence for use.
  * A selected hypothesis can be pinned with r2_ci_concept_review before
  * committing its continuation; discovery is not a review receipt. */
-static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
-    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out,R2CIPageFault *fault)
+static inline int r2_ci_knowledge_page_observed_using(sqlite3 *work,sqlite3 *index,
+    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out,R2CIPageFault *fault,
+    R2CIIndexBinding layout,const void *expected)
 {
     if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
     *out=(R2CIKnowledgePage){0};
-    if(!work || !index || work==index || kind<1 || kind>2 ||
+    if(!work || !index || (layout?work!=index:work==index) || kind<1 || kind>2 ||
         after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
-        !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
+        !sqlite3_get_autocommit(work) || !sqlite3_get_autocommit(index) || (!layout && !r2_ci_schema_ready(index))) return -1;
     R2CIWorkspace w={0};R2CIDelivery delivery={0};
-    if(!r2_ci_workspace_db_ready(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if((!layout && !r2_ci_workspace_db_ready(work)) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(layout && !layout(work,expected)) return r2_ci_finish(work,0);
     int work_ok=!r2_ci_workspace_load_tx(work,&w) && !r2_ci_delivery_cursor_tx(work,&delivery);
-    if(r2_ci_finish(work,work_ok)) return -1;
+    if(layout) {if(!work_ok) return r2_ci_finish(work,0);}
+    else if(r2_ci_finish(work,work_ok)) return -1;
     R2CIKnowledgePage p={.workspace=w.store,.workspace_generation=w.generation,.kind=kind,.next_after=after};
     R2CIKnowledgeItem candidates[R2_CI_THREAD_PAGE_MAX+1]={0};
     size_t n=0;
-    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!layout && sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2EvidenceGeneration journal={0};
-    int ok=r2_ci_consolidation_token(index,&p.target)==0 && !r2_ci_delivery_token(index,&journal) &&
+    int ok=(layout?r2_ci_consolidation_token_row(index,&p.target):r2_ci_consolidation_token(index,&p.target))==0 && !r2_ci_delivery_token(index,&journal) &&
         !memcmp(delivery.target.bytes,p.target.bytes,16) && !memcmp(delivery.journal.bytes,journal.bytes,16);
     uint64_t current=0;
     R2EvidenceKey keys[R2_CI_WORKSPACE_MAX]={0};
@@ -190,11 +193,18 @@ static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
         }
         if(!ok) local=(R2CIPageFault){.id=item->id,.before=i};
     }
+    if(ok && layout) ok=layout(index,expected);
     if(r2_ci_finish(index,ok)) {
         if(fault && sqlite3_get_autocommit(index)) *fault=local;
         return -1;
     }
     *out=p;return 0;
+}
+
+static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
+    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out,R2CIPageFault *fault)
+{
+    return r2_ci_knowledge_page_observed_using(work,index,kind,after,through,limit,out,fault,NULL,NULL);
 }
 static inline int r2_ci_knowledge_page(sqlite3 *work,sqlite3 *index,
     R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out)
