@@ -115,3 +115,15 @@ is an endpoint gauge, not a process RSS or system cache measurement.
 Record profile trials separately from uninstrumented timing trials: the
 diagnostics themselves have a cost. Report per-phase/restart records
 separately; never sum end cache sizes across short-lived readers.
+
+### Detached restore claim boundaries
+
+Restore acquires the native source directory and distinct derived parent directory
+locks before verification, holds them through staging and validates their identities
+before non-replacing publication. This coordinates with current cooperating writers,
+not arbitrary or older processes. The handoff report separates claimed jobs with an
+exact anchored durable receipt from those lacking one. The former may replay an
+acknowledgment through the runtime's original checks; the latter require ownership
+reconciliation before retry across a lock-domain change. A current attempt owner
+record is not proof that a process stopped. Historical owner attempts are retained.
+No ownership transfer, retry, or database mutation is performed by this report.

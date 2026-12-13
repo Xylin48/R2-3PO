@@ -208,10 +208,11 @@ def _exclusive_native_directory(root: Path):
 
 @contextmanager
 def _exclusive_snapshot_directories(native_fd: int, root: Path,
-                                    cognitive_paths: dict[str, Path] | None, destination: Path):
+                                    cognitive_paths: dict[str, Path] | None, destination: Path | None = None):
     """Same parent-directory flock contract as the cooperating scheduler.
 
-    The destination is also locked against concurrent snapshot publication.
+    Capture also locks its destination; restore publishes a new directory
+    with a non-replacing rename and locks only the sealed source parents.
     An absent configured parent remains an absent role; it must not appear
     during this capture. Independent device writers still require shutdown.
     """
@@ -220,7 +221,8 @@ def _exclusive_snapshot_directories(native_fd: int, root: Path,
     observations = {root.absolute(): (native.st_dev, native.st_ino)}
     descriptors = []
     parents = [path.parent.absolute() for path in (cognitive_paths or {}).values()]
-    parents.append(destination.absolute())
+    if destination is not None:
+        parents.append(destination.absolute())
 
     def validate():
         for path, expected in observations.items():
@@ -244,7 +246,7 @@ def _exclusive_snapshot_directories(native_fd: int, root: Path,
             try:
                 fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
             except FileNotFoundError:
-                if path == destination.absolute():
+                if destination is not None and path == destination.absolute():
                     raise
                 observations[path] = None
                 continue
@@ -1124,6 +1126,40 @@ def audit_cognitive_handoffs(paths: dict[str, Path], binding: dict[str, Any]) ->
         result["job_states"] = {str(row[0]): row[1] for row in db.execute(
             "SELECT state,count(*) FROM queue.ci_job GROUP BY state ORDER BY state")}
 
+        # A durable, exactly anchored receipt permits replay of its acknowledgment.
+        # Without it, a detached copy cannot prove the original claim owner stopped.
+        marked = "0"
+        if table_exists("queue", "ci_job_claim_owner"):
+            check("claim_owner_record", """
+                SELECT o.job FROM queue.ci_job_claim_owner o
+                LEFT JOIN queue.ci_job j ON j.id=o.job
+                WHERE j.id IS NULL OR typeof(o.attempt)<>'integer' OR o.attempt<=0
+                   OR o.attempt>j.attempt OR typeof(o.owner)<>'blob'
+                   OR length(o.owner)<>16 OR o.owner=zeroblob(16)
+                ORDER BY o.job
+            """)
+            marked = """EXISTS(SELECT 1 FROM queue.ci_job_claim_owner o
+                WHERE o.job=j.id AND o.attempt=j.attempt
+                  AND typeof(o.owner)='blob' AND length(o.owner)=16 AND o.owner<>zeroblob(16))"""
+        else:
+            result["checks"]["claim_owner_record"] = {"status": "not_checked", "reason": "legacy schema"}
+        recovery = {"claimed": 0, "receipt_replayable": 0, "requires_owner_reconciliation": 0,
+                    "marked_current_attempt": 0, "unmarked_current_attempt": 0}
+        for replayable, owned, count in db.execute(f"""
+            SELECT EXISTS(SELECT 1 FROM idx.ci_turn_receipt r
+                JOIN idx.ci_episode e ON e.id=r.episode AND e.kind='conversation_turn'
+                JOIN idx.ci_ref a ON a.id=e.anchor_ref
+                JOIN idx.ci_member m ON m.episode_id=e.id AND m.ref_id=e.anchor_ref AND m.role=1
+                WHERE r.generation=j.generation AND r.owner=j.owner AND r.native_id=j.native_id
+                  AND r.revision=j.revision AND r.digest=j.digest AND r.method=j.method
+                  AND a.generation=r.generation AND a.owner=r.owner AND a.native_id=r.native_id),
+                {marked}, count(*) FROM queue.ci_job j WHERE j.state=2 GROUP BY 1,2
+        """):
+            recovery["claimed"] += count
+            recovery["receipt_replayable" if replayable else "requires_owner_reconciliation"] += count
+            recovery["marked_current_attempt" if owned else "unmarked_current_attempt"] += count
+        result["claim_recovery"] = recovery
+
         if table_exists("idx", "ci_turn_feed"):
             selected = db.execute("""
                 SELECT f.scan_id,s.generation,s.through_id,s.after_id,s.done,q.queue
@@ -1474,7 +1510,8 @@ def restore_snapshot_set(source: Path, destination: Path, *,
         raise ValueError("restore destination must be outside the source snapshot")
     stage = None
     published = False
-    with _exclusive_native_directory(source):
+    with _exclusive_native_directory(source) as native_fd, _exclusive_snapshot_directories(
+            native_fd, source, {name: source / name for name in COGNITIVE_DATABASES}) as validate_directories:
         manifest = verify_snapshot_manifest(source)
         original = _restore_audit(source, manifest, legacy_memory_only, allow_native_provision)
         original_manifest = _snapshot_digest(source / SNAPSHOT_MANIFEST)
@@ -1509,6 +1546,7 @@ def restore_snapshot_set(source: Path, destination: Path, *,
             if verify_snapshot_manifest(stage) != manifest:
                 raise ValueError("restored bytes changed during logical audit")
             _sync_directory(stage)
+            validate_directories()
             _rename_new_directory(stage, destination)
             published = True
             # Do not delete a published set if the final directory sync

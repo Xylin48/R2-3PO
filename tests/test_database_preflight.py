@@ -476,21 +476,38 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertEqual(observe()["status"], "checked")
             self.assertEqual(observe()["job_states"], {"2":1})
             self.assertEqual(observe()["checks"]["native_feed"]["examined_through"], 9)
+            self.assertEqual(observe()["claim_recovery"], {
+                "claimed": 1, "receipt_replayable": 1, "requires_owner_reconciliation": 0,
+                "marked_current_attempt": 0, "unmarked_current_attempt": 1})
+            with contextlib.closing(sqlite3.connect(index)) as db, db:
+                db.execute("INSERT INTO ci_source_revision VALUES(?,2,10,2,1,1,?)", (generation,digest))
+            with contextlib.closing(sqlite3.connect(queue)) as db, db:
+                db.execute("INSERT INTO ci_job VALUES(2,?,2,10,1,?,1,1,2,1,NULL)", (generation,digest))
+                db.execute("CREATE TABLE ci_job_claim_owner(job INTEGER PRIMARY KEY,attempt INTEGER,owner BLOB)")
+                db.execute("INSERT INTO ci_job_claim_owner VALUES(2,1,?)", (bytes([5])*16,))
+            self.assertEqual(observe()["claim_recovery"], {
+                "claimed": 2, "receipt_replayable": 1, "requires_owner_reconciliation": 1,
+                "marked_current_attempt": 1, "unmarked_current_attempt": 1})
+            with contextlib.closing(sqlite3.connect(queue)) as db, db:
+                db.execute("UPDATE ci_job_claim_owner SET attempt=2 WHERE job=2")
+            self.assertEqual(observe()["checks"]["claim_owner_record"]["violations"], 1)
+            with contextlib.closing(sqlite3.connect(queue)) as db, db:
+                db.execute("UPDATE ci_job_claim_owner SET attempt=1 WHERE job=2")
             # A receipt with an unacknowledged claim is valid crash recovery.
             # An acknowledgment for the wrong episode is not.
             with contextlib.closing(sqlite3.connect(queue)) as db, db:
-                db.execute("UPDATE ci_job SET state=5,episode=8")
+                db.execute("UPDATE ci_job SET state=5,episode=8 WHERE id=1")
             self.assertEqual(observe()["checks"]["acknowledged_turn_receipt"]["violations"], 1)
             with contextlib.closing(sqlite3.connect(queue)) as db, db:
-                db.execute("UPDATE ci_job SET episode=7")
+                db.execute("UPDATE ci_job SET episode=7 WHERE id=1")
             with contextlib.closing(sqlite3.connect(index)) as db, db:
-                db.execute("UPDATE ci_source_revision SET observation=0")
+                db.execute("UPDATE ci_source_revision SET observation=0 WHERE native_id=9")
                 db.execute("DELETE FROM ci_member")
             bad = observe()["checks"]
             self.assertEqual(bad["job_observation"]["violations"], 1)
             self.assertEqual(bad["turn_receipt_anchor"]["violations"], 1)
             with contextlib.closing(sqlite3.connect(index)) as db, db:
-                db.execute("UPDATE ci_source_revision SET observation=2")
+                db.execute("UPDATE ci_source_revision SET observation=2 WHERE native_id=9")
                 db.execute("INSERT INTO ci_member VALUES(7,1,1)")
                 db.execute("DELETE FROM ci_change WHERE id=6")
                 db.execute("UPDATE ci_turn_scan SET through_id=11,after_id=5")
@@ -578,6 +595,15 @@ class DatabasePreflightTests(unittest.TestCase):
             sealed, restored = root.parent / "sealed", root.parent / "restored"
             audit.create_snapshot_set(root, sealed, cognitive_paths=paths)
             before = audit.verify_snapshot_manifest(sealed)
+            fd = os.open(sealed / "Cognitive", os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaisesRegex(OSError, "derived or snapshot directory is in use"):
+                    audit.restore_snapshot_set(sealed, restored)
+                self.assertFalse(restored.exists())
+                self.assertEqual(list(root.parent.glob(".r2-restore-*")), [])
+            finally:
+                os.close(fd)
             result = audit.restore_snapshot_set(sealed, restored)
             self.assertEqual(result["status"], "restored")
             self.assertFalse(result["activated"])
