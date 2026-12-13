@@ -5,6 +5,8 @@
 /* Notifications identify observed changes, not native writer commits.
  * No payload or historical status is copied. Consumers review current
  * observed receipts; transient intermediate states may be coalesced. */
+static inline int r2_ci_delivery_token(sqlite3 *db,R2EvidenceGeneration *out);
+
 static inline int r2_ci_delivery_init(sqlite3 *db)
 {
     R2EvidenceGeneration target={0};
@@ -24,11 +26,17 @@ static inline int r2_ci_delivery_init(sqlite3 *db)
         "CREATE TRIGGER main.ci_change_record_update AFTER UPDATE ON ci_source_revision WHEN old.status IS NOT new.status OR old.revision IS NOT new.revision OR old.digest IS NOT new.digest BEGIN INSERT INTO ci_change(owner,generation,native_id) VALUES(new.owner,new.generation,new.native_id); END;",NULL,NULL,NULL)==SQLITE_OK;
     int64_t n=0;
     if(ok) ok=!r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='trigger' AND name IN('ci_change_owner_insert','ci_change_owner_update','ci_change_record_insert','ci_change_record_update');",&n) && n==4;
+    R2EvidenceGeneration journal={0};sqlite3_stmt *shape=NULL;
+    if(ok) ok=r2_ci_target_bound(db,&target) && !r2_ci_delivery_token(db,&journal) &&
+        sqlite3_prepare_v2(db,"SELECT id,owner,generation,native_id FROM main.ci_change LIMIT 0;",-1,&shape,NULL)==SQLITE_OK;
+    if(sqlite3_finalize(shape)!=SQLITE_OK) ok=0;
     return r2_ci_finish(db,ok);
 }
 static inline int r2_ci_delivery_token(sqlite3 *db,R2EvidenceGeneration *out)
 {
-    *out=(R2EvidenceGeneration){0};sqlite3_stmt *st=NULL;
+    if(!out) return -1;
+    *out=(R2EvidenceGeneration){0};if(!db) return -1;
+    sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT token FROM main.ci_change_meta WHERE id=1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     const void *p=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_BLOB && sqlite3_column_bytes(st,0)==16?sqlite3_column_blob(st,0):NULL;
@@ -41,14 +49,18 @@ typedef struct {int64_t id;R2EvidenceOwner owner;R2EvidenceKey key;int exact;} R
 /* Fetch next event or exact active event. No source access. */
 static inline int r2_ci_delivery_read(sqlite3 *db,int64_t after,int64_t exact,R2CIChange *out)
 {
-    *out=(R2CIChange){0};sqlite3_stmt *st=NULL;
+    if(!out) return -1;
+    *out=(R2CIChange){0};if(!db || after<0 || exact<0) return -1;
+    sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,exact?"SELECT id,owner,generation,native_id FROM main.ci_change WHERE id=?1;":"SELECT id,owner,generation,native_id FROM main.ci_change WHERE id>?1 ORDER BY id LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,exact?exact:after);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;R2CIChange v={0};
     if(found) {
-        v.id=sqlite3_column_int64(st,0);v.owner=sqlite3_column_int(st,1);
-        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER && v.id>after && (!exact || v.id==exact) && r2_ci_registry_caps(v.owner);
+        v.id=sqlite3_column_int64(st,0);int64_t owner=sqlite3_column_int64(st,1);
+        int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER &&
+            owner>=1 && owner<=7 && v.id>after && (!exact || v.id==exact);
+        if(ok) {v.owner=(R2EvidenceOwner)owner;ok=r2_ci_registry_caps(v.owner)!=0;}
         if(sqlite3_column_type(st,2)!=SQLITE_NULL || sqlite3_column_type(st,3)!=SQLITE_NULL) {
             const void *g=sqlite3_column_type(st,2)==SQLITE_BLOB && sqlite3_column_bytes(st,2)==16?sqlite3_column_blob(st,2):NULL;
             v.exact=1;v.key.owner=v.owner;v.key.id=sqlite3_column_int64(st,3);
@@ -91,7 +103,10 @@ static inline int r2_ci_delivery_workspace_init(sqlite3 *db,sqlite3 *index)
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,want.journal.bytes,16,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    R2CIDelivery actual={0};if(ok) ok=!r2_ci_delivery_cursor_tx(db,&actual) && !memcmp(actual.target.bytes,want.target.bytes,16) && !memcmp(actual.journal.bytes,want.journal.bytes,16);
+    int inserted=ok?sqlite3_changes(db):0;
+    R2CIDelivery actual={0};if(ok) ok=(inserted==0 || inserted==1) && !r2_ci_delivery_cursor_tx(db,&actual) &&
+        !memcmp(actual.target.bytes,want.target.bytes,16) && !memcmp(actual.journal.bytes,want.journal.bytes,16) &&
+        (!inserted || r2_ci_delivery_equal(&actual,&want));
     return r2_ci_finish(db,ok);
 }
 /* CAS cursor, after the thread checkpoint commits. Replay is harmless
