@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -275,6 +277,49 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
             "progress": progress(workspace, cohorts)}
 
 
+@contextmanager
+def mixed_fixture_directory(args):
+    """Keep only this disposable fixture when explicitly requested.
+    Never retain a live installation or copy arbitrary host directories."""
+    base = Path(tempfile.mkdtemp(prefix="r2-mixed-extended-"))
+    with fixture.LocalOllama.lock:
+        start = len(fixture.LocalOllama.requests)
+    retained = False
+    try:
+        yield base
+    except BaseException as error:
+        if args.keep_failure:
+            retained = True
+            print(f"Retained failed synthetic fixture: {base}", file=sys.stderr, flush=True)
+            try:
+                query = PRESSURE_QUERY if args.crowd_recall else RECALL_QUERY
+                with fixture.LocalOllama.lock:
+                    requests = [
+                        request for request in fixture.LocalOllama.requests[start:]
+                        if request.get("messages") and
+                        request["messages"][-1].get("content") == query
+                    ]
+                report = {
+                    "configuration": vars(args),
+                    "error_type": type(error).__name__,
+                    "error": str(error),
+                    "recall_requests": requests,
+                    "scope": "synthetic fixture only; no live installation",
+                }
+                with (base / "failure.json").open("x", encoding="utf-8") as output:
+                    json.dump(report, output, indent=2)
+                    output.write("\n")
+            except Exception as report_error:
+                # A diagnostic failure must not replace the actual test
+                # failure. The original logs and stores are still retained.
+                print(f"Could not write failure report: {report_error}",
+                      file=sys.stderr, flush=True)
+        raise
+    finally:
+        if not retained:
+            shutil.rmtree(base)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--boundary", type=int, choices=(3, 4), default=3,
@@ -282,6 +327,8 @@ def main() -> int:
     parser.add_argument("--correct-before-publication", action="store_true")
     parser.add_argument("--crowd-recall", action="store_true",
                         help="Require exact current adoption from beyond 12 earlier native topic matches")
+    parser.add_argument("--keep-failure", action="store_true",
+                        help="Retain failed disposable stores, logs and exact synthetic recall requests")
     parser.add_argument("--history", type=int, default=1024)
     parser.add_argument("--turns", type=int, default=12)
     parser.add_argument("--interval", type=float, default=.5, help="Seconds between foreground requests")
@@ -293,12 +340,11 @@ def main() -> int:
         parser.error("the correction case starts before destination publication")
     if args.crowd_recall and args.correct_before_publication:
         parser.error("the late-current-adoption case requires an unchanged original basis")
-    with tempfile.TemporaryDirectory(prefix="r2-mixed-extended-") as tmp:
-        base = Path(tmp)
-        if args.crowd_recall:
-            fixture.LocalOllama.compatibility_retrieval_plans = {PRESSURE_QUERY: PRESSURE_PLAN}
+    with mixed_fixture_directory(args) as base:
         server, thread = fixture.serve()
         try:
+            if args.crowd_recall:
+                fixture.LocalOllama.compatibility_retrieval_plans = {PRESSURE_QUERY: PRESSURE_PLAN}
             os.environ["R2_TEST_COGNITIVE"] = "1"
             binary = fixture.compile_core(base, accelerate_reflection=False)
             result = mixed_run(base, binary, f"http://127.0.0.1:{server.server_port}", args)

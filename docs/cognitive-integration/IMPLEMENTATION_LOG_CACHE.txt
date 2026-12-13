@@ -6644,3 +6644,19 @@ no sanitizer error. This reproduces the omission mechanism in the
 controlled pressure corpus. It does not prove the earlier real
 mixed-executable failure had the same cause, or establish downstream
 adoption validation, full request budget allocation or timing.
+
+
+### Audit 629 | 2026-12-12 | P5 Phase F | Retain failed mixed-fixture diagnostic evidence
+
+The mixed extended executable runner used TemporaryDirectory, which
+removed all native/derived files and logs even when the final model
+context assertion failed. Added opt-in --keep-failure. Normal success
+and ordinary non-retained failure still clean the fixture directory.
+When retention is requested, keep only the newly created disposable
+fixture root and write a failure.json with exact error/configuration
+and recall-query payloads observed in this invocation. Do not retain
+or copy a live installation. If diagnostic writing fails, retain the
+original files and re-raise the original test failure. No production
+behavior or acceptance assertion changed. This provides evidence for
+the actual large workload failure instead of forcing speculation
+after automatic cleanup. Full executable test remains outstanding.
