@@ -381,20 +381,27 @@ static inline int r2_ci_stage_verify_durable(sqlite3 *db,const unsigned char id[
     return r2_ci_stage_verify_durable_named(db,R2_CI_STAGE_NAMES_LEGACY,id);
 }
 
-/* Run a fresh verification from the seed against persisted bytes only. Pin
- * the observed database while the reader is live. On mutation, restart. */
+/* Run a fresh verification from the seed against persisted bytes only.
+ * Bind the namespace to the reader, not a fresh argument on each step.
+ * The physical data/schema version fence remains conservative: any write
+ * in the shared physical file can invalidate a namespaced reader. */
 typedef struct {
     R2CIExtendedAuditStore snapshot;
     R2CIExtendedStage stage;
     R2CIExtendedManifestCursor cursor;
     int64_t position;
+    R2CIStageNames names;
 } R2CIExtendedStageReader;
 
-static inline int r2_ci_stage_verify_begin(sqlite3 *db,const unsigned char id[32],R2CIExtendedStageReader *out)
+static inline int r2_ci_stage_verify_begin_named(sqlite3 *db,R2CIStageNames names,
+    const unsigned char id[32],R2CIExtendedStageReader *out)
 {
-    R2CIExtendedStageReader r={0};
+    if(!out) return -1;
+    *out=(R2CIExtendedStageReader){0};
+    if((unsigned)names>R2_CI_STAGE_NAMES_INDEX || !id) return -1;
+    R2CIExtendedStageReader r={.names=names};
     if(r2_ci_extended_audit_store(db,&r.snapshot)) return -1;
-    int found=r2_ci_stage_load(db,id,&r.stage);
+    int found=r2_ci_stage_load_named(db,names,id,&r.stage);
     if(found<0 || r2_ci_extended_audit_store_current(db,&r.snapshot)!=1) return -1;
     if(!found || !r.stage.sealed) return 0;
     if(r2_ci_extended_manifest_cursor_init(&r.stage.header,&r.cursor)) return -1;
@@ -402,21 +409,34 @@ static inline int r2_ci_stage_verify_begin(sqlite3 *db,const unsigned char id[32
     return 1;
 }
 
-/* 1 verified one frame, 0 finished with the expected seal, -1 inconsistent. */
-static inline int r2_ci_stage_verify_next(sqlite3 *db,R2CIExtendedStageReader *r)
+static inline int r2_ci_stage_verify_begin(sqlite3 *db,const unsigned char id[32],R2CIExtendedStageReader *out)
 {
-    if(r2_ci_extended_audit_store_current(db,&r->snapshot)!=1 || r->position==INT64_MAX) return -1;
+    return r2_ci_stage_verify_begin_named(db,R2_CI_STAGE_NAMES_LEGACY,id,out);
+}
+
+/* 1 verified one frame, 0 finished with the expected seal, -1 inconsistent. */
+static inline int r2_ci_stage_verify_next_named(sqlite3 *db,R2CIExtendedStageReader *r)
+{
+    if(!r || (unsigned)r->names>R2_CI_STAGE_NAMES_INDEX ||
+        r2_ci_extended_audit_store_current(db,&r->snapshot)!=1 || r->position==INT64_MAX) return -1;
     R2CIExtendedFrame f={0};
-    int n=r2_ci_stage_read(db,r->stage.header.digest,r->position+1,&f);
+    int n=r2_ci_stage_read_named(db,r->names,r->stage.header.digest,r->position+1,&f);
     if(r2_ci_extended_audit_store_current(db,&r->snapshot)!=1) return -1;
     if(r->position==r->stage.position) {
         unsigned char seal[32];
-        return n==0 && !r2_ci_stage_extent(db,&r->stage) && !r2_ci_extended_manifest_seal(&r->stage.header,&r->cursor,seal) &&
-            !memcmp(r->stage.seal,seal,32)?0:-1;
+        return n==0 && !r2_ci_stage_extent_named(db,r->names,&r->stage) &&
+            !r2_ci_extended_manifest_seal(&r->stage.header,&r->cursor,seal) &&
+            !memcmp(r->stage.seal,seal,32) &&
+            r2_ci_extended_audit_store_current(db,&r->snapshot)==1?0:-1;
     }
     if(n!=1 || r2_ci_extended_manifest_accept(&r->stage.header,&f,&r->cursor)) return -1;
     r->position++;
     return 1;
+}
+
+static inline int r2_ci_stage_verify_next(sqlite3 *db,R2CIExtendedStageReader *r)
+{
+    return r && r->names==R2_CI_STAGE_NAMES_LEGACY?r2_ci_stage_verify_next_named(db,r):-1;
 }
 
 /* One selected-thread turn stages at most one dependency or synthesis.
