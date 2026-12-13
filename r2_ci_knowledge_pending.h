@@ -167,11 +167,12 @@ static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeO
 
 /* 1 unchanged admissible utterance, 0 changed, 2 temporarily unavailable,
  * -1 source/registry error. Source reads never span a write transaction. */
-static inline int r2_ci_knowledge_source_current(sqlite3 *index,const R2CIKnowledgeOperation *o,
-    size_t i,R2CISourceReader read,void *source)
+static inline int r2_ci_knowledge_source_current_using(sqlite3 *index,const R2CIKnowledgeOperation *o,
+    size_t i,R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected)
 {
+    if(!index || !o || i>=o->count || !read || (layout && !sqlite3_get_autocommit(index))) return -1;
     const R2CIRevision *expected=&o->sources[i];
-    R2CIRevision current={0};R2CITurnResult rc=r2_ci_turn_refresh(index,&expected->key,read,source,&current);
+    R2CIRevision current={0};R2CITurnResult rc=r2_ci_turn_refresh_using(index,NULL,&expected->key,read,source,layout,layout_expected,&current);
     if(rc==R2_CI_TURN_ERROR) return -1;
     if(rc==R2_CI_TURN_STALE || rc==R2_CI_TURN_INCOMPLETE) return 0;
     if(rc!=R2_CI_TURN_OK) return 2;
@@ -186,8 +187,16 @@ static inline int r2_ci_knowledge_source_current(sqlite3 *index,const R2CIKnowle
         for(size_t j=0;j<2;j++) if(o->decision.slot[j]==i+1)
             valid=o->decision.offset[j]<=f->length && o->decision.length[j]<=f->length-o->decision.offset[j];
     r2_evidence_scoped_release(&p);
+    if(layout) {
+        if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        if(r2_ci_finish(index,layout(index,layout_expected))) return -1;
+    }
     return !same?2:valid?1:0;
 }
+
+static inline int r2_ci_knowledge_source_current(sqlite3 *index,const R2CIKnowledgeOperation *o,
+    size_t i,R2CISourceReader read,void *source)
+{return r2_ci_knowledge_source_current_using(index,o,i,read,source,NULL,NULL);}
 
 /* A disposable sweep belongs to the existing delivery owner. Restart
  * reopens the durable intent but begins native verification from zero.
