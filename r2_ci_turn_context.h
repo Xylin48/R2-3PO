@@ -523,4 +523,31 @@ static inline int r2_ci_turn_formation_cue_current(const R2CITurnCueReceipt *cue
     r2_evidence_scoped_release(&p);
     return ok;
 }
+
+/* The initial foreground admission examines only the two original
+ * native retrieval cues. Feedback from an actually delivered relation
+ * may later replace that selection; the caller owns turn-local state. */
+static inline int r2_ci_turn_formation_cue_select(const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *cues,
+    R2CISourceReader read,void *source,R2CITurnCueReceipt *out)
+{
+    if(!out) return -1;
+    *out=(R2CITurnCueReceipt){0};
+    if(!ids || !cues || !read || !r2_evidence_generation_valid(generation)) return -1;
+    if(count>R2_CI_CONTEXT_DIRECT_CUES) count=R2_CI_CONTEXT_DIRECT_CUES;
+    for(size_t i=0;i<count;i++) {
+        if(cues[i].key.id!=ids[i] ||
+            memcmp(cues[i].key.generation.bytes,generation->bytes,16)) continue;
+        if(r2_ci_turn_formation_cue_current(&cues[i],read,source)) {*out=cues[i];return 1;}
+    }
+    return 0;
+}
+
+static inline int r2_ci_turn_formation_bounds_match(const R2CITurnCueReceipt *cue,
+    int64_t turn,const R2EvidenceBounds *bounds)
+{
+    return cue && r2_evidence_key_valid(&cue->key) && cue->key.owner==R2_EVIDENCE_LIFE_LOG &&
+        turn>cue->key.id && bounds && bounds->owner==R2_EVIDENCE_LIFE_LOG &&
+        bounds->through>=turn && !memcmp(bounds->generation.bytes,cue->key.generation.bytes,16);
+}
 #endif
