@@ -7545,3 +7545,43 @@ tests/cognitive_consolidation_runtime.c af1eafc7328cd3715dee252c6615952c1b6d68c4
 Both connector readbacks matched the local git hash-object results.
 Full executable acceptance remains outstanding. No Daybreak scan,
 main merge, physical deployment or deferred integration.
+
+
+### Audit 650 | 2026-12-13 | P5 Phase F | Native registry and scan checkpoint integrity
+
+Reconstructed complete unchanged registry and scan headers and their
+existing fixtures in /tmp/r2-audit648. Exact baseline Git blobs:
+r2_ci_registry.h afd33553801a593feedbb4bd8c3a971de0231f88
+tests/cognitive_registry_runtime.c 84625a3f97860f53a87ce65692cf32a22ffcd49c
+r2_ci_turn_scan.h 53e8eceff79f033bcc79cd9d91508a76b75ea2e5
+tests/cognitive_turn_scan_runtime.c b8ffbbcad1a651910f0590fa9dff868348deb9d5
+Both fixtures passed strict and ASan/UBSan builds and executions
+with the same flags as Audit 648 (four actual successful runs).
+
+A new scan previously verified insert counts and optional queue
+binding but not the exact stored generation, range or initial cursor.
+Checkpoint verified update count and binding but not the resulting
+examined position or gap. Injecting a prematurely completed range
+reproduced failure of the new native rejection assertion (exit 134).
+Production correction 7fe8e722; fixture 1846d110. Validate exact
+generation, through/after and done at range admission and checkpoint
+after all writes, and verify any new gap remains exact and unresolved.
+Check direct mode as well as queue mode on admission. Read done at
+full integer width before interpretation. Preserve legacy standalone
+direct-scan schema without repair or queue-mode metadata. No schema
+or API change. The extra bounded readback and gap schema inspection
+are a V40 measurement cost, not a new native scan or inference.
+
+New native fixture: five admission/range substitutions, cursor skip,
+four removed/misidentified/marked-repaired or cursor-distorting gap
+writes, plus malformed wide completion flag. Check actual rollback,
+old direct legacy schema and nonzero range admission. All original
+restart, retry, history preservation and generation-change scenarios
+remain in the fixture. Corrected scan-after and scan-after-asan
+compiled and ran with strict and sanitizer flags, both exit 0.
+Local exact Git blobs:
+r2_ci_turn_scan.h 53fed0496132678d15e617ad8d1bfa798f5527d5
+tests/cognitive_turn_scan_runtime.c af0ffd27efc1f002cd561011ff35e16d0037e02c
+No production registry changes; no complete native scheduler run
+or full V36-V40 acceptance. No DNS investigation, main merge or
+physical deployment.
