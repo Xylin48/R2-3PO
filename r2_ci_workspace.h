@@ -229,15 +229,15 @@ static inline int r2_ci_workspace_equal(const R2CIWorkspace *a,const R2CIWorkspa
 /* Persist one coherent bounded working set, not source data. Compare the
  * loaded checkpoint generation before writing, rejecting a stale writer.
  * Caller serializes access to RAM workspace and each SQLite connection. */
-static inline int r2_ci_workspace_checkpoint(sqlite3 *db,R2CIWorkspace *w)
+static inline int r2_ci_workspace_checkpoint_tx(sqlite3 *db,const R2CIWorkspace *w)
 {
-    if (!db || !r2_ci_workspace_valid(w) || !sqlite3_get_autocommit(db) || !r2_ci_workspace_db_ready(db) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if (!db || !w || !r2_ci_workspace_valid(w) || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIWorkspace previous={0};
     int ok=r2_ci_workspace_load_tx(db,&previous)==0 && previous.generation==w->checkpoint &&
         !memcmp(previous.store.bytes,w->store.bytes,16) &&
         !memcmp(previous.quota,w->quota,sizeof(w->quota)) && previous.next_id<=w->next_id;
-    if (ok && w->generation==w->checkpoint) return r2_ci_finish(db,r2_ci_workspace_equal(w,&previous));
+    if (ok && w->generation==w->checkpoint) return r2_ci_workspace_equal(w,&previous)?0:-1;
     if (ok) ok=sqlite3_exec(db,"DELETE FROM main.ci_workspace_item;",NULL,NULL,NULL)==SQLITE_OK;
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_workspace_item VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9);",-1,&st,NULL):SQLITE_ERROR;
@@ -263,7 +263,19 @@ static inline int r2_ci_workspace_checkpoint(sqlite3 *db,R2CIWorkspace *w)
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     R2CIWorkspace saved={0};
     if (ok) ok=r2_ci_workspace_load_tx(db,&saved)==0 && r2_ci_workspace_equal(w,&saved);
-    if (r2_ci_finish(db,ok)) return -1;
+    return ok?0:-1;
+}
+
+
+/* Legacy entry point retains the original readiness and commit contract.
+ * The transaction-only implementation never changes the caller's RAM
+ * checkpoint; only the owner of a successful COMMIT may advance it. */
+static inline int r2_ci_workspace_checkpoint(sqlite3 *db,R2CIWorkspace *w)
+{
+    if(!db || !w || !r2_ci_workspace_valid(w) || !sqlite3_get_autocommit(db) ||
+        !r2_ci_workspace_db_ready(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=!r2_ci_workspace_checkpoint_tx(db,w);
+    if(r2_ci_finish(db,ok)) return -1;
     w->checkpoint=w->generation;return 0;
 }
 
