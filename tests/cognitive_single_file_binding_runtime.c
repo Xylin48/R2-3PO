@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "r2_ci_single_file_operations_experiment.h"
+#include "r2_ci_single_file_delivery_experiment.h"
 #include <stdio.h>
 
 /* Read-only binding probe. All expected values come from the detached
@@ -36,6 +36,26 @@ static int deny_workspace_update(void *context,int action,const char *first,cons
         return SQLITE_DENY;
     }
     return SQLITE_OK;
+}
+
+typedef struct {
+    sqlite3 *db;
+    R2EvidenceGeneration generation;
+    int calls,invalid;
+} R2CIExerciseReader;
+
+static int exercise_reader(void *context,R2EvidenceOwner owner,
+    int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    R2CIExerciseReader *r=context;
+    r->calls++;
+    if(!sqlite3_get_autocommit(r->db) || owner!=R2_EVIDENCE_LIFE_LOG ||
+        after || through || limit!=1 || !out) {
+        r->invalid=1;return -1;
+    }
+    *out=(R2EvidenceScopedPage){0};
+    out->generation=r->generation;
+    return 0;
 }
 
 static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
@@ -121,6 +141,33 @@ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
                 r2_ci_single_file_job_read(db,expected,id,&current)==1 &&
                 current.state==R2_CI_JOB_ACKED && current.episode==episode &&
                 r2_ci_single_file_job_replay_ack(db,expected,&second)==-1 && sqlite3_get_autocommit(db);
+        }
+    }
+    if(ok) {
+        /* A fresh owner-generation probe must happen outside the SQL
+         * transaction; the layout must be rejected before any callback
+         * when external lineage is wrong. No native data is fabricated. */
+        R2CIExerciseReader reader={.db=db};
+        reader.generation.bytes[0]=1;
+        R2CIRevision prior={.key={.owner=R2_EVIDENCE_LIFE_LOG,.id=1},
+            .revision=1,.observation=1,.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT};
+        prior.key.generation.bytes[0]=2;
+        R2CIRevision observed={0};
+        R2CISingleFileExpected wrong=*expected;wrong.source_manifest[0]^=1;
+        ok=r2_ci_knowledge_manifest_source_observe_using(db,&prior,exercise_reader,&reader,
+            r2_ci_single_file_index_layout,&wrong,&observed)==-1 &&
+            !reader.calls && sqlite3_get_autocommit(db) &&
+            r2_ci_knowledge_manifest_source_observe_using(db,&prior,exercise_reader,&reader,
+                r2_ci_single_file_index_layout,expected,&observed)==0 &&
+            reader.calls==1 && !reader.invalid && sqlite3_get_autocommit(db);
+        if(ok) {
+            int64_t absent=0;
+            R2CISingleDeliverySweep sweep={0};
+            ok=!r2_ci_scalar(db,"SELECT coalesce(max(receipt),0) FROM main.ci_extended_decision_v1;",&absent) &&
+                absent<INT64_MAX &&
+                r2_ci_single_file_delivery_step(db,expected,absent+1,&sweep,exercise_reader,&reader)==
+                    R2_CI_SINGLE_SWEEP_WAIT &&
+                reader.calls==1 && !sweep.db && sqlite3_get_autocommit(db);
         }
     }
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
