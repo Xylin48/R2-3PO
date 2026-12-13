@@ -2,67 +2,20 @@
 #define R2_CI_EXTENDED_OBSERVATION_H
 #include "r2_ci_extended_stage.h"
 
-#define R2_CI_OBSERVATION_GUARD(ROW) \
-    "INSERT INTO ci_extended_delivery_epoch_v1(manifest,serial) VALUES(" ROW ".manifest,1) " \
-    "ON CONFLICT(manifest) DO UPDATE SET serial=serial+1;"
-#define R2_CI_OBSERVATION_FROZEN(ROW) \
-    "SELECT CASE WHEN EXISTS(SELECT 1 FROM ci_extended_delivery_proof_v1 WHERE manifest=" ROW ".manifest) " \
-    "THEN RAISE(ABORT,'published delivery observation') END;"
+#include "r2_ci_extended_link_schema.h"
 
+/* Delivery tables are index-owned in both layouts. Keep the original
+ * transaction boundary; only their stage foreign keys differ. */
+static inline int r2_ci_extended_observation_init_named(sqlite3 *db,R2CIStageNames names)
+{
+    if(!db || (names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) ||
+        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(db,!r2_ci_extended_observation_schema(db,names));
+}
 static inline int r2_ci_extended_observation_init(sqlite3 *db)
 {
-    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=sqlite3_exec(db,
-        "CREATE TABLE IF NOT EXISTS main.ci_extended_delivery_epoch_v1("
-        "manifest BLOB PRIMARY KEY NOT NULL REFERENCES ci_extended_manifest_v1(id),"
-        "serial INTEGER NOT NULL CHECK(typeof(serial)='integer' AND serial>0)) WITHOUT ROWID;"
-        "CREATE TABLE IF NOT EXISTS main.ci_extended_delivery_source_v1("
-        "manifest BLOB NOT NULL,position INTEGER NOT NULL,observation INTEGER NOT NULL,"
-        "revision INTEGER NOT NULL CHECK(revision>0 AND observation>=revision),"
-        "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32),"
-        "PRIMARY KEY(manifest,position),FOREIGN KEY(manifest,position) REFERENCES ci_extended_frame_v1(manifest,position)) WITHOUT ROWID;"
-        "CREATE TABLE IF NOT EXISTS main.ci_extended_delivery_proof_v1("
-        "manifest BLOB PRIMARY KEY NOT NULL REFERENCES ci_extended_result_v1(manifest),"
-        "serial INTEGER NOT NULL,sources INTEGER NOT NULL CHECK(sources>0),"
-        "chain BLOB NOT NULL CHECK(length(chain)=32),proof BLOB NOT NULL CHECK(length(proof)=32)) WITHOUT ROWID;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_i AFTER INSERT ON ci_extended_delivery_source_v1 BEGIN "
-        R2_CI_OBSERVATION_FROZEN("new") R2_CI_OBSERVATION_GUARD("new") "END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_u AFTER UPDATE ON ci_extended_delivery_source_v1 BEGIN "
-        R2_CI_OBSERVATION_FROZEN("old") R2_CI_OBSERVATION_FROZEN("new")
-        R2_CI_OBSERVATION_GUARD("old") "END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_d AFTER DELETE ON ci_extended_delivery_source_v1 BEGIN "
-        R2_CI_OBSERVATION_FROZEN("old") R2_CI_OBSERVATION_GUARD("old") "END;"
-        /* Frame kind 1 is the existing source-frame wire/schema
-           identity; synthesis pages are not native observations. */
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_frame_i_v2 BEFORE INSERT ON ci_extended_delivery_source_v1 "
-        "WHEN typeof(new.position)<>'integer' OR new.position<=0 OR "
-        "typeof(new.observation)<>'integer' OR typeof(new.revision)<>'integer' OR "
-        "NOT EXISTS(SELECT 1 FROM ci_extended_frame_v1 WHERE manifest=new.manifest "
-        "AND position=new.position AND kind=1) "
-        "BEGIN SELECT RAISE(ABORT,'delivery observation requires source frame'); END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_frame_u_v2 BEFORE UPDATE ON ci_extended_delivery_source_v1 "
-        "WHEN typeof(new.position)<>'integer' OR new.position<=0 OR "
-        "typeof(new.observation)<>'integer' OR typeof(new.revision)<>'integer' OR "
-        "NOT EXISTS(SELECT 1 FROM ci_extended_frame_v1 WHERE manifest=new.manifest "
-        "AND position=new.position AND kind=1) "
-        "BEGIN SELECT RAISE(ABORT,'delivery observation requires source frame'); END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_key BEFORE UPDATE OF manifest,position "
-        "ON ci_extended_delivery_source_v1 BEGIN SELECT RAISE(ABORT,'immutable delivery source identity'); END;"
-        /* REPLACE may bypass the ordinary delete trigger when
-           recursive triggers are disabled. Reject the occupied key
-           before SQLite resolves its uniqueness conflict. */
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_proof_i BEFORE INSERT ON ci_extended_delivery_proof_v1 "
-        "WHEN EXISTS(SELECT 1 FROM ci_extended_delivery_proof_v1 WHERE manifest=new.manifest) "
-        "BEGIN SELECT RAISE(ABORT,'immutable delivery proof'); END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_proof_u BEFORE UPDATE ON ci_extended_delivery_proof_v1 "
-        "BEGIN SELECT RAISE(ABORT,'immutable delivery proof'); END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_ext_delivery_proof_d BEFORE DELETE ON ci_extended_delivery_proof_v1 "
-        "BEGIN SELECT RAISE(ABORT,'immutable delivery proof'); END;",
-        NULL,NULL,NULL)==SQLITE_OK;
-    return r2_ci_finish(db,ok);
+    return r2_ci_extended_observation_init_named(db,R2_CI_STAGE_NAMES_LEGACY);
 }
-#undef R2_CI_OBSERVATION_GUARD
-#undef R2_CI_OBSERVATION_FROZEN
 
 static inline int r2_ci_extended_observation_epoch(sqlite3 *db,const unsigned char id[32],int64_t *out)
 {
