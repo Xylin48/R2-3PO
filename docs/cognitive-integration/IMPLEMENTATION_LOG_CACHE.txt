@@ -6660,3 +6660,29 @@ original files and re-raise the original test failure. No production
 behavior or acceptance assertion changed. This provides evidence for
 the actual large workload failure instead of forcing speculation
 after automatic cleanup. Full executable test remains outstanding.
+
+Audit 629 local verification: exact committed context manager (1885
+ASCII bytes, FNV-1a 0fdad5b8) compiled and ran in five local Python
+cases. Normal success cleaned up with and without retention selected;
+ordinary failure cleaned up and re-raised; retained failure preserved
+its logs and exact current recall request only (older and unrelated
+requests excluded); preexisting report was not overwritten and the
+original assertion still propagated. No live installation involved.
+
+Continuation: integrated verification now has a specific reproduced
+mechanism and bounded repair. First run strict enabled/disabled
+builds, the extended semantic and entire native suite at current HEAD,
+including sanitizer coverage with suitable per-case timeouts. Run
+  python3 tests/r2_cognitive_mixed_extended.py --history 24 --turns 3 --boundary 4 --crowd-recall --keep-failure
+then the original 96-history/8-turn case at the exact previously
+recorded boundary, and its --crowd-recall variant. Retain failure
+artifacts if necessary. Distinguish cue discovery, current adoption
+review, final budget inclusion and actual native source delivery;
+do not relax freshness checks or change the test just to pass.
+The controlled SQLite reproduction confirms the positional omission
+mechanism but does not yet certify the actual mixed executable.
+Measure the additional bounded observation/index work before closing
+V40. Re-run old/new compatibility and remaining Phase F acceptance.
+DNS/loopback environment diagnosis deferred to the next Work Mode
+session at the creator's request. Phase G and physical release gates
+remain open. No main merge, deployment, Alternate Self or Living Colors.
