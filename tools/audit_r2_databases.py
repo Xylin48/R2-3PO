@@ -335,10 +335,18 @@ def _native_provision_state(root: Path) -> dict[str, Any]:
     return state
 
 
+def _complete_native_reservation(state: dict[str, Any]) -> bool:
+    """A reserved original complete set is not fresh/legacy provisioning."""
+    return (state["status"] == "reserved" and
+            not any(name in state["markers"] for name in PROVISION_MARKERS[:2]))
+
+
 def _provision_allowed(report: dict[str, Any], explicit: bool) -> bool:
     state = report["native_provision"]
     if not explicit or state["error"]:
         return False
+    if _complete_native_reservation(state):
+        return True
     if state["status"] in ("fresh", "reserving", "reserved"):
         # Native reservation happens before the cognitive scheduler is opened.
         # Existing cognitive identity is evidence of an earlier installation.
@@ -347,19 +355,34 @@ def _provision_allowed(report: dict[str, Any], explicit: bool) -> bool:
     return False
 
 
-def _provision_policy_error(report: dict[str, Any], explicit: bool) -> str | None:
+def _provision_policy_error(report: dict[str, Any], explicit: bool, *,
+                            require_startup: bool = False) -> str | None:
     state = report["native_provision"]
     if state["error"]:
         return state["error"]
     if state["status"] in ("reserved", "reserving") and not explicit:
         return "native provisioning requires explicit --allow-native-provision"
-    if state["status"] in ("fresh", "legacy", "reserved", "reserving") and (
-            report["native_cognitive_witness"]["status"] != "absent" or
-            (report["cognitive"] is not None and report["cognitive"]["status"] != "not_initialized")):
+    if (state["status"] in ("fresh", "legacy", "reserved", "reserving") and
+            not _complete_native_reservation(state) and (
+                report["native_cognitive_witness"]["status"] != "absent" or
+                (report["cognitive"] is not None and report["cognitive"]["status"] != "not_initialized"))):
         return "native provisioning conflicts with an existing cognitive installation"
-    if explicit and state["status"] in ("complete", "legacy") and any(
+    if (explicit or require_startup) and state["status"] in ("complete", "legacy") and any(
             size <= 0 for size in state["sizes"].values()):
         return "unmarked original native role is empty"
+    return None
+
+
+def _native_owner_schema_error(report: dict[str, Any]) -> str | None:
+    """Match the native startup table check without requiring new schema on legacy sets."""
+    if (not report["initialized_marker"]["present"] and
+            report["native_cognitive_witness"]["status"] == "absent"):
+        return None
+    expected = dict(zip(DATABASES, ("r2_reality_self", "r2_fridge_items", "memories",
+                                   "reward_events", "addiction_events")))
+    for name, table in expected.items():
+        if table not in report["databases"][name]["tables"]:
+            return f"initialized native role lacks expected table: {name}/{table}"
     return None
 
 
@@ -1460,19 +1483,15 @@ def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: boo
             report["native_cognitive_witness"]["error"] or
             (report["cognitive"] and report["cognitive"]["error"]) or
             (report["cognitive_handoffs"] and report["cognitive_handoffs"]["error"]) or
-            _provision_policy_error(report, allow_native_provision) or
+            _provision_policy_error(report, allow_native_provision, require_startup=True) or
             (summary["missing"] and not (legacy_memory_only and _recognized_legacy_memory(report)) and
              not _provision_allowed(report, allow_native_provision))):
         raise ValueError("snapshot logical audit failed; preserve original set for review")
-    # An established native set must also satisfy the core's table
-    # existence contract. An earlier unmarked installation is left to
-    # the existing additive native migration path, not repaired here.
-    expected = dict(zip(DATABASES, ("r2_reality_self", "r2_fridge_items", "memories",
-                                   "reward_events", "addiction_events")))
-    if report["initialized_marker"]["present"]:
-        for name, table in expected.items():
-            if table not in report["databases"][name]["tables"]:
-                raise ValueError(f"initialized native role lacks expected table: {name}/{table}")
+    # A surviving cognitive witness also proves that this is not an
+    # unmarked first-install or pre-integration legacy schema.
+    schema_error = _native_owner_schema_error(report)
+    if schema_error:
+        raise ValueError(schema_error)
     return report
 
 
@@ -1656,7 +1675,10 @@ def main() -> int:
     recognized_legacy = args.legacy_memory_only and snapshot_created and _recognized_legacy_memory(report)
     summary["legacy_memory_only"] = recognized_legacy
     provision_allowed = _provision_allowed(report, args.allow_native_provision)
-    provision_error = _provision_policy_error(report, args.allow_native_provision)
+    provision_error = _provision_policy_error(
+        report, args.allow_native_provision, require_startup=args.verify_snapshot)
+    if args.allow_native_provision or args.verify_snapshot:
+        provision_error = provision_error or _native_owner_schema_error(report)
     summary["native_provision_allowed"] = provision_allowed
     summary["native_provision_error"] = provision_error
     report["source_root"] = str(args.root.resolve())
