@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "r2_ci_single_file_binding_experiment.h"
+#include "r2_ci_single_file_operations_experiment.h"
 #include <stdio.h>
 
 /* Read-only binding probe. All expected values come from the detached
@@ -23,10 +23,115 @@ static int hex(const char *s,unsigned char *out,size_t n)
     return 0;
 }
 
+/* Mutate only a private SQLite backup. The supplied assembled database
+ * remains read-only. Synthetic revisions are fixture inputs, not claims
+ * that a native owner has been read. */
+static int deny_workspace_update(void *context,int action,const char *first,const char *second,
+    const char *schema,const char *source)
+{
+    (void)second;(void)source;
+    if(action==SQLITE_UPDATE && first && schema && !strcmp(schema,"main") &&
+        !strcmp(first,"ci_workspace_meta")) {
+        ++*(int *)context;
+        return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
+{
+    sqlite3 *db=NULL;
+    if(sqlite3_open(":memory:",&db)!=SQLITE_OK) {
+        if(db) sqlite3_close(db);
+        return -1;
+    }
+    sqlite3_backup *backup=sqlite3_backup_init(db,"main",source,"main");
+    int rc=backup?sqlite3_backup_step(backup,-1):SQLITE_ERROR;
+    int done=backup?sqlite3_backup_finish(backup):SQLITE_ERROR;
+    int ok=rc==SQLITE_DONE && done==SQLITE_OK &&
+        sqlite3_exec(db,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)==SQLITE_OK;
+    R2CICoordinator binding={0};R2CIWorkspace before={0};
+    if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&binding,&before) &&
+        before.generation<INT64_MAX;
+    if(ok) {
+        R2CIWorkspace next=before,readback={0};
+        next.generation++;
+        int denied=0;
+        ok=sqlite3_set_authorizer(db,deny_workspace_update,&denied)==SQLITE_OK &&
+            r2_ci_single_file_workspace_checkpoint(db,expected,&next)==-1 &&
+            denied>0 && next.checkpoint==before.checkpoint && sqlite3_get_autocommit(db);
+        if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK) ok=0;
+        if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&binding,&readback) &&
+            r2_ci_workspace_equal(&before,&readback) &&
+            !r2_ci_single_file_workspace_checkpoint(db,expected,&next) &&
+            next.checkpoint==next.generation &&
+            !r2_ci_single_file_binding_snapshot(db,expected,&binding,&readback) &&
+            r2_ci_workspace_equal(&next,&readback) &&
+            r2_ci_single_file_workspace_checkpoint(db,expected,&before)==-1 &&
+            sqlite3_get_autocommit(db);
+    }
+    if(ok) {
+        R2CIRevision input={.key={.owner=R2_EVIDENCE_LIFE_LOG,.id=1},
+            .revision=1,.observation=1,.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT};
+        sqlite3_randomness(16,input.key.generation.bytes);
+        input.key.generation.bytes[0]=1;
+        memset(input.digest,0x5a,sizeof(input.digest));
+        R2EvidenceGeneration owner={0},other={0};
+        owner.bytes[0]=1;other.bytes[0]=2;
+        int64_t id=0,again=0,receipt=0;
+        R2CIJob first={0},current={0},second={0};
+        R2CISingleFileExpected wrong=*expected;wrong.lineage.queue.bytes[0]^=1;
+        ok=!r2_ci_single_file_job_enqueue(db,expected,&input,&id) && id>0 &&
+            !r2_ci_single_file_job_enqueue(db,expected,&input,&again) && again==id &&
+            r2_ci_single_file_job_claim(db,&wrong,id,R2_CI_JOB_PENDING,&owner,&first)==-1 &&
+            !first.id && sqlite3_get_autocommit(db) &&
+            r2_ci_single_file_job_read(db,expected,id,&current)==1 &&
+            current.state==R2_CI_JOB_PENDING && !current.attempt &&
+            !r2_ci_single_file_job_claim(db,expected,id,R2_CI_JOB_PENDING,&owner,&first) &&
+            first.attempt==1 && r2_ci_single_file_job_replay_ack(db,expected,&first)==0 &&
+            r2_ci_single_file_job_defer(db,expected,&first,&other)==1 &&
+            r2_ci_single_file_job_read(db,expected,id,&current)==1 && r2_ci_job_same_claim(&first,&current) &&
+            !r2_ci_single_file_job_defer(db,expected,&first,&owner) &&
+            !r2_ci_single_file_job_claim(db,expected,id,R2_CI_JOB_DEFERRED,&other,&second) &&
+            second.attempt==2 && r2_ci_single_file_job_defer(db,expected,&first,&owner)==-1 &&
+            r2_ci_single_file_job_read(db,expected,id,&current)==1 && r2_ci_job_same_claim(&second,&current) &&
+            r2_ci_single_file_stage_transfer(db,expected,INT64_MAX,INT64_MAX,&receipt)==R2_CI_SINGLE_TRANSFER_IDLE &&
+            !receipt && sqlite3_get_autocommit(db);
+        /* Supply one synthetic historical receipt in the disposable copy.
+         * Use the actual ref/member helpers and actual receipt schema. */
+        if(ok) {
+            int64_t ref=0,episode=0;
+            ok=!r2_ci_single_file_begin_write(db,expected) && !r2_ci_ref(db,&input.key,&ref);
+            sqlite3_stmt *st=NULL;
+            int code=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_episode(anchor_ref,kind) VALUES(?1,'conversation_turn');",-1,&st,NULL):SQLITE_ERROR;
+            if(code==SQLITE_OK) code=sqlite3_bind_int64(st,1,ref);
+            if(code==SQLITE_OK) code=sqlite3_step(st);
+            ok=sqlite3_finalize(st)==SQLITE_OK && code==SQLITE_DONE && sqlite3_changes(db)==1;
+            if(ok) episode=sqlite3_last_insert_rowid(db);
+            int added=0;
+            if(ok) ok=episode>0 && !r2_ci_member(db,episode,ref,R2_CI_TURN_ANCHOR,&added) && added==1;
+            st=NULL;
+            code=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_receipt VALUES(?1,?2,?3,?4,?5,1,?6);",-1,&st,NULL):SQLITE_ERROR;
+            if(code==SQLITE_OK) code=r2_ci_job_bind(st,&input);
+            if(code==SQLITE_OK) code=sqlite3_bind_int64(st,6,episode);
+            if(code==SQLITE_OK) code=sqlite3_step(st);
+            ok=sqlite3_finalize(st)==SQLITE_OK && code==SQLITE_DONE && sqlite3_changes(db)==1;
+            if(!sqlite3_get_autocommit(db)) ok=!r2_ci_single_file_finish_write(db,expected,ok);
+            if(ok) ok=r2_ci_single_file_job_replay_ack(db,expected,&second)==1 &&
+                r2_ci_single_file_job_read(db,expected,id,&current)==1 &&
+                current.state==R2_CI_JOB_ACKED && current.episode==episode &&
+                r2_ci_single_file_job_replay_ack(db,expected,&second)==-1 && sqlite3_get_autocommit(db);
+        }
+    }
+    if(sqlite3_close(db)!=SQLITE_OK) ok=0;
+    return ok?0:-1;
+}
+
 int main(int argc,char **argv)
 {
-    if(argc!=11) {
-        fprintf(stderr,"usage: %s FILE MANIFEST_SHA CATALOG_SHA WORK_SCHEMA QUEUE_SCHEMA INDEX_SCHEMA WORK QUEUE TARGET JOURNAL\n",argv[0]);
+    int exercise=argc==12 && !strcmp(argv[11],"--exercise");
+    if(argc!=11 && !exercise) {
+        fprintf(stderr,"usage: %s FILE MANIFEST_SHA CATALOG_SHA WORK_SCHEMA QUEUE_SCHEMA INDEX_SCHEMA WORK QUEUE TARGET JOURNAL [--exercise]\n",argv[0]);
         return 2;
     }
     R2CISingleFileExpected expected={0};
@@ -60,8 +165,9 @@ int main(int argc,char **argv)
             !r2_evidence_generation_valid(&rejected.workspace) &&
             !r2_evidence_generation_valid(&rejected_workspace.store);
     }
+    if(ok && exercise) ok=!exercise_copy(db,&expected);
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
-    if(ok) puts("Detached single-file role binding verified; legacy readiness rejected.");
+    if(ok) puts(exercise?"Detached binding and disposable operation exercise verified.":"Detached single-file role binding verified; legacy readiness rejected.");
     else fputs("Detached single-file role binding failed.\n",stderr);
     return ok?0:1;
 }
