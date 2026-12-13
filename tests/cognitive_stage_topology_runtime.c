@@ -1,5 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
-#include "r2_ci_extended_stage_schema.h"
+#include "r2_ci_stage_pair_experiment.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,8 +87,110 @@ static void atomic_initialization(void)
     assert(sqlite3_close(db)==SQLITE_OK);
 }
 
+static void named_header(sqlite3 *db,R2CIStageNames role)
+{
+    sqlite3_stmt *st=NULL;
+    assert(r2_ci_stage_sql_prepare(db,role,R2_CI_STAGE_SQL_BEGIN,&st)==SQLITE_OK);
+    assert(sqlite3_bind_zeroblob(st,1,32)==SQLITE_OK);
+    assert(sqlite3_bind_blob(st,2,"a",1,SQLITE_STATIC)==SQLITE_OK);
+    assert(sqlite3_step(st)==SQLITE_DONE);
+    assert(sqlite3_finalize(st)==SQLITE_OK);
+}
+
+static int named_frame(sqlite3 *db,R2CIStageNames role)
+{
+    sqlite3_stmt *st=NULL;
+    assert(r2_ci_stage_sql_prepare(db,role,R2_CI_STAGE_SQL_INSERT_TX,&st)==SQLITE_OK);
+    assert(sqlite3_bind_zeroblob(st,1,32)==SQLITE_OK);
+    assert(sqlite3_bind_int(st,2,1)==SQLITE_OK);
+    assert(sqlite3_bind_int(st,3,2)==SQLITE_OK);
+    assert(sqlite3_bind_int(st,8,1)==SQLITE_OK);
+    assert(sqlite3_bind_blob(st,9,"b",1,SQLITE_STATIC)==SQLITE_OK);
+    int rc=sqlite3_step(st);
+    assert(sqlite3_finalize(st)==rc || rc==SQLITE_DONE);
+    return rc;
+}
+
+static int deny_pair_index(void *ctx,int action,const char *first,const char *second,
+    const char *schema,const char *source)
+{
+    (void)second;(void)schema;(void)source;
+    if(action==SQLITE_CREATE_TRIGGER && first &&
+        !strcmp(first,"r2i_ci_extended_verify_header_d")) {
+        ++*(int *)ctx;return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+static void named_pair(void)
+{
+    R2CIStagePairIdentity id={0};
+    id.workspace.bytes[0]=1;id.queue.bytes[0]=2;
+    id.target.bytes[0]=3;id.journal.bytes[0]=4;
+    char path[]="/tmp/r2-ci-stage-pair-XXXXXX";
+    int fd=mkstemp(path);
+    assert(fd>=0 && close(fd)==0);
+    sqlite3 *w=NULL,*i=NULL;
+    assert(sqlite3_open(path,&w)==SQLITE_OK);
+    int denied=0;
+    assert(sqlite3_set_authorizer(w,deny_pair_index,&denied)==SQLITE_OK);
+    assert(r2_ci_stage_pair_create(w,&id)==-1 && denied==1 && sqlite3_get_autocommit(w));
+    assert(sqlite3_set_authorizer(w,NULL,NULL)==SQLITE_OK);
+    assert(!scalar(w,"SELECT count(*) FROM main.sqlite_schema;"));
+    assert(!scalar(w,"PRAGMA main.application_id;"));
+    assert(!r2_ci_stage_pair_create(w,&id));
+    assert(!r2_ci_stage_pair_validate(w,&id));
+    assert(r2_ci_stage_pair_create(w,&id)==-1);
+    assert(sqlite3_open(path,&i)==SQLITE_OK);
+    sql(i,"PRAGMA foreign_keys=ON;");
+    assert(!r2_ci_stage_pair_validate(i,&id));
+    for(int n=0;n<R2_CI_STAGE_SQL_COUNT;n++) {
+        sqlite3_stmt *st=NULL;
+        assert(r2_ci_stage_sql_prepare(w,R2_CI_STAGE_NAMES_WORKSPACE,(R2CIStageQuery)n,&st)==SQLITE_OK);
+        assert(sqlite3_finalize(st)==SQLITE_OK);
+        assert(r2_ci_stage_sql_prepare(i,R2_CI_STAGE_NAMES_INDEX,(R2CIStageQuery)n,&st)==SQLITE_OK);
+        assert(sqlite3_finalize(st)==SQLITE_OK);
+    }
+    sqlite3_stmt *invalid=NULL;
+    assert(r2_ci_stage_sql_prepare(w,(R2CIStageNames)99,R2_CI_STAGE_SQL_LOAD,&invalid)==SQLITE_MISUSE && !invalid);
+    assert(r2_ci_stage_sql_prepare(w,R2_CI_STAGE_NAMES_LEGACY,R2_CI_STAGE_SQL_LOAD,&invalid)!=SQLITE_OK && !invalid);
+    named_header(w,R2_CI_STAGE_NAMES_WORKSPACE);
+    assert(named_frame(w,R2_CI_STAGE_NAMES_WORKSPACE)==SQLITE_DONE);
+    assert(named_frame(i,R2_CI_STAGE_NAMES_INDEX)==SQLITE_CONSTRAINT);
+    assert(!scalar(i,"SELECT count(*) FROM r2i_ci_extended_manifest_v1;"));
+    named_header(i,R2_CI_STAGE_NAMES_INDEX);
+    assert(named_frame(i,R2_CI_STAGE_NAMES_INDEX)==SQLITE_DONE);
+    sql(w,"INSERT INTO r2w_ci_extended_verify_v1 VALUES(zeroblob(32),1,X'01',zeroblob(32),1);"
+          "INSERT INTO r2i_ci_extended_verify_v1 VALUES(zeroblob(32),1,X'01',zeroblob(32),1);");
+    sql(w,"UPDATE r2w_ci_extended_frame_v1 SET payload=X'02' WHERE position=1;");
+    assert(!scalar(w,"SELECT count(*) FROM r2w_ci_extended_verify_v1;"));
+    assert(scalar(i,"SELECT count(*) FROM r2i_ci_extended_verify_v1;")==1);
+    assert(scalar(w,"SELECT serial FROM r2w_ci_extended_stage_epoch_v1;")==4);
+    assert(scalar(i,"SELECT serial FROM r2i_ci_extended_stage_epoch_v1;")==2);
+    assert(scalar(i,"SELECT payload=X'62' FROM r2i_ci_extended_frame_v1;")==1);
+    sql(w,"BEGIN IMMEDIATE;");
+    assert(sqlite3_exec(i,"BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_BUSY);
+    sql(w,"ROLLBACK;");
+    assert(sqlite3_close(w)==SQLITE_OK && sqlite3_close(i)==SQLITE_OK);
+    assert(sqlite3_open_v2(path,&w,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
+    assert(!r2_ci_stage_pair_validate(w,&id));
+    R2CIStagePairIdentity wrong=id;
+    wrong.target.bytes[0]=9;
+    assert(r2_ci_stage_pair_validate(w,&wrong)==-1);
+    assert(scalar(w,"SELECT serial FROM r2w_ci_extended_stage_epoch_v1;")==4);
+    assert(scalar(w,"SELECT serial FROM r2i_ci_extended_stage_epoch_v1;")==2);
+    assert(sqlite3_close(w)==SQLITE_OK);
+    assert(sqlite3_open(path,&w)==SQLITE_OK);
+    sql(w,"DROP TRIGGER r2i_ci_extended_verify_header_d;");
+    assert(r2_ci_stage_pair_validate(w,&id)==-1);
+    assert(r2_ci_stage_pair_create(w,&id)==-1);
+    assert(!scalar(w,"SELECT count(*) FROM sqlite_schema WHERE name='r2i_ci_extended_verify_header_d';"));
+    assert(sqlite3_close(w)==SQLITE_OK && unlink(path)==0);
+}
+
 int main(void)
 {
+    named_pair();
     atomic_initialization();
     sqlite3 *work=open_stage(":memory:"),*index=open_stage(":memory:");
     insert_header(work);
