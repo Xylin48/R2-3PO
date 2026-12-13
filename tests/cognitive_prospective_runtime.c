@@ -28,6 +28,7 @@ int main(void)
     size_t q[5]={1,1,1,1,1};assert(!r2_ci_workspace_db_init(db,q) && !r2_ci_thread_init(db) && !r2_ci_trigger_init(db));
     assert(r2_ci_trigger_init(src)==-1 && r2_ci_trigger_init(idx)==-1);
     R2EvidenceKey k={g,R2_EVIDENCE_MEMORY,1};R2CIRevision r=refresh(idx,src,k);R2CIRegistryOwner probe={0};assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_MEMORY,reader,src,&probe));
+    for(int i=0;i<4;i++) r=refresh(idx,src,k);
     R2CIThread a=make(db,idx,r),b=make(db,idx,r),c=make(db,idx,r),saved={0};
     R2CITrigger time=proposal(a,R2_CI_TRIGGER_TIME),context=proposal(b,R2_CI_TRIGGER_CONTEXT),revision=proposal(c,R2_CI_TRIGGER_REVISION),out={0};time.due=100;context.key=k;revision.key=k;revision.baseline=r.revision;
     sql(db,"CREATE TRIGGER alter_arm AFTER INSERT ON ci_trigger BEGIN UPDATE ci_trigger SET state=2 WHERE id=new.id; END;");
@@ -44,11 +45,47 @@ int main(void)
     assert(r2_ci_trigger_evaluate(db,idx,time.id,99,&out)==R2_CI_PROSPECT_WAIT && r2_ci_trigger_evaluate(db,idx,time.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
     assert(r2_ci_trigger_evaluate(db,idx,context.id,100,&out)==R2_CI_PROSPECT_WAIT && r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_WAIT);
     assert(sqlite3_total_changes(db)==ww && sqlite3_total_changes(idx)==iw && sqlite3_total_changes(src)==sw);
+    /* A revision reminder belongs to the full original dependency, not
+       just its revision number. A restored index may be older or divergent. */
+    sql(idx,"CREATE TEMP TABLE saved_revision AS SELECT * FROM ci_source_revision;");
+    sql(idx,"UPDATE ci_source_revision SET observation=revision;");
+    assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_UNKNOWN);
+    sql(idx,"UPDATE ci_source_revision SET observation=(SELECT observation FROM temp.saved_revision),digest=randomblob(32);");
+    assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_UNKNOWN);
+    sql(idx,"UPDATE ci_source_revision SET digest=(SELECT digest FROM temp.saved_revision);");
+    sql(db,"UPDATE ci_trigger SET baseline=baseline+1 WHERE kind=3;");
+    assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_ERROR && !out.id);
+    R2CIPageFault fault={0};
+    assert(r2_ci_trigger_page_observed(db,idx,0,NULL,100,0,INT64_MAX,8,&page,&fault)==-1 &&
+        !page.count && fault.id==revision.id && fault.before==2);
+    sql(db,"UPDATE ci_trigger SET baseline=baseline-1 WHERE kind=3;");
+    r=refresh(idx,src,k);
+    assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_WAIT);
+    /* Check restored malformed integers before C enum narrowing. */
+    sql(db,"PRAGMA ignore_check_constraints=ON;");
+    const char *faults[]={
+        "UPDATE ci_trigger SET kind=kind+4294967296 WHERE id=1;",
+        "UPDATE ci_trigger SET state=state+4294967296 WHERE id=1;",
+        "UPDATE ci_trigger SET owner=4294967296 WHERE id=1;",
+        "UPDATE ci_trigger SET generation=zeroblob(16) WHERE id=1;"
+    };
+    for(size_t i=0;i<sizeof(faults)/sizeof(faults[0]);i++) {
+        sql(db,"BEGIN IMMEDIATE;");sql(db,faults[i]);
+        assert(r2_ci_trigger_read_tx(db,time.id,&out)==-1 && !out.id);
+        sql(db,"ROLLBACK;");
+    }
+    sql(db,"PRAGMA ignore_check_constraints=OFF;");
+
     R2CIWorkspace w={0};int64_t activation=0;assert(!r2_ci_workspace_load(db,&w) && !r2_ci_workspace_activate(&w,idx,&r,R2_CI_FOCUS_TASK,&activation) && !r2_ci_workspace_checkpoint(db,&w));
     assert(r2_ci_trigger_evaluate(db,idx,context.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
     assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_CONTEXT,&k,100,0,INT64_MAX,8,&page) && page.count==1 && page.items[0].result==R2_CI_PROSPECT_RECONSIDER);
     sql(src,"UPDATE memories SET memory='corrected' WHERE id=1;");r=refresh(idx,src,k);
     assert(r2_ci_trigger_evaluate(db,idx,context.id,100,&out)==R2_CI_PROSPECT_UNKNOWN && r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
+    sql(idx,"UPDATE ci_source_revision SET observation=revision;");
+    assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_UNKNOWN);
+    do {r=refresh(idx,src,k);} while(r.observation<c.deps[0].observation+1);
+    assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_RECONSIDER);
+
     assert(!r2_ci_trigger_page(db,idx,R2_CI_TRIGGER_REVISION,&k,100,0,INT64_MAX,8,&page) && page.count==1 && page.items[0].result==R2_CI_PROSPECT_RECONSIDER);
     assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_MEMORY,reader,NULL,&probe));assert(r2_ci_trigger_evaluate(db,idx,revision.id,100,&out)==R2_CI_PROSPECT_UNKNOWN);
     assert(!r2_ci_registry_probe(idx,R2_EVIDENCE_MEMORY,reader,src,&probe));
