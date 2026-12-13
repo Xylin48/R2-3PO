@@ -6880,7 +6880,7 @@ Audit 633 local verification (actually executed): extracted exact
 r2_ci_turn_feedback_anchor from committed 2c27bdd (1772 ASCII bytes,
 FNV-1a dbd71bdc). GCC strict C11 with ASan/UBSan, leak inspection
 disabled, exit 0. A fixture wrapper for key/receipt types exercised
-23 selection/refusal calls: older root to subject, direct subject and
+22 selection/refusal calls: older root to subject, direct subject and
 object preference, missing/non-user or unresolved endpoint, same ID
 wrong generation, wrong owner, non-endpoint, incomplete checks,
 reconsideration/dispute, mismatched candidate, invalid cue, invalid
@@ -6922,3 +6922,28 @@ the direct classification remains component-level, not proof of a
 real autonomous semantic decision. No changes to durable schema or
 model cadence. New routing priority is an implementation decision
 consistent with the existing one-offer budget. P5 remains open.
+
+Audit 634 local verification (actually executed): exact committed
+r2_record_bound_relation_delivery (433 ASCII bytes/FNV-1a 3e041bab),
+r2_cognitive_formation_feedback (439/33f7015c), and formation publish
+(1638/459450e1), together with the Audit 633 anchor helper, existing
+formation queue functions (6581/482b9e8d) and candidate cue insertion
+(2376/7ec3a116). GCC 14.2 strict C11 -Wall -Wextra -Werror -O1,
+ASan+UBSan, leak inspection disabled, linked real SQLite. Exit 0.
+144 combinations of complete allocation, relation audit, exact turn,
+isolation, stage and model result verified delivery eligibility. The
+ordinary cue survives disabled/failed delivery; first valid delivered
+endpoint is retained across later attempts. Using a file-backed
+SQLite queue with actual production queue SQL, tested uncommitted
+turn, changed digest, replaced source generation, unavailable owner,
+invalid turn ordering, wrong queue target, exact admission and
+idempotent duplicate. Existing candidate cue SQL demonstrated no
+match when a historical root was used as anchor; the actual endpoint
+route inserted one correct new comparison cue, rejected an unrelated
+receipt and repeated without duplicating the cue or adding a
+classification. Fixture adapters for native owner reads, key/receipt
+types, registry ref/token helpers and synthetic formation receipt;
+not a complete native owner, scheduler, or real model invocation.
+Initial manual queue extraction differed in line wrapping; corrected
+it and matched all exact source fingerprints before the final run.
+Corrected the prior local anchor check count to 22 (not 23).
