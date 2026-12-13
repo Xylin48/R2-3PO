@@ -6621,3 +6621,26 @@ ID-only count=31 retained two reads; wrong generation and mismatched
 native ID were excluded. No sanitizer errors. This verifies input
 extent/control flow, not the downstream production adoption review.
 Full native and mixed executable gates remain open.
+
+Audit 627/628 source-level pressure reproduction (actually executed):
+compiled exact committed r2.c keyword extraction (3356 bytes/FNV
+366dea41), low-signal filter (850/6454b0f6), original-archive score
+(874/fea38bcc), associative prioritization (2372/e0daec14), searchable
+cue filter (397/23f3c3b), Audit 626 selection functions (6292/55489656)
+and the exact SQLite knowledge discovery implementation from
+r2_ci_knowledge_attention.h (4665/34550251). Strict C11, ASan/UBSan.
+A fixture owner adapter used equivalent native substring matching and
+ordered SQLite direct rows (small valid archived records, no linked
+rows), and synthetic digest receipts. Index used the actual indexed
+candidate lookup SQL over 53 seeded source refs and one candidate.
+With 96 unrelated archived turns, twelve pressure records and eight
+recent foreground records, the actual prioritizer placed the reported
+cue ninth. All first twelve selected receipts were unrelated; actual
+r2_ci_knowledge_collect_many returned zero candidates for that prefix.
+The expanded selection supplied 20 receipts; the same indexed
+collector found candidate 1 through native ID 53 at position 18.
+Both old-prefix miss and new bounded discovery success were asserted;
+no sanitizer error. This reproduces the omission mechanism in the
+controlled pressure corpus. It does not prove the earlier real
+mixed-executable failure had the same cause, or establish downstream
+adoption validation, full request budget allocation or timing.
