@@ -10,7 +10,7 @@ import unittest
 
 from r2_cognitive_single_file import (
     APPLICATION_ID, META_TABLE, SEAL_TABLE, ROLE_IDS, STAGE_TABLES,
-    STAGE_TRIGGERS, ROLES, build, physical_catalog_digest, role_identity,
+    STAGE_TRIGGERS, ROLE_LOCAL_TRIGGERS, ROLES, build, physical_catalog_digest, role_identity,
 )
 
 
@@ -47,6 +47,25 @@ def fixture(role):
             db.execute(f"CREATE TRIGGER {name} AFTER UPDATE ON {owner} BEGIN SELECT 1; END")
         db.execute(f"INSERT INTO {m} VALUES(?,?)", (b"x"*32,role.encode()))
         db.execute(f"INSERT INTO {f} VALUES(?,1,?)", (b"x"*32,1 if role=="workspace" else 2))
+        db.executescript(
+            "CREATE TABLE ci_cumulative_manifest(id INTEGER PRIMARY KEY AUTOINCREMENT,payload TEXT);"
+            "CREATE TABLE ci_cumulative_manifest_source(manifest INTEGER REFERENCES ci_cumulative_manifest(id));"
+            "CREATE TABLE ci_cumulative_manifest_page(manifest INTEGER REFERENCES ci_cumulative_manifest(id));"
+            "CREATE TABLE ci_cumulative_manifest_identity(id INTEGER PRIMARY KEY,payload TEXT);"
+            "CREATE TABLE ci_extended_audit_epoch(scope INTEGER PRIMARY KEY,serial INTEGER);"
+            "CREATE TRIGGER ci_cumulative_manifest_identity_capture AFTER INSERT ON ci_cumulative_manifest "
+            "BEGIN INSERT INTO ci_cumulative_manifest_identity VALUES(new.id,new.payload); END;"
+            "CREATE TRIGGER ci_cumulative_manifest_identity_update BEFORE UPDATE ON ci_cumulative_manifest_identity "
+            "BEGIN SELECT RAISE(ABORT,'immutable'); END;"
+            "CREATE TRIGGER ci_cumulative_manifest_identity_delete BEFORE DELETE ON ci_cumulative_manifest_identity "
+            "BEGIN SELECT RAISE(ABORT,'immutable'); END;"
+            f"CREATE TRIGGER {role}_audit AFTER UPDATE ON ci_cumulative_manifest "
+            "BEGIN UPDATE ci_extended_audit_epoch SET serial=serial+1 WHERE scope=new.id; END;"
+        )
+        db.execute("INSERT INTO ci_cumulative_manifest VALUES(9,?)", (role,))
+        db.execute("INSERT INTO ci_cumulative_manifest_source VALUES(9)")
+        db.execute("INSERT INTO ci_cumulative_manifest_page VALUES(9)")
+        db.execute("INSERT INTO ci_extended_audit_epoch VALUES(9,?)", (1 if role == "workspace" else 2,))
         name = "decision" if role == "workspace" else "result"
         db.execute(f"CREATE TABLE {name}(manifest BLOB REFERENCES {m}(id))")
         db.execute(f"INSERT INTO {name} VALUES(?)", (b"x"*32,))
@@ -84,7 +103,17 @@ class SingleFileAssemblyTest(unittest.TestCase):
             self.assertEqual(dest.execute("SELECT kind FROM r2w_ci_extended_frame_v1").fetchone(), (1,))
             self.assertEqual(dest.execute("SELECT kind FROM r2i_ci_extended_frame_v1").fetchone(), (2,))
             self.assertEqual(dest.execute("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'r2w_%' AND type='trigger'").fetchone()[0],
-                             len(STAGE_TRIGGERS))
+                             len(ROLE_LOCAL_TRIGGERS))
+            dest.execute("INSERT INTO r2w_ci_cumulative_manifest(payload) VALUES('workspace next')")
+            self.assertEqual(dest.execute("SELECT id,payload FROM r2w_ci_cumulative_manifest_identity ORDER BY id").fetchall(),
+                             [(9, "workspace"), (10, "workspace next")])
+            self.assertEqual(dest.execute("SELECT id,payload FROM r2i_ci_cumulative_manifest_identity").fetchall(),
+                             [(9, "index")])
+            with self.assertRaises(sqlite3.IntegrityError):
+                dest.execute("INSERT INTO r2i_ci_cumulative_manifest_page VALUES(10)")
+            dest.execute("UPDATE r2w_ci_cumulative_manifest SET payload='changed' WHERE id=9")
+            self.assertEqual(dest.execute("SELECT serial FROM r2w_ci_extended_audit_epoch").fetchone(), (2,))
+            self.assertEqual(dest.execute("SELECT serial FROM r2i_ci_extended_audit_epoch").fetchone(), (2,))
             for role in ROLES:
                 self.assertEqual(tuple(stores[role].iterdump()), original[role])
                 self.assertEqual(dest.execute(f"SELECT _rowid_,payload,rowid,derived FROM {role}_rows ORDER BY _rowid_").fetchall(),

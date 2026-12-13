@@ -2,7 +2,7 @@
 """Detached CI-22 single-file catalog/data prototype, not runtime enrollment.
 
 Requires a verified snapshot of the complete existing three-role set.
-Never mutate originals; SQLite rewrites stage references on private clones.
+Never mutate originals; SQLite rewrites role-local references on private clones.
 Unknown object collisions, unsupported table kinds and unverified lineage
 fail explicitly rather than silently coalescing tables.
 """
@@ -35,6 +35,16 @@ STAGE_TRIGGERS = frozenset(
        "ci_extended_verify_frame_u", "ci_extended_verify_header_u",
        "ci_extended_verify_header_d"]
 )
+ROLE_LOCAL_TABLES = STAGE_TABLES + (
+    "ci_cumulative_manifest", "ci_cumulative_manifest_source",
+    "ci_cumulative_manifest_page", "ci_cumulative_manifest_identity",
+    "ci_extended_audit_epoch",
+)
+ROLE_LOCAL_TRIGGERS = STAGE_TRIGGERS | {
+    "ci_cumulative_manifest_identity_capture",
+    "ci_cumulative_manifest_identity_update",
+    "ci_cumulative_manifest_identity_delete",
+}
 PREFIX = {"workspace": "r2w_", "index": "r2i_"}
 META_TABLE = "r2_ci_layout_roles_v1"
 SEAL_TABLE = "r2_ci_layout_source_v1"
@@ -138,18 +148,18 @@ def clone_role(source, clone, role):
     if any(name_key(name).startswith(("r2w_", "r2i_")) for name in names):
         raise ValueError("source contains reserved prototype namespace")
     if role not in PREFIX:
-        if (set(STAGE_TABLES) | STAGE_TRIGGERS) & {name_key(name) for name in names}:
-            raise ValueError("unexpected queue stage ownership")
+        if (set(ROLE_LOCAL_TABLES) | ROLE_LOCAL_TRIGGERS) & {name_key(name) for name in names}:
+            raise ValueError("unexpected queue ownership of a role-local object")
         return
-    if any(names.get(name) != "table" for name in STAGE_TABLES):
-        raise ValueError(f"incomplete {role} stage schema")
-    if any(names.get(name) != "trigger" for name in STAGE_TRIGGERS):
-        raise ValueError(f"incomplete {role} stage trigger schema")
+    if any(names.get(name) != "table" for name in ROLE_LOCAL_TABLES):
+        raise ValueError(f"incomplete {role} role-local tables")
+    if any(names.get(name) != "trigger" for name in ROLE_LOCAL_TRIGGERS):
+        raise ValueError(f"incomplete {role} role-local triggers")
     clone.execute("PRAGMA legacy_alter_table=OFF")
     clone.execute("PRAGMA foreign_keys=ON")
     clone.execute("BEGIN")
     try:
-        for name in STAGE_TABLES:
+        for name in ROLE_LOCAL_TABLES:
             clone.execute(f"ALTER TABLE main.{identifier(name)} RENAME TO {identifier(PREFIX[role] + name)}")
         clone.commit()
     except BaseException:
@@ -166,7 +176,7 @@ def renamed_trigger(sql, old, new):
     rewritten, count = re.subn(pattern, "CREATE TRIGGER " + identifier(new), sql,
                                count=1, flags=re.IGNORECASE)
     if count != 1:
-        raise ValueError(f"unrecognized stage trigger header: {old}")
+        raise ValueError(f"unrecognized role-local trigger header: {old}")
     return rewritten
 
 
@@ -177,9 +187,9 @@ def merged_catalog(clones):
         for kind, name, owner, ddl in objects(clones[role]):
             if kind not in ("table", "index", "view", "trigger") or not ddl:
                 raise ValueError(f"unsupported schema object: {role}/{name}")
-            if kind == "trigger" and name in STAGE_TRIGGERS:
+            if kind == "trigger" and name in ROLE_LOCAL_TRIGGERS:
                 if role not in PREFIX:
-                    raise ValueError("unexpected stage trigger owner")
+                    raise ValueError("unexpected role-local trigger owner")
                 new = PREFIX[role] + name
                 ddl = renamed_trigger(ddl, name, new)
                 name = new
