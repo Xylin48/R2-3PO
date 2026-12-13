@@ -583,18 +583,45 @@ def _publish_snapshot_manifest(root: Path, cognitive: bool, present: set[str],
         raise
 
 
+def _manifest_identity(info: os.stat_result) -> tuple:
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _read_snapshot_manifest(path: Path) -> tuple[bytes, tuple]:
+    """Read one bounded regular-file incarnation of the seal, never a FIFO."""
+    if _path_has_symlink_component(path):
+        raise ValueError("missing or invalid completed snapshot manifest")
+    try:
+        before = path.lstat()
+    except FileNotFoundError as exc:
+        raise ValueError("missing or invalid completed snapshot manifest") from exc
+    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+        raise ValueError("missing or invalid completed snapshot manifest")
+    limit = 1024 * 1024
+    if before.st_size > limit:
+        raise ValueError("snapshot manifest exceeds format limit")
+    expected = _manifest_identity(before)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as stream:
+        if _manifest_identity(os.fstat(stream.fileno())) != expected:
+            raise ValueError("snapshot manifest changed while opening")
+        payload = stream.read(limit + 1)
+        if (len(payload) != before.st_size or
+                _manifest_identity(os.fstat(stream.fileno())) != expected):
+            raise ValueError("snapshot manifest changed during read")
+    return payload, expected
+
+
 def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
     """Verify exact captured bytes and missing/present roles without opening SQLite."""
     result: dict[str, Any] = {"status": "invalid", "error": None, "cognitive_configured": None}
     try:
-        path = root / SNAPSHOT_MANIFEST
-        if _path_has_symlink_component(path) or not path.is_file() or path.stat().st_nlink != 1:
-            raise ValueError("missing or invalid completed snapshot manifest")
+        seal = root / SNAPSHOT_MANIFEST
+        payload, seal_identity = _read_snapshot_manifest(seal)
         if _existing_sqlite_paths(root / SNAPSHOT_PENDING):
             raise ValueError("interrupted snapshot publication; review preserved files")
-        if path.stat().st_size > 1024 * 1024:
-            raise ValueError("snapshot manifest exceeds format limit")
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(payload.decode("utf-8"))
         if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] not in (1, 2, 3):
             raise ValueError("unsupported snapshot manifest format")
         version = data["format"]
@@ -632,8 +659,14 @@ def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
                 raise ValueError(f"snapshot bytes differ from manifest: {name}")
         if version >= 2 and entries[NATIVE_COGNITIVE_MARKER]["present"] and not configured:
             raise ValueError("established native cognitive witness lacks captured cognitive scope")
+        if (_path_has_symlink_component(seal) or _manifest_identity(seal.lstat()) != seal_identity or
+                _existing_sqlite_paths(root / SNAPSHOT_PENDING)):
+            raise ValueError("snapshot manifest changed during verification")
+        # Carry the digest of the exact parsed bytes into callers' comparisons.
+        # The present/missing inventory alone cannot distinguish two seals.
         result.update(status="verified", format=version, present=[name for name in roles if entries[name]["present"]],
-                      missing=[name for name in roles if not entries[name]["present"]])
+                      missing=[name for name in roles if not entries[name]["present"]],
+                      manifest_sha256=hashlib.sha256(payload).hexdigest())
     except (OSError, ValueError, RuntimeError) as exc:
         result["error"] = str(exc)
     return result
