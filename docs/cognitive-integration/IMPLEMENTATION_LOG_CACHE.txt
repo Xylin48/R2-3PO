@@ -8552,3 +8552,60 @@ Open: complete checkout blocked by direct GitHub DNS failure; libpulse
   Continue actual dependency-complete acceptance, hot-journal and rollback
   evidence, followed by equivalent physical-layout evaluation rather than
   replacing the current three-file derived architecture prematurely.
+
+
+Phase G continuation — Audits 692–695 (2026-12-13)
+692 19585aba624912bc413f0ddd583c1abefeb70562
+  Acquire distinct derived parent directory leases before scheduler
+  read-only/writable preflight, borrow native lease without double flock,
+  retain through database close, unwind partial acquisition. Capture
+  uses same cooperating parent locks plus destination lock and validates
+  observed identities, including absent parents, before publication.
+  Directory-level granularity intentionally serializes independent sets
+  sharing a parent; does not stop noncooperating writers.
+693 cd4439bb4ea78e43746d6855d7ba75ba71e42282
+  Production source-bound startup validates selected feed generation and
+  pinned high-water against actual native Life Log bounds before derived
+  attachment/witness publication. Repeat at writable preflight. Legacy
+  unselected feeds remain supported; no native enrollment change.
+  Direct test runner now discovers native provisioning fixtures and
+  includes required per-fixture GNU linker fault wrappers.
+694 b360ed79f16e94d5b7f4738e51dd90bfed552d50
+  Opt-in SQLite profiling of selected real native/derived connections:
+  statement counts, elapsed profile time, VM/fullscan/sort counts, cache
+  hit/miss/write/spill deltas and endpoint cache bytes. No SQL or payload
+  logging. Mixed-workload parser reports actual counters for restart and
+  final processes; disabled comparison also instrumented. Profile elapsed
+  time is not lock wait, scan steps are not all rows read, and startup
+  preparation and uninstrumented connections are outside this scope.
+695 7cc493ca68b0855afe6edd939cebe5a2ce495218
+  Hold cooperating sealed-source native and cognitive parent locks
+  through detached restore publication. Preserve no-replace rename.
+  Audit exact anchored receipt-backed claimed jobs separately from
+  those needing ownership reconciliation after relocation. Report
+  current-attempt ownership markers; reject malformed/future records;
+  retain historical attempts. No automatic transfer or retry. Added
+  regression assertions; integrated audit fixture not executed here.
+
+Executed local verification for this continuation (not full R2):
+  Directory lease C fixture passed strict C11 and ASan/UBSan, leak
+  detection disabled, with exact committed blobs:
+    fe9f8dafd17170276e65e206134651aba3a4f3fd
+    e9d4c762c98a95e34b590754908a2e965a43b3d5
+  Extracted Python directory-lock helper: 5/5, not full audit module.
+  SQLite profile C fixture passed strict C11 and ASan/UBSan, leak
+  detection disabled; repeated prepared statements, cache deltas,
+  disabled case and separate intervals exercised with actual SQLite.
+  Profile parser 3/3. Exact committed profile header, C fixture,
+  Python parser and test blobs respectively:
+    76dfd4e9a09fffe214586fd1452b532979e4af5e
+    e5340e5512cebc40a9ecf0ce262171db2c876c8b
+    7210af6fdd9145dc181389afb544fd86f3122f2c
+    9d35cac8eb676273167665c22bde61c373b243d6
+  Full scheduler integration, detached restore, native startup and
+  mixed workload acceptance remain unexecuted. Selected feed checks
+  cannot establish equivalence of divergent histories with identical
+  generation/high-water. A detached receipt report is not permission
+  to reclaim an uncommitted foreign claim. No production performance
+  measurements or one-/four-file equivalent prototypes yet. No main
+  merge, live deployment, allocation redesign, or deferred integration.
