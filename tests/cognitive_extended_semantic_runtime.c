@@ -4,6 +4,7 @@
 #include "r2_ci_reasoning_model.h"
 #include "r2_ci_formation_model.h"
 #include "r2_ci_turn_context.h"
+#include "r2_ci_stage_pair_experiment.h"
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -13,6 +14,72 @@ static int fixture_log_bounds(void *ctx,R2EvidenceBounds *out)
 {return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
+/* Replay a real, wire-validated manifest through both physical namespaces.
+ * The production source is read-only to this experiment. It does not route
+ * the scheduler or downstream knowledge tables into the experimental file. */
+static void stage_pair_wire_roundtrip(sqlite3 *source,const R2CIExtendedStage *original,
+    int frames,const R2CICoordinator *binding,const char *directory)
+{
+    R2CIStagePairIdentity id={.workspace=binding->workspace,.queue=binding->queue,
+        .target=binding->target,.journal=binding->journal};
+    char path[512];
+    int length=snprintf(path,sizeof(path),"%s/stage-pair-experiment.db",directory);
+    assert(length>0 && (size_t)length<sizeof(path));
+    sqlite3 *w=NULL,*i=NULL;
+    assert(sqlite3_open(path,&w)==SQLITE_OK && !r2_ci_stage_pair_create(w,&id));
+    assert(sqlite3_open(path,&i)==SQLITE_OK && !r2_ci_stage_pair_validate(i,&id));
+    sql(i,"PRAGMA foreign_keys=ON;");
+    const unsigned char *digest=original->header.digest;
+    R2CIExtendedStage current={0};
+    assert(!r2_ci_stage_begin_named(w,R2_CI_STAGE_NAMES_WORKSPACE,&original->header));
+    assert(!r2_ci_stage_load_named(i,R2_CI_STAGE_NAMES_INDEX,digest,&current));
+    for(int pos=1;pos<=frames;pos++) {
+        R2CIExtendedFrame frame={0};
+        assert(r2_ci_stage_read(source,digest,pos,&frame)==1);
+        assert(r2_ci_stage_append_expected_named(w,R2_CI_STAGE_NAMES_WORKSPACE,digest,pos,&frame,original->seal)==1);
+        assert(!r2_ci_stage_append_named(w,R2_CI_STAGE_NAMES_WORKSPACE,digest,pos,&frame));
+    }
+    assert(r2_ci_stage_load_named(w,R2_CI_STAGE_NAMES_WORKSPACE,digest,&current)==1 &&
+        current.sealed && !memcmp(current.seal,original->seal,32));
+    for(int pos=1;pos<=frames;pos++)
+        assert(r2_ci_stage_verify_durable_named(w,R2_CI_STAGE_NAMES_WORKSPACE,digest)==1);
+    assert(!r2_ci_stage_verify_durable_named(w,R2_CI_STAGE_NAMES_WORKSPACE,digest));
+    assert(!r2_ci_stage_load_named(i,R2_CI_STAGE_NAMES_INDEX,digest,&current));
+    assert(!r2_ci_stage_begin_named(i,R2_CI_STAGE_NAMES_INDEX,&original->header));
+    for(int pos=1;pos<=frames;pos++) {
+        R2CIExtendedFrame frame={0};
+        assert(r2_ci_stage_read_named(w,R2_CI_STAGE_NAMES_WORKSPACE,digest,pos,&frame)==1);
+        if(pos==2) {
+            sql(i,"CREATE TEMP TRIGGER fail_index_cursor BEFORE UPDATE ON r2i_ci_extended_manifest_v1 "
+                  "BEGIN SELECT RAISE(ABORT,'injected index cursor failure'); END;");
+            assert(r2_ci_stage_append_named(i,R2_CI_STAGE_NAMES_INDEX,digest,pos,&frame)<0);
+            assert(scalar(i,"SELECT count(*) FROM r2i_ci_extended_frame_v1;")==1);
+            assert(scalar(w,"SELECT verified FROM r2w_ci_extended_verify_v1;")==1);
+            sql(i,"DROP TRIGGER temp.fail_index_cursor;");
+        }
+        assert(r2_ci_stage_append_expected_named(i,R2_CI_STAGE_NAMES_INDEX,digest,pos,&frame,original->seal)==1);
+        if(pos==frames/2) {
+            assert(sqlite3_close(i)==SQLITE_OK && sqlite3_open(path,&i)==SQLITE_OK);
+            sql(i,"PRAGMA foreign_keys=ON;");
+            assert(!r2_ci_stage_pair_validate(i,&id));
+            assert(r2_ci_stage_load_named(i,R2_CI_STAGE_NAMES_INDEX,digest,&current)==1 &&
+                current.position==pos && !current.sealed);
+        }
+    }
+    for(int pos=1;pos<=frames;pos++)
+        assert(r2_ci_stage_verify_durable_named(i,R2_CI_STAGE_NAMES_INDEX,digest)==1);
+    assert(!r2_ci_stage_verify_durable_named(i,R2_CI_STAGE_NAMES_INDEX,digest));
+    assert(r2_ci_stage_load_named(i,R2_CI_STAGE_NAMES_INDEX,digest,&current)==1 &&
+        current.sealed && !memcmp(current.seal,original->seal,32));
+    assert(scalar(w,"SELECT verified FROM r2w_ci_extended_verify_v1;")==1);
+    assert(scalar(i,"SELECT verified FROM r2i_ci_extended_verify_v1;")==1);
+    sql(w,"UPDATE r2w_ci_extended_frame_v1 SET payload=payload WHERE position=1;");
+    assert(!scalar(w,"SELECT count(*) FROM r2w_ci_extended_verify_v1;"));
+    assert(scalar(i,"SELECT verified FROM r2i_ci_extended_verify_v1;")==1);
+    assert(!r2_ci_stage_pair_validate(w,&id));
+    assert(sqlite3_close(i)==SQLITE_OK && sqlite3_close(w)==SQLITE_OK && !unlink(path));
+}
+
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 /* A committed classification must be acknowledged without reopening
@@ -2390,6 +2457,7 @@ static int run(int eligible)
     R2CIExtendedStage staged={0};
     assert(r2_ci_stage_load(s.work,export.header.digest,&staged)==1 && staged.sealed &&
         !memcmp(staged.seal,seal,32));
+    stage_pair_wire_roundtrip(s.work,&staged,frames,b,dir);
     char dest_path[256];
     assert(snprintf(dest_path,sizeof(dest_path),"%s/independent",dir)>0);
     sqlite3 *dest=NULL;
