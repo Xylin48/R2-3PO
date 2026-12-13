@@ -15,6 +15,14 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+/* A committed classification must be acknowledged without reopening
+ * its native source, even if that owner is no longer available. */
+static int feedback_unavailable_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    (void)owner;(void)after;(void)through;(void)limit;(void)out;
+    ++*(int *)ctx;return -1;
+}
 /* Mutate only the destination binding after a native source read. The
  * foreground connection is separate and must observe the new token in
  * its final read snapshot, even when every evidence row is unchanged. */
@@ -962,9 +970,40 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_RECONSIDER &&
         !context.synthesis[0] && !r2_evidence_key_valid(&context.feedback_anchor.key));
     feedback_receipt=restarted_feedback;
-    assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,reader,src,&feedback_receipt)==1 &&
-        feedback_receipt.state==R2_CI_REASON_APPLIED &&
+    /* Commit the new classification but fail the separate workspace
+       acknowledgment. Its pending ownership must survive the failure. */
+    sql(s->work,"CREATE TEMP TRIGGER fail_feedback_ack BEFORE UPDATE OF status ON main.ci_concept_reasoning "
+        "WHEN old.status=1 BEGIN SELECT RAISE(ABORT,'feedback acknowledgment failure'); END;");
+    assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,reader,src,&feedback_receipt)==-1 &&
+        scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications+1 &&
+        r2_ci_scheduler_thread_pending(s,saved.id)==1);
+    assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==1 &&
+        feedback_receipt.id==restarted_feedback.id &&
+        feedback_receipt.state==R2_CI_REASON_PENDING &&
+        r2_ci_reasoning_classified_tx(s->index,&feedback_receipt)==1);
+    assert(r2_ci_turn_concept_context(s->index,&b->target,&b->journal,&cue,1,reader,src,&context)==1 &&
+        context.adoption.id==adopted && context.adoption.state==R2_CI_ADOPTION_DISPUTED);
+    /* Closing the scheduler drops the injected TEMP trigger. Retry
+       from durable state, with no native owner access available. */
+    queue_path=strdup(sqlite3_db_filename(s->queue,"main"));
+    index_path=strdup(sqlite3_db_filename(s->index,"main"));
+    assert(queue_path && index_path);
+    r2_ci_scheduler_close(s);
+    assert(r2_ci_scheduler_open(s,work_path,queue_path,index_path,quotas)==R2_CI_PREPARE_OK &&
+        !r2_ci_scheduler_enable_reasoning(s));
+    free(queue_path);free(index_path);
+    b=&s->recurrent.maintenance;
+    int feedback_reads=0;
+    int64_t replay_writes=sqlite3_total_changes64(s->index);
+    assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,
+        feedback_unavailable_reader,&feedback_reads,&feedback_receipt)==1 &&
+        feedback_receipt.id==restarted_feedback.id &&
+        feedback_receipt.state==R2_CI_REASON_APPLIED && !feedback_reads &&
+        sqlite3_total_changes64(s->index)==replay_writes &&
         scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications+1);
+    assert(r2_ci_reasoning_pending_step(b,s->work,s->queue,s->index,0,
+        feedback_unavailable_reader,&feedback_reads,&feedback_receipt)==0 &&
+        !feedback_reads && sqlite3_total_changes64(s->index)==replay_writes);
     assert(r2_ci_reasoning_pending_read(s->work,0,&feedback_receipt)==0 &&
         r2_ci_scheduler_thread_pending(s,saved.id)==0 &&
         scalar(s->index,"SELECT count(*) FROM ci_candidate_evidence;")==classifications+1);
