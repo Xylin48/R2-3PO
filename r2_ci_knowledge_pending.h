@@ -5,22 +5,25 @@
 /* One pending explicit knowledge decision from the existing continuation
  * owner. The index result is committed before workspace acknowledgment.
  * Replay never reruns inference or reinterprets a different revision. */
-static inline int r2_ci_knowledge_pending_read_range(sqlite3 *work,const R2EvidenceGeneration *workspace,
-    int64_t after,int64_t through,R2CIKnowledgeOperation *out)
+static inline int r2_ci_knowledge_read_named_tx(sqlite3 *work,R2CIManifestStoreNames names,
+    const R2EvidenceGeneration *workspace,int64_t after,int64_t through,R2CIKnowledgeIntentState state,
+    R2CIKnowledgeOperation *out)
 {
     if(!out) return -1;
     *out=(R2CIKnowledgeOperation){0};
-    if(after<0 || through<after || !r2_evidence_generation_valid(workspace) || !r2_ci_workspace_db_ready(work) ||
-        !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!work || (names!=R2_CI_MANIFEST_NAMES_LEGACY && names!=R2_CI_MANIFEST_NAMES_WORKSPACE) ||
+        after<0 || through<after || state<R2_CI_KINTENT_PENDING || state>R2_CI_KINTENT_OBSOLETE ||
+        !r2_evidence_generation_valid(workspace) || sqlite3_get_autocommit(work)) return -1;
     R2CIKnowledgeOperation v={.workspace=*workspace};sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "SELECT k.receipt,r.thread,r.version,c.candidate,c.target,c.journal,c.digest,k.kind,"
         "k.subject_slot,k.subject_offset,k.subject_length,k.object_slot,k.object_offset,k.object_length,r.polarity,r.status "
         "FROM main.ci_concept_knowledge_intent k LEFT JOIN main.ci_concept_reasoning r ON r.id=k.receipt "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=r.thread AND c.version=r.version "
-        "WHERE k.state=1 AND k.receipt>?1 AND k.receipt<=?2 ORDER BY k.receipt LIMIT 1;",-1,&st,NULL);
+        "WHERE k.state=?3 AND k.receipt>?1 AND k.receipt<=?2 ORDER BY k.receipt LIMIT 1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,state);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) {
@@ -49,10 +52,8 @@ static inline int r2_ci_knowledge_pending_read_range(sqlite3 *work,const R2Evide
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if(!ok || !found) {
-        if(r2_ci_finish(work,ok)) return -1;
-        return 0;
-    }
+    if(!ok) return -1;
+    if(!found) return 0;
     st=NULL;
     rc=sqlite3_prepare_v2(work,
         "SELECT slot,generation,native_id,observation,revision,digest "
@@ -72,7 +73,7 @@ static inline int r2_ci_knowledge_pending_read_range(sqlite3 *work,const R2Evide
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
     if(ok) {
-        int n=r2_ci_knowledge_manifest_tx(work,workspace,v.receipt,&v.expanded);
+        int n=r2_ci_knowledge_manifest_named_tx(work,names,workspace,v.receipt,&v.expanded);
         ok=n>=0 && r2_ci_knowledge_operation_valid(&v);
         if(ok && n) {
             st=NULL;
@@ -84,8 +85,41 @@ static inline int r2_ci_knowledge_pending_read_range(sqlite3 *work,const R2Evide
             ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
         }
     }
-    if(r2_ci_finish(work,ok)) return -1;
+    if(!ok) return -1;
     *out=v;return 1;
+}
+
+static inline int r2_ci_knowledge_pending_read_range(sqlite3 *work,const R2EvidenceGeneration *workspace,
+    int64_t after,int64_t through,R2CIKnowledgeOperation *out)
+{
+    if(!out) return -1;
+    *out=(R2CIKnowledgeOperation){0};
+    if(after<0 || through<after || !r2_evidence_generation_valid(workspace) || !r2_ci_workspace_db_ready(work) ||
+        !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIKnowledgeOperation v={0};
+    int n=r2_ci_knowledge_read_named_tx(work,R2_CI_MANIFEST_NAMES_LEGACY,workspace,after,through,R2_CI_KINTENT_PENDING,&v);
+    if(r2_ci_finish(work,n>=0)) return -1;
+    if(n==1) *out=v;
+    return n;
+}
+
+/* Compare persisted fields only. The original full review is not stored
+ * in the pending receipt; its digest and target/journal identify it. */
+static inline int r2_ci_knowledge_operation_same(const R2CIKnowledgeOperation *a,const R2CIKnowledgeOperation *b)
+{
+    if(!r2_ci_knowledge_operation_valid(a) || !r2_ci_knowledge_operation_valid(b) ||
+        a->receipt!=b->receipt || a->thread!=b->thread || a->version!=b->version || a->count!=b->count ||
+        a->review.candidate!=b->review.candidate || a->decision.kind!=b->decision.kind ||
+        memcmp(a->workspace.bytes,b->workspace.bytes,16) ||
+        memcmp(a->review.target.bytes,b->review.target.bytes,16) ||
+        memcmp(a->review.journal.bytes,b->review.journal.bytes,16) || memcmp(a->review.digest,b->review.digest,32) ||
+        !!a->expanded.receipt!=!!b->expanded.receipt ||
+        (a->expanded.receipt && memcmp(a->expanded.digest,b->expanded.digest,32))) return 0;
+    for(size_t i=0;i<2;i++) if(a->decision.slot[i]!=b->decision.slot[i] ||
+        a->decision.offset[i]!=b->decision.offset[i] || a->decision.length[i]!=b->decision.length[i]) return 0;
+    for(size_t i=0;i<a->count;i++) if(a->sources[i].observation!=b->sources[i].observation ||
+        !r2_ci_revision_matches(&a->sources[i],&b->sources[i])) return 0;
+    return 1;
 }
 static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGeneration *workspace,
     int64_t after,R2CIKnowledgeOperation *out)
@@ -93,18 +127,15 @@ static inline int r2_ci_knowledge_pending_read(sqlite3 *work,const R2EvidenceGen
     return r2_ci_knowledge_pending_read_range(work,workspace,after,INT64_MAX,out);
 }
 
-static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeOperation *o,
+static inline int r2_ci_knowledge_ack_named_tx(sqlite3 *work,R2CIManifestStoreNames names,const R2CIKnowledgeOperation *o,
     R2CIKnowledgeIntentState state)
 {
-    if(!work || !sqlite3_get_autocommit(work) || !r2_ci_knowledge_operation_valid(o) ||
-        (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
-        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2CIManifestOperation expanded={0};
-    int has=r2_ci_knowledge_manifest_tx(work,&o->workspace,o->receipt,&expanded);
-    if(has<0 || (has!=0)!=(o->expanded.receipt!=0) ||
-        (has && memcmp(expanded.digest,o->expanded.digest,32))) {
-        (void)r2_ci_finish(work,0);return -1;
-    }
+    if(!work || sqlite3_get_autocommit(work) || sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
+        !r2_ci_knowledge_operation_valid(o) ||
+        (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE)) return -1;
+    R2CIKnowledgeOperation exact={0};
+    if(r2_ci_knowledge_read_named_tx(work,names,&o->workspace,o->receipt-1,o->receipt,
+            R2_CI_KINTENT_PENDING,&exact)!=1 || !r2_ci_knowledge_operation_same(o,&exact)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "UPDATE main.ci_concept_knowledge_intent SET state=?1 WHERE receipt=?2 AND state=1 AND kind=?3 "
@@ -119,7 +150,19 @@ static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeO
     for(int i=0;rc==SQLITE_OK && i<3;i++) rc=sqlite3_bind_int64(st,i+1,values[i]);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
-    return r2_ci_finish(work,sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE);
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    if(ok) ok=r2_ci_knowledge_read_named_tx(work,names,&o->workspace,o->receipt-1,o->receipt,
+        state,&exact)==1 && r2_ci_knowledge_operation_same(o,&exact);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeOperation *o,
+    R2CIKnowledgeIntentState state)
+{
+    if(!work || !sqlite3_get_autocommit(work) || !r2_ci_knowledge_operation_valid(o) ||
+        (state!=R2_CI_KINTENT_APPLIED && state!=R2_CI_KINTENT_OBSOLETE) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(work,!r2_ci_knowledge_ack_named_tx(work,R2_CI_MANIFEST_NAMES_LEGACY,o,state));
 }
 
 /* 1 unchanged admissible utterance, 0 changed, 2 temporarily unavailable,
