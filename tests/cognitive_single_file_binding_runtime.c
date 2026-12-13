@@ -487,6 +487,46 @@ static int deny_formation_write(void *context,int action,const char *table,const
     return table && schema && !strcmp(schema,"main") && !strcmp(table,name) &&
         (action==SQLITE_INSERT || action==SQLITE_UPDATE)?SQLITE_DENY:SQLITE_OK;
 }
+static int exercise_native_bounds(void *context,R2EvidenceBounds *out)
+{
+    R2CIGapReader *reader=context;
+    if(!sqlite3_get_autocommit(reader->derived)) return -1;
+    return r2_evidence_read_bounds_sqlite(reader->source,R2_EVIDENCE_LIFE_LOG,out);
+}
+
+static int exercise_formation_admission(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2EvidenceGeneration *generation,R2CIGapReader *reader,int64_t *out)
+{
+    *out=0;
+    R2EvidenceKey key={*generation,R2_EVIDENCE_LIFE_LOG,3};
+    R2EvidenceScopedPage page={0};
+    R2CITurnCueReceipt cue={.key=key};
+    int ok=r2_ci_resolve_key(gap_reader,reader,&key,&page)==R2_CI_RESOLVED &&
+        !r2_ci_digest_record(&key,page.page.records,cue.digest);
+    r2_evidence_scoped_release(&page);
+    if(!ok) return -1;
+    int64_t ids[2]={2,3};
+    R2CITurnCueReceipt cues[2]={{0},cue},selected={0},stale=cue;
+    stale.digest[0]^=1;
+    if(r2_ci_turn_formation_cue_select(generation,ids,2,cues,gap_reader,reader,&selected)!=1 ||
+        !r2_evidence_key_equal(&selected.key,&cue.key) || memcmp(selected.digest,cue.digest,32)) return -1;
+    int64_t count=0,after=0,offer=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_formation_offer;",&count)) return -1;
+    R2CISingleFileExpected wrong=*expected;wrong.catalog[0]^=1;
+    int reads=reader->reads;
+    if(r2_ci_single_file_formation_admit(db,&wrong,&cue,4,gap_reader,exercise_native_bounds,reader,&offer)!=-1 ||
+        offer || reader->reads!=reads ||
+        r2_ci_single_file_formation_admit(db,expected,&stale,4,gap_reader,exercise_native_bounds,reader,&offer)!=0 ||
+        offer || r2_ci_single_file_formation_admit(db,expected,&cue,5,gap_reader,exercise_native_bounds,reader,&offer)!=0 ||
+        offer || r2_ci_scalar(db,"SELECT count(*) FROM main.ci_formation_offer;",&after) || after!=count)
+        return -1;
+    if(r2_ci_single_file_formation_admit(db,expected,&selected,4,gap_reader,exercise_native_bounds,reader,&offer)!=1 ||
+        offer<=0 || r2_ci_single_file_formation_admit(db,expected,&selected,4,gap_reader,exercise_native_bounds,reader,out)!=1 ||
+        *out!=offer || r2_ci_scalar(db,"SELECT count(*) FROM main.ci_formation_offer;",&after) || after!=count+1 ||
+        !sqlite3_get_autocommit(db)) return -1;
+    return 0;
+}
+
 static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2EvidenceGeneration *generation,R2CIGapReader *reader)
 {
@@ -496,7 +536,7 @@ static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate;",&candidates) ||
         r2_ci_scalar(db,"SELECT count(*) FROM main.ci_candidate_evidence;",&classifications) ||
         r2_ci_single_file_formation_add(db,expected,generation,2,4,&bad) || bad<=0 ||
-        r2_ci_single_file_formation_add(db,expected,generation,3,4,&id) || id<=bad ||
+        exercise_formation_admission(db,expected,generation,reader,&id) || id<=bad ||
         r2_ci_single_file_formation_add(db,expected,generation,3,4,&again) || id!=again ||
         r2_ci_single_file_formation_read(db,expected,id,&offer)!=1 || offer.state!=R2_CI_FORM_PENDING ||
         r2_ci_single_file_formation_finish(db,expected,&offer,R2_CI_FORM_DECIDED,0)!=-1)
