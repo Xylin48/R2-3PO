@@ -352,4 +352,129 @@ finish:
     if(r2_ci_single_file_finish_write(db,&v->expected,1)) return R2_CI_CONCEPT_ERROR;
     *out=saved;return R2_CI_CONCEPT_OK;
 }
+
+/* The immutable knowledge operation, including a cumulative manifest,
+ * is the binding during native observation. The physical role alone
+ * cannot authorize a source refresh on behalf of a replaced receipt. */
+typedef struct {
+    const R2CISingleFileExpected *expected;
+    const R2CIKnowledgeOperation *operation;
+} R2CISingleKnowledgeBinding;
+
+static inline int r2_ci_single_file_knowledge_pending_tx(sqlite3 *db,
+    const R2CISingleFileExpected *expected,const R2CIKnowledgeOperation *o)
+{
+    if(!o || !r2_ci_knowledge_operation_valid(o) || !r2_ci_single_file_current_tx(db,expected) ||
+        memcmp(o->workspace.bytes,expected->lineage.workspace.bytes,16) ||
+        memcmp(o->review.target.bytes,expected->lineage.target.bytes,16) ||
+        memcmp(o->review.journal.bytes,expected->lineage.journal.bytes,16)) return -1;
+    R2CIKnowledgeOperation current={0};
+    int n=r2_ci_knowledge_read_named_tx(db,R2_CI_MANIFEST_NAMES_WORKSPACE,
+        &expected->lineage.workspace,o->receipt-1,o->receipt,R2_CI_KINTENT_PENDING,&current);
+    return n==1 && !r2_ci_knowledge_operation_same(o,&current)?-1:n;
+}
+
+static inline int r2_ci_single_file_knowledge_binding(sqlite3 *db,const void *context)
+{
+    const R2CISingleKnowledgeBinding *b=context;
+    return b && r2_ci_single_file_knowledge_pending_tx(db,b->expected,b->operation)==1;
+}
+
+static inline int r2_ci_single_file_knowledge_read(sqlite3 *db,const R2CISingleFileExpected *expected,
+    int64_t after,int64_t through,R2CIKnowledgeOperation *out)
+{
+    if(!out) return -1;
+    *out=(R2CIKnowledgeOperation){0};
+    if(!db || !expected || after<0 || through<after || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIKnowledgeOperation o={0};
+    int n=r2_ci_single_file_current_tx(db,expected)?r2_ci_knowledge_read_named_tx(db,
+        R2_CI_MANIFEST_NAMES_WORKSPACE,&expected->lineage.workspace,after,through,R2_CI_KINTENT_PENDING,&o):-1;
+    if(n==1 && (memcmp(o.review.target.bytes,expected->lineage.target.bytes,16) ||
+        memcmp(o.review.journal.bytes,expected->lineage.journal.bytes,16))) n=-1;
+    if(r2_ci_finish(db,n>=0)) return -1;
+    if(n==1) *out=o;
+    return n;
+}
+
+static inline int r2_ci_single_file_knowledge_ack(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CIKnowledgeOperation *o,R2CIKnowledgeIntentState state)
+{
+    if(!o || r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2CIKnowledgeResult result={0};
+    int n=r2_ci_single_file_knowledge_pending_tx(db,expected,o)==1?
+        r2_ci_knowledge_result_read_using_tx(db,o,r2_ci_single_file_index_layout,expected,&result):-1;
+    int ok=n>=0 && (state==R2_CI_KINTENT_APPLIED?n==1:n==0) &&
+        !r2_ci_knowledge_ack_named_tx(db,R2_CI_MANIFEST_NAMES_WORKSPACE,o,state);
+    R2CIKnowledgeResult confirmed={0};
+    if(ok) ok=r2_ci_knowledge_result_read_using_tx(db,o,r2_ci_single_file_index_layout,expected,&confirmed)==n &&
+        (!n || (confirmed.id==result.id && confirmed.basis==result.basis));
+    return r2_ci_single_file_finish_write(db,expected,ok);
+}
+
+/* One cumulative dependency per cooperative call. Retain the cursor
+ * only for the exact immutable operation. A committed destination is
+ * replayable without native I/O; it is never a fresh adoption decision. */
+static inline int r2_ci_single_file_knowledge_step(sqlite3 *db,const R2CISingleFileExpected *expected,
+    int64_t after,int64_t through,R2CISourceReader read,void *source,
+    R2CIKnowledgeSweep *sweep,int64_t *receipt,R2CIKnowledgeIntentState *state)
+{
+    if(!receipt || !state) return -1;
+    *receipt=0;*state=R2_CI_KINTENT_PENDING;
+    if(!read || !sweep) return -1;
+    R2CIKnowledgeSweep cursor=*sweep;
+    *sweep=(R2CIKnowledgeSweep){0};
+    R2CIKnowledgeOperation o={0};
+    int n=r2_ci_single_file_knowledge_read(db,expected,after,through,&o);
+    if(n!=1) return n;
+    if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIKnowledgeResult result={0};
+    n=r2_ci_single_file_knowledge_pending_tx(db,expected,&o)==1?
+        r2_ci_knowledge_result_read_using_tx(db,&o,r2_ci_single_file_index_layout,expected,&result):-1;
+    if(r2_ci_finish(db,n>=0)) return -1;
+    R2CIKnowledgeIntentState next=n?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_PENDING;
+    if(!n) {
+        R2CISingleKnowledgeBinding binding={expected,&o};
+        int ready=1;
+        if(o.expanded.receipt) {
+            const R2CICumulativeManifest *m=&o.expanded.manifest;
+            if(cursor.receipt!=o.receipt || memcmp(cursor.digest,o.expanded.digest,32) || cursor.next>=m->count) {
+                cursor=(R2CIKnowledgeSweep){.receipt=o.receipt};
+                memcpy(cursor.digest,o.expanded.digest,32);
+            }
+            n=r2_ci_knowledge_manifest_source_observe_using(db,&m->sources[cursor.next].source,
+                read,source,r2_ci_single_file_knowledge_binding,&binding,NULL);
+            if(n<0) return -1;
+            if(n!=1) {
+                if(!n) next=R2_CI_KINTENT_OBSOLETE;
+                ready=0;
+            } else if(++cursor.next<m->count) {
+                *sweep=cursor;*receipt=o.receipt;return 1;
+            }
+        } else {
+            for(size_t i=0;i<o.count;i++) {
+                n=r2_ci_knowledge_source_current_using(db,&o,i,read,source,
+                    r2_ci_single_file_knowledge_binding,&binding);
+                if(n<0) return -1;
+                if(!n) {next=R2_CI_KINTENT_OBSOLETE;ready=0;break;}
+                if(n!=1) ready=0;
+            }
+        }
+        if(ready) {
+            if(r2_ci_single_file_begin_write(db,expected)) return -1;
+            n=r2_ci_single_file_knowledge_pending_tx(db,expected,&o)==1?
+                r2_ci_knowledge_result_commit_using_tx(db,&o,r2_ci_single_file_index_layout,expected,&result):-1;
+            if(n==0 && r2_ci_single_file_knowledge_pending_tx(db,expected,&o)!=1) n=-1;
+            if(n==0) {
+                if(r2_ci_single_file_finish_write(db,expected,1)) return -1;
+                next=R2_CI_KINTENT_APPLIED;
+            } else {
+                if(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK || n<0) return -1;
+                next=R2_CI_KINTENT_OBSOLETE;
+            }
+        }
+    }
+    if(next!=R2_CI_KINTENT_PENDING && r2_ci_single_file_knowledge_ack(db,expected,&o,next)) return -1;
+    *receipt=o.receipt;*state=next;return 1;
+}
 #endif
