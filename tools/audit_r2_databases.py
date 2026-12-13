@@ -273,10 +273,12 @@ def _provision_allowed(report: dict[str, Any], explicit: bool) -> bool:
     state = report["native_provision"]
     if not explicit or state["error"]:
         return False
-    if state["status"] == "fresh":
+    if state["status"] in ("fresh", "reserving", "reserved"):
+        # Native reservation happens before the cognitive scheduler is opened.
+        # Existing cognitive identity is evidence of an earlier installation.
         return (report["native_cognitive_witness"]["status"] == "absent" and
                 (report["cognitive"] is None or report["cognitive"]["status"] == "not_initialized"))
-    return state["status"] in ("reserving", "reserved")
+    return False
 
 
 def _provision_policy_error(report: dict[str, Any], explicit: bool) -> str | None:
@@ -285,6 +287,8 @@ def _provision_policy_error(report: dict[str, Any], explicit: bool) -> str | Non
         return state["error"]
     if state["status"] in ("reserved", "reserving") and not explicit:
         return "native provisioning requires explicit --allow-native-provision"
+    if state["status"] in ("fresh", "reserved", "reserving") and explicit and not _provision_allowed(report, explicit):
+        return "native provisioning conflicts with an existing cognitive installation"
     if explicit and state["status"] in ("complete", "legacy") and any(
             size <= 0 for size in state["sizes"].values()):
         return "unmarked original native role is empty"
@@ -578,7 +582,7 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
     if marker_present and (marker.is_symlink() or not marker.is_file()):
         raise OSError("invalid native initialized-set marker")
     provision = _native_provision_state(root)
-    if provision["error"] and any(_existing_sqlite_paths(root / name) for name in PROVISION_MARKERS):
+    if provision["error"]:
         raise OSError(provision["error"])
     witness = _native_cognitive_witness(root)
     if witness["error"]:
@@ -619,10 +623,10 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
             _reject_snapshot_symlink_components(destination.parent)
             destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             _reject_snapshot_symlink_components(destination.parent)
-            if (provision["status"] in ("reserving", "reserved") and name in DATABASES and
-                    provision["sizes"].get(name) == 0 and len(_existing_sqlite_paths(paths[name])) == 1):
-                # A zero-byte reservation is not an initialized SQLite role.
-                # SQLite backup would turn it into a nonempty database header.
+            if (name in DATABASES and provision["sizes"].get(name) == 0 and
+                    len(_existing_sqlite_paths(paths[name])) == 1):
+                # Preserve zero-byte placeholders and ambiguous original files.
+                # SQLite backup must not turn either into an apparently initialized role.
                 _copy_marker(paths[name], destination)
             else:
                 snapshot_database(paths[name], destination)
@@ -1072,6 +1076,12 @@ def audit_cognitive_handoffs(paths: dict[str, Path], binding: dict[str, Any]) ->
                     "done": finished, "native_through": native_high,
                     "generation_matches": generation is not None and source_generation == generation}
             if table_exists("idx", "ci_turn_scan_gap"):
+                check("gap_within_examined_range", """
+                    SELECT g.native_id FROM idx.ci_turn_scan_gap g
+                    LEFT JOIN idx.ci_turn_scan s ON s.id=g.scan_id
+                    WHERE s.id IS NULL OR g.native_id<=0 OR g.native_id>s.after_id
+                    ORDER BY g.scan_id,g.native_id
+                """)
                 columns = {row[1] for row in db.execute("PRAGMA idx.table_info(ci_turn_scan_gap)")}
                 if "repaired_job" in columns:
                     check("queue_bound_gap_repair", """

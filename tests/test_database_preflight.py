@@ -293,7 +293,8 @@ class DatabasePreflightTests(unittest.TestCase):
             root = Path(directory) / "source"
             root.mkdir()
             for name in audit.DATABASES:
-                sqlite3.connect(root / name).close()
+                with contextlib.closing(sqlite3.connect(root / name)) as db, db:
+                    db.execute("CREATE TABLE fixture_owner(id INTEGER PRIMARY KEY)")
             paths = self._cognitive_set(root)
             marker = root / audit.INITIALIZED_MARKER
             marker.write_bytes(b"")
@@ -406,7 +407,7 @@ class DatabasePreflightTests(unittest.TestCase):
             with contextlib.closing(sqlite3.connect(native)) as db, db:
                 db.executescript("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB);"
                                  "CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY);"
-                                 "INSERT INTO r2_log_events VALUES(9);")
+                                 "INSERT INTO r2_log_events VALUES(9),(10);")
                 db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (generation,))
             with contextlib.closing(sqlite3.connect(index)) as db, db:
                 db.execute("INSERT INTO ci_source_revision VALUES(?,2,9,2,1,1,?)", (generation,digest))
@@ -414,7 +415,7 @@ class DatabasePreflightTests(unittest.TestCase):
                 db.execute("INSERT INTO ci_episode VALUES(7,1,'conversation_turn')")
                 db.execute("INSERT INTO ci_member VALUES(7,1,1)")
                 db.execute("INSERT INTO ci_turn_receipt VALUES(?,2,9,1,?,1,7)", (generation,digest))
-                db.execute("INSERT INTO ci_turn_scan VALUES(1,?,9,5,0)", (generation,))
+                db.execute("INSERT INTO ci_turn_scan VALUES(1,?,10,9,0)", (generation,))
                 db.execute("INSERT INTO ci_turn_scan_queue VALUES(1,?)", (queue_token,))
                 db.execute("INSERT INTO ci_turn_feed VALUES(?,1)", (queue_token,))
                 db.execute("INSERT INTO ci_change VALUES(2),(6)")
@@ -429,7 +430,7 @@ class DatabasePreflightTests(unittest.TestCase):
                 return audit.audit_root(root, cognitive_paths=paths, verify_handoffs=True)["cognitive_handoffs"]
             self.assertEqual(observe()["status"], "checked")
             self.assertEqual(observe()["job_states"], {"2":1})
-            self.assertEqual(observe()["checks"]["native_feed"]["examined_through"], 5)
+            self.assertEqual(observe()["checks"]["native_feed"]["examined_through"], 9)
             # A receipt with an unacknowledged claim is valid crash recovery.
             # An acknowledgment for the wrong episode is not.
             with contextlib.closing(sqlite3.connect(queue)) as db, db:
@@ -447,13 +448,14 @@ class DatabasePreflightTests(unittest.TestCase):
                 db.execute("UPDATE ci_source_revision SET observation=2")
                 db.execute("INSERT INTO ci_member VALUES(7,1,1)")
                 db.execute("DELETE FROM ci_change WHERE id=6")
-                db.execute("UPDATE ci_turn_scan SET through_id=10")
+                db.execute("UPDATE ci_turn_scan SET through_id=11,after_id=5")
                 db.execute("UPDATE ci_turn_scan_gap SET repaired_job=99")
                 db.execute("UPDATE ci_formation_result SET prior_id=4")
             bad = observe()["checks"]
             self.assertEqual(bad["delivery_checkpoint"]["status"], "invalid")
             self.assertEqual(bad["native_feed"]["status"], "invalid")
             self.assertEqual(bad["queue_bound_gap_repair"]["violations"], 1)
+            self.assertEqual(bad["gap_within_examined_range"]["violations"], 1)
             self.assertEqual(bad["formation_result_offer"]["violations"], 1)
 
     def test_native_cognitive_witness_backup_scope_and_pending_publication(self):
@@ -823,6 +825,15 @@ class DatabasePreflightTests(unittest.TestCase):
                 self.assertEqual(audit.main(), 0)
             self.assertEqual(audit.verify_snapshot_manifest(snapshot)["present"], [])
             self.assertEqual(list(root.iterdir()), [])
+            for name in audit.DATABASES:
+                (root / name).touch()
+            empty_roles = Path(directory) / "empty-roles"
+            with patch("sys.argv", [str(SCRIPT), "--root", str(root), "--snapshot-dir",
+                                    str(empty_roles), "--allow-native-provision", "--json"]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(audit.main(), 2)
+            self.assertTrue(all((empty_roles / name).stat().st_size == 0 for name in audit.DATABASES))
+            for name in audit.DATABASES:
+                (root / name).unlink()
             (root / "r2_fridge.db").touch()
             with patch("sys.argv", [str(SCRIPT), "--root", str(root),
                                     "--allow-native-provision", "--json"]), contextlib.redirect_stdout(io.StringIO()):

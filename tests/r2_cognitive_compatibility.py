@@ -219,8 +219,10 @@ def preserve_history(previous: dict[str, set[tuple]], current: dict[str, set[tup
 def store_bytes(workspace: Path) -> dict[str, str]:
     # After normal shutdown, a disabled executable must not modify the
     # already existing derived files. Include any surviving WAL/SHM.
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(workspace.glob("cognitive-*.db*")) if p.is_file()}
+    paths = [*workspace.glob("cognitive-*.db*"),
+             *(workspace / "R2").glob(".r2-cognitive-set-v1*")]
+    return {str(p.relative_to(workspace)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(paths) if p.is_file()}
 
 
 def await_condition(process, log: Path, predicate, timeout: int = 45, *, poll_interval: float = 0.05) -> None:
@@ -453,6 +455,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     identity = None
     old_stores: dict[str, tuple] = {}
     old_history: dict[str, set[tuple]] = {}
+    native_witness = None
     server, thread = fixture.serve()
     url = f"http://127.0.0.1:{server.server_port}"
     try:
@@ -483,7 +486,26 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             # read-only SQLite inspection can affect ephemeral WAL/SHM.
             if not attached:
                 assert store_bytes(workspace) == before, name
+            marker_path = workspace / "R2" / ".r2-cognitive-set-v1"
+            if marker_path.exists():
+                marker_bytes = marker_path.read_bytes()
+                assert len(marker_bytes) == 72 and marker_bytes[:8] == b"R2CISET1", name
+                assert all(any(marker_bytes[i:i+16]) for i in range(8,72,16)), name
+                if native_witness is not None:
+                    assert marker_bytes == native_witness, name
+                native_witness = marker_bytes
+            else:
+                assert native_witness is None, name
+            if attached and build_name == "new-on":
+                assert native_witness is not None, name
             stores = store_snapshot(workspace)
+            if native_witness is not None:
+                assert native_witness[8:24] == stores["workspace"][1], name
+                assert native_witness[24:40] == stores["queue"][1], name
+                assert native_witness[40:56] == stores["index"][1], name
+                with closing(ro(workspace / "cognitive-index.db")) as db:
+                    journal = db.execute("SELECT token FROM ci_change_meta WHERE id=1").fetchone()
+                    assert journal and native_witness[56:72] == journal[0], name
             if attached:
                 assert set(stores) == set(OWNERS)
                 assert stores["queue"][2] == stores["index"][1], name
