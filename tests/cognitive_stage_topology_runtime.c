@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_ci_stage_pair_experiment.h"
+#include "r2_ci_extended_link_schema.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -188,8 +189,67 @@ static void named_pair(void)
     assert(sqlite3_close(w)==SQLITE_OK && unlink(path)==0);
 }
 
+/* Minimal parent tables isolate actual link DDL from the full scheduler.
+ * This does not enroll the stage-pair file in the production runtime. */
+static void link_role_boundaries(void)
+{
+    sqlite3 *db=NULL;
+    assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
+    sql(db,"PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;");
+    assert(!r2_ci_extended_stage_schema_tx(db,R2_CI_STAGE_NAMES_WORKSPACE));
+    assert(!r2_ci_extended_stage_schema_tx(db,R2_CI_STAGE_NAMES_INDEX));
+    sql(db,"CREATE TABLE ci_candidate(id INTEGER PRIMARY KEY);"
+           "CREATE TABLE ci_concept_reasoning(id INTEGER PRIMARY KEY);"
+           "INSERT INTO ci_candidate VALUES(1); INSERT INTO ci_concept_reasoning VALUES(1);");
+    assert(r2_ci_extended_decision_schema(db,R2_CI_STAGE_NAMES_INDEX)==-1);
+    assert(r2_ci_extended_result_schema(db,R2_CI_STAGE_NAMES_WORKSPACE)==-1);
+    assert(r2_ci_extended_observation_schema(db,R2_CI_STAGE_NAMES_WORKSPACE)==-1);
+    assert(!r2_ci_extended_decision_schema(db,R2_CI_STAGE_NAMES_WORKSPACE));
+    assert(!r2_ci_extended_result_schema(db,R2_CI_STAGE_NAMES_INDEX));
+    assert(!r2_ci_extended_observation_schema(db,R2_CI_STAGE_NAMES_INDEX));
+    sql(db,"COMMIT;");
+    named_header(db,R2_CI_STAGE_NAMES_WORKSPACE);
+    sql(db,"INSERT INTO r2w_ci_extended_frame_v1(manifest,position,kind,source_ref,generation,owner,native_id,payload)"
+           "VALUES(zeroblob(32),1,1,1,zeroblob(16),1,1,X'01');");
+    sql(db,"INSERT INTO ci_extended_decision_v1(workspace,receipt,manifest,seal,note,operation)"
+           "VALUES(zeroblob(16),1,zeroblob(32),zeroblob(32),'decision',zeroblob(32));");
+    const char *result="INSERT INTO ci_extended_result_v1(candidate,workspace,receipt,thread,version,manifest,seal,operation,note,slots)"
+        "VALUES(1,zeroblob(16),1,1,1,zeroblob(32),zeroblob(32),zeroblob(32),'result',X'01');";
+    const char *observation="INSERT INTO ci_extended_delivery_source_v1 VALUES(zeroblob(32),1,1,1,zeroblob(32));";
+    assert(sqlite3_exec(db,result,NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(sqlite3_exec(db,observation,NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    named_header(db,R2_CI_STAGE_NAMES_INDEX);
+    assert(named_frame(db,R2_CI_STAGE_NAMES_INDEX)==SQLITE_DONE);
+    /* The workspace source frame cannot satisfy an index synthesis frame. */
+    assert(sqlite3_exec(db,observation,NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(!scalar(db,"SELECT count(*) FROM ci_extended_delivery_epoch_v1;"));
+    sql(db,"DELETE FROM r2i_ci_extended_frame_v1;"
+           "INSERT INTO r2i_ci_extended_frame_v1(manifest,position,kind,source_ref,generation,owner,native_id,payload)"
+           "VALUES(zeroblob(32),1,1,1,zeroblob(16),1,1,X'02');");
+    sql(db,observation);
+    assert(scalar(db,"SELECT serial FROM ci_extended_delivery_epoch_v1;")==1);
+    sql(db,result);
+    sql(db,"INSERT INTO ci_extended_delivery_proof_v1 VALUES(zeroblob(32),1,1,zeroblob(32),zeroblob(32));");
+    assert(sqlite3_exec(db,"UPDATE ci_extended_delivery_source_v1 SET observation=2;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(sqlite3_exec(db,"DELETE FROM ci_extended_delivery_source_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(sqlite3_exec(db,"INSERT OR REPLACE INTO ci_extended_delivery_source_v1 VALUES(zeroblob(32),1,2,1,zeroblob(32));",
+        NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(scalar(db,"SELECT observation FROM ci_extended_delivery_source_v1;")==1);
+    assert(scalar(db,"SELECT serial FROM ci_extended_delivery_epoch_v1;")==1);
+    assert(sqlite3_exec(db,"DELETE FROM ci_extended_delivery_proof_v1;",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    sql(db,"INSERT INTO ci_concept_reasoning VALUES(2);"
+           "INSERT INTO r2i_ci_extended_manifest_v1(id,header) VALUES(X'0100000000000000000000000000000000000000000000000000000000000000',X'01');");
+    assert(sqlite3_exec(db,"INSERT INTO ci_extended_decision_v1(workspace,receipt,manifest,seal,note,operation)"
+           "VALUES(zeroblob(16),2,X'0100000000000000000000000000000000000000000000000000000000000000',zeroblob(32),'wrong role',zeroblob(32));",
+           NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(!scalar(db,"SELECT count(*) FROM pragma_foreign_key_check;"));
+    assert(!scalar(db,"SELECT count(*) FROM sqlite_schema WHERE name='ci_extended_manifest_v1';"));
+    assert(sqlite3_close(db)==SQLITE_OK);
+}
+
 int main(void)
 {
+    link_role_boundaries();
     named_pair();
     atomic_initialization();
     sqlite3 *work=open_stage(":memory:"),*index=open_stage(":memory:");
