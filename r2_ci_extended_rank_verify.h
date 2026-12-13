@@ -12,16 +12,21 @@ typedef struct {
     unsigned char scope[32];
 } R2CIExtendedRankCursor;
 
-static inline int r2_ci_extended_rank_scope(sqlite3 *work,sqlite3 *index,
+static inline int r2_ci_extended_rank_scope_named(sqlite3 *work,sqlite3 *index,R2CIStageNames names,
     const R2CIExtendedSession *s,unsigned char out[32])
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
     int64_t fields[]={s->thread,s->candidate,s->epoch,0,0,0,0};
-    if(r2_ci_audit_epoch(index,s->candidate,&fields[3]) || r2_ci_audit_epoch(index,0,&fields[4]) ||
+    if(r2_ci_audit_epoch_named(index,names,s->candidate,&fields[3]) || r2_ci_audit_epoch_named(index,names,0,&fields[4]) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[5]) ||
         r2_ci_scalar(index,"PRAGMA main.schema_version;",&fields[6])) return -1;
-    return r2_ci_extended_gap_hash("R2-CI-catalog-rank-v1",s->review,s->inventory,fields,
+    return r2_ci_extended_gap_hash(names==R2_CI_STAGE_NAMES_LEGACY?"R2-CI-catalog-rank-v1":"R2-CI-catalog-rank-v1-shared",s->review,s->inventory,fields,
         sizeof(fields)/sizeof(fields[0]),out);
 }
+
+static inline int r2_ci_extended_rank_scope(sqlite3 *work,sqlite3 *index,
+    const R2CIExtendedSession *s,unsigned char out[32])
+{return r2_ci_extended_rank_scope_named(work,index,R2_CI_STAGE_NAMES_LEGACY,s,out);}
 
 static inline int r2_ci_extended_rank_hash(const R2CIExtendedRankCursor *c,unsigned char out[32])
 {
