@@ -288,6 +288,7 @@ typedef struct {
     const R2CIConceptSelection *selection;
     const R2CICumulativePlan *cumulative;
     int64_t extended_epoch;
+    R2CIStageNames names;
 } R2CIReasoningAppendContext;
 /* The expanded decision is still the original knowledge intent. Attach
  * its complete manifest in the same workspace checkpoint transaction;
@@ -315,7 +316,8 @@ static inline int r2_ci_reasoning_manifest_append_tx(sqlite3 *work,const R2CIThr
     memcpy(o.decision_note,a->decision->note,strlen(a->decision->note)+1);
     if(r2_ci_manifest_operation_hash(&o,o.digest)) return -1;
     int64_t id=0;
-    return r2_ci_manifest_store_put_tx(work,&o,&id) || id<=0?-1:0;
+    return r2_ci_manifest_store_put_named_tx(work,a->names==R2_CI_STAGE_NAMES_WORKSPACE?
+        R2_CI_MANIFEST_NAMES_WORKSPACE:R2_CI_MANIFEST_NAMES_LEGACY,&o,&id) || id<=0?-1:0;
 }
 /* The selected disposition is only one part of the actual inference.
  * Check the ordinary receipt and every supplied slot after all writes,
@@ -350,14 +352,15 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     const R2CIConceptReview *review,void *context)
 {
     const R2CIReasoningAppendContext *a=context;
-    if(!a || !a->decision || !a->sources || !a->selection ||
+    if(!a || (a->names!=R2_CI_STAGE_NAMES_LEGACY && a->names!=R2_CI_STAGE_NAMES_WORKSPACE) ||
+        !a->decision || !a->sources || !a->selection ||
         (a->selection->extended.progress.session.start &&
          (r2_ci_extended_gap_work_current(work,t->id,&a->selection->gap_cursor)!=1 ||
           r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_DEFERRED,&a->selection->root_cursor[0],0)!=1 ||
           r2_ci_extended_root_work_current(work,t->id,R2_CI_ROOT_ASSESSED,&a->selection->root_cursor[1],0)!=1))) return -1;
     int guard=a->selection->extended.progress.session.start!=0;
     int64_t epoch=0;
-    if(guard && (r2_ci_audit_epoch(work,t->id,&epoch) || epoch!=a->extended_epoch)) return -1;
+    if(guard && (r2_ci_audit_epoch_named(work,a->names,t->id,&epoch) || epoch!=a->extended_epoch)) return -1;
     const R2CIReasoningDecision *d=a->decision;
     R2CIExtendedProgress idle_prior={0};
     R2CIExtendedAppendGuard idle_guard={0};
@@ -365,9 +368,9 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
     if(guard && (selected->gaps || selected->deferred) &&
         !d->extended_slot && !d->extended_deferred_slot && !d->extended_synthesis_note[0] &&
         !d->extended_retry && !d->extended_adopt) {
-        if(r2_ci_extended_progress_tx(work,t->id,t->version-1,review,&idle_prior)!=1 ||
+        if(r2_ci_extended_progress_named_tx(work,a->names,t->id,t->version-1,review,&idle_prior)!=1 ||
             !r2_ci_extended_progress_same(selected,&idle_prior) ||
-            r2_ci_extended_append_guard_tx(work,t->version-1,&idle_prior,&idle_guard)) return -1;
+            r2_ci_extended_append_guard_named_tx(work,a->names,t->version-1,&idle_prior,&idle_guard)) return -1;
     }
     if(r2_ci_reasoning_append(work,t,review,(void *)d)) return -1;
     const R2CIConceptSources *s=a->sources;
@@ -384,13 +387,13 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
             &d->considered[slot-1],&prior)!=1 ||
             !r2_ci_extended_prior_same(&prior,&d->extended_prior)) return -1;
     }
-    if(d->extended_adopt && r2_ci_extended_decision_append_tx(work,t,review,&d->extended_offer,
+    if(d->extended_adopt && r2_ci_extended_decision_append_named_tx(work,a->names,t,review,&d->extended_offer,
         d->note,d->considered,d->considered_count)) return -1;
-    if(d->extended_slot && r2_ci_extended_assessment_append_tx(work,t,review,&d->extended,
+    if(d->extended_slot && r2_ci_extended_assessment_append_named_tx(work,a->names,t,review,&d->extended,
         &d->considered[d->extended_slot-1],d->extended_slot,d->extended_assessment.kind,d->extended_assessment.note)) return -1;
-    if(d->extended_deferred_slot && r2_ci_extended_deferred_append_tx(work,t,review,&d->extended,
+    if(d->extended_deferred_slot && r2_ci_extended_deferred_append_named_tx(work,a->names,t,review,&d->extended,
         &d->considered[d->extended_deferred_slot-1],d->extended_deferred_slot,d->extended_deferred_note)) return -1;
-    if(d->extended_synthesis_note[0] && r2_ci_extended_synthesis_append_tx(work,t,review,&d->extended.progress,
+    if(d->extended_synthesis_note[0] && r2_ci_extended_synthesis_append_named_tx(work,a->names,t,review,&d->extended.progress,
         &d->extended_synthesis,d->extended_synthesis_note)) return -1;
     if(s->comparison_selected.id) {
         if(!s->comparison_requested || s->candidate!=review->candidate) return -1;
@@ -423,13 +426,13 @@ static inline int r2_ci_reasoning_append_scoped(sqlite3 *work,const R2CIThread *
             r2_ci_concept_rotation_gap_append_tx(work,t->id,t->version,i,s->rotation_roots[i],
                 row->id,s->rotation_epoch,s->rotation_through,&row->lineage.root.key,a->decision->gaps[i])) return -1;
     }
-    if(d->extended_retry && r2_ci_extended_retry_append_tx(work,t,review,&d->extended)) return -1;
+    if(d->extended_retry && r2_ci_extended_retry_append_named_tx(work,a->names,t,review,&d->extended)) return -1;
     if(d->extended_slot || d->extended_deferred_slot || d->extended_synthesis_note[0] ||
         d->extended_retry || d->extended_adopt) {
         if(!guard || r2_ci_reasoning_extended_receipt_check_tx(work,t,d)) return -1;
     }
-    if(idle_guard.enabled && r2_ci_extended_idle_advance_tx(work,t->version,review,&idle_prior,&idle_guard)) return -1;
-    if(guard && (r2_ci_audit_epoch(work,t->id,&epoch) || epoch<a->extended_epoch ||
+    if(idle_guard.enabled && r2_ci_extended_idle_advance_named_tx(work,a->names,t->version,review,&idle_prior,&idle_guard)) return -1;
+    if(guard && (r2_ci_audit_epoch_named(work,a->names,t->id,&epoch) || epoch<a->extended_epoch ||
         epoch-a->extended_epoch!=r2_ci_reasoning_extended_epoch_delta(t,d))) return -1;
     /* All earlier canonical members must survive this transaction.
        An explicit assessment or deferral adds exactly one lane row. */
