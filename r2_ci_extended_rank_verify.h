@@ -148,4 +148,39 @@ static inline int r2_ci_extended_rank_verify_step(sqlite3 *work,sqlite3 *index,
     }
     return c.after==target && c.roots==expected?1:0;
 }
+
+/* Shared-file selection owns one validated write snapshot for the
+ * workspace proof and independent index catalog. No native read here.
+ * A return of 0 may commit a bounded checked prefix, never a selection. */
+static inline int r2_ci_extended_rank_verify_shared_tx(sqlite3 *db,
+    const R2CIExtendedProgress *p,const R2CIInventoryState *catalog)
+{
+    if(!db || !p || !catalog || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE ||
+        p->done<0 || p->gaps<0 || p->deferred<0 || p->done>p->session.total ||
+        p->gaps>p->session.total-p->done || p->deferred>p->session.total-p->done-p->gaps) return -1;
+    int64_t expected=p->done+p->gaps+p->deferred,target=p->traversed_after,thread=p->session.thread;
+    if(!expected) return target?-1:1;
+    if(target<=0) return -1;
+    R2CIExtendedRankCursor c={0};
+    int64_t epoch=0,after=0;
+    if(r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&epoch) ||
+        r2_ci_extended_rank_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,&p->session,c.scope) ||
+        r2_ci_extended_rank_load_tx(db,thread,&c)) return -1;
+    if(c.after>target) {c.after=0;c.roots=0;}
+    int64_t before=c.after;
+    int n=r2_ci_extended_rank_page_tx(db,catalog,target,expected,&c);
+    if(n!=1) return n;
+    if(c.after!=before) {
+        R2CIExtendedRankCursor saved={0};memcpy(saved.scope,c.scope,32);
+        if(r2_ci_extended_rank_save_tx(db,thread,&c) ||
+            r2_ci_extended_rank_load_tx(db,thread,&saved) ||
+            saved.after!=c.after || saved.roots!=c.roots) return -1;
+    }
+    unsigned char scope[32];
+    if(r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&after) || after!=epoch ||
+        r2_ci_extended_rank_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,&p->session,scope) ||
+        memcmp(scope,c.scope,32)) return -1;
+    return c.after==target && c.roots==expected?1:0;
+}
 #endif
