@@ -73,7 +73,16 @@ static void stage_pair_wire_roundtrip(sqlite3 *source,const R2CIExtendedStage *o
         current.sealed && !memcmp(current.seal,original->seal,32));
     assert(scalar(w,"SELECT verified FROM r2w_ci_extended_verify_v1;")==1);
     assert(scalar(i,"SELECT verified FROM r2i_ci_extended_verify_v1;")==1);
+    R2CIExtendedStageReader independent={0};
+    assert(r2_ci_stage_verify_begin_named(i,R2_CI_STAGE_NAMES_INDEX,digest,&independent)==1);
+    assert(r2_ci_stage_verify_next(i,&independent)==-1);
+    for(int pos=1;pos<=frames;pos++) assert(r2_ci_stage_verify_next_named(i,&independent)==1);
+    assert(!r2_ci_stage_verify_next_named(i,&independent));
+    assert(!memcmp(independent.stage.seal,original->seal,32));
+    assert(r2_ci_stage_verify_begin_named(i,R2_CI_STAGE_NAMES_INDEX,digest,&independent)==1);
     sql(w,"UPDATE r2w_ci_extended_frame_v1 SET payload=payload WHERE position=1;");
+    /* Physical data_version is broader than role-local durable epochs. */
+    assert(r2_ci_stage_verify_next_named(i,&independent)==-1);
     assert(!scalar(w,"SELECT count(*) FROM r2w_ci_extended_verify_v1;"));
     assert(scalar(i,"SELECT verified FROM r2i_ci_extended_verify_v1;")==1);
     assert(!r2_ci_stage_pair_validate(w,&id));
