@@ -3,6 +3,11 @@
 #include "r2_ci_knowledge_attention.h"
 #include "r2_ci_concept_sources.h"
 #include "r2_ci_reasoning_receipt.h"
+#include <json-c/json.h>
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include "r2_input.h"
 
 /* Optional foreground metadata from a genuinely selected native cue.
  * No additional inference, workspace activation, classification, or
@@ -399,5 +404,123 @@ static inline int r2_ci_turn_concept_context(sqlite3 *index,const R2EvidenceGene
     R2CISourceReader read,void *source,R2CITurnConceptContext *out)
 {
     return r2_ci_turn_concept_context_scoped(index,target,journal,NULL,ids,count,read,source,out);
+}
+
+/* The existing foreground text format is shared, including the original
+ * escaping and complete-proposal byte budget. Use portable C formatting
+ * so the detached C11 fixtures need no GNU asprintf declaration. */
+static inline int r2_ci_turn_context_format(char **out,const char *format,...)
+{
+    *out=NULL;
+    va_list args,copy;
+    va_start(args,format);va_copy(copy,args);
+    int n=vsnprintf(NULL,0,format,args);
+    va_end(args);
+    if(n<0) {va_end(copy);return -1;}
+    char *text=malloc((size_t)n+1);
+    if(!text) {va_end(copy);return -1;}
+    int written=vsnprintf(text,(size_t)n+1,format,copy);
+    va_end(copy);
+    if(written!=n) {free(text);return -1;}
+    *out=text;return n;
+}
+
+static inline char *r2_ci_turn_context_text(const R2CITurnConceptContext *context,
+    int64_t *selected_cue,R2CITurnCueReceipt *feedback_anchor)
+{
+    if(selected_cue) *selected_cue=0;
+    if(feedback_anchor) *feedback_anchor=(R2CITurnCueReceipt){0};
+    if(!context || context->review.candidate<=0 || !r2_evidence_key_valid(&context->cue) ||
+        !memchr(context->predicate,0,sizeof(context->predicate)) ||
+        !memchr(context->scope,0,sizeof(context->scope)) ||
+        !memchr(context->synthesis,0,sizeof(context->synthesis)) ||
+        !r2_input_is_utf8(context->predicate) || !r2_input_is_utf8(context->scope)) return NULL;
+    R2CITurnConceptContext v=*context;
+    struct json_object *predicate = json_object_new_string(v.predicate);
+    struct json_object *scope = json_object_new_string(v.scope);
+    char *result = NULL;
+    if (predicate && scope) {
+        const char *p = json_object_to_json_string_ext(predicate, JSON_C_TO_STRING_PLAIN);
+        const char *s = json_object_to_json_string_ext(scope, JSON_C_TO_STRING_PLAIN);
+        /* Optional metadata never truncates a proposal into a different
+           meaning or displaces an arbitrarily large original record. */
+        if (p && s && strlen(p) <= 1024 && strlen(s) <= 1024 - strlen(p)) {
+            const R2CIMetaReview *m = &v.review.review;
+            const char *state = m->state == R2_CI_META_DISPUTED ? "disputed" :
+                m->state == R2_CI_META_SUPPORT_ONLY ? "support only" :
+                m->state == R2_CI_META_CONTRADICTION_ONLY ? "contradiction only" : "unresolved";
+            const char *basis = m->origin.state == R2_CI_ORIGIN_CURRENT ? "observed current" :
+                m->origin.state == R2_CI_ORIGIN_CHANGED ? "changed" :
+                m->origin.state == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
+            R2CIOriginState effective = r2_ci_meta_basis_state(m);
+            const char *effective_basis = effective == R2_CI_ORIGIN_CURRENT ? "observed current" :
+                effective == R2_CI_ORIGIN_CHANGED ? "changed" :
+                effective == R2_CI_ORIGIN_UNAVAILABLE ? "unavailable" : "not recorded";
+            const char *adoption = v.adoption.state == R2_CI_ADOPTION_CURRENT ? "explicitly adopted working relation" :
+                v.adoption.state == R2_CI_ADOPTION_DISPUTED ? "disputed prior adoption" :
+                v.adoption.state == R2_CI_ADOPTION_RECONSIDER ? "prior adoption requires reconsideration" : "not adopted";
+            int n;
+            if (v.adoption.extended && v.adoption.state == R2_CI_ADOPTION_CURRENT) {
+                struct json_object *note = json_object_new_string(v.synthesis);
+                const char *note_json = note ? json_object_to_json_string_ext(note, JSON_C_TO_STRING_PLAIN) : NULL;
+                n = note_json ? r2_ci_turn_context_format(&result,
+                    "Related scoped relation %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Extended adoption receipt in index=%" PRId64 "; observed historical roots=%" PRId64 ". "
+                    "Fresh cue and endpoint checks: %zu/%zu. Prior integrated interpretation=%s. "
+                    "Treat this as a revisable working relation.\n",
+                    v.review.candidate, v.cue.id, p, s, v.adoption.id, v.historical_roots,
+                    v.verified, v.sources, note_json) : -1;
+                if (note) json_object_put(note);
+            } else if (v.adoption.extended)
+                n = r2_ci_turn_context_format(&result,
+                    "Related scoped hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Prior extended adoption receipt=%" PRId64 "; adoption=%s. "
+                    "Fresh cue and endpoint checks: %zu/%zu; observed historical review is not a fresh full-source verification. "
+                    "Prior integrated interpretation is not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.adoption.id, adoption, v.verified, v.sources);
+            else if (v.verified != v.sources)
+                n = r2_ci_turn_context_format(&result,
+                    "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Fresh source checks: %zu/%zu. Recorded formation basis=%s; effective basis=%s; adoption=%s. Comparison reconciliation pending=%s; older comparison cues outside window=%s. Review incomplete; prior classifications are not current evidence.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption,
+                    v.review.comparison_pending ? "yes" : "no", v.review.comparison_older ? "yes" : "no");
+            else
+                n = r2_ci_turn_context_format(&result,
+                    "Related provisional hypothesis %" PRId64 " (Life Log cue %" PRId64 "): predicate=%s; scope=%s. "
+                    "Fresh source checks: %zu/%zu; recorded formation basis=%s; effective basis=%s; adoption=%s; observed classification state=%s; incomplete=%s. "
+                    "Comparison reconciliation pending=%s; older comparison cues outside window=%s. "
+                    "Classification window: %zu rows; older history outside review=%s. "
+                    "Within this window, distinct classified roots: supporting=%zu, contradicting=%zu, mixed=%zu; stale classifications=%zu, unavailable=%zu, historical=%zu. "
+                    "These are recorded interpretations, not established truth or independent observations.\n",
+                    v.review.candidate, v.cue.id, p, s, v.verified, v.sources, basis, effective_basis, adoption, state,
+                    m->incomplete ? "yes" : "no", v.review.comparison_pending ? "yes" : "no",
+                    v.review.comparison_older ? "yes" : "no", m->evidence.records, m->evidence.history_before ? "yes" : "no",
+                    m->evidence.supporting, m->evidence.contradicting,
+                    m->evidence.mixed, m->evidence.stale, m->evidence.unavailable, m->evidence.historical);
+            if (n < 0) result = NULL;
+        }
+    }
+    if (predicate) json_object_put(predicate);
+    if (scope) json_object_put(scope);
+    if (result && selected_cue) *selected_cue = v.cue.id;
+    if (result && feedback_anchor) *feedback_anchor=v.feedback_anchor;
+    return result;
+}
+
+/* Same native cue test used before initial admission and again after
+ * the authoritative conversation commits. No registry mutation. */
+static inline int r2_ci_turn_formation_cue_current(const R2CITurnCueReceipt *cue,
+    R2CISourceReader read,void *source)
+{
+    if(!read || !cue || !r2_evidence_key_valid(&cue->key) || cue->key.owner!=R2_EVIDENCE_LIFE_LOG)
+        return 0;
+    R2EvidenceScopedPage p={0};
+    R2CIResolution rc=r2_ci_resolve_key(read,source,&cue->key,&p);
+    unsigned char digest[R2_CI_DIGEST_BYTES]={0};
+    int ok=rc==R2_CI_RESOLVED && r2_ci_reasoning_user(p.page.records) &&
+        !r2_ci_digest_record(&cue->key,p.page.records,digest) &&
+        !memcmp(cue->digest,digest,sizeof(digest));
+    r2_evidence_scoped_release(&p);
+    return ok;
 }
 #endif
