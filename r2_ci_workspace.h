@@ -71,6 +71,9 @@ static inline int r2_ci_workspace_activate(R2CIWorkspace *w,sqlite3 *index,
         if (r2_evidence_key_equal(&w->items[i].receipt.key,&current.key)) pos=i;
         else if (w->items[i].priority==priority) used++;
     }
+    /* The saved activation is an observed receipt too. A restored
+     * index must not replace it with an older observation. */
+    if (pos<w->count && current.observation<w->items[pos].receipt.observation) return -1;
     if (used>=w->quota[priority-1]) return 1;
     if (pos<w->count && w->items[pos].priority==priority && w->items[pos].state==R2_CI_ACTIVE && r2_ci_revision_matches(&w->items[pos].receipt,&current)) {
         *id=w->items[pos].id;return 0;
@@ -115,7 +118,11 @@ static inline R2CIWorkspaceResult r2_ci_workspace_resolve(const R2CIWorkspace *w
         R2CIRevision current={0};
         int rc=r2_ci_revision_refresh(index,&a->receipt.key,read,context,&current,out);
         if (rc!=0) return rc==1?R2_CI_WORKSPACE_RETRY:R2_CI_WORKSPACE_ERROR;
-        if (r2_ci_revision_matches(&a->receipt,&current)) return R2_CI_WORKSPACE_READY;
+        if (r2_ci_revision_matches(&a->receipt,&current)) {
+            if (current.observation>=a->receipt.observation) return R2_CI_WORKSPACE_READY;
+            r2_evidence_scoped_release(out);
+            return R2_CI_WORKSPACE_STALE;
+        }
         r2_evidence_scoped_release(out);
         return current.status==R2_CI_RESOLVED || current.status==R2_CI_MISSING || current.status==R2_CI_GENERATION_CHANGED
             ?R2_CI_WORKSPACE_STALE:R2_CI_WORKSPACE_UNAVAILABLE;
@@ -184,11 +191,14 @@ static inline int r2_ci_workspace_load_tx(sqlite3 *db,R2CIWorkspace *out)
         ok=g && d;
         for (int i=0;ok && i<9;i++) if (i!=1 && i!=6) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
         if (!ok) {rc=SQLITE_ERROR;break;}
+        int64_t owner=sqlite3_column_int64(st,2),priority=sqlite3_column_int64(st,7),state=sqlite3_column_int64(st,8);
+        if (owner<1 || owner>7 || priority<1 || priority>R2_CI_WORKSPACE_CLASSES ||
+            (state!=R2_CI_ACTIVE && state!=R2_CI_SUSPENDED)) {rc=SQLITE_ERROR;break;}
         a->id=sqlite3_column_int64(st,0);memcpy(a->receipt.key.generation.bytes,g,16);
-        a->receipt.key.owner=sqlite3_column_int(st,2);a->receipt.key.id=sqlite3_column_int64(st,3);
+        a->receipt.key.owner=(R2EvidenceOwner)owner;a->receipt.key.id=sqlite3_column_int64(st,3);
         a->receipt.observation=sqlite3_column_int64(st,4);a->receipt.revision=sqlite3_column_int64(st,5);
         memcpy(a->receipt.digest,d,32);a->receipt.status=R2_CI_RESOLVED;a->receipt.known=R2_CI_REV_PRESENT;
-        a->priority=sqlite3_column_int(st,7);a->state=sqlite3_column_int(st,8);w.count++;
+        a->priority=(R2CIFocusClass)priority;a->state=(R2CIActivationState)state;w.count++;
     }
     if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_workspace_valid(&w)) return -1;
     *out=w;return 0;
