@@ -154,12 +154,14 @@ typedef enum {
  * If any meaningful index observation changed, discard only the derived
  * partial counts and begin a new epoch. Never discard ledger history.
  * No owner callback, full-history count or materialized root list. */
-static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
+static inline R2CIHistoryReduceResult r2_ci_history_reduce_step_using(sqlite3 *db,int64_t candidate,
+    R2CIIndexBinding layout,const void *expected,R2CIHistoryReduction *out)
 {
     if(!out) return R2_CI_REDUCE_ERROR;
     *out=(R2CIHistoryReduction){0};
-    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_REDUCE_ERROR;
+    if(layout && !layout(db,expected)) {r2_ci_finish(db,0);return R2_CI_REDUCE_ERROR;}
     int64_t epoch=0,before=0,through=0;
     int ok=!r2_ci_history_epoch_read_tx(db,candidate,&epoch) && !r2_ci_candidate_window_tx(db,candidate,&before,&through);
     if(!ok) {r2_ci_finish(db,0);return R2_CI_REDUCE_ERROR;}
@@ -215,9 +217,17 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int6
     }
     if(ok) ok=!r2_ci_history_reduce_write_tx(db,&v) && !r2_ci_history_focus_write_tx(db,&focus) &&
         !r2_ci_history_rotation_mark_tx(db,candidate,v.epoch,v.through,v.root,v.row,v.visited,v.complete);
+    if(ok && layout) {
+        int64_t actual=0,lower=0,upper=0;
+        ok=layout(db,expected) && !r2_ci_history_epoch_read_tx(db,candidate,&actual) && actual==epoch &&
+            !r2_ci_candidate_window_tx(db,candidate,&lower,&upper) && lower==before && upper==through;
+    }
     if(r2_ci_finish(db,ok)) return R2_CI_REDUCE_ERROR;
     *out=v;return result;
 }
+
+static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
+{return r2_ci_history_reduce_step_using(db,candidate,NULL,NULL,out);}
 
 /* Only a complete result of the current observed epoch is visible.
  * The caller must still establish the appropriate native freshness and
@@ -265,15 +275,19 @@ static inline int r2_ci_history_reduce_rotation_tx(sqlite3 *db,int64_t candidate
 /* Maintenance must distinguish a legacy completed reduction from a
  * completed rotation inventory. Keep legacy review receipts readable
  * while the scheduler replays the derived data after an upgrade. */
-static inline int r2_ci_history_reduce_rotation_ready(sqlite3 *db,int64_t candidate)
+static inline int r2_ci_history_reduce_rotation_ready_using(sqlite3 *db,int64_t candidate,
+    R2CIIndexBinding layout,const void *expected)
 {
-    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIHistoryReduction v={0};
-    int n=r2_ci_history_reduce_observed_tx(db,candidate,&v);
+    int n=(!layout || layout(db,expected))?r2_ci_history_reduce_observed_tx(db,candidate,&v):-1;
     if(n==1) n=r2_ci_history_rotation_match_tx(db,candidate,v.epoch,v.through,v.root,v.row,v.visited,v.complete);
     return r2_ci_finish(db,n>=0)?-1:n;
 }
+static inline int r2_ci_history_reduce_rotation_ready(sqlite3 *db,int64_t candidate)
+{return r2_ci_history_reduce_rotation_ready_using(db,candidate,NULL,NULL);}
+
 static inline int r2_ci_history_reduce_read(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
 {
     if(!out) return -1;
