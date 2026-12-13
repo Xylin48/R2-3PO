@@ -10,6 +10,18 @@ static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
 static R2EvidenceBounds bounds(sqlite3 *src)
 {R2EvidenceBounds b={0};assert(!r2_evidence_read_bounds_sqlite(src,R2_EVIDENCE_LIFE_LOG,&b));return b;}
+typedef struct {sqlite3 *src,*index;int calls,replace_at;} GapJournalRace;
+static int gap_journal_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    GapJournalRace *race=ctx;
+    int rc=reader(race->src,owner,after,through,limit,out);
+    if(++race->calls==race->replace_at) {
+        assert(!rc && sqlite3_get_autocommit(race->index));
+        sql(race->index,"UPDATE ci_change_meta SET token=randomblob(16) WHERE id=1;");
+    }
+    return rc;
+}
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*work=NULL,*queue=NULL;
@@ -86,8 +98,33 @@ int main(void)
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,q)==R2_CI_PREPARE_OK);
     assert(r2_ci_turn_feed_attach(&r,work,queue,idx,&b)==R2_CI_FEED_ATTACH && r.turn_scan==scan);
     assert(r2_ci_turn_gap_next(idx,&r.maintenance,&gap)==1 && gap.native==6);
+    /* Exercise the preliminary exact read, registry probe and final
+       exact read. No stale observation can create a repaired receipt. */
+    sql(idx,"CREATE TEMP TABLE saved_gap_journal AS SELECT token FROM ci_change_meta;");
+    int64_t before_jobs=scalar(queue,"SELECT count(*) FROM ci_job;");
+    int64_t before_revision=scalar(idx,"SELECT count(*) FROM ci_source_revision WHERE owner=2 AND native_id=6;");
+    for(int at=1;at<=3;at++) {
+        GapJournalRace race={src,idx,0,at};
+        assert(r2_ci_turn_gap_repair(queue,idx,&r.maintenance,&gap,&b,gap_journal_reader,&race)==-1 &&
+            race.calls==at && scalar(queue,"SELECT count(*) FROM ci_job;")==before_jobs &&
+            scalar(idx,"SELECT count(*) FROM ci_source_revision WHERE owner=2 AND native_id=6;")==before_revision &&
+            scalar(idx,"SELECT repaired_job IS NULL FROM ci_turn_scan_gap WHERE native_id=6;")==1);
+        sql(idx,"UPDATE ci_change_meta SET token=(SELECT token FROM temp.saved_gap_journal);");
+    }
+    /* Admission commits before the index marker. A failed marker must
+       leave the original pending job reusable without a second job. */
+    sql(idx,"CREATE TEMP TRIGGER rebind_repair_journal AFTER UPDATE OF repaired_job ON main.ci_turn_scan_gap "
+        "BEGIN UPDATE ci_change_meta SET token=randomblob(16) WHERE id=1; END;");
+    assert(r2_ci_turn_gap_repair(queue,idx,&r.maintenance,&gap,&b,reader,src)==-1 &&
+        r2_ci_turn_gap_index_bound(idx,&r.maintenance) &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==before_jobs+1 &&
+        scalar(idx,"SELECT repaired_job IS NULL FROM ci_turn_scan_gap WHERE native_id=6;")==1);
+    int64_t original_job=scalar(queue,"SELECT id FROM ci_job WHERE native_id=6;");
+    sql(idx,"DROP TRIGGER temp.rebind_repair_journal;");
     assert(!r2_ci_turn_gap_repair(queue,idx,&r.maintenance,&gap,&b,reader,src));
-    assert(scalar(idx,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=6 AND repaired_job>0;")==1);
+    assert(scalar(idx,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=6 AND repaired_job>0;")==1 &&
+        scalar(idx,"SELECT repaired_job FROM ci_turn_scan_gap WHERE native_id=6;")==original_job &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==before_jobs+1);
     assert(r2_ci_turn_gap_next(idx,&r.maintenance,&gap)==1 && gap.native==7);
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==1);
     r.turn_scan=0;

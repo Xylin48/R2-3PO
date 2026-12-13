@@ -8053,3 +8053,72 @@ selection, recurrent scheduler, incremental feed and V36-V40 remain
 outstanding. Local full checkout and libpulse development metadata
 unavailable. No DNS investigation, main merge, deployment, destructive
 migration or Alternate Self Lab/Living Colors integration.
+
+### Audit 661 | 2026-12-13 | P5 Phase F | Scheduler bounds and historical repair identity
+
+Production/test commit 5ca436d2d6373b8b3e5ebac20c08fefffb750747.
+Rechecked branch head 79cce1a before editing. Scheduler rejects changed
+workspace, queue, destination or journal after native bounds callback
+before advancing recent discovery or a historical gap visit. Historical
+gap bookmark and repair marker validate original target and journal
+inside index transactions; reject invalid cursor/key/job arguments.
+Existing replay, ownership and source lineage contracts preserved.
+Scheduler fixture adds four derived-identity replacement scenarios in
+each of two scheduling paths and journal replacement during bookmark
+commit. Not compiled/executed as a complete native fixture in that turn.
+
+### Audit 662 | 2026-12-13 | P5 Phase F | Bound native turn observation and scan checkpoint
+
+Production/test commit 332efc7097bfc7bcdf213610e9a400528658ec8a.
+Audit 661 post-publication checking alone could reject a receipt after
+an observation had already written into a changed journal. Carry the
+original journal alongside target through the existing registry probe
+and exact revision transaction callbacks. Coordinator-owned turn
+reactivation, queue-bound discovery/checkpoint, supplemental recent
+window, feed admission and historical repair use this identity where
+available. Standalone unbound/target-only APIs remain supported, including
+legacy queue-only component enrollment without a change journal. No
+new tables, schema migration, source writes, worker, or cross-store
+atomicity guarantee. An earlier valid committed probe or queue job
+may survive a later rejected transaction; the existing idempotent
+operation remains authoritative. Additional identity queries require
+measurement under V40 and Phase G.
+
+Extend existing bridge, queue-scan and feed native fixtures: changed
+journal during exact observation, non-complete page, recent window,
+checkpoint trigger and feed-selection trigger; historical repair
+preliminary exact/probe/final exact callback replacements plus journal
+replacement inside the repair marker with successful reuse of the
+original queued job. Full modified fixtures remain unexecuted locally.
+
+Actual narrow C/SQLite checkpoint verification in /tmp/r2-audit662:
+13 extracted production function bodies matched connector source text
+length and FNV-1a-32 checksums (13/13). Minimal in-memory schema and
+test declarations, NOT a full reconstructed header dependency graph.
+Original target-only callback accepted a journal change during scan
+UPDATE and committed both scan position and gap. New target+journal
+callback rejected replacement during scan UPDATE and gap INSERT;
+rolled back position, gap and trigger mutation. Rejected a preexisting
+wrong journal and a missing journal, accepted retry after restoration,
+rejected stale cursor, and accepted target-only legacy operation without
+journal. Both runs exit 0:
+  gcc -std=c11 -Wall -Wextra -Werror -O2 transaction.c -lsqlite3 -o transaction
+  ./transaction
+  gcc -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie transaction.c -lsqlite3 -o transaction-asan
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./transaction-asan
+Two successful narrow transaction harness executions, NOT two full
+native R2 fixtures; the previous 42-run native sweep predates these edits.
+
+Current environment directly confirmed git ls-remote fails with
+'Could not resolve host: github.com'; GitHub connector remains usable.
+SQLite 3.46.1, OpenSSL 3.5.7, json-c 0.18 pkg-config metadata present;
+libpulse pkg-config metadata absent. No physical machine access or
+network workaround attempted. Daybreak previously denied access.
+
+Next: obtain complete checkout in Work Mode, reproduce full Audit 661
+and 662 regressions, run all affected native fixtures and the complete
+strict/sanitized runner. Inspect knowledge attention, concept selection,
+recurrent scheduler/formation/reasoning and foreground feedback.
+V36-V40, disabled/full native builds and Phase G remain outstanding.
+No main merge, deployment, destructive migration or deferred subsystem
+integration. Do not infer phase completion from the narrow harness.
