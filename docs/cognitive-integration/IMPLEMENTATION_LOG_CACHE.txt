@@ -9230,3 +9230,76 @@ Evidence:
   Next: reuse both transaction-owned cursor readers with the shared-file
   review/source inventory, revalidate after native reads, and exercise
   actual bound selection on a disposable sealed candidate. No live R2 run.
+
+PHASE G CONTINUATION — AUDITS 770–778
+Start HEAD: 2a0b15fe918d084ca63a7b33117278d47f82e546 (Audit 769 return handoff)
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+770 c6019c4543b98181f1969916e680d235f40c256c
+  r2_ci_extended_progress_cache.h: bind workspace disposition cache to
+  explicit audit namespace and distinct shared proof scope. Legacy domains
+  and public wrappers retained.
+771 5d509e780cd5dd1892a8f149b342283fc92c9518
+  r2_ci_extended_rebuild.h: carry namespace through bounded disposition
+  rebuild, cache publication and readback.
+772 99da1755a9b9cd441cd36245077ff2a09bacc091
+  r2_ci_extended_assessment.h: namespaced progress preparation; shared
+  attention reads the independent canonical catalog in caller snapshot.
+773 756baee6fe05229b0292a76ef35c270dd71cbdf4
+    6df38b7e1ca65516c4d9bbacce20cadc9faa87ce
+    ee2454674216c08521f120c8727c5fca58bea772
+  r2_ci_extended_gap_verify.h, root_verify.h, rank_verify.h: index
+  namespace epochs and distinct shared proof domains. Do not accept
+  imported legacy proof by numerical epoch coincidence.
+774 8d3eaf3f15768778a96b8a519d63dfc40e7ead71
+    65934e529f4999c0d19792ce196054a8fa3bc5da
+    99c75986a37e199424005ab247e59d409ff3f6c5
+  Same three headers: bounded shared-transaction gap/root/rank verification
+  with exact proof readback and workspace/catalog epoch recheck.
+775 db2f78b2ce544298cdd96f9086f37b3e6bab6180
+  r2_ci_concept_refresh.h: explicit logical binding during actual source
+  observations, final inventory/review validation and payload readback.
+  Legacy API retained; experimental explicit selection is registry-only.
+776 3d48b366c9d8bd376d2148c988d16cc2b7fe3b28
+  tests/r2_ci_single_file_selection_experiment.h: one-snapshot preparation
+  of checkpoint, both traversal cursors, source inventory and proof pages.
+  Recheck exact version, checkpoint, scope and workspace epoch in layout
+  predicate used by native observation and revision transactions.
+777 dd7c885aabc246d35296f1b559205a6e26e7b69d
+  tests/cognitive_single_file_binding_runtime.c: extend populated
+  discovery/native fixture definitions for wrong binding, generation
+  mismatch, terminal fence, resolved payload, changed native revision
+  and unchanged registry-only queue count.
+778 37125b4466a84a6e40e81f48ed5ce8ff51bbdc22
+    cfe62ef565c29c4ec911f9cfe87a9b95ef3b928b
+  Extended catalog invalidation requests retry rather than silently
+  falling back. Revalidate checkpoint on partial proof commit as well
+  as complete preparation; final refresh rechecks selection again.
+    36a635c59de5a1a8124d2c663bb17c51ec8c7c55
+  Update Phase G scope document.
+
+EVIDENCE:
+- Actual GitHub comparison before documentation: 14 commits ahead,
+  zero behind, nine changed files, no deleted files.
+- Compare source strings across seven modified legacy headers:
+  43 original non-transaction SQL literal groups retained. This is
+  text preservation, not full semantic verification.
+- Local getent hosts github.com returned no address. cc 14.2.0 available;
+  pkg-config --modversion sqlite3 openssl libpulse libcurl json-c failed
+  for missing libpulse.pc. No complete local checkout in this session.
+- New C headers and regressions not compiled or executed. Audit 769
+  verified build and fixtures remain prior evidence only. No claim of
+  current-head behavioral equivalence or new successful tests.
+- Distinct shared proof domains and one write snapshot for selection
+  preparation are experimental engineering choices; binding cost and
+  contention effects remain unmeasured.
+
+NEXT: exact-head compile/fixture verification, populated extended
+selection and bounded proof restart/mutation cases. Continue extended
+audit begin/current, durable cursor and manifest export, then detached
+stage creation from actual shared-file selection. Shared scheduler
+feedback and reasoning/knowledge/formation/history/inventory/context
+writes remain open. Four-file equivalent prototype and resource
+comparison still required. No main merge, production enrollment,
+deployment, live R2 execution, allocation redesign or deferred subsystem
+integration. Return handoff from Work Mode preserved as received.
