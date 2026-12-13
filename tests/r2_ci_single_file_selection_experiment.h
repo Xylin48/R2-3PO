@@ -73,14 +73,19 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_begin(sqlite3
         if(s->extended.next.ref && r2_ci_concept_refresh_extend(&s->refresh,catalog,
                 p->traversed_after,&s->extended.next)) goto finish;
     } else if(n!=0) goto finish;
-    R2CIConceptContinuation pinned={0};int64_t epoch=0;
-    n=r2_ci_concept_continuation_work_tx(&expected->lineage,db,thread,&pinned);
-    if(n<0 || r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&epoch)) goto finish;
-    if(n!=1 || pinned.thread.version!=version || pinned.thread.state>=R2_CI_THREAD_COMPLETED ||
-        !r2_ci_single_file_checkpoint_same(&v.checkpoint,&pinned.saved) || epoch!=v.workspace_epoch) goto finish;
     s->workspace=continuation.thread.store;s->thread=thread;s->version=version;
     result=R2_CI_CONCEPT_REFRESH_PROGRESS;
 finish:
+    /* Even a partial proof must belong to the original checkpoint.
+       The early stale-version branch did not acquire a plan. */
+    if(result!=R2_CI_CONCEPT_REFRESH_ERROR && v.checkpoint.version) {
+        R2CIConceptContinuation pinned={0};int64_t epoch=0;
+        n=r2_ci_concept_continuation_work_tx(&expected->lineage,db,thread,&pinned);
+        if(n!=1 || pinned.thread.version!=version || pinned.thread.state>=R2_CI_THREAD_COMPLETED ||
+            !r2_ci_single_file_checkpoint_same(&v.checkpoint,&pinned.saved) ||
+            r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&epoch) ||
+            epoch!=v.workspace_epoch) result=R2_CI_CONCEPT_REFRESH_ERROR;
+    }
     if(r2_ci_single_file_finish_write(db,expected,result!=R2_CI_CONCEPT_REFRESH_ERROR))
         return R2_CI_CONCEPT_REFRESH_ERROR;
     if(result==R2_CI_CONCEPT_REFRESH_PROGRESS) {s->result=result;*out=v;}
@@ -95,6 +100,7 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_tx(sq
     const R2CIConceptSelection *s=&v->selection;
     const R2CICoordinator *binding=&v->expected.lineage;
     if(s->thread<=0 || s->version<=0 || !s->refresh.sources.count ||
+        s->thread!=v->checkpoint.thread || s->refresh.sources.candidate!=v->checkpoint.candidate ||
         memcmp(binding->workspace.bytes,s->workspace.bytes,16) ||
         memcmp(binding->target.bytes,s->refresh.sources.target.bytes,16) ||
         memcmp(binding->journal.bytes,s->refresh.sources.journal.bytes,16))
@@ -156,9 +162,12 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step(R2CISing
             r2_ci_single_file_selection_layout,v);
         R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
         if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
-        else if(n==R2_CI_CONCEPT_REFRESH_COMPLETE)
+        else if(n==R2_CI_CONCEPT_REFRESH_COMPLETE) {
             n=r2_ci_concept_refresh_finish_using(v->db,&s->refresh,
                 r2_ci_single_file_selection_layout,v,&s->review);
+            current=r2_ci_single_file_selection_current(v);
+            if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
+        }
     }
     if(n!=R2_CI_CONCEPT_REFRESH_COMPLETE) s->review=(R2CIConceptReview){0};
     s->result=n;return n;
