@@ -155,7 +155,8 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_dependency_mode(
     sqlite3 *work,sqlite3 *index,R2CIExtendedAudit *audit,int shared)
 {
     if(!audit || audit->shared_layout!=shared ||
-        (shared && (!work || work!=index || sqlite3_get_autocommit(work)))) return R2_CI_EXT_AUDIT_ERROR;
+        (shared && (!work || work!=index || audit->work.db!=work || audit->index.db!=index ||
+            sqlite3_get_autocommit(work)))) return R2_CI_EXT_AUDIT_ERROR;
     R2CIInventoryPage catalog={0};
     int n=shared?r2_ci_inventory_page_tx(index,&audit->catalog,audit->cursor,1,&catalog):
         r2_ci_inventory_page(index,&audit->catalog,audit->cursor,1,&catalog);
@@ -219,7 +220,8 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_synthesis_mode(
     sqlite3 *work,R2CIExtendedAudit *audit,int shared)
 {
     if(!audit || audit->shared_layout!=shared ||
-        (shared && (!work || sqlite3_get_autocommit(work)))) return R2_CI_EXT_AUDIT_ERROR;
+        (shared && (!work || audit->work.db!=work || audit->index.db!=work ||
+            sqlite3_get_autocommit(work)))) return R2_CI_EXT_AUDIT_ERROR;
     const R2CIExtendedProgress *p=&audit->expected;
     const R2CIExtendedSynthesis *prior=&audit->page;
     R2CIExtendedSynthesis page={0};
