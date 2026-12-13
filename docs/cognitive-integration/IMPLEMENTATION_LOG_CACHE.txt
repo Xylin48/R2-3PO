@@ -6577,3 +6577,15 @@ Use --history 24 --turns 3 --boundary 4 --crowd-recall, then the
 96-history/8-turn normal and crowded cases on a usable checkout.
 No schema, owner, model routing or scheduling behavior changed.
 P5 remains open. No main merge or deployment.
+
+Audit 627 local verification: exact committed pressure seeder and
+foreground verification section (5435 ASCII bytes, FNV-1a 4615dd7f)
+compiled and executed in a Python/SQLite harness. The seeder created
+12 distinct original rows, exactly three for each cue and none
+matching the reported-preference topic. A synthetic subprocess/model
+trace with result 9, three full checks, native cue 53 at position 17
+and its original text passed. Independently rejected a prefix-only
+position, wrong original text, missing planner request, incomplete
+freshness checks, and missing current adoption. This verifies the
+regression oracle and seed SQL, not the actual production ordering
+or R2's inference request. The real --crowd-recall case remains open.
