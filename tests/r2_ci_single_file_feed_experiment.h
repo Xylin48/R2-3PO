@@ -120,4 +120,81 @@ static inline int r2_ci_single_file_recent_step(sqlite3 *db,const R2CISingleFile
     window->after=observed.next;
     return observed.visited_turn;
 }
+
+static inline int r2_ci_single_file_gap_visit(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2EvidenceBounds *bounds,R2CIFeedResult *feed_state,R2CITurnGapCursor *out)
+{
+    if(!out || !feed_state) return -1;
+    *out=(R2CITurnGapCursor){0};*feed_state=R2_CI_FEED_IDLE;
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2CITurnGapCursor cursor={0};R2CIFeedResult state=R2_CI_FEED_IDLE;
+    int n=r2_ci_turn_gap_visit_using_tx(db,&expected->lineage,bounds,&state,&cursor,
+        r2_ci_single_file_index_layout,expected);
+    if(r2_ci_single_file_finish_write(db,expected,n>=0)) return -1;
+    *out=cursor;*feed_state=state;return n;
+}
+
+/* Exact selected feed, historical scan, and unresolved gap all belong
+ * to the same logical queue. Refuse repaired or foreign gaps before
+ * native access. Bounds are observed by the fixture caller. */
+static inline int r2_ci_single_file_gap_boundary_tx(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CITurnGapCursor *cursor,const R2EvidenceBounds *bounds,int64_t *selected,R2EvidenceKey *key)
+{
+    if(!selected || !key) return -1;
+    *selected=0;*key=(R2EvidenceKey){0};
+    if(!db || !expected || !cursor || cursor->scan<=0 || cursor->native<=0 ||
+        !bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
+        bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
+        sqlite3_get_autocommit(db) || !r2_ci_single_file_current_tx(db,expected)) return -1;
+    int64_t feed=0;
+    int n=r2_ci_turn_feed_selected_tx(db,&expected->lineage.queue,&feed);
+    if(n<=0) return n;
+    R2CITurnScan latest={0},scan={0};
+    if(r2_ci_turn_scan_read_using_tx(db,feed,r2_ci_single_file_index_layout,expected,&latest)!=1 ||
+        r2_ci_turn_scan_read_using_tx(db,cursor->scan,r2_ci_single_file_index_layout,expected,&scan)!=1 ||
+        r2_ci_turn_scan_mode(db,cursor->scan,&expected->lineage.queue)) return -1;
+    if(bounds->through<latest.through || scan.after<cursor->native ||
+        memcmp(latest.generation.bytes,bounds->generation.bytes,16) ||
+        memcmp(scan.generation.bytes,bounds->generation.bytes,16)) return 0;
+    if(!r2_ci_turn_scan_gap_exact_tx(db,cursor->scan,cursor->native)) return 0;
+    *selected=feed;*key=(R2EvidenceKey){scan.generation,R2_EVIDENCE_LIFE_LOG,cursor->native};
+    return 1;
+}
+
+/* Retain the existing two durable boundaries: queue admission and
+ * repair bookmark. Read back the actual queue job and observed revision
+ * in the second transaction; a repaired_job number alone is not proof. */
+static inline int r2_ci_single_file_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CITurnGapCursor *cursor,const R2EvidenceBounds *bounds,R2CISourceReader read,void *source)
+{
+    if(!db || !expected || !read || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t selected=0;R2EvidenceKey key={0};
+    int n=r2_ci_single_file_gap_boundary_tx(db,expected,cursor,bounds,&selected,&key);
+    if(r2_ci_finish(db,n>=0)) return -1;
+    if(n!=1) return n;
+    R2EvidenceScopedPage page={0};
+    R2CIResolution resolution=r2_ci_resolve_key(read,source,&key,&page);
+    int complete=resolution==R2_CI_RESOLVED && r2_ci_turn_valid(page.page.records);
+    r2_evidence_scoped_release(&page);
+    R2CICoordinator binding={0};
+    if(r2_ci_single_file_binding_snapshot(db,expected,&binding,NULL)) return -1;
+    if(!complete) return 0;
+    R2CITurnBridge admitted={0};
+    R2CITurnResult rc=r2_ci_single_file_turn_publish(db,expected,&key,read,source,&admitted);
+    if(rc!=R2_CI_TURN_OK) return rc==R2_CI_TURN_ERROR?-1:0;
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    int64_t current_feed=0;
+    R2EvidenceKey current_key={0};R2CIJob job={0};R2CIRevision current={0};
+    int found=r2_ci_single_file_gap_boundary_tx(db,expected,cursor,bounds,&current_feed,&current_key);
+    int ok=found==1 && current_feed==selected && r2_evidence_key_equal(&key,&current_key) &&
+        r2_ci_job_read_using_tx(db,admitted.job,r2_ci_single_file_queue_identity,expected,&job)==1 &&
+        r2_ci_revision_matches(&job.input,&admitted.receipt) &&
+        job.input.observation<=admitted.receipt.observation &&
+        r2_ci_single_file_current_revision_tx(db,&admitted.receipt,&current) &&
+        r2_ci_registry_dependency_tx(db,&admitted.receipt)==R2_CI_RESOLVED &&
+        !r2_ci_turn_gap_save_using_tx(db,&expected->lineage,cursor,&key,admitted.job,
+            r2_ci_single_file_index_layout,expected);
+    return r2_ci_single_file_finish_write(db,expected,ok)?-1:1;
+}
 #endif
