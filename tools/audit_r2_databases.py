@@ -45,6 +45,11 @@ COGNITIVE_DATABASES = (
 )
 COGNITIVE_APP_IDS = dict(zip(COGNITIVE_DATABASES, (1379021655, 1379021656, 1379021641)))
 INITIALIZED_MARKER = ".r2-database-set-initialized"
+PROVISION_MARKERS = (
+    ".r2-database-set-provision-fresh-v1",
+    ".r2-database-set-provision-legacy-v1",
+    ".r2-database-set-provision-reserved-v1",
+)
 NATIVE_COGNITIVE_MARKER = ".r2-cognitive-set-v1"
 NATIVE_COGNITIVE_PENDING = ".r2-cognitive-set-v1.pending"
 SNAPSHOT_MANIFEST = "r2-snapshot-manifest.v1.json"
@@ -201,6 +206,91 @@ def _exclusive_native_directory(root: Path):
         os.close(fd)
 
 
+def _native_provision_state(root: Path) -> dict[str, Any]:
+    """Mirror the native reservation protocol; never create a role here."""
+    state = {"status": "unmarked", "markers": [], "sizes": {}, "error": None}
+    try:
+        for name in (INITIALIZED_MARKER, *PROVISION_MARKERS):
+            path = root / name
+            if path.exists() or path.is_symlink():
+                st = path.lstat()
+                if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or (
+                        name != INITIALIZED_MARKER and st.st_size != 0):
+                    raise ValueError(f"invalid native provisioning marker: {name}")
+                state["markers"].append(name)
+        fresh, legacy, reserved = (name in state["markers"] for name in PROVISION_MARKERS)
+        established = INITIALIZED_MARKER in state["markers"]
+        if fresh and legacy:
+            raise ValueError("conflicting native provisioning intents")
+        for name in DATABASES:
+            path = root / name
+            existing = _existing_sqlite_paths(path)
+            error = _invalid_database_path(path, existing)
+            if error:
+                raise ValueError(f"{name}: {error}")
+            if existing:
+                st = path.lstat()
+                if st.st_nlink != 1:
+                    raise ValueError(f"native role has additional hard links: {name}")
+                state["sizes"][name] = st.st_size
+        sizes = state["sizes"]
+        if established:
+            state["status"] = "established"
+            if set(sizes) != set(DATABASES) or any(size <= 0 for size in sizes.values()):
+                raise ValueError("established native roles must all be present and nonempty")
+        elif reserved:
+            state["status"] = "reserved"
+            if set(sizes) != set(DATABASES):
+                raise ValueError("reserved native role missing; refusing to recreate it")
+            if legacy and sizes["r2_memory.db"] <= 0:
+                raise ValueError("original legacy memory role is empty")
+            if not (fresh or legacy) and any(size <= 0 for size in sizes.values()):
+                raise ValueError("original complete native role is empty")
+        elif fresh or legacy:
+            state["status"] = "reserving"
+            if legacy and sizes.get("r2_memory.db", 0) <= 0:
+                raise ValueError("original legacy memory role is missing or empty")
+            for name, size in sizes.items():
+                if legacy and name == "r2_memory.db":
+                    continue
+                if size or len(_existing_sqlite_paths(root / name)) != 1:
+                    raise ValueError(f"unexpected data before native reservation: {name}")
+        elif not sizes:
+            state["status"] = "fresh"
+        elif set(sizes) == {"r2_memory.db"}:
+            state["status"] = "legacy"
+        elif set(sizes) == set(DATABASES):
+            state["status"] = "complete"
+        else:
+            state["status"] = "partial"
+    except (OSError, ValueError) as exc:
+        state["error"] = str(exc)
+        state["status"] = "invalid"
+    return state
+
+
+def _provision_allowed(report: dict[str, Any], explicit: bool) -> bool:
+    state = report["native_provision"]
+    if not explicit or state["error"]:
+        return False
+    if state["status"] == "fresh":
+        return (report["native_cognitive_witness"]["status"] == "absent" and
+                (report["cognitive"] is None or report["cognitive"]["status"] == "not_initialized"))
+    return state["status"] in ("reserving", "reserved")
+
+
+def _provision_policy_error(report: dict[str, Any], explicit: bool) -> str | None:
+    state = report["native_provision"]
+    if state["error"]:
+        return state["error"]
+    if state["status"] in ("reserved", "reserving") and not explicit:
+        return "native provisioning requires explicit --allow-native-provision"
+    if explicit and state["status"] in ("complete", "legacy") and any(
+            size <= 0 for size in state["sizes"].values()):
+        return "unmarked original native role is empty"
+    return None
+
+
 def _native_cognitive_witness(root: Path) -> dict[str, Any]:
     """Mirror r2_ci_native_set.h without creating or completing a witness."""
     result: dict[str, Any] = {"status": "absent", "identities": None, "source_name": None, "error": None}
@@ -330,9 +420,10 @@ def _snapshot_space(paths: dict[str, Path], names: list[str], destination: Path)
     return {"logical_bytes": logical, "reserve_bytes": overhead, "available_bytes": free}
 
 
-def _manifest_roles(cognitive: bool, version: int = 2) -> tuple[str, ...]:
+def _manifest_roles(cognitive: bool, version: int = 3) -> tuple[str, ...]:
     return (*ALL_DATABASES, *(COGNITIVE_DATABASES if cognitive else ()), INITIALIZED_MARKER,
-            *((NATIVE_COGNITIVE_MARKER,) if version == 2 else ()))
+            *((NATIVE_COGNITIVE_MARKER,) if version >= 2 else ()),
+            *(PROVISION_MARKERS if version >= 3 else ()))
 
 
 def _publish_snapshot_manifest(root: Path, cognitive: bool, present: set[str],
@@ -365,7 +456,7 @@ def _publish_snapshot_manifest(root: Path, cognitive: bool, present: set[str],
                      os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         created = True
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump({"format": 2, "cognitive_configured": cognitive,
+            json.dump({"format": 3, "cognitive_configured": cognitive,
                        "entries": entries, "space_estimate": space}, stream, indent=2, sort_keys=True)
             stream.write("\n")
             stream.flush()
@@ -397,12 +488,14 @@ def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
         if path.stat().st_size > 1024 * 1024:
             raise ValueError("snapshot manifest exceeds format limit")
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] not in (1, 2):
+        if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] not in (1, 2, 3):
             raise ValueError("unsupported snapshot manifest format")
         version = data["format"]
         if (_existing_sqlite_paths(root / NATIVE_COGNITIVE_PENDING) or
                 (version == 1 and _existing_sqlite_paths(root / NATIVE_COGNITIVE_MARKER))):
             raise ValueError("unrecorded or interrupted native cognitive witness in snapshot")
+        if version < 3 and any(_existing_sqlite_paths(root / name) for name in PROVISION_MARKERS):
+            raise ValueError("unrecorded native provisioning markers in snapshot")
         configured = data.get("cognitive_configured")
         if type(configured) is not bool:
             raise ValueError("invalid cognitive scope")
@@ -430,7 +523,7 @@ def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
                 raise ValueError(f"missing, malformed or sidecar-dependent snapshot: {name}")
             if _snapshot_digest(path) != {"size": item["size"], "sha256": item["sha256"]}:
                 raise ValueError(f"snapshot bytes differ from manifest: {name}")
-        if version == 2 and entries[NATIVE_COGNITIVE_MARKER]["present"] and not configured:
+        if version >= 2 and entries[NATIVE_COGNITIVE_MARKER]["present"] and not configured:
             raise ValueError("established native cognitive witness lacks captured cognitive scope")
         result.update(status="verified", format=version, present=[name for name in roles if entries[name]["present"]],
                       missing=[name for name in roles if not entries[name]["present"]])
@@ -441,21 +534,23 @@ def verify_snapshot_manifest(root: Path) -> dict[str, Any]:
 
 def create_snapshot_set(root: Path, snapshot_dir: Path, *,
                         gameboy_root: Path | None = None,
-                        cognitive_paths: dict[str, Path] | None = None) -> list[Path]:
+                        cognitive_paths: dict[str, Path] | None = None,
+                        seal_empty: bool = False) -> list[Path]:
     """Snapshot under the native core lock. Independent device writers must also be stopped."""
     _reject_snapshot_symlink_components(snapshot_dir)
     snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     _reject_snapshot_symlink_components(snapshot_dir)
     with _exclusive_native_directory(root):
-        return _create_snapshot_set_locked(root, snapshot_dir, gameboy_root, cognitive_paths)
+        return _create_snapshot_set_locked(root, snapshot_dir, gameboy_root, cognitive_paths, seal_empty)
 
 
 def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
                                 gameboy_root: Path | None,
-                                cognitive_paths: dict[str, Path] | None) -> list[Path]:
+                                cognitive_paths: dict[str, Path] | None,
+                                seal_empty: bool) -> list[Path]:
     paths = _database_paths(root, gameboy_root, cognitive_paths)
     conflicts = [path for name in (*ALL_DATABASES, *COGNITIVE_DATABASES, INITIALIZED_MARKER,
-                                     NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING,
+                                     NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING, *PROVISION_MARKERS,
                                      SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)
                  for path in _existing_sqlite_paths(snapshot_dir / name)]
     if conflicts:
@@ -482,6 +577,9 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
     marker_present = marker.exists() or marker.is_symlink()
     if marker_present and (marker.is_symlink() or not marker.is_file()):
         raise OSError("invalid native initialized-set marker")
+    provision = _native_provision_state(root)
+    if provision["error"] and any(_existing_sqlite_paths(root / name) for name in PROVISION_MARKERS):
+        raise OSError(provision["error"])
     witness = _native_cognitive_witness(root)
     if witness["error"]:
         raise OSError(witness["error"])
@@ -490,7 +588,7 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
     # Reserve both marker names even if the pending and final names are
     # legitimate hard links from an interrupted publication.
     reserved = {Path(os.path.abspath(root / name)) for name in
-                (NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING)}
+                (NATIVE_COGNITIVE_MARKER, NATIVE_COGNITIVE_PENDING, *PROVISION_MARKERS)}
     for path in paths.values():
         if any(Path(os.path.abspath(path.with_name(path.name + suffix))) in reserved
                for suffix in ("", "-wal", "-shm", "-journal")):
@@ -498,10 +596,11 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
     witness_source = root / (witness["source_name"] or NATIVE_COGNITIVE_MARKER)
     # No destination may coincide with any configured source or its sidecar,
     # even when that source is currently absent.
-    _distinct_database_paths({**paths, "native-marker": marker, "native-cognitive": witness_source, **{
+    _distinct_database_paths({**paths, "native-marker": marker, "native-cognitive": witness_source,
+        **{f"provision:{name}": root / name for name in PROVISION_MARKERS}, **{
         f"snapshot:{name}": snapshot_dir / name
         for name in (*paths, INITIALIZED_MARKER, NATIVE_COGNITIVE_MARKER,
-                     NATIVE_COGNITIVE_PENDING, SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)}})
+                     NATIVE_COGNITIVE_PENDING, *PROVISION_MARKERS, SNAPSHOT_MANIFEST, SNAPSHOT_PENDING)}})
     # Check destination parent components and filesystem before copying.
     # A single snapshot root must not hide a second mounted filesystem.
     for name in paths:
@@ -520,7 +619,13 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
             _reject_snapshot_symlink_components(destination.parent)
             destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             _reject_snapshot_symlink_components(destination.parent)
-            snapshot_database(paths[name], destination)
+            if (provision["status"] in ("reserving", "reserved") and name in DATABASES and
+                    provision["sizes"].get(name) == 0 and len(_existing_sqlite_paths(paths[name])) == 1):
+                # A zero-byte reservation is not an initialized SQLite role.
+                # SQLite backup would turn it into a nonempty database header.
+                _copy_marker(paths[name], destination)
+            else:
+                snapshot_database(paths[name], destination)
             created.append(destination)
         if marker_present:
             marker_destination = snapshot_dir / INITIALIZED_MARKER
@@ -535,7 +640,12 @@ def _create_snapshot_set_locked(root: Path, snapshot_dir: Path,
             copy = _native_cognitive_witness(snapshot_dir)
             if copy["status"] != "published" or copy["identities"] != witness["identities"]:
                 raise OSError("copied native cognitive witness differs")
-        if created or marker_copies:
+        for name in PROVISION_MARKERS:
+            if name in provision["markers"]:
+                destination = snapshot_dir / name
+                _copy_marker(root / name, destination)
+                marker_copies.append(destination)
+        if created or marker_copies or seal_empty:
             _publish_snapshot_manifest(snapshot_dir, cognitive_paths is not None,
                                        set(sources) | {path.name for path in marker_copies}, space)
     except Exception:
@@ -1082,6 +1192,7 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None,
         "databases": reports,
         "relationships": relationships,
         "initialized_marker": {"present": marker_present, "error": marker_error},
+        "native_provision": _native_provision_state(root),
         "native_cognitive_witness": native_witness,
         "path_error": path_error,
         "cognitive": cognitive,
@@ -1209,7 +1320,8 @@ def audit_visual_archive(database: Path, library: Path) -> dict[str, Any]:
 
 def _recognized_legacy_memory(report: dict[str, Any]) -> bool:
     memory_tables = report["databases"]["r2_memory.db"]["tables"]
-    return (not report["initialized_marker"]["present"] and
+    return (report["native_provision"]["status"] == "legacy" and
+            not report["native_provision"]["error"] and
             set(report["summary"]["missing"]) == set(DATABASES) - {"r2_memory.db"} and
             ({"name", "container", "quantity"} <= set(
                 memory_tables.get("r2_reality_objects", {}).get("columns", [])) or
@@ -1218,7 +1330,8 @@ def _recognized_legacy_memory(report: dict[str, Any]) -> bool:
                   memory_tables.get("r2_fridge_items", {}).get("columns", []))))))
 
 
-def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: bool) -> dict[str, Any]:
+def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: bool,
+                   allow_native_provision: bool = False) -> dict[str, Any]:
     if manifest["status"] != "verified":
         raise ValueError("snapshot manifest is not verified: " + str(manifest["error"]))
     paths = ({name: root / name for name in COGNITIVE_DATABASES}
@@ -1230,7 +1343,9 @@ def _restore_audit(root: Path, manifest: dict[str, Any], legacy_memory_only: boo
             report["native_cognitive_witness"]["error"] or
             (report["cognitive"] and report["cognitive"]["error"]) or
             (report["cognitive_handoffs"] and report["cognitive_handoffs"]["error"]) or
-            (summary["missing"] and not (legacy_memory_only and _recognized_legacy_memory(report)))):
+            _provision_policy_error(report, allow_native_provision) or
+            (summary["missing"] and not (legacy_memory_only and _recognized_legacy_memory(report)) and
+             not _provision_allowed(report, allow_native_provision))):
         raise ValueError("snapshot logical audit failed; preserve original set for review")
     # An established native set must also satisfy the core's table
     # existence contract. An earlier unmarked installation is left to
@@ -1259,7 +1374,8 @@ def _rename_new_directory(source: Path, destination: Path) -> None:
 
 
 def restore_snapshot_set(source: Path, destination: Path, *,
-                         legacy_memory_only: bool = False) -> dict[str, Any]:
+                         legacy_memory_only: bool = False,
+                         allow_native_provision: bool = False) -> dict[str, Any]:
     """Restore an exact sealed set into a new directory, never a live installation.
 
     A private sibling staging directory is published as one directory rename.
@@ -1279,7 +1395,7 @@ def restore_snapshot_set(source: Path, destination: Path, *,
     published = False
     with _exclusive_native_directory(source):
         manifest = verify_snapshot_manifest(source)
-        original = _restore_audit(source, manifest, legacy_memory_only)
+        original = _restore_audit(source, manifest, legacy_memory_only, allow_native_provision)
         original_manifest = _snapshot_digest(source / SNAPSHOT_MANIFEST)
         names = [*manifest["present"], SNAPSHOT_MANIFEST]
         # This copies closed SQLite bytes, not SQLite transactions. The
@@ -1299,12 +1415,13 @@ def restore_snapshot_set(source: Path, destination: Path, *,
                     _sync_directory(parent)
                     parent = parent.parent
             restored_manifest = verify_snapshot_manifest(stage)
-            restored = _restore_audit(stage, restored_manifest, legacy_memory_only)
+            restored = _restore_audit(stage, restored_manifest, legacy_memory_only, allow_native_provision)
             if (_snapshot_digest(stage / SNAPSHOT_MANIFEST) != original_manifest or
                     _snapshot_digest(source / SNAPSHOT_MANIFEST) != original_manifest or
                     verify_snapshot_manifest(source) != manifest or
                     restored_manifest != manifest or restored["cognitive"] != original["cognitive"] or
                     restored["native_cognitive_witness"] != original["native_cognitive_witness"] or
+                    restored["native_provision"] != original["native_provision"] or
                     restored["cognitive_handoffs"] != original["cognitive_handoffs"]):
                 raise ValueError("source or restored set changed during capture")
             # Integrity audits must not have changed captured bytes.
@@ -1321,7 +1438,8 @@ def restore_snapshot_set(source: Path, destination: Path, *,
                 shutil.rmtree(stage)
     return {"status": "restored", "destination": str(destination), "manifest": manifest,
             "cognitive": restored["cognitive"], "cognitive_handoffs": restored["cognitive_handoffs"],
-            "native_cognitive_witness": restored["native_cognitive_witness"], "activated": False}
+            "native_cognitive_witness": restored["native_cognitive_witness"],
+            "native_provision": restored["native_provision"], "activated": False}
 
 
 def main() -> int:
@@ -1343,6 +1461,8 @@ def main() -> int:
                         help="require and verify the completed manifest of a detached snapshot")
     parser.add_argument("--legacy-memory-only", action="store_true",
                         help="allow a snapshotted memory-only installation with structured legacy state")
+    parser.add_argument("--allow-native-provision", action="store_true",
+                        help="allow fresh or consistently witnessed native provisioning; never replace missing reserved roles")
     parser.add_argument("--visual-library", type=Path,
                         help="compare a Visual JPEG directory with its SQLite index")
     parser.add_argument("--visual-db", type=Path,
@@ -1357,7 +1477,8 @@ def main() -> int:
                 args.cognitive_snapshot or args.verify_snapshot or any(value is not None for value in cognitive_values)):
             parser.error("--restore-dir uses only the sealed snapshot's recorded paths")
         try:
-            result = restore_snapshot_set(args.root, args.restore_dir, legacy_memory_only=args.legacy_memory_only)
+            result = restore_snapshot_set(args.root, args.restore_dir, legacy_memory_only=args.legacy_memory_only,
+                                          allow_native_provision=args.allow_native_provision)
         except (OSError, ValueError, sqlite3.Error) as exc:
             result = {"status": "error", "error": str(exc), "activated": False}
         if args.json:
@@ -1390,8 +1511,8 @@ def main() -> int:
     if args.snapshot_dir is not None:
         try:
             created = create_snapshot_set(args.root, args.snapshot_dir, gameboy_root=args.gameboy_root,
-                                          cognitive_paths=cognitive_paths)
-            if created:
+                                          cognitive_paths=cognitive_paths, seal_empty=args.allow_native_provision)
+            if created or (args.snapshot_dir / SNAPSHOT_MANIFEST).is_file():
                 audit_root_path = args.snapshot_dir
                 snapshot_created = True
         except (OSError, sqlite3.Error) as exc:
@@ -1415,6 +1536,10 @@ def main() -> int:
     summary = report["summary"]
     recognized_legacy = args.legacy_memory_only and snapshot_created and _recognized_legacy_memory(report)
     summary["legacy_memory_only"] = recognized_legacy
+    provision_allowed = _provision_allowed(report, args.allow_native_provision)
+    provision_error = _provision_policy_error(report, args.allow_native_provision)
+    summary["native_provision_allowed"] = provision_allowed
+    summary["native_provision_error"] = provision_error
     report["source_root"] = str(args.root.resolve())
     report["snapshot_errors"] = snapshot_errors
     report["snapshot_created"] = snapshot_created
@@ -1487,6 +1612,10 @@ def main() -> int:
             print("Note: missing files are reported, not created.")
         if recognized_legacy:
             print("Structured memory-only layout verified. R2 will initialize dedicated stores on startup.")
+        if provision_allowed:
+            print(f"Native provisioning permitted: {report['native_provision']['status']}")
+        if provision_error:
+            print(f"NATIVE PROVISION ERROR: {provision_error}")
         if summary["legacy_phantom_food_records"]:
             print("Note: suspicious legacy rows are reported only; no rows are changed.")
         if snapshot_created:
@@ -1505,7 +1634,8 @@ def main() -> int:
     # Only an explicitly selected and snapshotted legacy layout may omit the dedicated stores.
     return 2 if (report["summary"]["integrity_failures"] or
                   report["summary"]["relationship_failures"] or
-                  (summary["missing"] and not recognized_legacy) or snapshot_errors or
+                  (summary["missing"] and not recognized_legacy and not provision_allowed) or
+                  provision_error or snapshot_errors or
                   (manifest and manifest["status"] != "verified") or
                   report["path_error"] or report["initialized_marker"]["error"] or
                   report["native_cognitive_witness"]["error"] or

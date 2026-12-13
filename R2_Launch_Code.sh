@@ -346,7 +346,7 @@ cd "$R2_ROOT" || {
 # The separate hardware report does not open SQLite.
 echo "[preflight] Checking the SQLite stores for final activation..."
 R2_DATABASE_AUDIT="$R2_SOURCE/tools/audit_r2_databases.py"
-AUDIT_ARGS=(--root "$R2_SOURCE" --gameboy-root "$R2_GAMEBOY_ROOT")
+AUDIT_ARGS=(--root "$R2_SOURCE" --gameboy-root "$R2_GAMEBOY_ROOT" --allow-native-provision)
 # Cognitive paths are explicit deployment configuration, even when the
 # current build is disabled. Never silently omit retained configured stores.
 if [[ -n "${R2_COGNITIVE_WORKSPACE:-}${R2_COGNITIVE_QUEUE:-}${R2_COGNITIVE_INDEX:-}" ]]; then

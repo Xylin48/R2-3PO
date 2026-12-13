@@ -484,7 +484,7 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertEqual((snapshot / audit.NATIVE_COGNITIVE_MARKER).read_bytes(), expected)
             self.assertFalse((snapshot / audit.NATIVE_COGNITIVE_PENDING).exists())
             manifest = audit.verify_snapshot_manifest(snapshot)
-            self.assertEqual(manifest["format"], 2)
+            self.assertEqual(manifest["format"], 3)
             self.assertIn(audit.NATIVE_COGNITIVE_MARKER, manifest["present"])
             restored = root.parent / "restored"
             self.assertEqual(audit.restore_snapshot_set(snapshot, restored)["status"], "restored")
@@ -510,6 +510,8 @@ class DatabasePreflightTests(unittest.TestCase):
             data = json.loads(path.read_text())
             data["format"] = 1
             del data["entries"][audit.NATIVE_COGNITIVE_MARKER]
+            for name in audit.PROVISION_MARKERS:
+                del data["entries"][name]
             path.write_text(json.dumps(data))
             self.assertEqual(audit.verify_snapshot_manifest(snapshot)["format"], 1)
             (snapshot / audit.NATIVE_COGNITIVE_MARKER).write_bytes(b"unrecorded")
@@ -684,7 +686,7 @@ class DatabasePreflightTests(unittest.TestCase):
             with patch("sys.argv", ["audit_r2_databases.py", "--root", str(root),
                             "--snapshot-dir", str(first), "--legacy-memory-only"]), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(audit.main(), 0)
-            self.assertEqual(sorted(p.name for p in first.iterdir()), ["r2_memory.db"])
+            self.assertEqual({p.name for p in first.iterdir()}, {"r2_memory.db", audit.SNAPSHOT_MANIFEST})
             self.assertFalse((root / "r2_fridge.db").exists())
 
             sqlite3.connect(root / "r2_fridge.db").close()
@@ -786,6 +788,45 @@ class DatabasePreflightTests(unittest.TestCase):
                 self.assertTrue(fridge.exists())
                 if obstruction == "orphaned wal":
                     self.assertEqual(fridge.read_bytes(), b"preserve recovery evidence")
+
+
+    def test_native_provision_snapshot_and_restore_preserve_zero_reservations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            root = parent / "source"
+            root.mkdir()
+            fresh, _, reserved = audit.PROVISION_MARKERS
+            (root / fresh).touch()
+            (root / "r2_memory.db").touch()
+            snapshot = parent / "snapshot"
+            audit.create_snapshot_set(root, snapshot)
+            self.assertEqual((snapshot / "r2_memory.db").stat().st_size, 0)
+            self.assertEqual(audit.verify_snapshot_manifest(snapshot)["format"], 3)
+            self.assertEqual(audit.audit_root(snapshot)["native_provision"]["status"], "reserving")
+            with self.assertRaises(ValueError):
+                audit.restore_snapshot_set(snapshot, parent / "denied")
+            result = audit.restore_snapshot_set(snapshot, parent / "restored", allow_native_provision=True)
+            self.assertEqual(result["native_provision"]["status"], "reserving")
+            self.assertEqual((parent / "restored" / "r2_memory.db").stat().st_size, 0)
+            (root / reserved).touch()
+            with self.assertRaises(OSError):
+                audit.create_snapshot_set(root, parent / "broken")
+            self.assertFalse((parent / "broken" / audit.SNAPSHOT_MANIFEST).exists())
+
+    def test_explicit_fresh_install_is_not_an_unmarked_partial_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            root.mkdir()
+            snapshot = Path(directory) / "snapshot"
+            with patch("sys.argv", [str(SCRIPT), "--root", str(root), "--snapshot-dir",
+                                    str(snapshot), "--allow-native-provision", "--json"]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(audit.main(), 0)
+            self.assertEqual(audit.verify_snapshot_manifest(snapshot)["present"], [])
+            self.assertEqual(list(root.iterdir()), [])
+            (root / "r2_fridge.db").touch()
+            with patch("sys.argv", [str(SCRIPT), "--root", str(root),
+                                    "--allow-native-provision", "--json"]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(audit.main(), 2)
 
 
 if __name__ == "__main__":

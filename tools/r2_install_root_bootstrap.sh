@@ -284,7 +284,7 @@ AUDIT_SCRIPT="$R2_SOURCE/tools/audit_r2_databases.py"
 SNAPSHOT_DIR="$R2_ROOT/audit-snapshot-$(date '+%Y%m%d-%H%M%S')"
 log "Creating a private SQLite snapshot and checking database integrity..."
 AUDIT_ARGS=(--root "$R2_SOURCE" --snapshot-dir "$SNAPSHOT_DIR"
-    --gameboy-root "$R2_ROOT/Devices/GameBoyAdvance")
+    --gameboy-root "$R2_ROOT/Devices/GameBoyAdvance" --allow-native-provision)
 # Cognitive paths are explicit deployment configuration, even when the
 # current build is disabled. Never silently omit retained configured stores.
 if [[ -n "${R2_COGNITIVE_WORKSPACE:-}${R2_COGNITIVE_QUEUE:-}${R2_COGNITIVE_INDEX:-}" ]]; then

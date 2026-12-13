@@ -279,3 +279,16 @@ before reservation are refused. Read-only SQLite verification still must
 succeed for existing files; a database requiring external hot-journal
 recovery is preserved for review, not reset. Backup/launcher handling of
 the new provisional marker states is the next integration step.
+
+### Native provisioning and backup format 3
+
+The native reservation protocol is also recognized by the read-only audit. The
+launchers explicitly permit a genuinely fresh installation or a consistent
+interrupted reservation, but never an unmarked partial native set. A fresh
+snapshot can seal an empty inventory. Format 3 records the three native intent
+and reservation markers; formats 1 and 2 remain readable when no newer markers
+are present. Zero-byte reservation placeholders are copied exactly, not turned
+into initialized SQLite headers. Restoring a provisional set requires explicit
+`--allow-native-provision`; it remains detached and must pass the normal native
+startup checks before it could be used. Existing reserved roles cannot be
+recreated if absent. No production activation is authorized by these changes.
