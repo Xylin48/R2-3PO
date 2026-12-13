@@ -792,8 +792,59 @@ static void bounded_scheduler_pacing(void)
         metrics.lanes[R2_CI_RECURRENT_MAINTENANCE]==1 && metrics.lanes[R2_CI_RECURRENT_SOURCE]==1);
 }
 
+static void native_set_continuity(void)
+{
+    char dir[]="/tmp/r2-ci-native-set-XXXXXX";assert(mkdtemp(dir));
+    char paths[3][256],saved[3][256],other[3][256],marker[256],pending[256];
+    for(int i=0;i<3;i++) {
+        assert(snprintf(paths[i],sizeof(paths[i]),"%s/role%d",dir,i)>0);
+        assert(snprintf(saved[i],sizeof(saved[i]),"%s/saved%d",dir,i)>0);
+        assert(snprintf(other[i],sizeof(other[i]),"%s/other%d",dir,i)>0);
+    }
+    assert(snprintf(marker,sizeof(marker),"%s/%s",dir,R2_CI_NATIVE_SET_MARKER)>0);
+    assert(snprintf(pending,sizeof(pending),"%s/%s",dir,R2_CI_NATIVE_SET_PENDING)>0);
+    int lock=open(dir,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+    assert(lock>=0 && !flock(lock,LOCK_EX|LOCK_NB));
+    R2CISchedulerRuntime s={0};R2CICoordinator original={0},readback={0};
+    size_t q[5]={2,2,2,2,2};
+    assert(r2_ci_native_set_read(lock,&readback)==0);
+    char reserved[256];assert(snprintf(reserved,sizeof(reserved),"%s/r2_memory.db-wal",dir)>0);
+    assert(r2_ci_scheduler_open_native(&s,reserved,paths[1],paths[2],q,lock)==R2_CI_PREPARE_PREFLIGHT &&
+        access(reserved,F_OK)!=0 && access(paths[2],F_OK)!=0);
+    assert(r2_ci_scheduler_open_native(&s,paths[0],paths[1],paths[2],q,lock)==R2_CI_PREPARE_OK);
+    original=s.recurrent.maintenance;
+    assert(r2_ci_native_set_read(lock,&readback)==1 && r2_ci_coordinator_same(&original,&readback));
+    r2_ci_scheduler_close(&s);
+    for(int i=0;i<3;i++) assert(!rename(paths[i],saved[i]));
+    assert(r2_ci_scheduler_open_native(&s,paths[0],paths[1],paths[2],q,lock)==R2_CI_PREPARE_PREFLIGHT);
+    for(int i=0;i<3;i++) assert(access(paths[i],F_OK)!=0 && errno==ENOENT);
+    assert(r2_ci_scheduler_open(&s,other[0],other[1],other[2],q)==R2_CI_PREPARE_OK);
+    r2_ci_scheduler_close(&s);
+    assert(r2_ci_scheduler_open_native(&s,other[0],other[1],other[2],q,lock)==R2_CI_PREPARE_PREFLIGHT);
+    for(int i=0;i<3;i++) assert(!rename(saved[i],paths[i]));
+    /* A complete pending witness is an exact continuation, including the
+       two names left by an interruption after link and before unlink. */
+    assert(!rename(marker,pending) && r2_ci_native_set_read(lock,&readback)==2);
+    assert(r2_ci_scheduler_open_native(&s,paths[0],paths[1],paths[2],q,lock)==R2_CI_PREPARE_OK &&
+        r2_ci_coordinator_same(&original,&s.recurrent.maintenance));
+    r2_ci_scheduler_close(&s);
+    assert(!link(marker,pending) && r2_ci_native_set_read(lock,&readback)==3);
+    assert(r2_ci_scheduler_open_native(&s,paths[0],paths[1],paths[2],q,lock)==R2_CI_PREPARE_OK);
+    r2_ci_scheduler_close(&s);
+    assert(access(pending,F_OK)!=0 && r2_ci_native_set_read(lock,&readback)==1);
+    assert(!rename(marker,pending));
+    int fd=open(pending,O_WRONLY|O_TRUNC);assert(fd>=0 && write(fd,"partial",7)==7 && !close(fd));
+    assert(r2_ci_native_set_read(lock,&readback)==-1 &&
+        r2_ci_scheduler_open_native(&s,paths[0],paths[1],paths[2],q,lock)==R2_CI_PREPARE_PREFLIGHT);
+    struct stat st;assert(!stat(pending,&st) && st.st_size==7 && access(marker,F_OK)!=0);
+    assert(!unlink(pending));
+    for(int i=0;i<3;i++) assert(!unlink(paths[i]) && !unlink(other[i]));
+    assert(!close(lock) && !rmdir(dir));
+}
+
 int main(void)
 {
+    native_set_continuity();
     bounded_scheduler_pacing();
     recent_feed_rollover();
     recent_turns_during_backfill();

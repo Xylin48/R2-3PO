@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include "r2_ci_runtime.h"
 #include "r2_ci_store_paths.h"
+#include "r2_ci_native_set.h"
 #include "r2_ci_reasoning_pending.h"
 #include "r2_ci_knowledge_pending.h"
 #include "r2_ci_extended_transfer.h"
@@ -152,7 +153,7 @@ static inline int r2_ci_scheduler_legacy_workspace(sqlite3 *work,sqlite3 *queue,
 }
 static inline R2CIPrepare r2_ci_scheduler_path_preflight(
     const char *const paths[R2_CI_STORE_ROLES],const R2CIStorePath checked[R2_CI_STORE_ROLES],
-    const size_t quota[R2_CI_WORKSPACE_CLASSES])
+    const size_t quota[R2_CI_WORKSPACE_CLASSES],const R2CICoordinator *expected)
 {
     sqlite3 *db[R2_CI_STORE_ROLES]={0};R2CIPrepare rc=R2_CI_PREPARE_PREFLIGHT;
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
@@ -165,13 +166,18 @@ static inline R2CIPrepare r2_ci_scheduler_path_preflight(
     rc=r2_ci_runtime_preflight(db[0],db[1],db[2],quota);
     if(rc==R2_CI_PREPARE_OK && r2_ci_scheduler_legacy_workspace(db[0],db[1],db[2]))
         rc=R2_CI_PREPARE_PREFLIGHT;
+    if(rc==R2_CI_PREPARE_OK && expected) {
+        R2CICoordinator actual={0};
+        if(r2_ci_coordinator_binding(db[0],db[1],db[2],&actual) ||
+            !r2_ci_coordinator_same(expected,&actual)) rc=R2_CI_PREPARE_PREFLIGHT;
+    }
 done:
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++) if(db[i]) sqlite3_close(db[i]);
     return rc;
 }
-static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
+static inline R2CIPrepare r2_ci_scheduler_open_expected(R2CISchedulerRuntime *s,
     const char *work,const char *queue,const char *index,
-    const size_t quota[R2_CI_WORKSPACE_CLASSES])
+    const size_t quota[R2_CI_WORKSPACE_CLASSES],const R2CICoordinator *expected)
 {
     if(!s || s->ready || s->work || s->queue || s->index ||
         !work || work[0]!='/' || !queue || queue[0]!='/' || !index || index[0]!='/' ||
@@ -180,7 +186,7 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     const char *paths[R2_CI_STORE_ROLES]={work,queue,index};
     R2CIStorePath initial[R2_CI_STORE_ROLES],current[R2_CI_STORE_ROLES];
     if(r2_ci_store_paths_check(paths,initial)) return R2_CI_PREPARE_PREFLIGHT;
-    R2CIPrepare preflight=r2_ci_scheduler_path_preflight(paths,initial,quota);
+    R2CIPrepare preflight=r2_ci_scheduler_path_preflight(paths,initial,quota,expected);
     if(preflight!=R2_CI_PREPARE_OK) return preflight;
     if(r2_ci_store_paths_check(paths,current)) return R2_CI_PREPARE_PREFLIGHT;
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++)
@@ -203,6 +209,18 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     if(r2_ci_scheduler_legacy_workspace(s->work,s->queue,s->index)) {
         r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
     }
+    if(expected) {
+        R2CICoordinator actual={0};
+        /* Writable connections have their own FK settings. The read-only
+           binding was checked before any missing file could be created. */
+        if(sqlite3_exec(s->index,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
+            sqlite3_exec(s->work,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
+            sqlite3_exec(s->queue,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
+            r2_ci_coordinator_binding(s->work,s->queue,s->index,&actual) ||
+            !r2_ci_coordinator_same(expected,&actual)) {
+            r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
+        }
+    }
     R2CIPrepare rc=r2_ci_runtime_prepare(&s->recurrent,s->work,s->queue,s->index,quota);
     if(rc!=R2_CI_PREPARE_OK || r2_ci_recurrent_enable_concepts(&s->recurrent,s->work,s->queue,s->index) ||
         r2_ci_runtime_set_publish(s->work,s->queue,s->index,&s->recurrent.maintenance)) {
@@ -211,6 +229,52 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     s->recurrent.maintenance.retry_deferred=1;
     s->recurrent.maintenance.deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
     s->ready=1;return R2_CI_PREPARE_OK;
+}
+
+static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
+    const char *work,const char *queue,const char *index,
+    const size_t quota[R2_CI_WORKSPACE_CLASSES])
+{return r2_ci_scheduler_open_expected(s,work,queue,index,quota,NULL);}
+
+/* A derived main or sidecar must not take a reserved native pathname,
+ * even if that native sidecar or marker has not been created yet. */
+static inline int r2_ci_scheduler_native_paths(int dir,const char *const paths[R2_CI_STORE_ROLES])
+{
+    struct stat native;
+    R2CIStorePath checked[R2_CI_STORE_ROLES];
+    if(fstat(dir,&native) || !S_ISDIR(native.st_mode) || r2_ci_store_paths_check(paths,checked)) return -1;
+    static const char *const names[]={"r2_memory.db","r2_reality.db","r2_fridge.db","r2_rewards.db",
+        "r2_addictions.db",".r2-database-set-initialized",R2_CI_NATIVE_SET_MARKER,R2_CI_NATIVE_SET_PENDING};
+    static const char *const suffixes[]={"","-wal","-shm","-journal"};
+    for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
+        if(!r2_ci_store_same_file(&native,&checked[i].parent)) continue;
+        for(size_t a=0;a<R2_CI_SQLITE_PATHS;a++)
+            for(size_t j=0;j<sizeof(names)/sizeof(names[0]);j++)
+                for(size_t k=0;k<sizeof(suffixes)/sizeof(suffixes[0]);k++) {
+                    char reserved[96];
+                    int n=snprintf(reserved,sizeof(reserved),"%s%s",names[j],suffixes[k]);
+                    if(n<0 || (size_t)n>=sizeof(reserved) || !strcmp(checked[i].name[a],reserved)) return -1;
+                }
+    }
+    return 0;
+}
+
+/* Native production entry point; optional builds without configured paths
+ * never call it. The native lock must be held for the core lifetime. */
+static inline R2CIPrepare r2_ci_scheduler_open_native(R2CISchedulerRuntime *s,
+    const char *work,const char *queue,const char *index,
+    const size_t quota[R2_CI_WORKSPACE_CLASSES],int locked_dir)
+{
+    R2CICoordinator saved={0};
+    const char *paths[R2_CI_STORE_ROLES]={work,queue,index};
+    int state=r2_ci_native_set_read(locked_dir,&saved);
+    if(state<0 || r2_ci_scheduler_native_paths(locked_dir,paths)) return R2_CI_PREPARE_PREFLIGHT;
+    R2CIPrepare rc=r2_ci_scheduler_open_expected(s,work,queue,index,quota,state?&saved:NULL);
+    if(rc!=R2_CI_PREPARE_OK) return rc;
+    if(r2_ci_native_set_publish(locked_dir,&s->recurrent.maintenance)) {
+        r2_ci_scheduler_close(s);return R2_CI_PREPARE_BINDING;
+    }
+    return R2_CI_PREPARE_OK;
 }
 
 /* The caller already exclusively holds this directory descriptor for

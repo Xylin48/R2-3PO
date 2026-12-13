@@ -18174,7 +18174,7 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
     /* Provisional reservation policy for the explicitly enabled build.
        Do not migrate an existing workspace with different reservations. */
     const size_t quota[R2_CI_WORKSPACE_CLASSES] = {16, 16, 8, 8, 8};
-    R2CIPrepare rc = r2_ci_scheduler_open(runtime, work, queue, index, quota);
+    R2CIPrepare rc = r2_ci_scheduler_open_native(runtime, work, queue, index, quota, core_storage_lock);
     if (rc != R2_CI_PREPARE_OK) {
         fprintf(stderr, "[R2 Cognitive] Derived store preparation failed (stage %d). Original scheduler remains available.\n", (int)rc);
         return;
