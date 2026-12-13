@@ -7040,3 +7040,50 @@ present at the known local checkout paths. No DNS investigation.
 Subsequent verification must include actual execution and exit status,
 with clear distinction between component and native acceptance.
 
+### Audit 638 | 2026-12-13 | P5 Phase F | Atomic classification receipt read and acknowledgment
+
+Implementation b3ef91a1a56d170ed5eab5287e444b7a1ebf38b2.
+Previously the header, supplied slots and comparison selection were
+read in separate autocommit snapshots; acknowledgment only checked
+the update row count. Refactor the existing decoder into a status-
+scoped transaction helper, retaining the old autocommit public
+interface. Verify complete pending receipt before updating status,
+and verify the same immutable fields plus the expected terminal state
+before committing. Includes original note, wait/polarity, exact quote
+span, candidate/binding/review digest, source observation/revision,
+all ordered supplied slots and the selected comparison ID/key/gap.
+Retain legacy receipts without the optional comparison table; avoid
+narrowing invalid large integer values into legitimate flags.
+No schema change, new model call, alternate decision or recovery path.
+
+Native fixture changes 1310a0ef1 and 2be6bdf8: inject status, note,
+quote and considered-slot substitutions after destination commit,
+require rollback, reject a changed receipt between read and ack,
+and test altered/deleted comparison identity in the extended fixture.
+Require no duplicate destination writes or native reads on exact
+replay. These authored native fixture extensions are NOT executed.
+
+Actual local execution in this turn: extracted the five changed
+committed functions and matched ASCII byte lengths/FNV-1a:
+pending_comparison 2257/e46ffe1c; receipt_read_tx 5461/00803cfb;
+pending_read_range 565/03febd83; receipt_same 1271/0aa0f840;
+ack 1371/6de36ab6. Eight existing production helper fingerprints
+also matched (scalar, finish, generation/key validity, key equality,
+workspace readiness, revision match, reasoning intent validation).
+Compiled /tmp/r2-audit638/component.c with gcc Debian 14.2.0,
+-std=c11 -Wall -Wextra -Werror -O1 -g
+-fsanitize=address,undefined and -lsqlite3; ran with
+ASAN_OPTIONS=detect_leaks=0. Exit 0: 173 explicit checks passed.
+14 injected acknowledgment faults, a changed receipt before ack,
+malformed flags/slots, exact terminal dispositions, legacy comparison-
+table absence, gap-reason substitution, reopen/replay and a real
+two-connection WAL race (writer updates a slot between reader queries;
+reader retains one consistent snapshot). Reduced fixture declarations,
+synthetic schema and a classification-only decision validator adapter;
+not a full native owner or real model run. No claims for V36–V40
+beyond that component scope. Environment actually inspected:
+SQLite 3.46.1, json-c 0.18, OpenSSL 3.5.7, GCC available;
+pkg-config libpulse unavailable; no checkout in known local paths.
+DNS not investigated. Unsupported prior Audit 636–637 assertions
+remain withdrawn. No merge, deployment or deferred integration.
+
