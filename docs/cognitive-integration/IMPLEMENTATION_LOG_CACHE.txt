@@ -7288,3 +7288,53 @@ Reduced schemas and simulated writer are not real R2 execution or
 V40 performance acceptance. Native executable and real-model tests
 remain outstanding; no checkout or PulseAudio dev package here.
 No DNS investigation, main merge, deployment or deferred integration.
+
+
+### Audit 643 | 2026-12-13 | P5 Phase F | Sampled live backlog drain and fairness evidence
+
+Commits f9ff4da9, 58c79b67, 87fead5f, 72cc0fd9, 8de9d5b0, 4b77ea90.
+The existing V40 runner reported before/after backlog totals and
+foreground checkpoints but did not record live drain trajectory.
+Add bounded-memory per-cohort summary: initial and last acknowledged
+and remaining counts, first sampled increase/completion, longest
+sampled pending interval without an observed increase, positive and
+negative acknowledgment deltas, reopened cohorts, and historical-only
+backlog. Record peak sampled CPU/RSS/HWM/SQLite bytes, observer
+mean/max duration and largest sampling gap. Separate restart phase
+from the drain clock and measure final shutdown duration. Sample
+once even at zero drain budget, report actual elapsed including final
+observer overhead, and reject nonfinite duration. No arbitrary
+latency/fairness threshold introduced. Sampled intervals do not prove
+continuous fairness, exact time of completion or absence of starvation.
+
+Preserve the final post-shutdown progress report but require completion
+at the last live sample as well for a zero exit status. Completion
+during shutdown alone is insufficient evidence of live drain.
+Default production reasoning cadence, normal workload arguments and
+original process/model fixture retained. No production code changes.
+
+Actual local verification in /tmp/r2-audit641:
+python3 -W error::ResourceWarning -m unittest -q
+  r2_cognitive_classification_history_test r2_cognitive_workload_progress_test r2_cognitive_drain_observation_test
+(one command): 29 unittest methods, exit 0, 0.963 seconds for that run.
+Nine drain-summary tests cover separate stalled and progressing
+cohorts, revision reopening, bounded 10,000-sample summary, finite
+deadline, zero-budget/initial completion, invalid sequences, and
+resource sampling. Added one integration test combining real file-
+backed SQLite progress observer with controlled time and separate
+publication/acknowledgment; last live sample completes only after ack.
+Synthetic fixtures, no native R2 performance results. Verified local
+Git blob IDs of final drain helper 9a94437b0be3c7df96811f3042a7e391704ffc0b,
+drain test e1059351851129bbf6c8447564c3b6d7000ecc17, and integrated
+progress test 7d5c1a0dcad8b4b8ce1078cb2023d9a83271a093.
+Inspected integration diff, full native runner not executed.
+
+Next acceptance work requires a usable exact local checkout and build
+dependencies (PulseAudio development package still unavailable in
+this environment). Run current strict builds and native regression
+suite, ordinary-cadence mixed recall, new feedback revision, baseline/
+candidate native owners and pending compatibility matrices, repeated
+mixed workload with live drain/restart. V36–V40 and Phase G remain
+open; do not treat prepared observers as acceptance passes. DNS not
+investigated; no main merge, physical deployment, destructive
+migration, Alternate Self Lab or Living Colors work.
