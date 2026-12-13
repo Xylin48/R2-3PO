@@ -1,6 +1,7 @@
 #ifndef R2_CI_EXTENDED_RESULT_H
 #define R2_CI_EXTENDED_RESULT_H
 #include "r2_ci_extended_observation.h"
+#include "r2_ci_extended_link_schema.h"
 
 typedef struct {
     int64_t receipt,thread,version;
@@ -12,17 +13,8 @@ typedef struct {
 
 static inline int r2_ci_extended_result_init(sqlite3 *db)
 {
-    return sqlite3_exec(db,
-        "CREATE TABLE IF NOT EXISTS main.ci_extended_result_v1("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT,candidate INTEGER NOT NULL REFERENCES ci_candidate(id),"
-        "workspace BLOB NOT NULL,receipt INTEGER NOT NULL,thread INTEGER NOT NULL,version INTEGER NOT NULL,"
-        "manifest BLOB NOT NULL REFERENCES ci_extended_manifest_v1(id),seal BLOB NOT NULL,operation BLOB NOT NULL,"
-        "note TEXT NOT NULL,slots BLOB NOT NULL,"
-        "UNIQUE(workspace,receipt),UNIQUE(workspace,thread,version),UNIQUE(manifest));"
-        "CREATE INDEX IF NOT EXISTS main.ci_extended_result_candidate_v1 ON ci_extended_result_v1(candidate,id DESC);",
-        NULL,NULL,NULL)==SQLITE_OK?0:-1;
+    return r2_ci_extended_result_schema(db,R2_CI_STAGE_NAMES_LEGACY);
 }
-
 static inline int r2_ci_extended_slots(R2CIExtendedWire *w,R2CIExtendedResultReceipt *r)
 {
     int64_t count=(int64_t)r->count;
@@ -35,10 +27,12 @@ static inline int r2_ci_extended_slots(R2CIExtendedWire *w,R2CIExtendedResultRec
 
 /* Read the independently verified destination together with the original
  * decision and input slots. Works with no workspace connection. */
-static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+static inline int r2_ci_extended_result_read_named_tx(sqlite3 *db,R2CIStageNames names,
+    const R2EvidenceGeneration *workspace,
     int64_t receipt,int64_t candidate,R2CIExtendedResultReceipt *out,R2CIExtendedStage *stage,
     R2CIExtendedManifestCursor *cursor,int64_t *result)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
     int64_t installed=0;
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND "
         "name='ci_extended_result_v1';",&installed)) return -1;
@@ -83,8 +77,8 @@ static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGene
     if(!found) return 0;
     int64_t position=0;int verified=0;
     unsigned char hash[32];
-    if(r2_ci_stage_load(db,r.manifest,stage)!=1 || !stage->sealed || r2_ci_stage_extent(db,stage) ||
-        r2_ci_stage_verified_cursor(db,stage,&position,cursor,&verified) || !verified ||
+    if(r2_ci_stage_load_named(db,names,r.manifest,stage)!=1 || !stage->sealed || r2_ci_stage_extent_named(db,names,stage) ||
+        r2_ci_stage_verified_cursor_named(db,names,stage,&position,cursor,&verified) || !verified ||
         !r2_input_is_utf8(r.note) || memcmp(generation.bytes,stage->header.workspace.bytes,16) ||
         stage->header.assessment.session.candidate!=candidate || stage->header.assessment.session.thread!=r.thread ||
         r.receipt<=stage->header.synthesis_receipt || r.version<=stage->header.synthesis_version ||
@@ -94,6 +88,15 @@ static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGene
         r2_ci_extended_delivery_check_tx(db,r.manifest,r.operation,stage->header.sources)) return -1;
     *result=id;*out=r;
     return 1;
+}
+
+/* The existing runtime always reads its original index namespace. */
+static inline int r2_ci_extended_result_read_tx(sqlite3 *db,const R2EvidenceGeneration *workspace,
+    int64_t receipt,int64_t candidate,R2CIExtendedResultReceipt *out,R2CIExtendedStage *stage,
+    R2CIExtendedManifestCursor *cursor,int64_t *result)
+{
+    return r2_ci_extended_result_read_named_tx(db,R2_CI_STAGE_NAMES_LEGACY,
+        workspace,receipt,candidate,out,stage,cursor,result);
 }
 
 static inline int r2_ci_extended_result_insert_tx(sqlite3 *db,const R2CIExtendedStage *s,
