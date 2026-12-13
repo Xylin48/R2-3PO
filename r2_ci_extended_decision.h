@@ -2,6 +2,7 @@
 #define R2_CI_EXTENDED_DECISION_H
 #include "r2_ci_extended_stage.h"
 #include "r2_ci_knowledge_result.h"
+#include "r2_ci_extended_link_schema.h"
 
 typedef struct {
     unsigned char manifest[32],seal[32];
@@ -22,18 +23,8 @@ static inline void r2_ci_extended_seal_text(const unsigned char seal[32],char te
  * requires a delivery reader that understands the extended provenance. */
 static inline int r2_ci_extended_decision_init(sqlite3 *work)
 {
-    return sqlite3_exec(work,
-        "CREATE TABLE IF NOT EXISTS main.ci_extended_decision_v1("
-        "workspace BLOB NOT NULL CHECK(length(workspace)=16),receipt INTEGER NOT NULL UNIQUE "
-        "REFERENCES ci_concept_reasoning(id),manifest BLOB NOT NULL UNIQUE REFERENCES ci_extended_manifest_v1(id),"
-        "seal BLOB NOT NULL CHECK(length(seal)=32),note TEXT NOT NULL,operation BLOB NOT NULL CHECK(length(operation)=32),"
-        "state INTEGER NOT NULL DEFAULT 1 CHECK(state BETWEEN 1 AND 3),PRIMARY KEY(workspace,receipt)) WITHOUT ROWID;"
-        "CREATE INDEX IF NOT EXISTS main.ci_extended_decision_pending ON ci_extended_decision_v1(workspace,state,receipt);"
-        "CREATE INDEX IF NOT EXISTS main.ci_extended_decision_pending_receipt_v1 "
-        "ON ci_extended_decision_v1(receipt) WHERE state=1;",
-        NULL,NULL,NULL)==SQLITE_OK?0:-1;
+    return r2_ci_extended_decision_schema(work,R2_CI_STAGE_NAMES_LEGACY);
 }
-
 /* Read back the complete accepted decision identity and state. A
  * successful SQLite step alone does not prove a trigger preserved the
  * original decision. Callers own the surrounding write transaction. */
@@ -98,14 +89,16 @@ static inline int r2_ci_extended_offer(const R2CICoordinator *binding,sqlite3 *w
     return 1;
 }
 
-static inline int r2_ci_extended_decision_append_tx(sqlite3 *work,const R2CIThread *thread,
+static inline int r2_ci_extended_decision_append_named_tx(sqlite3 *work,R2CIStageNames names,
+    const R2CIThread *thread,
     const R2CIConceptReview *review,const R2CIExtendedOffer *offer,const char *note,
     const R2CIRevision *sources,size_t count)
 {
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedStage s={0};R2CIExtendedManifestCursor c={0};int64_t pos=0;int verified=0;
-    if(sqlite3_get_autocommit(work) || r2_ci_stage_load(work,offer->manifest,&s)!=1 || !s.sealed ||
-        memcmp(s.seal,offer->seal,32) || r2_ci_stage_extent(work,&s) ||
-        r2_ci_stage_verified_cursor(work,&s,&pos,&c,&verified) ||
+    if(sqlite3_get_autocommit(work) || r2_ci_stage_load_named(work,names,offer->manifest,&s)!=1 || !s.sealed ||
+        memcmp(s.seal,offer->seal,32) || r2_ci_stage_extent_named(work,names,&s) ||
+        r2_ci_stage_verified_cursor_named(work,names,&s,&pos,&c,&verified) ||
         !verified || !r2_ci_extended_manifest_eligible(&s.header,&c,review) ||
         thread->id!=s.header.assessment.session.thread || thread->version<=s.header.synthesis_version) return -1;
     sqlite3_stmt *st=NULL;
@@ -133,5 +126,13 @@ static inline int r2_ci_extended_decision_append_tx(sqlite3 *work,const R2CIThre
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1 &&
         !r2_ci_extended_decision_exact_tx(work,receipt,&s.header.workspace,offer,note,digest,1)?0:-1;
+}
+/* Production callers retain the original workspace namespace. */
+static inline int r2_ci_extended_decision_append_tx(sqlite3 *work,const R2CIThread *thread,
+    const R2CIConceptReview *review,const R2CIExtendedOffer *offer,const char *note,
+    const R2CIRevision *sources,size_t count)
+{
+    return r2_ci_extended_decision_append_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,
+        thread,review,offer,note,sources,count);
 }
 #endif
