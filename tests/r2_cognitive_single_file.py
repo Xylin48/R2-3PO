@@ -138,7 +138,7 @@ def clone_role(source, clone, role):
     if any(name_key(name).startswith(("r2w_", "r2i_")) for name in names):
         raise ValueError("source contains reserved prototype namespace")
     if role not in PREFIX:
-        if set(STAGE_TABLES) & names.keys() or STAGE_TRIGGERS & names.keys():
+        if (set(STAGE_TABLES) | STAGE_TRIGGERS) & {name_key(name) for name in names}:
             raise ValueError("unexpected queue stage ownership")
         return
     if any(names.get(name) != "table" for name in STAGE_TABLES):
@@ -267,6 +267,10 @@ def build(stores, dest, source_seal):
     if (dest.in_transaction or dest.execute("SELECT count(*) FROM main.sqlite_schema").fetchone()[0] or
             exactly_one(dest, "PRAGMA application_id")[0] or exactly_one(dest, "PRAGMA user_version")[0]):
         raise ValueError("destination must be blank")
+    if any(db.in_transaction for db in stores.values()):
+        raise ValueError("source backup requires committed role snapshots")
+    if any(db is dest for db in stores.values()):
+        raise ValueError("source connection cannot be destination")
     identity = source_identity(stores)
     digests = {role: schema_digest(stores[role]) for role in ROLES}
     with ExitStack() as stack:
