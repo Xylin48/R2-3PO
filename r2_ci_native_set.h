@@ -1,6 +1,7 @@
 #ifndef R2_CI_NATIVE_SET_H
 #define R2_CI_NATIVE_SET_H
 #include "r2_ci_coordinator.h"
+#include "r2_native_provision.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -11,8 +12,8 @@
  * 16-byte identities, workspace, queue, target, journal. The caller
  * exclusively holds the native directory flock across all operations.
  * No valid established witness is overwritten. */
-#define R2_CI_NATIVE_SET_MARKER ".r2-cognitive-set-v1"
-#define R2_CI_NATIVE_SET_PENDING ".r2-cognitive-set-v1.pending"
+#define R2_CI_NATIVE_SET_MARKER R2_NATIVE_COGNITIVE_MARKER
+#define R2_CI_NATIVE_SET_PENDING R2_NATIVE_COGNITIVE_PENDING
 enum { R2_CI_NATIVE_SET_BYTES=72 };
 
 static inline int r2_ci_native_set_encode(const R2CICoordinator *owner,

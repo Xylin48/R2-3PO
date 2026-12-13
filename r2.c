@@ -19344,11 +19344,18 @@ static int verify_initialized_database_set(void)
     }
     for (size_t i = 0; i < R2_NATIVE_STORE_COUNT; ++i) {
         const char *name=r2_native_store_names[i];
+        memset(&entry,0,sizeof(entry));
         present[i]=r2_native_provision_role(core_storage_lock,i,&entry);
+        if(present[i]<0 && S_ISREG(entry.st_mode) && entry.st_nlink>1) {
+            fprintf(stderr,"[R2] Database paths share the same file or native role has additional hard links: %s\n",name);
+            return -1;
+        }
         int placeholder=!provision.established && (provision.fresh || (provision.legacy && i!=0));
         if (present[i]<0 || (present[i] && !entry.st_size && !placeholder) ||
             (!present[i] && (provision.established || provision.reserved || (provision.legacy && i==0)))) {
-            fprintf(stderr, "[R2] Required initialized/reserved database is missing or invalid: %s\n",name);
+            fprintf(stderr, provision.established?
+                "[R2] Required initialized database is missing or invalid: %s\n":
+                "[R2] Required native/reserved database is missing or invalid: %s\n",name);
             return -1;
         }
         store_count += present[i];
@@ -19390,14 +19397,18 @@ static int verify_initialized_database_set(void)
                 store_count,R2_NATIVE_STORE_COUNT);
         return -1;
     }
-    for(size_t i=0;i<R2_NATIVE_STORE_COUNT;i++)
-        if(present[i] && check_existing_store(native_database_stores[i].path,
-                provision.established?native_database_stores[i].table:NULL)) return -1;
-    if(provision.established) return 0;
-
     R2NativeProvisionMode mode=(provision.fresh || provision.legacy || provision.reserved)?
         r2_native_provision_mode(&provision):!store_count?R2_NATIVE_FRESH:
         store_count==1?R2_NATIVE_LEGACY:R2_NATIVE_COMPLETE;
+    int prior_cognitive=provision.established?0:r2_native_provision_prior_cognitive(core_storage_lock);
+    if(prior_cognitive<0 || (prior_cognitive && mode!=R2_NATIVE_COMPLETE)) {
+        fprintf(stderr,"[R2] Native provisioning conflicts with an existing cognitive installation.\n");
+        return -1;
+    }
+    for(size_t i=0;i<R2_NATIVE_STORE_COUNT;i++)
+        if(present[i] && check_existing_store(native_database_stores[i].path,
+                (provision.established || prior_cognitive)?native_database_stores[i].table:NULL)) return -1;
+    if(provision.established) return 0;
     if(r2_native_provision_reserve(core_storage_lock,mode)) {
         fprintf(stderr,"[R2] Could not reserve the native database set without replacement.\n");
         return -1;

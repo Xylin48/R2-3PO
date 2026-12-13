@@ -287,7 +287,9 @@ def _provision_policy_error(report: dict[str, Any], explicit: bool) -> str | Non
         return state["error"]
     if state["status"] in ("reserved", "reserving") and not explicit:
         return "native provisioning requires explicit --allow-native-provision"
-    if state["status"] in ("fresh", "reserved", "reserving") and explicit and not _provision_allowed(report, explicit):
+    if state["status"] in ("fresh", "legacy", "reserved", "reserving") and (
+            report["native_cognitive_witness"]["status"] != "absent" or
+            (report["cognitive"] is not None and report["cognitive"]["status"] != "not_initialized")):
         return "native provisioning conflicts with an existing cognitive installation"
     if explicit and state["status"] in ("complete", "legacy") and any(
             size <= 0 for size in state["sizes"].values()):
@@ -1332,6 +1334,8 @@ def _recognized_legacy_memory(report: dict[str, Any]) -> bool:
     memory_tables = report["databases"]["r2_memory.db"]["tables"]
     return (report["native_provision"]["status"] == "legacy" and
             not report["native_provision"]["error"] and
+            report["native_cognitive_witness"]["status"] == "absent" and
+            (report["cognitive"] is None or report["cognitive"]["status"] == "not_initialized") and
             set(report["summary"]["missing"]) == set(DATABASES) - {"r2_memory.db"} and
             ({"name", "container", "quantity"} <= set(
                 memory_tables.get("r2_reality_objects", {}).get("columns", [])) or

@@ -815,6 +815,28 @@ class DatabasePreflightTests(unittest.TestCase):
                 audit.create_snapshot_set(root, parent / "broken")
             self.assertFalse((parent / "broken" / audit.SNAPSHOT_MANIFEST).exists())
 
+    def test_retained_cognitive_witness_cannot_authorize_native_recreation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / audit.NATIVE_COGNITIVE_PENDING
+            marker.write_bytes(b"partial")
+            def check(*args):
+                output = io.StringIO()
+                with patch("sys.argv", [str(SCRIPT), "--root", str(root), "--json",
+                                        *args]), contextlib.redirect_stdout(output):
+                    self.assertEqual(audit.main(), 2)
+                return json.loads(output.getvalue())
+            report = check("--allow-native-provision")
+            self.assertIn("existing cognitive installation", report["summary"]["native_provision_error"])
+            self.assertFalse((root / "r2_memory.db").exists())
+            with contextlib.closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
+                db.execute("CREATE TABLE r2_fridge_items(name TEXT,qty INTEGER)")
+            report = check("--allow-native-provision")
+            self.assertIn("existing cognitive installation", report["summary"]["native_provision_error"])
+            self.assertFalse(audit._recognized_legacy_memory(report))
+            self.assertEqual(marker.read_bytes(), b"partial")
+            self.assertFalse((root / "r2_fridge.db").exists())
+
     def test_explicit_fresh_install_is_not_an_unmarked_partial_install(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "source"
