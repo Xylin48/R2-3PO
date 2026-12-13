@@ -1,89 +1,171 @@
 # R2-3PO Work Mode return handoff
 
-December 13, 2026 · P5, Phase F
+December 13, 2026 · P5, Phase G · Audit 768
 
-Continue `Xylin48/R2-3PO` on `audit/foreground-action-context-2026-12-04`.
-The tested production checkpoint is `84b715149848585470ffb4e98d9d0eb38950eb1a` (Audit 665). Audit 667 is recorded at `c70ab6d9033dfeb6d7fc34d2f8477e0c60ef5068`. Resolve the current branch ref before editing. The workload started at `5dedcf16370f07d22316efa29c7eeab077ee4824` (Audit 662). Follow the [implementation log](IMPLEMENTATION_LOG_CACHE.txt) through Audit 667 and the five volumes described in [READ_FIRST.txt](READ_FIRST.txt). This file is the current return handoff.
+Continue `Xylin48/R2-3PO` on `phase-g/migration-resource-evaluation-2026-12-13`.
+Starting commit was `a3bdfddf548c6fb98c8b392e478aaecb4c5839cd` (Audit 760).
+Latest implementation commit is `17b85cd72d13d344063a1502bcd24464ee480ba6`
+(Audits 766–767). The Audit 768 logging commit immediately before this handoff
+is `fda471b6f2196050bad1e896a88b62780cb03d89`. Resolve the current branch ref and advance
+from it. See [the current implementation log](IMPLEMENTATION_LOG_CACHE.txt),
+[the Phase G catalog and resource record](PHASE_G_STORAGE_EVALUATION.md),
+and [the five-volume workbook index](READ_FIRST.txt). The old Phase F return
+handoff is preserved at the starting commit. Its historical V38/V39 rollback
+results and V37 restart evidence also appear in Audits 665–674 of the log.
 
-**Resume at P5 Phase F, Volume V V40.** The executable compatibility matrix passed all eight transitions, and the exact dispute follow-up consolidated after restart. The 4,096-history executable workload still needs a controlled drain and contention comparison before Phase G.
+## Implementation checkpoints
 
-## Changes and ownership
-
-| Audit | Commit | Files and result |
-| --- | --- | --- |
-| 663 | `f2d9e782e7a043f4f261b01c0f9864d538cf6c62` | `r2_ci_formation_result.h`, `r2_ci_scheduler_runtime.h`, `r2_ci_formation_queue.h`, and `tests/cognitive_formation_runtime.c`. Bind native formation observations and publication to the original target and journal. Check coordinator identity between operations and verify the exact queue acknowledgment inside its transaction. A committed result survives interrupted acknowledgment and is replayed once. |
-| 664 | `cc82e08bb4caf8f693d57a51b7d14365d71e36fb` | `r2_ci_formation_result.h` and `tests/cognitive_formation_runtime.c`. Reject an observation older than the one supplied to inference even when the source digest matches. Verify both original observation receipts and quote spans after candidate and cue writes. |
-| 665 | `84b715149848585470ffb4e98d9d0eb38950eb1a` | `r2.c`. Keep the complete smaller historical Life Log row when an oversized neighbor is skipped at a 2,048-token window. When the current message has no antecedent contributing cues, give its final literal subject a slot in the initial provider search. The planner and exact original dialogue remain in the request path. |
-
-The formation patch is additive at the API level. Standalone callers can continue with target-only checks. These changes touch no native schema, permanent owner records, startup prompt, model routing, or hardware.
-
-## Checkout, compiler and environment
-
-The existing local checkout was older, diverged, and contained five pre-existing edits. It was preserved. The full audit tree was reconstructed in a separate checkout, matching all 377 tracked blob hashes and modes. The starting commit and the exact compatibility baseline `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc` were also reconstructed as Git objects, allowing the unmodified compatibility runner to use `git archive`.
-
-Direct `git ls-remote https://github.com/Xylin48/R2-3PO.git` failed with `Could not resolve host: github.com`. GitHub connector reads and fast-forward updates worked. Daybreak reported access denied for the workspace. Shell `AF_INET` socket creation separately returned `EPERM`. The current environment had GCC 15.2.0, SQLite 3.46.1, OpenSSL 3.5.5, json-c 0.18, PulseAudio and libpulse-simple 17.0, and libcurl 8.18.0. Both Makefile targets linked successfully.
-
-## Executed evidence
-
-| Scope | Result |
+| Audit and commit | Files and result |
 | --- | --- |
-| `make COGNITIVE=0 TARGET=r2` and `make COGNITIVE=1 TARGET=r2-cognitive` | Both passed on the starting code and again at Audits 664 and 665. |
-| `python3 tests/run_cognitive_runtime.py` | 47/48 at Audit 662 and again at Audit 663. The extended semantic fixture exceeded the default 120 seconds. The four Audit 661–662 regressions all passed, including strict and ASan/UBSan reruns against Audit 665. An independent optimized build of the complete, unchanged extended semantic fixture passed all 11 scenarios on the starting tree in 401.36 seconds. |
-| `python3 tests/run_cognitive_runtime.py --sanitize` | Default run hit LeakSanitizer initialization failure for 47 fixtures and exceeded 120 seconds on the extended semantic fixture. Rerunning with `LSAN_OPTIONS=detect_leaks=0` kept ASan/UBSan and passed 47/48 with the same timeout. |
-| Formation and dependent lanes | Both production fixes reproduced baseline assertion failures before being applied. Final strict and ASan/UBSan formation checks passed. Scheduler, concept continuation, reasoning, attention and recurrent coordinator also ran under ASan/UBSan after Audit 663. |
-| Native extended adoption and feedback | The existing scenario 1 body completed in both strict and ASan/UBSan builds against Audit 665. Exact later native recall found the adopted result through a crowded cue list. A new contradictory native turn reached formation, selected reasoning input and classification delivery. Acknowledgment interruption and restart preserved the original attribution and produced one disputed result. This test uses an isolated SQLite native owner and scripted reasoning decisions. |
-| Real request serialization and legacy Life Log | The complete wrapped-libcurl `tests/inference_request_runtime.c` fixture passed in both build modes after Audit 665. This exercises real context admission, exact evidence and reply handling with scripted responses. The Life Log legacy migration fixture passed, including injected migration failure, preservation and writable reopen. |
-| Component compatibility | Five exact old/new pending-operation scenarios passed on the starting tree, including accepted, copied, verified and old/new acknowledgment after publication. Both strict and ASan/UBSan runs passed with leak checking disabled on the latter. |
-| Native mixed workloads | Coordinator fixture cleared 4,256 episodes and 4,259 receipts across 4,096 historical turns, 128 appended turns, 32 foreground turns and three corrections. It retained three old revisions and reconciled three affected threads. Under shared load it used 10.68 s user CPU, 1.27 s system CPU and 13,400 KiB peak RSS. The scheduler fixture separately acknowledged 528 turns through its sustained backfill case. |
-| Knowledge discovery and observer checks | 960 exact discovery comparisons passed, with 12 times fewer statement prepares in the batched variant. All 39 Python progress, oracle and classification-history tests passed. |
+| 761 · `512805e7af17003bdd9b1879af0eec7b32b1e86c` | `tests/r2_cognitive_single_file.py`, `tests/r2_cognitive_single_file_test.py`. Namespace two independent cumulative manifest catalogs, their immutable identity triggers, and the workspace/index audit epochs. Preserve the original separate tables, FK targets, trigger behavior and sequence state. |
+| 762 · `431866d7476c4ad8b535e688b9489b37c22b680f` | `r2_ci_turn_scan.h`, `tests/r2_ci_single_file_feed_experiment.h`, `tests/cognitive_single_file_binding_runtime.c`. The exact gap read propagates SQL failure separately from absence or an already-repaired row, while the legacy checkpoint requires exact success and still handles the pre-repair-column schema. |
+| 763 · `eb6204efe7081cdc3ca8ab8cdca4577a9a120b3f` | `tests/cognitive_single_file_prepare.c`, `tests/r2_cognitive_single_file_runtime.py`, `tests/run_cognitive_runtime.py`. The native runner supplies the binding probe with actual prepared roles, a sealed snapshot, external expected hashes and lineage, and fixture data in both manifest namespaces. Compare prepared and detached dependency sets. |
+| 764 · `75cf2b478fe4ab04bca6d24e61092d72264b1269` | `tests/r2_cognitive_topology_inventory.py`. Retain the table-level SQLite READ that was dropped when JOIN USING omitted the right-side table's column and origin. Continue to report ambiguous program attribution explicitly. |
+| 765 · `efa61dfdf0e1cc0b7550076dc3e36a8ea5847683` | `r2_ci_audit_epoch.h`, `r2_ci_concept_review.h`, `r2_ci_concept_sources.h`, `r2_ci_concept_thread.h`, `r2_ci_inventory_native_state.h`, `r2_ci_metacognition.h`. Observe saved concept work in one shared role-bound read transaction. Preserve legacy public contracts, review digests and thread terminal behavior. |
+| 765 (continued) | `r2_ci_cumulative_manifest.h`, `r2_ci_cumulative_manifest_store.h`, `r2_ci_extended_transfer.h`, `r2_ci_knowledge_attention.h`, `r2_ci_knowledge_result.h`. Parameterize readback and adoption assessment so populated detached hypotheses and publication use the actual index manifest, stage and audit scope. |
+| 765 (continued) | `tests/r2_ci_single_file_delivery_experiment.h`, `tests/r2_ci_single_file_recurrent_experiment.h`, `tests/r2_ci_single_file_scheduler_experiment.h`, `tests/cognitive_single_file_binding_runtime.c`. Add the tenth detached lane for nonterminal concept discovery and exercise a populated concept and hypothesis. |
+| 766–767 · `17b85cd72d13d344063a1502bcd24464ee480ba6` | `tests/cognitive_single_file_binding_runtime.c`, `tests/r2_ci_single_file_recurrent_experiment.h`, `tests/r2_cognitive_single_file_runtime.py`, `tests/run_cognitive_runtime.py`. Actual owned-claim consolidation, failed ACK after commit, exact replay without native I/O, revised-input supersession, and sealed detached extended delivery of a real pending fixture. The sweep discards its disposable state mid-pass, then publishes one result and one proof before later acknowledging the exact receipt. |
 
-The standard V38/V39 compatibility driver built all four combinations of old/new and enabled/disabled, then stopped at loopback setup. The standard V36/V37 and V40 model fixtures also stopped there. The file-transport executions below use the real R2 binaries with the existing scripted model handler.
+The observed full catalog, the four-file dependency probe and the isolated
+binding measurement are recorded at Audit 768. Directly invoking
+`r2_ci_runtime_prepare` prepares schemas but leaves the runtime-set witness
+absent by design. `r2_ci_scheduler_open_native` is the actual preparation
+entry point used by the new fixture. A TEMP trigger was unsuitable for
+injecting the ACK failure because binding deliberately refuses temporary
+schema objects. The final regression uses a single-operation SQLite
+authorizer to deny the queue state update without altering the catalog.
 
-## Sustained executable workload
+## Reproduce verified checks
 
-The 4,096-history file-transport run used 32 foreground turns, 128 concurrent appended rows, 8,192 context tokens, normal reflection cadence, ordinary restart and a 180-second live drain period. All 32 append transactions overlapped an observed foreground window in each mode. The runner exited 2. At the last live sample, the full backlog had not drained. Final verified counts after normal shutdown were 79/4,096 historical, 70/128 appended and 17/32 foreground. The historical scan was at 101/4,119 native IDs. Distinct newer and older cohorts made progress within the same trial.
+From the exact implementation tree, build both link modes in scratch:
 
-| One 32-turn trial per mode | Cognitive disabled | Cognitive enabled |
-| --- | ---: | ---: |
-| Foreground polling p50 / p95 | 104.2 / 206.8 ms | 156.9 / 307.7 ms |
-| Native topic selection p50 / p95 | 62.5 / 171 ms | 105 / 245 ms |
-| Relation lookup p50 / p95 | 0 / 0 ms | 6 / 11 ms |
-| CPU through the last foreground checkpoint | 1.52 s | 2.07 s |
-| Peak RSS through the last foreground checkpoint | 22,648 KiB | 27,032 KiB |
-| SQLite footprint at turn 4 → 32, including sidecars | 3,221,744 → 6,043,944 bytes | 4,290,632 → 6,980,992 bytes |
-| Restart to ready marker | 155.0 ms | 156.0 ms |
-| Median answer input text | 21,248 bytes | 21,238 bytes |
+```sh
+mkdir -p /tmp/r2-phaseg-build
+make TARGET=/tmp/r2-phaseg-build/final-r2
+make COGNITIVE=1 TARGET=/tmp/r2-phaseg-build/final-r2-cognitive
+python3 tests/r2_cognitive_single_file_test.py
+python3 tests/r2_cognitive_topology_inventory_test.py
+python3 tests/run_cognitive_runtime.py --timeout 360
+```
 
-The enabled restart process used 1.58 CPU seconds and reached 24,856 KiB peak RSS in the drain period. Shutdown took roughly 2.8–2.9 seconds. Shared-host load, polling and mocked model transport affect timing. These numbers are scoped to the run and do not establish a performance threshold or real-model latency. Prioritize tracing the source and maintenance lane reports and comparing observer load before adjusting budgets.
+Both Makefile link modes succeeded with GCC 15.2.0, SQLite 3.46.1, OpenSSL
+3.5.5, PulseAudio 17.0, libcurl 8.18.0 and json-c 0.18. Python assembly 4/4
+and topology 8/8 passed. The exact Audit 767 implementation tree passed 55/55 native fixtures, including the prepared binding probe and sealed manifest delivery after a simulated sweep restart.
 
-A second file-transport run used 96 historical, 16 appended and eight foreground turns. All 120 completed while the restarted process was running. The last historical receipt appeared 111.6 seconds into the observation, with the appended and foreground cohorts complete at 38.1 and 41.0 seconds. The diagnostic trace recorded five `SQLITE_BUSY` returns at `COMMIT` on the cognitive index. The small run recovered and drained. The large run's aggregate throughput limit still needs a controlled comparison before changing journal mode, sleep cadence or allocation policy.
+The runner links native components with
+`-std=c11 -Wall -Wextra -Werror -g -I. -lsqlite3 -lcrypto -ljson-c`.
+The first baseline run was 53/55. Its default 120-second limit timed out the
+long semantic fixture, and its old runner invoked the binding probe without
+arguments. The explicit 360-second runner allowed the semantic fixture to
+finish. Standalone linking initially omitted json-c. The repository runner
+already included it, and the corrected manual link completed.
 
-Latest verification also ran the 11 unchanged extended semantic scenario bodies separately against Audit 665 using the existing split driver. All 11 passed ASan/UBSan with leak detection disabled. Four source-level smoke checks for associative retrieval, context wiring, cache and Life Log deduplication passed.
+Focused checks used `-fsanitize=address,undefined -fno-sanitize-recover=all -no-pie`,
+`ASAN_OPTIONS=detect_leaks=0:halt_on_error=1` and
+`UBSAN_OPTIONS=halt_on_error=1`. Stage topology, expanded adoption,
+knowledge attention, queue scan, prepared binding/claim and detached delivery
+passed those checks. LeakSanitizer itself failed in this sandbox with its
+thread-inspection/ptrace diagnostic. Leak testing remains open.
 
-## Executable acceptance checkpoint
+For manual reproduction of the actual extended delivery, build
+`tests/cognitive_extended_semantic_runtime.c` and
+`tests/cognitive_single_file_binding_runtime.c` with the flags above without
+sanitizers. Then seed a fresh disposable directory with
+`cognitive_extended_semantic_runtime --seed-compatibility /absolute/fixture 1`.
+The seed writes its real workspace, queue, index and synthetic native source
+through the established component path. Use
+`tests/r2_cognitive_single_file_runtime.py` function `run_extended_delivery`
+to run the seed, use the real snapshot wrapper, pass the assembler's report
+to `--exercise-delivery FIXTURE_NATIVE_DB`, and exercise exact transfer/replay
+on a private copy. No expected lineage is read from the candidate at probe time.
+Do not supply an installed native store to this fixture.
 
-| Workbook gate | Verified outcome |
-| --- | --- |
-| V36 · Recall of an adopted relation | Passed the real-executable request assertions using scripted inference. The active extended result carried its original endpoint and interpretation into the crowded foreground request. |
-| V37 · Later contradiction and dispute | The 1,024-history run and both 96-history runs reached the disputed interpretation and preserved the prior evidence. All three exceeded their final foreground-consolidation windows. The retained run's exact final turn consolidated after restart at ordinary cadence. Continuous completion within the original window remains open. |
-| V38/V39 · Disabled mode, upgrade, rollback and re-upgrade | **8/8 executable transitions passed** between `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc` and `84b715149848585470ffb4e98d9d0eb38950eb1a`. All enabled transitions consolidated their marker. At the final transition, native ID 175, the fixture retained 16 exact conversation rows, three derived identities and 15 receipts. It preserved the legacy diary, eight explicit linked diaries and eight exact native writes. Disabled transitions passed the derived-file byte comparison. |
-| V40 · Sustained native history and foreground work | All 120 records drained live in the small normal-cadence run. The 4,096-history run still had work after the 180-second live window. The timing and resource observations above are a baseline for the next controlled comparison. |
-| Phase G · Migration and resource evaluation | Start after the Phase F drain and contention checks. The executable rollback matrix is evidence for the migration work. Coordinated backup and restore, first install, interrupted startup, free-space conditions, physical layout comparisons and real-host acceptance are still open. |
+For the catalog, use
+`python3 tests/r2_cognitive_topology_report.py --snapshot SEALED`.
+The prepared three-role catalog yielded 102 tables, 174 triggers, 133 FK
+edges and 757 compiled accesses. There were zero unresolved accesses or
+unobserved programs. The detached catalog added two metadata tables.
+Generated columns, views and rowid cases use the synthetic assembly fixture.
+The runnable native fixtures do not certify physical R2 or the five deployed
+native databases.
 
-### Exact turn recovery
+The narrow binding experiment used 500 reads per round, five alternating
+rounds, read-only prepared handles, and `clock_gettime(CLOCK_MONOTONIC)`.
+Call `r2_ci_coordinator_binding_snapshot` on the original sealed role
+connections and `r2_ci_single_file_binding_snapshot` on the assembled file
+with the report's expected identity. Use `SQLITE_TRACE_STMT` on the separate
+20-read warm-up only. The observed medians were 183.819 and 1293.037 µs,
+respectively, with 17 and 19 traced statements. Keep this isolated check
+separate from end-to-end contention and throughput evaluation.
 
-The retained 96-history case delivered native contradiction 310 as formation offer 10 against endpoint 1. Its post-dispute follow-up was committed Life Log event 377 and registered as present. Event 377 had neither a job nor a receipt when the run ended. The historical cursor was 304/517. Contradiction 310 already had an acknowledged episode.
+Shell `git ls-remote https://github.com/Xylin48/R2-3PO.git refs/heads/phase-g/migration-resource-evaluation-2026-12-13`
+still returns `Could not resolve host: github.com`. The GitHub connector
+provided the exact branch ref, commit and recursive tree. Reconstructing
+from ancestor `5dedcf16370f07d22316efa29c7eeab077ee4824` plus 91 pinned
+changed paths verified all 411 starting blobs and modes against tree
+`ba5eb64c3d470dfb39b6c9b9a5fa98022c1834e2`. The committed implementation
+tree's 411 other tracked blobs also matched the working copy. A normal
+networked clone remains unavailable in this shell; GitHub reads and
+fast-forward updates succeeded. Daybreak returned
+`security_cloud_access_denied` on the repository scan history request.
 
-A separately rebuilt Audit 665 executable used the ordinary 900-second cadence and disposable copies of those stores, with no new foreground input. It acknowledged 377 into episode 179 **64.3 seconds after readiness** and shut down normally at cursor 381/517. All 179 native conversation rows, the native generation and the original durable history matched. The native, queue, workspace and index stores passed integrity and foreign-key checks.
+## Workbook gates
 
-The code trace follows `post_turn_scheduler` through the disposable recent-turn reader, the recurrent source lane and the durable scan checkpoint. The latter examines one native Life Log row per visit. The recent window starts beyond the persisted scan cutoff. With the follow-up inside that captured interval, it waited for the durable cursor. There were 186 non-conversation events and 14 conversation turns between an earlier cursor sample at 177 and event 377. Accelerated reflection generated intervening events during the fixture. The trace establishes the wait location, while the relative cost of observer locks, cadence and scheduler lanes remains unmeasured.
+- [x] CI-22 prepared derived-role assembly and externally bound probe,
+  including data, lineage, catalog dependencies and independent namespaces.
+- [x] Detached repaired gap, owned claim, superseded revision, result before
+  ACK, and exact replay in disposable fixtures.
+- [x] Detached transfer, verification and reobservation of an already exported
+  real fixture stage. A volatile sweep reset is exercised.
+- [x] First binding-cost sample and explicit four-file dependency inventory.
+- [ ] Full single-file selection, refresh, native manifest export, reasoning,
+  classification, ordinary knowledge writes, formation, history/inventory
+  and foreground context parity.
+- [ ] Four concurrent detached delivery flights with fairness, yield, stage
+  mutations and process restart at the two commit boundaries.
+- [ ] Equivalent four-file prototype, native ownership/enrollment and equivalent
+  same-workload resource comparison. CI-22 remains open.
+- [ ] Final exact-head V37 feedback and V40 sustained workload. The earlier Phase F
+  120-record V40 run drained. The 4,096-record run exceeded its 180-second
+  window. Prior V38/V39 eight-transition executable compatibility passed.
+  Rerun first install, detached restore, upgrade and rollback on the eventual
+  candidate for CI-21 and CI-23. Physical and real-model gates remain open.
 
-A second 96-history run used boundary 4, a crowded cue, two foreground turns in its second phase and a 200-second condition window. It delivered contradiction 288 as offer 6 against endpoint 1 and presented the disputed result on the final query. At exit 1, native 367 was committed and registered but had no queue job or receipt. The historical cursor was 321/507 and contradiction 288 was already acknowledged in episode 96. The replay reproduces the same admission delay. Its log is `/tmp/r2-return.nmhJ1e/feedback.log` and the retained fixture is `/tmp/r2-mixed-extended-xkj2ns_h`.
+## Continue in dependency order
 
-## Resume from here
+1. Extend the bound concept continuation from discovery to explicit
+   selection. Trace `r2_ci_concept_selection_begin`, rotation/comparison
+   cursors and the root/gap/rank verification lanes. Use the namespaced
+   workspace audit epoch and index audit/identity epochs. A complete native
+   observation runs outside a derived transaction; pin thread version and
+   source inventory, then revalidate exact revisions before advancing. Reuse
+   the strict physical legacy wrappers and the introduced bound review helpers.
+2. Adapt `r2_ci_extended_audit_begin/current`, the durable cursor and
+   `r2_ci_extended_manifest_export_begin/next` before the detached stage
+   builder. The Audit 767 seed starts with a real workspace stage made by
+   the three-file implementation. The next fixture should create that stage
+   on the shared connection from actual selection/audit inputs and then run
+   the same verified delivery. Preserve separate stage epochs. Include
+   interrupted writes, a real reopen, a source change, and all four flight
+   slots with actual accepted receipts.
+3. Follow reasoning/classification, ordinary knowledge intent and formation
+   writes, then history/inventory and foreground context assembly. The
+   role-local cumulative manifest store has bound readback. Its write path
+   and explicit shared-file ownership still need adaptation. Verify no native
+   callback while a derived transaction is held and distinguish malformed
+   state from temporary source unavailability.
+4. Use the measured index split in `PHASE_G_STORAGE_EVALUATION.md` as an
+   inventory input. Establish explicit foreign-reference projection and
+   invalidation contracts for the 15 FK and 79 trigger crossings before
+   moving any table. Use local commit receipts, replay and independent
+   acknowledgments across files. Verify application joins and durable
+   reconciliation. Run the matched topology workload after semantic
+   equivalence, then carry out the outstanding compatibility gates.
 
-1. Resolve the branch and verify the source checkpoint. Read the latest cache-log entries and the Volume V acceptance cases. More recent source changes require re-running affected checks. Preserve the older diverged local checkout and its five existing edits.
-2. Start with V40. Reuse the exact 4,096 historical / 128 concurrent append / 32 foreground corpus at context 8,192. Compare repeated quiet and controlled-observer trials, keeping the normal cadence and exact source identities. Capture native IDs at admission, destination publication and acknowledgment, and record lock/failure and yield reports. For the V37 final turn, measure admission delay separately from publish-to-acknowledgment time while preserving the original adoption and new contradiction.
-3. Prefer the standard HTTP fixtures in a socket-capable Work Mode session. Direct Git currently fails with `Could not resolve host: github.com`; the connector can read and fast-forward the branch. If needed, reconstruct and verify the exact trees and run the original Git-archive drivers. Loopback socket creation on this host independently failed with `EPERM`. The temporary filesystem model harness under `/tmp/r2-a665-ipc.woQWe7` ran actual R2 binaries with scripted model requests. HTTP remains a separate acceptance check.
-4. The previous successful V38/V39 output is `/tmp/r2-a665-ipc.woQWe7/run-2.log`. The small feedback failure is in the same directory as `extended-small.log`, with disposable stores in `/tmp/r2-mixed-extended-51e57p2s`. Exact restart recovery is recorded in `/tmp/r2-return.nmhJ1e/trace-feedback.log`. Treat these temporary paths as leads. Audit 667 preserves the result on the branch.
-5. Once the disputed follow-up and sustained drain are characterized, start Phase G on disposable legacy stores. Preserve the original startup prompt, text/vision split, foreground semantics and native owners. Keep all work on the audit branch. Physical deployment, main, Alternate Self Lab and Living Colors remain out of scope.
+Engineering choices made during the workload were the additional fixed
+role namespace mappings, a tenth experimental scheduler lane for discovery,
+the acknowledgment failure injection in fixtures, the sample index partition
+and the binding microbenchmark protocol. Production still defaults to its
+existing three derived files. No live runtime, physical deployment, main
+merge, startup prompt change, allocation redesign, Alternate Self Lab or
+Living Colors integration was performed.
