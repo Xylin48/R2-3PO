@@ -552,7 +552,17 @@ def audit_cognitive_binding(paths: dict[str, Path],
         (journal,) = _identity_row(index, "ci_change_meta", ("token",))
         if queue_target != target or work_target != target or work_journal != journal:
             raise ValueError("cognitive workspace/queue/index binding mismatch")
-        result.update(status="bound", identities={"workspace": workspace.hex(), "queue": queue_token.hex(),
+        witness_exists = index.execute(
+            "SELECT count(*) FROM sqlite_schema WHERE name='ci_runtime_set_v1' COLLATE NOCASE"
+        ).fetchone()[0]
+        if witness_exists:
+            if (witness_exists != 1 or
+                    index.execute("SELECT count(*) FROM ci_runtime_set_v1").fetchone()[0] != 1 or
+                    _identity_row(index, "ci_runtime_set_v1", ("workspace", "queue", "target", "journal"))
+                    != (workspace, queue_token, target, journal)):
+                raise ValueError("established cognitive set witness mismatch")
+        result.update(status="bound", witness="established" if witness_exists else "legacy_unrecorded",
+                      identities={"workspace": workspace.hex(), "queue": queue_token.hex(),
                                                   "target": target.hex(), "journal": journal.hex()})
     except (OSError, sqlite3.Error, ValueError) as exc:
         result.update(status="invalid", error=str(exc))

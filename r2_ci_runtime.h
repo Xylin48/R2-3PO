@@ -94,6 +94,89 @@ static inline int r2_ci_runtime_queue_history(sqlite3 *index)
     return 0;
 }
 
+/* The scheduler establishes this additive identity witness only after
+ * all three role initializers and recurrent bindings succeed. Earlier
+ * installations without the table retain their original migration path.
+ * A missing/malformed row in an existing witness is not a fresh set. */
+static inline int r2_ci_runtime_set_read(sqlite3 *index,R2CICoordinator *out)
+{
+    if(!index || !out) return -1;
+    *out=(R2CICoordinator){0};
+    int64_t exists=0;
+    if(r2_ci_scalar(index,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_runtime_set_v1' COLLATE NOCASE;",&exists)) return -1;
+    if(!exists) return 0;
+    if(exists!=1) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,"SELECT id,workspace,queue,target,journal FROM main.ci_runtime_set_v1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    R2CICoordinator result={0};
+    R2EvidenceGeneration *tokens[]={&result.workspace,&result.queue,&result.target,&result.journal};
+    int ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==1;
+    for(size_t i=0;ok && i<4;i++) {
+        const void *p=sqlite3_column_type(st,(int)i+1)==SQLITE_BLOB &&
+            sqlite3_column_bytes(st,(int)i+1)==16?sqlite3_column_blob(st,(int)i+1):NULL;
+        if(!p) ok=0;
+        else {memcpy(tokens[i]->bytes,p,16);ok=r2_evidence_generation_valid(tokens[i]);}
+    }
+    if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    *out=result;return 1;
+}
+
+static inline int r2_ci_runtime_set_check(sqlite3 *work,sqlite3 *queue,sqlite3 *index)
+{
+    R2CICoordinator expected={0},actual={0};
+    int found=r2_ci_runtime_set_read(index,&expected);
+    if(found<=0) return found;
+    return !r2_ci_coordinator_binding(work,queue,index,&actual) &&
+        r2_ci_coordinator_same(&expected,&actual)?1:-1;
+}
+
+/* Publish the original four identities as one index transaction. Never
+ * update an existing witness or bind a different workspace/queue to it.
+ * This is identity continuity, not a distributed snapshot or freshness seal. */
+static inline int r2_ci_runtime_set_publish(sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner)
+{
+    R2CICoordinator actual={0},saved={0};
+    if(!owner || r2_ci_coordinator_binding(work,queue,index,&actual) ||
+        !r2_ci_coordinator_same(owner,&actual)) return -1;
+    int found=r2_ci_runtime_set_read(index,&saved);
+    if(found<0 || (found && !r2_ci_coordinator_same(owner,&saved))) return -1;
+    if(found) return 0;
+    if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2EvidenceGeneration target={0},journal={0};
+    int ok=!r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(target.bytes,owner->target.bytes,16) && !memcmp(journal.bytes,owner->journal.bytes,16);
+    if(ok) {
+        found=r2_ci_runtime_set_read(index,&saved);
+        ok=found>=0 && (!found || r2_ci_coordinator_same(owner,&saved));
+    }
+    if(ok && !found) {
+        ok=sqlite3_exec(index,
+            "CREATE TABLE main.ci_runtime_set_v1("
+            "id INTEGER PRIMARY KEY CHECK(id=1),"
+            "workspace BLOB NOT NULL CHECK(typeof(workspace)='blob' AND length(workspace)=16 AND workspace<>zeroblob(16)),"
+            "queue BLOB NOT NULL CHECK(typeof(queue)='blob' AND length(queue)=16 AND queue<>zeroblob(16)),"
+            "target BLOB NOT NULL CHECK(typeof(target)='blob' AND length(target)=16 AND target<>zeroblob(16)),"
+            "journal BLOB NOT NULL CHECK(typeof(journal)='blob' AND length(journal)=16 AND journal<>zeroblob(16)));",
+            NULL,NULL,NULL)==SQLITE_OK;
+        sqlite3_stmt *st=NULL;
+        int rc=ok?sqlite3_prepare_v2(index,"INSERT INTO main.ci_runtime_set_v1 VALUES(1,?1,?2,?3,?4);",-1,&st,NULL):SQLITE_ERROR;
+        const R2EvidenceGeneration *tokens[]={&owner->workspace,&owner->queue,&owner->target,&owner->journal};
+        for(size_t i=0;rc==SQLITE_OK && i<4;i++)
+            rc=sqlite3_bind_blob(st,(int)i+1,tokens[i]->bytes,16,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(index)==1;
+    }
+    if(ok) ok=r2_ci_runtime_set_read(index,&saved)==1 &&
+        r2_ci_coordinator_same(owner,&saved) &&
+        !r2_ci_consolidation_token(index,&target) && !r2_ci_delivery_token(index,&journal) &&
+        !memcmp(target.bytes,owner->target.bytes,16) && !memcmp(journal.bytes,owner->journal.bytes,16);
+    if(r2_ci_finish(index,ok)) return -1;
+    return r2_ci_runtime_set_check(work,queue,index)==1?0:-1;
+}
+
 /* Read-only-compatible preflight. Connection-local foreign key settings
  * are necessary for the existing readers, not a source/schema mutation.
  * Absent files can be represented by disposable empty in-memory handles. */
@@ -125,6 +208,7 @@ static inline R2CIPrepare r2_ci_runtime_preflight(sqlite3 *work,sqlite3 *queue,
             r2_ci_consolidation_token(index,&actual) || memcmp(target.bytes,actual.bytes,16))
             return R2_CI_PREPARE_PREFLIGHT;
     }
+    if(r2_ci_runtime_set_check(work,queue,index)<0) return R2_CI_PREPARE_PREFLIGHT;
     return R2_CI_PREPARE_OK;
 }
 

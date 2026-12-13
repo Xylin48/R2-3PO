@@ -125,6 +125,31 @@ static inline int r2_ci_scheduler_readonly_quick_check(sqlite3 *db)
     int ok=p && !strcmp((const char *)p,"ok") && sqlite3_step(st)==SQLITE_DONE;
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
+/* An older installation may predate the identity witness. If its
+ * scheduler feed or pending jobs survive, an empty replacement workspace
+ * is ambiguous and must not silently become the established workspace.
+ * Standalone component initialization does not impose this startup rule. */
+static inline int r2_ci_scheduler_legacy_workspace(sqlite3 *work,sqlite3 *queue,sqlite3 *index)
+{
+    int existing=0;
+    if(r2_ci_runtime_classify_store(work,R2_CI_WORKSPACE_APPLICATION_ID,1,&existing)) return -1;
+    if(existing) return 0;
+    static const struct {int queue;const char *table,*query;} checks[]={
+        {0,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_turn_feed' COLLATE NOCASE;",
+           "SELECT EXISTS(SELECT 1 FROM main.ci_turn_feed);"},
+        {1,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_job' COLLATE NOCASE;",
+           "SELECT EXISTS(SELECT 1 FROM main.ci_job);"},
+        {1,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_formation_offer' COLLATE NOCASE;",
+           "SELECT EXISTS(SELECT 1 FROM main.ci_formation_offer);"}
+    };
+    for(size_t i=0;i<sizeof(checks)/sizeof(checks[0]);i++) {
+        sqlite3 *db=checks[i].queue?queue:index;
+        int64_t present=0,history=0;
+        if(r2_ci_scalar(db,checks[i].table,&present) ||
+            (present && (r2_ci_scalar(db,checks[i].query,&history) || history))) return -1;
+    }
+    return 0;
+}
 static inline R2CIPrepare r2_ci_scheduler_path_preflight(
     const char *const paths[R2_CI_STORE_ROLES],const R2CIStorePath checked[R2_CI_STORE_ROLES],
     const size_t quota[R2_CI_WORKSPACE_CLASSES])
@@ -138,6 +163,8 @@ static inline R2CIPrepare r2_ci_scheduler_path_preflight(
             r2_ci_scheduler_readonly_quick_check(db[i])) goto done;
     }
     rc=r2_ci_runtime_preflight(db[0],db[1],db[2],quota);
+    if(rc==R2_CI_PREPARE_OK && r2_ci_scheduler_legacy_workspace(db[0],db[1],db[2]))
+        rc=R2_CI_PREPARE_PREFLIGHT;
 done:
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++) if(db[i]) sqlite3_close(db[i]);
     return rc;
@@ -173,8 +200,12 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
         if(!current[i].present[0] || !r2_ci_store_paths_same_main(&initial[i],&current[i],1)) {
             r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
         }
+    if(r2_ci_scheduler_legacy_workspace(s->work,s->queue,s->index)) {
+        r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
+    }
     R2CIPrepare rc=r2_ci_runtime_prepare(&s->recurrent,s->work,s->queue,s->index,quota);
-    if(rc!=R2_CI_PREPARE_OK || r2_ci_recurrent_enable_concepts(&s->recurrent,s->work,s->queue,s->index)) {
+    if(rc!=R2_CI_PREPARE_OK || r2_ci_recurrent_enable_concepts(&s->recurrent,s->work,s->queue,s->index) ||
+        r2_ci_runtime_set_publish(s->work,s->queue,s->index,&s->recurrent.maintenance)) {
         r2_ci_scheduler_close(s);return rc==R2_CI_PREPARE_OK?R2_CI_PREPARE_BINDING:rc;
     }
     s->recurrent.maintenance.retry_deferred=1;

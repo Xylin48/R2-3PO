@@ -135,3 +135,16 @@ complete logical restore validation or proof of native evidence coverage.
 Independent writers not using the native directory lock still must be stopped.
 No automatic restore, replacement, schema migration, or activation occurs in
 this audit. The Visual JPEG archive remains a separate backup responsibility.
+
+An initialized scheduler now records the workspace, queue, destination and
+journal identities together in the existing index (`ci_runtime_set_v1`).
+This additive witness is never replaced by ordinary startup. It prevents an
+empty replacement workspace/queue from acquiring the existing index lineage,
+even before a first conversation. Older complete sets without the witness
+remain readable and can establish it on successful initialization. An older
+set with surviving scheduler-feed or queue history but no initialized
+workspace requires review instead of automatic replacement. The audit
+reports whether the witness exists and verifies it against the four identities.
+A witness does not establish temporal consistency between separately restored
+copies with the same identities; coordinated snapshot/restore verification
+remains a separate requirement.

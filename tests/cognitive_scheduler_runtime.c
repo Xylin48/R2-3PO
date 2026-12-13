@@ -837,6 +837,29 @@ int main(void)
         scalar(empty,"SELECT count(*) FROM memories;")==0 && !sqlite3_close(empty) && !unlink(work));
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK && s.ready);
     assert(scalar(s.work,"PRAGMA foreign_keys;")==1 && scalar(s.queue,"PRAGMA foreign_keys;")==1);
+    R2CICoordinator established=s.recurrent.maintenance;
+    assert(r2_ci_runtime_set_check(s.work,s.queue,s.index)==1 &&
+        scalar(s.index,"SELECT count(*) FROM ci_runtime_set_v1;")==1);
+    r2_ci_scheduler_close(&s);
+    /* Even without any native work yet, the initialized set is no longer
+       equivalent to a new workspace or queue with compatible targets. */
+    assert(!rename(work,alias));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT &&
+        access(work,F_OK)!=0 && errno==ENOENT);
+    assert(!rename(alias,work));
+    assert(!sqlite3_open(work,&empty));
+    sql(empty,"UPDATE ci_workspace_meta SET store=randomblob(16);");
+    assert(!sqlite3_close(empty));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT && !s.ready);
+    assert(!sqlite3_open(work,&empty));
+    set_identity(empty,"UPDATE ci_workspace_meta SET store=?1;",&established.workspace);
+    assert(!sqlite3_close(empty));
+    assert(!rename(queue,alias));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT &&
+        access(queue,F_OK)!=0 && errno==ENOENT);
+    assert(!rename(alias,queue));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK &&
+        r2_ci_coordinator_same(&established,&s.recurrent.maintenance));
     create_fixture_log(src);
     sql(src,"INSERT INTO r2_log_events VALUES(1,'a','a',1,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0),(2,'a','a',2,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0);"
         "INSERT INTO r2_log_pending_conversations VALUES(1,'one','reply'),(2,'two','reply');");

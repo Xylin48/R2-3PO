@@ -284,6 +284,19 @@ class DatabasePreflightTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE((snapshot / audit.INITIALIZED_MARKER).stat().st_mode), 0o600)
             self.assertEqual({path: path.read_bytes() for path in paths.values()}, before)
             self.assertEqual(audit.audit_root(root, cognitive_paths=paths)["cognitive"], report["cognitive"])
+            self.assertEqual(report["cognitive"]["witness"], "legacy_unrecorded")
+            with contextlib.closing(sqlite3.connect(snapshot / audit.COGNITIVE_DATABASES[2])) as db, db:
+                db.execute("CREATE TABLE ci_runtime_set_v1(id INTEGER PRIMARY KEY,workspace BLOB,queue BLOB,target BLOB,journal BLOB)")
+                db.execute("INSERT INTO ci_runtime_set_v1 VALUES(1,?,?,?,?)",
+                           tuple(bytes([n]) * 16 for n in range(1,5)))
+            self.assertEqual(audit.audit_root(snapshot, cognitive_paths={name: snapshot / name for name in paths})
+                             ["cognitive"]["witness"], "established")
+            with contextlib.closing(sqlite3.connect(snapshot / audit.COGNITIVE_DATABASES[0])) as db, db:
+                db.execute("UPDATE ci_workspace_meta SET store=randomblob(16)")
+            mismatch = audit.audit_root(snapshot, cognitive_paths={name: snapshot / name for name in paths})
+            self.assertIn("witness mismatch", mismatch["cognitive"]["error"])
+            with contextlib.closing(sqlite3.connect(snapshot / audit.COGNITIVE_DATABASES[0])) as db, db:
+                db.execute("UPDATE ci_workspace_meta SET store=?", (bytes([1]) * 16,))
             with contextlib.closing(sqlite3.connect(snapshot / audit.COGNITIVE_DATABASES[2])) as db, db:
                 db.execute("UPDATE ci_change_meta SET token=randomblob(16)")
             bad = audit.audit_root(snapshot, cognitive_paths={name: snapshot / name for name in paths})
