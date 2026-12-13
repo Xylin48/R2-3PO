@@ -7835,3 +7835,95 @@ tests/cognitive_delivery_runtime.c e4bc0d1148bd3af6c20bc062ef0067a635dc8b26.
 Five successful full native component executions this audit, one
 deliberately failing baseline reproduction. No full native R2 process,
 main merge, deployment, schema migration or deferred integration.
+
+
+### Audit 656 | 2026-12-13 | P5 Phase F | Native cooperative coordinator and mixed workload
+
+Reconstructed exact coordinator header 4c75edb6f712773ab0a111ab22b98148ba5383f0
+and tests/cognitive_coordinator_runtime.c 1f727c02969cf04ce6582cd366797f82c185d75a.
+Full original fixture passed strict and ASan/UBSan/leak-detection
+builds and execution in /tmp/r2-audit655. Includes real WAL binding
+snapshot races, cooperative yield, lane blockage, deferred retry,
+interrupted acknowledgment, claim ownership, and finite visit rounds.
+No coordinator production change.
+
+Extend the existing 4256-experience mixed consolidation fixture with
+opt-in --coordinator (commit d57c5444, exact tested Git blob
+725c179484f9ac0a6ebe1b7f0a7ff9b5309a9a67). Original default fixture
+retained. New mode uses actual r2_ci_coordinator_tick to schedule
+consolidation and change delivery, while admissions remain explicitly
+fixture-directed. One injected acknowledgment failure, close/reopen
+workspace/queue/index, then isolate one replay unit and verify no
+source reads or destination writes. After backlog drain create four
+actual durable threads; three experience corrections (one per cohort)
+must make exactly the three dependent threads WAITING, with their
+original notes, stages and dependency receipts unchanged, leaving the
+unrelated thread ACTIVE. Verify every job, receipt, and source revision.
+No production scheduler cadence or inference change.
+
+Actual strict and sanitizer executions in /tmp/r2-audit655 with Audit
+648 compiler/link flags, both modes (four successful runs):
+coordinator mode: ticks=409, units=12941, delivery_steps=8534,
+acknowledgments=4259, corrected_threads=3, unaffected_threads=1,
+history=4096 appended=128 foreground=32 episodes=4256 receipts=4259
+old_revisions=3 source_reads=17105. Strict phase times seconds
+2.826 / 3.629 / 0.243; sanitized 5.217 / 5.170 / 0.423.
+Default manual mode still produced the original counts (17097 reads),
+strict phases 4.672 / 0.161 / 0.225 and sanitized 7.879 / 0.253 / 1.654.
+Times exclude fixture setup and cleanup. This is actual cooperative
+maintenance, not the full recurrent scheduler or V40 acceptance.
+
+Final sweep compiled and ran all sixteen reconstructed complete C
+fixtures in both strict and sanitized configurations, 32 successes.
+Default mixed fixture repeated unchanged counts; strict phase times
+4.831 / 0.178 / 0.224; sanitized 8.760 / 0.251 / 1.134.
+All 17 header and 16 test local blob hashes matched the non-truncated
+Git tree of d57c5444. Audit 656 totals 38 successful executions
+including reruns. No independent model or real process claim.
+
+### Audit 657 | 2026-12-13 | P5 Phase F | Native turn reactivation evidence
+
+Reconstructed complete original r2_ci_turn_bridge.h
+e942c5d3607684cd675b318ba94c07408b31fd37. Existing full native-turn
+circuit fixture depends on r2_ci_runtime.h and is NOT executed.
+Added standalone component fixture using actual production bridge,
+coordinator, workspace, registry, revision, delivery and consolidation
+headers, with explicit enrollment of only these stores.
+New fixture failed on baseline (exit 134): a historical acknowledged
+job could reactivate against a fresh observation that predated the
+original job, despite unchanged content. Production a7f691c1:
+compare observation counters; after the native callback verify the
+original full coordinator binding and exact acknowledged queue
+receipt (including attempt and observation), and reconfirm the
+historical destination episode before workspace activation. Existing
+caller serialization remains required; no global cross-store
+atomicity claim. No schema, public API, or recovery mechanism change.
+Additional binding/receipt readbacks require full V40 measurement.
+
+New fixture 5791fcab tests/cognitive_turn_bridge_component_runtime.c
+verifies rejection of regressed observation, changed queue identity,
+changed journal identity, substituted job observation and removed
+destination receipt during native access. All failed reactivations
+leave the workspace unchanged. Also checks separate native IDs with
+identical text, duplicate admissions, incomplete pending recall,
+capacity protection, corrected experience reactivation with the same
+episode/activation identity, and historical receipt retention.
+Strict and ASan/UBSan/leak-detection builds and runs in
+/tmp/r2-audit655 both exited 0. Exact final local Git blobs:
+r2_ci_turn_bridge.h 22a62de82953d98248edc4f8ab24de0e7d41ae5c
+tests/cognitive_turn_bridge_component_runtime.c b4d13e1000e5c03ae59ff6a13dae9ba10594b9bc.
+All 35 complete tested source/test file hashes matched the
+non-truncated Git tree of 5791fcab. Across Audits 655-657: 45 successful
+executions including reruns, two deliberate failed baseline regressions.
+The 32-run sweep preceded the bridge edit; the two bridge component
+runs followed it. No claim of a full post-edit runtime sweep.
+
+Next dependencies identified: r2_ci_recurrent.h includes attention,
+prospective scan, queue-bound scan, knowledge attention, workspace
+refresh and concept selection; r2_ci_turn_feed.h depends on recurrent,
+and r2_ci_runtime.h adds reasoning, formation, history and audit epoch.
+These complete headers and full dependent fixtures have not yet been
+reconstructed/executed. Full V36-V40 and Phase G remain outstanding.
+Local full checkout and libpulse pkg-config metadata still unavailable.
+No DNS investigation, main merge, deployment, destructive migration
+or Alternate Self Lab/Living Colors integration.
