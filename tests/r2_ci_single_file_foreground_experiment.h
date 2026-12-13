@@ -3,6 +3,7 @@
 #include "r2_ci_single_file_operations_experiment.h"
 #include "r2_ci_workspace_refresh.h"
 #include "r2_ci_turn_bridge.h"
+#include "r2_ci_turn_context.h"
 
 /* Detached foreground adapters reuse the same native reader, revision,
  * receipt and bounded workspace semantics. No payload or native callback
@@ -225,5 +226,20 @@ static inline int r2_ci_single_file_refresh_cue(sqlite3 *db,const R2CISingleFile
             &binding.queue,&binding.target,&v.latest,&v.job);
     if(r2_ci_single_file_finish_write(db,expected,ok)) return -1;
     *out=v;return 1;
+}
+
+/* Counted native retrieval receipts are the only input to the detached
+ * foreground context. The original text builder supplies exactly the
+ * same metadata and feedback anchor, not a new retrieval policy. */
+static inline int r2_ci_single_file_turn_context(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2EvidenceGeneration *generation,const int64_t *ids,size_t count,
+    const R2CITurnCueReceipt *observed,R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    if(!out) return -1;
+    *out=(R2CITurnConceptContext){0};
+    if(!expected || !observed || !count || count>R2_CI_CONTEXT_OBSERVED_CUES) return -1;
+    return r2_ci_turn_concept_context_observed_limit_using(db,&expected->lineage.target,
+        &expected->lineage.journal,generation,ids,count,observed,count,read,source,
+        r2_ci_single_file_index_layout,expected,out);
 }
 #endif
