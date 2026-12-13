@@ -113,17 +113,18 @@ static inline int r2_ci_turn_context_binding_tx(sqlite3 *index,
  * old counts as current. Only proposal metadata may be returned, with
  * verified< sources explicitly indicating an incomplete fresh review.
  * This is not a global atomic observation or proof of truth. */
-static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2EvidenceGeneration *target,
+static inline int r2_ci_turn_concept_context_observed_limit(sqlite3 *index,const R2EvidenceGeneration *target,
     const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
-    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,size_t observed_limit,
     R2CISourceReader read,void *source,R2CITurnConceptContext *out)
 {
     if(!out) return -1;
     *out=(R2CITurnConceptContext){0};
     if(!index || !target || !journal || !ids || !count || !read ||
         ((generation || observed) && !r2_evidence_generation_valid(generation)) ||
+        (observed && (!observed_limit || observed_limit>R2_CI_CONTEXT_OBSERVED_CUES)) ||
         !sqlite3_get_autocommit(index) || !r2_ci_schema_ready(index)) return -1;
-    size_t cue_limit=observed?R2_CI_CONTEXT_OBSERVED_CUES:R2_CI_CONTEXT_DIRECT_CUES;
+    size_t cue_limit=observed?observed_limit:R2_CI_CONTEXT_DIRECT_CUES;
     if(count>cue_limit) count=cue_limit;
     R2EvidenceKey keys[R2_CI_CONTEXT_OBSERVED_CUES]={0};
     const R2CITurnCueReceipt *selected_receipts[R2_CI_CONTEXT_OBSERVED_CUES]={0};
@@ -285,8 +286,35 @@ static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2Evi
     *out=v;return 1;
 }
 
+/* The legacy observed API accepts a history count larger than the
+ * fixed twelve-entry receipt array; callers need not allocate more
+ * observations merely because more native rows were materialized. */
+static inline int r2_ci_turn_concept_context_observed(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    return r2_ci_turn_concept_context_observed_limit(index,target,journal,generation,ids,count,
+        observed,R2_CI_CONTEXT_CUES,read,source,out);
+}
+
+/* The compacted topic path instead supplies count entries in BOTH
+ * arrays. Reject excess counts before reading either array. The
+ * existing ID-only and fixed-prefix interfaces remain unchanged. */
+static inline int r2_ci_turn_concept_context_observed_counted(sqlite3 *index,const R2EvidenceGeneration *target,
+    const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
+    const int64_t *ids,size_t count,const R2CITurnCueReceipt *observed,
+    R2CISourceReader read,void *source,R2CITurnConceptContext *out)
+{
+    if(!out) return -1;
+    *out=(R2CITurnConceptContext){0};
+    if(!observed || !count || count>R2_CI_CONTEXT_OBSERVED_CUES) return -1;
+    return r2_ci_turn_concept_context_observed_limit(index,target,journal,generation,ids,count,
+        observed,count,read,source,out);
+}
+
 /* Existing ID-only and generation-scoped callers preserve their original
- * contracts. Native topic selection uses the observed variant above. */
+ * contracts. */
 static inline int r2_ci_turn_concept_context_scoped(sqlite3 *index,const R2EvidenceGeneration *target,
     const R2EvidenceGeneration *journal,const R2EvidenceGeneration *generation,
     const int64_t *ids,size_t count,

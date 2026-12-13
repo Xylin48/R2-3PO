@@ -8718,7 +8718,7 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
     }
     R2CITurnConceptContext v = {0};
     int rc = sqlite3_exec(index, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL) == SQLITE_OK ?
-        r2_ci_turn_concept_context_observed(index, &cognitive_context_target,
+        r2_ci_turn_concept_context_observed_counted(index, &cognitive_context_target,
             &cognitive_context_journal, generation, ids, count, cues, r2_ci_owner_reader, NULL, &v) : -1;
     sqlite3_close(index);
     size_t cue_position = 0;

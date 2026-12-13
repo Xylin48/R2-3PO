@@ -766,13 +766,21 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     native_writes=sqlite3_total_changes(src);
     assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,late_ids,
         R2_CI_CONTEXT_CUES,late_observed,reader,src,&context)==0 && !context.adoption.id);
+    R2CITurnCueReceipt legacy_prefix[R2_CI_CONTEXT_CUES]={0};
+    memcpy(legacy_prefix,late_observed,sizeof(legacy_prefix));
+    /* The old observed interface always accepts a larger rendered
+       history count with only a twelve-entry receipt buffer. */
     assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,late_ids,
+        R2_CI_CONTEXT_CUES+1,legacy_prefix,reader,src,&context)==0 && !context.adoption.id);
+    assert(r2_ci_turn_concept_context_observed_counted(s->index,&b->target,&b->journal,&g,late_ids,
+        R2_CI_CONTEXT_OBSERVED_CUES+1,legacy_prefix,reader,src,&context)==-1 && !context.adoption.id);
+    assert(r2_ci_turn_concept_context_observed_counted(s->index,&b->target,&b->journal,&g,late_ids,
         R2_CI_CONTEXT_CUES+1,late_observed,reader,src,&context)==1 &&
         context.cue.id==historical && context.adoption.id==adopted &&
         context.adoption.state==R2_CI_ADOPTION_CURRENT && context.verified==context.sources &&
         context.sources<=R2_CI_CONTEXT_SOURCES);
     late_observed[R2_CI_CONTEXT_CUES].digest[0]^=1;
-    assert(r2_ci_turn_concept_context_observed(s->index,&b->target,&b->journal,&g,late_ids,
+    assert(r2_ci_turn_concept_context_observed_counted(s->index,&b->target,&b->journal,&g,late_ids,
         R2_CI_CONTEXT_CUES+1,late_observed,reader,src,&context)==0 && !context.adoption.id);
     assert(sqlite3_total_changes(s->index)==index_writes && sqlite3_total_changes(src)==native_writes);
     sqlite3 *foreground=NULL;

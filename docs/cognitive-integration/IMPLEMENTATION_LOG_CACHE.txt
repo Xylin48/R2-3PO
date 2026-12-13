@@ -6589,3 +6589,23 @@ position, wrong original text, missing planner request, incomplete
 freshness checks, and missing current adoption. This verifies the
 regression oracle and seed SQL, not the actual production ordering
 or R2's inference request. The real --crowd-recall case remains open.
+
+
+### Audit 628 | 2026-12-12 | P5 Phase F | Retain the fixed-prefix observed-call contract
+
+Source follow-up to Audit 626: prior r2_ci_turn_concept_context_observed
+callers could pass a full rendered history count with only twelve
+observations. Increasing that function's clamp to 30 would silently
+change the required array extent; an unchanged caller could read past
+its original receipt buffer. Restored the legacy twelve-entry clamp
+and retained two-entry direct/ID-only behavior. The new counted API
+requires count entries in both arrays, rejects zero/over-limit counts
+before either array is read, and is used only by the compacted topic
+path. Both delegate to the same actual validated lookup, without a
+parallel retrieval algorithm or additional inference. Native regression
+passes the old function a larger count and an actual twelve-entry
+receipt buffer, requires prefix-only behavior, exercises the new
+thirteen-entry path, and rejects an out-of-range counted request.
+This repairs the API compatibility introduced by the Audit 626
+extension. Complete native verification remains open; no on-disk
+change or change to fresh dependency or candidate limits.
