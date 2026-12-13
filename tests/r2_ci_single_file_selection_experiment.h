@@ -1,0 +1,183 @@
+#ifndef R2_CI_SINGLE_FILE_SELECTION_EXPERIMENT_H
+#define R2_CI_SINGLE_FILE_SELECTION_EXPERIMENT_H
+#include "r2_ci_single_file_operations_experiment.h"
+#include "r2_ci_concept_selection.h"
+
+/* Explicit selection, not automatic thread resumption. The fixture owns
+ * the connection and the external layout expectation. Discard selection
+ * state before closing/reopening the connection. No reasoning write or
+ * authorization to run inference is implicit in a completed refresh. */
+typedef struct {
+    sqlite3 *db;
+    R2CISingleFileExpected expected;
+    R2CIConceptSelection selection;
+    R2CIConceptCheckpoint checkpoint;
+    int64_t workspace_epoch;
+} R2CISingleSelection;
+
+static inline int r2_ci_single_file_checkpoint_same(const R2CIConceptCheckpoint *a,
+    const R2CIConceptCheckpoint *b)
+{
+    return a->thread==b->thread && a->version==b->version && a->candidate==b->candidate &&
+        !memcmp(a->target.bytes,b->target.bytes,16) && !memcmp(a->journal.bytes,b->journal.bytes,16) &&
+        !memcmp(a->digest,b->digest,R2_CI_DIGEST_BYTES);
+}
+
+/* The whole initial plan belongs to one physical write snapshot. Cache
+ * rebuilding and membership pages may commit partial verified prefixes
+ * on RETRY, but an incomplete plan is never exposed. */
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_begin(sqlite3 *db,
+    const R2CISingleFileExpected *expected,int64_t thread,int64_t version,R2CISingleSelection *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2CISingleSelection){0};
+    if(!expected || thread<=0 || version<=0 || r2_ci_single_file_begin_write(db,expected))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CISingleSelection v={.db=db,.expected=*expected};
+    R2CIConceptSelection *s=&v.selection;
+    R2CIConceptContinuation continuation={0};
+    R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_ERROR;
+    int n=r2_ci_concept_continuation_work_tx(&expected->lineage,db,thread,&continuation);
+    if(n<0) goto finish;
+    if(!n) {result=R2_CI_CONCEPT_REFRESH_ABSENT;goto finish;}
+    if(continuation.thread.version!=version || continuation.thread.state>=R2_CI_THREAD_COMPLETED) {
+        result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;
+    }
+    v.checkpoint=continuation.saved;
+    int64_t after[R2_CI_HISTORY_FOCUS_MAX]={0},comparison=0;
+    if(r2_ci_concept_rotation_traversal_read_tx(db,thread,version,after) ||
+        r2_ci_concept_comparison_cursor_read_tx(db,thread,version,v.checkpoint.candidate,0,&comparison) ||
+        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&v.workspace_epoch)) goto finish;
+    n=r2_ci_concept_sources_attention_using_tx(db,v.checkpoint.candidate,after,comparison,
+        &s->refresh.sources,&continuation.current,r2_ci_single_file_index_layout,expected);
+    if(n<0) goto finish;
+    if(!n) {result=R2_CI_CONCEPT_REFRESH_ABSENT;goto finish;}
+    n=r2_ci_extended_attention_shared_tx(db,thread,version,&continuation.current,1,
+        r2_ci_single_file_index_layout,expected,&s->extended);
+    if(n<0) goto finish;
+    if(n==R2_CI_EXT_PROGRESS_PENDING) {result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;}
+    if(n==1) {
+        const R2CIInventoryState *catalog=&continuation.current.inventory;
+        const R2CIExtendedProgress *p=&s->extended.progress;
+        int checked=r2_ci_extended_gap_verify_shared_tx(db,p,catalog,&s->gap_cursor);
+        if(checked<0) goto finish;
+        if(!checked) {result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;}
+        for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
+            checked=r2_ci_extended_root_verify_shared_tx(db,p,catalog,lane,&s->root_cursor[lane-1]);
+            if(checked<0) goto finish;
+            if(!checked) {result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;}
+        }
+        checked=r2_ci_extended_rank_verify_shared_tx(db,p,catalog);
+        if(checked<0) goto finish;
+        if(!checked) {result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;}
+        if(s->extended.next.ref && r2_ci_concept_refresh_extend(&s->refresh,catalog,
+                p->traversed_after,&s->extended.next)) goto finish;
+    } else if(n!=0) goto finish;
+    R2CIConceptContinuation pinned={0};int64_t epoch=0;
+    n=r2_ci_concept_continuation_work_tx(&expected->lineage,db,thread,&pinned);
+    if(n<0 || r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&epoch)) goto finish;
+    if(n!=1 || pinned.thread.version!=version || pinned.thread.state>=R2_CI_THREAD_COMPLETED ||
+        !r2_ci_single_file_checkpoint_same(&v.checkpoint,&pinned.saved) || epoch!=v.workspace_epoch) goto finish;
+    s->workspace=continuation.thread.store;s->thread=thread;s->version=version;
+    result=R2_CI_CONCEPT_REFRESH_PROGRESS;
+finish:
+    if(r2_ci_single_file_finish_write(db,expected,result!=R2_CI_CONCEPT_REFRESH_ERROR))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(result==R2_CI_CONCEPT_REFRESH_PROGRESS) {s->result=result;*out=v;}
+    return result;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_tx(sqlite3 *db,
+    const R2CISingleSelection *v)
+{
+    if(!v || !db || v->db!=db || sqlite3_get_autocommit(db) ||
+        !r2_ci_single_file_current_tx(db,&v->expected)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    const R2CIConceptSelection *s=&v->selection;
+    const R2CICoordinator *binding=&v->expected.lineage;
+    if(s->thread<=0 || s->version<=0 || !s->refresh.sources.count ||
+        memcmp(binding->workspace.bytes,s->workspace.bytes,16) ||
+        memcmp(binding->target.bytes,s->refresh.sources.target.bytes,16) ||
+        memcmp(binding->journal.bytes,s->refresh.sources.journal.bytes,16))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptContinuation c={0};
+    int found=r2_ci_concept_continuation_work_tx(binding,db,s->thread,&c);
+    if(found<0) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(!found) return R2_CI_CONCEPT_REFRESH_ABSENT;
+    if(c.thread.version!=s->version || c.thread.state>=R2_CI_THREAD_COMPLETED ||
+        !r2_ci_single_file_checkpoint_same(&v->checkpoint,&c.saved)) return R2_CI_CONCEPT_REFRESH_RETRY;
+    int64_t epoch=0,after[R2_CI_HISTORY_FOCUS_MAX]={0},comparison=0;
+    if(r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,s->thread,&epoch) ||
+        r2_ci_concept_rotation_traversal_read_tx(db,s->thread,s->version,after) ||
+        r2_ci_concept_comparison_cursor_read_tx(db,s->thread,s->version,c.saved.candidate,0,&comparison))
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(epoch!=v->workspace_epoch || memcmp(after,s->refresh.sources.rotation_after,sizeof(after)) ||
+        comparison!=s->refresh.sources.comparison_after) return R2_CI_CONCEPT_REFRESH_RETRY;
+    if(s->extended.progress.session.start) {
+        unsigned char scope[32];
+        int n=r2_ci_extended_gap_work_current(db,s->thread,&s->gap_cursor);
+        if(n<0 || r2_ci_extended_gap_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,&s->extended.progress,scope))
+            return R2_CI_CONCEPT_REFRESH_ERROR;
+        if(!n || memcmp(scope,s->gap_cursor.scope,32)) return R2_CI_CONCEPT_REFRESH_RETRY;
+        for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
+            const R2CIExtendedGapCursor *cursor=&s->root_cursor[lane-1];
+            n=r2_ci_extended_root_work_current(db,s->thread,lane,cursor,0);
+            if(n<0 || r2_ci_extended_root_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,
+                    &s->extended.progress,lane,scope)) return R2_CI_CONCEPT_REFRESH_ERROR;
+            if(!n || memcmp(scope,cursor->scope,32)) return R2_CI_CONCEPT_REFRESH_RETRY;
+        }
+    }
+    return R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+
+static inline int r2_ci_single_file_selection_layout(sqlite3 *db,const void *context)
+{
+    return r2_ci_single_file_selection_current_tx(db,context)==R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current(const R2CISingleSelection *v)
+{
+    if(!v || !v->db || !sqlite3_get_autocommit(v->db) ||
+        sqlite3_exec(v->db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current_tx(v->db,v);
+    return r2_ci_finish(v->db,n!=R2_CI_CONCEPT_REFRESH_ERROR)?R2_CI_CONCEPT_REFRESH_ERROR:n;
+}
+
+/* Explicit selection is registry-only, as in the original public
+ * selection API. No new queue feedback, reasoning or inference action. */
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step(R2CISingleSelection *v,
+    R2CISourceReader read,void *source)
+{
+    if(!v || !read || v->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS)
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptSelection *s=&v->selection;
+    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
+    if(n==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        n=r2_ci_concept_refresh_step_using(v->db,&s->refresh,NULL,NULL,read,source,
+            r2_ci_single_file_selection_layout,v);
+        R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
+        if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
+        else if(n==R2_CI_CONCEPT_REFRESH_COMPLETE)
+            n=r2_ci_concept_refresh_finish_using(v->db,&s->refresh,
+                r2_ci_single_file_selection_layout,v,&s->review);
+    }
+    if(n!=R2_CI_CONCEPT_REFRESH_COMPLETE) s->review=(R2CIConceptReview){0};
+    s->result=n;return n;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,
+    size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2EvidenceScopedPage){0};
+    if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
+    if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;
+    const R2CIConceptSelection *s=&v->selection;
+    n=r2_ci_concept_refresh_payload_using(v->db,&s->refresh,&s->review,position,read,source,
+        r2_ci_single_file_selection_layout,v,out);
+    R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
+    if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
+    return n;
+}
+#endif
