@@ -123,10 +123,24 @@ static inline int r2_ci_queue_init(sqlite3 *db,sqlite3 *index)
     return r2_ci_finish(db,ok);
 }
 
-static inline int r2_ci_job_read_tx(sqlite3 *db,int64_t id,R2CIJob *out)
+/* The transaction owner selects the identity reader. The legacy reader
+ * retains the physical queue ID check; a different layout must supply
+ * its own independently validated identity contract, not a boolean bypass. */
+typedef int (*R2CIQueueIdentityReader)(sqlite3 *,const void *,R2EvidenceGeneration *,R2EvidenceGeneration *);
+
+static inline int r2_ci_queue_legacy_identity(sqlite3 *db,const void *context,
+    R2EvidenceGeneration *queue,R2EvidenceGeneration *target)
 {
+    (void)context;
+    return r2_ci_queue_token(db,queue,target);
+}
+
+static inline int r2_ci_job_read_using_tx(sqlite3 *db,int64_t id,R2CIQueueIdentityReader identity,
+    const void *context,R2CIJob *out)
+{
+    if(!out) return -1;
     *out=(R2CIJob){0};R2CIJob j={.id=id};
-    if (id<=0 || r2_ci_queue_token(db,&j.queue,&j.target)) return -1;
+    if (!db || !identity || id<=0 || identity(db,context,&j.queue,&j.target)) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT generation,owner,native_id,revision,digest,observation,method,state,attempt,episode FROM main.ci_job WHERE id=?1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -153,6 +167,11 @@ static inline int r2_ci_job_read_tx(sqlite3 *db,int64_t id,R2CIJob *out)
     return found;
 }
 
+static inline int r2_ci_job_read_tx(sqlite3 *db,int64_t id,R2CIJob *out)
+{
+    return r2_ci_job_read_using_tx(db,id,r2_ci_queue_legacy_identity,NULL,out);
+}
+
 static inline int r2_ci_job_read(sqlite3 *db,int64_t id,R2CIJob *out)
 {
     if (!out) return -1;
@@ -166,17 +185,18 @@ static inline int r2_ci_job_read(sqlite3 *db,int64_t id,R2CIJob *out)
 
 /* The caller owns the queue transaction. Admission and supersession
  * use the same identity, insertion and readback checks. */
-static inline int r2_ci_job_enqueue_tx(sqlite3 *db,const R2EvidenceGeneration *expected_queue,
+static inline int r2_ci_job_enqueue_using_tx(sqlite3 *db,R2CIQueueIdentityReader identity,const void *context,
+    const R2EvidenceGeneration *expected_queue,
     const R2EvidenceGeneration *expected_target,const R2CIRevision *input,int64_t *out)
 {
     if (!out) return -1;
     *out=0;R2EvidenceGeneration token={0},target={0};
-    if (!db || !r2_ci_job_input_valid(input) ||
+    if (!db || !identity || !r2_ci_job_input_valid(input) ||
         ((expected_queue || expected_target) &&
          (!r2_evidence_generation_valid(expected_queue) || !r2_evidence_generation_valid(expected_target))) ||
-        sqlite3_get_autocommit(db)) return -1;
+        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     sqlite3_stmt *st=NULL;
-    int bound=!r2_ci_queue_token(db,&token,&target) &&
+    int bound=!identity(db,context,&token,&target) &&
         (!expected_queue || (!memcmp(token.bytes,expected_queue->bytes,16) &&
                              !memcmp(target.bytes,expected_target->bytes,16)));
     int rc=bound?sqlite3_prepare_v2(db,
@@ -193,12 +213,18 @@ static inline int r2_ci_job_enqueue_tx(sqlite3 *db,const R2EvidenceGeneration *e
     int64_t id=0;
     if (rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {id=sqlite3_column_int64(st,0);rc=sqlite3_step(st);}else rc=SQLITE_ERROR;
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,id,&j)==1 &&
+    R2CIJob j={0};if (ok) ok=r2_ci_job_read_using_tx(db,id,identity,context,&j)==1 &&
         !memcmp(j.queue.bytes,token.bytes,16) && !memcmp(j.target.bytes,target.bytes,16) &&
         r2_ci_revision_matches(input,&j.input) &&
         (!inserted || (j.input.observation==input->observation && j.state==R2_CI_JOB_PENDING && !j.attempt && !j.episode));
     if (!ok) return -1;
     *out=id;return 0;
+}
+
+static inline int r2_ci_job_enqueue_tx(sqlite3 *db,const R2EvidenceGeneration *expected_queue,
+    const R2EvidenceGeneration *expected_target,const R2CIRevision *input,int64_t *out)
+{
+    return r2_ci_job_enqueue_using_tx(db,r2_ci_queue_legacy_identity,NULL,expected_queue,expected_target,input,out);
 }
 
 /* Bind an admission to the queue and destination selected before the
@@ -242,17 +268,17 @@ static inline int r2_ci_job_owner_tx(sqlite3 *db,int64_t id,int64_t attempt,
 
 /* A production claim records the already-held native core lock's
  * identity inside the claim transaction. Standalone claims stay unmarked. */
-static inline int r2_ci_job_claim_owned(sqlite3 *db,int64_t id,
+static inline int r2_ci_job_claim_using_tx(sqlite3 *db,R2CIQueueIdentityReader identity,const void *context,int64_t id,
     const R2EvidenceGeneration *queue,const R2EvidenceGeneration *target,
     R2CIJobState expected,const R2EvidenceGeneration *owner,R2CIJob *out)
 {
     if (!out) return -1;
     *out=(R2CIJob){0};
-    if (!db || id<=0 || (owner && !r2_evidence_generation_valid(owner)) ||
+    if (!db || !identity || id<=0 || (owner && !r2_evidence_generation_valid(owner)) ||
         ((queue || target) && (!r2_evidence_generation_valid(queue) || !r2_evidence_generation_valid(target))) ||
-        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIJob old={0};
-    int ok=r2_ci_job_read_tx(db,id,&old)==1 && old.attempt<INT64_MAX &&
+    int ok=r2_ci_job_read_using_tx(db,id,identity,context,&old)==1 && old.attempt<INT64_MAX &&
         (old.state==R2_CI_JOB_PENDING || old.state==R2_CI_JOB_DEFERRED) &&
         (!expected || old.state==expected) &&
         (!queue || (!memcmp(old.queue.bytes,queue->bytes,16) &&
@@ -264,11 +290,25 @@ static inline int r2_ci_job_claim_owned(sqlite3 *db,int64_t id,
     if(ok && owner) ok=r2_ci_job_owner_tx(db,id,old.attempt+1,owner,1)==1 &&
         r2_ci_job_owner_tx(db,id,old.attempt+1,owner,0)==1;
     R2CIJob j={0};
-    if (ok) ok=r2_ci_job_read_tx(db,id,&j)==1 && j.state==R2_CI_JOB_CLAIMED &&
+    if (ok) ok=r2_ci_job_read_using_tx(db,id,identity,context,&j)==1 && j.state==R2_CI_JOB_CLAIMED &&
         j.attempt==old.attempt+1 && !memcmp(j.queue.bytes,old.queue.bytes,16) &&
         !memcmp(j.target.bytes,old.target.bytes,16) && r2_ci_revision_matches(&j.input,&old.input) &&
         j.input.observation==old.input.observation;
-    if (r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
+    *out=j;return 0;
+}
+
+static inline int r2_ci_job_claim_owned(sqlite3 *db,int64_t id,
+    const R2EvidenceGeneration *queue,const R2EvidenceGeneration *target,
+    R2CIJobState expected,const R2EvidenceGeneration *owner,R2CIJob *out)
+{
+    if(!out) return -1;
+    *out=(R2CIJob){0};
+    if(!db || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIJob j={0};
+    int ok=!r2_ci_job_claim_using_tx(db,r2_ci_queue_legacy_identity,NULL,id,queue,target,expected,owner,&j);
+    if(r2_ci_finish(db,ok)) return -1;
     *out=j;return 0;
 }
 
@@ -293,19 +333,20 @@ static inline int r2_ci_job_same_claim(const R2CIJob *a,const R2CIJob *b)
 
 /* Internal transition, with a verified receipt required by the public
  * acknowledgment path below. Recovery is explicit and exclusive. */
-static inline int r2_ci_job_transition_owned(sqlite3 *db,const R2CIJob *job,R2CIJobState state,
+static inline int r2_ci_job_transition_using_tx(sqlite3 *db,R2CIQueueIdentityReader identity,const void *context,
+    const R2CIJob *job,R2CIJobState state,
     int64_t episode,const R2CIRevision *replacement,const R2EvidenceGeneration *owner)
 {
-    if (!db || !job || (state!=R2_CI_JOB_DEFERRED && state!=R2_CI_JOB_SUPERSEDED && state!=R2_CI_JOB_ACKED) ||
+    if (!db || !identity || !job || (state!=R2_CI_JOB_DEFERRED && state!=R2_CI_JOB_SUPERSEDED && state!=R2_CI_JOB_ACKED) ||
         (state==R2_CI_JOB_ACKED?episode<=0:episode!=0) ||
         (replacement && (state!=R2_CI_JOB_SUPERSEDED || !r2_ci_job_input_valid(replacement) ||
             !r2_evidence_key_equal(&job->input.key,&replacement->key) ||
             replacement->revision<=job->input.revision)) ||
-        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2CIJob old={0};int ok=r2_ci_job_read_tx(db,job->id,&old)==1 && r2_ci_job_same_claim(job,&old);
+        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+    R2CIJob old={0};int ok=r2_ci_job_read_using_tx(db,job->id,identity,context,&old)==1 && r2_ci_job_same_claim(job,&old);
     if(ok && owner) {
         int found=r2_ci_job_owner_tx(db,job->id,job->attempt,owner,0);
-        if(!found) return r2_ci_finish(db,1)?-1:1;
+        if(!found) return 1;
         ok=found==1;
     }
     sqlite3_stmt *st=NULL;int rc=ok?sqlite3_prepare_v2(db,"UPDATE main.ci_job SET state=?1,episode=?2 WHERE id=?3 AND attempt=?4 AND state=2;",-1,&st,NULL):SQLITE_ERROR;
@@ -317,15 +358,24 @@ static inline int r2_ci_job_transition_owned(sqlite3 *db,const R2CIJob *job,R2CI
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     if(ok && replacement) {
         int64_t successor=0;
-        ok=!r2_ci_job_enqueue_tx(db,&job->queue,&job->target,replacement,&successor) &&
+        ok=!r2_ci_job_enqueue_using_tx(db,identity,context,&job->queue,&job->target,replacement,&successor) &&
             successor>0 && successor!=job->id;
     }
-    R2CIJob j={0};if (ok) ok=r2_ci_job_read_tx(db,job->id,&j)==1 && j.state==state &&
+    R2CIJob j={0};if (ok) ok=r2_ci_job_read_using_tx(db,job->id,identity,context,&j)==1 && j.state==state &&
         j.episode==episode && j.attempt==job->attempt &&
         !memcmp(j.queue.bytes,job->queue.bytes,16) && !memcmp(j.target.bytes,job->target.bytes,16) &&
         r2_ci_revision_matches(&j.input,&job->input) && j.input.observation==job->input.observation;
     if(ok && owner) ok=r2_ci_job_owner_tx(db,job->id,job->attempt,owner,0)==1;
-    return r2_ci_finish(db,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_job_transition_owned(sqlite3 *db,const R2CIJob *job,R2CIJobState state,
+    int64_t episode,const R2CIRevision *replacement,const R2EvidenceGeneration *owner)
+{
+    if(!db || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int rc=r2_ci_job_transition_using_tx(db,r2_ci_queue_legacy_identity,NULL,job,state,episode,replacement,owner);
+    return r2_ci_finish(db,rc>=0)?-1:rc;
 }
 
 static inline int r2_ci_job_transition_revised(sqlite3 *db,const R2CIJob *job,R2CIJobState state,
