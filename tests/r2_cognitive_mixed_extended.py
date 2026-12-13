@@ -105,6 +105,106 @@ RECALL_QUERY = "What did we learn across the reported preferences?"
 PRESSURE_CUES = ("copperplate", "amberwheel", "spindlecase", "filterbasket")
 PRESSURE_QUERY = "Copperplate amberwheel spindlecase filterbasket reported preferences?"
 PRESSURE_PLAN = "\n".join((*PRESSURE_CUES, "reported", "preference"))
+FEEDBACK_QUERY = "Reported preference update: I changed my preference; the earlier reported preference no longer applies."
+CROWDED_FEEDBACK_QUERY = "Copperplate amberwheel spindlecase filterbasket. " + FEEDBACK_QUERY
+DISPUTED_QUERY = "Does the original reported preference still describe the current situation?"
+REASONING_PREFIX = "Review your provisional concept using the supplied historical user utterances"
+
+
+def feedback_choice(payload: str, candidate: int, query: str, event: int) -> str | None:
+    """Script a classification only for the exact new, selected native comparison.
+
+    This tests transport, attribution, persistence and revision, not the
+    ability of an independent language model to infer a contradiction.
+    """
+    try:
+        data = json.loads(payload)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict) or data.get("candidate") != candidate:
+        return None
+    if data.get("adoption_state") == "disputed" or data.get("observed_contradicting_roots", 0) > 0:
+        return json.dumps({"wait": True, "note": "Retain the recorded disagreement.", "classification": None})
+    rows = data.get("utterances", [])
+    if not isinstance(rows, list):
+        return None
+    matching = [row for row in rows if isinstance(row, dict)
+                and row.get("native_event") == event and row.get("user_text") == query
+                and row.get("retrieval_comparison") is True and row.get("rotating_comparison") is True]
+    cue = data.get("selected_comparison_cue")
+    if (len(matching) == 1 and type(cue) is int and cue > 0
+            and data.get("comparison_attention") == "supplied utterance"):
+        slot = matching[0].get("slot")
+        if type(slot) is int and 1 <= slot <= 3:
+            return json.dumps({"wait": True, "note": "The new report contradicts the earlier preference.",
+                               "classification": {"slot": slot, "polarity": -1, "quote": query}})
+    return json.dumps({"wait": False, "note": "Continue considering native comparisons.", "classification": None})
+
+
+def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event: int,
+                      query: str) -> dict | None:
+    """Observe the real cross-store path. Never create a derived receipt."""
+    with closing(ro(workspace / "cognitive-queue.db")) as db, db:
+        db.execute("BEGIN")
+        ((queue_token,),) = db.execute("SELECT token FROM ci_queue_meta WHERE id=1").fetchall()
+        offers = db.execute("SELECT id,prior_id,state,candidate FROM ci_formation_offer "
+                            "WHERE generation=? AND turn_id=?", (generation, event)).fetchall()
+    if not offers:
+        return None
+    assert len(offers) == 1, offers
+    offer, anchor, state, proposed = offers[0]
+    assert state in (1, 2) and proposed is None, offers
+    with closing(ro(workspace / "cognitive-index.db")) as db, db:
+        db.execute("BEGIN")
+        ((prior, turn),) = db.execute("SELECT prior_id,turn_id FROM ci_formation_result "
+                                      "WHERE candidate=?", (candidate,)).fetchall()
+        assert anchor in (prior, turn), (anchor, prior, turn)
+        if state != 2:
+            return None
+        ((revision, digest, proposal),) = db.execute(
+            "SELECT turn_revision,turn_digest,candidate FROM ci_formation_result "
+            "WHERE queue=? AND offer=? AND generation=? AND prior_id=? AND turn_id=?",
+            (queue_token, offer, generation, anchor, event)).fetchall()
+        assert proposal is None and revision > 0 and len(digest) == 32
+        cues = db.execute("SELECT c.id FROM ci_candidate_cue c JOIN ci_ref s ON s.id=c.source "
+                          "JOIN ci_ref a ON a.id=c.anchor WHERE c.candidate=? AND c.queue=? AND c.offer=? "
+                          "AND s.generation=? AND s.owner=2 AND s.native_id=? "
+                          "AND a.generation=? AND a.owner=2 AND a.native_id=?",
+                          (candidate, queue_token, offer, generation, event, generation, anchor)).fetchall()
+        if not cues:
+            return None
+        ((cue,),) = cues
+        classified = db.execute("SELECT e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,e.polarity "
+                                "FROM ci_candidate_evidence e JOIN ci_ref s ON s.id=e.evidence "
+                                "WHERE e.candidate=? AND e.root=e.evidence AND s.generation=? "
+                                "AND s.owner=2 AND s.native_id=?", (candidate, generation, event)).fetchall()
+    if not classified:
+        return None
+    assert classified == [(revision, revision, digest, digest, -1)], classified
+    with closing(ro(workspace / "cognitive-workspace.db")) as db, db:
+        db.execute("BEGIN")
+        receipts = db.execute("SELECT r.id,r.status,r.revision,r.digest,r.quote_offset,r.quote_length,"
+                              "s.slot,s.revision,s.digest,c.cue,c.reason "
+                              "FROM ci_concept_reasoning r JOIN ci_concept_checkpoint k "
+                              "ON k.thread=r.thread AND k.version=r.version "
+                              "JOIN ci_concept_reasoning_source s ON s.receipt=r.id "
+                              "AND s.generation=r.generation AND s.native_id=r.native_id "
+                              "JOIN ci_concept_comparison_receipt c ON c.receipt=r.id AND c.slot=s.slot "
+                              "AND c.generation=s.generation AND c.native_id=s.native_id AND c.candidate=k.candidate "
+                              "WHERE k.candidate=? AND r.generation=? AND r.native_id=? AND r.polarity=-1",
+                              (candidate, generation, event)).fetchall()
+    if not receipts:
+        return None
+    assert len(receipts) == 1, receipts
+    receipt, status, rev, dg, offset, length, slot, sr, sd, selected, reason = receipts[0]
+    assert status in (PENDING, APPLIED), receipts
+    assert (rev, dg, offset, length, sr, sd, selected, reason) == (
+        revision, digest, 0, len(query.encode("utf-8")), revision, digest, cue, 0), receipts
+    assert 1 <= slot <= 3
+    if status != APPLIED:
+        return None
+    return {"offer": offer, "anchor": anchor, "event": event, "cue": cue,
+            "reasoning_receipt": receipt, "source_revision": revision, "slot": slot}
 
 
 def seed_recall_pressure(workspace: Path) -> set[int]:
@@ -173,11 +273,12 @@ def verify_bound_adoption_context(supplied: str, trace: list[str], rows: dict[in
 
 
 def verify_foreground_recall(process, log_path: Path, workspace: Path, expected: int,
-                             crowd_recall: bool = False) -> dict | None:
+                             crowd_recall: bool = False, *, query: str | None = None,
+                             disputed_receipt: dict | None = None) -> dict | None:
     assert process.stdin is not None
     with fixture.LocalOllama.lock:
         start = len(fixture.LocalOllama.requests)
-    query = PRESSURE_QUERY if crowd_recall else RECALL_QUERY
+    query = query or (PRESSURE_QUERY if crowd_recall else RECALL_QUERY)
     log_start = len(log_path.read_text(errors="replace").splitlines())
     process.stdin.write("talk " + query + "\n")
     process.stdin.flush()
@@ -206,8 +307,18 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
         assert timing["rendered"] and timing["observed"] >= verified["verified_sources"] - 2, timing
         if crowd_recall:
             assert timing["late"] > 0, timing
-        return {**verified, "topic_timing": timing}
-    assert "Original user message: reported preference" in supplied
+        ((event, _),) = [(key, row) for key, row in rows.items() if row[-2] == query]
+        return {**verified, "topic_timing": timing, "event": event}
+    if disputed_receipt is not None:
+        result = disputed_receipt["result"]
+        candidate = disputed_receipt["candidate"]
+        assert f"Prior extended adoption receipt={result}; adoption=disputed prior adoption." in supplied
+        assert "Prior integrated interpretation is not current evidence." in supplied
+        trace = log_path.read_text(errors="replace").splitlines()[log_start:]
+        assert any(f"candidate={candidate} adoption={result} state=3 extended=1 " in line
+                   for line in trace if "Foreground relation lookup" in line), trace
+    else:
+        assert "Original user message: reported preference" in supplied
     assert "Extended adoption receipt in index=" not in supplied
     assert "A revisable scoped pattern across the supplied preferences." not in supplied
     return None
@@ -241,6 +352,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     markers: set[str] = set()
     overlaps = 0
     recall_receipt = None
+    feedback_receipt = None
     os.environ["R2_TEST_COGNITIVE"] = "1"
     env = fixture.runtime_environment(workspace, url, 8192)
     for phase, turns in enumerate((2, args.turns)):
@@ -265,8 +377,32 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     # reply measurement. Keep observer lock churn low.
                     await_condition(process, log_path, completed, timeout=args.wait_seconds,
                                     poll_interval=0.5)
+                    query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None
                     recall_receipt = verify_foreground_recall(
-                        process, log_path, workspace, expected, args.crowd_recall)
+                        process, log_path, workspace, expected, args.crowd_recall, query=query)
+                    if args.feedback_revision:
+                        assert recall_receipt is not None and query is not None
+                        event = recall_receipt["event"]
+                        candidate = recall_receipt["candidate"]
+                        assert event not in original
+                        before_feedback = durable_history(workspace)
+                        fixture.LocalOllama.compatibility_reasoning = (
+                            lambda payload: feedback_choice(payload, candidate, query, event))
+                        def revised():
+                            nonlocal feedback_receipt
+                            feedback_receipt = feedback_delivery(workspace, generation, candidate, event, query)
+                            return feedback_receipt is not None
+                        await_condition(process, log_path, revised, timeout=args.wait_seconds, poll_interval=0.5)
+                        fixture.LocalOllama.compatibility_reasoning = None
+                        assert feedback_receipt is not None
+                        trace = log_path.read_text(errors="replace")
+                        assert (f"Relation feedback offer={feedback_receipt['offer']} "
+                                f"endpoint={feedback_receipt['anchor']} turn={event}." in trace)
+                        verify_foreground_recall(process, log_path, workspace, OBSOLETE,
+                                                 query=DISPUTED_QUERY, disputed_receipt=recall_receipt)
+                        preserve_history(before_feedback, durable_history(workspace), "feedback-revision")
+                        markers.update((query, DISPUTED_QUERY))
+                        refresh_foreground(workspace, markers, cohorts)
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: extended_status(workspace)[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -301,6 +437,8 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     return {"initial": initial, "pending_at_restart": at_restart, "terminal": final,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
             "foreground_recall_receipt": recall_receipt,
+            "feedback_revision_receipt": feedback_receipt,
+            "feedback_revision_scripted": args.feedback_revision,
             "progress": progress(workspace, cohorts)}
 
 
@@ -320,11 +458,16 @@ def mixed_fixture_directory(args):
             print(f"Retained failed synthetic fixture: {base}", file=sys.stderr, flush=True)
             try:
                 query = PRESSURE_QUERY if args.crowd_recall else RECALL_QUERY
+                queries = {query}
+                if args.feedback_revision:
+                    queries.update((FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY))
                 with fixture.LocalOllama.lock:
                     requests = [
                         request for request in fixture.LocalOllama.requests[start:]
                         if request.get("messages") and
-                        request["messages"][-1].get("content") == query
+                        (request["messages"][-1].get("content") in queries or
+                         (args.feedback_revision and request["messages"][0].get("content", "").startswith(
+                             (REASONING_PREFIX, "Consider whether these two historical utterances"))))
                     ]
                 report = {
                     "configuration": vars(args),
@@ -352,6 +495,8 @@ def main() -> int:
     parser.add_argument("--boundary", type=int, choices=(3, 4), default=3,
                         help="3: verified before publication. 4: published before acknowledgment.")
     parser.add_argument("--correct-before-publication", action="store_true")
+    parser.add_argument("--feedback-revision", action="store_true",
+                        help="Exercise real feedback delivery with a scripted reasoning decision and accelerated test cadence")
     parser.add_argument("--crowd-recall", action="store_true",
                         help="Require exact current adoption from beyond 12 earlier native topic matches")
     parser.add_argument("--keep-failure", action="store_true",
@@ -363,6 +508,8 @@ def main() -> int:
     args = parser.parse_args()
     if min(args.history, args.turns, args.wait_seconds) <= 0 or args.interval < 0:
         parser.error("positive sizes and timeout, and a nonnegative interval, are required")
+    if args.feedback_revision and args.correct_before_publication:
+        parser.error("feedback revision requires a current published adoption")
     if args.correct_before_publication and args.boundary != 3:
         parser.error("the correction case starts before destination publication")
     if args.crowd_recall and args.correct_before_publication:
@@ -372,11 +519,18 @@ def main() -> int:
         try:
             if args.crowd_recall:
                 fixture.LocalOllama.compatibility_retrieval_plans = {PRESSURE_QUERY: PRESSURE_PLAN}
+            if args.feedback_revision:
+                fixture.LocalOllama.compatibility_retrieval_plans.update({
+                    FEEDBACK_QUERY: "reported\npreference", CROWDED_FEEDBACK_QUERY: PRESSURE_PLAN,
+                    DISPUTED_QUERY: "reported\npreference"})
+                fixture.LocalOllama.reflection_no_action = True
             os.environ["R2_TEST_COGNITIVE"] = "1"
-            binary = fixture.compile_core(base, accelerate_reflection=False)
+            binary = fixture.compile_core(base, accelerate_reflection=args.feedback_revision)
             result = mixed_run(base, binary, f"http://127.0.0.1:{server.server_port}", args)
         finally:
             fixture.LocalOllama.compatibility_retrieval_plans = {}
+            fixture.LocalOllama.compatibility_reasoning = None
+            fixture.LocalOllama.reflection_no_action = False
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
