@@ -7784,3 +7784,54 @@ no DNS investigation, main merge, physical deployment, destructive
 migration or deferred subsystem integration. Full V36-V40 and Phase G
 remain outstanding. Do not equate component execution with full
 native acceptance or autonomous model reasoning.
+
+
+### Audit 655 | 2026-12-13 | P5 Phase F | Native reconciliation and delivery enrollment integrity
+
+Reconstructed complete committed headers in /tmp/r2-audit655:
+r2_ci_page_fault.h 298c376f388ba2b546df34932c70c8deb5f1a48a
+r2_ci_thread_reconcile.h 6ff3baf972065fe5ba85522789c7595d30bcd357
+r2_ci_delivery.h baseline 825ec1cf874c15010d113955fd500ef7d2f63b09
+and complete native fixtures:
+tests/cognitive_thread_reconcile_runtime.c 8dc2dfded65c6d229511cab084e00bdf4d07da0c
+tests/cognitive_delivery_runtime.c baseline 87c93e912a9c83f26b9463da5cd9d86600e4e88e.
+All five local git hash-object results matched the branch blobs.
+Unchanged native reconciliation fixture compiled and ran under strict
+and sanitizer configurations (both exit 0). Its registry review already
+validates observation monotonicity, so do not duplicate that logic.
+Original full delivery fixture compiled and ran with strict flags (exit 0).
+
+New regression on original delivery code failed with exit 134 at the
+assertion requiring rejection of an absent ci_change_meta identity row.
+Initialization had checked trigger names but not journal identity/event
+table shape. It also accepted a newly inserted cursor with nonzero
+progress, and narrowed malformed owner integers before validating them.
+Production 15b6225f; test a7a1fe69. Validate actual journal identity,
+event table query shape and destination binding in enrollment transaction.
+Verify a new workspace cursor is exactly zeroed, while allowing existing
+valid progress unchanged; reject out-of-range owner before C conversion.
+Null output and invalid negative range guards for token/event reader.
+No schema or trigger definition changes. No reset of damaged historical
+metadata. The previously noted possibility of observation-regression
+notification is not a changed trigger contract: normal source refresh
+already enforces monotonicity and no migration was introduced here.
+No claim that a journal shape probe proves full history integrity.
+
+Regression covers missing identity row, absent event table, cursor
+substitution and wide malformed owner (fixture temporarily disables
+CHECK constraints), requiring unchanged cursor and successful retry.
+Original pre-journal reconciliation, failed notification rollback,
+interrupted cursor acknowledgment, dependent failure, source outage,
+generation binding and restart cases retained. Both corrected exact
+native builds and runs succeeded:
+gcc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/cognitive_delivery_runtime.c -lsqlite3 -lcrypto -o delivery-after
+./delivery-after
+gcc -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -I. tests/cognitive_delivery_runtime.c -lsqlite3 -lcrypto -o delivery-after-asan
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./delivery-after-asan
+Both printed the existing native fixture pass message and exited 0.
+Corrected tested local blob identities match connector commit results:
+r2_ci_delivery.h 01c6ab31448fe0a5361b74021dcce1538ed6fcd2
+tests/cognitive_delivery_runtime.c e4bc0d1148bd3af6c20bc062ef0067a635dc8b26.
+Five successful full native component executions this audit, one
+deliberately failing baseline reproduction. No full native R2 process,
+main merge, deployment, schema migration or deferred integration.
