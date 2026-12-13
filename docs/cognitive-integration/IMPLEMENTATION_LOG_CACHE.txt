@@ -8652,3 +8652,89 @@ full preflight regression, executable migration/restore and actual
 workload comparison remain open. Daybreak access was denied; source
 changes used the GitHub connector. No main merge, physical deployment,
 live data access, allocation redesign or deferred integration.
+
+Phase G continuation — Audits 698–702 (2026-12-13)
+Starting verified HEAD 952f4e1125eb5ca21ff65b832aea1d0df7fc97bd.
+
+698 08a33c41b8f071ee4fc8ac522d66c3c41e40c54b
+    b4675693785da9eff1c7201ee058c82e46029e51
+  Extend actual SQLite topology catalog beyond table names: ASCII
+  case-insensitive names, separate trigger namespace, table/index/view
+  collisions, physical user_version conflicts, foreign-key resolution,
+  authorizer-observed view and trigger dependencies, transitive view
+  placement, unresolved/unobserved programs. Direct unsupported view
+  writes are distinct from compilation failures. Add three regression
+  definitions. Identical names/DDL do not imply equivalent ownership.
+
+699 cc62ae608ffdf897e0dd603aac1cde13585ee8a4
+    6787ca3d174542068940a2f073fd90d3b2991a1c
+  Read bounded exact seal bytes through regular-file/no-follow/nonblock
+  descriptor; compare file identity before/after and at end of checking.
+  Manifest verification includes SHA-256 of exact parsed bytes. Topology
+  report holds native and derived parent leases and compares before/after
+  seal reports, not merely present/missing role inventory. No guarantee
+  against arbitrary noncooperating malicious modifications.
+
+700 4ebe8ec8de798c2e8f67f42a52bfe5fa6633a3c2
+    8b4c1bb4715b7eafc54a114a38622642e991fa64
+  Actual isolated SQLite experiment showed sqlite_schema.tbl_name
+  retains trigger-owner spelling (CREATE VIEW V; trigger ON v).
+  Canonicalize owner spelling before selecting EXPLAIN probes. Handle
+  failed view column discovery, propagate unresolved dependencies and
+  replace recursive dependency traversal with iterative cycle-aware
+  traversal. Add two regression definitions for seal leases/exact seal
+  change and invalid nested views; extend case-variant trigger fixture.
+    af30b3ac22ef351a6efca495d50ceb61a1c42efd
+  Document schema placement and sealed observation contracts.
+
+701 498721aae47314438615037a74b21adee1273258
+  Trace actual runtime initializer graph and manifest staging. Both
+  workspace and index call r2_ci_extended_stage_init and use four
+  same-named stage tables plus triggers. Two connections to one file
+  collapse distinct stage progress and mutation fences. Add exact
+  production schema-level fixture for current separate-role semantics
+  versus naive shared file, including reopen.
+
+702 c7c85104cac7a0803666506a0a8c3bb81b7acb25
+    6583aa1894e7e8f3372b91574a05a2c90d5f5237
+    dcc688075bd5332c7745235ef2158a8f78e5d952
+  Strict C11 compile exposed an existing 4152-character concatenated
+  DDL string, exceeding ISO C99's required 4095-character minimum.
+  Split the SQL groups inside the existing BEGIN IMMEDIATE/finish
+  transaction. Preserve identical trigger definitions. Add late DDL
+  authorization fault test for fresh schema and existing rows with
+  one missing additive trigger. Initial fault definition for a fully
+  existing trigger failed because SQLite IF NOT EXISTS skips CREATE
+  authorization in that case; corrected fixture targets the missing
+  legacy trigger and passes.
+    232ebdcb5706975311156934e259a78993b8dfd0
+  Document confirmed stage namespace collision and next adapter gates.
+
+Executed local evidence, separate from full R2:
+  SQLite EXPLAIN experiment verified nested view source attribution,
+  INSTEAD OF trigger access, unsupported view writes, independent
+  trigger namespace, case-insensitive table/index namespace, and
+  preserved trigger-owner spelling. These were isolated SQLite queries,
+  not execution of the committed topology Python suite.
+  Reconstructed exact stage schema header and final C fixture; git
+  hash-object matched committed blobs
+    364e4a8eeee94e812a65bc7ada4c9782686896cd
+    711053a77ed3bf91c2abd7bee51af5e0f36326cd
+  Used local dependency seam containing actual r2_ci_scalar and
+  r2_ci_finish implementations from r2_ci_episode_sqlite.h; full
+  dependency graph not compiled. SQLite 3.46.1, strict
+  cc -std=c11 -Wall -Wextra -Werror -pedantic -I. fixture -lsqlite3:
+  passed. Same fixture with ASan/UBSan passed, leak detection disabled.
+  Actual schema isolation, shared-file collision, fresh rollback,
+  legacy trigger rollback/preservation, retry and reopen exercised.
+  Python regression definitions authored, not executed here. No full
+  R2 launch, real installation, native DB access, main merge, installer
+  approval change, allocation redesign or deferred integration.
+
+Next: CI-22 one-file prototype needs explicit role-local metadata and
+stage namespaces (not one shared stage copy), review all additional
+same-named objects and transactional contention. Four-file variant
+needs explicit cross-layer contracts. Keep the current three derived
+stores intact until equivalent implementations and measurements exist.
+V37/V40 final runtime gates and full migration/rollback/acceptance
+remain open. No production topology selection or resource results.
