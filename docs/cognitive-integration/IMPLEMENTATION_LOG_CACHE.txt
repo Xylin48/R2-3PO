@@ -9698,3 +9698,125 @@ NEXT:
   restore/rollback and sustained acceptance. Complete remaining
   historical cache-log review. Do not treat source milestones as
   acceptance or select a physical topology before evidence supports it.
+
+
+PHASE G CONTINUATION — AUDITS 831–848
+Start HEAD: 26061787ba038d07b91c18e05e753036fd53c584
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+831 d8f6de2ebe6532103a687c200dfed87643ae6c31
+  r2_ci_turn_context.h: shared foreground concept context, explicit
+  logical index layout and both snapshot fences.
+832 795efd368773cd58986639a0158f7b08be8034e2
+  Same header: extract exact original metadata formatting and native
+  cue digest check; portable two-pass vsnprintf for C11 fixtures.
+833 23df1385319ca22d0ffd238397c8406c679b671a
+  r2.c: use the shared metadata renderer and native cue freshness
+  helper in the original foreground path.
+834 1b2d60f0d4079d9006edc6adfec07c9afac44125
+  tests/r2_ci_single_file_foreground_experiment.h: detached counted
+  foreground context adapter with explicit layout binding.
+835 648459ac8118118944b96ff6f887cb917098b346
+  r2_ci_turn_context.h: shared original two-cue selection and
+  authoritative committed-turn bounds predicate.
+836 034372ad06d8817082bec032be6610f9d90ac04d
+  r2.c: route production admission predicates through common helpers.
+837 e7af8ee12dd7e832f559cbe8d6ea7b476b54b11b
+  tests/r2_ci_single_file_formation_experiment.h: detached native cue
+  and bounds checked admission, preserving native commit independence.
+838 f3d82622e8ec1c0888a0f3ea5e3c183cc11cb0c8
+  tests/cognitive_single_file_binding_runtime.c: fresh foreground
+  metadata, wrong layout, stale native cue regression definitions.
+839 3e79cea1a4dca6b23fdb81c53a6342b98c7e3883
+  Same fixture: actual native cue selection and admission, rejected
+  stale/uncommitted cue and exact repeated admission definitions.
+840 13f71137f9aa2e62e75c8c966d00cdad86759365
+  Same fixture: unambiguous C11 aggregate initialization.
+841 0509627935f9330248bb64372d71490f8269effd
+  r2_ci_turn_context.h: shared first-delivered relation feedback.
+842 b9bd802f9202a5809e375d023b646cf9d7f2f08b
+  r2.c: legacy caller uses common delivery-owned feedback transition.
+843 e9bfb99ca4819a5d47c2f0c1aa4742a58d0fad42
+  tests/cognitive_single_file_binding_runtime.c: first-delivered
+  feedback and later tool-phase rejection regression definition.
+844 97afa74acd1528ca21936f264df51ac33ee357c7
+  tests/r2_cognitive_projection_experiment.py: detached typed canonical
+  source row capture and source stream validation. Existing ci_change
+  cannot represent all exact ref/owner/revision mutation semantics.
+845 250a0f2ced85a47f633de078f6a40b4831dfc71b
+  tests/r2_cognitive_projection_experiment_test.py: five isolated
+  capture tests passed on local source definitions.
+846 7f52f39442a0ab528d94400ed4f5936d8b7078e4
+  tests/r2_cognitive_projection_experiment.py: owned source snapshot
+  event read and head validation factored for acknowledgment.
+847 f880c4b25a1813a36f128d0cefbfa6e69234eda7
+  tests/r2_cognitive_projection_delivery_experiment.py: exact seed cut,
+  independent target identity, row before/after image, local receipt,
+  cursor and separate source acknowledgment/replay, bracketed cut
+  comparison. No semantic consumer or full split catalog.
+848 11d5eff5596c899495c3b34d93b694ced988f5ce
+  tests/r2_cognitive_projection_delivery_experiment_test.py: eight
+  isolated two-file delivery tests passed, including reconnect after
+  target commit and before source ack, deny receipt/ack, post-receipt
+  mutation rollback, FK block, early ack, divergent before-image and
+  rewind/cut mismatch.
+
+Scope documentation commit: 8ea8281de0ef4cad93f65c34fe84e8a1980cff60
+  docs/cognitive-integration/PHASE_G_STORAGE_EVALUATION.md
+
+EVIDENCE:
+- GitHub comparison start through Audit 848: 18 ahead, zero behind,
+  nine source/fixture files (five modified, four added), +1152/-109.
+  No removed files. Exact original 5646-byte formatting body preserved
+  after replacing calls to asprintf with the shared portable formatter.
+- Local isolated Python tests executed:
+  cd /tmp/r2-phaseg-projection && python3 -m unittest -v
+  r2_cognitive_projection_experiment_test
+  r2_cognitive_projection_delivery_experiment_test
+  (single command; 13 passed in 0.237 seconds).
+  Verified local git hash-object against actual GitHub blobs:
+    capture module 04805d1e3f5b361c50e3b6b4ca9a9684c96e0a50
+    capture test e82b8829c7a54e63aa4ba371d55e060b3adc2869
+    delivery module 9f6d3cd87fbbcbb1885e2de52865365000dda6e0
+    delivery test f5ac07d309cded0d34e352d968eba76070d9a2b9
+  The row schemas are transcribed from the actual C initializers;
+  role witness and test FK/effect triggers are isolated fixtures.
+  Two physical disposable SQLite files are used for delivery; no
+  actual full prepared role catalog, process kill/power-loss claim,
+  full C runtime or topology acceptance.
+- Local getent hosts github.com exited 2, pkg-config --modversion
+  libpulse exited 1; cc Debian 14.2.0-19. No checkout in inspected
+  /mnt/data, /tmp/r2* or /workspace* at start. No C compilation or
+  fixture execution. New C regressions remain definitions only.
+- Reviewed current handoff, foreground and four-file relevant source
+  and scope sections. Historical complete cache review remains open.
+- No main merge, physical R2 execution, production migration or
+  enrollment, deployment, allocation redesign, Alternate Self Lab
+  or Living Colors integration.
+
+DECISIONS / OPEN:
+Shared original foreground semantics and formatter; detached admission
+assumes caller's actual committed turn ID just like existing production
+publication. Experimental source stream distinct from role tokens,
+typed old/new images, explicit recursive triggers ON, independent
+knowledge app ID 0x5232434B and token, pinned seed schema/data digest.
+The Python prototype owns one event at a time and exclusive detached
+target writes. It does NOT preserve source transaction groups yet.
+No semantic consumer may observe intermediate prefixes. Existing
+cross-role reference delete or rewrite can hit a destination FK
+constraint and is blocked, not resolved. Need original transaction
+group envelope, source writer routing, atomic destination group
+publication, all 15 FK and 79 trigger crossing dispositions, complete
+prepared split catalog and consumer freshness fence. Repeated schema
+validation, prefix counting and whole-cut hash are unmeasured costs.
+No physical topology selected.
+
+NEXT AUDIT 849:
+Finish current exact-head C build/fixture acceptance (all unverified
+audits), historical cache review, actual source input/extended positive
+offer and four delivery flights, populated cue and foreground cases.
+Complete grouped projection capture/replay, authoritative reference
+allocation and FK/epoch invalidation routing, prepared 15/38 split
+catalog and actual four-role C boundary integration. Preserve current
+three-file semantics and measure only matched equivalent workloads.
+Complete restoration/rollback and sustained V37/V40 acceptance.
