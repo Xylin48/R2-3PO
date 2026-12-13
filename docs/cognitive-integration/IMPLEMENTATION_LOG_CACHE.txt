@@ -9031,3 +9031,47 @@ and fault/restart. Continue complete trigger/program dependency
 inventory and four-file design/equivalence. No production enrollment,
 resource claims, native deployment, live R2 launch, main merge,
 allocation redesign or deferred subsystem integration.
+
+PHASE G CONTINUATION — AUDITS 737–760
+Start HEAD: 052a56c858f8bc620af204844c6c1b1f165c67ad
+Branch: phase-g/migration-resource-evaluation-2026-12-13
+
+737 827a2a4d56efb803046d04a1fba62b2bb1b92091 / bef6998daf93ab284fdae463b84f95a08cdbf52e — bound episode ingestion, shared index binding type.
+738 4e6b2b9f6eb6cb4cf0161fb98f0d7da3613ac9a0 — actual consolidation receipt and result creation using explicit layout and claim predicates.
+739 ebe637ed9f83b900878a27f48941ddc5c63f6e82 / 299063437daff46feba099b206f51246a1ba6a9b — detached owned claim processing; receipt before acknowledgment.
+740 5030147428a3155c0c14ce45a1cfe3ba0555d3be — attention discovery, same-file validated snapshot.
+741 43eef34f500411462033e2f884f2c86d03b6c8ed — prospective trigger discovery.
+742 3b8ffe8ee13558f95fe0d75f911bfb7ec25162ec — hypothesis/association discovery.
+743 8136283edefb13e73080b28f0ab075dd1655ce37 — dependent-thread scan/review/reconciliation in shared transaction; WAITING only.
+744 4e6b953edf1241f62281ed6e2e88d22579bc86fa — journal delivery/reconciliation/cursor using caller-owned write transaction.
+745 1c722c3bc4e884751c66043436e80ab25ba99321 — shared real workspace refresh observer.
+746 968afc1da03f5ead659b4c9a1dc4b319a018f868 — observed workspace activation and bound resolution.
+747 d309c95825912eeffa1f1c3b095876ba0548cde7 — real turn refresh under explicit layout.
+748 75ba92ae7f36229fd3749843e1247e88edc0f7a9 — bound queue pages and handoff refresh.
+749 15533eb53a3b569b13b7b91b4dbf9818aeb42f2e — detached foreground turn publish/reactivation, submit/retire/resolve and cue refresh.
+750 daf3fa495e914d2fcdcd4f4610a2e52bb5e8c30a — scan read/admit/checkpoint under explicit binding.
+751 6c6a581c67893aa66776e4fd0cee74babcd2ac92 — durable append-feed selection and range ownership.
+752 b2369c6e782ba9b0fd1096783e1eb0d8f05c91dc — gap visit/save transaction helpers.
+753 1b36f055f993b1551f5dc2364caa58a26f2595ea — detached feed adapter; source readers and queue admission before scan checkpoint.
+754 9293ebfdefc70ccbe6b4f92eab608911cdf2d7d7 — detached gap repair, verifying exact feed/scan and actual job/revision before mark.
+755 e092bdffb8a80967b913982b6a583c8ce33b8834 — finite queue visit selector usable inside shared snapshot.
+756 fb561dce3206ad0df287bab0bedd4200a1effb74 — reusable pending receipt visit selection.
+757 83b5aacdb3aa442fc9921b23531d11399d681186 — release only matching current owned attempt with no committed receipt.
+758 f62ab731c42ce9d45665a45b917bbec40ac955e0 — detached recurrent maintenance/discovery; bounded rounds, deferred pacing, fault narrowing.
+759 54f9dd4c322ae0ed844e1acc5ce88ce029beb79d — nine-lane detached cooperative scheduler and four independent disposable flight slots.
+760 18744400c7fa32ecd507705d42f28aaaf237e593 — extend actual detached binding probe to include scheduler graph, wrong catalog, yield, empty discovery, durable zero-range scan attachment exercises.
+Scope document: 5ca2a17d3d118f3c9ee7b0bf23d176e46b62cdee.
+
+EVIDENCE:
+- GitHub comparison verified Audit 760 head 26 ahead, 0 behind Audit 736, 23 files changed. No production topology enrollment.
+- All 119 original SQL literal/group strings counted separately across 16 changed legacy headers retained; source-text comparison only, not behavioral equivalence.
+- Local manually transcribed strict C11 SQLite queue-selection seam passed: shared snapshot, legacy transaction refusal, arrival exclusion, disappearing tail, state rounds, idle, null cursor. Command: cc -std=c11 -Wall -Wextra -Werror -pedantic queue.c -lsqlite3 -o queue; ./queue. No exact full-header/checkout hash claim.
+- New C probe and full scheduler graph not compiled/executed. No actual sealed full role set assembled in this workload. Previous isolated Python assembler and SQLite transaction checks are not full integration evidence.
+- Local GitHub DNS resolution/checkout and libpulse pkg-config availability were blockers. Connector reads and commits succeeded. Do not treat DNS as blocking independent source work or assume it is a problem on the physical R2 machine.
+
+OPEN:
+1. Exact checkout and actual detached fixture compilation, dependency resolution, full prepared role set + sealed snapshot + full assembler wrapper + binding probe with externally sourced expected hashes/tokens, --exercise. Trace root causes of any compile/fixture failures.
+2. Full real manifest stage/transfer/delivery/replay, source mutation/fault/restart, owned claims, gap/scan cursor, thread WAITING-only, finite visits and four-flight fairness/yield paths. Inspect exact-gap boolean conflation of SQL error vs absence; distinguish failure rather than treating it as idle if confirmed.
+3. Complete concept selection/refresh/manifest export, classification, ordinary knowledge intent, formation, history/inventory, foreground context assembly, and native role/lease integration. Nine-lane detached scheduler is partial. Preserve default three-store APIs and ownership.
+4. Finish actual source/target catalog and all trigger/view/statement dependency mapping. Measure repeated binding validation cost and actual resource workload; no assumed resource gains. Complete equivalent four-file prototype with explicit durable cross-file handoffs/replay/invalidation. Compare same corpus/workload and hardware before selection.
+5. Final integrated acceptance, including deferred Phase F runtime gates, remains open. Do not launch physical R2, merge main, deploy, redesign allocation, or integrate deferred subsystems.
