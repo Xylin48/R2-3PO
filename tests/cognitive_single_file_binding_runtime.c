@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_ci_single_file_scheduler_experiment.h"
+#include "r2_ci_single_file_selection_experiment.h"
 #include "r2_evidence_identity_sqlite.h"
 #include <stdio.h>
 
@@ -107,9 +108,36 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
         cue->state!=R2_CI_THREAD_WAITING || cue->checkpoint_changed || cue->candidate_missing ||
         cue->review_changed || !sqlite3_get_autocommit(db)) return -1;
 
+    R2CISingleSelection selected={0};
+    R2CISingleFileExpected wrong=*expected;wrong.source_manifest[0]^=1;
+    if(r2_ci_single_file_selection_begin(db,&wrong,thread.id,thread.version,&selected)!=R2_CI_CONCEPT_REFRESH_ERROR ||
+        selected.db || r2_ci_single_file_selection_begin(db,expected,thread.id,thread.version,&selected)!=
+            R2_CI_CONCEPT_REFRESH_PROGRESS ||
+        selected.selection.refresh.sources.count!=2 || reader->calls!=reads ||
+        !sqlite3_get_autocommit(db)) return -1;
+    for(size_t i=0;i<selected.selection.refresh.sources.count;i++) {
+        R2CIConceptRefreshResult status=r2_ci_single_file_selection_step(&selected,exercise_reader,reader);
+        if(status!=(i+1==selected.selection.refresh.sources.count?
+                R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS) ||
+            selected.selection.refresh.observations[i].status!=R2_CI_GENERATION_CHANGED ||
+            reader->invalid || !sqlite3_get_autocommit(db)) return -1;
+    }
+    reads=reader->calls;
+    R2EvidenceScopedPage payload={0};
+    if(r2_ci_single_file_selection_payload(&selected,0,exercise_reader,reader,&payload)!=R2_CI_CONCEPT_REFRESH_UNAVAILABLE ||
+        payload.page.count || reader->calls!=reads) {
+        r2_evidence_scoped_release(&payload);return -1;
+    }
     if(r2_ci_single_file_begin_write(db,expected)) return -1;
     thread.state=R2_CI_THREAD_COMPLETED;
     if(r2_ci_single_file_finish_write(db,expected,!r2_ci_thread_save_tx(db,&thread))) return -1;
+    if(r2_ci_single_file_selection_current(&selected)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        r2_ci_single_file_selection_payload(&selected,0,exercise_reader,reader,&payload)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        payload.page.count || reader->calls!=reads ||
+        r2_ci_single_file_selection_begin(db,expected,thread.id,thread.version,&selected)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        selected.db || !sqlite3_get_autocommit(db)) {
+        r2_evidence_scoped_release(&payload);return -1;
+    }
     scheduler->next=R2_CI_SINGLE_LANE_CONCEPT;
     if(r2_ci_single_file_scheduler_step(scheduler,exercise_reader,NULL,NULL,reader,0,1,NULL,NULL,&report) ||
         report.status!=R2_CI_RECURRENT_IDLE || report.recurrent.page.concepts.count ||
@@ -238,6 +266,63 @@ static int exercise_claim_publication(sqlite3 *db,const R2CISingleFileExpected *
     return 0;
 }
 
+/* Use the actual scoped native reader and committed revisions for
+ * selected-concept payload. A later native change cannot return the
+ * old page, even when the workspace checkpoint itself is unchanged. */
+static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2EvidenceGeneration *generation,R2CIGapReader *reader)
+{
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    R2EvidenceKey a={*generation,R2_EVIDENCE_LIFE_LOG,3},b={*generation,R2_EVIDENCE_LIFE_LOG,4};
+    int64_t subject=0,object=0,candidate=0;
+    int ok=!r2_ci_ref(db,&a,&subject) && !r2_ci_ref(db,&b,&object);
+    sqlite3_stmt *st=NULL;
+    int rc=ok?sqlite3_prepare_v2(db,
+        "INSERT INTO main.ci_candidate(subject,object,predicate,scope) VALUES(?1,?2,'selection-fixture','fixture');",
+        -1,&st,NULL):SQLITE_ERROR;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,subject);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,object);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    if(ok) candidate=sqlite3_last_insert_rowid(db);
+    R2CIConceptReview review={0};
+    R2CIThread thread={.store=expected->lineage.workspace,.target=expected->lineage.target,
+        .state=R2_CI_THREAD_WAITING};
+    if(ok) ok=r2_ci_concept_review_using_tx(db,candidate,&review,r2_ci_single_file_index_layout,expected)==1 &&
+        !r2_ci_thread_save_tx(db,&thread) && !r2_ci_concept_checkpoint_insert_tx(db,&thread,&review);
+    if(r2_ci_single_file_finish_write(db,expected,ok)) return -1;
+    R2CISingleSelection v={0};
+    int64_t jobs=0,after=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&jobs) ||
+        r2_ci_single_file_selection_begin(db,expected,thread.id,thread.version,&v)!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
+        v.selection.refresh.sources.count!=2) return -1;
+    for(size_t i=0;i<v.selection.refresh.sources.count;i++) {
+        R2CIConceptRefreshResult n=r2_ci_single_file_selection_step(&v,gap_reader,reader);
+        if(n!=(i+1==v.selection.refresh.sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS) ||
+            !v.selection.refresh.observations[i].exact_observation ||
+            v.selection.refresh.observations[i].status!=R2_CI_RESOLVED ||
+            !sqlite3_get_autocommit(db)) return -1;
+    }
+    size_t position=0;
+    while(position<v.selection.refresh.sources.count &&
+        !r2_evidence_key_equal(&v.selection.refresh.sources.sources[position].key,&b)) position++;
+    if(position==v.selection.refresh.sources.count) return -1;
+    R2EvidenceScopedPage page={0};
+    R2CIConceptRefreshResult n=r2_ci_single_file_selection_payload(&v,position,gap_reader,reader,&page);
+    ok=n==R2_CI_CONCEPT_REFRESH_COMPLETE && page.page.count==1 && page.page.records &&
+        page.page.records[0].id==b.id;
+    r2_evidence_scoped_release(&page);
+    if(!ok || sqlite3_exec(reader->source,
+        "UPDATE r2_log_pending_conversations SET assistant_text='changed again' WHERE event_id=4;",
+        NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    n=r2_ci_single_file_selection_payload(&v,position,gap_reader,reader,&page);
+    ok=n==R2_CI_CONCEPT_REFRESH_RETRY && !page.page.count &&
+        !r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) && jobs==after &&
+        sqlite3_get_autocommit(db);
+    r2_evidence_scoped_release(&page);
+    return ok?0:-1;
+}
+
 static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected)
 {
     sqlite3 *source=NULL;
@@ -287,7 +372,8 @@ static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expecte
         ok=r2_ci_single_file_gap_repair(db,expected,&cursor,&bounds,gap_reader,&reader)==0 &&
             reader.reads==reads && sqlite3_get_autocommit(db);
     }
-    if(ok) ok=!exercise_claim_publication(db,expected,repaired,&reader);
+    if(ok) ok=!exercise_claim_publication(db,expected,repaired,&reader) &&
+        !exercise_selected_payload(db,expected,&generation,&reader);
     if(sqlite3_close(source)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }
