@@ -807,7 +807,34 @@ int main(void)
     assert(!sqlite3_open(work,&empty) && !sqlite3_close(empty) && !link(work,alias));
     size_t q[5]={2,2,2,2,2};R2CISchedulerRuntime s={0};
     assert(r2_ci_scheduler_open(&s,work,alias,index,q)==R2_CI_PREPARE_PREFLIGHT && !s.ready && !s.work);
+    assert(access(index,F_OK)!=0 && errno==ENOENT);
     assert(!unlink(alias));
+    /* Aliased sidecar names, nonregular files and parent symlinks fail
+       without creating the other two paths. */
+    char sidecar[280],linked_parent[256],linked_queue[280];
+    assert(snprintf(sidecar,sizeof(sidecar),"%s-wal",work)>0);
+    assert(r2_ci_scheduler_open(&s,work,sidecar,index,q)==R2_CI_PREPARE_PREFLIGHT);
+    assert(access(sidecar,F_OK)!=0 && access(index,F_OK)!=0);
+    assert(!symlink(work,queue));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT && !unlink(queue));
+    assert(!mkfifo(queue,0600));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT && !unlink(queue));
+    assert(snprintf(linked_parent,sizeof(linked_parent),"%s/linked",dir)>0 &&
+        !symlink(dir,linked_parent));
+    assert(snprintf(linked_queue,sizeof(linked_queue),"%s/queue",linked_parent)>0);
+    assert(r2_ci_scheduler_open(&s,work,linked_queue,index,q)==R2_CI_PREPARE_PREFLIGHT &&
+        !unlink(linked_parent) && access(index,F_OK)!=0);
+    int orphan=open(sidecar,O_WRONLY|O_CREAT|O_EXCL,0600);assert(orphan>=0 && !close(orphan));
+    assert(!unlink(work));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT &&
+        access(work,F_OK)!=0 && access(queue,F_OK)!=0 && access(index,F_OK)!=0 && !unlink(sidecar));
+    /* Wrong role or nonempty legacy data must not create any new path. */
+    assert(!sqlite3_open(work,&empty));sql(empty,"CREATE TABLE memories(id INTEGER PRIMARY KEY);");
+    assert(!sqlite3_close(empty));
+    assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT &&
+        access(queue,F_OK)!=0 && access(index,F_OK)!=0);
+    assert(!sqlite3_open_v2(work,&empty,SQLITE_OPEN_READONLY,NULL) &&
+        scalar(empty,"SELECT count(*) FROM memories;")==0 && !sqlite3_close(empty) && !unlink(work));
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK && s.ready);
     assert(scalar(s.work,"PRAGMA foreign_keys;")==1 && scalar(s.queue,"PRAGMA foreign_keys;")==1);
     create_fixture_log(src);
@@ -839,8 +866,9 @@ int main(void)
        temporarily away. Startup must not silently start a new lineage. */
     assert(original_job>0 && !rename(queue,alias));
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_PREFLIGHT && !s.ready);
-    assert(!sqlite3_open_v2(queue,&empty,SQLITE_OPEN_READONLY,NULL));
-    assert(!scalar(empty,"PRAGMA application_id;") && !sqlite3_close(empty));
+    /* Read-only preflight now rejects the missing queue before any
+       empty replacement path is created. */
+    assert(access(queue,F_OK)!=0 && errno==ENOENT);
     assert(!rename(alias,queue));
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK);
     assert(!memcmp(original_queue.bytes,s.recurrent.maintenance.queue.bytes,16));

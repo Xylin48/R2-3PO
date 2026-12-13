@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 #include "r2_ci_runtime.h"
+#include "r2_ci_store_paths.h"
 #include "r2_ci_reasoning_pending.h"
 #include "r2_ci_knowledge_pending.h"
 #include "r2_ci_extended_transfer.h"
@@ -113,6 +114,34 @@ static inline void r2_ci_scheduler_close(R2CISchedulerRuntime *s)
     if(s->index) sqlite3_close_v2(s->index);
     *s=(R2CISchedulerRuntime){0};
 }
+/* Inspect existing files read-only before any missing role is created.
+ * SQLite's read-only WAL support may use normal sidecars; no table, row
+ * or application identity is written. */
+static inline int r2_ci_scheduler_readonly_quick_check(sqlite3 *db)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"PRAGMA quick_check(1);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    const unsigned char *p=rc==SQLITE_ROW?sqlite3_column_text(st,0):NULL;
+    int ok=p && !strcmp((const char *)p,"ok") && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
+}
+static inline R2CIPrepare r2_ci_scheduler_path_preflight(
+    const char *const paths[R2_CI_STORE_ROLES],const R2CIStorePath checked[R2_CI_STORE_ROLES],
+    const size_t quota[R2_CI_WORKSPACE_CLASSES])
+{
+    sqlite3 *db[R2_CI_STORE_ROLES]={0};R2CIPrepare rc=R2_CI_PREPARE_PREFLIGHT;
+    for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
+        int opened=checked[i].present[0]?
+            sqlite3_open_v2(paths[i],&db[i],SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL):
+            sqlite3_open(":memory:",&db[i]);
+        if(opened!=SQLITE_OK || sqlite3_busy_timeout(db[i],2000)!=SQLITE_OK ||
+            r2_ci_scheduler_readonly_quick_check(db[i])) goto done;
+    }
+    rc=r2_ci_runtime_preflight(db[0],db[1],db[2],quota);
+done:
+    for(size_t i=0;i<R2_CI_STORE_ROLES;i++) if(db[i]) sqlite3_close(db[i]);
+    return rc;
+}
 static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     const char *work,const char *queue,const char *index,
     const size_t quota[R2_CI_WORKSPACE_CLASSES])
@@ -121,26 +150,29 @@ static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
         !work || work[0]!='/' || !queue || queue[0]!='/' || !index || index[0]!='/' ||
         !strcmp(work,queue) || !strcmp(work,index) || !strcmp(queue,index))
         return R2_CI_PREPARE_ARGUMENT;
-    /* No SQLite URI options, no attached schemas, no replacement of
-       existing stores. runtime_prepare checks their application IDs. */
-    const int flags=SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX;
+    const char *paths[R2_CI_STORE_ROLES]={work,queue,index};
+    R2CIStorePath initial[R2_CI_STORE_ROLES],current[R2_CI_STORE_ROLES];
+    if(r2_ci_store_paths_check(paths,initial)) return R2_CI_PREPARE_PREFLIGHT;
+    R2CIPrepare preflight=r2_ci_scheduler_path_preflight(paths,initial,quota);
+    if(preflight!=R2_CI_PREPARE_OK) return preflight;
+    if(r2_ci_store_paths_check(paths,current)) return R2_CI_PREPARE_PREFLIGHT;
+    for(size_t i=0;i<R2_CI_STORE_ROLES;i++)
+        if(!r2_ci_store_paths_same_main(&initial[i],&current[i],0)) return R2_CI_PREPARE_PREFLIGHT;
+    /* No URI options, no attached schemas or replacement of existing
+       stores. Repeat preflight after opening the final writable handles. */
+    const int flags=SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX|SQLITE_OPEN_NOFOLLOW;
     if(sqlite3_open_v2(work,&s->work,flags,NULL)!=SQLITE_OK ||
         sqlite3_open_v2(queue,&s->queue,flags,NULL)!=SQLITE_OK ||
         sqlite3_open_v2(index,&s->index,flags,NULL)!=SQLITE_OK) {
         r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
     }
-    /* Detect aliases of the same file before any schema initialization. */
-    const char *paths[3]={sqlite3_db_filename(s->work,"main"),
-        sqlite3_db_filename(s->queue,"main"),sqlite3_db_filename(s->index,"main")};
-    struct stat files[3];
-    for(size_t i=0;i<3;i++) {
-        if(!paths[i] || !*paths[i] || stat(paths[i],&files[i]) || !S_ISREG(files[i].st_mode)) {
-            r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
-        }
-        for(size_t j=0;j<i;j++) if(files[i].st_dev==files[j].st_dev && files[i].st_ino==files[j].st_ino) {
-            r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
-        }
+    if(r2_ci_store_paths_check(paths,current)) {
+        r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
     }
+    for(size_t i=0;i<R2_CI_STORE_ROLES;i++)
+        if(!current[i].present[0] || !r2_ci_store_paths_same_main(&initial[i],&current[i],1)) {
+            r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
+        }
     R2CIPrepare rc=r2_ci_runtime_prepare(&s->recurrent,s->work,s->queue,s->index,quota);
     if(rc!=R2_CI_PREPARE_OK || r2_ci_recurrent_enable_concepts(&s->recurrent,s->work,s->queue,s->index)) {
         r2_ci_scheduler_close(s);return rc==R2_CI_PREPARE_OK?R2_CI_PREPARE_BINDING:rc;

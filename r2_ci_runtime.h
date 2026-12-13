@@ -21,16 +21,22 @@ typedef enum {
     R2_CI_PREPARE_BINDING
 } R2CIPrepare;
 
-static inline int r2_ci_runtime_store_kind(sqlite3 *db,int64_t expected,int64_t version,int *existing)
+static inline int r2_ci_runtime_classify_store(sqlite3 *db,int64_t expected,int64_t version,int *existing)
 {
     int64_t id=0,v=0,n=0;
     *existing=0;
-    if(!db || !sqlite3_get_autocommit(db) || sqlite3_db_readonly(db,"main")!=0 ||
+    if(!db || !sqlite3_get_autocommit(db) || sqlite3_db_readonly(db,"main")<0 ||
         r2_ci_scalar(db,"PRAGMA main.application_id;",&id) ||
         r2_ci_scalar(db,"PRAGMA main.user_version;",&v)) return -1;
     if(id==expected && v==version) {*existing=1;return 0;}
     if(id || v || r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*';",&n) || n) return -1;
     return 0;
+}
+
+static inline int r2_ci_runtime_store_kind(sqlite3 *db,int64_t expected,int64_t version,int *existing)
+{
+    return !db || sqlite3_db_readonly(db,"main")!=0?-1:
+        r2_ci_runtime_classify_store(db,expected,version,existing);
 }
 
 /* If a prior workspace already has a delivery cursor or durable threads,
@@ -88,25 +94,19 @@ static inline int r2_ci_runtime_queue_history(sqlite3 *index)
     return 0;
 }
 
-/* All roles preflight before schema creation. The existing initializers
- * retain their own transactions; three separate stores do not commit
- * atomically. Failure reports the stage and leaves committed additive
- * metadata intact for explicit retry. Never clear, replace, or close a
- * caller's stores. The result is usable only after final binding succeeds.
- * Existing active checkpoints are not resumed or discarded here. */
-static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
-    sqlite3 *work,sqlite3 *queue,sqlite3 *index,
-    const size_t quota[R2_CI_WORKSPACE_CLASSES])
+/* Read-only-compatible preflight. Connection-local foreign key settings
+ * are necessary for the existing readers, not a source/schema mutation.
+ * Absent files can be represented by disposable empty in-memory handles. */
+static inline R2CIPrepare r2_ci_runtime_preflight(sqlite3 *work,sqlite3 *queue,
+    sqlite3 *index,const size_t quota[R2_CI_WORKSPACE_CLASSES])
 {
-    if(!out) return R2_CI_PREPARE_ARGUMENT;
-    *out=(R2CIRecurrent){0};
     R2CIWorkspace policy={0};
     if(!work || !queue || !index || work==queue || work==index || queue==index ||
         r2_ci_workspace_setup(&policy,quota)) return R2_CI_PREPARE_ARGUMENT;
     int we=0,qe=0,ie=0;
-    if(r2_ci_runtime_store_kind(work,R2_CI_WORKSPACE_APPLICATION_ID,1,&we) ||
-        r2_ci_runtime_store_kind(queue,R2_CI_QUEUE_APP_ID,1,&qe) ||
-        r2_ci_runtime_store_kind(index,R2_CI_APPLICATION_ID,R2_CI_SCHEMA_VERSION,&ie)) return R2_CI_PREPARE_PREFLIGHT;
+    if(r2_ci_runtime_classify_store(work,R2_CI_WORKSPACE_APPLICATION_ID,1,&we) ||
+        r2_ci_runtime_classify_store(queue,R2_CI_QUEUE_APP_ID,1,&qe) ||
+        r2_ci_runtime_classify_store(index,R2_CI_APPLICATION_ID,R2_CI_SCHEMA_VERSION,&ie)) return R2_CI_PREPARE_PREFLIGHT;
     /* SQLite foreign-key enforcement is per connection. A reopened index
      * must restore it before its existing token/schema readers can work. */
     if(sqlite3_exec(index,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
@@ -125,6 +125,21 @@ static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
             r2_ci_consolidation_token(index,&actual) || memcmp(target.bytes,actual.bytes,16))
             return R2_CI_PREPARE_PREFLIGHT;
     }
+    return R2_CI_PREPARE_OK;
+}
+
+/* Repeat preflight on the final writable handles. Initializer transactions
+ * remain independent; a rejected preflight never creates schema. */
+static inline R2CIPrepare r2_ci_runtime_prepare(R2CIRecurrent *out,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,
+    const size_t quota[R2_CI_WORKSPACE_CLASSES])
+{
+    if(!out) return R2_CI_PREPARE_ARGUMENT;
+    *out=(R2CIRecurrent){0};
+    R2CIPrepare check=r2_ci_runtime_preflight(work,queue,index,quota);
+    if(check!=R2_CI_PREPARE_OK) return check;
+    if(sqlite3_db_readonly(work,"main")!=0 || sqlite3_db_readonly(queue,"main")!=0 ||
+        sqlite3_db_readonly(index,"main")!=0) return R2_CI_PREPARE_PREFLIGHT;
     if(r2_ci_init(index) || r2_ci_revision_init(index) || r2_ci_registry_init(index) ||
         r2_ci_consolidation_init(index) || r2_ci_delivery_init(index) ||
         r2_ci_turn_scan_init(index) || r2_ci_turn_feed_init(index) ||
