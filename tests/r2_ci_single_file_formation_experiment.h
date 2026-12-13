@@ -2,6 +2,7 @@
 #define R2_CI_SINGLE_FILE_FORMATION_EXPERIMENT_H
 #include "r2_ci_single_file_reasoning_experiment.h"
 #include "r2_ci_formation_result.h"
+#include "r2_ci_turn_context.h"
 
 /* Explicit proposal input, not an inference invocation. Queue and
  * destination identities remain distinct within the assembled file. */
@@ -46,6 +47,28 @@ static inline int r2_ci_single_file_formation_add(sqlite3 *db,const R2CISingleFi
         &expected->lineage.queue,&expected->lineage.target,generation,prior,turn,&id);
     if(r2_ci_single_file_finish_write(db,expected,ok)) return -1;
     *out=id;return 0;
+}
+
+/* Foreground admission follows the native turn commit. The bounds
+ * callback must observe the native owner after the exact cue recheck.
+ * No derived transaction may span either callback. Return 1 admitted,
+ * 0 ineligible or unavailable native cue/turn, -1 binding/write error. */
+static inline int r2_ci_single_file_formation_admit(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CITurnCueReceipt *cue,int64_t turn,R2CISourceReader read,
+    int (*bounds_read)(void *,R2EvidenceBounds *),void *source,int64_t *out)
+{
+    if(!out) return -1;
+    *out=0;
+    if(!db || !expected || !read || !bounds_read || !sqlite3_get_autocommit(db)) return -1;
+    if(!cue || !r2_evidence_key_valid(&cue->key) || cue->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+        turn<=cue->key.id) return 0;
+    R2CICoordinator binding={0};
+    if(r2_ci_single_file_binding_snapshot(db,expected,&binding,NULL)) return -1;
+    if(!r2_ci_turn_formation_cue_current(cue,read,source)) return 0;
+    R2EvidenceBounds bounds={0};
+    if(bounds_read(source,&bounds) || !r2_ci_turn_formation_bounds_match(cue,turn,&bounds)) return 0;
+    if(!sqlite3_get_autocommit(db)) return -1;
+    return r2_ci_single_file_formation_add(db,expected,&bounds.generation,cue->key.id,turn,out)?-1:1;
 }
 
 /* Exact historical result must exist before a DECIDED acknowledgment.
