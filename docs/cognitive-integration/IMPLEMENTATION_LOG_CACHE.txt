@@ -8926,3 +8926,108 @@ program dependency coverage and runtime role readiness, scheduler
 transaction ownership, equivalent four-file implementation, resource
 measurements and integrated acceptance remain open. No main merge,
 physical deployment, live R2 execution or deferred subsystem integration.
+
+Phase G continuation — Audits 721–736 (2026-12-13)
+Starting verified HEAD 20364bed3831309c5179d252d12085225753adf1.
+
+721 d20cfc4d4c222c4c220673fb52ced1931085d602
+  Extract caller-owned workspace checkpoint transaction. RAM checkpoint
+  advances only after the owning wrapper successfully commits.
+
+722 69fef1beb13f147257509f923a22404a69a5c500
+  Extract queue read, admission, claim and transition operations with
+  explicit identity reader and caller-owned transaction variants.
+
+723 2e2a2d84cd12cd431db3fa7ee8029db57858ba77
+  Preserve deferred admission transaction compatibility and original
+  legacy wrapper argument validation before beginning a transaction.
+
+724 7a7ae994a9773134d89f8ff697f9fd1ce11a6155
+  Reuse complete external catalog and four-token binding validation
+  inside caller-owned snapshots. Experimental queue identity reader
+  does not substitute isolated token rows for the full binding.
+
+725 a6c24126148cffa6391f35554fc1148388e293af
+  Detached workspace/queue adapter opens a single validated write
+  transaction, checks identity again before commit; exact owned claim,
+  admission, checkpoint and deferral preserve existing algorithms.
+
+726 7467b9e00d36dea90015af76957f9492d22c564b
+  Extract caller-owned stage begin, append and durable verification
+  transaction helpers; retain old wrappers and return contracts.
+  Header/frame encoding moves inside the legacy write transaction;
+  lock-duration effects remain unmeasured.
+
+727 7cbf9c3140250d1fecb5dad78cd69ed5c276e640
+  Extract exact source decision acknowledgment transaction helper.
+
+728 9fa735d36fa9c04e06a0680490354dcd4f70ba6d
+  Detached bounded stage transfer and historical result replay, exact
+  claimed-job receipt replay. Original pending decision and source
+  epoch must remain current through destination mutation. A verified
+  stage alone cannot authorize new publication.
+
+729 28b44c37e3f9ea41d663657b2416274cf64f1e7e
+  Define optional C probe exercise on a private SQLite backup only:
+  authorizer-denied checkpoint rollback, stale checkpoint, duplicate
+  admission, wrong identity, owned deferral/reclaim, synthetic
+  historical receipt replay and empty range behavior.
+
+730 ba52656bc3feba24254d3d448e429854a4b38a0a
+  Explicit logical index binding on revision reads/refreshes before
+  native I/O, inside subsequent write and before commit. Legacy
+  wrappers retain original physical layout path.
+
+731 f364869cca1ee82c8925a08b1516b5f304c85c12
+  Equivalent role-bound registry probe and dependency validation.
+
+732 305ffa4bda200aa9c522e3bd4f955fba89f74a85
+  Compose those existing source owner/revision/registry algorithms
+  through manifest observation.
+
+733 036597396454177f180288777012562b95566502
+  Expose delivery observation append under caller-owned transaction.
+
+734 9f19234c76421dc4c4078fc59e5a3ca46985a48c
+  Detached delivery step reads exact pending decision and independent
+  verified destination in one snapshot, releases it before fixture
+  owner read, validates new write snapshot and uses actual observation,
+  proof and publication logic. New publication commits before a later
+  source acknowledgment, retaining restart/replay boundary.
+
+735 95231ed7796336b71bd1f1cb90041c704a7301da
+  Bind disposable delivery sweep to live connection, source/catalog
+  digests and source epoch. Recheck post-write epochs, observation and
+  result including wait path. Discard cursor on close/reopen.
+
+736 42cc0d3271f440310a5aba4ae2b663e1ecae616f
+  Extend optional probe definition with wrong layout before owner
+  callback, fixture generation mismatch, owner callback outside SQLite
+  transaction, and absent-delivery no-callback checks.
+    d9124e397a521a5030c8ce418ec4916875604433
+  Document transaction ownership and remaining acceptance boundaries.
+
+Verification: actual branch comparison 16 commits ahead, zero behind
+before documentation. Source readback compared original and new
+non-transaction SQL literal groups across modified legacy headers:
+consolidation 21, observation 9, transfer 3, knowledge pending 5,
+registry 4, revision 4, workspace 11; all 57 retained unchanged.
+Stage SQL was already separated into its own header (unchanged here).
+This is source comparison, not full behavior verification.
+Executed isolated local strict C/SQLite transaction seam:
+cc -std=c11 -Wall -Wextra -Werror -pedantic ... -lsqlite3, passed.
+Confirmed deferred BEGIN starts SQLITE_TXN_NONE then SQLITE_TXN_READ,
+BEGIN IMMEDIATE enters SQLITE_TXN_WRITE, second writer SQLITE_BUSY,
+uncommitted write not visible to another connection, rollback and
+subsequent committed write visibility. No full committed C code
+compiled or run in this workload; local GitHub DNS resolution still
+unavailable. Expanded C probe and full manifest delivery remain
+unexecuted; previous synthetic Python assembly tests are prior results.
+
+Next: compile/verify detached full-catalog probe with actual prepared
+role set, wire remaining consolidation, recurrent, scheduler and
+foreground call paths explicitly, exercise actual manifest delivery
+and fault/restart. Continue complete trigger/program dependency
+inventory and four-file design/equivalence. No production enrollment,
+resource claims, native deployment, live R2 launch, main merge,
+allocation redesign or deferred subsystem integration.
