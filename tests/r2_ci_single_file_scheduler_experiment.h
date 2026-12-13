@@ -15,7 +15,8 @@ typedef enum {
     R2_CI_SINGLE_LANE_ASSOCIATION,R2_CI_SINGLE_LANE_REFRESH,
     R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED,
     R2_CI_SINGLE_LANE_CONCEPT,R2_CI_SINGLE_LANE_CLASSIFICATION,R2_CI_SINGLE_LANE_KNOWLEDGE,
-    R2_CI_SINGLE_LANE_FORMATION,R2_CI_SINGLE_LANE_HISTORY,R2_CI_SINGLE_LANE_INVENTORY
+    R2_CI_SINGLE_LANE_FORMATION,R2_CI_SINGLE_LANE_HISTORY,R2_CI_SINGLE_LANE_INVENTORY,
+    R2_CI_SINGLE_LANE_CUES
 } R2CISingleLane;
 
 typedef struct {
@@ -52,6 +53,7 @@ typedef struct {
     R2CIInventorySweepResult inventory_state;
     R2CIInventoryNativeState native_inventory;
     R2CIInventoryState inventory;
+    R2CICueReconcile comparisons;
 } R2CISingleSchedulerReport;
 
 static inline int r2_ci_single_file_scheduler_init(R2CISingleScheduler *out,sqlite3 *db,
@@ -300,14 +302,14 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     *out=(R2CISingleSchedulerReport){0};
     if(!s || !s->db || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
         limit>R2_CI_TRIGGER_PAGE_MAX || s->next<R2_CI_SINGLE_LANE_MAINTENANCE ||
-        s->next>R2_CI_SINGLE_LANE_INVENTORY) return -1;
+        s->next>R2_CI_SINGLE_LANE_CUES) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CICoordinator actual={0};
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_INVENTORY?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
+    s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
         R2CITick tick={0};
@@ -366,6 +368,10 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     } else if(lane==R2_CI_SINGLE_LANE_HISTORY || lane==R2_CI_SINGLE_LANE_INVENTORY) {
         n=r2_ci_single_file_history_inventory_visit(s,lane==R2_CI_SINGLE_LANE_INVENTORY,
             read,source,now,yield,yield_ctx,out);
+    } else if(lane==R2_CI_SINGLE_LANE_CUES) {
+        if(yield && yield(yield_ctx)) n=2;
+        else n=r2_ci_cue_reconcile_step_using(s->db,r2_ci_single_file_index_layout,&s->expected,&out->comparisons);
+        out->candidate=out->comparisons.candidate;
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
     if(n==2) s->next=lane;
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
