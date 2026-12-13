@@ -565,12 +565,13 @@ typedef enum {
     R2_CI_VISIT_CLASSIFICATION=1,R2_CI_VISIT_KNOWLEDGE,R2_CI_VISIT_EXTENDED,R2_CI_VISIT_FORMATION
 } R2CIPendingVisit;
 
-static inline int r2_ci_scheduler_receipt_visit_excluding(sqlite3 *work,R2CIPendingVisit kind,
+static inline int r2_ci_scheduler_receipt_visit_query(sqlite3 *work,R2CIPendingVisit kind,
     const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt,
     const R2CIExtendedFlights *flights)
 {
+    if(!receipt || !after || !through) return -1;
     *receipt=0;
-    if(!work || !sqlite3_get_autocommit(work) || *after<0 || *through<*after ||
+    if(!work || *after<0 || *through<*after ||
         (flights && kind!=R2_CI_VISIT_EXTENDED)) return -1;
     const char *query=NULL;
     switch(kind) {
@@ -610,6 +611,15 @@ static inline int r2_ci_scheduler_receipt_visit_excluding(sqlite3 *work,R2CIPend
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     *after=found?id:0;*through=found?bound:0;*receipt=id;
     return found;
+}
+
+static inline int r2_ci_scheduler_receipt_visit_excluding(sqlite3 *work,R2CIPendingVisit kind,
+    const R2EvidenceGeneration *workspace,int64_t *after,int64_t *through,int64_t *receipt,
+    const R2CIExtendedFlights *flights)
+{
+    if(receipt) *receipt=0;
+    if(!work || !sqlite3_get_autocommit(work)) return -1;
+    return r2_ci_scheduler_receipt_visit_query(work,kind,workspace,after,through,receipt,flights);
 }
 
 static inline int r2_ci_scheduler_receipt_visit(sqlite3 *work,R2CIPendingVisit kind,
