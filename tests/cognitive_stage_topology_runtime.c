@@ -1,0 +1,78 @@
+#define _POSIX_C_SOURCE 200809L
+#include "r2_ci_extended_stage_schema.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+/* CI-22 schema-level boundary experiment, not a production layout adapter.
+ * Both roles use the actual extended stage initializer. The synthetic BLOBs
+ * exercise SQL identity and mutation fences, not the manifest wire codec. */
+static void sql(sqlite3 *db,const char *statement)
+{
+    assert(sqlite3_exec(db,statement,NULL,NULL,NULL)==SQLITE_OK);
+}
+
+static int64_t scalar(sqlite3 *db,const char *statement)
+{
+    int64_t n=-1;
+    assert(!r2_ci_scalar(db,statement,&n));
+    return n;
+}
+
+static sqlite3 *open_stage(const char *path)
+{
+    sqlite3 *db=NULL;
+    assert(sqlite3_open(path,&db)==SQLITE_OK);
+    sql(db,"PRAGMA foreign_keys=ON;");
+    assert(!r2_ci_extended_stage_init(db));
+    return db;
+}
+
+static void insert_header(sqlite3 *db)
+{
+    sql(db,"INSERT INTO main.ci_extended_manifest_v1(id,header) VALUES(zeroblob(32),X'01');");
+}
+
+static int64_t manifest_count(sqlite3 *db)
+{
+    return scalar(db,"SELECT count(*) FROM main.ci_extended_manifest_v1;");
+}
+
+static int64_t epoch(sqlite3 *db)
+{
+    return scalar(db,"SELECT serial FROM main.ci_extended_stage_epoch_v1 WHERE manifest=zeroblob(32);");
+}
+
+int main(void)
+{
+    sqlite3 *work=open_stage(":memory:"),*index=open_stage(":memory:");
+    insert_header(work);
+    assert(manifest_count(work)==1 && manifest_count(index)==0);
+    assert(epoch(work)==1);
+    insert_header(index); /* independent destination publication */
+    assert(epoch(index)==1);
+    sql(work,"UPDATE main.ci_extended_manifest_v1 SET header=X'02' WHERE id=zeroblob(32);");
+    assert(epoch(work)==3 && epoch(index)==1);
+    assert(scalar(index,"SELECT header=X'01' FROM main.ci_extended_manifest_v1;")==1);
+    assert(sqlite3_close(work)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK);
+
+    char path[]="/tmp/r2-ci-stage-topology-XXXXXX";
+    int fd=mkstemp(path);
+    assert(fd>=0 && close(fd)==0);
+    work=open_stage(path);
+    index=open_stage(path);
+    assert(work!=index && manifest_count(work)==0 && manifest_count(index)==0);
+    insert_header(work);
+    /* Merely opening two handles on one file has collapsed the explicit
+       destination handoff, despite both successful schema initializers. */
+    assert(manifest_count(index)==1 && epoch(index)==1);
+    sql(work,"UPDATE main.ci_extended_manifest_v1 SET header=X'02' WHERE id=zeroblob(32);");
+    assert(epoch(index)==3);
+    assert(scalar(index,"SELECT header=X'02' FROM main.ci_extended_manifest_v1;")==1);
+    assert(sqlite3_close(work)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK);
+    index=open_stage(path);
+    assert(manifest_count(index)==1 && epoch(index)==3);
+    assert(sqlite3_close(index)==SQLITE_OK);
+    assert(unlink(path)==0);
+    return 0;
+}
