@@ -7927,3 +7927,66 @@ reconstructed/executed. Full V36-V40 and Phase G remain outstanding.
 Local full checkout and libpulse pkg-config metadata still unavailable.
 No DNS investigation, main merge, deployment, destructive migration
 or Alternate Self Lab/Living Colors integration.
+
+
+### Audit 658 | 2026-12-13 | P5 Phase F | Bound active-workspace refresh
+
+Production 93d541f5; component fixture 21e6215a. The workspace
+refresh lane checked coordinator identity after its source callback,
+but had used unbound owner/revision refresh transactions. Bind both
+target and journal identity within each observation transaction.
+Preserve the original activation and existing successor admission.
+No new schema, public interface or cross-store transaction.
+Prior session reported baseline reproduction and both corrected
+configurations passing. In the subsequent session independently
+verified local full-file Git blob IDs in /tmp/r2-audit658:
+r2_ci_workspace_refresh.h 71cdeae93533bd875b65e16fb753a74bfbc6bb49
+tests/cognitive_workspace_refresh_component_runtime.c
+9a90c61ef76f91ea228a62c8d2be272f55a1413e.
+Actually reran ./refresh-after and ./refresh-after-asan with
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and UBSAN_OPTIONS=
+halt_on_error=1 for the sanitized run; both printed the fixture
+pass message and exited successfully. Four target/journal replacements
+at probe/exact read, outage, new revision admission, idempotent retry,
+unchanged workspace and source immutability covered. Full recurrent
+runtime remains untested.
+
+### Audit 659 | 2026-12-13 | P5 Phase F | Queue-bound scan observation continuity
+
+Reconstructed exact original r2_ci_turn_queue_scan.h
+c6241acef90cc1e8660b1a8d7bc52fc0c5500f34 in /tmp/r2-audit659.
+The queue-bound visitor protects complete-turn admission, but non-turn,
+incomplete and empty pages never call it. Original durable scanner
+accepted a changed queue token during a non-turn native page callback:
+new component regression failed at line 47, exit 134. Correct every
+successful/oversized native scan page with a read wrapper that compares
+the original queue and index identities before interpretation. Keep the
+existing target check within durable checkpoint; no cross-store lock,
+global atomicity guarantee, schema or public API change. Disposable
+recent-window steps now additionally verify mode and binding after
+observation; validate required pointers, range and generation before use.
+Existing complete-turn visitor and retry behavior remain unchanged.
+The additional identity queries are a V40 measurement cost.
+The initial local patch script also failed due to a shadowed filename;
+corrected the script before compiling and testing the production patch.
+
+Production 4169cff6; regression 3b1f143f. Tested local full-file blobs
+match committed IDs exactly:
+r2_ci_turn_queue_scan.h 58fa3854a80f7f5ca2c0b305487444b978a78c15
+tests/cognitive_turn_queue_scan_component_runtime.c
+ded60b36461eb98a41a31b157000119831f37dc2.
+Actual commands in /tmp/r2-audit659:
+gcc -std=c11 -Wall -Wextra -Werror -O2 -I. tests/cognitive_turn_queue_scan_component_runtime.c -lsqlite3 -lcrypto -o queue-scan-after
+./queue-scan-after
+gcc -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -I. tests/cognitive_turn_queue_scan_component_runtime.c -lsqlite3 -lcrypto -o queue-scan-after-asan
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./queue-scan-after-asan
+Both corrected executions printed the fixture pass message, exit 0.
+Regression covers six replacement scenarios (non-turn durable and
+recent, incomplete durable and recent, empty durable and recent),
+null arguments, no durable coverage from recent visits, retained
+invalid-turn gap, failed checkpoint replay without duplicate job, and
+unchanged native source. New standalone component test, not the
+existing runtime-dependent full queue scan fixture. Oversized page
+guard added by same reader path; not separately fault-tested here.
+No main merge, physical deployment, database migration or deferred
+integration. No full V36-V40 acceptance claimed.
