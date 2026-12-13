@@ -441,31 +441,22 @@ static inline void r2_ci_reasoning_note_gap(R2CIReasoningInput *v,const R2CIConc
             r2_evidence_key_equal(key,&s->focus_rows[i].lineage.root.key)) v->gaps[i]=reason;
 }
 
-/* 2 observed gap committed, 1 input prepared, 0 no admissible utterance,
- * -1 changed selection, invalid input or allocation failure, -2 foreground yield.
- * Larger proposals remain in the durable continuation, not discarded. */
-static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
-    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *s,
+
+typedef R2CIConceptRefreshResult (*R2CIReasoningPayload)(const void *,size_t,
+    R2CISourceReader,void *,R2EvidenceScopedPage *);
+typedef int (*R2CIReasoningGapRecord)(const void *,size_t,R2CIExtendedGapReason);
+
+/* The prepared plans own no allocations. Transfer only a complete
+ * bounded set of actual utterances to the caller. Storage-specific
+ * adapters own the fresh payload and deterministic gap transactions. */
+static inline int r2_ci_reasoning_collect(const R2CIConceptSelection *s,
+    R2CIReasoningPayload payload,R2CIReasoningGapRecord gap_record,const void *context,
     R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIReasoningInput *out)
 {
-    if(!out) return -1;
-    *out=(R2CIReasoningInput){0};
-    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read ||
-        r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
-    R2CIThread t={0};
-    if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version) return -1;
-    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,
-        .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
-    /* Reserve the first opportunity for a newly linked, unclassified
-       experience. Preserve endpoints and existing source order after
-       it. A bounded inference is not exhaustive comparison coverage. */
-    if(v.total>R2_CI_CONCEPT_SOURCE_MAX || r2_ci_cumulative_plan(work,s,&v.cumulative)<0) return -1;
-    if(v.cumulative.start && v.cumulative.done==v.cumulative.total &&
-        r2_ci_synthesis_plan(work,s,&v.cumulative,&v.synthesis)<0) return -1;
-    int extended=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&v.extended);
-    if(extended<0 || !r2_ci_extended_attention_same(&v.extended,&s->extended)) return -1;
-    if(extended==1 && !v.extended.next.ref && !v.extended.progress.gaps && !v.extended.progress.deferred &&
-        r2_ci_extended_synthesis_plan(work,&v.extended.progress,s->version,&v.extended_synthesis)!=1) return -1;
+    if(!s || !payload || !gap_record || !read || !out || out->count || out->json ||
+        out->total!=s->refresh.sources.count || out->total>R2_CI_CONCEPT_SOURCE_MAX || s->version<=0)
+        return -1;
+    R2CIReasoningInput v=*out;
     for(size_t i=0;i<v.total;i++) {
         const R2CIConceptObservation *o=&s->refresh.observations[i];
         if(!o->exact_observation || o->status!=R2_CI_RESOLVED) {
@@ -474,7 +465,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
                 R2CIExtendedGapReason gap=r2_ci_extended_resolution_gap(o->status);
                 if(!gap) return -1;
                 if(yield && yield(yield_ctx)) return R2_CI_REASON_YIELDED;
-                return r2_ci_concept_selection_record_gap(binding,work,queue,index,s,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
+                return gap_record(context,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
             }
         }
     }
@@ -484,7 +475,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
        This is bounded selection, not a claim that every old root has
        received semantic review. Unavailable payloads remain omitted. */
     for(size_t k=0;k<R2_CI_HISTORY_FOCUS_MAX && older==SIZE_MAX;k++) {
-        size_t kind=((size_t)(t.version-1)%R2_CI_HISTORY_FOCUS_MAX+k)%R2_CI_HISTORY_FOCUS_MAX;
+        size_t kind=((size_t)(s->version-1)%R2_CI_HISTORY_FOCUS_MAX+k)%R2_CI_HISTORY_FOCUS_MAX;
         const R2CIHistoryRow *row=&s->refresh.sources.focus_rows[kind];
         if(!row->id) continue;
         for(size_t i=0;i<v.total;i++) if(
@@ -540,7 +531,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         }
         reads++;
         R2EvidenceScopedPage p={0};
-        R2CIConceptRefreshResult rc=r2_ci_concept_selection_payload(binding,work,queue,index,s,i,read,source,&p);
+        R2CIConceptRefreshResult rc=payload(context,i,read,source,&p);
         if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) {r2_evidence_scoped_release(&p);goto fail;}
         const R2EvidenceField *f=r2_ci_reasoning_user(p.page.records);
         if(r2_ci_reasoning_admissible_user(f)) {
@@ -556,7 +547,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
                 r2_evidence_scoped_release(&p);
                 r2_ci_reasoning_input_release(&v);
                 if(yield && yield(yield_ctx)) return R2_CI_REASON_YIELDED;
-                return r2_ci_concept_selection_record_gap(binding,work,queue,index,s,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
+                return gap_record(context,i,gap)?-1:R2_CI_REASON_GAP_COMMITTED;
             }
         }
         r2_evidence_scoped_release(&p);
@@ -570,6 +561,61 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         if(roles&R2_CI_CONCEPT_SUBJECT) v.endpoint_slots[0]=i+1;
         if(roles&R2_CI_CONCEPT_OBJECT) v.endpoint_slots[1]=i+1;
     }
+    *out=v;return 1;
+fail:
+    r2_ci_reasoning_input_release(&v);return -1;
+}
+
+typedef struct {
+    const R2CICoordinator *binding;
+    sqlite3 *work,*queue,*index;
+    const R2CIConceptSelection *selection;
+} R2CIReasoningLegacyInput;
+
+static inline R2CIConceptRefreshResult r2_ci_reasoning_legacy_payload(const void *context,size_t position,
+    R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
+{
+    const R2CIReasoningLegacyInput *b=context;
+    return r2_ci_concept_selection_payload(b->binding,b->work,b->queue,b->index,b->selection,position,read,source,out);
+}
+
+static inline int r2_ci_reasoning_legacy_gap(const void *context,size_t position,R2CIExtendedGapReason reason)
+{
+    const R2CIReasoningLegacyInput *b=context;
+    return r2_ci_concept_selection_record_gap(b->binding,b->work,b->queue,b->index,b->selection,position,reason);
+}
+
+/* 2 observed gap committed, 1 input prepared, 0 no admissible utterance,
+ * -1 changed selection, invalid input or allocation failure, -2 foreground yield.
+ * Larger proposals remain in the durable continuation, not discarded. */
+static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptSelection *s,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIReasoningInput *out)
+{
+    if(!out) return -1;
+    *out=(R2CIReasoningInput){0};
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read ||
+        r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
+    R2CIThread t={0};
+    if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version) return -1;
+    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,
+        .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
+    /* Reserve the first opportunity for a newly linked, unclassified
+       experience. Preserve endpoints and existing source order after
+       it. A bounded inference is not exhaustive comparison coverage. */
+    if(v.total>R2_CI_CONCEPT_SOURCE_MAX || r2_ci_cumulative_plan(work,s,&v.cumulative)<0) return -1;
+    if(v.cumulative.start && v.cumulative.done==v.cumulative.total &&
+        r2_ci_synthesis_plan(work,s,&v.cumulative,&v.synthesis)<0) return -1;
+    int extended=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&v.extended);
+    if(extended<0 || !r2_ci_extended_attention_same(&v.extended,&s->extended)) return -1;
+    if(extended==1 && !v.extended.next.ref && !v.extended.progress.gaps && !v.extended.progress.deferred &&
+        r2_ci_extended_synthesis_plan(work,&v.extended.progress,s->version,&v.extended_synthesis)!=1) return -1;
+    R2CIReasoningLegacyInput context={binding,work,queue,index,s};
+    int collected=r2_ci_reasoning_collect(s,r2_ci_reasoning_legacy_payload,r2_ci_reasoning_legacy_gap,
+        &context,read,source,yield,yield_ctx,&v);
+    if(collected!=1) return collected;
+    R2CIRevision considered[R2_CI_REASON_INPUT_MAX]={0};
+    for(size_t i=0;i<v.count;i++) considered[i]=v.items[i].receipt;
     if(v.extended.progress.retry.version && v.extended_slot &&
         r2_ci_extended_prior_read(work,&v.extended.progress,&v.review,&v.extended.next,
             &considered[v.extended_slot-1],&v.extended_prior)!=1) goto fail;
