@@ -65,6 +65,84 @@ class TopologyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 topology_catalog({"index": paths["index"]})
 
+    def test_case_insensitive_shared_namespace_and_independent_triggers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = {role: root / (role + ".db") for role in ("workspace", "queue", "index")}
+            self.create(paths["workspace"], """
+                PRAGMA user_version=1;
+                CREATE TABLE Shared(id INTEGER);
+                CREATE INDEX collision ON Shared(id);
+                CREATE TRIGGER separate AFTER INSERT ON Shared BEGIN SELECT 1; END;
+                CREATE TRIGGER same_trigger AFTER DELETE ON Shared BEGIN SELECT 1; END;
+            """)
+            self.create(paths["queue"], """
+                PRAGMA user_version=2;
+                CREATE TABLE shared(id INTEGER);
+                CREATE VIEW COLLISION AS SELECT id FROM shared;
+                CREATE TABLE separate(id INTEGER);
+                CREATE TRIGGER SAME_TRIGGER AFTER DELETE ON shared BEGIN SELECT 1; END;
+            """)
+            self.create(paths["index"], "CREATE TABLE other(id INTEGER);")
+            report = topology_catalog(paths)
+            self.assertTrue(report["single_file_user_version_conflict"])
+            self.assertEqual(report["table_name_collisions"], {"shared": ["workspace", "queue"]})
+            collisions = report["schema_object_name_collisions"]
+            self.assertEqual(set(collisions), {"relation:shared", "relation:collision", "trigger:same_trigger"})
+            self.assertEqual({item["type"] for item in collisions["relation:collision"]}, {"view", "index"})
+            self.assertNotIn("relation:separate", collisions)
+            self.assertNotIn("trigger:separate", collisions)
+
+    def test_transitive_view_placement_and_view_write_trigger(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "index.db"
+            self.create(path, """
+                CREATE TABLE Episodic(id INTEGER PRIMARY KEY);
+                CREATE TABLE Knowledge(id INTEGER REFERENCES EPISODIC(id));
+                CREATE VIEW local_view AS SELECT id FROM Knowledge;
+                CREATE VIEW cross_view AS SELECT local_view.id FROM local_view JOIN Episodic USING(id);
+                CREATE VIEW nested_cross AS SELECT id FROM cross_view;
+                CREATE VIEW constant_view AS SELECT 1 AS id;
+                CREATE TRIGGER view_write INSTEAD OF INSERT ON local_view BEGIN
+                    INSERT INTO Episodic VALUES(new.id); END;
+                CREATE TRIGGER dormant AFTER UPDATE OF nonexistent ON Knowledge BEGIN
+                    INSERT INTO Episodic VALUES(new.id); END;
+            """)
+            before = path.read_bytes()
+            catalog = schema_catalog(path)
+            self.assertFalse(catalog["compile_failures"], catalog["compile_failures"])
+            self.assertIn({"type": "trigger", "name": "dormant"}, catalog["unobserved_schema_programs"])
+            self.assertTrue(any(item["object"] == "local_view" and item["operation"] == "delete"
+                                for item in catalog["unsupported_view_operations"]))
+            result = index_partition(catalog, {"KNOWLEDGE"})
+            self.assertEqual(result["partitions"]["knowledge"], ["Knowledge"])
+            self.assertEqual(result["view_placements"], {"local_view": "knowledge"})
+            self.assertEqual({item["view"] for item in result["cross_file_views"]}, {"cross_view", "nested_cross"})
+            self.assertEqual({item["view"] for item in result["unresolved_views"]}, {"constant_view"})
+            self.assertEqual(len(result["cross_file_foreign_keys"]), 1)
+            self.assertFalse(result["unresolved_foreign_keys"])
+            self.assertTrue(any(item["source"] == "view_write" and item["target"] == "Episodic"
+                                for item in result["cross_file_trigger_accesses"]))
+            self.assertTrue(result["requires_explicit_cross_store_contract"])
+            self.assertFalse(result["production_equivalence_proven"])
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_unresolved_foreign_key_and_schema_program_never_imply_safe_partition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "index.db"
+            self.create(path, """
+                CREATE TABLE a(id INTEGER REFERENCES missing(id));
+                CREATE TABLE b(id INTEGER);
+                CREATE VIEW program AS SELECT id FROM b;
+                CREATE TRIGGER program AFTER INSERT ON b BEGIN SELECT 1; END;
+            """)
+            catalog = schema_catalog(path)
+            split = index_partition(catalog, {"b"})
+            self.assertEqual(len(split["unresolved_foreign_keys"]), 1)
+            self.assertTrue(catalog["unresolved_schema_accesses"])
+            self.assertTrue(split["requires_explicit_cross_store_contract"])
+            self.assertFalse(split["production_equivalence_proven"])
+
     def test_compilation_failure_not_equivalence(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "index.db"
