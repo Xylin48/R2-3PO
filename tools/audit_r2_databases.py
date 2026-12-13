@@ -71,6 +71,16 @@ def _readonly_connection(path: Path) -> sqlite3.Connection:
     return db
 
 
+def _sqlite_error_detail(exc: sqlite3.Error) -> str:
+    # A read-only SQLite connection cannot recover a hot rollback journal.
+    # Distinguish that condition from corruption or ordinary contention.
+    if (getattr(exc, "sqlite_errorcode", None) ==
+            getattr(sqlite3, "SQLITE_READONLY_ROLLBACK", 776)):
+        return ("SQLite requires hot rollback journal recovery; preserve the "
+                "database and its journal together for detached recovery")
+    return f"{type(exc).__name__}: {exc}"
+
+
 def _existing_sqlite_paths(path: Path) -> list[Path]:
     candidates = [path, *(path.with_name(path.name + suffix)
                           for suffix in ("-wal", "-shm", "-journal"))]
@@ -504,6 +514,8 @@ def _snapshot_space(paths: dict[str, Path], names: list[str], destination: Path)
         except sqlite3.OperationalError as exc:
             if (getattr(exc, "sqlite_errorcode", 0) & 255) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
                 raise sqlite3.OperationalError("database remained locked during snapshot space preflight") from exc
+            if getattr(exc, "sqlite_errorcode", None) == getattr(sqlite3, "SQLITE_READONLY_ROLLBACK", 776):
+                raise sqlite3.OperationalError(f"{name}: {_sqlite_error_detail(exc)}") from exc
             raise
         finally:
             db.close()
@@ -811,7 +823,7 @@ def audit_database(path: Path) -> dict[str, Any]:
                         {"table": table, "rows": matches}
                     )
     except sqlite3.Error as exc:
-        report["error"] = f"{type(exc).__name__}: {exc}"
+        report["error"] = _sqlite_error_detail(exc)
     finally:
         if db is not None:
             db.close()
