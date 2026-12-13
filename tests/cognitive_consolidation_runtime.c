@@ -132,6 +132,32 @@ int main(void)
     assert(!scalar(index,"SELECT count(*) FROM ci_episode;") && !scalar(index,"SELECT count(*) FROM ci_turn_receipt;") &&
         !r2_ci_consolidation_token(index,&actual_t) && !memcmp(actual_t.bytes,it.bytes,16));
     sql(index,"DROP TRIGGER replace_receipt_target;");
+    /* A new receipt is not valid if the observed revision changes
+       inside the publication transaction, even with a valid anchor. */
+    const char *revision_faults[]={
+        "UPDATE ci_source_revision SET observation=observation+1,revision=revision+1,digest=randomblob(32) WHERE owner=2 AND native_id=1;",
+        "UPDATE ci_source_revision SET status=5 WHERE owner=2 AND native_id=1;",
+        "UPDATE ci_source_revision SET digest=randomblob(32) WHERE owner=2 AND native_id=1;",
+        "UPDATE ci_source_revision SET observation=observation-1 WHERE owner=2 AND native_id=1;",
+        "DELETE FROM ci_source_revision WHERE owner=2 AND native_id=1;"
+    };
+    for(size_t i=0;i<sizeof(revision_faults)/sizeof(revision_faults[0]);i++) {
+        char *trigger=sqlite3_mprintf("CREATE TEMP TRIGGER alter_receipt_revision AFTER INSERT ON main.ci_turn_receipt "
+            "BEGIN %s END;",revision_faults[i]);
+        assert(trigger);sql(index,trigger);sqlite3_free(trigger);
+        R2CIRevision before_fault={0};
+        assert(r2_ci_revision_read(index,&k,&before_fault)==1);
+        assert(r2_ci_job_process(queue,index,&job,reader,source)==-1 &&
+            sqlite3_get_autocommit(index) && sqlite3_get_autocommit(queue));
+        assert(!scalar(index,"SELECT count(*) FROM ci_episode;") &&
+            !scalar(index,"SELECT count(*) FROM ci_member;") &&
+            !scalar(index,"SELECT count(*) FROM ci_ref;") &&
+            !scalar(index,"SELECT count(*) FROM ci_turn_receipt;"));
+        assert(r2_ci_job_read(queue,id,&current)==1 && r2_ci_job_same_claim(&job,&current) &&
+            r2_ci_revision_read(index,&k,&after)==1 && after.observation==before_fault.observation+1 &&
+            r2_ci_revision_matches(&a,&after) && sqlite3_total_changes(source)==writes);
+        sql(index,"DROP TRIGGER temp.alter_receipt_revision;");
+    }
     sql(index,"CREATE TRIGGER block_receipt BEFORE INSERT ON ci_turn_receipt BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_job_process(queue,index,&job,reader,source)==-1);
     assert(scalar(index,"SELECT count(*) FROM ci_episode;")==0 && scalar(index,"SELECT count(*) FROM ci_ref;")==0);
