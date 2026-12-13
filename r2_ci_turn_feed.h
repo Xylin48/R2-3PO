@@ -63,26 +63,26 @@ static inline int r2_ci_turn_feed_cursor_tx(sqlite3 *index,int64_t id,R2CITurnSc
  * in-place edits or a divergent restore with the same high-water mark.
  * The pointer and new range commit atomically; restart reuses the ID.
  * ATTACH means discovery work, not successful consolidation. */
-static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3 *index,
-    const R2CICoordinator *owner,const R2EvidenceBounds *bounds,int64_t *scan)
+/* Feed selection operates in an already-open write transaction.
+ * The queue token and full binding belong to the transaction owner. */
+static inline R2CIFeedResult r2_ci_turn_feed_select_using_tx(sqlite3 *index,
+    const R2EvidenceGeneration *queue,const R2EvidenceBounds *bounds,
+    R2CIIndexBinding layout,const void *layout_expected,R2CIIndexBinding bound,const void *expected,int64_t *scan)
 {
     if(!scan) return R2_CI_FEED_ERROR;
-    *scan=0;R2EvidenceGeneration token={0},target={0};
-    if(!bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
-        bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
-        !r2_ci_handoff_binding(queue,index,&token,&target) ||
-        (owner && (memcmp(token.bytes,owner->queue.bytes,16) ||
-                   memcmp(target.bytes,owner->target.bytes,16))) ||
-        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FEED_ERROR;
+    *scan=0;
+    if(!index || sqlite3_get_autocommit(index) || !bound || !r2_evidence_generation_valid(queue) ||
+        !bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
+        bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation)) return R2_CI_FEED_ERROR;
+    R2EvidenceGeneration token=*queue;
     int64_t old=0,id=0,start=0;
     R2CIFeedResult result=R2_CI_FEED_ERROR;
-    R2CITurnIndexBinding binding={.target=&target,.journal=owner?&owner->journal:NULL};
-    if(!r2_ci_turn_index_bound(index,&binding)) goto finish;
+    if(!bound(index,expected)) goto finish;
     int found=r2_ci_turn_feed_selected_tx(index,&token,&old);
     if(found<0) goto finish;
     if(found) {
         R2CITurnScan s={0};
-        if(r2_ci_turn_feed_cursor_tx(index,old,&s)!=1) goto finish;
+        if(r2_ci_turn_scan_read_using_tx(index,old,layout,layout_expected,&s)!=1) goto finish;
         if(memcmp(s.generation.bytes,bounds->generation.bytes,16)) {result=R2_CI_FEED_SOURCE_CHANGED;goto finish;}
         if(bounds->through<s.through) {result=R2_CI_FEED_REWOUND;goto finish;}
         if(!s.done) {id=old;result=R2_CI_FEED_ATTACH;goto finish;}
@@ -90,7 +90,7 @@ static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3
         if(bounds->through==start) {result=R2_CI_FEED_IDLE;goto finish;}
     }
     /* Even an empty first range establishes the observed source lineage. */
-    if(r2_ci_turn_scan_begin_range_tx(index,&bounds->generation,start,bounds->through,&token,&id)) goto finish;
+    if(r2_ci_turn_scan_begin_range_using_tx(index,&bounds->generation,start,bounds->through,&token,layout,layout_expected,&id)) goto finish;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(index,"INSERT INTO main.ci_turn_feed(queue,scan_id) VALUES(?1,?2) "
         "ON CONFLICT(queue) DO UPDATE SET scan_id=excluded.scan_id WHERE scan_id=?3;",-1,&st,NULL);
@@ -102,17 +102,36 @@ static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3
     int64_t check=0;
     if(r2_ci_turn_feed_selected_tx(index,&token,&check)!=1 || check!=id) goto finish;
     R2CITurnScan saved={0};
-    if(r2_ci_turn_feed_cursor_tx(index,id,&saved)!=1 || saved.after!=start ||
+    if(r2_ci_turn_scan_read_using_tx(index,id,layout,layout_expected,&saved)!=1 || saved.after!=start ||
         saved.through!=bounds->through || saved.done!=(start==bounds->through) ||
         memcmp(saved.generation.bytes,bounds->generation.bytes,16)) goto finish;
     result=saved.done?R2_CI_FEED_IDLE:R2_CI_FEED_ATTACH;
 finish:
-    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR && r2_ci_turn_index_bound(index,&binding)))
-        return R2_CI_FEED_ERROR;
+    if(result==R2_CI_FEED_ERROR || !bound(index,expected)) return R2_CI_FEED_ERROR;
     if(result==R2_CI_FEED_ATTACH) *scan=id;
     return result;
 }
-static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *index,
+
+
+static inline R2CIFeedResult r2_ci_turn_feed_select_bound(sqlite3 *queue,sqlite3 *index,
+    const R2CICoordinator *owner,const R2EvidenceBounds *bounds,int64_t *scan)
+{
+    if(!scan) return R2_CI_FEED_ERROR;
+    *scan=0;R2EvidenceGeneration token={0},target={0};
+    if(!bounds || bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
+        bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation) ||
+        !r2_ci_handoff_binding(queue,index,&token,&target) ||
+        (owner && (memcmp(token.bytes,owner->queue.bytes,16) ||
+                   memcmp(target.bytes,owner->target.bytes,16))) ||
+        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_FEED_ERROR;
+    R2CITurnIndexBinding binding={.target=&target,.journal=owner?&owner->journal:NULL};
+    int64_t id=0;
+    R2CIFeedResult result=r2_ci_turn_feed_select_using_tx(index,&token,bounds,NULL,NULL,
+        r2_ci_turn_index_bound,&binding,&id);
+    if(r2_ci_finish(index,result!=R2_CI_FEED_ERROR)) return R2_CI_FEED_ERROR;
+    if(result==R2_CI_FEED_ATTACH) *scan=id;
+    return result;
+}static inline R2CIFeedResult r2_ci_turn_feed_select(sqlite3 *queue,sqlite3 *index,
     const R2EvidenceBounds *bounds,int64_t *scan)
 {return r2_ci_turn_feed_select_bound(queue,index,NULL,bounds,scan);}
 
