@@ -54,6 +54,20 @@ def schema_digest(db):
                                      separators=(",", ":")).encode()).digest()
 
 
+def physical_catalog_digest(db):
+    """Stable C-compatible catalog hash; lengths are unsigned big-endian."""
+    digest = hashlib.sha256(b"R2-CI-layout-catalog-v1")
+    for row in db.execute("SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
+                          "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name"):
+        for field in row:
+            if not isinstance(field, str):
+                raise ValueError("non-text catalog field")
+            data = field.encode("utf-8")
+            digest.update(len(data).to_bytes(8, "big"))
+            digest.update(data)
+    return digest.digest()
+
+
 def exactly_one(db, sql):
     rows = db.execute(sql).fetchmany(2)
     if len(rows) != 1:
@@ -67,23 +81,33 @@ def token(value):
     return value
 
 
+def singleton(db, table, columns):
+    values = exactly_one(db, f"SELECT id,{columns} FROM main.{identifier(table)}")
+    if type(values[0]) is not int or values[0] != 1:
+        raise ValueError(f"invalid singleton identity: {table}")
+    return values[1:]
+
+
+def role_identity(w, q, i):
+    workspace, = singleton(w, "ci_workspace_meta", "store")
+    queue, qtarget = singleton(q, "ci_queue_meta", "token,target")
+    target, = singleton(i, "ci_consolidation_meta", "token")
+    journal, = singleton(i, "ci_change_meta", "token")
+    dtarget, djournal = singleton(w, "ci_delivery", "target,journal")
+    witness = singleton(i, "ci_runtime_set_v1", "workspace,queue,target,journal")
+    actual = tuple(map(token, (workspace, queue, target, journal)))
+    if (tuple(map(token, witness)) != actual or token(qtarget) != target or
+            token(dtarget) != target or token(djournal) != journal):
+        raise ValueError("cognitive lineage differs from its runtime-set witness")
+    return actual
+
+
 def source_identity(stores):
     for role, db in stores.items():
         if (exactly_one(db, "PRAGMA main.application_id")[0] != ROLE_IDS[role] or
                 exactly_one(db, "PRAGMA main.user_version")[0] != VERSION):
             raise ValueError(f"unexpected source role/version: {role}")
-    w, q, i = (stores[name] for name in ROLES)
-    workspace, = exactly_one(w, "SELECT store FROM main.ci_workspace_meta WHERE id=1")
-    queue, qtarget = exactly_one(q, "SELECT token,target FROM main.ci_queue_meta WHERE id=1")
-    target, = exactly_one(i, "SELECT token FROM main.ci_consolidation_meta WHERE id=1")
-    journal, = exactly_one(i, "SELECT token FROM main.ci_change_meta WHERE id=1")
-    dtarget, djournal = exactly_one(w, "SELECT target,journal FROM main.ci_delivery WHERE id=1")
-    witness = exactly_one(i, "SELECT workspace,queue,target,journal FROM main.ci_runtime_set_v1 WHERE id=1")
-    actual = tuple(map(token, (workspace, queue, target, journal)))
-    if (tuple(map(token, witness)) != actual or token(qtarget) != target or
-            token(dtarget) != target or token(djournal) != journal):
-        raise ValueError("source cognitive lineage differs from its runtime-set witness")
-    return actual
+    return role_identity(*(stores[name] for name in ROLES))
 
 
 def check_integrity(db):
@@ -97,7 +121,7 @@ def clone_role(source, clone, role):
     source.backup(clone)
     check_integrity(clone)
     names = {name: kind for kind, name, _, _ in objects(clone)}
-    if any(name.startswith(("r2w_", "r2i_")) for name in names):
+    if any(name_key(name).startswith(("r2w_", "r2i_")) for name in names):
         raise ValueError("source contains reserved prototype namespace")
     if role not in PREFIX:
         if set(STAGE_TABLES) & names.keys() or STAGE_TRIGGERS & names.keys():
@@ -272,14 +296,18 @@ def build(stores, dest, source_seal):
             dest.executemany(f"INSERT INTO main.{META_TABLE} VALUES(?,?,?,?)",
                              [(role, ROLE_IDS[role], VERSION, digests[role]) for role in ROLES])
             dest.execute(f"CREATE TABLE main.{SEAL_TABLE}(id INTEGER PRIMARY KEY CHECK(id=1),"
-                         "manifest BLOB NOT NULL CHECK(length(manifest)=32))")
-            dest.execute(f"INSERT INTO main.{SEAL_TABLE} VALUES(1,?)", (source_seal,))
+                         "manifest BLOB NOT NULL CHECK(typeof(manifest)='blob' AND length(manifest)=32),"
+                         "catalog BLOB NOT NULL CHECK(typeof(catalog)='blob' AND length(catalog)=32))")
+            catalog_hash = physical_catalog_digest(dest)
+            dest.execute(f"INSERT INTO main.{SEAL_TABLE} VALUES(1,?,?)", (source_seal, catalog_hash))
             dest.execute(f"PRAGMA main.application_id={APPLICATION_ID}")
             dest.execute(f"PRAGMA main.user_version={VERSION}")
             expected = {(kind, name, owner) for _, kind, name, owner, _ in catalog}
             expected.update({("table", META_TABLE, META_TABLE), ("table", SEAL_TABLE, SEAL_TABLE)})
             if {(kind, name, owner) for kind, name, owner, _ in objects(dest)} != expected:
                 raise ValueError("destination schema inventory differs")
+            if role_identity(dest, dest, dest) != identity:
+                raise ValueError("destination cognitive lineage differs")
             check_integrity(dest)
             dest.commit()
         except BaseException:
@@ -291,6 +319,7 @@ def build(stores, dest, source_seal):
             raise ValueError("cannot restore foreign key enforcement")
     return {"application_id": APPLICATION_ID, "version": VERSION,
             "rows_by_table": counts, "source_manifest_sha256": source_seal.hex(),
+            "physical_catalog_sha256": catalog_hash.hex(),
             "source_schema_sha256": {role: digest.hex() for role, digest in digests.items()},
             "lineage": [value.hex() for value in identity],
             "production_equivalence_proven": False}
@@ -327,6 +356,10 @@ def from_snapshot(snapshot, output):
         fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(fd)
+        except OSError as exc:
+            # Publication already occurred. Never remove the only visible
+            # completed file on uncertain directory durability.
+            raise OSError("prototype published; directory durability not confirmed") from exc
         finally:
             os.close(fd)
         return report
