@@ -152,6 +152,9 @@ class LocalOllama(BaseHTTPRequestHandler):
     compatibility_writes: dict[str, tuple[str, str]] = {}
     compatibility_diary_entry: str | None = None
     compatibility_retrieval_plans: dict[str, str] = {}
+    # Optional scripted decision over actual native cognitive input.
+    # None leaves the ordinary offline model fixture unchanged.
+    compatibility_reasoning = None
     requests: list[dict] = []
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
@@ -347,6 +350,11 @@ class LocalOllama(BaseHTTPRequestHandler):
                      "I will read it.\n[READ] large-fixture.txt")
         if system.startswith("Consider whether these two historical utterances"):
             reply = '{"proposal":null}'
+        elif (system.startswith("Review your provisional concept using the supplied historical user utterances")
+              and current_index >= 0 and type(self).compatibility_reasoning is not None):
+            decision = type(self).compatibility_reasoning(user_messages[current_index])
+            if decision is not None:
+                reply = decision
         done_reason = "stop"
         message = {"role": "assistant", "content": reply}
         if current_index >= 0 and user_messages[current_index] == GREETING and foreground:
