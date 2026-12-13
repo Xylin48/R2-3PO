@@ -88,15 +88,14 @@ static inline int r2_ci_stage_load_named(sqlite3 *db,R2CIStageNames names,const 
 }
 
 /* Initialize once, allowing exact replay without overwriting an existing row. */
-static inline int r2_ci_stage_begin_named(sqlite3 *db,R2CIStageNames names,const R2CIExtendedManifest *header)
+static inline int r2_ci_stage_begin_named_tx(sqlite3 *db,R2CIStageNames names,const R2CIExtendedManifest *header)
 {
     if(!db || !header) return -1;
     R2CIExtendedManifest m=*header;
     R2CIExtendedManifestCursor initial={0};
     R2CIExtendedWire w={.limit=sizeof(w.bytes)};
     if(r2_ci_extended_manifest_cursor_init(&m,&initial) || r2_ci_wire_header(&w,&m) ||
-        !sqlite3_get_autocommit(db) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     int64_t before=0,after=0;
     int ok=!r2_ci_stage_epoch_named(db,names,m.digest,&before);
     sqlite3_stmt *st=NULL;
@@ -113,7 +112,14 @@ static inline int r2_ci_stage_begin_named(sqlite3 *db,R2CIStageNames names,const
         !r2_ci_wire_header(&exact,&s.header) && exact.at==w.at &&
         !memcmp(exact.bytes,w.bytes,w.at) &&
         !r2_ci_stage_epoch_named(db,names,m.digest,&after) && after>=before && after-before==added;
-    return r2_ci_finish(db,ok);
+    return ok?0:-1;
+}
+
+static inline int r2_ci_stage_begin_named(sqlite3 *db,R2CIStageNames names,const R2CIExtendedManifest *header)
+{
+    if(!db || !header || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    return r2_ci_finish(db,!r2_ci_stage_begin_named_tx(db,names,header));
 }
 
 /* Validate the SQL identity independently against the exchanged record. */
@@ -195,13 +201,14 @@ static inline int r2_ci_stage_save_tx_named(sqlite3 *db,R2CIStageNames names,R2C
 
 /* 1 new frame, 0 byte-identical replay, -1 rejected. Commit the record,
  * progress and optional terminal receipt together, even at the destination. */
-static inline int r2_ci_stage_append_expected_named(sqlite3 *db,R2CIStageNames names,const unsigned char id[32],int64_t position,
+static inline int r2_ci_stage_append_expected_named_tx(sqlite3 *db,R2CIStageNames names,const unsigned char id[32],int64_t position,
     const R2CIExtendedFrame *frame,const unsigned char *expected_seal)
 {
+    if(!db || !id || !frame) return -1;
     R2CIExtendedFrame f=*frame;
     R2CIExtendedWire wire={.limit=sizeof(wire.bytes)};
-    if(position<1 || r2_ci_wire_frame(&wire,&f) || !sqlite3_get_autocommit(db) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(position<1 || r2_ci_wire_frame(&wire,&f) || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIExtendedStage s={0};
     int64_t before=0,after=0;
     int ok=!r2_ci_stage_epoch_named(db,names,id,&before) && r2_ci_stage_load_named(db,names,id,&s)==1,added=0;
@@ -230,7 +237,16 @@ static inline int r2_ci_stage_append_expected_named(sqlite3 *db,R2CIStageNames n
         }
         added=ok;
     }
-    return r2_ci_finish(db,ok)?-1:added;
+    return ok?added:-1;
+}
+
+static inline int r2_ci_stage_append_expected_named(sqlite3 *db,R2CIStageNames names,const unsigned char id[32],int64_t position,
+    const R2CIExtendedFrame *frame,const unsigned char *expected_seal)
+{
+    if(!db || !id || !frame || position<1 || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_stage_append_expected_named_tx(db,names,id,position,frame,expected_seal);
+    return r2_ci_finish(db,n>=0)?-1:n;
 }
 
 static inline int r2_ci_stage_append_named(sqlite3 *db,R2CIStageNames names,const unsigned char id[32],int64_t position,
@@ -279,15 +295,15 @@ static inline int r2_ci_stage_verified_cursor_named(sqlite3 *db,R2CIStageNames n
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
-static inline int r2_ci_stage_verify_durable_named(sqlite3 *db,R2CIStageNames names,const unsigned char id[32])
+static inline int r2_ci_stage_verify_durable_named_tx(sqlite3 *db,R2CIStageNames names,const unsigned char id[32])
 {
-    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!db || !id || sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIExtendedStage s={0};
     R2CIExtendedManifestCursor cursor={0};
     int64_t pos=0,epoch=0,after=0;int verified=0;
     int ok=!r2_ci_stage_epoch_named(db,names,id,&epoch) && r2_ci_stage_load_named(db,names,id,&s)==1 &&
         !r2_ci_stage_verified_cursor_named(db,names,&s,&pos,&cursor,&verified);
-    if(!ok || verified) return r2_ci_finish(db,ok)?-1:0;
+    if(!ok || verified) return ok?0:-1;
     R2CIExtendedFrame frame={0};
     unsigned char seal[32],checksum[32];
     R2CIExtendedWire wire={.limit=sizeof(wire.bytes)};
@@ -316,7 +332,15 @@ static inline int r2_ci_stage_verify_durable_named(sqlite3 *db,R2CIStageNames na
             !memcmp(exact.bytes,wire.bytes,wire.at) &&
             !r2_ci_stage_epoch_named(db,names,id,&after) && after==epoch;
     }
-    return r2_ci_finish(db,ok)?-1:1;
+    return ok?1:-1;
+}
+
+static inline int r2_ci_stage_verify_durable_named(sqlite3 *db,R2CIStageNames names,const unsigned char id[32])
+{
+    if(!db || !id || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_stage_verify_durable_named_tx(db,names,id);
+    return r2_ci_finish(db,n>=0)?-1:n;
 }
 
 /* Existing callers retain their original names and independent-file semantics.
