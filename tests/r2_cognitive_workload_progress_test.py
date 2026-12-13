@@ -1,9 +1,13 @@
 """Synthetic file-backed regression for V40's read-only progress observer."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
+import r2_cognitive_workload_progress as observer
 from r2_cognitive_workload_progress import progress
 
 G, Q, T, D, E = b'g'*16, b'q'*16, b't'*16, b'd'*32, b'e'*32
@@ -141,6 +145,65 @@ class ProgressTest(unittest.TestCase):
         result = progress(self.workspace,self.cohorts)['cohorts']
         self.assertEqual([result[n]['remaining'] for n in self.cohorts],[0,0,1])
         self.assertEqual(result['foreground']['historical_admitted'],0)
+
+    def test_queue_snapshot_precedes_concurrent_publication(self):
+        self.revision(); self.job(episode=None,state=2)
+        for path in (self.queue,self.index):
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute('PRAGMA journal_mode=WAL').fetchone(),('wal',))
+        queue_sampled, published = threading.Event(), threading.Event()
+        original_ro = observer.ro
+
+        def wait_for_publication(path):
+            if path == self.index:
+                queue_sampled.set()
+                if not published.wait(5): raise TimeoutError('publication barrier')
+            return original_ro(path)
+
+        def writer():
+            if not queue_sampled.wait(5): raise TimeoutError('queue sampling barrier')
+            try:
+                self.receipt()
+                self.sql(self.queue,'UPDATE ci_job SET episode=10,state=5')
+            finally: published.set()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(writer)
+            with patch.object(observer,'ro',side_effect=wait_for_publication):
+                first = self.observe()
+            future.result(timeout=5)
+        self.assertEqual((first['published'],first['acknowledged'],first['remaining']),(1,0,1))
+        self.assertEqual(self.observe()['remaining'],0)
+
+    def test_large_immutable_cohorts(self):
+        # Same default history and concurrent-append sizes as the V40
+        # runner. This measures only the observer, not a native scheduler.
+        counts = (4096,128,32)
+        total = sum(counts)
+        self.cohorts = {'historical':set(range(1,4097)),
+                        'appended':set(range(4097,4225)),
+                        'foreground':set(range(4225,total+1))}
+        with closing(sqlite3.connect(self.queue)) as db, db:
+            db.executemany('INSERT INTO ci_job VALUES(?,2,1,?,1,?,?,5,1)',
+                           ((G,i,D,i) for i in range(1,total+1)))
+        with closing(sqlite3.connect(self.index)) as db, db:
+            db.executemany('INSERT INTO ci_episode VALUES(?,\'conversation_turn\',?)',
+                           ((i,i) for i in range(1,total+1)))
+            db.executemany('INSERT INTO ci_ref VALUES(?,?,2,?)',
+                           ((i,G,i) for i in range(1,total+1)))
+            db.executemany('INSERT INTO ci_member VALUES(?,?,1)',
+                           ((i,i) for i in range(1,total+1)))
+            db.executemany('INSERT INTO ci_turn_receipt VALUES(?,2,1,?,1,?,?)',
+                           ((G,i,D,i) for i in range(1,total+1)))
+            db.executemany('INSERT INTO ci_source_revision VALUES(?,2,?,1,1,1,1,1,?)',
+                           ((G,i,D) for i in range(1,total+1)))
+        result = progress(self.workspace,self.cohorts)['cohorts']
+        self.assertEqual([c['acknowledged'] for c in result.values()],list(counts))
+        self.assertEqual([c['remaining'] for c in result.values()],[0,0,0])
+        self.sql(self.index,'UPDATE ci_source_revision SET observation=2,revision=2,digest=? WHERE native_id IN (1,4097,4225)',E)
+        result = progress(self.workspace,self.cohorts)['cohorts']
+        self.assertEqual([c['remaining'] for c in result.values()],[1,1,1])
+        self.assertEqual([c['historical_only'] for c in result.values()],[1,1,1])
 
     def test_no_mutation_and_malformed_registry(self):
         self.complete()
