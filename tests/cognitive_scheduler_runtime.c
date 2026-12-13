@@ -842,6 +842,13 @@ static void native_set_continuity(void)
     assert(!close(lock) && !rmdir(dir));
 }
 
+static int fixed_source_bounds(void *ctx,R2EvidenceBounds *out)
+{
+    if(!ctx) return -1;
+    *out=*(const R2EvidenceBounds *)ctx;
+    return 0;
+}
+
 static void external_store_ownership(void)
 {
     char root[]="/tmp/r2-ci-lock-root-XXXXXX",other[]="/tmp/r2-ci-lock-other-XXXXXX";
@@ -855,6 +862,11 @@ static void external_store_ownership(void)
     size_t q[5]={2,2,2,2,2};
     assert(r2_ci_scheduler_open_native(&first,paths[0],paths[1],paths[2],q,a)==R2_CI_PREPARE_OK);
     assert(first.derived_locks.count==1);
+    R2EvidenceBounds source={.owner=R2_EVIDENCE_LIFE_LOG,.through=12};
+    memset(source.generation.bytes,7,16);
+    int64_t scan=0;
+    assert(r2_ci_turn_feed_select_bound(first.queue,first.index,&first.recurrent.maintenance,&source,&scan)==R2_CI_FEED_ATTACH);
+    assert(scan>0);
     assert(r2_ci_scheduler_open_native(&second,paths[0],paths[1],paths[2],q,b)==R2_CI_PREPARE_PREFLIGHT);
     assert(!second.ready && !second.derived_locks.count);
     assert(r2_ci_native_set_read(b,&(R2CICoordinator){0})==0);
@@ -863,8 +875,25 @@ static void external_store_ownership(void)
     r2_ci_scheduler_close(&first);
     assert(!flock(probe,LOCK_EX|LOCK_NB));
     assert(!close(probe));
-    /* A normal restart of the same native root can reacquire the lease. */
-    assert(r2_ci_scheduler_open_native(&first,paths[0],paths[1],paths[2],q,a)==R2_CI_PREPARE_OK);
+    /* A sequential attach from another native generation or a rewind
+       must fail before publishing a witness, even with no prior marker. */
+    R2EvidenceBounds foreign=source;
+    foreign.generation.bytes[0]^=1;
+    assert(r2_ci_scheduler_open_native_bound(&second,paths[0],paths[1],paths[2],q,b,
+        fixed_source_bounds,&foreign)==R2_CI_PREPARE_PREFLIGHT);
+    foreign=source;foreign.through=11;
+    assert(r2_ci_scheduler_open_native_bound(&second,paths[0],paths[1],paths[2],q,b,
+        fixed_source_bounds,&foreign)==R2_CI_PREPARE_PREFLIGHT);
+    assert(r2_ci_scheduler_open_native_bound(&second,paths[0],paths[1],paths[2],q,b,
+        fixed_source_bounds,NULL)==R2_CI_PREPARE_PREFLIGHT);
+    assert(r2_ci_native_set_read(b,&(R2CICoordinator){0})==0);
+    /* A normal restart of the same native root can reacquire the lease
+       and preserve the original selected scan with a later high-water. */
+    source.through=13;
+    assert(r2_ci_scheduler_open_native_bound(&first,paths[0],paths[1],paths[2],q,a,
+        fixed_source_bounds,&source)==R2_CI_PREPARE_OK);
+    assert(r2_ci_turn_feed_select_bound(first.queue,first.index,&first.recurrent.maintenance,&source,&scan)==R2_CI_FEED_ATTACH);
+    assert(scan>0 && scalar(first.index,"SELECT count(*) FROM ci_turn_scan;")==1);
     r2_ci_scheduler_close(&first);
     for(int i=0;i<3;i++) assert(!unlink(paths[i]));
     assert(!unlinkat(a,R2_CI_NATIVE_SET_MARKER,0));

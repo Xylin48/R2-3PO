@@ -315,3 +315,20 @@ for independent installations. These are cooperative Linux directory locks,
 not protection against older/noncooperating processes, arbitrary external
 renames, or independent device writers. Stop those writers before capture.
 No native or derived ownership, schema, or database path is relocated.
+
+
+### Existing append-feed source check
+
+Before production attaches a configured set or publishes a native witness,
+the native Life Log owner supplies its current generation and high-water
+from one read snapshot. If the queue already selects a durable append feed,
+read-only preflight requires its original generation and pinned bound to
+match the native source (the current maximum may be higher). Writable
+preparation repeats that derived check under the held directory locks.
+A foreign generation, rewound source or unavailable selected source
+cannot be accepted as a new installation. No selected feed remains a
+valid earlier/un-enrolled configuration; historical generations are not
+purged or rewritten. This does not detect divergent same-generation
+restores at equal/high enough watermarks or certify an unselected
+legacy set's entire historical lineage. Detached audit still checks
+the broader handoffs. Explicit native enrollment remains unchanged.

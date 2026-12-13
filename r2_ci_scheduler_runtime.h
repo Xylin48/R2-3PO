@@ -154,9 +154,41 @@ static inline int r2_ci_scheduler_legacy_workspace(sqlite3 *work,sqlite3 *queue,
     }
     return 0;
 }
+/* A selected feed is the durable append-discovery lineage for this
+ * exact queue, including a completed empty range. Check it BEFORE
+ * attaching a native source or publishing a new native witness.
+ * No selected feed is a valid legacy/un-enrolled state; historical
+ * observations outside the selected feed are not treated as deletion. */
+static inline int r2_ci_scheduler_native_feed(sqlite3 *queue,sqlite3 *index,
+    const R2EvidenceBounds *bounds)
+{
+    int existing=0;
+    int64_t present=0;
+    if(r2_ci_runtime_classify_store(queue,R2_CI_QUEUE_APP_ID,1,&existing) ||
+        r2_ci_scalar(index,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_turn_feed' COLLATE NOCASE;",&present))
+        return -1;
+    if(!existing || !present) return 0;
+    if(present!=1) return -1;
+    R2EvidenceGeneration token={0},target={0};
+    if(r2_ci_queue_token(queue,&token,&target) ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t selected=0;
+    int found=r2_ci_turn_feed_selected_tx(index,&token,&selected);
+    int ok=found>=0;
+    if(found==1) {
+        R2CITurnScan scan={0};
+        ok=bounds && bounds->owner==R2_EVIDENCE_LIFE_LOG && bounds->through>=0 &&
+            bounds->excluded_nonpositive>=0 && r2_evidence_generation_valid(&bounds->generation) &&
+            r2_ci_turn_feed_cursor_tx(index,selected,&scan)==1 &&
+            !memcmp(scan.generation.bytes,bounds->generation.bytes,16) && scan.through<=bounds->through;
+    }
+    return r2_ci_finish(index,ok);
+}
+
 static inline R2CIPrepare r2_ci_scheduler_path_preflight(
     const char *const paths[R2_CI_STORE_ROLES],const R2CIStorePath checked[R2_CI_STORE_ROLES],
-    const size_t quota[R2_CI_WORKSPACE_CLASSES],const R2CICoordinator *expected)
+    const size_t quota[R2_CI_WORKSPACE_CLASSES],const R2CICoordinator *expected,
+    int check_source,const R2EvidenceBounds *bounds)
 {
     sqlite3 *db[R2_CI_STORE_ROLES]={0};R2CIPrepare rc=R2_CI_PREPARE_PREFLIGHT;
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
@@ -168,6 +200,8 @@ static inline R2CIPrepare r2_ci_scheduler_path_preflight(
     }
     rc=r2_ci_runtime_preflight(db[0],db[1],db[2],quota);
     if(rc==R2_CI_PREPARE_OK && r2_ci_scheduler_legacy_workspace(db[0],db[1],db[2]))
+        rc=R2_CI_PREPARE_PREFLIGHT;
+    if(rc==R2_CI_PREPARE_OK && check_source && r2_ci_scheduler_native_feed(db[1],db[2],bounds))
         rc=R2_CI_PREPARE_PREFLIGHT;
     if(rc==R2_CI_PREPARE_OK && expected) {
         R2CICoordinator actual={0};
@@ -181,7 +215,7 @@ done:
 static inline R2CIPrepare r2_ci_scheduler_open_checked(R2CISchedulerRuntime *s,
     const char *work,const char *queue,const char *index,
     const size_t quota[R2_CI_WORKSPACE_CLASSES],const R2CICoordinator *expected,
-    const R2CIStorePath *locked_paths)
+    const R2CIStorePath *locked_paths,int check_source,const R2EvidenceBounds *bounds)
 {
     if(!s || s->ready || s->work || s->queue || s->index ||
         !work || work[0]!='/' || !queue || queue[0]!='/' || !index || index[0]!='/' ||
@@ -193,7 +227,7 @@ static inline R2CIPrepare r2_ci_scheduler_open_checked(R2CISchedulerRuntime *s,
     if(locked_paths)
         for(size_t i=0;i<R2_CI_STORE_ROLES;i++)
             if(!r2_ci_store_paths_same_main(&locked_paths[i],&initial[i],0)) return R2_CI_PREPARE_PREFLIGHT;
-    R2CIPrepare preflight=r2_ci_scheduler_path_preflight(paths,initial,quota,expected);
+    R2CIPrepare preflight=r2_ci_scheduler_path_preflight(paths,initial,quota,expected,check_source,bounds);
     if(preflight!=R2_CI_PREPARE_OK) return preflight;
     if(r2_ci_store_paths_check(paths,current)) return R2_CI_PREPARE_PREFLIGHT;
     for(size_t i=0;i<R2_CI_STORE_ROLES;i++)
@@ -228,6 +262,10 @@ static inline R2CIPrepare r2_ci_scheduler_open_checked(R2CISchedulerRuntime *s,
             r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
         }
     }
+    if(check_source && (sqlite3_exec(s->index,"PRAGMA foreign_keys=ON;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_scheduler_native_feed(s->queue,s->index,bounds))) {
+        r2_ci_scheduler_close(s);return R2_CI_PREPARE_PREFLIGHT;
+    }
     R2CIPrepare rc=r2_ci_runtime_prepare(&s->recurrent,s->work,s->queue,s->index,quota);
     if(rc!=R2_CI_PREPARE_OK || r2_ci_recurrent_enable_concepts(&s->recurrent,s->work,s->queue,s->index) ||
         r2_ci_runtime_set_publish(s->work,s->queue,s->index,&s->recurrent.maintenance)) {
@@ -241,7 +279,7 @@ static inline R2CIPrepare r2_ci_scheduler_open_checked(R2CISchedulerRuntime *s,
 static inline R2CIPrepare r2_ci_scheduler_open_expected(R2CISchedulerRuntime *s,
     const char *work,const char *queue,const char *index,
     const size_t quota[R2_CI_WORKSPACE_CLASSES],const R2CICoordinator *expected)
-{return r2_ci_scheduler_open_checked(s,work,queue,index,quota,expected,NULL);}
+{return r2_ci_scheduler_open_checked(s,work,queue,index,quota,expected,NULL,0,NULL);}
 
 static inline R2CIPrepare r2_ci_scheduler_open(R2CISchedulerRuntime *s,
     const char *work,const char *queue,const char *index,
@@ -274,9 +312,9 @@ static inline int r2_ci_scheduler_native_paths(int dir,const char *const paths[R
 
 /* Native production entry point; optional builds without configured paths
  * never call it. The native lock must be held for the core lifetime. */
-static inline R2CIPrepare r2_ci_scheduler_open_native(R2CISchedulerRuntime *s,
+static inline R2CIPrepare r2_ci_scheduler_open_native_bound(R2CISchedulerRuntime *s,
     const char *work,const char *queue,const char *index,
-    const size_t quota[R2_CI_WORKSPACE_CLASSES],int locked_dir)
+    const size_t quota[R2_CI_WORKSPACE_CLASSES],int locked_dir,R2CIBoundsReader read,void *context)
 {
     R2CICoordinator saved={0};
     const char *paths[R2_CI_STORE_ROLES]={work,queue,index};
@@ -287,7 +325,13 @@ static inline R2CIPrepare r2_ci_scheduler_open_native(R2CISchedulerRuntime *s,
     int state=r2_ci_native_set_read(locked_dir,&saved);
     if(state<0 || r2_ci_scheduler_native_paths(locked_dir,paths,checked) ||
         r2_ci_store_locks_acquire(paths,checked,locked_dir,&locks)) return R2_CI_PREPARE_PREFLIGHT;
-    R2CIPrepare rc=r2_ci_scheduler_open_checked(s,work,queue,index,quota,state?&saved:NULL,checked);
+    /* The source owner supplies generation and high-water in one native
+       snapshot, outside all derived transactions. Explicit enrollment
+       still occurs later; lack of generation cannot authorize a feed. */
+    R2EvidenceBounds bounds={0};
+    int have_bounds=read && !read(context,&bounds);
+    R2CIPrepare rc=r2_ci_scheduler_open_checked(s,work,queue,index,quota,state?&saved:NULL,checked,
+        read!=NULL,have_bounds?&bounds:NULL);
     if(rc!=R2_CI_PREPARE_OK) {r2_ci_store_locks_release(&locks);return rc;}
     s->derived_locks=locks;
     if(r2_ci_native_set_publish(locked_dir,&s->recurrent.maintenance)) {
@@ -295,6 +339,13 @@ static inline R2CIPrepare r2_ci_scheduler_open_native(R2CISchedulerRuntime *s,
     }
     return R2_CI_PREPARE_OK;
 }
+
+/* Standalone component entry point without a native source callback.
+ * Actual core startup uses the source-bound entry point above. */
+static inline R2CIPrepare r2_ci_scheduler_open_native(R2CISchedulerRuntime *s,
+    const char *work,const char *queue,const char *index,
+    const size_t quota[R2_CI_WORKSPACE_CLASSES],int locked_dir)
+{return r2_ci_scheduler_open_native_bound(s,work,queue,index,quota,locked_dir,NULL,NULL);}
 
 /* The caller already exclusively holds this directory descriptor for
  * the whole native core lifetime. Only attempts marked under that same

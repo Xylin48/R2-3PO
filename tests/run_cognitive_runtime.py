@@ -16,6 +16,14 @@ def blob(path):
     return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
 
 
+# These two fixtures exercise real syscall failure boundaries via GNU
+# ld wrapping. Other fixtures must retain ordinary libc behavior.
+FAULT_WRAPS = {
+    "cognitive_native_set_fault_runtime": ("openat", "read", "write", "fsync", "linkat", "unlinkat"),
+    "native_provision_fault_runtime": ("openat", "fsync", "unlinkat"),
+}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sanitize", action="store_true", help="Enable address and undefined behavior sanitizers")
@@ -23,7 +31,8 @@ def main():
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("timeout must be positive")
-    fixtures = sorted(ROOT.glob("tests/cognitive_*runtime.c"))
+    fixtures = sorted([*ROOT.glob("tests/cognitive_*runtime.c"),
+                       *ROOT.glob("tests/native_provision*runtime.c")])
     if not fixtures:
         parser.error("No cognitive runtime fixtures found")
     compiler = shlex.split(os.environ.get("CC", "cc"))
@@ -37,7 +46,7 @@ def main():
         env["UBSAN_OPTIONS"] = "halt_on_error=1"
     failed = []
     print(f"Discovered {len(fixtures)} native cognitive fixtures", flush=True)
-    for header in sorted(ROOT.glob("r2_ci_*.h")) + sorted(ROOT.glob("r2_evidence*.h")) + [ROOT / "r2_input.h"]:
+    for header in sorted(ROOT.glob("r2_ci_*.h")) + sorted(ROOT.glob("r2_evidence*.h")) + [ROOT / "r2_input.h", ROOT / "r2_native_provision.h"]:
         print(f"INPUT {header.relative_to(ROOT)} {blob(header)}", flush=True)
     with tempfile.TemporaryDirectory(prefix="r2-cognitive-runtime-") as directory:
         root = Path(directory)
@@ -47,8 +56,9 @@ def main():
             isolated.mkdir()
             binary = isolated / "fixture"
             print(f"TEST {fixture.relative_to(ROOT)} {blob(fixture)}", flush=True)
+            wraps = ["-Wl,--wrap=" + symbol for symbol in FAULT_WRAPS.get(name, ())]
             try:
-                subprocess.run(compiler + flags + [str(fixture), "-o", str(binary), "-lsqlite3", "-lcrypto", "-ljson-c"],
+                subprocess.run(compiler + flags + [str(fixture), "-o", str(binary), "-lsqlite3", "-lcrypto", "-ljson-c", *wraps],
                                cwd=isolated, check=True, timeout=args.timeout, env=env)
                 subprocess.run([str(binary)], cwd=isolated, check=True, timeout=args.timeout, env=env)
             except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
