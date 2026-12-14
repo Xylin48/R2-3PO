@@ -133,7 +133,8 @@ static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dep
     if(yield && yield(yield_context)) return R2_CI_PREPARED_KDEP_YIELDED;
     R2CIPreparedKnowledgeDependencyCheck c={m,o,&d,R2_CI_PREPARED_KDEP_ERROR};
     int n=r2_ci_prepared_read_current(source,knowledge,m,r2_ci_prepared_knowledge_dependency_check,&c);
-    if(n) return n==1?R2_CI_PREPARED_KDEP_WAIT:R2_CI_PREPARED_KDEP_ERROR;
+    if(n) return n==-2?R2_CI_PREPARED_KDEP_RECOVERY_REQUIRED:
+        n==1?R2_CI_PREPARED_KDEP_WAIT:R2_CI_PREPARED_KDEP_ERROR;
     *out=d;return c.status;
 }
 #endif
