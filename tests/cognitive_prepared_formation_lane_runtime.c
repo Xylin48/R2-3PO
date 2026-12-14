@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_formation_lane.h"
+#include "r2_ci_test_rollback.h"
 
 typedef struct {R2CIPreparedConnections *p;sqlite3 *native;int reads,yields,invalid;const char *mode;int64_t unavailable;} Fixture;
 static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
@@ -60,6 +61,13 @@ int main(int argc,char **argv)
                 !newer.has_revision || newer.revision.observation<=witness.observed.revision.observation) return 2;
             status=r2_ci_prepared_formation_terminal_observed(&p,&offer,requested,&witness,&report.disposition,&report.replayed);
         } else status=r2_ci_prepared_formation_terminal(&p,&offer,requested,&report.disposition,&report.replayed);
+    } else if(!strcmp(ctx.mode,"recover-select") || !strcmp(ctx.mode,"recover-read")) {
+        R2CIPreparedFormationCursor saved=cursor;
+        R2CITestRollbackFault fault={0};
+        if(r2_ci_test_rollback_install(p.queue,&fault,!strcmp(ctx.mode,"recover-select")?1:2)) return 2;
+        status=r2_ci_prepared_formation_next_mode(&p,&cursor,reader,&ctx,NULL,NULL,&in,&report);
+        if(r2_ci_test_rollback_release(p.queue,&fault) || status!=R2_CI_PREPARED_LANE_RECOVERY_REQUIRED ||
+            cursor.after!=saved.after || cursor.through!=saved.through || ctx.reads || in.offer.id) return 2;
     } else status=r2_ci_prepared_formation_next_mode(&p,&cursor,reader,&ctx,yield,&ctx,&in,&report);
     if(ctx.invalid || !r2_ci_prepared_formation_connections(&p) || !sqlite3_get_autocommit(native) || sqlite3_next_stmt(native,NULL)) return 2;
     if(in.offer.id && (status!=R2_CI_PREPARED_LANE_INPUT || in.offer.id!=report.selected || !r2_ci_formation_input_valid(&in))) return 2;
