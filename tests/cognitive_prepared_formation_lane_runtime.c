@@ -46,7 +46,20 @@ int main(int argc,char **argv)
         if(!strcmp(ctx.mode,"terminal-wrong")) offer.generation.bytes[0]^=1;
         if(!strcmp(ctx.mode,"terminal-deny")) sqlite3_commit_hook(p.queue,deny,NULL);
         R2CIFormationState requested=!strcmp(ctx.mode,"terminal-defer")?R2_CI_FORM_DEFERRED:R2_CI_FORM_OBSOLETE;
-        status=r2_ci_prepared_formation_terminal(&p,&offer,requested,&report.disposition,&report.replayed);
+        if(!strcmp(ctx.mode,"terminal-stale-witness")) {
+            R2CIPreparedFormationWitness witness={0};
+            R2CIFormationInput unused={0};
+            if(r2_ci_prepared_formation_prepare_observed(p.episodic,p.knowledge,&p.manifest,&offer,
+                reader,&ctx,NULL,NULL,&unused,&witness)!=R2_CI_FORMATION_STALE || !witness.valid ||
+                witness.observed.resolution!=R2_CI_MISSING || !witness.observed.has_revision) return 2;
+            R2CIPreparedEvidence newer={0};R2EvidenceScopedPage page={0};
+            R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe(p.episodic,p.knowledge,&p.manifest,
+                &witness.key,reader,&ctx,1,&newer,&page);
+            r2_evidence_scoped_release(&page);
+            if(observed!=R2_CI_PREPARED_EVIDENCE_RECORDED || newer.resolution!=R2_CI_MISSING ||
+                !newer.has_revision || newer.revision.observation<=witness.observed.revision.observation) return 2;
+            status=r2_ci_prepared_formation_terminal_observed(&p,&offer,requested,&witness,&report.disposition,&report.replayed);
+        } else status=r2_ci_prepared_formation_terminal(&p,&offer,requested,&report.disposition,&report.replayed);
     } else status=r2_ci_prepared_formation_next_mode(&p,&cursor,reader,&ctx,yield,&ctx,&in,&report);
     if(ctx.invalid || !r2_ci_prepared_formation_connections(&p) || !sqlite3_get_autocommit(native) || sqlite3_next_stmt(native,NULL)) return 2;
     if(in.offer.id && (status!=R2_CI_PREPARED_LANE_INPUT || in.offer.id!=report.selected || !r2_ci_formation_input_valid(&in))) return 2;
