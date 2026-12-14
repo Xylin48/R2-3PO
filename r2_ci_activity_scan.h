@@ -66,9 +66,12 @@ static inline int r2_ci_activity_scan_read(sqlite3 *db,int64_t id,R2CIActivitySc
         if (!g || sqlite3_column_type(st,1)!=SQLITE_INTEGER || sqlite3_column_type(st,2)!=SQLITE_INTEGER || sqlite3_column_type(st,3)!=SQLITE_INTEGER || sqlite3_column_type(st,4)!=SQLITE_INTEGER) rc=SQLITE_ERROR;
         else {
             memcpy(s.generation.bytes,g,R2_EVIDENCE_GENERATION_BYTES);
-            s.through=sqlite3_column_int64(st,1);s.after=sqlite3_column_int64(st,2);s.done=sqlite3_column_int(st,3);s.excluded_nonpositive=sqlite3_column_int64(st,4);
-            rc=r2_evidence_generation_valid(&s.generation) && s.after>=0 && s.after<=s.through && s.excluded_nonpositive>=0 &&
-                (s.done==0 || (s.done==1 && s.after==s.through))?sqlite3_step(st):SQLITE_ERROR;
+            s.through=sqlite3_column_int64(st,1);s.after=sqlite3_column_int64(st,2);s.excluded_nonpositive=sqlite3_column_int64(st,4);
+            sqlite3_int64 done=sqlite3_column_int64(st,3);
+            int ok=r2_evidence_generation_valid(&s.generation) && s.after>=0 && s.after<=s.through && s.excluded_nonpositive>=0 &&
+                (done==0 || (done==1 && s.after==s.through));
+            if(ok) s.done=(int)done;
+            rc=ok?sqlite3_step(st):SQLITE_ERROR;
         }
     }
     if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
