@@ -191,6 +191,52 @@ static void cue_apply(sqlite3_context *context,int count,sqlite3_value **values)
     else sqlite3_result_error(context,"cue materialization failed",-1);
 }
 
+static void queue_admit(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    sqlite3 *queue=sqlite3_context_db_handle(context);
+    R2EvidenceGeneration q={0},target={0},generation={0};
+    int64_t id=0;
+    if(sqlite3_value_type(values[0])==SQLITE_BLOB && sqlite3_value_bytes(values[0])==16) {
+        memcpy(generation.bytes,sqlite3_value_blob(values[0]),16);
+        if(!r2_ci_queue_token(queue,&q,&target) &&
+           !r2_ci_formation_offer_add_using_tx(queue,r2_ci_queue_legacy_identity,NULL,&q,&target,
+                &generation,sqlite3_value_int64(values[1]),sqlite3_value_int64(values[2]),&id)) {
+            sqlite3_result_int64(context,id);
+            return;
+        }
+    }
+    sqlite3_result_error(context,"fixture queue admission failed",-1);
+}
+
+static void queue_ack(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    sqlite3 *knowledge=sqlite3_context_db_handle(context),*queue=NULL;
+    R2CIFormationOffer offer={.state=R2_CI_FORM_PENDING};
+    R2EvidenceGeneration *tokens[]={&offer.queue,&offer.target,&offer.generation};
+    for(size_t i=0;i<3;i++) {
+        if(sqlite3_value_type(values[i+1])!=SQLITE_BLOB || sqlite3_value_bytes(values[i+1])!=16) {
+            sqlite3_result_error(context,"invalid fixture queue identity",-1);
+            return;
+        }
+        memcpy(tokens[i]->bytes,sqlite3_value_blob(values[i+1]),16);
+    }
+    offer.id=sqlite3_value_int64(values[4]);offer.prior=sqlite3_value_int64(values[5]);offer.turn=sqlite3_value_int64(values[6]);
+    const char *path=(const char *)sqlite3_value_text(values[0]);
+    R2CIFormationResult result={0};
+    int n=-1;
+    if(path && sqlite3_open_v2(path,&queue,SQLITE_OPEN_READWRITE|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK &&
+       sqlite3_exec(queue,"PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_OK) {
+        n=r2_ci_formation_ack_projected_tx(queue,knowledge,&offer,knowledge_layout,NULL,&offer.target,&result);
+        if(r2_ci_finish(queue,n>=0)) n=-1;
+    }
+    if(queue && sqlite3_close(queue)!=SQLITE_OK) n=-1;
+    if(n==1) sqlite3_result_int64(context,result.candidate);
+    else if(!n) sqlite3_result_null(context);
+    else sqlite3_result_error(context,"projected formation acknowledgement failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -219,5 +265,9 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
         rc=sqlite3_create_function(db,"r2_fixture_cue_select",0,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,cue_select,NULL,NULL);
     if(rc == SQLITE_OK)
         rc=sqlite3_create_function(db,"r2_fixture_cue_apply",1,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,cue_apply,NULL,NULL);
+    if(rc == SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_queue_admit",3,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,queue_admit,NULL,NULL);
+    if(rc == SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_queue_ack",7,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,queue_ack,NULL,NULL);
     return rc;
 }

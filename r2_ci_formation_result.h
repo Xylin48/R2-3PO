@@ -336,6 +336,27 @@ static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIForm
     R2CIIndexBinding layout,const void *expected,R2CIFormationResult *out)
 {return r2_ci_formation_publish_owned_tx(index,in,d,current,layout,expected,NULL,out);}
 
+/* A scheduler owns an independent queue write and keeps the knowledge
+ * snapshot fenced until the queue commits. Only an exact knowledge
+ * receipt can acknowledge a projected offer, including a null proposal.
+ * 1 acknowledged/replayed, 0 no receipt, -1 inconsistent or failed. */
+static inline int r2_ci_formation_ack_projected_tx(sqlite3 *queue,sqlite3 *knowledge,
+    const R2CIFormationOffer *offer,R2CIIndexBinding placement,const void *expected,
+    const R2EvidenceGeneration *target,R2CIFormationResult *out)
+{
+    if(!out) return -1;
+    *out=(R2CIFormationResult){0};
+    if(!queue || !knowledge || queue==knowledge || !placement || !target ||
+        !r2_ci_formation_offer_valid(offer) || offer->state!=R2_CI_FORM_PENDING ||
+        sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE || sqlite3_get_autocommit(knowledge)) return -1;
+    R2CIFormationResult result={0};
+    int found=r2_ci_formation_result_read_owned_tx(knowledge,offer,placement,expected,target,&result);
+    if(found!=1) return found;
+    if(r2_ci_formation_offer_finish_using_tx(queue,r2_ci_queue_legacy_identity,NULL,offer,
+        R2_CI_FORM_DECIDED,result.candidate) || !placement(knowledge,expected)) return -1;
+    *out=result;return 1;
+}
+
 static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormationInput *in,
     const R2CIFormationDecision *d,const R2EvidenceGeneration *journal,
     R2CISourceReader read,void *source,R2CIFormationResult *out)

@@ -492,23 +492,24 @@ def exercise_knowledge_writer(index):
         print('Prepared knowledge write waits for acknowledgement and cannot allocate projected identities.')
 
 
+def load_fixture_extension(db, extension):
+    db.enable_load_extension(True)
+    try:
+        db.load_extension(str(extension.resolve()))
+    finally:
+        db.enable_load_extension(False)
+
+
 def exercise_native_reference(index, extension):
     from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
-
-    def load_fixture(db):
-        db.enable_load_extension(True)
-        try:
-            db.load_extension(str(extension.resolve()))
-        finally:
-            db.enable_load_extension(False)
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory) / 'roles'
         enroll_index(root, assemble_index(index, root))
         delivery = load_manifest(root)
         with (closing(open_role(root, 'episodic')) as source, closing(open_role(root, 'knowledge')) as target):
-            load_fixture(source)
-            load_fixture(target)
+            load_fixture_extension(source, extension)
+            load_fixture_extension(target, extension)
             generation, owner = source.execute('SELECT generation,owner FROM ci_ref WHERE owner=2 ORDER BY id LIMIT 1').fetchone()
             next_native = source.execute('SELECT max(native_id)+1 FROM ci_ref').fetchone()[0]
             key = (generation, owner, next_native)
@@ -840,6 +841,95 @@ def exercise_restore(index):
     print('Prepared split restores an exact WAL checkpoint and rejects the wrong cut and altered files.')
 
 
+def exercise_formation_queue(index, extension, original_queue):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        split, queue_path = root / 'split', root / 'queue.db'
+        enroll_index(split, assemble_index(index, split))
+        delivery = load_manifest(split)
+        with (closing(sqlite3.connect(original_queue.resolve().as_uri()+'?mode=ro', uri=True)) as prepared,
+              closing(open_db(queue_path)) as queue, closing(open_role(split, 'knowledge')) as target,
+              closing(open_role(split, 'episodic')) as source):
+            prepared.backup(queue)
+            load_fixture_extension(queue, extension)
+            load_fixture_extension(target, extension)
+            generation, prior, turn = target.execute(
+                'SELECT generation,min(native_id),max(native_id) FROM ci_ref WHERE owner=2 GROUP BY generation'
+                ' HAVING count(*)>2 LIMIT 1').fetchone()
+            with transaction(queue, True):
+                offer, = queue.execute('SELECT r2_fixture_queue_admit(?,?,?)', (generation, prior, turn)).fetchone()
+            args = delivery.binding.queue, delivery.binding.target, generation, offer, prior, turn
+
+            def disposition():
+                return queue.execute('SELECT state,candidate FROM ci_formation_offer WHERE id=?', (offer,)).fetchone()
+
+            def acknowledge(db, path=queue_path, identity=args):
+                def ack(connection):
+                    return connection.execute('SELECT r2_fixture_queue_ack(?,?,?,?,?,?,?)',
+                                              (str(path), *identity)).fetchone()[0]
+
+
+                db.execute('PRAGMA query_only=ON')
+                try:
+                    return read_current(source, db, delivery, ack)
+                finally:
+                    db.execute('PRAGMA query_only=OFF')
+
+            if acknowledge(target) is not None or disposition() != (1, None):
+                raise AssertionError('pending queue offer acknowledged without a committed result')
+            proposed = write_current(source, target, delivery, lambda db: db.execute(
+                'SELECT r2_fixture_formation_publish(?,?,?,?,?,?,1)', args).fetchone()[0])
+            if proposed<=0 or disposition() != (1, None):
+                raise AssertionError('knowledge publication did not leave the independent queue pending')
+
+            queue.execute("""CREATE TRIGGER test_block_queue BEFORE UPDATE ON ci_formation_offer
+                             BEGIN SELECT RAISE(ABORT,'test interruption'); END""")
+            try:
+                acknowledge(target)
+            except sqlite3.OperationalError as error:
+                if 'projected formation acknowledgement failed' not in str(error):
+                    raise
+            else:
+                raise AssertionError('failed queue acknowledgement was reported as committed')
+            if disposition() != (1, None):
+                raise AssertionError('failed queue acknowledgement changed the offer')
+            queue.execute('DROP TRIGGER test_block_queue')
+
+            wrong_path = root / 'foreign-queue.db'
+            with closing(open_db(wrong_path)) as wrong_queue:
+                queue.backup(wrong_queue)
+                wrong_queue.execute('UPDATE ci_queue_meta SET token=?', (b'Q'*16,))
+                try:
+                    acknowledge(target, wrong_path)
+                except sqlite3.OperationalError as error:
+                    if 'projected formation acknowledgement failed' not in str(error):
+                        raise
+                else:
+                    raise AssertionError('ack accepted a foreign queue with the same numeric offer ID')
+                if wrong_queue.execute('SELECT state FROM ci_formation_offer WHERE id=?', (offer,)).fetchone() != (1,):
+                    raise AssertionError('foreign queue changed on rejected acknowledgement')
+
+            with closing(open_role(split, 'knowledge')) as reopened:
+                load_fixture_extension(reopened, extension)
+                if (acknowledge(reopened) != proposed or acknowledge(reopened) != proposed or
+                        disposition() != (2, proposed)):
+                    raise AssertionError('native queue did not recover the original committed formation receipt')
+            if target.execute('SELECT count(*) FROM ci_formation_result WHERE queue=? AND offer=?',
+                              (delivery.binding.queue, offer)).fetchone() != (1,):
+                raise AssertionError('queue replay changed the number of committed formation receipts')
+            with transaction(queue, True):
+                empty, = queue.execute('SELECT r2_fixture_queue_admit(?,?,?)', (generation, prior, turn-1)).fetchone()
+            empty_args = delivery.binding.queue, delivery.binding.target, generation, empty, prior, turn-1
+            if (write_current(source, target, delivery, lambda db: db.execute(
+                    'SELECT r2_fixture_formation_publish(?,?,?,?,?,?,0)', empty_args).fetchone()[0]) != 0 or
+                    acknowledge(target, queue_path, empty_args) != 0 or queue.execute(
+                    'SELECT state,candidate FROM ci_formation_offer WHERE id=?', (empty,)).fetchone() != (2, None)):
+                raise AssertionError('a deliberate no-proposal outcome did not acknowledge exactly')
+    print('Prepared queue replays an independently committed native formation after acknowledgement failure.')
+
+
 if __name__ == '__main__':
     import sys
 
@@ -849,6 +939,7 @@ if __name__ == '__main__':
         parser = ArgumentParser(description=__doc__)
         parser.add_argument('--prepared-index', type=Path, required=True)
         parser.add_argument('--reference-extension', type=Path)
+        parser.add_argument('--prepared-queue', type=Path)
         args = parser.parse_args()
         index = args.prepared_index
         exercise_prepared_index(index)
@@ -858,5 +949,9 @@ if __name__ == '__main__':
         exercise_restore(index)
         if args.reference_extension is not None:
             exercise_native_reference(index, args.reference_extension)
+        if args.prepared_queue is not None:
+            if args.reference_extension is None:
+                parser.error('--prepared-queue needs --reference-extension')
+            exercise_formation_queue(index, args.reference_extension, args.prepared_queue)
     else:
         unittest.main()
