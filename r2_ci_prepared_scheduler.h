@@ -153,6 +153,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
             n==R2_CI_PREPARED_CUE_YIELDED?R2_CI_PREPARED_TICK_YIELDED:
             n==R2_CI_PREPARED_CUE_RECOVERY_REQUIRED?R2_CI_PREPARED_TICK_RECOVERY_REQUIRED:R2_CI_PREPARED_TICK_BLOCKED;
     } else return R2_CI_PREPARED_TICK_ERROR;
+    if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
     if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
         s->intent_lane=lane==6?0:lane;
     return rc;
@@ -185,6 +186,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         out->lane=R2_CI_PREPARED_SCHED_FEED;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_feed(p,owner,&s->core.source,
             bounds,native,yield,yield_ctx,&out->source));
+        if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             s->ticks_until_feed=feed_interval;
         return out->status=rc;
@@ -193,6 +195,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         out->lane=R2_CI_PREPARED_SCHED_RECENT;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_recent(p,owner,&s->core.source,
             bounds,read,discovery,native,yield,yield_ctx,&out->source));
+        if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->source.recent_offered)
             s->core.recurrent.recent_queue_work=1;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->recent_due=0;
@@ -204,6 +207,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         if(active) {
             out->lane=R2_CI_PREPARED_SCHED_EXTENDED;
             rc=r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,1);
+            if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->extended_due=0;
             return out->status=rc;
         }
@@ -214,6 +218,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         out->lane=R2_CI_PREPARED_SCHED_GAP;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_gap(p,owner,&s->core.source,
             bounds,read,native,yield,yield_ctx,&out->source));
+        if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             s->ticks_until_gap=feed_interval;
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
