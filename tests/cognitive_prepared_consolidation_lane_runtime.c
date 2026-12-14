@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_consolidation_lane.h"
+#include "r2_ci_test_rollback.h"
 typedef struct {R2CIPreparedConnections *p;sqlite3 *native;int reads,invalid,commits,deny,yields,stop;} Fixture;
 static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {
@@ -32,7 +33,14 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"yield")) f.stop=arg;
     if(!strcmp(mode,"wrong-owner")) memset(c.claim_owner.bytes,'x',16);
     if(!strcmp(mode,"wrong-target")) c.target.bytes[0]^=1;
-    if(!strcmp(mode,"select")) status=r2_ci_prepared_job_select(&p,&c,&r.selected,&r.selected_state);
+    if(!strcmp(mode,"select-recover") || !strcmp(mode,"recover-select") || !strcmp(mode,"recover-claimed-read")) {
+        R2CICoordinator saved=c;R2CITestRollbackFault fault={0};
+        if(r2_ci_test_rollback_install(p.queue,&fault,(unsigned)arg)) return 2;
+        if(!strcmp(mode,"select-recover")) status=r2_ci_prepared_job_select(&p,&c,&r.selected,&r.selected_state);
+        else status=r2_ci_prepared_consolidation_step(&p,&c,quota,reader,&f,NULL,NULL,&r);
+        if(r2_ci_test_rollback_release(p.queue,&fault) || memcmp(&saved,&c,sizeof(c)) || f.reads ||
+            status!=(!strcmp(mode,"select-recover")?-2:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED)) return 2;
+    } else if(!strcmp(mode,"select")) status=r2_ci_prepared_job_select(&p,&c,&r.selected,&r.selected_state);
     else if(!strcmp(mode,"release")) {
         R2CIJob job={0};int64_t receipt=0;
         if(r2_ci_prepared_job_snapshot(&p,arg,&job,&receipt)!=1) return 2;
