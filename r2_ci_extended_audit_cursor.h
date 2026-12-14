@@ -34,7 +34,7 @@ static inline int r2_ci_extended_audit_bind_cursor(sqlite3_stmt *st,
     if(audit->shared_layout) {
         const char *tag=audit->shared_layout==R2_CI_EXT_AUDIT_SHARED?
             "R2-CI-shared-audit-key-v1":"R2-CI-prepared-audit-key-v1";
-        if(r2_ci_extended_progress_cache_hash(tag,key,NULL,NULL,0,seed))
+        if(r2_ci_extended_progress_cache_hash(tag,key,audit->shared_layout==R2_CI_EXT_AUDIT_PREPARED?audit->placement:NULL,NULL,0,seed))
             return SQLITE_ERROR;
         key=seed;
     }
@@ -60,6 +60,7 @@ static inline int r2_ci_extended_audit_cursor_hash(const R2CIExtendedAudit *audi
         audit->shared_layout==R2_CI_EXT_AUDIT_PREPARED?"R2-CI-prepared-extended-audit-cursor-v1":"R2-CI-extended-audit-cursor-v1";
     int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
         r2_ci_concept_hash_bytes(ctx,tag,strlen(tag)) &&
+        (audit->shared_layout!=R2_CI_EXT_AUDIT_PREPARED || r2_ci_concept_hash_bytes(ctx,audit->placement,32)) &&
         r2_ci_concept_hash_bytes(ctx,audit->expected.session.seed,32) &&
         r2_ci_concept_hash_bytes(ctx,audit->tail.chain,32) &&
         r2_ci_concept_hash_bytes(ctx,audit->assessment.chain,32) &&
@@ -183,7 +184,7 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_step(
  * are part of that unit. Caller commits only non-error results. */
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
     sqlite3 *work,sqlite3 *index,const R2CICoordinator *binding,int64_t thread,int64_t version,
-    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,int mode,int *advanced)
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,const unsigned char *placement,int mode,int *advanced)
 {
     if(!advanced) return R2_CI_EXT_AUDIT_ERROR;
     *advanced=0;
@@ -192,7 +193,7 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
         return R2_CI_EXT_AUDIT_ERROR;
     R2CIExtendedAudit audit={0};
     R2CIExtendedAuditResult result=r2_ci_extended_audit_begin_owned_tx(work,index,binding,thread,version,
-        layout,expected,projected,mode,&audit);
+        layout,expected,projected,placement,mode,&audit);
     if(result!=R2_CI_EXT_AUDIT_PROGRESS) return result;
     R2CIExtendedAuditEpoch epoch={0},after={0};
     if(r2_ci_extended_audit_epochs(work,index,&audit,&epoch) ||
@@ -204,7 +205,7 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
         return audit.result;
     if(r2_ci_extended_audit_save_tx(work,&audit,&epoch)) return R2_CI_EXT_AUDIT_ERROR;
     R2CIExtendedAudit saved={0};
-    result=r2_ci_extended_audit_begin_owned_tx(work,index,binding,thread,version,layout,expected,projected,mode,&saved);
+    result=r2_ci_extended_audit_begin_owned_tx(work,index,binding,thread,version,layout,expected,projected,placement,mode,&saved);
     if(result!=R2_CI_EXT_AUDIT_PROGRESS ||
         r2_ci_extended_audit_epochs(work,index,&saved,&after) ||
         epoch.work!=after.work || epoch.index!=after.index || epoch.identity!=after.identity ||
@@ -221,5 +222,5 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_shared_tx(
     sqlite3 *db,const R2CICoordinator *binding,int64_t thread,int64_t version,
     R2CIIndexBinding layout,const void *expected,int *advanced)
-{return r2_ci_extended_audit_durable_owned_tx(db,db,binding,thread,version,layout,expected,NULL,R2_CI_EXT_AUDIT_SHARED,advanced);}
+{return r2_ci_extended_audit_durable_owned_tx(db,db,binding,thread,version,layout,expected,NULL,NULL,R2_CI_EXT_AUDIT_SHARED,advanced);}
 #endif
