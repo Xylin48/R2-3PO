@@ -105,6 +105,28 @@ static void candidate_create(sqlite3_context *context,int count,sqlite3_value **
     else sqlite3_result_error(context,"projected candidate failed",-1);
 }
 
+static void add_lineage(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    R2CILineage lineage = {.basis=R2_CI_LINEAGE_DIRECT};
+    if (!ref_key(context,values+1,&lineage.evidence.key)) return;
+    if (sqlite3_value_type(values[6]) != SQLITE_BLOB ||
+            sqlite3_value_bytes(values[6]) != R2_CI_DIGEST_BYTES) {
+        sqlite3_result_error(context,"invalid classification receipt",-1);
+        return;
+    }
+    lineage.evidence.status=R2_CI_RESOLVED;
+    lineage.evidence.known=R2_CI_REV_PRESENT;
+    lineage.evidence.observation=sqlite3_value_int64(values[4]);
+    lineage.evidence.revision=sqlite3_value_int64(values[5]);
+    memcpy(lineage.evidence.digest,sqlite3_value_blob(values[6]),R2_CI_DIGEST_BYTES);
+    lineage.root=lineage.evidence;
+    int rc=r2_ci_candidate_add_lineage_using_tx(sqlite3_context_db_handle(context),knowledge_layout,NULL,
+        sqlite3_value_int64(values[0]),&lineage,sqlite3_value_int(values[7]));
+    if (rc>=0) sqlite3_result_int(context,rc);
+    else sqlite3_result_error(context,"projected classification failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -123,5 +145,8 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
     if (rc == SQLITE_OK)
         rc = sqlite3_create_function(db,"r2_fixture_candidate_create",6,SQLITE_UTF8|SQLITE_DIRECTONLY,
             NULL,candidate_create,NULL,NULL);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_create_function(db,"r2_fixture_add_lineage",8,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,add_lineage,NULL,NULL);
     return rc;
 }

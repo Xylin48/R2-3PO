@@ -587,13 +587,49 @@ def exercise_native_reference(index, extension):
                                       record_key).fetchone()
                 return owner, revision
 
+            def revision_receipt(db, key):
+                return db.execute('SELECT observation,revision,digest FROM ci_source_revision '
+                                  'WHERE generation=? AND owner=? AND native_id=?', key).fetchone()
+
+            def classify(key, receipt, polarity):
+                return write_current(source, target, delivery, lambda db: db.execute(
+                    'SELECT r2_fixture_add_lineage(?,?,?,?,?,?,?,?)',
+                    (candidate, *key, *receipt, polarity)).fetchone()[0])
+
+            receipt = revision_receipt(target, record_key)
+            if classify(record_key, (receipt[0]+1, *receipt[1:]), 1) != 1:
+                raise AssertionError('classification used a future observation')
+            if classify(record_key, receipt, 1) != 0 or classify(record_key, receipt, 1) != 0:
+                raise AssertionError('current projected classification or replay failed')
+            if target.execute('SELECT count(*) FROM ci_candidate_evidence WHERE candidate=?', (candidate,)).fetchone() != (1,):
+                raise AssertionError('projected classification replay created a duplicate')
+
             before = observed(target)
             group = write_reference_group(source, target, delivery, publish)
             if (tuple(event.entity for event in group.events) != ('ci_owner_probe', 'ci_source_revision') or
                     observed(target) != before or not deliver_one(source, target, delivery) or
                     observed(source) != observed(target) or observed(target) == before):
                 raise AssertionError('native owner and revision publishing did not project as one exact group')
-        print('Production C reference, owner, revision and candidate statements work on their prepared roles.')
+            if classify(record_key, receipt, -1) != 1:
+                raise AssertionError('superseded classification receipt was accepted')
+            if classify(record_key, revision_receipt(target, record_key), -1) != 0:
+                raise AssertionError('current replacement classification was refused')
+
+            new_evidence = (*record_key[:2], next_native+1)
+            write_reference_group(source, target, delivery, lambda db: db.execute(
+                'INSERT INTO ci_source_revision SELECT generation,owner,?,observation,revision,status,known,format,digest '
+                'FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?',
+                (new_evidence[2], *record_key)))
+            if not deliver_one(source, target, delivery):
+                raise AssertionError('expected an observed revision without an allocated reference')
+            new_receipt = revision_receipt(target, new_evidence)
+            if classify(new_evidence, new_receipt, 1) != 1:
+                raise AssertionError('classification allocated a missing mirror reference')
+            write_reference_group(source, target, delivery, lambda db: db.execute(
+                'SELECT r2_fixture_reference_allocate(?,?,?)', new_evidence).fetchone())
+            if not deliver_one(source, target, delivery) or classify(new_evidence, new_receipt, 1) != 0:
+                raise AssertionError('classification did not retry after source reference delivery')
+        print('Native classification verifies the retained receipts and reuses only projected reference IDs.')
 
 
 def advance_first_owner(db):

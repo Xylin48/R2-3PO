@@ -154,11 +154,12 @@ static inline int r2_ci_candidate_receipt_current_tx(sqlite3 *db,const R2CIRevis
  * native lineage before entering the transaction, and roll back on any
  * nonzero result. Never resolve a different current revision in place of
  * the one actually classified by a reasoning operation. */
-static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
-    const R2CILineage *lineage,int polarity)
+static inline int r2_ci_candidate_add_lineage_using_tx(sqlite3 *db,R2CIIndexBinding projection,
+    const void *expected,int64_t candidate,const R2CILineage *lineage,int polarity)
 {
     if(!db || sqlite3_get_autocommit(db) || candidate<=0 || !lineage ||
         (polarity!=1 && polarity!=-1)) return -1;
+    if(projection && (sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !projection(db,expected))) return -1;
     R2CILineage v=*lineage;
     if(!r2_evidence_key_valid(&v.evidence.key) || !r2_evidence_key_valid(&v.root.key) ||
         v.root.key.owner!=R2_EVIDENCE_LIFE_LOG || v.evidence.key.id!=v.root.key.id ||
@@ -167,10 +168,18 @@ static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
            r2_ci_revision_matches(&v.evidence,&v.root)) ||
           (v.basis==R2_CI_LINEAGE_JOURNAL && v.evidence.key.owner==R2_EVIDENCE_SENSORY_INDEX)))
         return -1;
-    int ev=r2_ci_candidate_receipt_current_tx(db,&v.evidence),root=r2_ci_candidate_receipt_current_tx(db,&v.root);
-    if(ev!=1 || root!=1) return ev<0 || root<0?-1:1;
     int64_t a=0,b=0;
-    int ok=r2_ci_ref(db,&v.evidence.key,&a)==0 && r2_ci_ref(db,&v.root.key,&b)==0;
+    int ok=1;
+    if(projection) {
+        if(r2_ci_registry_dependency_tx(db,&v.evidence)!=R2_CI_RESOLVED ||
+           r2_ci_registry_dependency_tx(db,&v.root)!=R2_CI_RESOLVED) return 1;
+        int ev=r2_ci_ref_read_tx(db,&v.evidence.key,&a),root=r2_ci_ref_read_tx(db,&v.root.key,&b);
+        if(ev!=1 || root!=1) return ev<0 || root<0?-1:1;
+    } else {
+        int ev=r2_ci_candidate_receipt_current_tx(db,&v.evidence),root=r2_ci_candidate_receipt_current_tx(db,&v.root);
+        if(ev!=1 || root!=1) return ev<0 || root<0?-1:1;
+        ok=r2_ci_ref(db,&v.evidence.key,&a)==0 && r2_ci_ref(db,&v.root.key,&b)==0;
+    }
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(db,"SELECT EXISTS(SELECT 1 FROM main.ci_candidate WHERE id=?1),"
         "0,"
@@ -202,8 +211,12 @@ static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
         if (pass==2) rc=rc==SQLITE_ROW?sqlite3_step(st):SQLITE_ERROR;
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && (pass!=1 || sqlite3_changes(db)==1);st=NULL;
     }
-    return ok?0:-1;
+    return ok && (!projection || projection(db,expected))?0:-1;
 }
+
+static inline int r2_ci_candidate_add_lineage_tx(sqlite3 *db,int64_t candidate,
+    const R2CILineage *lineage,int polarity)
+{return r2_ci_candidate_add_lineage_using_tx(db,NULL,NULL,candidate,lineage,polarity);}
 
 /* Preserve the original source-resolving public API and return values. */
 static inline int r2_ci_candidate_add(sqlite3 *db,int64_t candidate,const R2EvidenceKey *key,
