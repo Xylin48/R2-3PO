@@ -211,6 +211,11 @@ static inline void r2_ci_recurrent_discovery_advance(R2CIRecurrent *r,R2CIRecurr
  * A successful page is metadata only: recheck versions and resolve native
  * dependencies before reconsidering a thread. A unit is not a time limit.
  * Return -1 for invalid inputs/binding; otherwise inspect status. */
+/* Maintenance budgets are cooperative opportunities, not wall-clock
+ * guarantees. Supplemental recent admission gets one bounded boost. */
+static inline size_t r2_ci_recurrent_maintenance_budget(const R2CIRecurrent *r)
+{return r->pair_maintenance?(r->recent_queue_work?4u:2u):1u;}
+
 static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
     R2CISourceReader read,void *source,int64_t now,size_t limit,
     R2CIYield yield,void *yield_ctx,R2CIRecurrentStep *out)
@@ -343,8 +348,7 @@ static inline int r2_ci_recurrent_step(R2CIRecurrent *r,sqlite3 *work,sqlite3 *q
     }
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {
         R2CITick t={0};
-        size_t budget=1;
-        if(r->pair_maintenance) budget=r->recent_queue_work?4:2;
+        size_t budget=r2_ci_recurrent_maintenance_budget(r);
         if(r2_ci_coordinator_tick(&r->maintenance,work,queue,index,read,source,budget,yield,yield_ctx,&t)) {
             *out=(R2CIRecurrentStep){0};r->next=lane;return -1;
         }
