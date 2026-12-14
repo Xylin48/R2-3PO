@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import stat
 import tempfile
 
 from r2_cognitive_projection_experiment import transaction
@@ -45,23 +46,42 @@ def staged_split(root, output):
     if root.resolve() == output.resolve() or root.resolve() in output.resolve().parents:
         raise ValueError("split destination must be outside the source")
     source_identity = directory_identity(root)
-    parent_identity = directory_identity(output.parent)
-    stage = Path(tempfile.mkdtemp(prefix=".r2-split-", dir=output.parent))
-    published = False
+    parent_fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
-        yield stage
-        audit._sync_directory(stage)
-        for path in (root, output):
-            audit._reject_snapshot_symlink_components(path)
-        if (directory_identity(root) != source_identity or
-                directory_identity(output.parent) != parent_identity):
-            raise ValueError("split source or destination parent changed")
-        audit._rename_new_directory(stage, output)
-        published = True
-        audit._sync_directory(output.parent)
+        info = os.fstat(parent_fd)
+        parent_identity = info.st_dev, info.st_ino
+        stage = Path(tempfile.mkdtemp(prefix=".r2-split-", dir=output.parent))
+        info = os.stat(stage.name, dir_fd=parent_fd, follow_symlinks=False)
+        stage_identity = info.st_dev, info.st_ino
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("invalid split staging directory")
+        published = False
+        try:
+            yield stage
+            for path in (root, output, stage):
+                audit._reject_snapshot_symlink_components(path)
+            if (directory_identity(root) != source_identity or
+                    directory_identity(output.parent) != parent_identity or
+                    directory_identity(stage) != stage_identity):
+                raise ValueError("split source, staging directory or destination parent changed")
+            audit._sync_directory(stage)
+            audit._rename_new_directory(stage, output)
+            published = True
+            audit._sync_directory(output.parent)
+        finally:
+            if not published:
+                # A renamed parent must not redirect cleanup into a
+                # replacement directory. Remove only the original stage.
+                try:
+                    entry = os.stat(stage.name, dir_fd=parent_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    if not stat.S_ISDIR(entry.st_mode) or (entry.st_dev, entry.st_ino) != stage_identity:
+                        raise ValueError("split staging directory replaced; cleanup refused")
+                    shutil.rmtree(stage.name, dir_fd=parent_fd)
     finally:
-        if not published:
-            shutil.rmtree(stage)
+        os.close(parent_fd)
 
 
 def backup_role(root, snapshot, role):
