@@ -112,7 +112,8 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     if(!cursor || cursor->after<0 || cursor->through<cursor->after || !read || !r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_LANE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_LANE_YIELDED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_LANE_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
+        R2_CI_PREPARED_LANE_ERROR:R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_LANE_YIELDED;
         report->delivery=r2_ci_prepared_recover_one(p->episodic,p->knowledge,&p->manifest,&report->group);
@@ -127,7 +128,7 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     if(!n) return R2_CI_PREPARED_LANE_IDLE;
     report->selected=selected;
     R2CIFormationOffer offer={0};n=r2_ci_prepared_formation_offer_read(p,selected,&offer);
-    if(n==-2) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+    if(n==-2) {*cursor=saved;return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;}
     if(n<0) return R2_CI_PREPARED_LANE_ERROR;
     if(!n || offer.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_LANE_PROGRESS;
     R2CIPreparedFormationWitness witness={0};R2CIFormationOffer observed={0};
@@ -136,7 +137,7 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     report->visit=visit;
     if(visit==R2_CI_PREPARED_FORM_YIELDED) {*cursor=saved;report->selected=0;return R2_CI_PREPARED_LANE_YIELDED;}
     if(visit==R2_CI_PREPARED_FORM_ERROR) return R2_CI_PREPARED_LANE_ERROR;
-    if(visit==R2_CI_PREPARED_FORM_RECOVERY_REQUIRED) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+    if(visit==R2_CI_PREPARED_FORM_RECOVERY_REQUIRED) {*cursor=saved;return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;}
     if(visit==R2_CI_PREPARED_FORM_INPUT) {
         if(!r2_ci_formation_offer_same(&offer,&out->offer)) {*out=(R2CIFormationInput){0};return R2_CI_PREPARED_LANE_ERROR;}
         return R2_CI_PREPARED_LANE_INPUT;
@@ -147,8 +148,9 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
         if(!r2_ci_formation_offer_same(&offer,&observed) || !witness.valid) return R2_CI_PREPARED_LANE_ERROR;
         if(yield && yield(yield_context)) {*cursor=saved;report->selected=0;return R2_CI_PREPARED_LANE_YIELDED;}
         R2CIPreparedAckResult rc=r2_ci_prepared_formation_terminal_observed(p,&offer,requested,&witness,&report->disposition,&report->replayed);
-        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED)
-            return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
+            *cursor=saved;return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+        }
         if(rc==R2_CI_PREPARED_ACK_NO_RECEIPT) {report->visit=R2_CI_PREPARED_FORM_WAIT;return R2_CI_PREPARED_LANE_PROGRESS;}
         if(rc!=R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_LANE_ERROR;
     }
