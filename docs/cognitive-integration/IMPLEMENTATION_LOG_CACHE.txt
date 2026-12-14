@@ -9958,3 +9958,147 @@ NEXT AUDIT 855:
 - Complete remaining single-file parity verification and manual
   historical review, then equal-workload resource comparisons
   and CI-21/22/23 and V37/V40 acceptance.
+
+========================================================================
+P5 PHASE G — AUDITS 855–862 — DECEMBER 13, 2026
+========================================================================
+
+Verified starting branch head ebc79c39c436635d3d8b18cb226fc02b1e75b6bb and reconstructed
+local tracked tree 59fefee26076bfefb3b28838ee0fbe8fc8b52d71 against
+GitHub before editing. Continued in isolated /tmp checkout. Production
+remains on the established three-file layout.
+
+Audit 855 — f0fc734a63f9c11c4d06d4a4770dd1c0b2e908fd
+- tests/r2_cognitive_split_role_experiment.py binds physical role and
+  full catalog to one independent placement token recorded in both
+  database files. The independent delivery token is still validated by
+  the cursors. tests/r2_cognitive_split_index_experiment.py publishes
+  the external manifest last after independent role commits and
+  reopen validation; it uses an fsynced regular file and exclusive link.
+- Group delivery revalidates the pinned placement and catalog on source
+  and target. Group staging also revalidates before and after source
+  mutation. Enrolled roles cannot be used via the unsealed group API.
+  Prepared fixtures rejected missing manifest, swapped connections,
+  same-schema foreign role, added DDL and target restored behind an
+  acknowledged source. Bootstrap expects stopped private files.
+
+Audit 856 — d3e0ee3d55e57c991753f599217994e721d944f4
+- write_current holds source then target immediate transactions. It
+  requires source head, source ACK, target receipt and canonical
+  projected rows to describe one cut before and after the callback.
+  SQL authorizer covers ownership of the write transaction and the
+  allowed knowledge tables. Canonical mirror INSERT/UPDATE/DELETE
+  triggers additionally require the projection connection's scoped
+  function. Its grant covers apply or rollback-only preview.
+- Prepared candidate insert reached commit after ACK. Source lag and
+  the target-committed/source-unacknowledged window refused writes.
+  Mirror allocation, callback-controlled COMMIT and a competing
+  source writer were blocked. Denied callback rolled back its earlier
+  valid mutation. This is an experimental trusted-SQLite connection
+  contract with no claim about direct administrator file changes.
+
+Audit 857 — cbd57cc29968dc258baf286622b9b859ffb42127
+- r2_ci_episode_sqlite.h exposes the existing canonical lookup SQL
+  as r2_ci_ref_read_tx with absent vs error distinct. Legacy
+  r2_ci_ref still allocates on its authoritative connection and
+  verifies the one assigned identity. The fixture-only SQLite C
+  extension invokes both real call paths within the Python-owned
+  split transaction. A new source allocation, aborted allocation,
+  delivery at exact ID, knowledge query-only lookup and repeated
+  source allocation were verified. No deployed extension.
+
+Audit 858 — d3ee2c80e0cf8abbee12a30237d25c281fbefac5
+- r2_ci_registry.h and r2_ci_revision.h extract the original owner
+  and revision publication/readback statements into caller-owned
+  transaction functions. Legacy callers retain native observation
+  before the lock, old observation CAS, binding predicates, commit
+  and published output. In tests/cognitive_split_reference_extension.c
+  the prepared source ran these C stores in one source group and
+  the target applied both canonical row images in one delivery.
+- Actual C routing audit: r2_ci_ref is used by activity, candidate,
+  candidate evidence, candidate cues, cue reconciliation, episodic
+  anchor/sensory members, knowledge result sources, and relations
+  (r2_ci_activity_sqlite.h, r2_ci_candidate.h, r2_ci_candidate_cues.h,
+  r2_ci_cue_reconcile.h, r2_ci_episode_sqlite.h, r2_ci_knowledge_result.h,
+  r2_ci_relation_sqlite.h). Candidate/result/relation consumers need
+  authoritative resolution before a knowledge transaction can use
+  read-only mirror lookup. Do not introduce a second allocator or
+  hold a writer lock across native source I/O.
+
+Audit 859 — 1887c456e678fe103302132f20b3d93ed72b2609
+- Prepared subprocess fixtures self-terminated with SIGKILL at
+  three checkpoints per DELETE and WAL journal mode: before source
+  group commit, just before destination commit, and after destination
+  commit but before ACK. Reopened files showed rollback at the first
+  two boundaries and exact idempotent acknowledgment at the third.
+  This is process-death evidence and does not simulate power loss.
+
+Audit 860 — af6f4752943a4fedb66b687c19426415b4195b5a
+- tests/r2_cognitive_split_restore_experiment.py backs up both index
+  roles under a common writer-fenced acknowledged cut. It uses
+  read-only SQLite backup connections under the reservations, checks
+  standalone images, and publishes the cut and per-file digests after
+  verification. Restore requires an explicitly selected exact cut,
+  checks both images and role seals, then publishes the restored
+  placement manifest last. Verified a populated WAL checkpoint at
+  a nonzero cut, refusal while ACK was pending, rejection of a wrong
+  cut or changed bytes, and reopening the known pair after the live
+  pair advanced. These are only the two split index databases; the
+  workspace, queue, native data and deployment restore remain open.
+
+Audit 861 — 848aefcfe5eaff5bb134f4ec004b516735e25c04
+- The full split catalog seal now binds relative trigger order within
+  a table as well as its sorted DDL. The prepared fixture recreated an
+  identical trigger later in the order: the sorted digest stayed the
+  same and the split seal refused the file. Detached manifest format
+  3 identifies this seal contract. Reassemble older disposable split
+  fixtures. This is not a production schema migration.
+
+Audit 862 — 254392cd1f27845a7313f4433bef855bc5918823
+- r2_ci_candidate.h now shares the original idempotent candidate SQL
+  with a projected-key entry point. It requires a knowledge binding
+  inside the current write and resolves existing mirror refs only.
+  The legacy path retains allocation and native validation behavior.
+  The compiled C fixture used it through write_current: a missing
+  endpoint could not allocate on knowledge, then authority delivered
+  the exact identity and candidate creation and replay agreed on
+  both original endpoint IDs and one candidate ID.
+- The fixture adapter supplies the established cut; complete C
+  orchestration and candidate evidence/cue routing remain open.
+
+ACTUAL VERIFICATION:
+- Exact Audit 858 tracked source was archived to /tmp/r2-a858-verify.vq4Et6.
+  Both Makefile builds exited 0:
+    make TARGET=/tmp/r2-a858-verify.vq4Et6/r2-legacy
+    make COGNITIVE=1 TARGET=/tmp/r2-a858-verify.vq4Et6/r2-cognitive
+  Neither executable was launched. Python assembly 4/4, topology
+  8/8, and isolated projection 29/29. Scoped strict C fixture extension
+  and all populated split checks passed. Audits 859–861 changed
+  experimental Python only and were verified via the prepared fixture.
+- Commands for the final detached prepared workload:
+    cc -std=c11 -Wall -Wextra -Werror -fPIC -shared -I. tests/cognitive_split_reference_extension.c -o /tmp/r2-split-reference-test.so -lcrypto
+    python3 -m unittest discover -s tests -p 'r2_cognitive_projection*_test.py'
+    python3 tests/r2_cognitive_projection_group_experiment_test.py --prepared-index /tmp/r2-phaseg-prepared.qHncwL/extended/index --reference-extension /tmp/r2-split-reference-test.so
+- Full native runner exited 0, 55/55 at the Audit 858 source archive.
+  At Audit 862, archived to /tmp/r2-a862-verify.bEm6v9, both strict Makefile
+  builds passed. Ran six targeted native candidate, formation,
+  candidate history, cue reconciliation, registry and revision
+  fixtures (6/6), plus assembly 4/4, topology 8/8, projection
+  29/29 and all populated prepared split checks. The complete native
+  suite was executed before the Audit 862 candidate adapter change.
+- No main merge, physical R2 action, deployment, startup/model change
+  or production storage choice. Historical cache/workbook read-through
+  and full CI-21/22/23 and V37/V40 acceptance remain open.
+
+NEXT AUDIT 863:
+- Separate actual C reference requests into prepare outside the
+  knowledge transaction, authoritative reference resolution and
+  durable grouped publication, then mirror lookup under the semantic
+  cut. Continue from candidate endpoints to classification evidence and comparison cues. Verify original
+  retry semantics and source read boundaries. Route the C owner probe
+  and revision refresh wrappers by separating preparation/CAS from
+  publication in a caller-owned group; the current C regression covers
+  the publication SQL, while complete runtime scheduling remains open.
+- Extend explicit restore workflows to workspace, queue and five native
+  owners. Compare equal prepared runtime workloads only after semantic
+  equivalence, including current single-file gaps.

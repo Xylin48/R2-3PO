@@ -906,3 +906,36 @@ knowledge write freshness and durable full-role identity enforcement
 are open, the four-role application is not connected, and complete
 matched semantic and resource evaluation has not started. The
 three-file topology remains the default.
+
+### Paired role binding, recovery and native statements (Audits 855–862)
+
+The detached format-3 split binds an independent placement token and
+each role's full physical catalog, including relative trigger order on
+each table. The manifest is published after both SQLite placements
+are committed and checked. Reopened operations verify the external
+witness, role-local identity, cursor lineage and expected catalog.
+Missing, swapped and unrelated stores, restored old target cursors,
+modified DDL, and unchanged DDL reordered within a table are exercised.
+Earlier detached split formats require reassembly. The live three-file
+schema has no format change.
+
+The enclosed knowledge write reserves the source before reserving
+knowledge. Both canonical states and source/target receipts must name
+the same acknowledged cut before and after the write. Protected mirrors
+can change only during the projection apply or preview on the owned
+connection. Candidate registration now has a native projected-reference
+entry point that reuses the legacy idempotent SQL and verifies already
+allocated endpoint IDs. Ref allocation remains source-owned. The
+fixture also runs the real C owner and revision publication SQL in one
+group. R2's live scheduler and subsequent classification/cue paths
+retain the original topology and need split-specific orchestration.
+
+Prepared process tests cover six interruption scenarios across DELETE
+and WAL. They kill the fixture process during a source group, before
+knowledge commit and after knowledge commit before source ACK. An
+offline pair checkpoint closes around one acknowledged cut, hashes
+both standalone images, and restores the caller-selected cut into a
+new private directory. Missing ACK, a different cut or changed bytes
+reject that operation. It covers the two prepared index databases.
+Workspace, queue, native evidence, power-loss behavior and production
+installation/rollback are separate acceptance work.
