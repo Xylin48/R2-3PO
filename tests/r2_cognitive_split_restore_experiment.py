@@ -1,8 +1,11 @@
 """Checkpoint and restore the paired experimental index roles offline."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import os
+from pathlib import Path
+import shutil
 import sqlite3
+import tempfile
 
 from r2_cognitive_projection_experiment import transaction
 from r2_cognitive_projection_group_delivery_experiment import require_current_source, require_current_target
@@ -16,6 +19,49 @@ NAMES = (MANIFEST, *(f"{role}.db" for role in ROLES))
 
 def encoded(record):
     return (json.dumps(record, sort_keys=True) + "\n").encode("ascii")
+
+
+def directory_identity(path):
+    info = path.stat()
+    return info.st_dev, info.st_ino
+
+
+@contextmanager
+def staged_split(root, output):
+    """Publish a completed offline fixture, never a half-created destination.
+
+    The private stage and final path share a parent. Existing destination
+    entries are not replaced. A final parent-sync failure is reported but
+    must not delete an already published complete set. These are cooperating
+    offline fixture paths, not an adversarial filesystem or live installer.
+    """
+    root, output = Path(root).absolute(), Path(output).absolute()
+    for path in (root, output):
+        audit._reject_snapshot_symlink_components(path)
+    if not root.is_dir() or not output.parent.is_dir():
+        raise ValueError("split source and destination parent must exist")
+    if output.exists() or output.is_symlink():
+        raise FileExistsError("split destination must be new")
+    if root.resolve() == output.resolve() or root.resolve() in output.resolve().parents:
+        raise ValueError("split destination must be outside the source")
+    source_identity = directory_identity(root)
+    parent_identity = directory_identity(output.parent)
+    stage = Path(tempfile.mkdtemp(prefix=".r2-split-", dir=output.parent))
+    published = False
+    try:
+        yield stage
+        audit._sync_directory(stage)
+        for path in (root, output):
+            audit._reject_snapshot_symlink_components(path)
+        if (directory_identity(root) != source_identity or
+                directory_identity(output.parent) != parent_identity):
+            raise ValueError("split source or destination parent changed")
+        audit._rename_new_directory(stage, output)
+        published = True
+        audit._sync_directory(output.parent)
+    finally:
+        if not published:
+            shutil.rmtree(stage)
 
 
 def backup_role(root, snapshot, role):
@@ -37,6 +83,17 @@ def snapshot_receipt(root, cut):
     return {"format": 1, "cut": [cut[0], cut[1].hex()], "files": entries}
 
 
+def checked_snapshot(root, cut):
+    """Require exact sealed inventory and a caller-selected acknowledged cut."""
+    if {path.name for path in root.iterdir()} != {*NAMES, RECEIPT}:
+        raise ValueError("split checkpoint receipt or file images differ: unexpected inventory")
+    payload, _ = audit._read_snapshot_manifest(root / RECEIPT)
+    expected = snapshot_receipt(root, cut)
+    if payload != encoded(expected):
+        raise ValueError("split checkpoint receipt or file images differ")
+    return expected
+
+
 def verify_cut(root, expected, delivery):
     with (closing(open_role(root, "episodic")) as source, closing(open_role(root, "knowledge")) as target,
           transaction(source), transaction(target)):
@@ -49,39 +106,48 @@ def verify_cut(root, expected, delivery):
 
 
 def checkpoint_split(root, snapshot):
-    """Checkpoint both roles while their committed cut is writer-fenced."""
-    delivery = load_manifest(root)
-    with (closing(open_role(root, "episodic")) as source, closing(open_role(root, "knowledge")) as target,
-          transaction(source, True), transaction(target, True)):
-        cut = require_current_source(source, delivery)
-        require_current_target(source, target, delivery, cut)
-        snapshot.mkdir()
-        for role in ROLES:
-            backup_role(root, snapshot, role)
-        verify_cut(snapshot, cut, delivery)
-        for role in ROLES:
-            with (snapshot / f"{role}.db").open("rb") as stream:
-                os.fsync(stream.fileno())
-        publish_manifest(snapshot, delivery)
-        publish_record(snapshot, RECEIPT, encoded(snapshot_receipt(snapshot, cut)))
-        audit._sync_directory(snapshot.parent)
-        return cut
+    """Capture both roles under writer fences; publish only a verified set."""
+    root = Path(root).absolute()
+    with staged_split(root, snapshot) as stage:
+        delivery = load_manifest(root)
+        with (closing(open_role(root, "episodic")) as source, closing(open_role(root, "knowledge")) as target,
+              transaction(source, True), transaction(target, True)):
+            cut = require_current_source(source, delivery)
+            require_current_target(source, target, delivery, cut)
+            for role in ROLES:
+                backup_role(root, stage, role)
+            verify_cut(stage, cut, delivery)
+            for role in ROLES:
+                with (stage / f"{role}.db").open("rb") as stream:
+                    os.fsync(stream.fileno())
+            publish_manifest(stage, delivery)
+            expected = snapshot_receipt(stage, cut)
+            publish_record(stage, RECEIPT, encoded(expected))
+            if (checked_snapshot(stage, cut) != expected or load_manifest(root) != delivery or
+                    require_current_source(source, delivery) != cut):
+                raise ValueError("split source or staged checkpoint changed")
+            require_current_target(source, target, delivery, cut)
+        # Release the original transactions before the final publication;
+        # the sealed private images already represent the selected cut.
+    return cut
 
 
 def restore_split(snapshot, output, expected_cut):
-    """Restore only the caller-selected checkpoint into a new private directory."""
-    payload, _ = audit._read_snapshot_manifest(snapshot / RECEIPT)
-    expected = snapshot_receipt(snapshot, expected_cut)
-    if payload != encoded(expected):
-        raise ValueError("split checkpoint receipt or file images differ")
-    delivery = load_manifest(snapshot)
-    output.mkdir()
-    for role in ROLES:
-        name = f"{role}.db"
-        audit._copy_marker(snapshot / name, output / name)
-        if audit._snapshot_digest(output / name) != expected["files"][name]:
-            raise ValueError("restored split file images differ")
-    verify_cut(output, expected_cut, delivery)
-    publish_manifest(output, delivery)
-    audit._sync_directory(output.parent)
+    """Restore only the selected checkpoint; do not activate the output."""
+    snapshot = Path(snapshot).absolute()
+    with staged_split(snapshot, output) as stage:
+        expected = checked_snapshot(snapshot, expected_cut)
+        delivery = load_manifest(snapshot)
+        for role in ROLES:
+            name = f"{role}.db"
+            audit._copy_marker(snapshot / name, stage / name)
+            if audit._snapshot_digest(stage / name) != expected["files"][name]:
+                raise ValueError("restored split file images differ")
+        verify_cut(stage, expected_cut, delivery)
+        publish_manifest(stage, delivery)
+        if (snapshot_receipt(stage, expected_cut) != expected or
+                checked_snapshot(snapshot, expected_cut) != expected):
+            raise ValueError("split source or restored images changed")
+        # The restored working pair is not a new sealed checkpoint. The
+        # original checkpoint receipt remains in the immutable source.
     return delivery
