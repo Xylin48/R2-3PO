@@ -22,7 +22,7 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit(R2CIPrep
     if(!selected) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     *selected=0;
     if(!quota || !cursor || cursor->after<0 || cursor->through<cursor->after ||
-        (kind!=R2_CI_REASON_VISIT_CLASSIFICATION && kind!=R2_CI_REASON_VISIT_KNOWLEDGE) ||
+        (kind!=R2_CI_REASON_VISIT_CLASSIFICATION && kind!=R2_CI_REASON_VISIT_KNOWLEDGE && kind!=R2_CI_REASON_VISIT_EXTENDED) ||
         !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_VISIT_YIELDED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
