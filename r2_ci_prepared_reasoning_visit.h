@@ -33,7 +33,7 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit_excludin
     if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     R2CIPreparedCursor cut={0};R2CIPreparedAuxBinding binding={0};R2CIPreparedReasonVisitCursor next=*cursor;int64_t id=0;
     R2EvidenceGeneration workspace={0};
-    memcpy(workspace.bytes,p->manifest.token[R2_CI_PREPARED_WORKSPACE_TOKEN],16);
+    memcpy(workspace.bytes,p->manifest.token[R2_CI_PREPARED_WORK_TOKEN],16);
     int n=-1;
     if(!r2_ci_prepared_aux_source_tx(source,&p->manifest) &&
         sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_current_tx(source,knowledge,&p->manifest,&cut) &&
