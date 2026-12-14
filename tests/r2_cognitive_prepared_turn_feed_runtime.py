@@ -142,6 +142,8 @@ def run(binary, aux, formation):
             # The next feed selection must attach the existing range.
             check("feed-release",0,want(-1),cut(0))
             assert feed_id()==(1,)
+            check("lane-feed-release",0,want(4,gscan=0,feed=-1),cut(0))
+            assert feed_id()==(1,)
             check("feed",0,want(1,scan=1),cut(0))
             assert feed_id()==(1,)
             check("feed",0,want(1,scan=1),cut(0))
@@ -182,7 +184,9 @@ def run(binary, aux, formation):
             check("visit-release",0,want(-2,gscan=0),done,job_count=3)
             assert source.execute("SELECT scan_id,native_id,through_scan,through_native FROM ci_turn_gap_progress").fetchone()==(1,5,1,7)
             assert gaps()==[(5,None),(7,None)]
-            check("visit",0,want(1,native=7,through_scan=1,through_native=7),done,job_count=3)
+            check("lane-gap-release",0,want(4,gscan=0),done,job_count=3)
+            assert source.execute("SELECT scan_id,native_id,through_scan,through_native FROM ci_turn_gap_progress").fetchone()==(1,7,1,7)
+            assert gaps()==[(5,None),(7,None)]
             check("visit",0,want(1,native=5,through_scan=1,through_native=7),done,job_count=3)
             retained=[list(db.iterdump()) for db in dbs]
             check("repair-queue-release",5,want(2,native=5),done,job_count=3)
