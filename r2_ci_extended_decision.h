@@ -137,44 +137,53 @@ static inline int r2_ci_extended_decision_after_synthesis_tx(sqlite3 *db,
 /* An offer is metadata only. Resolve the exact current checkpoint,
  * complete audit, independent workspace replay and index adoption
  * state inside one externally validated read snapshot. */
-static inline int r2_ci_extended_offer_shared_tx(sqlite3 *db,const R2CICoordinator *binding,
+static inline int r2_ci_extended_offer_owned_tx(sqlite3 *work,sqlite3 *index,const R2CICoordinator *binding,
     int64_t thread,int64_t version,const R2CIConceptReview *review,R2CIIndexBinding layout,
-    const void *expected,R2CIExtendedOffer *out)
+    const void *expected,const R2CIIndexTokens *projected,const unsigned char *placement,int mode,R2CIExtendedOffer *out)
 {
     if(!out) return -1;
     *out=(R2CIExtendedOffer){0};
-    if(!db || !binding || !review || !layout || thread<=0 || version<=0 ||
-        sqlite3_get_autocommit(db) || !layout(db,expected)) return -1;
+    if(!work || !index || !binding || !review || !layout || thread<=0 || version<=0 ||
+        sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) || !layout(index,expected) ||
+        (mode==R2_CI_EXT_AUDIT_SHARED?(work!=index || projected || placement):
+         mode==R2_CI_EXT_AUDIT_PREPARED?(work==index || !projected || !placement):1)) return -1;
+    R2CIStageNames work_names=mode==R2_CI_EXT_AUDIT_SHARED?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY;
+    R2CIManifestStoreNames index_names=mode==R2_CI_EXT_AUDIT_SHARED?R2_CI_MANIFEST_NAMES_INDEX:R2_CI_MANIFEST_NAMES_LEGACY;
     R2CIConceptContinuation continuation={0};
-    int n=r2_ci_concept_continuation_work_tx(binding,db,thread,&continuation);
+    int n=r2_ci_concept_continuation_work_tx(binding,work,thread,&continuation);
     if(n<0) return -1;
     if(!n || continuation.thread.version!=version ||
         continuation.thread.state>=R2_CI_THREAD_COMPLETED) return 0;
-    n=r2_ci_concept_review_using_tx(db,continuation.saved.candidate,&continuation.current,layout,expected);
+    n=r2_ci_concept_review_owned_tx(index,continuation.saved.candidate,&continuation.current,layout,expected,projected);
     if(n<0) return -1;
     if(!n || !r2_ci_concept_same(review,&continuation.current)) return 0;
-    n=r2_ci_decision_thread_pending_query(db,thread);
+    n=r2_ci_decision_thread_pending_query(work,thread);
     if(n) return n<0?-1:0;
     R2CIExtendedManifestExport e={0};
-    n=r2_ci_extended_manifest_export_shared_tx(db,binding,thread,version,layout,expected,&e);
+    n=r2_ci_extended_manifest_export_owned_tx(work,index,binding,thread,version,layout,expected,projected,placement,mode,&e);
     if(n!=1) return n;
     R2CIExtendedStage stage={0};
-    n=r2_ci_stage_load_named(db,R2_CI_STAGE_NAMES_WORKSPACE,e.header.digest,&stage);
+    n=r2_ci_stage_load_named(work,work_names,e.header.digest,&stage);
     if(n!=1) return n;
     if(!stage.sealed) return 0;
     R2CIExtendedManifestCursor cursor={0};int64_t pos=0;int verified=0;
-    if(r2_ci_stage_extent_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&stage) ||
-        r2_ci_stage_verified_cursor_named(db,R2_CI_STAGE_NAMES_WORKSPACE,&stage,&pos,&cursor,&verified)) return -1;
+    if(r2_ci_stage_extent_named(work,work_names,&stage) ||
+        r2_ci_stage_verified_cursor_named(work,work_names,&stage,&pos,&cursor,&verified)) return -1;
     if(!verified || !r2_ci_extended_manifest_eligible(&stage.header,&cursor,&continuation.current)) return 0;
     R2CIAdoption adoption={0};
-    if(r2_ci_adoption_using_tx(db,&continuation.current,&adoption,layout,expected)<0) return -1;
+    if(r2_ci_adoption_named_using_tx(index,&continuation.current,&adoption,index_names,layout,expected,projected)<0) return -1;
     if(adoption.state==R2_CI_ADOPTION_CURRENT) return 0;
-    n=r2_ci_extended_decision_after_synthesis_tx(db,&e.header);
+    n=r2_ci_extended_decision_after_synthesis_tx(work,&e.header);
     if(n) return n<0?-1:0;
-    if(!layout(db,expected)) return -1;
+    if(!layout(index,expected)) return -1;
     memcpy(out->manifest,stage.header.digest,32);memcpy(out->seal,stage.seal,32);
     return 1;
 }
+
+static inline int r2_ci_extended_offer_shared_tx(sqlite3 *db,const R2CICoordinator *binding,
+    int64_t thread,int64_t version,const R2CIConceptReview *review,R2CIIndexBinding layout,
+    const void *expected,R2CIExtendedOffer *out)
+{return r2_ci_extended_offer_owned_tx(db,db,binding,thread,version,review,layout,expected,NULL,NULL,R2_CI_EXT_AUDIT_SHARED,out);}
 
 static inline int r2_ci_extended_decision_append_named_tx(sqlite3 *work,R2CIStageNames names,
     const R2CIThread *thread,
