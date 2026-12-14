@@ -189,17 +189,20 @@ static inline int r2_ci_formation_decision_valid(const R2CIFormationInput *in,co
  * and offer identity prevent cross-store ID coincidence. A candidate
  * must still refer to the original endpoints; no replay by numeric ID
  * alone. This is historical metadata even if native content later changes. */
-static inline int r2_ci_formation_result_read_using_tx(sqlite3 *index,const R2CIFormationOffer *offer,
-    R2CIIndexBinding layout,const void *expected,
-    R2CIFormationResult *out)
+static inline int r2_ci_formation_result_read_owned_tx(sqlite3 *index,const R2CIFormationOffer *offer,
+    R2CIIndexBinding layout,const void *expected,const R2EvidenceGeneration *projected_target,R2CIFormationResult *out)
 {
     if(!out) return -1;
     *out=(R2CIFormationResult){0};
     R2EvidenceGeneration target={0};
     if(!r2_ci_formation_offer_valid(offer) ||
-        (layout && (sqlite3_get_autocommit(index) || !layout(index,expected))) ||
-        (layout?r2_ci_consolidation_token_row(index,&target):r2_ci_consolidation_token(index,&target)) ||
-        memcmp(target.bytes,offer->target.bytes,16)) return -1;
+        (layout && (sqlite3_get_autocommit(index) || !layout(index,expected)))) return -1;
+    if(projected_target) {
+        if(!layout) return -1;
+        target=*projected_target;
+    } else if(layout?r2_ci_consolidation_token_row(index,&target):r2_ci_consolidation_token(index,&target))
+        return -1;
+    if(memcmp(target.bytes,offer->target.bytes,16)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(index,
         "SELECT r.generation,r.prior_id,r.turn_id,r.prior_observation,r.prior_revision,r.prior_digest,"
@@ -242,6 +245,10 @@ static inline int r2_ci_formation_result_read_using_tx(sqlite3 *index,const R2CI
     return found;
 }
 
+static inline int r2_ci_formation_result_read_using_tx(sqlite3 *index,const R2CIFormationOffer *offer,
+    R2CIIndexBinding layout,const void *expected,R2CIFormationResult *out)
+{return r2_ci_formation_result_read_owned_tx(index,offer,layout,expected,NULL,out);}
+
 static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormationOffer *offer,
     R2CIFormationResult *out)
 {return r2_ci_formation_result_read_using_tx(index,offer,NULL,NULL,out);}
@@ -254,10 +261,12 @@ static inline int r2_ci_formation_result_read_tx(sqlite3 *index,const R2CIFormat
 /* Caller-owned publication. Both payloads were independently read
  * before entering this transaction. Preserve original inference-time
  * receipts and use refreshed revisions only as currentness evidence.
- * Nonzero results require rollback by the owner. */
-static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIFormationInput *in,
+ * A split caller supplies its externally bound consolidation token;
+ * the knowledge file does not own a consolidation table. Nonzero
+ * results require rollback by the owner. */
+static inline int r2_ci_formation_publish_owned_tx(sqlite3 *index,const R2CIFormationInput *in,
     const R2CIFormationDecision *d,const R2CIFormationInput *current,
-    R2CIIndexBinding layout,const void *expected,R2CIFormationResult *out)
+    R2CIIndexBinding layout,const void *expected,const R2EvidenceGeneration *projected_target,R2CIFormationResult *out)
 {
     if(!out) return -1;
     *out=(R2CIFormationResult){0};
@@ -266,7 +275,7 @@ static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIForm
         !r2_ci_formation_offer_same(&in->offer,&current->offer) ||
         (layout && !layout(index,expected))) return -1;
     R2CIFormationResult result={0};
-    int found=r2_ci_formation_result_read_using_tx(index,&in->offer,layout,expected,&result);
+    int found=r2_ci_formation_result_read_owned_tx(index,&in->offer,layout,expected,projected_target,&result);
     if(found<0) return -1;
     if(found) {*out=result;return 0;}
     for(size_t i=0;i<2;i++) if(!r2_ci_revision_matches(&in->receipts[i],&current->receipts[i]) ||
@@ -276,8 +285,16 @@ static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIForm
     for(size_t i=0;ok && i<2;i++) ok=r2_ci_candidate_receipt_current_tx(index,&current->receipts[i])==1 &&
         r2_ci_registry_dependency_tx(index,&current->receipts[i])==R2_CI_RESOLVED;
     if(!ok) return 1;
+    if(projected_target) {
+        for(size_t i=0;i<2;i++) {
+            int64_t ref=0;
+            int present=r2_ci_ref_read_tx(index,&in->receipts[i].key,&ref);
+            if(present!=1) return present<0?-1:1;
+        }
+    }
     int64_t candidate=0;
-    if(d->propose) ok=!r2_ci_candidate_create_using_tx(index,layout,expected,&in->receipts[0].key,&in->receipts[1].key,d->predicate,d->scope,&candidate);
+    if(d->propose) ok=!r2_ci_candidate_create_owned_tx(index,layout,expected,&in->receipts[0].key,
+        &in->receipts[1].key,d->predicate,d->scope,projected_target!=NULL,&candidate);
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(index,"INSERT INTO main.ci_formation_result(queue,offer,generation,prior_id,turn_id,prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,candidate,prior_offset,prior_length,turn_offset,turn_length) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);",-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,in->offer.queue.bytes,16,SQLITE_TRANSIENT);
@@ -296,11 +313,11 @@ static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIForm
     if(rc==SQLITE_OK && candidate) rc=sqlite3_bind_int64(st,12,candidate);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(index)==1;
-    if(ok) ok=!r2_ci_candidate_cues_add_tx(index,&in->offer.queue,in->offer.id,
-        &in->receipts[0].key,&in->receipts[1].key);
+    if(ok) ok=!r2_ci_candidate_cues_add_owned_tx(index,&in->offer.queue,in->offer.id,
+        &in->receipts[0].key,&in->receipts[1].key,projected_target!=NULL);
     /* Keep the original inference-time observation and quote spans.
        Validate the complete receipt after all writes in this transaction. */
-    if(ok) ok=r2_ci_formation_result_read_using_tx(index,&in->offer,layout,expected,&result)==1 && result.candidate==candidate;
+    if(ok) ok=r2_ci_formation_result_read_owned_tx(index,&in->offer,layout,expected,projected_target,&result)==1 && result.candidate==candidate;
     for(size_t i=0;ok && i<2;i++) {
         ok=r2_ci_revision_matches(&in->receipts[i],&result.receipts[i]) &&
             result.receipts[i].observation==in->receipts[i].observation &&
@@ -313,6 +330,11 @@ static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIForm
     }
     *out=result;return 0;
 }
+
+static inline int r2_ci_formation_publish_using_tx(sqlite3 *index,const R2CIFormationInput *in,
+    const R2CIFormationDecision *d,const R2CIFormationInput *current,
+    R2CIIndexBinding layout,const void *expected,R2CIFormationResult *out)
+{return r2_ci_formation_publish_owned_tx(index,in,d,current,layout,expected,NULL,out);}
 
 static inline int r2_ci_formation_commit_bound(sqlite3 *index,const R2CIFormationInput *in,
     const R2CIFormationDecision *d,const R2EvidenceGeneration *journal,

@@ -625,11 +625,37 @@ def exercise_native_reference(index, extension):
             new_receipt = revision_receipt(target, new_evidence)
             if classify(new_evidence, new_receipt, 1) != 1:
                 raise AssertionError('classification allocated a missing mirror reference')
+            def formation(offer, propose):
+                return write_current(source, target, delivery, lambda db: db.execute(
+                    'SELECT r2_fixture_formation_publish(?,?,?,?,?,?,?)',
+                    (delivery.binding.queue, delivery.binding.target, new_evidence[0],
+                     offer, existing_native, new_evidence[2], propose)).fetchone()[0])
+
+            evidence_count = target.execute('SELECT count(*) FROM ci_candidate_evidence').fetchone()[0]
+            if formation(701, True) != -1 or target.execute(
+                    'SELECT count(*) FROM ci_formation_result WHERE offer=701').fetchone() != (0,):
+                raise AssertionError('formation with a missing mirror endpoint wrote an outcome')
             write_reference_group(source, target, delivery, lambda db: db.execute(
                 'SELECT r2_fixture_reference_allocate(?,?,?)', new_evidence).fetchone())
             if not deliver_one(source, target, delivery) or classify(new_evidence, new_receipt, 1) != 0:
                 raise AssertionError('classification did not retry after source reference delivery')
-        print('Native classification verifies the retained receipts and reuses only projected reference IDs.')
+            formed = formation(701, True)
+            if formed<=0 or formation(701, True)!=formed or formation(702, False)!=0:
+                raise AssertionError('projected formation did not preserve proposal, replay and deliberate null outcome')
+            formed_ref = target.execute('SELECT id FROM ci_ref WHERE generation=? AND owner=? AND native_id=?',
+                                        new_evidence).fetchone()[0]
+            expected_observation = revision_receipt(target, (existing_generation, existing_owner, existing_native))
+            retained_observation = max(expected_observation[0]-1, expected_observation[1])
+            if (target.execute('SELECT subject,object FROM ci_candidate WHERE id=?', (formed,)).fetchone()
+                    != (existing_ref, formed_ref) or target.execute(
+                        'SELECT prior_observation FROM ci_formation_result WHERE offer=701').fetchone()
+                    != (retained_observation,) or target.execute(
+                        'SELECT offer FROM ci_candidate_cue WHERE candidate=1 AND source=?', (formed_ref,)).fetchall()
+                    != [(701,)] or target.execute('SELECT count(*) FROM ci_candidate_evidence').fetchone()
+                    != (evidence_count+1,)):
+                raise AssertionError('formation lost a retained receipt, reference, cue or classification boundary')
+
+        print('Native classification and formation retain their receipts and use only projected reference IDs.')
 
 
 def advance_first_owner(db):

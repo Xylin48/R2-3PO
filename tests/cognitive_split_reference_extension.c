@@ -2,7 +2,7 @@
  * SQLite transaction. Load only into a disposable split fixture. */
 #include <sqlite3ext.h>
 SQLITE_EXTENSION_INIT1
-#include "r2_ci_candidate.h"
+#include "r2_ci_formation_result.h"
 
 static int ref_key(sqlite3_context *context,sqlite3_value **values,R2EvidenceKey *key)
 {
@@ -127,6 +127,48 @@ static void add_lineage(sqlite3_context *context,int count,sqlite3_value **value
     else sqlite3_result_error(context,"projected classification failed",-1);
 }
 
+static void formation_publish(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    sqlite3 *db=sqlite3_context_db_handle(context);
+    R2CIFormationInput current={0};
+    R2EvidenceGeneration *tokens[]={&current.offer.queue,&current.offer.target,&current.offer.generation};
+    for(size_t i=0;i<3;i++) {
+        if(sqlite3_value_type(values[i])!=SQLITE_BLOB || sqlite3_value_bytes(values[i])!=16) {
+            sqlite3_result_error(context,"invalid fixture offer identity",-1);
+            return;
+        }
+        memcpy(tokens[i]->bytes,sqlite3_value_blob(values[i]),16);
+    }
+    current.offer.id=sqlite3_value_int64(values[3]);
+    current.offer.prior=sqlite3_value_int64(values[4]);
+    current.offer.turn=sqlite3_value_int64(values[5]);
+    current.offer.state=R2_CI_FORM_PENDING;
+    for(size_t i=0;i<2;i++) {
+        R2EvidenceKey key={current.offer.generation,R2_EVIDENCE_LIFE_LOG,i?current.offer.turn:current.offer.prior};
+        if(r2_ci_revision_read_tx(db,&key,&current.receipts[i])!=1) {
+            sqlite3_result_error(context,"missing fixture offer revision",-1);
+            return;
+        }
+        memcpy(current.user[i],"fixture text",sizeof("fixture text"));
+        current.lengths[i]=sizeof("fixture text")-1;
+    }
+    R2CIFormationInput retained=current;
+    if(retained.receipts[0].observation>retained.receipts[0].revision)
+        retained.receipts[0].observation--;
+    R2CIFormationDecision decision={0};
+    if(sqlite3_value_int(values[6])) {
+        decision=(R2CIFormationDecision){.propose=1,.predicate="formed across split",
+            .scope="prepared cue fixture",.length={7,7}};
+    }
+    R2CIFormationResult result={0};
+    int rc=r2_ci_formation_publish_owned_tx(db,&retained,&decision,&current,knowledge_layout,NULL,
+        &current.offer.target,&result);
+    if(rc==1) sqlite3_result_int64(context,-1);
+    else if(rc==0) sqlite3_result_int64(context,result.candidate);
+    else sqlite3_result_error(context,"projected formation failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -148,5 +190,8 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
     if (rc == SQLITE_OK)
         rc = sqlite3_create_function(db,"r2_fixture_add_lineage",8,SQLITE_UTF8|SQLITE_DIRECTONLY,
             NULL,add_lineage,NULL,NULL);
+    if(rc == SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_formation_publish",7,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,formation_publish,NULL,NULL);
     return rc;
 }
