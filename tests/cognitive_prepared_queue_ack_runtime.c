@@ -28,6 +28,11 @@ static int ack(sqlite3 *queue,sqlite3 *knowledge,void *context)
 {
     Fixture *f=context;f->called++;
     if(!r2_ci_prepared_knowledge_bound_tx(knowledge,f->m) || !r2_ci_prepared_queue_bound_tx(queue,f->m)) return -1;
+    if(!strcmp(f->mode,"accept-pending")) return 1;
+    if(!strcmp(f->mode,"no-receipt-terminal")) return 0;
+    if(!strcmp(f->mode,"wrong-row")) return exec(queue,"UPDATE ci_formation_offer SET state=2,candidate=7 WHERE id=2;")?-1:1;
+    if(!strcmp(f->mode,"multi-row")) return exec(queue,"UPDATE ci_formation_offer SET state=2,candidate=7;")?-1:1;
+    if(!strcmp(f->mode,"replace-terminal")) return exec(queue,"UPDATE ci_formation_offer SET candidate=8 WHERE id=1;")?-1:1;
     if(!strcmp(f->mode,"write-no-receipt")) {
         (void)exec(queue,"UPDATE ci_formation_offer SET state=2,candidate=7 WHERE id=1;");return 0;
     }
@@ -67,6 +72,7 @@ int main(int argc,char **argv)
     const char *settings="PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;";
     if(exec(a,settings) || exec(b,settings) || exec(q,settings)) return 2;
     const char *mode=argv[5];Fixture ctx={.m=&m,.mode=mode};int status=0;
+    int64_t selected=!strcmp(mode,"missing-offer")?999:1;
     R2CIPreparedGroup group={0};
     if(!strcmp(mode,"commit-deny")) sqlite3_commit_hook(q,reject_commit,NULL);
     if(!strcmp(mode,"publish")) status=r2_ci_prepared_write_current(a,b,&m,publish,&ctx);
@@ -74,9 +80,9 @@ int main(int argc,char **argv)
     else if(!strcmp(mode,"recover")) status=r2_ci_prepared_recover_one(a,b,&m,&group);
     else if(!strcmp(mode,"owned")) {
         if(exec(q,"BEGIN IMMEDIATE;")) return 2;
-        status=r2_ci_prepared_formation_ack_current(a,b,q,&m,ack,&ctx);
+        status=r2_ci_prepared_formation_ack_current(a,b,q,&m,selected,ack,&ctx);
         if(sqlite3_get_autocommit(q) || exec(q,"ROLLBACK;")) return 2;
-    } else status=r2_ci_prepared_formation_ack_current(a,b,q,&m,ack,&ctx);
+    } else status=r2_ci_prepared_formation_ack_current(a,b,q,&m,selected,ack,&ctx);
     if(!sqlite3_get_autocommit(a) || !sqlite3_get_autocommit(b) || !sqlite3_get_autocommit(q) ||
         sqlite3_next_stmt(a,NULL) || sqlite3_next_stmt(b,NULL) || sqlite3_next_stmt(q,NULL)) return 2;
     printf("%d:%d\n",status,ctx.called);
