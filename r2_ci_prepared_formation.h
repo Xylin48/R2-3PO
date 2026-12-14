@@ -30,7 +30,8 @@ static inline int r2_ci_prepared_formation_offer_read(R2CIPreparedConnections *p
     if(!r2_ci_prepared_formation_connections(p) || id<=0 || sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIFormationOffer value={0};
     int n=r2_ci_prepared_queue_bound_tx(p->queue,&p->manifest)?r2_ci_formation_offer_read_tx(p->queue,id,0,&value):-1;
-    if(r2_ci_prepared_rollback_owned(p->queue) || n<0) return -1;
+    if(r2_ci_prepared_rollback_owned(p->queue)) return -2;
+    if(n<0) return -1;
     if(n) *out=value;
     return n;
 }
@@ -72,6 +73,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_preparation_s
     case R2_CI_FORMATION_STALE:return R2_CI_PREPARED_FORM_STALE;
     case R2_CI_FORMATION_TOO_LARGE:return R2_CI_PREPARED_FORM_TOO_LARGE;
     case R2_CI_FORMATION_YIELDED:return R2_CI_PREPARED_FORM_YIELDED;
+    case R2_CI_FORMATION_RECOVERY_REQUIRED:return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     default:return R2_CI_PREPARED_FORM_ERROR;
     }
 }
@@ -88,6 +90,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
     if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_FORM_ERROR;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
     R2CIFormationOffer offer={0};int n=r2_ci_prepared_formation_offer_read(p,id,&offer);
+    if(n==-2) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(n<0) return R2_CI_PREPARED_FORM_ERROR;
     if(!n || offer.state==R2_CI_FORM_OBSOLETE || offer.state==R2_CI_FORM_DEFERRED) return R2_CI_PREPARED_FORM_IDLE;
     /* Exact decided replay uses the original pending offer identity; the
@@ -96,13 +99,15 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
     if(selected) *selected=offer;
     R2CIPreparedAckResult ack=r2_ci_prepared_formation_replay(p,&offer,replayed);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
-    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_FORM_ERROR;
     R2CIFormationInput value={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare_observed(p->episodic,p->knowledge,
         &p->manifest,&offer,read,context,yield,yield_context,&value,witness);
     if(prepared!=R2_CI_FORMATION_READY) return r2_ci_prepared_formation_preparation_status(prepared);
     R2CIFormationOffer actual={0};
-    if(r2_ci_prepared_formation_offer_read(p,id,&actual)!=1 || !r2_ci_formation_offer_same(&offer,&actual) ||
+    n=r2_ci_prepared_formation_offer_read(p,id,&actual);
+    if(n==-2) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+    if(n!=1 || !r2_ci_formation_offer_same(&offer,&actual) ||
         actual.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_FORM_ERROR;
     *out=value;return R2_CI_PREPARED_FORM_INPUT;
 }
@@ -141,7 +146,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_accept(R2CIPr
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
     R2CIPreparedAckResult ack=r2_ci_prepared_formation_replay(p,&in->offer,out);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
-    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_FORM_ERROR;
     R2CIFormationInput current={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare(p->episodic,p->knowledge,
         &p->manifest,&in->offer,read,context,NULL,NULL,&current);
@@ -150,12 +155,14 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_accept(R2CIPr
         return r2_ci_prepared_formation_preparation_status(prepared);
     }
     R2CIFormationOffer actual={0};
-    if(r2_ci_prepared_formation_offer_read(p,in->offer.id,&actual)!=1 || !r2_ci_formation_offer_same(&in->offer,&actual) ||
+    int n=r2_ci_prepared_formation_offer_read(p,in->offer.id,&actual);
+    if(n==-2) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+    if(n!=1 || !r2_ci_formation_offer_same(&in->offer,&actual) ||
         actual.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_FORM_ERROR;
     R2CIPreparedFormationPublish publish={.manifest=&p->manifest,.input=in,.current=&current,.decision=decision,.semantic=-1};
     R2CIPreparedWriteResult written=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
         r2_ci_prepared_formation_publish_callback,&publish);
-    if(written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+    if(written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(written==R2_CI_PREPARED_WRITE_FAILED && publish.semantic==1) return R2_CI_PREPARED_FORM_RECONSIDER;
     if(written!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_FORM_ERROR;
     ack=r2_ci_prepared_formation_replay(p,&in->offer,out);
