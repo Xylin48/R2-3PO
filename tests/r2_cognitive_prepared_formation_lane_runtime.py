@@ -109,6 +109,8 @@ def run(binary, formation):
             # observation. It must be retried, not used to retire the offer.
             check("terminal-stale-witness", expect(0, c, d, reads=6), at=(c, d))
             disposition(c, 1)
+            check("recover-select", expect(4))
+            check("recover-read", expect(4, selected=a))
             check("yield1", expect(3))
             check("yield2", expect(3))
             check("yield5", expect(3, visit=6, reads=2))
