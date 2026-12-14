@@ -1048,6 +1048,90 @@ def exercise_review_cut(index, extension):
     print('Prepared original and split concept reviews match before and after a native revision.')
 
 
+def exercise_reasoning_delivery(index, extension, original_work):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        split, work_path = root/'split', root/'workspace.db'
+        delivery = enroll_index(split, assemble_index(index, split))
+        with (closing(sqlite3.connect(original_work.resolve().as_uri()+'?mode=ro',uri=True)) as prepared,
+              closing(open_db(work_path)) as work, closing(open_role(split,'episodic')) as source,
+              closing(open_role(split,'knowledge')) as target):
+            prepared.backup(work)
+            load_fixture_extension(source,extension)
+            load_fixture_extension(target,extension)
+            tokens = delivery.binding.target, delivery.binding.journal
+            base = 'SELECT generation,native_id,observation,revision,digest FROM ci_source_revision WHERE owner=2 AND native_id IN (3,4) ORDER BY native_id'
+
+            def read(callback):
+                target.execute('PRAGMA query_only=ON')
+                try:
+                    return read_current(source,target,delivery,callback)
+                finally:
+                    target.execute('PRAGMA query_only=OFF')
+
+            def stage():
+                def review(db):
+                    digest, = db.execute('SELECT r2_fixture_review_digest(1,?,?)',tokens).fetchone()
+                    return digest, list(db.execute(base))
+
+                digest, observations = read(review)
+                if len(observations)!=2:
+                    raise AssertionError('expected two prepared reasoning sources')
+                thread,version = work.execute(
+                    'SELECT thread,max(version)+1 FROM ci_concept_checkpoint GROUP BY thread ORDER BY thread LIMIT 1').fetchone()
+                with transaction(work,True):
+                    work.execute('INSERT INTO ci_concept_checkpoint VALUES(?,?,1,?,?,1,?)',
+                                 (thread,version,*tokens,digest))
+                    receipt = work.execute(
+                        'INSERT INTO ci_concept_reasoning(thread,version,wait,note,polarity,generation,native_id,'
+                        'observation,revision,digest,quote_offset,quote_length,status) '
+                        "VALUES(?,?,0,'fixture retained classification',-1,?,?,?,?,?,0,7,1)",
+                        (thread,version,*observations[0])).lastrowid
+                    work.executemany('INSERT INTO ci_concept_reasoning_source VALUES(?,?,?,?,?,?,?)',
+                                     [(receipt, slot, *value) for slot,value in enumerate(observations,1)])
+                return receipt, observations[1]
+
+            def delivery_step(db, receipt, ack):
+                return db.execute('SELECT r2_fixture_reasoning_delivery(?,?,?,?,?,?)',
+                                  (str(work_path),receipt,ack,delivery.binding.workspace,*tokens)).fetchone()[0]
+
+            def classification_count():
+                return target.execute('SELECT count(*) FROM ci_candidate_evidence WHERE candidate=1 AND polarity=-1').fetchone()[0]
+
+            old, other=stage()
+            before=classification_count()
+            write_reference_group(source,target,delivery,lambda db: db.execute(
+                'SELECT r2_fixture_revision_observe(?,2,?)',other[:2]).fetchone())
+            if (not deliver_one(source,target,delivery) or
+                    write_current(source,target,delivery,lambda db: delivery_step(db,old,0))!=3 or
+                    classification_count()!=before):
+                raise AssertionError('a changed unclassified reasoning input did not invalidate the retained result')
+
+            pending,_=stage()
+            state=lambda: work.execute('SELECT status FROM ci_concept_reasoning WHERE id=?',(pending,)).fetchone()[0]
+            if read(lambda db: delivery_step(db,pending,1))!=0 or state()!=1:
+                raise AssertionError('workspace acknowledged before the exact classification was committed')
+            if write_current(source,target,delivery,lambda db: delivery_step(db,pending,0))!=2 or state()!=1:
+                raise AssertionError('classification did not publish distinctly from workspace acknowledgement')
+            work.execute("""CREATE TRIGGER test_block_reasoning_ack BEFORE UPDATE ON ci_concept_reasoning
+                         BEGIN SELECT RAISE(ABORT,'test interruption'); END""")
+            try:
+                read(lambda db: delivery_step(db,pending,1))
+            except sqlite3.OperationalError as error:
+                if 'projected reasoning delivery failed' not in str(error):
+                    raise
+            else:
+                raise AssertionError('workspace ACK failure was hidden')
+            work.execute('DROP TRIGGER test_block_reasoning_ack')
+            if (state()!=1 or write_current(source,target,delivery,lambda db: delivery_step(db,pending,0))!=2 or
+                    read(lambda db: delivery_step(db,pending,1))!=1 or
+                    read(lambda db: delivery_step(db,pending,1))!=1 or state()!=2 or classification_count()!=before+1):
+                raise AssertionError('reasoning receipt did not replay exactly after the workspace ACK failure')
+    print('Prepared projected reasoning rejects a changed basis and replays an exact workspace acknowledgement.')
+
+
 if __name__ == '__main__':
     import sys
 
@@ -1059,6 +1143,7 @@ if __name__ == '__main__':
         parser.add_argument('--reference-extension', type=Path)
         parser.add_argument('--prepared-queue', type=Path)
         parser.add_argument('--prepared-native', type=Path)
+        parser.add_argument('--prepared-workspace', type=Path)
         args = parser.parse_args()
         index = args.prepared_index
         exercise_prepared_index(index)
@@ -1077,5 +1162,9 @@ if __name__ == '__main__':
             if args.reference_extension is None:
                 parser.error('--prepared-native needs --reference-extension')
             exercise_source_observation(index,args.reference_extension,args.prepared_native)
+        if args.prepared_workspace is not None:
+            if args.reference_extension is None:
+                parser.error('--prepared-workspace needs --reference-extension')
+            exercise_reasoning_delivery(index,args.reference_extension,args.prepared_workspace)
     else:
         unittest.main()

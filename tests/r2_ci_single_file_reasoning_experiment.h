@@ -98,43 +98,10 @@ static inline int r2_ci_single_file_reasoning_step(sqlite3 *db,const R2CISingleF
         }
         if(ready && r2_ci_revision_matches(&r.decision.source,&now)) {
             if(r2_ci_single_file_begin_write(db,expected)) return -1;
-            exists=r2_ci_single_file_reasoning_pending_tx(db,expected,&r)==1?
-                r2_ci_reasoning_classified_tx(db,&r):-1;
-            int ok=exists>=0;
-            if(ok && exists) result=R2_CI_REASON_APPLIED;
-            else if(ok) {
-                int basis=r2_ci_reasoning_basis_current_tx(db,observed,r.decision.considered_count);
-                if(basis<0) ok=0;
-                else if(basis==0) result=R2_CI_REASON_OBSOLETE;
-                else if(basis==1) {
-                    R2CIConceptReview current={0};
-                    found=r2_ci_concept_review_using_tx(db,r.review.candidate,&current,
-                        r2_ci_single_file_index_layout,expected);
-                    ok=found>=0;
-                    int comparison_current=1;
-                    if(ok && found && r.comparison.id) {
-                        R2CIComparisonCue cue={0};
-                        int n=r2_ci_candidate_cue_next_tx(db,r.review.candidate,r.comparison.id-1,r.comparison.id,&cue);
-                        ok=n>=0;
-                        comparison_current=n==1 && cue.id==r.comparison.id &&
-                            r2_evidence_key_equal(&cue.key,&r.comparison.key);
-                    }
-                    if(ok && (!found || !comparison_current || !r2_ci_concept_same(&r.review,&current)))
-                        result=R2_CI_REASON_OBSOLETE;
-                    else if(ok) {
-                        R2CILineage v={.evidence=now,.root=now,.basis=R2_CI_LINEAGE_DIRECT};
-                        int n=r2_ci_candidate_add_lineage_tx(db,r.review.candidate,&v,r.decision.polarity);
-                        if(n<0) ok=0;
-                        else if(n==1) result=R2_CI_REASON_CAPACITY;
-                        else {
-                            ok=r2_ci_reasoning_classified_tx(db,&r)==1 &&
-                                r2_ci_reasoning_basis_current_tx(db,observed,r.decision.considered_count)==1;
-                            if(ok) result=R2_CI_REASON_APPLIED;
-                        }
-                    }
-                }
-            }
-            if(ok) ok=r2_ci_single_file_reasoning_pending_tx(db,expected,&r)==1;
+            int applied=r2_ci_single_file_reasoning_pending_tx(db,expected,&r)==1?
+                r2_ci_reasoning_apply_observed_tx(db,&r,observed,r2_ci_single_file_index_layout,expected,NULL):-1;
+            int ok=applied>=0 && r2_ci_single_file_reasoning_pending_tx(db,expected,&r)==1;
+            if(ok) result=(R2CIReasoningState)applied;
             if(ok && result==R2_CI_REASON_CAPACITY) {
                 if(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
             } else if(r2_ci_single_file_finish_write(db,expected,ok)) return -1;

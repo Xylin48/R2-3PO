@@ -3,6 +3,7 @@
 #include <sqlite3ext.h>
 SQLITE_EXTENSION_INIT1
 #include "r2_ci_formation_result.h"
+#include "r2_ci_reasoning_pending.h"
 #include "r2_evidence_identity_sqlite.h"
 
 static int ref_key(sqlite3_context *context,sqlite3_value **values,R2EvidenceKey *key)
@@ -306,6 +307,44 @@ static void review_digest(sqlite3_context *context,int count,sqlite3_value **val
     else sqlite3_result_error(context,"concept review failed",-1);
 }
 
+static void reasoning_delivery(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    sqlite3 *knowledge=sqlite3_context_db_handle(context),*work=NULL;
+    R2CIIndexTokens tokens={0};R2EvidenceGeneration workspace={0};
+    R2EvidenceGeneration *fields[]={&workspace,&tokens.target,&tokens.journal};
+    for(size_t i=0;i<3;i++) {
+        if(sqlite3_value_type(values[i+3])!=SQLITE_BLOB || sqlite3_value_bytes(values[i+3])!=16) {
+            sqlite3_result_error(context,"invalid fixture reasoning identity",-1);return;
+        }
+        memcpy(fields[i]->bytes,sqlite3_value_blob(values[i+3]),16);
+    }
+    const char *path=(const char *)sqlite3_value_text(values[0]);
+    int64_t id=sqlite3_value_int64(values[1]);int ack=sqlite3_value_int(values[2])!=0,rc=-1;
+    if(path && id>0 && sqlite3_open_v2(path,&work,(ack?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY)|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK &&
+       sqlite3_exec(work,ack?"PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;":"PRAGMA foreign_keys=ON; BEGIN;",NULL,NULL,NULL)==SQLITE_OK) {
+        R2CIReasoningReceipt receipt={0};
+        int n=r2_ci_reasoning_receipt_read_tx(work,id-1,id,R2_CI_REASON_PENDING,&receipt);
+        if(!n && ack) n=r2_ci_reasoning_receipt_read_tx(work,id-1,id,R2_CI_REASON_APPLIED,&receipt);
+        if(n==1 && r2_ci_workspace_db_ready(work)) {
+            if(ack) {
+                receipt.state=R2_CI_REASON_PENDING;
+                rc=r2_ci_reasoning_ack_projected_tx(work,knowledge,&receipt,&workspace,knowledge_layout,NULL,&tokens);
+            } else {
+                R2CIRevision observed[R2_CI_REASON_INPUT_MAX]={0};
+                int ready=1;
+                for(size_t i=0;ready && i<receipt.decision.considered_count;i++)
+                    ready=r2_ci_revision_read_tx(knowledge,&receipt.decision.considered[i].key,&observed[i])==1;
+                if(ready) rc=r2_ci_reasoning_apply_observed_tx(knowledge,&receipt,observed,knowledge_layout,NULL,&tokens);
+            }
+        }
+        if(r2_ci_finish(work,rc>=0)) rc=-1;
+    }
+    if(work && sqlite3_close(work)!=SQLITE_OK) rc=-1;
+    if(rc>=0) sqlite3_result_int(context,rc);
+    else sqlite3_result_error(context,"projected reasoning delivery failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -348,5 +387,8 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
     if(rc==SQLITE_OK)
         rc=sqlite3_create_function(db,"r2_fixture_review_digest",-1,SQLITE_UTF8|SQLITE_DIRECTONLY,
             NULL,review_digest,NULL,NULL);
+    if(rc==SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_reasoning_delivery",6,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,reasoning_delivery,NULL,NULL);
     return rc;
 }
