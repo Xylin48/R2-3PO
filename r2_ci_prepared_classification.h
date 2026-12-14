@@ -186,7 +186,8 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_nex
 {
     if(!out) return R2_CI_PREPARED_CLASS_ERROR;
     *out=(R2CIPreparedClassificationReport){.state=R2_CI_REASON_PENDING};
-    if(!read) return R2_CI_PREPARED_CLASS_ERROR;
+    if(!read || !cursor) return R2_CI_PREPARED_CLASS_ERROR;
+    R2CIPreparedReasonVisitCursor before=*cursor;
     int64_t selected=0;
     R2CIPreparedReasonVisitStatus n=r2_ci_prepared_reason_visit(p,quota,R2_CI_REASON_VISIT_CLASSIFICATION,cursor,yield,yield_context,&selected);
     if(n==R2_CI_PREPARED_REASON_VISIT_ERROR) return R2_CI_PREPARED_CLASS_ERROR;
@@ -194,6 +195,8 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_nex
     if(n==R2_CI_PREPARED_REASON_VISIT_WAIT) return R2_CI_PREPARED_CLASS_WAIT;
     if(n==R2_CI_PREPARED_REASON_VISIT_YIELDED) return R2_CI_PREPARED_CLASS_YIELDED;
     R2CIPreparedClassificationStatus rc=r2_ci_prepared_classification_process(p,quota,selected,read,source,yield,yield_context,out);
-    out->receipt=selected;return rc;
+    if(rc==R2_CI_PREPARED_CLASS_YIELDED) {*cursor=before;out->receipt=0;}
+    else out->receipt=selected;
+    return rc;
 }
 #endif
