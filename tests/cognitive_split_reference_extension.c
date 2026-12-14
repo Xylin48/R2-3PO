@@ -2,7 +2,7 @@
  * SQLite transaction. Load only into a disposable split fixture. */
 #include <sqlite3ext.h>
 SQLITE_EXTENSION_INIT1
-#include "r2_ci_episode_sqlite.h"
+#include "r2_ci_registry.h"
 
 static int ref_key(sqlite3_context *context,sqlite3_value **values,R2EvidenceKey *key)
 {
@@ -47,6 +47,44 @@ static void reference_allocate(sqlite3_context *context,int count,sqlite3_value 
     else sqlite3_result_error(context,"reference allocation failed",-1);
 }
 
+static void owner_observe(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    int64_t owner = sqlite3_value_int64(values[0]);
+    sqlite3 *db = sqlite3_context_db_handle(context);
+    R2CIRegistryOwner next = {0},receipt = {0};
+    if (sqlite3_value_type(values[0]) == SQLITE_INTEGER && owner >= R2_EVIDENCE_MEMORY &&
+            owner <= R2_EVIDENCE_ACTIVITY &&
+            r2_ci_registry_read_tx(db,(R2EvidenceOwner)owner,&next) == 1 && next.observation < INT64_MAX) {
+        next.observation++;
+        if (r2_ci_registry_store_tx(db,&next,&receipt) == 0) {
+            sqlite3_result_int64(context,receipt.observation);
+            return;
+        }
+    }
+    sqlite3_result_error(context,"owner observation failed",-1);
+}
+
+static void revision_observe(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    R2EvidenceKey key = {0};
+    if (!ref_key(context,values,&key)) return;
+    sqlite3 *db = sqlite3_context_db_handle(context);
+    R2CIRevision next = {0},receipt = {0};
+    if (r2_ci_revision_read_tx(db,&key,&next) == 1 && next.known == R2_CI_REV_PRESENT &&
+            next.observation < INT64_MAX && next.revision < INT64_MAX) {
+        next.observation++;
+        next.revision++;
+        next.digest[0] ^= 1;
+        if (r2_ci_revision_store_tx(db,&next,&receipt) == 0) {
+            sqlite3_result_int64(context,receipt.revision);
+            return;
+        }
+    }
+    sqlite3_result_error(context,"source revision observation failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -56,5 +94,11 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
     if (rc == SQLITE_OK)
         rc = sqlite3_create_function(db,"r2_fixture_reference_allocate",3,SQLITE_UTF8|SQLITE_DIRECTONLY,
             NULL,reference_allocate,NULL,NULL);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_create_function(db,"r2_fixture_owner_observe",1,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,owner_observe,NULL,NULL);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_create_function(db,"r2_fixture_revision_observe",3,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,revision_observe,NULL,NULL);
     return rc;
 }

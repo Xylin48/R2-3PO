@@ -91,6 +91,21 @@ static inline int r2_ci_registry_read_using(sqlite3 *db,R2EvidenceOwner owner,R2
     return found;
 }
 
+/* Publish the already validated observation inside the owner's transaction. */
+static inline int r2_ci_registry_store_tx(sqlite3 *db,const R2CIRegistryOwner *next,R2CIRegistryOwner *receipt)
+{
+    if (!db || !next || !receipt || sqlite3_get_autocommit(db)) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_owner_probe VALUES(?1,?2,?3,?4) ON CONFLICT(owner) DO UPDATE SET observation=excluded.observation,status=excluded.status,generation=excluded.generation;",-1,&st,NULL);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,next->owner);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next->observation);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,next->status);
+    if (rc==SQLITE_OK) rc=r2_evidence_generation_valid(&next->last_generation)?sqlite3_bind_blob(st,4,next->last_generation.bytes,16,SQLITE_TRANSIENT):sqlite3_bind_null(st,4);
+    if (rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    if (ok) ok=r2_ci_registry_read_tx(db,next->owner,receipt)==1 && receipt->observation==next->observation && receipt->status==next->status && !memcmp(receipt->last_generation.bytes,next->last_generation.bytes,16);
+    return ok?0:-1;
+}
+
 static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
     R2CIIndexBinding layout,const void *layout_expected,
     R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
@@ -110,15 +125,8 @@ static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R
     R2CIRegistryOwner current={0};int now=r2_ci_registry_read_tx(db,owner,&current);
     if (now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) return r2_ci_finish(db,0);
     if (now!=found || current.observation!=old.observation) {r2_ci_finish(db,0);return 1;}
-    sqlite3_stmt *st=NULL;rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_owner_probe VALUES(?1,?2,?3,?4) ON CONFLICT(owner) DO UPDATE SET observation=excluded.observation,status=excluded.status,generation=excluded.generation;",-1,&st,NULL);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,owner);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next.observation);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,next.status);
-    if (rc==SQLITE_OK) rc=r2_evidence_generation_valid(&next.last_generation)?sqlite3_bind_blob(st,4,next.last_generation.bytes,16,SQLITE_TRANSIENT):sqlite3_bind_null(st,4);
-    if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     R2CIRegistryOwner receipt={0};
-    if (ok) ok=r2_ci_registry_read_tx(db,owner,&receipt)==1 && receipt.observation==next.observation && receipt.status==next.status && !memcmp(receipt.last_generation.bytes,next.last_generation.bytes,16);
+    int ok=r2_ci_registry_store_tx(db,&next,&receipt)==0;
     if(ok && layout) ok=layout(db,layout_expected);
     if (ok && bound) ok=bound(db,expected);
     if (r2_ci_finish(db,ok)) return -1;

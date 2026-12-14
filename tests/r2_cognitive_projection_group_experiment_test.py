@@ -541,7 +541,30 @@ def exercise_native_reference(index, extension):
             target.execute('PRAGMA query_only=OFF')
             if write_reference_group(source, target, delivery, allocate) is not None or lookup(source) != ref:
                 raise AssertionError('duplicate native reference allocated a new group or identity')
-        print('Production C reference statements retain one canonical identity across the prepared split.')
+
+            record_key = source.execute(
+                'SELECT generation,owner,native_id FROM ci_source_revision WHERE known=1 '
+                'AND owner IN (SELECT owner FROM ci_owner_probe) ORDER BY owner,native_id LIMIT 1').fetchone()
+            if record_key is None:
+                raise AssertionError('expected owner and revision in the prepared seed')
+
+            def publish(db):
+                db.execute('SELECT r2_fixture_owner_observe(?)', (record_key[1],)).fetchone()
+                db.execute('SELECT r2_fixture_revision_observe(?,?,?)', record_key).fetchone()
+
+            def observed(db):
+                owner = db.execute('SELECT * FROM ci_owner_probe WHERE owner=?', (record_key[1],)).fetchone()
+                revision = db.execute('SELECT * FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?',
+                                      record_key).fetchone()
+                return owner, revision
+
+            before = observed(target)
+            group = write_reference_group(source, target, delivery, publish)
+            if (tuple(event.entity for event in group.events) != ('ci_owner_probe', 'ci_source_revision') or
+                    observed(target) != before or not deliver_one(source, target, delivery) or
+                    observed(source) != observed(target) or observed(target) == before):
+                raise AssertionError('native owner and revision publishing did not project as one exact group')
+        print('Production C reference, owner and revision statements project through the prepared split.')
 
 
 if __name__ == '__main__':

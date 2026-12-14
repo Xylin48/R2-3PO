@@ -154,6 +154,27 @@ static inline int r2_ci_revision_read_using(sqlite3 *db,const R2EvidenceKey *key
     return found;
 }
 
+/* Publish the already validated revision inside the owner's transaction. */
+static inline int r2_ci_revision_store_tx(sqlite3 *db,const R2CIRevision *next,R2CIRevision *receipt)
+{
+    if (!db || !next || !receipt || sqlite3_get_autocommit(db)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_source_revision(generation,owner,native_id,observation,revision,status,known,format,digest) "
+        "VALUES(?1,?2,?3,?4,?5,?6,?7,1,?8) ON CONFLICT(generation,owner,native_id) DO UPDATE SET "
+        "observation=excluded.observation,revision=excluded.revision,status=excluded.status,known=excluded.known,digest=excluded.digest;",-1,&st,NULL);
+    if (rc==SQLITE_OK) rc=r2_ci_bind_key(st,&next->key);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,next->observation);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,next->revision);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,6,next->status);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,7,next->known);
+    if (rc==SQLITE_OK) rc=next->known==R2_CI_REV_PRESENT?sqlite3_bind_blob(st,8,next->digest,sizeof(next->digest),SQLITE_TRANSIENT):sqlite3_bind_null(st,8);
+    if (rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    if (ok) ok=r2_ci_revision_read_tx(db,&next->key,receipt)==1 && receipt->observation==next->observation &&
+        receipt->revision==next->revision && receipt->status==next->status && receipt->known==next->known && !memcmp(receipt->digest,next->digest,sizeof(next->digest));
+    return ok?0:-1;
+}
+
 static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *key,
     R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *layout_expected,
     R2CIIndexBinding bound,const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
@@ -184,21 +205,8 @@ static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *
     if (now!=found || current.observation!=old.observation) {
         r2_ci_finish(db,0);r2_evidence_scoped_release(payload);return 1;
     }
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_source_revision(generation,owner,native_id,observation,revision,status,known,format,digest) "
-        "VALUES(?1,?2,?3,?4,?5,?6,?7,1,?8) ON CONFLICT(generation,owner,native_id) DO UPDATE SET "
-        "observation=excluded.observation,revision=excluded.revision,status=excluded.status,known=excluded.known,digest=excluded.digest;",-1,&st,NULL);
-    if (rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,next.observation);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,next.revision);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,6,next.status);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,7,next.known);
-    if (rc==SQLITE_OK) rc=next.known==R2_CI_REV_PRESENT?sqlite3_bind_blob(st,8,next.digest,sizeof(next.digest),SQLITE_TRANSIENT):sqlite3_bind_null(st,8);
-    if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     R2CIRevision receipt={0};
-    if (ok) ok=r2_ci_revision_read_tx(db,key,&receipt)==1 && receipt.observation==next.observation &&
-        receipt.revision==next.revision && receipt.status==next.status && receipt.known==next.known && !memcmp(receipt.digest,next.digest,sizeof(next.digest));
+    int ok=r2_ci_revision_store_tx(db,&next,&receipt)==0;
     if(ok && layout) ok=layout(db,layout_expected);
     if (ok && bound) ok=bound(db,expected);
     if (r2_ci_finish(db,ok)) goto fail;
