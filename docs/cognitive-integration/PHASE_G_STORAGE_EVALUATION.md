@@ -975,3 +975,56 @@ The live scheduler still owns three role connections and does not route
 this split through its lanes. Coordinated restore of the workspace,
 queue, episodic index, knowledge index and native evidence, equivalent
 resource workloads and release acceptance remain outstanding.
+
+### Phase G acceptance evidence ledger — 2026-12-14, Audits 870fa–870fi
+
+The earlier eight-item source milestone count (7/8) is too coarse to
+show work within the remaining milestone. Keep the original denominator
+for historical comparisons, but track the following fixed acceptance
+subgates individually. A scoped pass means the stated detached component
+was executed, not that the whole production architecture passed.
+Partial means earlier evidence exists but the complete gate is open.
+No percentage of live release readiness is inferred from these rows.
+
+| ID | Acceptance subgate | Status and evidence |
+| --- | --- | --- |
+| G01 | Legacy/disabled first-install and rollback on exact executable builds | Open; latest build and restart evidence required (V38/V39). |
+| G02 | Complete current schema inventory and ownership/dependency analysis | Partial; earlier detached inventory and mapping exist; refresh against the exact candidate. |
+| G03 | One-file role identity, namespace, transaction and disabled-mode equivalence | Partial; earlier detached adapter evidence; full executable equivalence open. |
+| G04 | Four-file identity, projection, ACK and invalidation equivalence | Partial; detached prepared adapters and earlier scoped tests exist; latest complete build and semantic suite open. |
+| G05 | Paired-index checkpoint publication and restoration | Scoped pass: 32/32 DELETE/WAL cases, actual SQLite backup/copy, locks where applicable, hashing and atomic no-replace publication; fixture semantic predicates substituted. |
+| G06 | Declared four-role plus native fixture checkpoint and restoration | Scoped pass: 26/26 DELETE/WAL cases, actual backups, directory locks, exact selected seal, integrity and publication; synthetic native schemas and fixture semantic predicates. |
+| G07 | Restore original C-generated pending state, then full installed native set | Open; original C semantic restore driver committed in 870fi, unexecuted; all-five-native real-schema migration and continuation still required. |
+| G08 | Matched native corpus and model-boundary semantic equivalence across layouts | Partial; prior detached exact receipt and concept-review evidence does not establish complete executable equivalence. |
+| G09 | Interruption/restart at every durable handoff | Partial; prior six projection interruption scenarios and current publication refusal cases; full runtime and power-loss behavior not established. |
+| G10 | Explicit physical-file resource observation | Scoped pass: 10/10 unittest methods (five existing, five new); actual one-, three- and four-file WAL fixtures, apparent/allocated bytes and alias refusal. |
+| G11 | Repeated matched workload, resource and accuracy comparison | Open; V40/CI22 actual results on equivalent executable paths required; no topology selected. |
+| G12 | Authorized layout selection and final machine acceptance | Deferred; only after preceding evidence and creator authorization (CI23); no physical deployment. |
+
+Current subgate evidence: three scoped passes, five partial, three open,
+one deferred. This is a count of this ledger's evidence statuses, not
+an overall completion percentage. The three scoped passes were achieved
+in Audits 870fa–870fh; G07 has a new integration driver but no pass yet.
+
+The detached checkpoint utility retains an acknowledged projection cut,
+pending workspace/queue data, independently supplied placement manifest,
+explicit native database inventory and native witness. It uses the
+existing cooperating directory-lock and read-only backup helpers.
+A verifier must accept the private stage and leave its sealed bytes
+unchanged before publication. The selected receipt includes exact
+file hashes; a newly self-consistent tampered receipt does not replace
+the caller's selected seal. No production backup format, live topology,
+native ownership or scheduler activation changed.
+
+The explicit physical-layout observer preserves the existing three-file
+default. One-file and four-file maps are opt-in; paths and inode aliases
+are rejected, and different role field sets cannot be differenced.
+Callers must retain the same path map for a given measurement interval.
+This is instrumentation verification, not comparative performance data.
+
+Next executable gate: compile the original semantic seed and prepared
+auxiliary binding fixtures, run
+`tests/r2_cognitive_prepared_set_checkpoint_runtime.py` against them,
+then execute the complete matched migration/restore and workload suite.
+Full repository checkout/build and host acceptance remain unavailable
+in the current environment.
