@@ -1,0 +1,131 @@
+#ifndef R2_CI_PREPARED_AUX_BINDING_H
+#define R2_CI_PREPARED_AUX_BINDING_H
+#include "r2_ci_prepared_native_open.h"
+#include "r2_ci_workspace.h"
+#include "r2_ci_delivery.h"
+#include "r2_ci_formation_queue.h"
+
+/* This is a semantic binding snapshot, not a claim that a restored
+ * activation is fresh, or that every retained queue payload is valid.
+ * The existing finite visit path validates individual pending records. */
+typedef struct {
+    R2CIWorkspace workspace;
+    R2CIDelivery delivery;
+} R2CIPreparedAuxBinding;
+static inline int r2_ci_prepared_aux_shape(sqlite3 *db,const char *sql)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+static inline int r2_ci_prepared_aux_thread_target(sqlite3 *work,const R2CIPreparedManifest *m)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT 1 FROM main.ci_thread WHERE target IS NOT ?1 LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m->token[R2_CI_PREPARED_TARGET_TOKEN],16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
+}
+/* The original journal reader requires the acknowledged boundary to
+ * exist and active to be the next actual event, not done+1. The retained
+ * journal is not pruned. No dependency freshness is inferred here. */
+static inline int r2_ci_prepared_delivery_boundary_tx(sqlite3 *source,const R2CIDelivery *d)
+{
+    R2CIChange event={0};
+    if(d->done && r2_ci_delivery_read(source,0,d->done,&event)!=1) return -1;
+    if(d->active && (r2_ci_delivery_read(source,d->done,0,&event)!=1 || event.id!=d->active)) return -1;
+    return 0;
+}
+static inline int r2_ci_prepared_workspace_binding_tx(sqlite3 *work,sqlite3 *source,
+    const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxBinding *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedAuxBinding){0};R2CIPreparedAuxBinding v={0};
+    if(!source || source==work || sqlite3_get_autocommit(source) ||
+        r2_ci_prepared_aux_tx(work,m,quota,0) || !r2_ci_workspace_db_ready(work) ||
+        r2_ci_workspace_load_tx(work,&v.workspace) || memcmp(v.workspace.quota,quota,sizeof(v.workspace.quota)) ||
+        memcmp(v.workspace.store.bytes,m->token[R2_CI_PREPARED_WORK_TOKEN],16) ||
+        r2_ci_delivery_cursor_tx(work,&v.delivery) ||
+        memcmp(v.delivery.target.bytes,m->token[R2_CI_PREPARED_TARGET_TOKEN],16) ||
+        memcmp(v.delivery.journal.bytes,m->token[R2_CI_PREPARED_JOURNAL_TOKEN],16) ||
+        r2_ci_prepared_aux_shape(work,"SELECT t.id,t.version,t.target,t.stage,t.state,t.note,d.ordinal,d.generation,d.owner,d.native_id,d.observation,d.revision,d.digest FROM main.ci_thread t JOIN main.ci_thread_dep d ON d.thread=t.id LIMIT 0;") ||
+        r2_ci_prepared_aux_thread_target(work,m) || r2_ci_prepared_delivery_boundary_tx(source,&v.delivery) ||
+        !r2_ci_prepared_fk_clean(work)) return -1;
+    *out=v;return 0;
+}
+static inline int r2_ci_prepared_queue_binding_tx(sqlite3 *queue,const R2CIPreparedManifest *m)
+{
+    return r2_ci_prepared_aux_tx(queue,m,NULL,1) ||
+        r2_ci_prepared_aux_shape(queue,"SELECT id,generation,owner,native_id,revision,digest,observation,method,state,attempt,episode FROM main.ci_job LIMIT 0;") ||
+        r2_ci_prepared_aux_shape(queue,"SELECT job,attempt,owner FROM main.ci_job_claim_owner LIMIT 0;") ||
+        r2_ci_prepared_aux_shape(queue,"SELECT id,generation,prior_id,turn_id,state,candidate FROM main.ci_formation_offer LIMIT 0;") ||
+        !r2_ci_prepared_fk_clean(queue)?-1:0;
+}
+static inline int r2_ci_prepared_aux_source_tx(sqlite3 *source,const R2CIPreparedManifest *m)
+{
+    R2CIPreparedCursor cursor={0};
+    return r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&cursor) ||
+        r2_ci_prepared_aux_shape(source,"SELECT id,owner,generation,native_id FROM main.ci_change LIMIT 0;") ||
+        r2_ci_prepared_aux_shape(source,"SELECT q.generation,q.owner,q.native_id,q.revision,q.digest,q.method,q.episode,e.id,e.kind,e.anchor_ref,m.ref_id,m.role FROM main.ci_turn_receipt q LEFT JOIN main.ci_episode e ON e.id=q.episode LEFT JOIN main.ci_member m ON m.episode_id=e.id LIMIT 0;")?-1:0;
+}
+static inline int r2_ci_prepared_aux_connections(const R2CIPreparedConnections *p)
+{
+    if(!p || !p->opened || !r2_ci_prepared_manifest_valid(&p->manifest)) return 0;
+    sqlite3 *db[]={p->episodic,p->knowledge,p->work,p->queue};
+    for(size_t i=0;i<4;i++) {
+        if(!db[i] || !sqlite3_get_autocommit(db[i]) || sqlite3_next_stmt(db[i],NULL)) return 0;
+        for(size_t j=0;j<i;j++) if(db[i]==db[j]) return 0;
+    }
+    return 1;
+}
+/* Pin authoritative journal/receipt state before opening the independent
+ * auxiliary snapshots. Only read operations; pending projection is
+ * legal for binding but still blocks all knowledge-dependent consumers. */
+static inline int r2_ci_prepared_aux_binding(R2CIPreparedConnections *p,const size_t quota[5],R2CIPreparedAuxBinding *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedAuxBinding){0};R2CIPreparedAuxBinding v={0};
+    if(!quota || !r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
+        sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
+        !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&v) &&
+        sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
+        !r2_ci_prepared_queue_binding_tx(p->queue,&p->manifest);
+    int a=r2_ci_prepared_rollback_owned(p->queue),b=r2_ci_prepared_rollback_owned(p->work),c=r2_ci_prepared_rollback_owned(p->episodic);
+    if(!ok || a || b || c) return -1;
+    *out=v;return 0;
+}
+/* Read one exact consolidation job and its original authoritative receipt.
+ * An ACKED row without that exact episode is an incompatible restore.
+ * A claimed job with a receipt is normal after a denied independent ACK.
+ * No live native read, inference, claim or queue mutation occurs here. */
+static inline int r2_ci_prepared_job_snapshot(R2CIPreparedConnections *p,int64_t id,R2CIJob *out,int64_t *receipt)
+{
+    if(!out || !receipt) return -1;
+    *out=(R2CIJob){0};*receipt=0;R2CIJob v={0};int64_t episode=0;int n=-1;
+    if(id<=0 || !r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
+        sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_queue_binding_tx(p->queue,&p->manifest)) {
+        n=r2_ci_job_read_using_tx(p->queue,id,r2_ci_queue_legacy_identity,NULL,&v);
+        if(n==1) {
+            int r=r2_ci_receipt_tx(p->episodic,&v.input,&episode);
+            if(r<0 || (v.state==R2_CI_JOB_ACKED && (r!=1 || episode!=v.episode))) n=-1;
+        }
+    }
+    int a=r2_ci_prepared_rollback_owned(p->queue),b=r2_ci_prepared_rollback_owned(p->episodic);
+    if(a || b || n<0) return -1;
+    if(n==1) {*out=v;*receipt=episode;}
+    return n;
+}
+/* Explicit semantic-ready opener, still NOT a complete scheduler. Do not
+ * enable production dispatch until the remaining role-aware lanes exist. */
+static inline int r2_ci_prepared_connections_open_semantic_native(R2CIPreparedConnections *p,
+    const char *const paths[4],int native,const char *manifest_path,const size_t quota[5],R2CIPreparedAuxBinding *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedAuxBinding){0};
+    if(r2_ci_prepared_connections_open_native(p,paths,native,manifest_path,quota)) return -1;
+    if(!r2_ci_prepared_aux_binding(p,quota,out)) return 0;
+    (void)r2_ci_prepared_connections_close(p);return -1;
+}
+#endif
