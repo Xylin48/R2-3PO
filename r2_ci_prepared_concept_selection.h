@@ -125,4 +125,151 @@ done:
     if(status==R2_CI_PREPARED_CONCEPT_PROGRESS) *out=selected;
     return status;
 }
+
+/* Revalidate the saved continuation and the exact selected proof in an
+ * externally pinned current cut. Never call a legacy three-file owner
+ * with a knowledge partition in place of its full index. */
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CIPreparedConnections *p,
+    const R2CIConceptSelection *s)
+{
+    sqlite3 *work=p->work,*index=p->knowledge;
+    R2CICoordinator b=r2_ci_prepared_extended_binding(&p->manifest);
+    if(!s || s->thread<=0 || s->version<=0 || memcmp(b.workspace.bytes,s->workspace.bytes,16) ||
+        memcmp(b.target.bytes,s->refresh.sources.target.bytes,16) ||
+        memcmp(b.journal.bytes,s->refresh.sources.journal.bytes,16)) return R2_CI_PREPARED_CONCEPT_ERROR;
+    R2CIConceptContinuation v={0};
+    int n=r2_ci_concept_continuation_work_tx(&b,work,s->thread,&v);
+    if(n!=1) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_ABSENT;
+    if(v.thread.version!=s->version || v.thread.state>=R2_CI_THREAD_COMPLETED ||
+        v.saved.candidate!=s->refresh.sources.candidate) return R2_CI_PREPARED_CONCEPT_RETRY;
+    n=r2_ci_decision_thread_pending_query(work,s->thread);
+    if(n) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_RETRY;
+    int64_t rotation[R2_CI_HISTORY_FOCUS_MAX]={0},comparison=0;
+    if(r2_ci_concept_rotation_traversal_read_tx(work,s->thread,s->version,rotation) ||
+        r2_ci_concept_comparison_cursor_read_tx(work,s->thread,s->version,v.saved.candidate,0,&comparison))
+        return R2_CI_PREPARED_CONCEPT_ERROR;
+    if(!s->refresh.sources.rotation_requested || !s->refresh.sources.comparison_requested ||
+        memcmp(rotation,s->refresh.sources.rotation_after,sizeof(rotation)) ||
+        comparison!=s->refresh.sources.comparison_after) return R2_CI_PREPARED_CONCEPT_RETRY;
+    R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
+    n=r2_ci_concept_review_owned_tx(index,v.saved.candidate,&v.current,
+        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
+    if(n!=1) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_ABSENT;
+    R2CIExtendedAttention attention={0};
+    n=r2_ci_extended_attention_owned_tx(work,index,s->thread,s->version,&v.current,0,
+        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&attention);
+    if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
+    if(n==R2_CI_EXT_PROGRESS_PENDING || (n==1)!=(s->extended.progress.session.start>0))
+        return R2_CI_PREPARED_CONCEPT_RETRY;
+    if(n==1) {
+        if(!r2_ci_extended_attention_same(&attention,&s->extended)) return R2_CI_PREPARED_CONCEPT_RETRY;
+        unsigned char placement[32],scope[32];
+        r2_ci_prepared_selection_placement(&p->manifest,placement);
+        n=r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor);
+        if(n<0 || r2_ci_extended_gap_scope_owned(work,index,placement,&attention.progress,scope))
+            return R2_CI_PREPARED_CONCEPT_ERROR;
+        if(!n || s->gap_cursor.observed!=attention.progress.gaps ||
+            s->gap_cursor.checked!=s->gap_cursor.observed || memcmp(scope,s->gap_cursor.scope,32))
+            return R2_CI_PREPARED_CONCEPT_RETRY;
+        for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
+            const R2CIExtendedGapCursor *c=&s->root_cursor[lane-1];
+            int64_t expected=lane==R2_CI_ROOT_DEFERRED?attention.progress.deferred:attention.progress.done;
+            n=r2_ci_extended_root_work_current(work,s->thread,lane,c,0);
+            if(n<0 || r2_ci_extended_root_scope_owned(work,index,placement,&attention.progress,lane,scope))
+                return R2_CI_PREPARED_CONCEPT_ERROR;
+            if(!n || c->observed!=expected || c->checked!=expected || memcmp(scope,c->scope,32))
+                return R2_CI_PREPARED_CONCEPT_RETRY;
+        }
+        int64_t expected=attention.progress.done+attention.progress.gaps+attention.progress.deferred;
+        if(expected) {
+            R2CIExtendedRankCursor rank={0};
+            if(r2_ci_extended_rank_scope_owned(work,index,placement,&attention.progress.session,rank.scope) ||
+                r2_ci_extended_rank_load_tx(work,s->thread,&rank)) return R2_CI_PREPARED_CONCEPT_ERROR;
+            if(rank.after!=attention.progress.traversed_after || rank.roots!=expected)
+                return R2_CI_PREPARED_CONCEPT_RETRY;
+        }
+    }
+    return R2_CI_PREPARED_CONCEPT_PROGRESS;
+}
+
+typedef struct {
+    R2CIPreparedConnections *p;
+    const size_t *quota;
+    const R2CIConceptSelection *selection;
+    R2CIPreparedConceptStatus status;
+    R2CIConceptReview review;
+    int finish,cleanup;
+} R2CIPreparedSelectionCheck;
+static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *context)
+{
+    R2CIPreparedSelectionCheck *c=context;R2CIPreparedConnections *p=c->p;
+    R2CIPreparedAuxBinding binding={0};
+    if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    c->status=R2_CI_PREPARED_CONCEPT_ERROR;
+    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding)) {
+        c->status=r2_ci_prepared_selection_current_tx(p,c->selection);
+        if(c->finish && c->status==R2_CI_PREPARED_CONCEPT_PROGRESS) {
+            R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
+            R2CIConceptRefreshResult r=r2_ci_concept_refresh_finish_owned_tx(index,&c->selection->refresh,
+                r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&c->review);
+            c->status=r==R2_CI_CONCEPT_REFRESH_COMPLETE?R2_CI_PREPARED_CONCEPT_COMPLETE:
+                r==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_PREPARED_CONCEPT_ERROR:
+                r==R2_CI_CONCEPT_REFRESH_ABSENT?R2_CI_PREPARED_CONCEPT_ABSENT:R2_CI_PREPARED_CONCEPT_RETRY;
+            if(c->status==R2_CI_PREPARED_CONCEPT_COMPLETE &&
+                c->selection->result==R2_CI_CONCEPT_REFRESH_COMPLETE &&
+                !r2_ci_concept_same(&c->review,&c->selection->review)) c->status=R2_CI_PREPARED_CONCEPT_RETRY;
+        }
+    }
+    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    return c->status<0?-1:(c->status==R2_CI_PREPARED_CONCEPT_PROGRESS || c->status==R2_CI_PREPARED_CONCEPT_COMPLETE)?0:1;
+}
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_check(R2CIPreparedConnections *p,
+    const size_t quota[5],const R2CIConceptSelection *s,int finish,R2CIConceptReview *out)
+{
+    if(out) *out=(R2CIConceptReview){0};
+    if(!quota || !s || !r2_ci_prepared_concept_bound(p,&s->refresh) ||
+        (finish && (!out || s->refresh.next!=s->refresh.sources.count))) return R2_CI_PREPARED_CONCEPT_ERROR;
+    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
+    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut;
+    R2CIPreparedSelectionCheck c={.p=p,.quota=quota,.selection=s,.status=R2_CI_PREPARED_CONCEPT_ERROR,.finish=finish};
+    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_selection_check_read,&c);
+    if(n==-2 || c.cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
+    if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
+    if(!n && finish) *out=c.review;
+    return c.status;
+}
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_step(R2CIPreparedConnections *p,
+    const size_t quota[5],R2CIConceptSelection *s,R2CISourceReader read,void *native,int feedback,
+    int (*yield)(void *),void *yield_context)
+{
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_PROGRESS || !read)
+        return R2_CI_PREPARED_CONCEPT_ERROR;
+    if(yield && yield(yield_context)) return R2_CI_PREPARED_CONCEPT_YIELDED;
+    R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_check(p,quota,s,0,NULL);
+    if(rc!=R2_CI_PREPARED_CONCEPT_PROGRESS) return rc;
+    rc=r2_ci_prepared_concept_step(p,&s->refresh,read,native,feedback,yield,yield_context);
+    if(rc!=R2_CI_PREPARED_CONCEPT_PROGRESS && rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) return rc;
+    if(rc==R2_CI_PREPARED_CONCEPT_PROGRESS)
+        return r2_ci_prepared_selection_check(p,quota,s,0,NULL);
+    R2CIConceptReview review={0};
+    rc=r2_ci_prepared_selection_check(p,quota,s,1,&review);
+    if(rc==R2_CI_PREPARED_CONCEPT_COMPLETE) {s->review=review;s->result=R2_CI_CONCEPT_REFRESH_COMPLETE;}
+    return rc;
+}
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_payload(R2CIPreparedConnections *p,
+    const size_t quota[5],const R2CIConceptSelection *s,size_t position,R2CISourceReader read,void *native,R2EvidenceScopedPage *out)
+{
+    if(!out) return R2_CI_PREPARED_CONCEPT_ERROR;
+    *out=(R2EvidenceScopedPage){0};
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return R2_CI_PREPARED_CONCEPT_ERROR;
+    R2CIConceptReview review={0};
+    R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_check(p,quota,s,1,&review);
+    if(rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) return rc;
+    R2EvidenceScopedPage page={0};
+    rc=r2_ci_prepared_concept_payload(p,&s->refresh,&review,position,read,native,&page);
+    if(rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) {r2_evidence_scoped_release(&page);return rc;}
+    rc=r2_ci_prepared_selection_check(p,quota,s,1,&review);
+    if(rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) {r2_evidence_scoped_release(&page);return rc;}
+    *out=page;return rc;
+}
 #endif
