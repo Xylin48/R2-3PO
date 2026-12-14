@@ -169,7 +169,8 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_EXT_FRESH_ERROR;
     R2CIPreparedExtendedSelect c={.p=p,.quota=quota,.pending=pending,.fresh=fresh};
     int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_extended_select_callback,&c);
-    if(n) return n==1?R2_CI_PREPARED_EXT_FRESH_WAIT:n==-2?R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED:R2_CI_PREPARED_EXT_FRESH_ERROR;
+    if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED:
+        n==1?R2_CI_PREPARED_EXT_FRESH_WAIT:R2_CI_PREPARED_EXT_FRESH_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
     R2CIPreparedExtendedObservation observation={0},*observed=NULL;
     int publish=!c.selection.position;
@@ -262,7 +263,8 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_flight_resu
     int n=r2_ci_prepared_extended_read(p,quota,flight->active,&pending,&stage,&state);
     if(n!=1) {
         r2_ci_prepared_extended_flight_clear(flight);
-        return n<0?R2_CI_PREPARED_EXT_LANE_ERROR:R2_CI_PREPARED_EXT_LANE_IDLE;
+        return n==-2?R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED:
+            n<0?R2_CI_PREPARED_EXT_LANE_ERROR:R2_CI_PREPARED_EXT_LANE_IDLE;
     }
     R2CIPreparedExtendedFreshStatus rc=r2_ci_prepared_extended_fresh_step(p,quota,&pending,&flight->fresh,read,native,yield,yield_context);
     if(rc==R2_CI_PREPARED_EXT_FRESH_ADVANCED || rc==R2_CI_PREPARED_EXT_FRESH_READY)
@@ -297,6 +299,7 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_lane_next(R
         case R2_CI_PREPARED_REASON_VISIT_IDLE:return R2_CI_PREPARED_EXT_LANE_IDLE;
         case R2_CI_PREPARED_REASON_VISIT_WAIT:return R2_CI_PREPARED_EXT_LANE_WAIT;
         case R2_CI_PREPARED_REASON_VISIT_YIELDED:return R2_CI_PREPARED_EXT_LANE_YIELDED;
+        case R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED:return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
         case R2_CI_PREPARED_REASON_VISIT_SELECTED:break;
         default:return R2_CI_PREPARED_EXT_LANE_ERROR;
         }
