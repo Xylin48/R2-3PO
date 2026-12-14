@@ -128,17 +128,21 @@ def exercise(binary, seed, receipt, kind, journal, stale):
                     db.rollback()
                 return result
 
+            retained_dump=[list(db.iterdump()) for db in dbs]
+            call("recover-next", 4, 1, 1, False, 0)
+            call("recover-active", 4, 1, 1, False, 0)
+            assert retained_dump==[list(db.iterdump()) for db in dbs]
             if stale:
                 change_native()
                 call("normal", 1, 3, 3, False)
-                return 1
+                return 3
             call("yield", 3, 1, 1, False, 0)
             call("publish-deny", -1, 1, 1, False, 2 * total, 2)
             committed = call("ack-deny", 4, 1, 1, True, 2 * total)
             change_native()
             assert call("normal", 1, 2, 2, True, 0) == committed
             assert call("normal", 1, 2, 2, True, 0) == committed
-            return 5
+            return 7
 
 
 def run(binary, bounded_seed, cumulative_seed):
