@@ -81,6 +81,7 @@ typedef struct {
     const R2CIExtendedPending *pending;
     const R2CIExtendedFreshness *fresh;
     R2CIPreparedExtendedFrameSelection selection;
+    int cleanup;
 } R2CIPreparedExtendedSelect;
 static inline int r2_ci_prepared_extended_select_callback(sqlite3 *knowledge,void *context)
 {
@@ -90,7 +91,7 @@ static inline int r2_ci_prepared_extended_select_callback(sqlite3 *knowledge,voi
     int n=-1;
     if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding))
         n=r2_ci_prepared_extended_select_tx(p->work,knowledge,&p->manifest,c->pending,c->fresh,&c->selection);
-    if(r2_ci_prepared_rollback_owned(p->work)) return -1;
+    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
     return n==1?0:n==0?1:-1;
 }
 /* Bind an observation to an exact immutable source frame. An unavailable
