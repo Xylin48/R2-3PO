@@ -49,9 +49,11 @@ static inline int r2_ci_registry_read_tx(sqlite3 *db,R2EvidenceOwner owner,R2CIR
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;R2CIRegistryOwner v={.owner=owner};
     if (found) {
-        v.observation=sqlite3_column_int64(st,0);v.status=sqlite3_column_int(st,1);
+        v.observation=sqlite3_column_int64(st,0);
+        sqlite3_int64 status=sqlite3_column_int64(st,1);
         int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_INTEGER && v.observation>0 &&
-            (v.status==R2_CI_RESOLVED || v.status==R2_CI_UNENROLLED || v.status==R2_CI_UNAVAILABLE || v.status==R2_CI_INVALID);
+            (status==R2_CI_RESOLVED || status==R2_CI_UNENROLLED || status==R2_CI_UNAVAILABLE || status==R2_CI_INVALID);
+        if(ok) v.status=(R2CIResolution)status;
         if (sqlite3_column_type(st,2)!=SQLITE_NULL) {
             const void *g=sqlite3_column_type(st,2)==SQLITE_BLOB && sqlite3_column_bytes(st,2)==16?sqlite3_column_blob(st,2):NULL;
             if (g) memcpy(v.last_generation.bytes,g,16);else ok=0;
