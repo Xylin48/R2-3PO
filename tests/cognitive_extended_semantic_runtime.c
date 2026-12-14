@@ -290,6 +290,9 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
             assert(!r2_ci_candidate_add(s->index,formed.candidate,&mirror,1,reader,src));
         }
     }
+    /* Raw candidate boundary: original native formation and classified
+       roots exist, but no history reduction, inventory or saved thread. */
+    if(seed_boundary>=7) return;
     R2CIHistoryReduction reduced={0};
     for(int i=0;i<roots+5 && !reduced.complete;i++) {
         R2CIHistoryReduceResult rc=r2_ci_history_reduce_step(s->index,formed.candidate,&reduced);
@@ -1348,7 +1351,7 @@ static void fixture_archived_inputs(sqlite3 *src)
 static int seed_compatibility(const char *dir,int boundary,int executable)
 {
     char work[4096],queue[4096],index[4096],native[4096];
-    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=6 && (!executable || boundary<=4));
+    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=8 && (!executable || boundary<=4));
     const char *names[]={"work","queue","index","native.db"};
     char *paths[]={work,queue,index,native};
     for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++) {
@@ -1371,7 +1374,7 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
     R2CIRegistryOwner owner={0};
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
-    explicit_choice(&s,src,g,53,0,work,boundary);
+    explicit_choice(&s,src,g,53,boundary==8?3:0,work,boundary);
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==(boundary>=5?0:1));
     if(boundary==5) {
         assert(scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==53);
@@ -1386,9 +1389,16 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
             !scalar(s.work,"SELECT count(*) FROM ci_extended_audit_cursor;") &&
             !scalar(s.work,"SELECT count(*) FROM ci_extended_manifest_v1;"));
     }
+    if(boundary>=7) {
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_thread;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_history_scan;") &&
+            !scalar(s.index,"SELECT count(*) FROM ci_history_reduction;") &&
+            !scalar(s.index,"SELECT count(*) FROM ci_inventory_pass;") &&
+            !scalar(s.index,"SELECT count(*) FROM ci_inventory_native_pass;"));
+    }
     r2_ci_scheduler_close(&s);
     assert(sqlite3_close(src)==SQLITE_OK);
-    printf(boundary==6?"Seeded initial concept boundary %d\n":boundary==5?"Seeded pre-decision extended boundary %d\n":"Seeded pending extended compatibility boundary %d\n",boundary);
+    printf(boundary>=7?"Seeded original candidate boundary %d\n":boundary==6?"Seeded initial concept boundary %d\n":boundary==5?"Seeded pre-decision extended boundary %d\n":"Seeded pending extended compatibility boundary %d\n",boundary);
     return 0;
 }
 
@@ -2716,7 +2726,7 @@ static int run(int eligible)
 int main(int argc,char **argv)
 {
     if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
-        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='6')
+        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='8')
         return seed_compatibility(argv[2],argv[3][0]-'0',0);
     if(argc==4 && !strcmp(argv[1],"--seed-executable") &&
         strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
