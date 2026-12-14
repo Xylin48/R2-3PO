@@ -84,9 +84,14 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
     if(rc!=R2_CI_PREPARED_EVIDENCE_RECORDED) {
         /* Recovery or a changing cut is not a bad cue. A known native
            failure is a local fault only with the original current binding. */
-        if(rc==R2_CI_PREPARED_EVIDENCE_ERROR && r2_ci_prepared_concept_cut(p)==R2_CI_PREPARED_CONCEPT_PROGRESS) {
-            *scan=c.scan;fault->id=c.cue.activation;
-            return R2_CI_PREPARED_CANDIDATE_RETRY;
+        if(rc==R2_CI_PREPARED_EVIDENCE_ERROR) {
+            cut=r2_ci_prepared_concept_cut(p);
+            if(cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p))
+                return R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED;
+            if(cut==R2_CI_PREPARED_CONCEPT_PROGRESS) {
+                *scan=c.scan;fault->id=c.cue.activation;
+                return R2_CI_PREPARED_CANDIDATE_RETRY;
+            }
         }
         return rc==R2_CI_PREPARED_EVIDENCE_PENDING?R2_CI_PREPARED_CANDIDATE_PENDING:
             rc==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:
