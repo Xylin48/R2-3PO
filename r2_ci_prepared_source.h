@@ -32,16 +32,27 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
     R2CIPreparedSourceWriter *w=context;
     if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE) return SQLITE_OK;
     if(action==SQLITE_PRAGMA && (r2_ci_prepared_identity_pragma(first,second) ||
-        (w->scan_write && first && second && schema && !program && !strcmp(schema,"main") &&
+        (w->scan_write==1 && first && second && schema && !program && !strcmp(schema,"main") &&
          !sqlite3_stricmp(first,"table_info") && !sqlite3_stricmp(second,"ci_turn_scan_gap")))) return SQLITE_OK;
     if((action==SQLITE_INSERT || action==SQLITE_UPDATE || action==SQLITE_DELETE) && schema && !strcmp(schema,"main") && first) {
         /* Typed local scan admission/checkpoints retain the original
            episodic cursor; no mirror mutation or feed reset is authorized. */
         if(w->scan_write) {
-            if(!program && ((action==SQLITE_INSERT &&
-            (!sqlite3_stricmp(first,"ci_turn_scan") || !sqlite3_stricmp(first,"ci_turn_scan_queue") || !sqlite3_stricmp(first,"ci_turn_scan_gap"))) ||
-            (action==SQLITE_UPDATE && second && !sqlite3_stricmp(first,"ci_turn_scan") &&
-             (!sqlite3_stricmp(second,"after_id") || !sqlite3_stricmp(second,"done"))))) return SQLITE_OK;
+            if(!program) {
+                if((w->scan_write==1 || w->scan_write==2) && action==SQLITE_INSERT &&
+                    (!sqlite3_stricmp(first,"ci_turn_scan") || !sqlite3_stricmp(first,"ci_turn_scan_queue"))) return SQLITE_OK;
+                if(w->scan_write==1 && ((action==SQLITE_INSERT && !sqlite3_stricmp(first,"ci_turn_scan_gap")) ||
+                    (action==SQLITE_UPDATE && second && !sqlite3_stricmp(first,"ci_turn_scan") &&
+                     (!sqlite3_stricmp(second,"after_id") || !sqlite3_stricmp(second,"done"))))) return SQLITE_OK;
+                if(w->scan_write==2 && !sqlite3_stricmp(first,"ci_turn_feed") &&
+                    (action==SQLITE_INSERT || (action==SQLITE_UPDATE && second && !sqlite3_stricmp(second,"scan_id")))) return SQLITE_OK;
+                if(w->scan_write==3 && !sqlite3_stricmp(first,"ci_turn_gap_progress") &&
+                    (action==SQLITE_INSERT || (action==SQLITE_UPDATE && second &&
+                     (!sqlite3_stricmp(second,"scan_id") || !sqlite3_stricmp(second,"native_id") ||
+                      !sqlite3_stricmp(second,"through_scan") || !sqlite3_stricmp(second,"through_native"))))) return SQLITE_OK;
+                if(w->scan_write==4 && action==SQLITE_UPDATE && second && !sqlite3_stricmp(first,"ci_turn_scan_gap") &&
+                    !sqlite3_stricmp(second,"repaired_job")) return SQLITE_OK;
+            }
             w->denied=1;return SQLITE_DENY;
         }
         for(size_t i=0;i<3;i++) if(!sqlite3_stricmp(first,r2_ci_prepared_tables[i])) return SQLITE_OK;

@@ -76,6 +76,16 @@ static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *
     if(ack!=R2_CI_PREPARED_ACK_COMMITTED) return ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     *out=result;return R2_CI_TURN_OK;
 }
+/* The caller holds the exact authoritative and queue snapshots. */
+static inline int r2_ci_prepared_turn_job_current_tx(sqlite3 *source,sqlite3 *queue,const R2CITurnBridge *admission)
+{
+    R2CIJob job={0};R2CIRevision latest={0};
+    return admission && admission->job>0 && r2_ci_job_read_using_tx(queue,admission->job,r2_ci_queue_legacy_identity,NULL,&job)==1 &&
+        r2_ci_revision_matches(&admission->receipt,&job.input) && job.input.observation<=admission->receipt.observation &&
+        r2_ci_registry_dependency_tx(source,&admission->receipt)==R2_CI_RESOLVED &&
+        r2_ci_revision_read_tx(source,&admission->receipt.key,&latest)==1 && latest.observation>=admission->receipt.observation &&
+        r2_ci_revision_matches(&admission->receipt,&latest);
+}
 /* Retain the original queue-bound scan, rather than a second coverage
  * ledger. Queue identity and any admitted job are pinned in a read
  * snapshot through the independent episodic-local cursor commit. */
@@ -95,14 +105,7 @@ static inline int r2_ci_prepared_scan_write_tx(R2CIPreparedSourceWriter *w,void 
         !sqlite3_get_autocommit(q) || sqlite3_exec(q,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->queue_owned=1;
     if(r2_ci_prepared_queue_binding_tx(q,&c->p->manifest)) return -1;
-    if(!c->begin && c->observation.visited_turn) {
-        R2CIJob job={0};R2CIRevision latest={0};
-        if(r2_ci_job_read_using_tx(q,c->admission.job,r2_ci_queue_legacy_identity,NULL,&job)!=1 ||
-            !r2_ci_revision_matches(&c->admission.receipt,&job.input) || job.input.observation>c->admission.receipt.observation ||
-            r2_ci_registry_dependency_tx(db,&c->admission.receipt)!=R2_CI_RESOLVED ||
-            r2_ci_revision_read_tx(db,&c->admission.receipt.key,&latest)!=1 ||
-            latest.observation<c->admission.receipt.observation || !r2_ci_revision_matches(&c->admission.receipt,&latest)) return -1;
-    }
+    if(!c->begin && c->observation.visited_turn && !r2_ci_prepared_turn_job_current_tx(db,q,&c->admission)) return -1;
     w->scan_write=1;
     int rc=c->begin?r2_ci_turn_scan_begin_range_using_tx(db,&c->scan.generation,c->scan.after,c->scan.through,
         &c->queue,r2_ci_prepared_episodic_bound_tx,&c->p->manifest,&c->created):
