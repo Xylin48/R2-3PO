@@ -31,6 +31,7 @@ static inline int r2_ci_prepared_job_coordinator(const R2CIPreparedConnections *
 static inline int r2_ci_prepared_job_select(R2CIPreparedConnections *p,R2CICoordinator *c,
     int64_t *out,R2CIJobState *state)
 {
+    if(!out || !state) return -1;
     *out=0;*state=0;
     if(!r2_ci_prepared_aux_connections(p) || !r2_ci_prepared_job_coordinator(p,c) ||
         sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
@@ -55,7 +56,8 @@ static inline int r2_ci_prepared_job_select(R2CIPreparedConnections *p,R2CICoord
         replay=!replay;
     }
 done:
-    if(r2_ci_prepared_rollback_owned(p->queue) || selected<0) return -1;
+    if(r2_ci_prepared_rollback_owned(p->queue)) return -2;
+    if(selected<0) return -1;
     *c=next;*out=id;if(selected) *state=expected;return selected;
 }
 static inline int r2_ci_prepared_job_claim_authorize(void *context,int action,const char *first,
@@ -145,7 +147,8 @@ static inline R2CIPreparedJobStatus r2_ci_prepared_consolidation_step(R2CIPrepar
     if(r2_ci_prepared_aux_binding(p,quota,&binding)) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_JOB_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
+        R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_JOB_YIELDED;
         R2CIPreparedGroup group={0};out->delivery=r2_ci_prepared_recover_one(p->episodic,p->knowledge,&p->manifest,&group);
@@ -155,6 +158,7 @@ static inline R2CIPreparedJobStatus r2_ci_prepared_consolidation_step(R2CIPrepar
     }
     R2CICoordinator saved=*c;int64_t id=0;R2CIJobState selected=0;
     int n=r2_ci_prepared_job_select(p,c,&id,&selected);
+    if(n==-2) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(n<0) return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(yield && yield(yield_context)) {*c=saved;return R2_CI_PREPARED_JOB_YIELDED;}
     if(!n) return R2_CI_PREPARED_JOB_IDLE;
@@ -162,29 +166,41 @@ static inline R2CIPreparedJobStatus r2_ci_prepared_consolidation_step(R2CIPrepar
     R2CIJob job={0};R2CIPreparedAckResult rc;int64_t receipt=0;
     if(selected==R2_CI_JOB_CLAIMED) {
         n=r2_ci_prepared_job_snapshot(p,id,&job,&receipt);
-        if(n!=1 || job.state!=selected) return r2_ci_prepared_aux_connections(p)?
-            R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        if(n!=1 || job.state!=selected) {
+            if(r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_JOB_ERROR;
+            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        }
         rc=r2_ci_prepared_consolidation_ack(p,&job,&out->episode);
         if(rc==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_JOB_PROGRESS;
-        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
+            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        }
         if(rc!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_JOB_ERROR;
         rc=r2_ci_prepared_job_release(p,c,&job);
         if(rc==R2_CI_PREPARED_ACK_COMMITTED) {out->released=1;return R2_CI_PREPARED_JOB_PROGRESS;}
-        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
+            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        }
         return rc==R2_CI_PREPARED_ACK_NO_RECEIPT?R2_CI_PREPARED_JOB_IDLE:R2_CI_PREPARED_JOB_ERROR;
     }
     rc=r2_ci_prepared_job_claim(p,c,id,selected,&job);
-    if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+    if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
+            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        }
     if(rc!=R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_JOB_ERROR;
     out->claimed=1;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_JOB_YIELDED;
     out->processed=r2_ci_prepared_consolidation_process(p,&job,read,context,c->retry_deferred,&out->episode);
-    if(out->processed==R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+    if(out->processed==R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p)) {
+        *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+    }
     if(out->processed==R2_CI_PREPARED_CONSOLIDATE_ERROR) {
         if(c->retry_deferred) {
             rc=r2_ci_prepared_job_release(p,c,&job);
             if(rc==R2_CI_PREPARED_ACK_COMMITTED) out->released=1;
-            if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+            if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
+            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
+        }
         }
         return R2_CI_PREPARED_JOB_ERROR;
     }
