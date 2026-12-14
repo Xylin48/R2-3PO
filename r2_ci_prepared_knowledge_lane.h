@@ -164,6 +164,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_next
     *out=(R2CIPreparedKnowledgeLaneReport){.state=R2_CI_KINTENT_PENDING};
     if(!cursor || !sweep || !read) return R2_CI_PREPARED_KLANE_ERROR;
     int64_t selected=sweep->receipt;
+    R2CIPreparedReasonVisitCursor before=*cursor;int active=selected!=0;
     if(!selected) {
         R2CIPreparedReasonVisitStatus n=r2_ci_prepared_reason_visit(p,quota,R2_CI_REASON_VISIT_KNOWLEDGE,
             cursor,yield,yield_context,&selected);
@@ -173,6 +174,9 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_next
         if(n==R2_CI_PREPARED_REASON_VISIT_YIELDED) return R2_CI_PREPARED_KLANE_YIELDED;
     }
     R2CIPreparedKnowledgeLaneStatus rc=r2_ci_prepared_knowledge_lane_process(p,quota,selected,sweep,read,source,yield,yield_context,out);
-    out->receipt=selected;return rc;
+    if(rc==R2_CI_PREPARED_KLANE_YIELDED && !active) {
+        *cursor=before;r2_ci_prepared_knowledge_sweep_reset(sweep);out->receipt=0;
+    } else out->receipt=selected;
+    return rc;
 }
 #endif
