@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_knowledge_lane.h"
+#include "r2_ci_test_rollback.h"
 
 /* Full-clone fixture entry point, using original semantic functions.
  * The seed must contain an original persisted bounded or cumulative
@@ -36,7 +37,8 @@ int main(int argc,char **argv)
     Fixture f={.p=&p,.native=native};const char *mode=argv[8];
     int64_t id=strtoll(argv[9],NULL,10);
     if(!strcmp(mode,"ack-deny")) sqlite3_commit_hook(p.work,deny,NULL);
-    else if(strcmp(mode,"normal") && strcmp(mode,"yield") && strcmp(mode,"publish-deny")) return 2;
+    else if(strcmp(mode,"normal") && strcmp(mode,"yield") && strcmp(mode,"publish-deny") &&
+        strcmp(mode,"recover-next") && strcmp(mode,"recover-active")) return 2;
     R2CIPreparedKnowledgeSweep *sweep=calloc(1,sizeof(*sweep));
     if(!sweep) return 2;
     R2CIKnowledgeOperation o={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
@@ -46,7 +48,25 @@ int main(int argc,char **argv)
     if(!total || total>R2_CI_CONCEPT_SOURCE_MAX) return 2;
     R2CIPreparedKnowledgeLaneStatus status;
     R2CIPreparedKnowledgeLaneReport report={0};
-    do {
+    if(!strcmp(mode,"recover-next") || !strcmp(mode,"recover-active")) {
+        int active=!strcmp(mode,"recover-active");
+        if(state!=R2_CI_KINTENT_PENDING) return 2;
+        R2CIPreparedReasonVisitCursor cursor={active?id:id-1,id},saved=cursor;
+        if(active) r2_ci_prepared_knowledge_sweep_start(sweep,&o);
+        R2CITestRollbackFault fault={0};
+        if(r2_ci_test_rollback_install(p.work,&fault,active?1:2)) return 2;
+        status=r2_ci_prepared_knowledge_lane_next(&p,quota,&cursor,sweep,reader,&f,NULL,NULL,&report);
+        if(r2_ci_test_rollback_release(p.work,&fault) || status!=R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED ||
+            cursor.after!=saved.after || cursor.through!=saved.through || report.receipt!=id || f.reads ||
+            sweep->receipt!=(active?id:0) || sweep->next) return 2;
+        if(active && !r2_ci_prepared_knowledge_sweep_same(sweep,&o)) return 2;
+        if(!active) {
+            int64_t selected=0;
+            if(r2_ci_prepared_reason_visit(&p,quota,R2_CI_REASON_VISIT_KNOWLEDGE,&cursor,NULL,NULL,&selected)!=
+                R2_CI_PREPARED_REASON_VISIT_SELECTED || selected!=id) return 2;
+        }
+        visits=1;
+    } else do {
         int before=f.reads;
         if(!strcmp(mode,"publish-deny") && visits+1==total) {
             /* The last native observation projects first, then the
