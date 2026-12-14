@@ -40,7 +40,7 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_reconcile(R2CIPreparedCon
     if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CUE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CUE_YIELDED;
     R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(open==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_CUE_ERROR;
+    if(open==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_CUE_ERROR:R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(open!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CUE_WAIT;
     R2CIPreparedCueWrite c={0};
     R2CIPreparedWriteResult n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
