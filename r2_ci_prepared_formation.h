@@ -75,11 +75,13 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_preparation_s
     default:return R2_CI_PREPARED_FORM_ERROR;
     }
 }
-static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit(R2CIPreparedConnections *p,int64_t id,
-    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIFormationResult *replayed)
+static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observed(R2CIPreparedConnections *p,int64_t id,
+    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIFormationResult *replayed,R2CIFormationOffer *selected,R2CIPreparedFormationWitness *witness)
 {
     if(!out || !replayed) return R2_CI_PREPARED_FORM_ERROR;
     *out=(R2CIFormationInput){0};*replayed=(R2CIFormationResult){0};
+    if(selected) *selected=(R2CIFormationOffer){0};
+    if(witness) *witness=(R2CIPreparedFormationWitness){0};
     if(!read || !r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_FORM_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_FORM_YIELDED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
@@ -91,18 +93,23 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit(R2CIPre
     /* Exact decided replay uses the original pending offer identity; the
        semantic ACK verifies the actual terminal candidate on the queue. */
     offer.state=R2_CI_FORM_PENDING;offer.candidate=0;
+    if(selected) *selected=offer;
     R2CIPreparedAckResult ack=r2_ci_prepared_formation_replay(p,&offer,replayed);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
     if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_FORM_ERROR;
-    R2CIFormationInput value={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare(p->episodic,p->knowledge,
-        &p->manifest,&offer,read,context,yield,yield_context,&value);
+    R2CIFormationInput value={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare_observed(p->episodic,p->knowledge,
+        &p->manifest,&offer,read,context,yield,yield_context,&value,witness);
     if(prepared!=R2_CI_FORMATION_READY) return r2_ci_prepared_formation_preparation_status(prepared);
     R2CIFormationOffer actual={0};
     if(r2_ci_prepared_formation_offer_read(p,id,&actual)!=1 || !r2_ci_formation_offer_same(&offer,&actual) ||
         actual.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_FORM_ERROR;
     *out=value;return R2_CI_PREPARED_FORM_INPUT;
 }
+static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit(R2CIPreparedConnections *p,int64_t id,
+    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIFormationResult *replayed)
+{return r2_ci_prepared_formation_visit_observed(p,id,read,context,yield,yield_context,out,replayed,NULL,NULL);}
+
 typedef struct {
     const R2CIPreparedManifest *manifest;
     const R2CIFormationInput *input,*current;
