@@ -429,33 +429,38 @@ static inline int r2_ci_extended_attention_mode(sqlite3 *work,sqlite3 *index,int
 /* The shared-file selection owner supplies an already validated
  * transaction. Read the ledger and canonical catalog in one snapshot;
  * a cold aggregate rebuild may write only within that owned unit. */
-static inline int r2_ci_extended_attention_shared_tx(sqlite3 *db,int64_t thread,int64_t version,
+static inline int r2_ci_extended_attention_owned_tx(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
     const R2CIConceptReview *review,int publish_cache,R2CIIndexBinding layout,const void *expected,
     R2CIExtendedAttention *out)
 {
     if(!out) return -1;
     *out=(R2CIExtendedAttention){0};
-    if(!db || !review || !layout || sqlite3_get_autocommit(db) || !layout(db,expected)) return -1;
+    if(!work || !index || !review || !layout || sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) || !layout(index,expected)) return -1;
     if(!review->inventory.complete) return 0;
     R2CIExtendedAttention a={0};
-    int n=publish_cache?r2_ci_extended_progress_prepare_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
-        thread,version,review,&a.progress):r2_ci_extended_progress_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,
+    int n=publish_cache?r2_ci_extended_progress_prepare_named_tx(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,
+        thread,version,review,&a.progress):r2_ci_extended_progress_named_tx(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,
         thread,version,review,&a.progress);
     if(n!=1) return n;
     R2CIInventoryState current={0};
-    n=r2_ci_inventory_observed_tx(db,review->candidate,&current);
+    n=r2_ci_inventory_observed_tx(index,review->candidate,&current);
     /* The extended plan already exists. An invalidated catalog is a
        retry, not permission to silently fall back to a nonextended plan. */
     if(n==0 || (n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)))
         n=R2_CI_EXT_PROGRESS_PENDING;
     if(n==1) {
-        int found=r2_ci_extended_root_next_tx(db,&current,a.progress.traversed_after,&a.next);
+        int found=r2_ci_extended_root_next_tx(index,&current,a.progress.traversed_after,&a.next);
         if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps+a.progress.deferred<a.progress.session.total)) n=-1;
     }
-    if(n>=0 && !layout(db,expected)) n=-1;
+    if(n>=0 && !layout(index,expected)) n=-1;
     if(n==1) *out=a;
     return n;
 }
+
+static inline int r2_ci_extended_attention_shared_tx(sqlite3 *db,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int publish_cache,R2CIIndexBinding layout,const void *expected,
+    R2CIExtendedAttention *out)
+{return r2_ci_extended_attention_owned_tx(db,db,thread,version,review,publish_cache,layout,expected,out);}
 
 static inline int r2_ci_extended_attention(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedAttention *out)
