@@ -482,15 +482,81 @@ def exercise_knowledge_writer(index):
         print('Prepared knowledge write waits for acknowledgement and cannot allocate projected identities.')
 
 
+def exercise_native_reference(index, extension):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
+
+    def load_fixture(db):
+        db.enable_load_extension(True)
+        try:
+            db.load_extension(str(extension.resolve()))
+        finally:
+            db.enable_load_extension(False)
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory) / 'roles'
+        enroll_index(root, assemble_index(index, root))
+        delivery = load_manifest(root)
+        with (closing(open_role(root, 'episodic')) as source, closing(open_role(root, 'knowledge')) as target):
+            load_fixture(source)
+            load_fixture(target)
+            generation, owner = source.execute('SELECT generation,owner FROM ci_ref ORDER BY id LIMIT 1').fetchone()
+            next_native = source.execute('SELECT max(native_id)+1 FROM ci_ref').fetchone()[0]
+            key = (generation, owner, next_native)
+            def allocate(db):
+                return db.execute('SELECT r2_fixture_reference_allocate(?,?,?)', key).fetchone()[0]
+
+            def lookup(db):
+                return db.execute('SELECT r2_fixture_reference_read(?,?,?)', key).fetchone()[0]
+
+            for db in (source, target):
+                try:
+                    allocate(db)
+                except sqlite3.OperationalError as error:
+                    if 'reference allocation failed' not in str(error):
+                        raise
+                else:
+                    raise AssertionError('native allocation escaped the source group')
+            def abort(db):
+                allocate(db)
+                raise RuntimeError('abort native allocation')
+
+            try:
+                write_reference_group(source, target, delivery, abort)
+            except RuntimeError as error:
+                if str(error) != 'abort native allocation':
+                    raise
+            else:
+                raise AssertionError('expected native allocation rollback')
+            if lookup(source) is not None or lookup(target) is not None:
+                raise AssertionError('aborted C allocation survived')
+            group = write_reference_group(source, target, delivery, allocate)
+            ref = lookup(source)
+            if len(group.events) != 1 or group.events[0].after != (ref, *key) or lookup(target) is not None:
+                raise AssertionError('native source allocation did not capture its exact identity')
+            if not deliver_one(source, target, delivery):
+                raise AssertionError('expected C-allocated reference to deliver')
+            target.execute('PRAGMA query_only=ON')
+            if read_current(source, target, delivery, lookup) != ref:
+                raise AssertionError('native knowledge lookup did not resolve the projected reference')
+            target.execute('PRAGMA query_only=OFF')
+            if write_reference_group(source, target, delivery, allocate) is not None or lookup(source) != ref:
+                raise AssertionError('duplicate native reference allocated a new group or identity')
+        print('Production C reference statements retain one canonical identity across the prepared split.')
+
+
 if __name__ == '__main__':
     import sys
 
     if '--prepared-index' in sys.argv:
         parser = ArgumentParser(description=__doc__)
         parser.add_argument('--prepared-index', type=Path, required=True)
-        index = parser.parse_args().prepared_index
+        parser.add_argument('--reference-extension', type=Path)
+        args = parser.parse_args()
+        index = args.prepared_index
         exercise_prepared_index(index)
         exercise_split_binding(index)
         exercise_knowledge_writer(index)
+        if args.reference_extension is not None:
+            exercise_native_reference(index, args.reference_extension)
     else:
         unittest.main()

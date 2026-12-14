@@ -88,24 +88,41 @@ static inline int r2_ci_bind_key(sqlite3_stmt *st,const R2EvidenceKey *key)
     return rc;
 }
 
-/* Internal transaction helpers. A successful lookup must return exactly one row. */
+/* Find a canonical reference without allocating it. Returns 1, 0, or -1
+ * for exact match, absent key, or SQL/identity error. */
+static inline int r2_ci_ref_read_tx(sqlite3 *db,const R2EvidenceKey *key,int64_t *ref)
+{
+    if (!db || !ref || !r2_evidence_key_valid(key)) return -1;
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(db,"SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3;",-1,&st,NULL);
+    if (rc == SQLITE_OK) rc = r2_ci_bind_key(st,key);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int64_t value = 0;
+    if (rc == SQLITE_ROW) {
+        if (sqlite3_column_type(st,0) != SQLITE_INTEGER || sqlite3_column_int64(st,0) <= 0) {
+            rc = SQLITE_ERROR;
+        } else {
+            value = sqlite3_column_int64(st,0);
+            rc = sqlite3_step(st);
+            if (rc != SQLITE_DONE) rc = SQLITE_ERROR;
+        }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK || rc != SQLITE_DONE) return -1;
+    if (!value) return 0;
+    *ref = value;
+    return 1;
+}
+
+/* Only the canonical authority may allocate a missing reference. */
 static inline int r2_ci_ref(sqlite3 *db,const R2EvidenceKey *key,int64_t *ref)
 {
-    if (!r2_evidence_key_valid(key)) return -1;
+    if (!db || !ref || !r2_evidence_key_valid(key)) return -1;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(db,"INSERT INTO main.ci_ref(generation,owner,native_id) SELECT ?1,?2,?3 WHERE NOT EXISTS(SELECT 1 FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3);",-1,&st,NULL);
     if (rc == SQLITE_OK) rc = r2_ci_bind_key(st,key);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (sqlite3_finalize(st) != SQLITE_OK || rc != SQLITE_DONE) return -1;
-    st = NULL;
-    rc = sqlite3_prepare_v2(db,"SELECT id FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3;",-1,&st,NULL);
-    if (rc == SQLITE_OK) rc = r2_ci_bind_key(st,key);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (rc == SQLITE_ROW && sqlite3_column_type(st,0) == SQLITE_INTEGER && sqlite3_column_int64(st,0)>0) {
-        *ref = sqlite3_column_int64(st,0);
-        rc = sqlite3_step(st);
-    } else rc = SQLITE_ERROR;
-    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
+    return r2_ci_ref_read_tx(db,key,ref) == 1 ? 0 : -1;
 }
 
 static inline int r2_ci_field_text(const R2EvidenceField *f,const char *value)
