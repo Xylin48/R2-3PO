@@ -17,6 +17,15 @@ static void sql(sqlite3 *db,const char *q)
     if(rc!=SQLITE_OK) fprintf(stderr,"%s: %s\n",q,sqlite3_errmsg(db));
     assert(rc==SQLITE_OK);
 }
+
+static void journal_mode(sqlite3 *db,int wal)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_prepare_v2(db,"PRAGMA journal_mode;",-1,&st,NULL)==SQLITE_OK && sqlite3_step(st)==SQLITE_ROW);
+    const unsigned char *mode=sqlite3_column_text(st,0);
+    assert(mode && !sqlite3_stricmp((const char *)mode,wal?"wal":"delete"));
+    assert(sqlite3_step(st)==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK);
+}
 static int identity(sqlite3 *db,const void *ctx,R2EvidenceGeneration *q,R2EvidenceGeneration *t)
 {
     (void)ctx;
@@ -76,7 +85,7 @@ int main(int argc,char **argv)
     R2EvidenceKey key={.owner=R2_EVIDENCE_LIFE_LOG,.id=9};memset(key.generation.bytes,0x71,16);
     for(int journal=0;journal<2;journal++) {
         sqlite3 *db=NULL;assert(sqlite3_open(argv[journal+1],&db)==SQLITE_OK);
-        sql(db,journal?"PRAGMA journal_mode=WAL;":"PRAGMA journal_mode=DELETE;");
+        sql(db,journal?"PRAGMA journal_mode=WAL;":"PRAGMA journal_mode=DELETE;");journal_mode(db,journal);
         sql(db,"CREATE TABLE ci_owner_probe(owner INTEGER PRIMARY KEY,observation,status,generation);"
             "INSERT INTO ci_owner_probe VALUES(2,9223372036854775807,1,x'71717171717171717171717171717171');"
             "CREATE TABLE ci_source_revision(generation,owner,native_id,observation,revision,status,known,format,digest);"
