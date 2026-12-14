@@ -7,7 +7,7 @@
  * callback can use the original source _tx functions on writer->db, but
  * cannot own transactions, change connection state, or fabricate capture
  * events. All reference REPLACE statements must use the typed helper. */
-typedef struct {sqlite3 *db;int64_t first;int span_write,denied;} R2CIPreparedSourceWriter;
+typedef struct {sqlite3 *db;int64_t first;int span_write,turn_write,denied;} R2CIPreparedSourceWriter;
 typedef int (*R2CIPreparedSourceWrite)(R2CIPreparedSourceWriter *,void *);
 typedef enum {
     R2_CI_PREPARED_SOURCE_CLEANUP_FAILED=-2,
@@ -36,6 +36,11 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
         for(size_t i=0;i<3;i++) if(!sqlite3_stricmp(first,r2_ci_prepared_tables[i])) return SQLITE_OK;
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_event_v1") && r2_ci_prepared_capture_program(program)) return SQLITE_OK;
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_ref_replace_v1") && w->span_write && !program) return SQLITE_OK;
+        /* Typed turn publication writes only authoritative episode data.
+           The canonical ref is still captured and previewed normally. */
+        if(w->turn_write && !program && ((action==SQLITE_INSERT &&
+            (!sqlite3_stricmp(first,"ci_episode") || !sqlite3_stricmp(first,"ci_member") || !sqlite3_stricmp(first,"ci_turn_receipt"))) ||
+            (action==SQLITE_UPDATE && second && !sqlite3_stricmp(first,"ci_episode") && !sqlite3_stricmp(second,"revision")))) return SQLITE_OK;
         /* Local source trigger side effects are part of the sealed catalog.
            They may not mutate lineage, capture metadata, or internal tables. */
         if(program && !sqlite3_strnicmp(first,"ci_",3) && !r2_ci_prepared_protected(first) &&
@@ -98,7 +103,7 @@ static inline int r2_ci_prepared_stage_group_tx(sqlite3 *db,const R2CIPreparedMa
     R2CIPreparedSourceWriter w={.db=db,.first=first};
     if(sqlite3_set_authorizer(db,r2_ci_prepared_source_authorize,&w)!=SQLITE_OK) return -1;
     rc=write(&w,context);
-    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || rc || w.denied || w.span_write || sqlite3_next_stmt(db,NULL) ||
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || rc || w.denied || w.span_write || w.turn_write || sqlite3_next_stmt(db,NULL) ||
         sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !r2_ci_prepared_open_group_tx(db,first) ||
         r2_ci_prepared_event_head_tx(db,&last) || last<head) return -1;
     R2CIPreparedGroup group={0};
