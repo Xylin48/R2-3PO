@@ -298,30 +298,55 @@ class GroupTest(unittest.TestCase):
 
 
 def exercise_prepared_index(index):
-    """Compare the actual populated index's triggers and FKs on isolated clones."""
+    """Compare the populated prepared index and the actual detached split."""
+    from r2_cognitive_single_file import physical_catalog_digest
+    from r2_cognitive_split_index_experiment import assemble_index
+
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         uri = index.resolve().as_uri() + '?mode=ro'
+        roles = assemble_index(index, root / 'split')
+        source_path, source_seal = roles['episodic']
+        target_path, target_seal = roles['knowledge']
         with (closing(sqlite3.connect(uri, uri=True)) as original,
               closing(open_db(root / 'baseline')) as baseline,
-              closing(open_db(root / 'source')) as source,
-              closing(open_db(root / 'target')) as target):
-            for db in (baseline, source, target):
-                original.backup(db)
-            target.execute(f'PRAGMA application_id={KNOWLEDGE_APPLICATION_ID}')
+              closing(open_db(source_path)) as source,
+              closing(open_db(target_path)) as target):
+            original.backup(baseline)
+            if physical_catalog_digest(source) != source_seal or physical_catalog_digest(target) != target_seal:
+                raise ValueError('prepared split catalog changed before enrollment')
             witness = source.execute('SELECT workspace,queue,target,journal FROM ci_runtime_set_v1').fetchone()
             binding = Binding(*witness, b'j' * 16)
             install_capture(source, binding)
             install_groups(source, binding)
             delivery = prepare_source(source, binding, b'k' * 16)
             prepare_target(target, delivery)
-            ref = source.execute(
+            ref = baseline.execute(
                 'SELECT id,generation,owner,native_id FROM ci_ref '
                 'WHERE id IN (SELECT subject FROM ci_candidate) '
                 'AND id IN (SELECT source FROM ci_inventory_source) ORDER BY id LIMIT 1').fetchone()
             if ref is None:
                 raise ValueError('expected a populated prepared fixture with candidate and inventory references')
-            _, generation, owner, native_id = ref
+            ref_id, generation, owner, native_id = ref
+
+            def refuse_delete(db):
+                db.execute('DELETE FROM ci_ref WHERE id=?', (ref_id,))
+
+            try:
+                with transaction(baseline, True):
+                    refuse_delete(baseline)
+            except sqlite3.IntegrityError as error:
+                if 'FOREIGN KEY' not in str(error):
+                    raise
+            else:
+                raise ValueError('baseline accepted the expected forbidden reference deletion')
+            try:
+                write_reference_group(source, target, delivery, refuse_delete)
+            except sqlite3.IntegrityError as error:
+                if 'FOREIGN KEY' not in str(error) or project_next(source, target, delivery) is not None:
+                    raise
+            else:
+                raise ValueError('prepared split accepted a forbidden reference deletion')
 
             def observe(db):
                 db.execute('UPDATE ci_owner_probe SET observation=observation+2 WHERE owner=?', (owner,))
@@ -349,16 +374,16 @@ def exercise_prepared_index(index):
                 raise ValueError('prepared original REPLACE operation was not delivered')
             expected = epochs(baseline)
             if (expected == before or not expected['ci_inventory_extra_epoch'] or
-                    epochs(source) != expected or epochs(target) != expected or
+                    epochs(target) != expected or
                     target.execute('PRAGMA foreign_key_check').fetchall()):
                 raise ValueError('prepared history, inventory, audit or foreign-key state differs')
             projection_tables = (*TABLES, 'ci_inventory_source', 'ci_inventory_native_source')
             for table in projection_tables:
                 expected_rows = baseline.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall()
-                if any(db.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall() != expected_rows
-                       for db in (source, target)):
+                stores = (source, target) if table in TABLES else (target,)
+                if any(db.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall() != expected_rows for db in stores):
                     raise ValueError(f'prepared projected or cascading membership differs: {table}')
-            print('Prepared REPLACE and grouped revisions preserve invalidation and cascade witnesses.')
+            print('Prepared split matches the original FK refusal, invalidation and cascade witnesses.')
 
 
 if __name__ == '__main__':
