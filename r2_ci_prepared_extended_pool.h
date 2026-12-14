@@ -69,7 +69,8 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_pool_next(R
                 selected,yield,yield_context);
             if(rc==R2_CI_PREPARED_EXT_LANE_YIELDED) {pool->visit=previous;return rc;}
             *receipt=selected;
-            if(rc!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED) pool->discover_first=0;
+            if(rc==R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED) pool->visit=previous;
+            else pool->discover_first=0;
             return rc;
         }
         case R2_CI_PREPARED_REASON_VISIT_IDLE:
