@@ -48,10 +48,13 @@ int main(int argc,char **argv)
     if(!s || !before || r2_ci_prepared_scheduler_init_locked(&p,quota,dir,s)) return 2;
     R2CIPreparedSchedulerReport report={0};
     /* A mismatched prepared placement may not consume work or native IO. */
-    s->core.placement[0]^=1;
-    if(r2_ci_prepared_scheduler_step(&p,s,bounds,reader,reader,&f,100,4,4,NULL,NULL,&report)!=
-        R2_CI_PREPARED_TICK_ERROR || f.reads || f.bounds) return 2;
-    s->core.placement[0]^=1;
+    unsigned char *identity=(unsigned char *)&s->core.identity;
+    for(size_t i=0;i<sizeof(s->core.identity);i++) {
+        identity[i]^=1;
+        if(r2_ci_prepared_scheduler_step(&p,s,bounds,reader,reader,&f,100,4,4,NULL,NULL,&report)!=
+            R2_CI_PREPARED_TICK_ERROR || f.reads || f.bounds) return 2;
+        identity[i]^=1;
+    }
     unsigned lanes=0,recurrent=0,intents=0,progress=0,blocked=0,yields=0,accepted=0,inputs=0,used=0;
     for(unsigned i=0;i<ticks;i++) {
         memcpy(before,s,sizeof(*s));
@@ -66,6 +69,13 @@ int main(int argc,char **argv)
             n==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || n==R2_CI_PREPARED_TICK_YIELDED ||
             report.status!=n || report.lane<1 || report.lane>R2_CI_PREPARED_SCHED_EXTENDED) {
             fprintf(stderr,"scheduler tick %u lane %d status %d\n",i,report.lane,n);return 2;
+        }
+        if(report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+            report.recurrent.step.lane==R2_CI_RECURRENT_MAINTENANCE) {
+            const R2CITick *t=&report.recurrent.step.page.maintenance;
+            if(t->attempted>r2_ci_recurrent_maintenance_budget(&before->core.recurrent) ||
+                report.recurrent.maintenance_claims>t->attempted ||
+                t->delivery_steps+t->acknowledged+t->deferred+t->superseded>t->attempted) return 2;
         }
         lanes|=1u<<(unsigned)report.lane;
         if(report.lane==R2_CI_PREPARED_SCHED_RECURRENT && report.recurrent.step.lane>0)
