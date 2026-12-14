@@ -351,6 +351,31 @@ typedef struct {
     int has_more;
     R2CIConceptCue items[R2_CI_THREAD_PAGE_MAX];
 } R2CIConceptPage;
+/* Original bounded ID discovery, usable in either owned or legacy snapshots. */
+static inline int r2_ci_concept_page_ids(sqlite3 *work,int64_t after,int64_t through,size_t limit,
+    int64_t ids[R2_CI_THREAD_PAGE_MAX+1],size_t *count)
+{
+    if(!work || !ids || !count || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX) return -1;
+    *count=0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT t.id FROM main.ci_thread t "
+        "WHERE t.id>?1 AND t.id<=?2 AND t.state IN(1,2,3) "
+        "AND EXISTS(SELECT 1 FROM main.ci_concept_checkpoint c WHERE c.thread=t.id) "
+        "ORDER BY t.id LIMIT ?3;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,(int64_t)limit+1);
+    size_t n=0;int64_t prev=after;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t id=sqlite3_column_int64(st,0);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through || n>=limit+1) {rc=SQLITE_ERROR;break;}
+        ids[n++]=id;prev=id;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE)
+        return -1;
+    *count=n;return 0;
+}
+
 static inline int r2_ci_concept_page_observed_using(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,int64_t after,int64_t through,size_t limit,
     R2CIConceptPage *out,R2CIPageFault *fault,R2CIIndexBinding layout,const void *expected)
@@ -373,22 +398,8 @@ static inline int r2_ci_concept_page_observed_using(const R2CICoordinator *bindi
             return r2_ci_finish(work,0);
     } else if(r2_ci_coordinator_binding(work,queue,index,&actual) ||
         !r2_ci_coordinator_same(binding,&actual)) return -1;
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,"SELECT t.id FROM main.ci_thread t "
-        "WHERE t.id>?1 AND t.id<=?2 AND t.state IN(1,2,3) "
-        "AND EXISTS(SELECT 1 FROM main.ci_concept_checkpoint c WHERE c.thread=t.id) "
-        "ORDER BY t.id LIMIT ?3;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,(int64_t)limit+1);
-    int64_t ids[R2_CI_THREAD_PAGE_MAX+1]={0};size_t n=0;int64_t prev=after;
-    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
-        int64_t id=sqlite3_column_int64(st,0);
-        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through || n>=limit+1) {rc=SQLITE_ERROR;break;}
-        ids[n++]=id;prev=id;
-    }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE)
-        return layout?r2_ci_finish(work,0):-1;
+    int64_t ids[R2_CI_THREAD_PAGE_MAX+1]={0};size_t n=0;
+    if(r2_ci_concept_page_ids(work,after,through,limit,ids,&n)) return layout?r2_ci_finish(work,0):-1;
     R2CIConceptPage p={.workspace=binding->workspace,.target=binding->target,.next_after=after};
     p.has_more=n>limit;p.count=p.has_more?limit:n;
     for(size_t i=0;i<p.count;i++) {
