@@ -61,7 +61,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_replay(R2CIPrepared
     if(!r2_ci_prepared_formation_connections(p) || !r2_ci_prepared_formation_offer_bound(&p->manifest,offer)) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedFormationAckContext c={.manifest=&p->manifest,.offer=offer};
     R2CIPreparedAckResult rc=r2_ci_prepared_formation_ack_current(p->episodic,p->knowledge,p->queue,
-        &p->manifest,r2_ci_prepared_formation_ack_callback,&c);
+        &p->manifest,offer->id,r2_ci_prepared_formation_ack_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) *out=c.result;
     return rc;
 }
