@@ -1378,7 +1378,7 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
     }
     r2_ci_scheduler_close(&s);
     assert(sqlite3_close(src)==SQLITE_OK);
-    printf("Seeded extended compatibility boundary %d\n",boundary);
+    printf(boundary==5?"Seeded pre-decision extended boundary %d\n":"Seeded pending extended compatibility boundary %d\n",boundary);
     return 0;
 }
 
