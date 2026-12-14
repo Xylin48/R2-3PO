@@ -7,7 +7,7 @@
  * callback can use the original source _tx functions on writer->db, but
  * cannot own transactions, change connection state, or fabricate capture
  * events. All reference REPLACE statements must use the typed helper. */
-typedef struct {sqlite3 *db;int64_t first;int span_write,turn_write,denied;} R2CIPreparedSourceWriter;
+typedef struct {sqlite3 *db;int64_t first;int span_write,turn_write,scan_write,denied;} R2CIPreparedSourceWriter;
 typedef int (*R2CIPreparedSourceWrite)(R2CIPreparedSourceWriter *,void *);
 typedef enum {
     R2_CI_PREPARED_SOURCE_CLEANUP_FAILED=-2,
@@ -31,8 +31,19 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
 {
     R2CIPreparedSourceWriter *w=context;
     if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE) return SQLITE_OK;
-    if(action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second)) return SQLITE_OK;
+    if(action==SQLITE_PRAGMA && (r2_ci_prepared_identity_pragma(first,second) ||
+        (w->scan_write && first && second && schema && !program && !strcmp(schema,"main") &&
+         !sqlite3_stricmp(first,"table_info") && !sqlite3_stricmp(second,"ci_turn_scan_gap")))) return SQLITE_OK;
     if((action==SQLITE_INSERT || action==SQLITE_UPDATE || action==SQLITE_DELETE) && schema && !strcmp(schema,"main") && first) {
+        /* Typed local scan admission/checkpoints retain the original
+           episodic cursor; no mirror mutation or feed reset is authorized. */
+        if(w->scan_write) {
+            if(!program && ((action==SQLITE_INSERT &&
+            (!sqlite3_stricmp(first,"ci_turn_scan") || !sqlite3_stricmp(first,"ci_turn_scan_queue") || !sqlite3_stricmp(first,"ci_turn_scan_gap"))) ||
+            (action==SQLITE_UPDATE && second && !sqlite3_stricmp(first,"ci_turn_scan") &&
+             (!sqlite3_stricmp(second,"after_id") || !sqlite3_stricmp(second,"done"))))) return SQLITE_OK;
+            w->denied=1;return SQLITE_DENY;
+        }
         for(size_t i=0;i<3;i++) if(!sqlite3_stricmp(first,r2_ci_prepared_tables[i])) return SQLITE_OK;
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_event_v1") && r2_ci_prepared_capture_program(program)) return SQLITE_OK;
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_ref_replace_v1") && w->span_write && !program) return SQLITE_OK;
@@ -103,7 +114,7 @@ static inline int r2_ci_prepared_stage_group_tx(sqlite3 *db,const R2CIPreparedMa
     R2CIPreparedSourceWriter w={.db=db,.first=first};
     if(sqlite3_set_authorizer(db,r2_ci_prepared_source_authorize,&w)!=SQLITE_OK) return -1;
     rc=write(&w,context);
-    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || rc || w.denied || w.span_write || w.turn_write || sqlite3_next_stmt(db,NULL) ||
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || rc || w.denied || w.span_write || w.turn_write || w.scan_write || sqlite3_next_stmt(db,NULL) ||
         sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !r2_ci_prepared_open_group_tx(db,first) ||
         r2_ci_prepared_event_head_tx(db,&last) || last<head) return -1;
     R2CIPreparedGroup group={0};
