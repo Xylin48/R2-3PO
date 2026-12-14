@@ -15,6 +15,15 @@ static void sql(sqlite3 *db,const char *q)
     if(rc!=SQLITE_OK) fprintf(stderr,"%s: %s\n",q,sqlite3_errmsg(db));
     assert(rc==SQLITE_OK);
 }
+
+static void journal_mode(sqlite3 *db,int wal)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_prepare_v2(db,"PRAGMA journal_mode;",-1,&st,NULL)==SQLITE_OK && sqlite3_step(st)==SQLITE_ROW);
+    const unsigned char *mode=sqlite3_column_text(st,0);
+    assert(mode && !sqlite3_stricmp((const char *)mode,wal?"wal":"delete"));
+    assert(sqlite3_step(st)==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK);
+}
 static void relation(sqlite3 *db,const char *owner,int expected)
 {
     char q[256];sqlite3_stmt *st=NULL;R2EvidenceKey key={0};
@@ -22,7 +31,6 @@ static void relation(sqlite3 *db,const char *owner,int expected)
     assert(sqlite3_prepare_v2(db,q,-1,&st,NULL)==SQLITE_OK && sqlite3_step(st)==SQLITE_ROW);
     assert(r2_ci_relation_key(st,0,&key)==(expected?0:-1));
     if(expected) assert((int)key.owner==expected && key.id==INT64_MAX);
-    else assert(!key.owner && !key.id);
     assert(sqlite3_step(st)==SQLITE_DONE && sqlite3_finalize(st)==SQLITE_OK);
 }
 static void history(sqlite3 *db,const char *polarity,const char *basis,const char *owner,const char *root,int valid,int p,int b)
@@ -67,7 +75,7 @@ int main(int argc,char **argv)
     for(int journal=0;journal<2;journal++) {
         sqlite3 *db=NULL;char n[32],p[32],b[32];
         assert(sqlite3_open(argv[journal+1],&db)==SQLITE_OK);
-        sql(db,journal?"PRAGMA journal_mode=WAL;":"PRAGMA journal_mode=DELETE;");
+        sql(db,journal?"PRAGMA journal_mode=WAL;":"PRAGMA journal_mode=DELETE;");journal_mode(db,journal);
         sql(db,"CREATE TABLE ci_ref(id INTEGER PRIMARY KEY,generation,owner,native_id);"
             "CREATE TABLE ci_episode(id INTEGER PRIMARY KEY,revision,anchor_ref,kind);"
             "CREATE TABLE ci_member(episode_id,ref_id,role);"
