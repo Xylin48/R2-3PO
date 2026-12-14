@@ -201,6 +201,73 @@ static inline int r2_ci_knowledge_page_observed_using(sqlite3 *work,sqlite3 *ind
     *out=p;return 0;
 }
 
+/* Caller owns both read snapshots, including the bound canonical token(s).
+ * No transaction lifecycle or native source access belongs to this page. */
+static inline int r2_ci_knowledge_page_owned_tx(sqlite3 *work,sqlite3 *index,
+    R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out,R2CIPageFault *fault,
+    R2CIIndexBinding layout,const void *expected,const R2EvidenceGeneration *target_token,const R2EvidenceGeneration *journal_token)
+{
+    if(fault) *fault=(R2CIPageFault){0};
+    if(!out) return -1;
+    *out=(R2CIKnowledgePage){0};
+    if(!work || !index || !layout || !target_token || !journal_token ||
+        !r2_evidence_generation_valid(target_token) || !r2_evidence_generation_valid(journal_token) ||
+        sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) || !layout(index,expected) ||
+        kind<1 || kind>2 || after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX) return -1;
+    R2CIWorkspace w={0};R2CIDelivery delivery={0};
+    if(r2_ci_workspace_load_tx(work,&w) || r2_ci_delivery_cursor_tx(work,&delivery)) return -1;
+    R2CIKnowledgePage p={.workspace=w.store,.workspace_generation=w.generation,.kind=kind,.next_after=after};
+    R2CIKnowledgeItem candidates[R2_CI_THREAD_PAGE_MAX+1]={0};
+    size_t n=0;
+    p.target=*target_token;
+    R2CIIndexTokens tokens={.target=*target_token,.journal=*journal_token};
+    int ok=!memcmp(delivery.target.bytes,p.target.bytes,16) && !memcmp(delivery.journal.bytes,journal_token->bytes,16);
+    uint64_t current=0;
+    R2EvidenceKey keys[R2_CI_WORKSPACE_MAX]={0};
+    uint64_t bits[R2_CI_WORKSPACE_MAX]={0};
+    for(size_t i=0;ok && i<w.count;i++) {
+        const R2CIActivation *a=&w.items[i];
+        if(a->state!=R2_CI_ACTIVE) continue;
+        uint64_t bit=UINT64_C(1)<<p.cue_count;
+        R2CIResolution observed=r2_ci_registry_dependency_tx(index,&a->receipt);
+        p.cues[p.cue_count++]=(R2CIAttentionCue){.activation=a->id,.priority=a->priority,.observed=observed};
+        if(observed==R2_CI_RESOLVED) current|=bit;
+        keys[p.cue_count-1]=a->receipt.key;
+        bits[p.cue_count-1]=bit;
+    }
+    if(ok) ok=!r2_ci_knowledge_collect_many(index,kind,keys,bits,p.cue_count,
+        after,through,limit+1,candidates,&n);
+    p.has_more=n>limit;p.count=p.has_more?limit:n;
+    R2CIPageFault local={0};
+    for(size_t i=0;ok && i<p.count;i++) {
+        R2CIKnowledgeItem *item=&p.items[i];*item=candidates[i];item->current=item->matched&current;
+        p.next_after=item->id;
+        if(kind==R2_CI_KNOWLEDGE_HYPOTHESIS) {
+            R2CIConceptReview review={0};
+            ok=r2_ci_concept_review_owned_tx(index,item->id,&review,layout,expected,&tokens)==1 &&
+                r2_ci_adoption_named_using_tx(index,&review,&item->adoption,R2_CI_MANIFEST_NAMES_LEGACY,layout,expected,&tokens)>=0;
+            if(ok) {
+                item->review.hypothesis=review.review;
+                item->comparison_pending=review.comparison_pending;item->comparison_older=review.comparison_older;
+            }
+        } else {
+            R2CIRelation r={0};R2CIKnowledgeAssociation *a=&item->review.association;
+            ok=r2_ci_relation_read_tx(index,item->id,&r)==1;
+            if(ok) {
+                int found=r2_ci_assoc_read_tx(index,item->id,&a->receipt);
+                ok=found>=0;a->materialized=found==1;
+                a->edge=r2_ci_meta_endpoint_tx(index,&r.edge);
+                a->from=r2_ci_meta_endpoint_tx(index,&r.from);
+                a->to=r2_ci_meta_endpoint_tx(index,&r.to);
+            }
+        }
+        if(!ok) local=(R2CIPageFault){.id=item->id,.before=i};
+    }
+    if(ok && layout) ok=layout(index,expected);
+    if(!ok) {if(fault) *fault=local;return -1;}
+    *out=p;return 0;
+}
+
 static inline int r2_ci_knowledge_page_observed(sqlite3 *work,sqlite3 *index,
     R2CIKnowledgeKind kind,int64_t after,int64_t through,size_t limit,R2CIKnowledgePage *out,R2CIPageFault *fault)
 {
