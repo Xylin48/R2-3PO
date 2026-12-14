@@ -171,6 +171,11 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CI
         if(!n || s->gap_cursor.observed!=attention.progress.gaps ||
             s->gap_cursor.checked!=s->gap_cursor.observed || memcmp(scope,s->gap_cursor.scope,32))
             return R2_CI_PREPARED_CONCEPT_RETRY;
+        if(s->gap_cursor.observed) {
+            R2CIExtendedGapCursor proof=s->gap_cursor;proof.checked=0;
+            if(r2_ci_extended_gap_resume_tx(work,s->thread,&proof)) return R2_CI_PREPARED_CONCEPT_ERROR;
+            if(proof.checked!=proof.observed) return R2_CI_PREPARED_CONCEPT_RETRY;
+        }
         for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
             const R2CIExtendedGapCursor *c=&s->root_cursor[lane-1];
             int64_t expected=lane==R2_CI_ROOT_DEFERRED?attention.progress.deferred:attention.progress.done;
@@ -179,6 +184,11 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CI
                 return R2_CI_PREPARED_CONCEPT_ERROR;
             if(!n || c->observed!=expected || c->checked!=expected || memcmp(scope,c->scope,32))
                 return R2_CI_PREPARED_CONCEPT_RETRY;
+            if(expected) {
+                R2CIExtendedGapCursor proof=*c;proof.checked=0;
+                if(r2_ci_extended_root_resume_tx(work,s->thread,lane,&proof)) return R2_CI_PREPARED_CONCEPT_ERROR;
+                if(proof.checked!=expected) return R2_CI_PREPARED_CONCEPT_RETRY;
+            }
         }
         int64_t expected=attention.progress.done+attention.progress.gaps+attention.progress.deferred;
         if(expected) {
