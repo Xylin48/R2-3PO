@@ -1,3 +1,4 @@
+from contextlib import ExitStack, closing
 import os
 from pathlib import Path
 import sqlite3
@@ -5,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
+from r2_cognitive_resource_observation import physical_role_paths, resources, resource_delta, storage_snapshot
 
 
 class ResourceTest(unittest.TestCase):
@@ -98,6 +99,101 @@ class ResourceTest(unittest.TestCase):
             (root / "cognitive-queue.db").symlink_to("elsewhere")
             with self.assertRaisesRegex(ValueError, "nonregular"):
                 storage_snapshot(root)
+
+
+    def test_explicit_layouts_count_distinct_physical_files(self):
+        layouts = (
+            {"combined": "combined.db"},
+            {"workspace": "work.db", "queue": "queue.db", "index": "index.db"},
+            {"workspace": "work.db", "queue": "queue.db", "episodic": "split/episodic.db",
+             "knowledge": "split/knowledge.db"},
+        )
+        for layout in layouts:
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with ExitStack() as stack:
+                    for relative in layout.values():
+                        path = root / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        db = stack.enter_context(closing(sqlite3.connect(path)))
+                        self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+                        db.execute("PRAGMA wal_autocheckpoint=0")
+                        db.execute("CREATE TABLE evidence(id INTEGER PRIMARY KEY, value BLOB)")
+                        db.execute("INSERT INTO evidence VALUES(1,zeroblob(8192))")
+                        db.commit()
+                    (root / "cognitive-index.db").write_bytes(b"unselected legacy role")
+                    with patch("sqlite3.connect", side_effect=AssertionError("observer opened SQLite")):
+                        live = storage_snapshot(root, cognitive_paths=layout)
+                        sampled = resources(os.getpid(), root, cognitive_paths=layout)
+                    actual = {}
+                    for role, relative in layout.items():
+                        paths = [root / (relative + suffix) for suffix in ("", "-wal", "-shm")]
+                        self.assertTrue(all(path.is_file() for path in paths))
+                        stats = [path.stat() for path in paths]
+                        actual[role] = sum(info.st_size for info in stats)
+                        self.assertEqual(live[f"cognitive_{role}_bytes"], actual[role])
+                        self.assertEqual(live[f"cognitive_{role}_allocated_bytes"],
+                                         sum(info.st_blocks * 512 for info in stats))
+                    self.assertEqual(live["sqlite_files"], 3 * len(layout))
+                    self.assertEqual(live["sqlite_bytes"], sum(actual.values()))
+                    self.assertEqual(live["cognitive_sqlite_bytes"], sum(actual.values()))
+                    self.assertEqual(sampled["sqlite_bytes"], live["sqlite_bytes"])
+                    self.assertEqual(sampled["sqlite_files"], live["sqlite_files"])
+                    self.assertEqual(live["sqlite_bytes"], sum(live[f"sqlite_{kind}_bytes"]
+                        for kind in ("main", "wal", "shm", "journal")))
+                closed = storage_snapshot(root, cognitive_paths=layout)
+                self.assertEqual(closed["sqlite_files"], len(layout))
+                self.assertEqual(closed["sqlite_wal_bytes"], 0)
+                self.assertEqual(closed["sqlite_shm_bytes"], 0)
+                self.assertLess(resource_delta(live, closed)["storage_delta_bytes"]["sqlite_wal_bytes"], 0)
+
+    def test_layout_rejects_incomplete_and_colliding_path_contracts(self):
+        bad = (
+            ({}, "unknown physical"),
+            ({"workspace": "w.db", "queue": "q.db", "episodic": "e.db"}, "unknown physical"),
+            ({"combined": "/outside.db"}, "invalid relative"),
+            ({"combined": "../outside.db"}, "invalid relative"),
+            ({"combined": "."}, "invalid relative"),
+            ({"combined": "R2/r2_memory.db"}, "aliased"),
+            ({"combined": "R2/r2_memory.db-wal"}, "aliased"),
+            ({"workspace": "same.db", "queue": "same.db", "index": "i.db"}, "aliased"),
+            ({"workspace": "w.db", "queue": "w.db-shm", "index": "i.db"}, "aliased"),
+            ({"workspace": "w.db", "queue": "w.db/q.db", "index": "i.db"}, "nested"),
+        )
+        for layout, reason in bad:
+            with self.subTest(layout=layout), self.assertRaisesRegex(ValueError, reason):
+                physical_role_paths(layout)
+
+    def test_hardlinked_roles_or_sidecars_are_not_double_counted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            layout = {"workspace": "w.db", "queue": "q.db", "episodic": "e.db", "knowledge": "k.db"}
+            (root / "e.db").write_bytes(b"same physical file")
+            os.link(root / "e.db", root / "k.db")
+            with self.assertRaisesRegex(ValueError, "file is aliased"):
+                storage_snapshot(root, cognitive_paths=layout)
+            (root / "k.db").unlink()
+            os.link(root / "e.db", root / "e.db-wal")
+            with self.assertRaisesRegex(ValueError, "file is aliased"):
+                storage_snapshot(root, cognitive_paths=layout)
+
+    def test_symlinked_parent_cannot_redirect_explicit_role(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "actual").mkdir()
+            (root / "actual" / "combined.db").write_bytes(b"file")
+            (root / "alias").symlink_to(root / "actual", target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlinked workload database parent"):
+                storage_snapshot(root, cognitive_paths={"combined": "alias/combined.db"})
+
+    def test_interval_refuses_different_physical_role_sets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            before = storage_snapshot(root)
+            after = storage_snapshot(root, cognitive_paths={"combined": "combined.db"})
+            self.assertEqual(before["sqlite_bytes"], after["sqlite_bytes"])
+            with self.assertRaisesRegex(ValueError, "physical storage layouts"):
+                resource_delta(before, after)
 
 
 if __name__ == "__main__":
