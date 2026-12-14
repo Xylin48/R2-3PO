@@ -50,15 +50,15 @@ static inline int r2_ci_concept_comparison_cursor_read_tx(sqlite3 *work,int64_t 
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
         if(rc==SQLITE_ROW) {
             selected=sqlite3_column_int64(st,0);
-            int64_t saved=sqlite3_column_int64(st,1);int reason=sqlite3_column_int(st,3);
+            int64_t saved=sqlite3_column_int64(st,1),reason=sqlite3_column_int64(st,3);
             int valid=1;
             for(int i=0;i<6;i++) if(sqlite3_column_type(st,i)!=SQLITE_INTEGER) valid=0;
             valid=valid && selected>0 && saved>0 && saved<=version &&
                 sqlite3_column_int64(st,2)==candidate && sqlite3_column_int64(st,4)>0 &&
                 sqlite3_column_int64(st,5)==candidate &&
                 reason>=0 && reason<=2 && (!semantic || reason==0) &&
-                (reason==0?(sqlite3_column_type(st,6)==SQLITE_INTEGER && sqlite3_column_int(st,6)>=1 &&
-                    sqlite3_column_int(st,6)<=3):sqlite3_column_type(st,6)==SQLITE_NULL) &&
+                (reason==0?(sqlite3_column_type(st,6)==SQLITE_INTEGER && sqlite3_column_int64(st,6)>=1 &&
+                    sqlite3_column_int64(st,6)<=3):sqlite3_column_type(st,6)==SQLITE_NULL) &&
                 sqlite3_column_type(st,7)==SQLITE_INTEGER && sqlite3_column_int(st,7)==1;
             rc=valid?sqlite3_step(st):SQLITE_ERROR;
         }
