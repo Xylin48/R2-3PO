@@ -148,6 +148,11 @@ def run(binary, aux, formation, lane):
             manifest.write_text(json.dumps(record,sort_keys=True)+"\n",encoding="ascii")
             check("begin",0,want(0,scan=1),cut(0))
             assert source.execute("SELECT queue FROM ci_turn_scan_queue").fetchone()==(TOKENS[1],)
+            retained=[list(db.iterdump()) for db in dbs]
+            check("admit-queue-release",3,want(4),cut(0))
+            for mode in ("scan-queue-release","scan-open-release","scan-read-release"):
+                check(mode,1,want(2),cut(0))
+            assert retained==[list(db.iterdump()) for db in dbs]
             native.execute("INSERT INTO r2_log_events SELECT 12,utc_time,local_time,monotonic_ms,session_id,category,event_type,summary,details,source,related_event_id,memory_saved FROM r2_log_events WHERE id=9")
             native.execute("INSERT INTO r2_log_pending_conversations VALUES(12,'fixture user','fixture reply')")
             check("step",1,want(0,1,next=1,checkpoint=1),cut(1))
