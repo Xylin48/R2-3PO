@@ -150,12 +150,14 @@ static inline int r2_ci_job_read_using_tx(sqlite3 *db,int64_t id,R2CIQueueIdenti
         const void *d=sqlite3_column_type(st,4)==SQLITE_BLOB && sqlite3_column_bytes(st,4)==32?sqlite3_column_blob(st,4):NULL;
         int ok=g && d;
         for (int i=1;ok && i<9;i++) if (i!=4) ok=sqlite3_column_type(st,i)==SQLITE_INTEGER;
+        sqlite3_int64 owner=sqlite3_column_int64(st,1),state=sqlite3_column_int64(st,7);
+        ok=ok && owner==R2_EVIDENCE_LIFE_LOG && state>=R2_CI_JOB_PENDING && state<=R2_CI_JOB_ACKED;
         if (ok) {
             memcpy(j.input.key.generation.bytes,g,16);memcpy(j.input.digest,d,32);
-            j.input.key.owner=sqlite3_column_int(st,1);j.input.key.id=sqlite3_column_int64(st,2);
+            j.input.key.owner=(R2EvidenceOwner)owner;j.input.key.id=sqlite3_column_int64(st,2);
             j.input.revision=sqlite3_column_int64(st,3);j.input.observation=sqlite3_column_int64(st,5);
             j.input.status=R2_CI_RESOLVED;j.input.known=R2_CI_REV_PRESENT;
-            j.state=sqlite3_column_int(st,7);j.attempt=sqlite3_column_int64(st,8);
+            j.state=(R2CIJobState)state;j.attempt=sqlite3_column_int64(st,8);
             j.episode=sqlite3_column_int64(st,9);
             ok=r2_ci_job_input_valid(&j.input) && sqlite3_column_int64(st,6)==R2_CI_TURN_BIND_FORMAT && j.state>=1 && j.state<=5 && j.attempt>=0 &&
                 (j.state==R2_CI_JOB_ACKED?(sqlite3_column_type(st,9)==SQLITE_INTEGER && j.episode>0):sqlite3_column_type(st,9)==SQLITE_NULL);
