@@ -330,11 +330,14 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
         if (v.records>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
         R2CIRevision a={.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT},b=a;
         a.revision=sqlite3_column_int64(st,3);b.revision=sqlite3_column_int64(st,4);
-        int polarity=sqlite3_column_int(st,1),basis=sqlite3_column_int(st,2);
+        sqlite3_int64 polarity=sqlite3_column_int64(st,1),basis=sqlite3_column_int64(st,2);
         int64_t rootid=sqlite3_column_int64(st,0);
         const void *ad=sqlite3_column_type(st,5)==SQLITE_BLOB && sqlite3_column_bytes(st,5)==32?sqlite3_column_blob(st,5):NULL;
         const void *bd=sqlite3_column_type(st,6)==SQLITE_BLOB && sqlite3_column_bytes(st,6)==32?sqlite3_column_blob(st,6):NULL;
-        if (!ad || !bd || a.revision<=0 || b.revision<=0 || rootid<=0 || (polarity!=1 && polarity!=-1) ||
+        if (!ad || !bd || sqlite3_column_type(st,0)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,1)!=SQLITE_INTEGER || sqlite3_column_type(st,2)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,3)!=SQLITE_INTEGER || sqlite3_column_type(st,4)!=SQLITE_INTEGER ||
+            a.revision<=0 || b.revision<=0 || rootid<=0 || (polarity!=1 && polarity!=-1) ||
             r2_ci_relation_key(st,7,&a.key) || r2_ci_relation_key(st,10,&b.key) || b.key.owner!=R2_EVIDENCE_LIFE_LOG ||
             a.key.id!=b.key.id || memcmp(a.key.generation.bytes,b.key.generation.bytes,16) ||
             !((basis==R2_CI_LINEAGE_DIRECT && a.key.owner==R2_EVIDENCE_LIFE_LOG) || (basis==R2_CI_LINEAGE_JOURNAL && a.key.owner==R2_EVIDENCE_SENSORY_INDEX))) {rc=SQLITE_ERROR;break;}
