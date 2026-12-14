@@ -52,7 +52,7 @@ def exercise(binary, seed, journal, stale):
             def snapshot():
                 return tuple(work.execute(sql).fetchall() for sql in (
                     "SELECT * FROM ci_thread ORDER BY id",
-                    "SELECT * FROM ci_thread_dep ORDER BY thread,slot",
+                    "SELECT * FROM ci_thread_dep ORDER BY thread,ordinal",
                     "SELECT * FROM ci_concept_checkpoint ORDER BY thread,version",
                     "SELECT * FROM ci_concept_reasoning ORDER BY id",
                     "SELECT * FROM ci_concept_reasoning_source ORDER BY receipt,slot",
