@@ -18,7 +18,8 @@ static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current
     if(!quota || !write || !authorize || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_WORK_FAILED;
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
     if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS)
-        return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_REASON_WORK_WAIT:R2_CI_PREPARED_REASON_WORK_FAILED;
+        return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_REASON_WORK_WAIT:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
+        R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:R2_CI_PREPARED_REASON_WORK_FAILED;
     sqlite3 *source=p->episodic,*index=p->knowledge,*work=p->work;
     if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_REASON_WORK_FAILED;
     R2CIPreparedReasonWorkStatus status=R2_CI_PREPARED_REASON_WORK_FAILED;
