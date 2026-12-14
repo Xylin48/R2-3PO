@@ -22,7 +22,6 @@ typedef int (*R2CIBoundsReader)(void *context,R2EvidenceBounds *out);
 /* Bounded, disposable in-flight freshness cursors. No source text,
  * transaction, new worker or durable inference state lives here.
  * Waiters are discovered by the existing finite receipt round. */
-enum { R2_CI_EXTENDED_FLIGHTS=4 };
 typedef struct {
     R2CIExtendedFreshness slot[R2_CI_EXTENDED_FLIGHTS];
     unsigned next;
@@ -558,36 +557,11 @@ static inline int r2_ci_scheduler_receipt_visit_query(sqlite3 *work,R2CIPendingV
     if(kind==R2_CI_VISIT_FORMATION) return r2_ci_formation_visit_query(work,after,through,receipt);
     if(kind==R2_CI_VISIT_CLASSIFICATION || kind==R2_CI_VISIT_KNOWLEDGE)
         return r2_ci_reasoning_visit_query(work,kind==R2_CI_VISIT_CLASSIFICATION?R2_CI_REASON_VISIT_CLASSIFICATION:R2_CI_REASON_VISIT_KNOWLEDGE,after,through,receipt);
-    const char *query=NULL;
-    switch(kind) {
-    case R2_CI_VISIT_EXTENDED:
-        if(!r2_evidence_generation_valid(workspace)) return -1;
-        query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 "
-            "AND receipt NOT IN(?4,?5,?6,?7) ORDER BY receipt LIMIT 1;";break;
-    default:return -1;
-    }
-    int64_t bound=*through;
-    const char *maximum="SELECT COALESCE(max(id),0) FROM main.ci_concept_reasoning;";
-    if(!bound && r2_ci_scalar(work,maximum,&bound)) return -1;
-    if(bound<*after) return -1;
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,query,-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,*after);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,bound);
-    if(rc==SQLITE_OK && kind==R2_CI_VISIT_EXTENDED) {
-        rc=sqlite3_bind_blob(st,3,workspace->bytes,16,SQLITE_TRANSIENT);
-        for(unsigned i=0;rc==SQLITE_OK && i<R2_CI_EXTENDED_FLIGHTS;i++)
-            rc=sqlite3_bind_int64(st,4+(int)i,flights?flights->slot[i].receipt:0);
-    }
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;int64_t id=0;
-    if(found) {
-        id=sqlite3_column_int64(st,0);
-        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>*after && id<=bound?sqlite3_step(st):SQLITE_ERROR;
-    }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    *after=found?id:0;*through=found?bound:0;*receipt=id;
-    return found;
+    if(kind!=R2_CI_VISIT_EXTENDED) return -1;
+    int64_t excluded[R2_CI_EXTENDED_FLIGHTS]={0};
+    if(flights) for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) excluded[i]=flights->slot[i].receipt;
+    return r2_ci_reasoning_visit_query_excluding(work,R2_CI_REASON_VISIT_EXTENDED,workspace,excluded,
+        after,through,receipt);
 }
 
 static inline int r2_ci_scheduler_receipt_visit_excluding(sqlite3 *work,R2CIPendingVisit kind,
