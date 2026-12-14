@@ -175,12 +175,19 @@ static inline int r2_ci_revision_store_tx(sqlite3 *db,const R2CIRevision *next,R
     return ok?0:-1;
 }
 
-static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *key,
+typedef struct {
+    R2CIRevision prior,next;
+    int found;
+} R2CIRevisionPlan;
+
+/* Read the native owner before opening the authoritative write. The
+ * returned page belongs to the caller until the proposal is used or discarded. */
+static inline int r2_ci_revision_prepare_using(sqlite3 *db,const R2EvidenceKey *key,
     R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *layout_expected,
-    R2CIIndexBinding bound,const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+    R2CIRevisionPlan *plan,R2EvidenceScopedPage *payload)
 {
-    if (!out || !payload) return -1;
-    *out=(R2CIRevision){0};*payload=(R2EvidenceScopedPage){0};
+    if(!plan || !payload) return -1;
+    *plan=(R2CIRevisionPlan){0};*payload=(R2EvidenceScopedPage){0};
     R2CIRevision old={0};
     int found=r2_ci_revision_read_using(db,key,layout,layout_expected,&old);
     if (found<0 || !read || old.observation==INT64_MAX) return -1;
@@ -199,20 +206,51 @@ static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *
         next.known=R2_CI_REV_MISSING;memset(next.digest,0,sizeof(next.digest));
     }
     if (changed) {if (next.revision==INT64_MAX) goto fail;next.revision++;}
-    if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) goto fail;
-    R2CIRevision current={0};int now=r2_ci_revision_read_tx(db,key,&current);
-    if (now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) {r2_ci_finish(db,0);goto fail;}
-    if (now!=found || current.observation!=old.observation) {
-        r2_ci_finish(db,0);r2_evidence_scoped_release(payload);return 1;
-    }
-    R2CIRevision receipt={0};
-    int ok=r2_ci_revision_store_tx(db,&next,&receipt)==0;
-    if(ok && layout) ok=layout(db,layout_expected);
-    if (ok && bound) ok=bound(db,expected);
-    if (r2_ci_finish(db,ok)) goto fail;
-    *out=receipt;return 0;
+    *plan=(R2CIRevisionPlan){.prior=old,.next=next,.found=found};
+    return 0;
 fail:
     r2_evidence_scoped_release(payload);return -1;
+}
+
+/* A competing publication invalidates the observed baseline. Do not
+ * install the old read over a newer source receipt. */
+static inline int r2_ci_revision_apply_tx(sqlite3 *db,const R2CIRevisionPlan *plan,
+    R2CIIndexBinding layout,const void *layout_expected,R2CIIndexBinding bound,
+    const void *expected,R2CIRevision *receipt)
+{
+    if(!db || !plan || !receipt || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE ||
+        !r2_evidence_key_valid(&plan->next.key) ||
+        (plan->found!=0 && plan->found!=1) || plan->prior.observation<0 || plan->prior.observation==INT64_MAX ||
+        plan->next.observation!=plan->prior.observation+1 ||
+        (plan->found && !r2_evidence_key_equal(&plan->prior.key,&plan->next.key))) return -1;
+    R2CIRevision current={0};int now=r2_ci_revision_read_tx(db,&plan->next.key,&current);
+    if(now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) return -1;
+    const R2CIRevision *prior=&plan->prior;
+    if(now!=plan->found || (now && (current.observation!=prior->observation ||
+        current.revision!=prior->revision || current.status!=prior->status || current.known!=prior->known ||
+        memcmp(current.digest,prior->digest,sizeof(current.digest))))) return 1;
+    return !r2_ci_revision_store_tx(db,&plan->next,receipt) &&
+        (!layout || layout(db,layout_expected)) && (!bound || bound(db,expected))?0:-1;
+}
+
+static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding bound,const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+{
+    if(!out || !payload) return -1;
+    *out=(R2CIRevision){0};
+    R2CIRevisionPlan plan={0};
+    if(r2_ci_revision_prepare_using(db,key,read,context,layout,layout_expected,&plan,payload)) return -1;
+    int rc=-1;
+    R2CIRevision receipt={0};
+    if(sqlite3_get_autocommit(db) && sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_OK) {
+        rc=r2_ci_revision_apply_tx(db,&plan,layout,layout_expected,bound,expected,&receipt);
+        int finish=r2_ci_finish(db,rc==0);
+        if(rc==0 && finish) rc=-1;
+    }
+    if(rc) r2_evidence_scoped_release(payload);
+    else *out=receipt;
+    return rc;
 }
 
 static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *key,

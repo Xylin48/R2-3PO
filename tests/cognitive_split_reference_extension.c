@@ -3,6 +3,7 @@
 #include <sqlite3ext.h>
 SQLITE_EXTENSION_INIT1
 #include "r2_ci_formation_result.h"
+#include "r2_evidence_identity_sqlite.h"
 
 static int ref_key(sqlite3_context *context,sqlite3_value **values,R2EvidenceKey *key)
 {
@@ -237,6 +238,56 @@ static void queue_ack(sqlite3_context *context,int count,sqlite3_value **values)
     else sqlite3_result_error(context,"projected formation acknowledgement failed",-1);
 }
 
+typedef struct {
+    R2CIRegistryPlan owner;
+    R2CIRevisionPlan revision;
+    int ready;
+} ObservationFixture;
+typedef struct {sqlite3 *derived,*native;} ObservationReader;
+
+static int observation_reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    ObservationReader *reader=context;
+    if(!sqlite3_get_autocommit(reader->derived)) return -1;
+    return r2_evidence_read_scoped_sqlite(reader->native,owner,after,through,limit,out);
+}
+
+static void observe_source(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    ObservationFixture *f=sqlite3_user_data(context);
+    sqlite3 *db=sqlite3_context_db_handle(context);
+    if(!count) {
+        R2CIRevision revision={0};R2CIRegistryOwner owner={0};
+        if(!f->ready) {sqlite3_result_error(context,"no prepared observation",-1);return;}
+        f->ready=0;
+        int rc=r2_ci_registry_apply_tx(db,&f->owner,NULL,NULL,NULL,NULL,&owner);
+        if(!rc) rc=r2_ci_revision_apply_tx(db,&f->revision,NULL,NULL,NULL,NULL,&revision);
+        if(!rc) sqlite3_result_int64(context,revision.observation);
+        else if(rc==1) sqlite3_result_error(context,"prepared observation changed",-1);
+        else sqlite3_result_error(context,"prepared observation failed",-1);
+        return;
+    }
+    f->ready=0;
+    if(count!=4) {sqlite3_result_error(context,"invalid observation arguments",-1);return;}
+    R2EvidenceKey key={0};
+    if(!ref_key(context,values+1,&key)) return;
+    const char *path=(const char *)sqlite3_value_text(values[0]);
+    ObservationReader reader={.derived=db};
+    if(!path || sqlite3_open_v2(path,&reader.native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW,NULL)!=SQLITE_OK) {
+        if(reader.native) sqlite3_close(reader.native);
+        sqlite3_result_error(context,"native fixture unavailable",-1);return;
+    }
+    R2EvidenceScopedPage page={0};
+    int ok=!r2_ci_registry_prepare_using(db,key.owner,observation_reader,&reader,NULL,NULL,&f->owner) &&
+        !r2_ci_revision_prepare_using(db,&key,observation_reader,&reader,NULL,NULL,&f->revision,&page) &&
+        f->owner.next.status==R2_CI_RESOLVED && f->revision.next.status==R2_CI_RESOLVED;
+    r2_evidence_scoped_release(&page);
+    if(sqlite3_close(reader.native)!=SQLITE_OK) ok=0;
+    if(ok) {f->ready=1;sqlite3_result_int64(context,f->revision.next.observation);}
+    else sqlite3_result_error(context,"native observation preparation failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -269,5 +320,12 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
         rc=sqlite3_create_function(db,"r2_fixture_queue_admit",3,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,queue_admit,NULL,NULL);
     if(rc == SQLITE_OK)
         rc=sqlite3_create_function(db,"r2_fixture_queue_ack",7,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,queue_ack,NULL,NULL);
+    if(rc==SQLITE_OK) {
+        ObservationFixture *f=sqlite3_malloc(sizeof(*f));
+        if(!f) return SQLITE_NOMEM;
+        *f=(ObservationFixture){0};
+        rc=sqlite3_create_function_v2(db,"r2_fixture_observe_source",-1,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            f,observe_source,NULL,NULL,sqlite3_free);
+    }
     return rc;
 }

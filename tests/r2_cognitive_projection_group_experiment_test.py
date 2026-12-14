@@ -930,6 +930,71 @@ def exercise_formation_queue(index, extension, original_queue):
     print('Prepared queue replays an independently committed native formation after acknowledgement failure.')
 
 
+def exercise_source_observation(index, extension, native):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role
+
+    with tempfile.TemporaryDirectory() as directory:
+        split=Path(directory)/'split'
+        delivery=enroll_index(split,assemble_index(index,split))
+        with (closing(open_role(split,'episodic')) as source, closing(open_role(split,'knowledge')) as target):
+            load_fixture_extension(source,extension)
+            key=source.execute('SELECT generation,owner,native_id FROM ci_ref WHERE owner=2 ORDER BY id LIMIT 1').fetchone()
+
+            def prepare(db):
+                return db.execute('SELECT r2_fixture_observe_source(?,?,?,?)',(str(native),*key)).fetchone()[0]
+
+            def apply(db):
+                return db.execute('SELECT r2_fixture_observe_source()').fetchone()[0]
+
+            def observation(db):
+                return db.execute('SELECT observation,digest FROM ci_source_revision WHERE generation=? AND owner=? '
+                                  'AND native_id=?',key).fetchone()
+
+            def owner_observation(db):
+                return db.execute('SELECT observation FROM ci_owner_probe WHERE owner=?',(key[1],)).fetchone()[0]
+
+            expected=prepare(source)
+            try:
+                write_reference_group(source,target,delivery,prepare)
+            except sqlite3.OperationalError as error:
+                if 'native observation preparation failed' not in str(error):
+                    raise
+            else:
+                raise AssertionError('native preparation was permitted inside a fenced write transaction')
+            if prepare(source)!=expected:
+                raise AssertionError('uncommitted attempt changed original observation')
+
+            # Retain the same observation counter while changing its exact
+            # contents. This models a discontinuous restored receipt rather
+            # than an ordinary incrementing publication.
+            old_observation,old_digest=observation(source)
+            changed_digest=bytes([old_digest[0]^1])+old_digest[1:]
+            write_reference_group(source,target,delivery,lambda db: db.execute(
+                'UPDATE ci_source_revision SET digest=? WHERE generation=? AND owner=? AND native_id=?',
+                (changed_digest,*key)))
+            if not deliver_one(source,target,delivery):
+                raise AssertionError('expected the intervening revision group')
+            old_owner=owner_observation(source)
+            try:
+                write_reference_group(source,target,delivery,apply)
+            except sqlite3.OperationalError as error:
+                if 'prepared observation changed' not in str(error):
+                    raise
+            else:
+                raise AssertionError('stale plan overwrote a changed exact receipt')
+            if owner_observation(source)!=old_owner or observation(source)!=(old_observation,changed_digest):
+                raise AssertionError('failed mixed publication leaked part of its source group')
+
+            wanted=prepare(source)
+            group=write_reference_group(source,target,delivery,apply)
+            if (tuple(event.entity for event in group.events)!=('ci_owner_probe','ci_source_revision') or
+                    not deliver_one(source,target,delivery) or
+                    observation(source)!=observation(target) or observation(target)!=(wanted,old_digest) or
+                    owner_observation(source)!=old_owner+1 or owner_observation(target)!=old_owner+1):
+                raise AssertionError('native prepared observation did not publish and project both receipts')
+    print('Native owner preparation stays outside locks and rejects a changed exact source receipt.')
+
+
 if __name__ == '__main__':
     import sys
 
@@ -940,6 +1005,7 @@ if __name__ == '__main__':
         parser.add_argument('--prepared-index', type=Path, required=True)
         parser.add_argument('--reference-extension', type=Path)
         parser.add_argument('--prepared-queue', type=Path)
+        parser.add_argument('--prepared-native', type=Path)
         args = parser.parse_args()
         index = args.prepared_index
         exercise_prepared_index(index)
@@ -953,5 +1019,9 @@ if __name__ == '__main__':
             if args.reference_extension is None:
                 parser.error('--prepared-queue needs --reference-extension')
             exercise_formation_queue(index, args.reference_extension, args.prepared_queue)
+        if args.prepared_native is not None:
+            if args.reference_extension is None:
+                parser.error('--prepared-native needs --reference-extension')
+            exercise_source_observation(index,args.reference_extension,args.prepared_native)
     else:
         unittest.main()

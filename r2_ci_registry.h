@@ -106,12 +106,17 @@ static inline int r2_ci_registry_store_tx(sqlite3 *db,const R2CIRegistryOwner *n
     return ok?0:-1;
 }
 
-static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
-    R2CIIndexBinding layout,const void *layout_expected,
-    R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
+typedef struct {
+    R2CIRegistryOwner prior,next;
+    int found;
+} R2CIRegistryPlan;
+
+static inline int r2_ci_registry_prepare_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+    R2CIIndexBinding layout,const void *layout_expected,R2CIRegistryPlan *plan)
 {
-    if (!out) return -1;
-    *out=(R2CIRegistryOwner){0};R2CIRegistryOwner old={0};
+    if(!plan) return -1;
+    *plan=(R2CIRegistryPlan){0};
+    R2CIRegistryOwner old={0};
     int found=r2_ci_registry_read_using(db,owner,layout,layout_expected,&old);
     if (found<0 || !read || old.observation==INT64_MAX) return -1;
     R2CIRegistryOwner next=old;next.owner=owner;next.observation++;
@@ -121,17 +126,44 @@ static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R
     else if (!r2_evidence_generation_valid(&p.generation) || p.page.count || p.page.has_more || p.page.next_after_id) next.status=R2_CI_INVALID;
     else {next.status=R2_CI_RESOLVED;next.last_generation=p.generation;}
     r2_evidence_scoped_release(&p);
-    if (!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2CIRegistryOwner current={0};int now=r2_ci_registry_read_tx(db,owner,&current);
-    if (now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) return r2_ci_finish(db,0);
-    if (now!=found || current.observation!=old.observation) {r2_ci_finish(db,0);return 1;}
-    R2CIRegistryOwner receipt={0};
-    int ok=r2_ci_registry_store_tx(db,&next,&receipt)==0;
-    if(ok && layout) ok=layout(db,layout_expected);
-    if (ok && bound) ok=bound(db,expected);
-    if (r2_ci_finish(db,ok)) return -1;
-    *out=receipt;return 0;
+    *plan=(R2CIRegistryPlan){.prior=old,.next=next,.found=found};
+    return 0;
 }
+
+static inline int r2_ci_registry_apply_tx(sqlite3 *db,const R2CIRegistryPlan *plan,R2CIIndexBinding layout,
+    const void *layout_expected,R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *receipt)
+{
+    if(!db || !plan || !receipt || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE ||
+        !r2_ci_registry_caps(plan->next.owner) ||
+        (plan->found!=0 && plan->found!=1) || plan->prior.observation<0 || plan->prior.observation==INT64_MAX ||
+        plan->next.observation!=plan->prior.observation+1 ||
+        (plan->found && plan->prior.owner!=plan->next.owner)) return -1;
+    R2CIRegistryOwner current={0};int now=r2_ci_registry_read_tx(db,plan->next.owner,&current);
+    if(now<0 || (layout && !layout(db,layout_expected)) || (bound && !bound(db,expected))) return -1;
+    const R2CIRegistryOwner *prior=&plan->prior;
+    if(now!=plan->found || (now && (current.observation!=prior->observation || current.status!=prior->status ||
+        memcmp(current.last_generation.bytes,prior->last_generation.bytes,16)))) return 1;
+    return !r2_ci_registry_store_tx(db,&plan->next,receipt) &&
+        (!layout || layout(db,layout_expected)) && (!bound || bound(db,expected))?0:-1;
+}
+
+static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+    R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
+{
+    if(!out) return -1;
+    *out=(R2CIRegistryOwner){0};
+    R2CIRegistryPlan plan={0};
+    if(r2_ci_registry_prepare_using(db,owner,read,ctx,layout,layout_expected,&plan) ||
+        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIRegistryOwner receipt={0};
+    int rc=r2_ci_registry_apply_tx(db,&plan,layout,layout_expected,bound,expected,&receipt);
+    int finish=r2_ci_finish(db,rc==0);
+    if(rc==0 && finish) return -1;
+    if(!rc) *out=receipt;
+    return rc;
+}
+
 static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
     R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
 {
