@@ -105,10 +105,10 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_KLANE_WAIT;
     R2CIKnowledgeOperation o={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     int n=r2_ci_prepared_knowledge_operation_read(p,quota,id,&o,&state);
+    if(n==-2) return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
     if(n!=1) {
         r2_ci_prepared_knowledge_sweep_reset(sweep);
-        return n==-2?R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED:
-            n<0?R2_CI_PREPARED_KLANE_ERROR:R2_CI_PREPARED_KLANE_IDLE;
+        return n<0?R2_CI_PREPARED_KLANE_ERROR:R2_CI_PREPARED_KLANE_IDLE;
     }
     out->receipt=id;
     R2CIPreparedAckResult ack=r2_ci_prepared_knowledge_disposition(p,quota,&o,NULL,0,out);
@@ -185,7 +185,9 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_next
                witnesses. A receipt alone is not a valid sweep: the next
                step re-reads the operation and reconstructs the witnesses. */
             if(active) {
-                r2_ci_prepared_knowledge_sweep_reset(sweep);sweep->receipt=selected;
+                if(sweep->receipt!=selected) {
+                    r2_ci_prepared_knowledge_sweep_reset(sweep);sweep->receipt=selected;
+                }
             } else {
                 *cursor=before;r2_ci_prepared_knowledge_sweep_reset(sweep);
             }
