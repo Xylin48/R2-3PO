@@ -225,34 +225,51 @@ static inline int r2_ci_extended_gap_work_current(sqlite3 *work,int64_t thread,c
 /* Shared-file selection owns the validated write transaction. Index
  * membership and workspace proof readback share that snapshot. A
  * partial prefix is durable only after the caller commits. */
-static inline int r2_ci_extended_gap_verify_shared_tx(sqlite3 *db,
+/* A prepared prefix is scoped to its physical placement and knowledge
+ * identity, not merely equal mutation counters in another clone. */
+static inline int r2_ci_extended_gap_scope_owned(sqlite3 *work,sqlite3 *index,
+    const unsigned char *placement,const R2CIExtendedProgress *p,unsigned char out[32])
+{
+    unsigned char base[32];
+    if(!work || !index || (work==index?placement!=NULL:placement==NULL) ||
+        r2_ci_extended_gap_scope_named(work,index,work==index?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY,p,base)) return -1;
+    if(!placement) {memcpy(out,base,32);return 0;}
+    return r2_ci_extended_gap_hash("R2-CI-prepared-gap-scope-v1",base,placement,NULL,0,out);
+}
+
+static inline int r2_ci_extended_gap_verify_owned_tx(sqlite3 *work,sqlite3 *index,
+    const unsigned char *placement,
     const R2CIExtendedProgress *p,const R2CIInventoryState *catalog,R2CIExtendedGapCursor *out)
 {
     if(!out) return -1;
     *out=(R2CIExtendedGapCursor){0};
-    if(!db || !p || !catalog || sqlite3_get_autocommit(db) ||
-        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+    if(!work || !index || !p || !catalog || sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
+        (work==index?placement!=NULL:placement==NULL) ||
+        sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIExtendedGapCursor c={.observed=p->gaps};
     int64_t thread=p->session.thread,audit=0,after=0,now=0;
-    if(c.observed<0 || r2_ci_extended_gap_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,p,c.scope) ||
-        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&audit) ||
-        r2_ci_extended_gap_epoch(db,thread,&c.epoch)) return -1;
+    if(c.observed<0 || r2_ci_extended_gap_scope_owned(work,index,placement,p,c.scope) ||
+        r2_ci_audit_epoch_named(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,thread,&audit) ||
+        r2_ci_extended_gap_epoch(work,thread,&c.epoch)) return -1;
     R2CIInventoryItem items[R2_CI_INVENTORY_PAGE_MAX];size_t count=0;
-    if(c.observed && r2_ci_extended_gap_resume_tx(db,thread,&c)) return -1;
-    if(c.checked<c.observed && r2_ci_extended_gap_page_tx(db,p,&c,items,&count)) return -1;
-    int n=r2_ci_extended_gap_index_tx(db,catalog,items,count);
+    if(c.observed && r2_ci_extended_gap_resume_tx(work,thread,&c)) return -1;
+    if(c.checked<c.observed && r2_ci_extended_gap_page_tx(work,p,&c,items,&count)) return -1;
+    int n=r2_ci_extended_gap_index_tx(index,catalog,items,count);
     if(n!=1) return n;
     if(count) {
         R2CIExtendedGapCursor saved=c;saved.checked=0;
-        if(r2_ci_extended_gap_save_tx(db,thread,&c) ||
-            r2_ci_extended_gap_resume_tx(db,thread,&saved) || saved.checked!=c.checked) return -1;
+        if(r2_ci_extended_gap_save_tx(work,thread,&c) ||
+            r2_ci_extended_gap_resume_tx(work,thread,&saved) || saved.checked!=c.checked) return -1;
     }
     unsigned char scope[32];
-    if(r2_ci_extended_gap_epoch(db,thread,&now) || now!=c.epoch ||
-        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&after) || after!=audit ||
-        r2_ci_extended_gap_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,p,scope) ||
+    if(r2_ci_extended_gap_epoch(work,thread,&now) || now!=c.epoch ||
+        r2_ci_audit_epoch_named(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,thread,&after) || after!=audit ||
+        r2_ci_extended_gap_scope_owned(work,index,placement,p,scope) ||
         memcmp(scope,c.scope,32)) return -1;
     if(c.checked!=c.observed) return 0;
     *out=c;return 1;
 }
+static inline int r2_ci_extended_gap_verify_shared_tx(sqlite3 *db,
+    const R2CIExtendedProgress *p,const R2CIInventoryState *catalog,R2CIExtendedGapCursor *out)
+{return r2_ci_extended_gap_verify_owned_tx(db,db,NULL,p,catalog,out);}
 #endif
