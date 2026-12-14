@@ -8,6 +8,26 @@
  * Do not parse payload here: one corrupt receipt must not pin a round. */
 typedef enum {R2_CI_REASON_VISIT_CLASSIFICATION=1,R2_CI_REASON_VISIT_KNOWLEDGE,R2_CI_REASON_VISIT_EXTENDED} R2CIReasoningVisitKind;
 enum { R2_CI_EXTENDED_FLIGHTS=4 };
+/* Shared deterministic ordering, independent of physical store or
+ * freshness payload. Zero denotes an unoccupied slot. */
+static inline int r2_ci_reasoning_flight_order(const int64_t ids[R2_CI_EXTENDED_FLIGHTS],
+    unsigned next,unsigned *active,unsigned *free_slot)
+{
+    if(!active || !free_slot || active==free_slot) return -1;
+    *active=*free_slot=R2_CI_EXTENDED_FLIGHTS;
+    if(!ids || next>=R2_CI_EXTENDED_FLIGHTS) return -1;
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
+        if(ids[i]<0) return -1;
+        if(ids[i]) for(unsigned j=0;j<i;j++) if(ids[i]==ids[j]) return -1;
+    }
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
+        unsigned k=(next+i)%R2_CI_EXTENDED_FLIGHTS;
+        if(ids[k]) {
+            if(*active==R2_CI_EXTENDED_FLIGHTS) *active=k;
+        } else if(*free_slot==R2_CI_EXTENDED_FLIGHTS) *free_slot=k;
+    }
+    return 0;
+}
 /* The extended owner may have several active freshness sweeps. The
  * workspace identity is required, and selected active IDs are excluded.
  * Keep the same finite round bounds as ordinary receipt discovery. */
