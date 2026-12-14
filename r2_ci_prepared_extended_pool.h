@@ -77,6 +77,7 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_pool_next(R
             break;
         case R2_CI_PREPARED_REASON_VISIT_WAIT:return R2_CI_PREPARED_EXT_LANE_WAIT;
         case R2_CI_PREPARED_REASON_VISIT_YIELDED:return R2_CI_PREPARED_EXT_LANE_YIELDED;
+        case R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED:return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
         default:return R2_CI_PREPARED_EXT_LANE_ERROR;
         }
     }
