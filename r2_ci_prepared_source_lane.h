@@ -122,8 +122,9 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_feed(R2CIPrepar
         }
         if(b.through<s->recent.through) {out->feed=R2_CI_FEED_REWOUND;return R2_CI_PREPARED_SOURCE_LANE_BLOCKED;}
     }
-    int64_t scan=0;
-    out->feed=r2_ci_prepared_feed_select(p,owner,&b,&scan);
+    int64_t scan=0;int recovery=0;
+    out->feed=r2_ci_prepared_feed_select_checked(p,owner,&b,&scan,&recovery);
+    if(recovery) return R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED;
     if(out->feed!=R2_CI_FEED_ATTACH && out->feed!=R2_CI_FEED_IDLE)
         return R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
     R2CITurnScan durable={0},recent={0};int manual=0;
@@ -234,6 +235,7 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_gap(R2CIPrepare
         out->feed=R2_CI_FEED_ERROR;return R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
     }
     int n=r2_ci_prepared_gap_visit(p,owner,&b,&out->feed,&out->gap);
+    if(n==-2) return R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED;
     if(n<0 || out->feed!=R2_CI_FEED_IDLE) return R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
     if(!n) return R2_CI_PREPARED_SOURCE_LANE_IDLE;
     /* The original bookmark has already committed. A yield does not
