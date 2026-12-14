@@ -139,20 +139,25 @@ def write_group(db, binding, mutate):
     this writer. A transaction with no canonical changes leaves no group.
     """
     with transaction(db, True):
-        first = group_head_tx(db, binding) + 1
-        db.execute(f"INSERT INTO main.{OPEN}(id,first) VALUES(1,?)", (first,))
-        mutate(db)
-        if not db.in_transaction or one(db, f"SELECT id,first FROM main.{OPEN}") != (1, first):
-            raise ValueError("source writer lost transaction ownership")
-        last = head_tx(db)
-        group = None
-        if last >= first:
-            group = load_group_tx(db, binding, first, last)
-            db.execute(f"INSERT INTO main.{GROUP} VALUES(?,?,?)", (first, last, group.digest))
-        db.execute(f"DELETE FROM main.{OPEN} WHERE id=1")
-        if read_group_tx(db, binding, first - 1) != group:
-            raise ValueError("source group seal readback failed")
-        return group
+        return stage_group_tx(db, binding, mutate)
+
+
+def stage_group_tx(db, binding, mutate):
+    """Seal a group inside a caller-owned immediate source transaction."""
+    first = group_head_tx(db, binding) + 1
+    db.execute(f"INSERT INTO main.{OPEN}(id,first) VALUES(1,?)", (first,))
+    mutate(db)
+    if not db.in_transaction or one(db, f"SELECT id,first FROM main.{OPEN}") != (1, first):
+        raise ValueError("source writer lost transaction ownership")
+    last = head_tx(db)
+    group = None
+    if last >= first:
+        group = load_group_tx(db, binding, first, last)
+        db.execute(f"INSERT INTO main.{GROUP} VALUES(?,?,?)", (first, last, group.digest))
+    db.execute(f"DELETE FROM main.{OPEN} WHERE id=1")
+    if read_group_tx(db, binding, first - 1) != group:
+        raise ValueError("source group seal readback failed")
+    return group
 
 
 def replace_reference(db, ref_id, generation, owner, native_id):

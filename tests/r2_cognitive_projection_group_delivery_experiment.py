@@ -1,4 +1,6 @@
 """Atomic whole-group transfer between the detached projection roles."""
+from contextlib import ExitStack, contextmanager
+
 from r2_cognitive_projection_experiment import one, transaction
 from r2_cognitive_projection_delivery_experiment import (
     Delivery, GROUP_TARGET_CURSOR, TARGET_CURSOR, advance, apply_row, base_digest,
@@ -7,7 +9,7 @@ from r2_cognitive_projection_delivery_experiment import (
 )
 from r2_cognitive_projection_group_experiment import (
     REPLACE_REFERENCE_SQL, group_at_tail_tx, group_head_tx, read_group_tx,
-    reference_replacement_row,
+    reference_replacement_row, stage_group_tx,
 )
 
 SOURCE = "r2_ci_projection_group_ack_v1"
@@ -204,3 +206,40 @@ def read_current(source, target, delivery, read):
             if not target.in_transaction or one(target, "PRAGMA query_only") != (1,):
                 raise ValueError("projection reader lost transaction ownership")
             return result
+
+
+@contextmanager
+def constraint_preview(db):
+    if db.in_transaction:
+        raise ValueError("caller already owns a preview transaction")
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    finally:
+        db.rollback()
+
+
+def write_reference_group(source, target, delivery, mutate):
+    """Preview target constraints while staging a canonical source mutation.
+
+    Both roles must be current first. Locks are acquired source then target
+    and held through the source commit. Target writes here are disposable;
+    the ordinary delivery path still owns target publication and receipts.
+    This requires trusted, SQLite-local trigger programs and owned writers.
+    """
+    with ExitStack() as preview:
+        with transaction(source, True):
+            cut = source_cursor(source, delivery)
+            if group_head_tx(source, delivery.binding) != cut[0]:
+                raise ValueError("source has unacknowledged transaction groups")
+            preview.enter_context(constraint_preview(target))
+            if (target_cursor(target, delivery) != cut or
+                    base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
+                raise ValueError("target projection is not current")
+            group = stage_group_tx(source, delivery.binding, mutate)
+            if group is not None:
+                apply_group(target, group)
+                verify_final_images(target, group.events)
+                if target.execute("PRAGMA main.foreign_key_check").fetchone():
+                    raise ValueError("reference group would violate target foreign keys")
+            return group

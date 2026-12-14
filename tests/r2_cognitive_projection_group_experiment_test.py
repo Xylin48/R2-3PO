@@ -15,7 +15,7 @@ from r2_cognitive_projection_group_experiment import (
 )
 from r2_cognitive_projection_group_delivery_experiment import (
     RECEIPT, SOURCE, acknowledge_next, deliver_one, prepare_source, prepare_target,
-    project_next, read_current, source_cursor, target_cursor,
+    project_next, read_current, source_cursor, target_cursor, write_reference_group,
 )
 
 
@@ -234,6 +234,68 @@ class GroupTest(unittest.TestCase):
         self.assertTrue(deliver_one(self.source, self.target, self.delivery))
         self.assertEqual(self.target.execute('SELECT id,native_id FROM ci_ref').fetchall(), [(1, 8)])
 
+    def test_dependent_delete_refusal_keeps_source_and_target_unchanged(self):
+        self.target.executescript('''CREATE TABLE dependent(ref INTEGER REFERENCES ci_ref(id));
+            INSERT INTO dependent VALUES(1);''')
+        def delete(db):
+            db.execute('DELETE FROM ci_ref WHERE id=1')
+
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'FOREIGN KEY'):
+            write_reference_group(self.source, self.target, self.delivery, delete)
+        for db in (self.source, self.target):
+            self.assertEqual(db.execute('SELECT id FROM ci_ref').fetchall(), [(1,)])
+        self.assertIsNone(project_next(self.source, self.target, self.delivery))
+
+    def test_cascade_preview_is_discarded_until_normal_delivery(self):
+        self.target.executescript('''CREATE TABLE dependent(ref INTEGER REFERENCES ci_ref(id) ON DELETE CASCADE);
+            INSERT INTO dependent VALUES(1);''')
+        group = write_reference_group(
+            self.source, self.target, self.delivery, lambda db: db.execute('DELETE FROM ci_ref WHERE id=1'))
+        self.assertEqual((group.first, group.last), (1, 1))
+        self.assertEqual(self.source.execute('SELECT id FROM ci_ref').fetchall(), [])
+        self.assertEqual(self.target.execute('SELECT ref FROM dependent').fetchall(), [(1,)])
+        with self.assertRaisesRegex(ValueError, 'unacknowledged'):
+            write_reference_group(self.source, self.target, self.delivery, self.write_two_rows)
+        self.assertTrue(deliver_one(self.source, self.target, self.delivery))
+        self.assertEqual(self.target.execute('SELECT ref FROM dependent').fetchall(), [])
+
+    def test_deferred_constraint_is_checked_before_source_commit(self):
+        self.target.executescript('''CREATE TABLE dependent(ref INTEGER REFERENCES ci_ref(id)
+            DEFERRABLE INITIALLY DEFERRED); INSERT INTO dependent VALUES(1);''')
+        with self.assertRaisesRegex(ValueError, 'would violate target'):
+            write_reference_group(
+                self.source, self.target, self.delivery, lambda db: db.execute('DELETE FROM ci_ref WHERE id=1'))
+        self.assertEqual(self.source.execute('SELECT id FROM ci_ref').fetchall(), [(1,)])
+        self.assertIsNone(project_next(self.source, self.target, self.delivery))
+
+    def test_target_writer_stays_excluded_through_source_commit(self):
+        calls = []
+        with closing(open_db(self.target_path)) as other:
+            other.execute('PRAGMA busy_timeout=0')
+
+            def before_commit(action, argument, *_):
+                if action == sqlite3.SQLITE_TRANSACTION and argument == 'COMMIT':
+                    try:
+                        other.execute('BEGIN IMMEDIATE')
+                    except sqlite3.OperationalError as error:
+                        calls.append(str(error))
+                    else:
+                        other.rollback()
+                return sqlite3.SQLITE_OK
+
+            self.source.set_authorizer(before_commit)
+            try:
+                write_reference_group(
+                    self.source, self.target, self.delivery,
+                    lambda db: db.execute('UPDATE ci_ref SET native_id=8 WHERE id=1'))
+            finally:
+                self.source.set_authorizer(None)
+            self.assertEqual(calls, ['database is locked'])
+            other.execute('BEGIN IMMEDIATE')
+            other.rollback()
+        self.assertEqual(self.target.execute('SELECT native_id FROM ci_ref').fetchall(), [(7,)])
+        self.assertTrue(deliver_one(self.source, self.target, self.delivery))
+
 
 def exercise_prepared_index(index):
     """Compare the actual populated index's triggers and FKs on isolated clones."""
@@ -282,7 +344,7 @@ def exercise_prepared_index(index):
             write_group(source, binding, observe)
             if not deliver_one(source, target, delivery):
                 raise ValueError('prepared observed revisions were not delivered')
-            group = write_group(source, binding, lambda db: replace_reference(db, *ref))
+            group = write_reference_group(source, target, delivery, lambda db: replace_reference(db, *ref))
             if group.reference_replacements != ((4, 5),) or not deliver_one(source, target, delivery):
                 raise ValueError('prepared original REPLACE operation was not delivered')
             expected = epochs(baseline)
@@ -290,7 +352,13 @@ def exercise_prepared_index(index):
                     epochs(source) != expected or epochs(target) != expected or
                     target.execute('PRAGMA foreign_key_check').fetchall()):
                 raise ValueError('prepared history, inventory, audit or foreign-key state differs')
-            print('Prepared reference REPLACE and grouped revisions preserve all five invalidation witnesses.')
+            projection_tables = (*TABLES, 'ci_inventory_source', 'ci_inventory_native_source')
+            for table in projection_tables:
+                expected_rows = baseline.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall()
+                if any(db.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall() != expected_rows
+                       for db in (source, target)):
+                    raise ValueError(f'prepared projected or cascading membership differs: {table}')
+            print('Prepared REPLACE and grouped revisions preserve invalidation and cascade witnesses.')
 
 
 if __name__ == '__main__':
