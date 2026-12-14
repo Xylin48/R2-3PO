@@ -84,8 +84,11 @@ def run_boundary(binary, seed, boundary, journal):
                 return 3
             assert result() is None
             before = progress()
+            retained=[list(db.iterdump()) for db in dbs]
+            assert call("verify-values", 0, 1) == before
+            assert retained==[list(db.iterdump()) for db in dbs]
             assert call("yield", 5, 1) == before
-            count += 1
+            count += 2
             if boundary != 3:
                 assert call("deny", -1, 1) == before
                 count += 1
