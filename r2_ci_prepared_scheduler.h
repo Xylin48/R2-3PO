@@ -3,7 +3,7 @@
 #include "r2_ci_prepared_recurrent.h"
 #include "r2_ci_prepared_classification.h"
 #include "r2_ci_prepared_knowledge_lane.h"
-#include "r2_ci_prepared_extended_lane.h"
+#include "r2_ci_prepared_extended_pool.h"
 #include "r2_ci_prepared_maintenance_visit.h"
 #include "r2_ci_prepared_cue_reconcile.h"
 #include "r2_ci_prepared_formation_lane.h"
@@ -17,7 +17,7 @@ typedef struct {
     R2CIPreparedRecurrent core;
     R2CIPreparedReasonVisitCursor classification,knowledge;
     R2CIPreparedKnowledgeSweep sweep;
-    R2CIPreparedExtendedFlight extended;
+    R2CIPreparedExtendedPool extended;
     R2CIPreparedFormationCursor formation;
     R2CIPreparedMaintenanceVisits maintenance;
     unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
@@ -76,10 +76,11 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_source_status(R2CI
 }
 static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_extended(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
-    R2CIPreparedSchedulerReport *out)
+    R2CIPreparedSchedulerReport *out,int resume_only)
 {
-    R2CIPreparedExtendedLaneStatus n=r2_ci_prepared_extended_lane_next(p,s->core.quota,&s->extended,
-        read,native,yield,yield_ctx,&out->receipt);
+    R2CIPreparedExtendedLaneStatus n=resume_only?
+        r2_ci_prepared_extended_pool_resume(p,s->core.quota,&s->extended,read,native,yield,yield_ctx,&out->receipt):
+        r2_ci_prepared_extended_pool_next(p,s->core.quota,&s->extended,read,native,yield,yield_ctx,&out->receipt);
     out->semantic=n;
     switch(n) {
     case R2_CI_PREPARED_EXT_LANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
@@ -136,11 +137,11 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
         R2CIPreparedReasonVisitCursor cursor=s->knowledge;
         R2CIPreparedReasonVisitCursor ext_cursor=s->extended.visit;
         int first=s->extended_first;
-        rc=first?r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out):
+        rc=first?r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0):
             r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out);
         if(rc==R2_CI_PREPARED_TICK_IDLE && !out->receipt)
             rc=first?r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out):
-                r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out);
+                r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0);
         if(rc==R2_CI_PREPARED_TICK_YIELDED) {
             s->knowledge=cursor;s->extended.visit=ext_cursor;
         } else if(rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->extended_first=!first;
@@ -192,9 +193,11 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
     }
     if(s->extended_due) {
-        if(s->extended.active) {
+        int active=r2_ci_prepared_extended_pool_active(&s->extended);
+        if(active<0) return out->status;
+        if(active) {
             out->lane=R2_CI_PREPARED_SCHED_EXTENDED;
-            rc=r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out);
+            rc=r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,1);
             if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->extended_due=0;
             return out->status=rc;
         }
@@ -227,7 +230,11 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     R2CIRecurrentLane lane=out->recurrent.step.lane;
     if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !s->core.source.attached))
         s->recent_due=s->core.source.attached || s->core.source.recent.id;
-    if(lane==R2_CI_RECURRENT_MAINTENANCE) s->extended_due=s->extended.active!=0;
+    if(lane==R2_CI_RECURRENT_MAINTENANCE) {
+        int active=r2_ci_prepared_extended_pool_active(&s->extended);
+        if(active<0) return out->status=R2_CI_PREPARED_TICK_ERROR;
+        s->extended_due=active;
+    }
     if(s->ticks_until_feed) s->ticks_until_feed--;
     if(s->ticks_until_gap) s->ticks_until_gap--;
     if(s->ticks_until_intent) s->ticks_until_intent--;
