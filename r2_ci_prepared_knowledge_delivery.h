@@ -63,7 +63,8 @@ static inline int r2_ci_prepared_knowledge_operation_read(R2CIPreparedConnection
         n=r2_ci_prepared_knowledge_operation_read_tx(p->work,&p->manifest,id,&o,&found);
     int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),
         c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c || n<0) return -1;
+    if(a || b || c) return -2;
+    if(n<0) return -1;
     if(n==1) {*out=o;*state=found;}
     return n;
 }
