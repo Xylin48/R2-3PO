@@ -47,13 +47,22 @@ static inline int r2_ci_prepared_write_guard_load(sqlite3 *db,R2CIPreparedWriteG
     }
     return 0;
 }
+/* Read-only identity checks used by existing role-bound semantic callbacks.
+ * A non-null argument is a setter or parameterized PRAGMA, never allowed. */
+static inline int r2_ci_prepared_identity_pragma(const char *first,const char *second)
+{
+    return first && !second && (!sqlite3_stricmp(first,"application_id") ||
+        !sqlite3_stricmp(first,"user_version") || !sqlite3_stricmp(first,"foreign_keys") ||
+        !sqlite3_stricmp(first,"recursive_triggers") || !sqlite3_stricmp(first,"database_list"));
+}
 static inline int r2_ci_prepared_knowledge_authorize(void *context,int action,
     const char *first,const char *second,const char *schema,const char *program)
 {
-    (void)second;(void)program;
+    (void)program;
     R2CIPreparedWriteGuard *g=context;
     if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE)
         return SQLITE_OK;
+    if(action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second)) return SQLITE_OK;
     if((action==SQLITE_INSERT || action==SQLITE_UPDATE || action==SQLITE_DELETE) &&
         schema && !strcmp(schema,"main") && first && !r2_ci_prepared_protected(first))
         for(size_t i=0;i<g->count;i++) if(!sqlite3_stricmp(first,g->names[i])) return SQLITE_OK;

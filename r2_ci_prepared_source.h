@@ -31,10 +31,7 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
 {
     R2CIPreparedSourceWriter *w=context;
     if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE) return SQLITE_OK;
-    if(action==SQLITE_PRAGMA && first && !second &&
-        (!sqlite3_stricmp(first,"application_id") || !sqlite3_stricmp(first,"user_version") ||
-         !sqlite3_stricmp(first,"foreign_keys") || !sqlite3_stricmp(first,"recursive_triggers") ||
-         !sqlite3_stricmp(first,"database_list"))) return SQLITE_OK;
+    if(action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second)) return SQLITE_OK;
     if((action==SQLITE_INSERT || action==SQLITE_UPDATE || action==SQLITE_DELETE) && schema && !strcmp(schema,"main") && first) {
         for(size_t i=0;i<3;i++) if(!sqlite3_stricmp(first,r2_ci_prepared_tables[i])) return SQLITE_OK;
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_event_v1") && r2_ci_prepared_capture_program(program)) return SQLITE_OK;
