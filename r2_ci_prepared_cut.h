@@ -1,0 +1,153 @@
+#ifndef R2_CI_PREPARED_CUT_H
+#define R2_CI_PREPARED_CUT_H
+#include "r2_ci_prepared_group.h"
+
+/* Canonical schema and row digests match the detached Python projection.
+ * This validates a current cut, never supplies a missing group or ACK.
+ * The source write reservation must remain held until the target operation
+ * ends. No native reader/model call belongs inside that reservation. */
+static const char *const r2_ci_prepared_tables[]={"ci_ref","ci_owner_probe","ci_source_revision"};
+static const char *const r2_ci_prepared_columns[][9]={
+    {"id","generation","owner","native_id"},
+    {"owner","observation","status","generation"},
+    {"generation","owner","native_id","observation","revision","status","known","format","digest"}
+};
+#define R2_CI_PREPARED_CELL(c) "json_array(typeof(" #c "),CASE WHEN typeof(" #c ")='blob' THEN hex(" #c ") ELSE " #c " END)"
+static const char *const r2_ci_prepared_rows[]={
+    "SELECT json_array(" R2_CI_PREPARED_CELL(id) "," R2_CI_PREPARED_CELL(generation) "," R2_CI_PREPARED_CELL(owner) "," R2_CI_PREPARED_CELL(native_id) ") FROM main.ci_ref ORDER BY id;",
+    "SELECT json_array(" R2_CI_PREPARED_CELL(owner) "," R2_CI_PREPARED_CELL(observation) "," R2_CI_PREPARED_CELL(status) "," R2_CI_PREPARED_CELL(generation) ") FROM main.ci_owner_probe ORDER BY owner;",
+    "SELECT json_array(" R2_CI_PREPARED_CELL(generation) "," R2_CI_PREPARED_CELL(owner) "," R2_CI_PREPARED_CELL(native_id) "," R2_CI_PREPARED_CELL(observation) "," R2_CI_PREPARED_CELL(revision) "," R2_CI_PREPARED_CELL(status) "," R2_CI_PREPARED_CELL(known) "," R2_CI_PREPARED_CELL(format) "," R2_CI_PREPARED_CELL(digest) ") FROM main.ci_source_revision ORDER BY generation,owner,native_id;"
+};
+#undef R2_CI_PREPARED_CELL
+
+static inline int r2_ci_prepared_schema_hash_tx(sqlite3 *db,unsigned char out[32])
+{
+    if(!db || !out || sqlite3_get_autocommit(db)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
+    static const char tag[]="R2-CI-projection-schema-v1";
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 && EVP_DigestUpdate(ctx,tag,sizeof(tag))==1;
+    for(size_t i=0;ok && i<3;i++) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(db,"SELECT name FROM pragma_table_info(?,'main') ORDER BY cid;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,r2_ci_prepared_tables[i],-1,SQLITE_STATIC);
+        size_t j=0,width=i==2?9u:4u;
+        if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+            if(j>=width || !r2_ci_prepared_text(st,0,r2_ci_prepared_columns[i][j++])) {ok=0;break;}
+        }
+        ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE && j==width;
+        st=NULL;rc=ok?sqlite3_prepare_v2(db,"SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?;",-1,&st,NULL):SQLITE_ERROR;
+        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,r2_ci_prepared_tables[i],-1,SQLITE_STATIC);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        const char *name=r2_ci_prepared_tables[i];
+        ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_TEXT &&
+            EVP_DigestUpdate(ctx,"[",1)==1 && r2_ci_prepared_json_string(ctx,(const unsigned char *)name,(int)strlen(name)) &&
+            EVP_DigestUpdate(ctx,", ",2)==1 && r2_ci_prepared_json_string(ctx,sqlite3_column_text(st,0),sqlite3_column_bytes(st,0)) &&
+            EVP_DigestUpdate(ctx,"]\n",2)==1 && sqlite3_step(st)==SQLITE_DONE;
+        ok=sqlite3_finalize(st)==SQLITE_OK && ok;
+    }
+    unsigned char digest[32];unsigned int n=0;
+    ok=ok && EVP_DigestFinal_ex(ctx,digest,&n)==1 && n==32;
+    EVP_MD_CTX_free(ctx);
+    if(!ok) return -1;
+    memcpy(out,digest,32);return 0;
+}
+static inline int r2_ci_prepared_rows_hash_tx(sqlite3 *db,const R2CIPreparedManifest *m,unsigned char out[32])
+{
+    unsigned char schema[32];
+    if(!out || !m || r2_ci_prepared_schema_hash_tx(db,schema) || memcmp(schema,m->schema,32)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
+    static const char tag[]="R2-CI-projection-base-v1";
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 && EVP_DigestUpdate(ctx,tag,sizeof(tag))==1 &&
+        EVP_DigestUpdate(ctx,schema,32)==1;
+    for(size_t i=0;ok && i<3;i++) {
+        const char *name=r2_ci_prepared_tables[i];
+        ok=EVP_DigestUpdate(ctx,name,strlen(name)+1)==1;
+        sqlite3_stmt *st=NULL;int rc=ok?sqlite3_prepare_v2(db,r2_ci_prepared_rows[i],-1,&st,NULL):SQLITE_ERROR;
+        if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+            const unsigned char *raw=sqlite3_column_text(st,0);int n=sqlite3_column_bytes(st,0);
+            if(sqlite3_column_type(st,0)!=SQLITE_TEXT || !r2_ci_prepared_row_valid(raw,n,(int)i) ||
+                EVP_DigestUpdate(ctx,raw,(size_t)n)!=1 || EVP_DigestUpdate(ctx,"\n",1)!=1) {ok=0;break;}
+        }
+        ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE;
+    }
+    unsigned char digest[32];unsigned int n=0;
+    ok=ok && EVP_DigestFinal_ex(ctx,digest,&n)==1 && n==32;
+    EVP_MD_CTX_free(ctx);
+    if(!ok) return -1;
+    memcpy(out,digest,32);return 0;
+}
+/* An acknowledged nonzero source tail must name an authenticated group,
+ * not just an existing last sequence. */
+static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    R2CIPreparedCursor *out,int64_t *head)
+{
+    if(!out || !head) return -1;
+    *out=(R2CIPreparedCursor){0};*head=0;
+    R2CIPreparedCursor cursor={0};int64_t tail=0;unsigned char schema[32];
+    if(r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&cursor) ||
+        r2_ci_prepared_schema_hash_tx(db,schema) || memcmp(schema,m->schema,32) ||
+        r2_ci_prepared_group_head_tx(db,&tail) || cursor.after>tail) return -1;
+    if(cursor.after) {
+        sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT first FROM main.r2_ci_projection_group_v1 WHERE last=?;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,cursor.after);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int64_t first=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
+        int ok=rc==SQLITE_ROW && first>0 && first<=cursor.after && r2_ci_prepared_int(st,0,first) && sqlite3_step(st)==SQLITE_DONE;
+        R2CIPreparedGroup g={0};
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_group_next_tx(db,m,first-1,&g)!=1 ||
+            g.last!=cursor.after || memcmp(g.digest,cursor.digest,32)) return -1;
+    }
+    *out=cursor;*head=tail;return 0;
+}
+/* Verify a complete target receipt chain, including the exact source group
+ * metadata for each receipt. The source tail is authenticated separately;
+ * this is not a historical replay of every source event. */
+static inline int r2_ci_prepared_target_cursor_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCursor *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedCursor){0};
+    R2CIPreparedCursor cursor={0},walk={0};unsigned char schema[32];
+    if(!source || source==target || sqlite3_get_autocommit(source) ||
+        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&cursor) ||
+        r2_ci_prepared_schema_hash_tx(target,schema) || memcmp(schema,m->schema,32)) return -1;
+    memcpy(walk.digest,m->base,32);
+    sqlite3_stmt *st=NULL,*group=NULL;
+    int rc=sqlite3_prepare_v2(target,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;",-1,&st,NULL);
+    int ok=rc==SQLITE_OK && sqlite3_prepare_v2(source,"SELECT last,digest FROM main.r2_ci_projection_group_v1 WHERE first=?;",-1,&group,NULL)==SQLITE_OK;
+    if(ok) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t first=sqlite3_column_int64(st,0),last=sqlite3_column_int64(st,1);
+        if(walk.after==INT64_MAX || first!=walk.after+1 || last<first || last>cursor.after ||
+            !r2_ci_prepared_int(st,0,first) || !r2_ci_prepared_int(st,1,last) ||
+            !r2_ci_prepared_blob(st,2,walk.digest,32) || sqlite3_column_type(st,3)!=SQLITE_BLOB ||
+            sqlite3_column_bytes(st,3)!=32 || !sqlite3_column_blob(st,3)) {ok=0;break;}
+        memcpy(walk.digest,sqlite3_column_blob(st,3),32);
+        if(sqlite3_bind_int64(group,1,first)!=SQLITE_OK || sqlite3_step(group)!=SQLITE_ROW ||
+            !r2_ci_prepared_int(group,0,last) || !r2_ci_prepared_blob(group,1,walk.digest,32) ||
+            sqlite3_step(group)!=SQLITE_DONE || sqlite3_reset(group)!=SQLITE_OK) {ok=0;break;}
+        walk.after=last;
+    }
+    int a=sqlite3_finalize(st),b=sqlite3_finalize(group);
+    if(a!=SQLITE_OK || b!=SQLITE_OK || !ok || rc!=SQLITE_DONE || walk.after!=cursor.after ||
+        memcmp(walk.digest,cursor.digest,32)) return -1;
+    *out=cursor;return 0;
+}
+/* The caller owns both transactions, with source BEGIN IMMEDIATE first.
+ * Validate before AND after a knowledge operation; never use a lagging cut
+ * or commit/rollback on behalf of the caller. At zero, require the sealed
+ * seed. At later cuts compare actual canonical rows on both roles. */
+static inline int r2_ci_prepared_current_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCursor *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedCursor){0};
+    if(!source || !target || source==target || sqlite3_get_autocommit(source) || sqlite3_get_autocommit(target) ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE) return -1;
+    R2CIPreparedCursor a={0},b={0};int64_t head=0;unsigned char x[32],y[32];
+    if(r2_ci_prepared_source_cursor_tx(source,m,&a,&head) || a.after!=head ||
+        r2_ci_prepared_target_cursor_tx(source,target,m,&b) || a.after!=b.after || memcmp(a.digest,b.digest,32) ||
+        r2_ci_prepared_rows_hash_tx(source,m,x) || r2_ci_prepared_rows_hash_tx(target,m,y) || memcmp(x,y,32) ||
+        (!a.after && memcmp(x,m->base,32))) return -1;
+    *out=a;return 0;
+}
+#endif
