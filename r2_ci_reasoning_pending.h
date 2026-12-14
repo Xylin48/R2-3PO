@@ -223,6 +223,28 @@ static inline int r2_ci_reasoning_index_bound_tx(sqlite3 *index,const R2CICoordi
         !memcmp(target.bytes,binding->target.bytes,16) && !memcmp(journal.bytes,binding->journal.bytes,16);
 }
 
+/* Shared read-only review predicate. Terminal delivery must recheck this
+ * inside its own transaction, rather than trusting a prior write attempt.
+ * 1 same review and selected comparison, 0 obsolete, -1 invalid. */
+static inline int r2_ci_reasoning_review_current_tx(sqlite3 *index,const R2CIReasoningReceipt *r,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+{
+    if(!index || sqlite3_get_autocommit(index) || !r || r->review.candidate<=0 ||
+        (layout && !layout(index,expected))) return -1;
+    R2CIConceptReview current={0};
+    int found=r2_ci_concept_review_owned_tx(index,r->review.candidate,&current,layout,expected,projected);
+    if(found<0) return -1;
+    if(!found) return 0;
+    if(r->comparison.id) {
+        R2CIComparisonCue cue={0};
+        int rc=r2_ci_candidate_cue_next_tx(index,r->review.candidate,r->comparison.id-1,r->comparison.id,&cue);
+        if(rc<0) return -1;
+        if(rc!=1 || cue.id!=r->comparison.id ||
+           !r2_evidence_key_equal(&cue.key,&r->comparison.key)) return 0;
+    }
+    return r2_ci_concept_same(&r->review,&current)?1:0;
+}
+
 /* Publish only the originally retained classification. The caller supplies
  * refreshed observations in receipt order before entering this transaction.
  * An exact prior append is replayable without reopening the native owners.
@@ -250,18 +272,8 @@ static inline int r2_ci_reasoning_apply_observed_tx(sqlite3 *index,const R2CIRea
     if(!classification) return -1;
     int basis=r2_ci_reasoning_basis_current_tx(index,observed,r->decision.considered_count);
     if(basis!=1) return basis<0?-1:basis==0?R2_CI_REASON_OBSOLETE:R2_CI_REASON_PENDING;
-    R2CIConceptReview current={0};
-    int found=r2_ci_concept_review_owned_tx(index,r->review.candidate,&current,layout,expected,projected);
-    if(found<0) return -1;
-    if(!found) return R2_CI_REASON_OBSOLETE;
-    if(r->comparison.id) {
-        R2CIComparisonCue cue={0};
-        int rc=r2_ci_candidate_cue_next_tx(index,r->review.candidate,r->comparison.id-1,r->comparison.id,&cue);
-        if(rc<0) return -1;
-        if(rc!=1 || cue.id!=r->comparison.id ||
-           !r2_evidence_key_equal(&cue.key,&r->comparison.key)) return R2_CI_REASON_OBSOLETE;
-    }
-    if(!r2_ci_concept_same(&r->review,&current)) return R2_CI_REASON_OBSOLETE;
+    int current=r2_ci_reasoning_review_current_tx(index,r,layout,expected,projected);
+    if(current!=1) return current<0?-1:R2_CI_REASON_OBSOLETE;
     R2CILineage lineage={.evidence=*classification,.root=*classification,.basis=R2_CI_LINEAGE_DIRECT};
     int rc=r2_ci_candidate_add_lineage_using_tx(index,projected?layout:NULL,expected,
         r->review.candidate,&lineage,r->decision.polarity);
