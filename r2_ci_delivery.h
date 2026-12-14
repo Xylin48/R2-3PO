@@ -47,6 +47,24 @@ static inline int r2_ci_delivery_token(sqlite3 *db,R2EvidenceGeneration *out)
 }
 /* Additional index-lineage predicate for the consolidation transaction.
  * Its caller separately validates the consolidation target. */
+typedef struct {R2EvidenceGeneration target,journal;} R2CIIndexTokens;
+
+/* The paired layout provides externally checked lineage. The source
+ * consolidation and change-journal tables remain in the episodic role. */
+static inline int r2_ci_index_tokens_tx(sqlite3 *db,R2CIIndexBinding layout,const void *expected,
+    const R2CIIndexTokens *projected,R2CIIndexTokens *out)
+{
+    if(projected) {
+        if(!db || sqlite3_get_autocommit(db) || !layout || !layout(db,expected) ||
+           !r2_evidence_generation_valid(&projected->target) ||
+           !r2_evidence_generation_valid(&projected->journal)) return -1;
+        *out=*projected;return 0;
+    }
+    if((layout?r2_ci_consolidation_token_row(db,&out->target):r2_ci_consolidation_token(db,&out->target)) ||
+        r2_ci_delivery_token(db,&out->journal)) return -1;
+    return 0;
+}
+
 static inline int r2_ci_delivery_journal_bound(sqlite3 *db,const void *expected)
 {
     const R2EvidenceGeneration *journal=expected;R2EvidenceGeneration actual={0};

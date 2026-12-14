@@ -288,6 +288,24 @@ static void observe_source(sqlite3_context *context,int count,sqlite3_value **va
     else sqlite3_result_error(context,"native observation preparation failed",-1);
 }
 
+static void review_digest(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    sqlite3 *db=sqlite3_context_db_handle(context);
+    R2CIConceptReview review={0};
+    int64_t candidate=sqlite3_value_int64(values[0]);
+    int rc=-1;
+    if(count==1) rc=r2_ci_concept_review_tx(db,candidate,&review);
+    else if(count==3 && sqlite3_value_type(values[1])==SQLITE_BLOB && sqlite3_value_bytes(values[1])==16 &&
+            sqlite3_value_type(values[2])==SQLITE_BLOB && sqlite3_value_bytes(values[2])==16) {
+        R2CIIndexTokens tokens={0};
+        memcpy(tokens.target.bytes,sqlite3_value_blob(values[1]),16);
+        memcpy(tokens.journal.bytes,sqlite3_value_blob(values[2]),16);
+        rc=r2_ci_concept_review_owned_tx(db,candidate,&review,knowledge_layout,NULL,&tokens);
+    }
+    if(rc==1) sqlite3_result_blob(context,review.digest,sizeof(review.digest),SQLITE_TRANSIENT);
+    else sqlite3_result_error(context,"concept review failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -327,5 +345,8 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
         rc=sqlite3_create_function_v2(db,"r2_fixture_observe_source",-1,SQLITE_UTF8|SQLITE_DIRECTONLY,
             f,observe_source,NULL,NULL,sqlite3_free);
     }
+    if(rc==SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_review_digest",-1,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,review_digest,NULL,NULL);
     return rc;
 }

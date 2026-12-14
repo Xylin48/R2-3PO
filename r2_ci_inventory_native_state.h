@@ -179,17 +179,20 @@ static inline int r2_ci_inventory_native_same(const R2CIInventoryNativeState *a,
         a->phase==b->phase && !memcmp(a->catalog_digest,b->catalog_digest,32) &&
         !memcmp(a->target.bytes,b->target.bytes,16) && !memcmp(a->journal.bytes,b->journal.bytes,16);
 }
-static inline int r2_ci_inventory_native_binding_using_tx(sqlite3 *db,const R2CIInventoryBoundary *b,
-    const R2CIInventoryNativeState *v,R2CIIndexBinding layout,const void *expected)
+static inline int r2_ci_inventory_native_binding_owned_tx(sqlite3 *db,const R2CIInventoryBoundary *b,
+    const R2CIInventoryNativeState *v,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
 {
-    int64_t membership=0;R2EvidenceGeneration target={0},journal={0};
+    int64_t membership=0;R2CIIndexTokens tokens={0};
     if((layout && !layout(db,expected)) || r2_ci_inventory_membership_tx(db,b->candidate,&membership) ||
-        (layout?r2_ci_consolidation_token_row(db,&target):r2_ci_consolidation_token(db,&target)) ||
-        r2_ci_delivery_token(db,&journal)) return -1;
+        r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
     return !b->pending && b->extended && b->candidate==v->candidate && membership==v->membership &&
         b->classification_through==v->classification_through && b->cue_through==v->cue_through &&
-        !memcmp(target.bytes,v->target.bytes,16) && !memcmp(journal.bytes,v->journal.bytes,16);
+        !memcmp(tokens.target.bytes,v->target.bytes,16) && !memcmp(tokens.journal.bytes,v->journal.bytes,16);
 }
+
+static inline int r2_ci_inventory_native_binding_using_tx(sqlite3 *db,const R2CIInventoryBoundary *b,
+    const R2CIInventoryNativeState *v,R2CIIndexBinding layout,const void *expected)
+{return r2_ci_inventory_native_binding_owned_tx(db,b,v,layout,expected,NULL);}
 
 static inline int r2_ci_inventory_native_binding_tx(sqlite3 *db,const R2CIInventoryBoundary *b,
     const R2CIInventoryNativeState *v)
@@ -198,8 +201,8 @@ static inline int r2_ci_inventory_native_binding_tx(sqlite3 *db,const R2CIInvent
 /* Read a completed validation only if its entire observed boundary is
  * still current AND the catalog has caught up to that boundary. Gaps
  * stay visible. A sequential sweep is not a simultaneous native snapshot. */
-static inline int r2_ci_inventory_native_observed_using_tx(sqlite3 *db,const R2CIInventoryState *catalog,
-    R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected)
+static inline int r2_ci_inventory_native_observed_owned_tx(sqlite3 *db,const R2CIInventoryState *catalog,
+    R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
 {
     if(!out) return -1;
     *out=(R2CIInventoryNativeState){0};
@@ -211,10 +214,14 @@ static inline int r2_ci_inventory_native_observed_using_tx(sqlite3 *db,const R2C
     R2CIInventoryNativeState v={0};n=r2_ci_inventory_native_read_tx(db,now.boundary.candidate,&v);
     if(n!=1) return n;
     if(v.phase!=R2_CI_INV_NATIVE_COMPLETE || v.checked_epoch!=now.boundary.epoch || v.total!=now.sources) return 0;
-    n=r2_ci_inventory_native_binding_using_tx(db,&now.boundary,&v,layout,expected);
+    n=r2_ci_inventory_native_binding_owned_tx(db,&now.boundary,&v,layout,expected,projected);
     if(n==1) *out=v;
     return n;
 }
+static inline int r2_ci_inventory_native_observed_using_tx(sqlite3 *db,const R2CIInventoryState *catalog,
+    R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected)
+{return r2_ci_inventory_native_observed_owned_tx(db,catalog,out,layout,expected,NULL);}
+
 static inline int r2_ci_inventory_native_observed_tx(sqlite3 *db,const R2CIInventoryState *catalog,
     R2CIInventoryNativeState *out)
 {return r2_ci_inventory_native_observed_using_tx(db,catalog,out,NULL,NULL);}

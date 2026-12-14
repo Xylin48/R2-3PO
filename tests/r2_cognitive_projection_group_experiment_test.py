@@ -995,6 +995,59 @@ def exercise_source_observation(index, extension, native):
     print('Native owner preparation stays outside locks and rejects a changed exact source receipt.')
 
 
+def exercise_review_cut(index, extension):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role
+
+    with tempfile.TemporaryDirectory() as directory:
+        split = Path(directory)/'split'
+        delivery = enroll_index(split, assemble_index(index, split))
+        with (closing(open_role(split, 'episodic')) as source, closing(open_role(split, 'knowledge')) as target,
+              closing(open_db(Path(directory)/'original-index.db')) as baseline,
+              closing(sqlite3.connect(index.resolve().as_uri()+'?mode=ro', uri=True)) as seed):
+            seed.backup(baseline)
+            for db in (baseline, source, target):
+                load_fixture_extension(db, extension)
+            tokens=delivery.binding.target,delivery.binding.journal
+            with transaction(baseline):
+                old=baseline.execute('SELECT r2_fixture_review_digest(1)').fetchone()[0]
+
+            def projected(db):
+                return db.execute('SELECT r2_fixture_review_digest(1,?,?)',tokens).fetchone()[0]
+
+            def sample():
+                target.execute('PRAGMA query_only=ON')
+                try:
+                    return read_current(source,target,delivery,projected)
+                finally:
+                    target.execute('PRAGMA query_only=OFF')
+
+            if sample()!=old:
+                raise AssertionError('concept review digest differed across equivalent prepared layouts')
+
+            def observe(db):
+                db.execute('UPDATE ci_source_revision SET observation=observation+1 '
+                           'WHERE owner=2 AND native_id=1')
+
+            write_reference_group(source,target,delivery,observe)
+            if not deliver_one(source,target,delivery) or sample()!=old:
+                raise AssertionError('same-content reread changed the prepared review fingerprint')
+            key=source.execute('SELECT generation,owner,native_id FROM ci_ref WHERE id=1').fetchone()
+            def revise(db):
+                db.execute('SELECT r2_fixture_revision_observe(?,?,?)',key).fetchone()
+
+            with transaction(baseline,True):
+                observe(baseline)
+                revise(baseline)
+            write_reference_group(source,target,delivery,revise)
+            if not deliver_one(source,target,delivery):
+                raise AssertionError('expected a projected review revision')
+            with transaction(baseline):
+                changed=baseline.execute('SELECT r2_fixture_review_digest(1)').fetchone()[0]
+            if changed==old or sample()!=changed:
+                raise AssertionError('projected review did not preserve changed-source fingerprint')
+    print('Prepared original and split concept reviews match before and after a native revision.')
+
+
 if __name__ == '__main__':
     import sys
 
@@ -1015,6 +1068,7 @@ if __name__ == '__main__':
         exercise_restore(index)
         if args.reference_extension is not None:
             exercise_native_reference(index, args.reference_extension)
+            exercise_review_cut(index,args.reference_extension)
         if args.prepared_queue is not None:
             if args.reference_extension is None:
                 parser.error('--prepared-queue needs --reference-extension')
