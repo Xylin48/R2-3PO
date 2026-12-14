@@ -11,12 +11,13 @@ import json
 
 from r2_cognitive_projection_experiment import (
     Binding, TABLES, bound, decode_row, head_tx, one, read_next_tx,
-    row_expression, token, transaction,
+    require_row_mode, row_expression, token, transaction,
 )
 
 KNOWLEDGE_APPLICATION_ID = 0x5232434B
 SOURCE_CURSOR = "r2_ci_projection_ack_v1"
 TARGET_CURSOR = "r2_ci_projection_target_v1"
+GROUP_TARGET_CURSOR = "r2_ci_projection_group_target_v1"
 RECEIPT = "r2_ci_projection_receipt_v1"
 KEYS = {"ci_ref": ("id",), "ci_owner_probe": ("owner",),
         "ci_source_revision": ("generation", "owner", "native_id")}
@@ -97,6 +98,7 @@ def read_cursor(db, table, delivery):
 def prepare_source(db, binding, knowledge):
     """Pin the seed cut before any source mutations are allowed."""
     with transaction(db, True):
+        require_row_mode(db)
         bound(db, binding)
         if head_tx(db) != 0:
             raise ValueError("source seed cut already passed")
@@ -139,6 +141,7 @@ def verify_schema(db, statements):
 def prepare_target(db, delivery):
     """Accept only the independently cloned exact seed rows and schema."""
     with transaction(db, True):
+        require_other_target_absent(db, GROUP_TARGET_CURSOR)
         target_identity(db, delivery)
         if base_digest(db, delivery.schema) != delivery.base:
             raise ValueError("knowledge projection seed differs")
@@ -150,6 +153,7 @@ def prepare_target(db, delivery):
 
 
 def source_cursor(db, delivery):
+    require_row_mode(db)
     bound(db, delivery.binding)
     if schema_digest(db) != delivery.schema:
         raise ValueError("canonical source schema changed")
@@ -164,7 +168,13 @@ def source_cursor(db, delivery):
     return cursor
 
 
+def require_other_target_absent(db, cursor):
+    if db.execute("SELECT 1 FROM main.sqlite_schema WHERE name=?", (cursor,)).fetchone():
+        raise ValueError("target enrolled in another projection mode")
+
+
 def target_cursor(db, delivery):
+    require_other_target_absent(db, GROUP_TARGET_CURSOR)
     target_identity(db, delivery)
     verify_schema(db, (cursor_schema(TARGET_CURSOR), *receipt_schema()))
     cursor = read_cursor(db, TARGET_CURSOR, delivery)
@@ -222,10 +232,10 @@ def verify_after(db, event):
         raise ValueError("projection after image differs")
 
 
-def advance(db, table, delivery, cursor, event):
+def advance(db, table, delivery, cursor, position, value):
     changed = db.execute(f"UPDATE main.{table} SET after_id=?,digest=? WHERE id=1 AND after_id=? AND digest=?",
-                         (event.sequence, event.digest, *cursor))
-    if changed.rowcount != 1 or read_cursor(db, table, delivery) != (event.sequence, event.digest):
+                         (position, value, *cursor))
+    if changed.rowcount != 1 or read_cursor(db, table, delivery) != (position, value):
         raise ValueError("projection cursor advance failed")
 
 
@@ -256,7 +266,7 @@ def project_next(source, target, delivery):
             raise ValueError("projection cursor mismatch before apply")
         apply_row(target, event)
         target.execute(f"INSERT INTO main.{RECEIPT} VALUES(?,?,?)", (event.sequence, cursor[1], event.digest))
-        advance(target, TARGET_CURSOR, delivery, cursor, event)
+        advance(target, TARGET_CURSOR, delivery, cursor, event.sequence, event.digest)
         if target_cursor(target, delivery) != (event.sequence, event.digest) or not exact_receipt(target, cursor, event):
             raise ValueError("projection receipt readback failed")
         verify_after(target, event)
@@ -278,7 +288,7 @@ def acknowledge_next(source, target, delivery):
     with transaction(source, True):
         if source_cursor(source, delivery) != cursor or read_next_tx(source, delivery.binding, cursor[0]) != event:
             raise ValueError("source event changed before acknowledgment")
-        advance(source, SOURCE_CURSOR, delivery, cursor, event)
+        advance(source, SOURCE_CURSOR, delivery, cursor, event.sequence, event.digest)
         if source_cursor(source, delivery) != (event.sequence, event.digest):
             raise ValueError("source acknowledgment readback failed")
     return True

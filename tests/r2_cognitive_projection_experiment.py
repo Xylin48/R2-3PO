@@ -224,8 +224,12 @@ def read_next_tx(db, binding, after):
         if head != after:
             raise ValueError("missing stream suffix")
         return None
+    return decode_event(binding, row, after + 1, head)
+
+
+def decode_event(binding, row, expected, head):
     sequence, entity, operation, old, new = row
-    if (type(sequence) is not int or sequence != after + 1 or sequence > head or entity not in TABLES or
+    if (type(sequence) is not int or sequence != expected or sequence > head or entity not in TABLES or
             (operation, old is None, new is None) not in
             (("insert", True, False), ("update", False, False), ("delete", False, True))):
         raise ValueError("invalid projection event identity")
@@ -235,7 +239,14 @@ def read_next_tx(db, binding, after):
     return Event(sequence, entity, operation, before, current, digest)
 
 
+def require_row_mode(db):
+    if db.execute("SELECT 1 FROM main.sqlite_schema WHERE name=?",
+                  (f"{EVENT}_group_guard",)).fetchone():
+        raise ValueError("grouped projection requires group delivery")
+
+
 def read_next(db, binding, after):
     """Read one immutable source event; do not advance either role."""
     with transaction(db):
+        require_row_mode(db)
         return read_next_tx(db, binding, after)

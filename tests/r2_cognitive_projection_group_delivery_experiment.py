@@ -1,0 +1,179 @@
+"""Atomic whole-group transfer between the detached projection roles."""
+from r2_cognitive_projection_experiment import one, transaction
+from r2_cognitive_projection_delivery_experiment import (
+    Delivery, GROUP_TARGET_CURSOR, TARGET_CURSOR, advance, apply_row, base_digest,
+    cursor_schema, initialize_cursor, key_of, read_cursor, read_row,
+    require_other_target_absent, schema_digest, target_identity, verify_schema,
+)
+from r2_cognitive_projection_group_experiment import group_at_tail_tx, group_head_tx, read_group_tx
+
+SOURCE = "r2_ci_projection_group_ack_v1"
+TARGET = GROUP_TARGET_CURSOR
+RECEIPT = "r2_ci_projection_group_receipt_v1"
+
+
+def receipt_schema():
+    yield (f"CREATE TABLE main.{RECEIPT}(first INTEGER PRIMARY KEY CHECK(first>0),"
+           "last INTEGER NOT NULL UNIQUE CHECK(last>=first),"
+           "prior BLOB NOT NULL CHECK(typeof(prior)='blob' AND length(prior)=32),"
+           "digest BLOB NOT NULL CHECK(typeof(digest)='blob' AND length(digest)=32))")
+    for action in ("UPDATE", "DELETE"):
+        yield (f"CREATE TRIGGER main.{RECEIPT}_{action.lower()}_guard BEFORE {action} ON {RECEIPT} "
+               "BEGIN SELECT RAISE(ABORT,'immutable projection group receipt'); END")
+
+
+def prepare_source(db, binding, knowledge):
+    with transaction(db, True):
+        if group_head_tx(db, binding) != 0:
+            raise ValueError("source seed cut already passed")
+        schema = schema_digest(db)
+        delivery = Delivery(binding, knowledge, schema, base_digest(db, schema))
+        initialize_cursor(db, SOURCE, delivery)
+        if source_cursor(db, delivery) != (0, delivery.base):
+            raise ValueError("source group seed readback failed")
+        return delivery
+
+
+def prepare_target(db, delivery):
+    with transaction(db, True):
+        require_other_target_absent(db, TARGET_CURSOR)
+        target_identity(db, delivery)
+        if base_digest(db, delivery.schema) != delivery.base:
+            raise ValueError("knowledge projection seed differs")
+        initialize_cursor(db, TARGET, delivery)
+        for sql in receipt_schema():
+            db.execute(sql)
+        if target_cursor(db, delivery) != (0, delivery.base):
+            raise ValueError("target group seed readback failed")
+
+
+def source_cursor(db, delivery):
+    head = group_head_tx(db, delivery.binding)
+    if schema_digest(db) != delivery.schema:
+        raise ValueError("canonical source schema changed")
+    verify_schema(db, (cursor_schema(SOURCE),))
+    cursor = read_cursor(db, SOURCE, delivery)
+    if cursor[0] > head or (cursor[0] and
+            group_at_tail_tx(db, delivery.binding, cursor[0]).digest != cursor[1]):
+        raise ValueError("invalid acknowledged source group")
+    return cursor
+
+
+def target_cursor(db, delivery):
+    require_other_target_absent(db, TARGET_CURSOR)
+    target_identity(db, delivery)
+    verify_schema(db, (cursor_schema(TARGET), *receipt_schema()))
+    cursor = read_cursor(db, TARGET, delivery)
+    last, final = 0, delivery.base
+    for first, end, prior, digest in db.execute(
+            f"SELECT first,last,prior,digest FROM main.{RECEIPT} ORDER BY first"):
+        if first != last + 1 or prior != final:
+            raise ValueError("target group receipt prefix differs")
+        last, final = end, digest
+    if cursor != (last, final):
+        raise ValueError("target group receipt tail differs")
+    return cursor
+
+
+def source_next(db, delivery):
+    with transaction(db):
+        cursor = source_cursor(db, delivery)
+        return cursor, read_group_tx(db, delivery.binding, cursor[0])
+
+
+def exact_receipt(db, cursor, group):
+    return db.execute(f"SELECT last,prior,digest FROM main.{RECEIPT} WHERE first=?",
+                      (group.first,)).fetchone() == (group.last, cursor[1], group.digest)
+
+
+def verify_group_after(db, group):
+    # A key can change multiple times in the same transaction. Compare its
+    # final image, including keys deleted or re-created later in the group.
+    expected = {}
+    for event in group.events:
+        if event.before is not None:
+            expected[event.entity, key_of(event.entity, event.before)] = None
+        if event.after is not None:
+            expected[event.entity, key_of(event.entity, event.after)] = event.after
+    for (entity, key), row in expected.items():
+        if read_row(db, entity, key) != row:
+            raise ValueError("projection group final image differs")
+
+
+def project_next(source, target, delivery):
+    """Commit every member and one exact receipt before returning a group."""
+    cursor, group = source_next(source, delivery)
+    with transaction(target, True):
+        current = target_cursor(target, delivery)
+        if group is None:
+            if current != cursor:
+                raise ValueError("projection group cursor mismatch at idle")
+            return None
+        if current == (group.last, group.digest) and exact_receipt(target, cursor, group):
+            verify_group_after(target, group)
+            return group
+        if current != cursor:
+            raise ValueError("projection group cursor mismatch before apply")
+        for event in group.events:
+            apply_row(target, event)
+        target.execute(f"INSERT INTO main.{RECEIPT} VALUES(?,?,?,?)",
+                       (group.first, group.last, cursor[1], group.digest))
+        # The final event sequence is the cursor; the digest is of the whole group.
+        advance(target, TARGET, delivery, cursor, group.last, group.digest)
+        if target_cursor(target, delivery) != (group.last, group.digest) or not exact_receipt(target, cursor, group):
+            raise ValueError("projection group receipt readback failed")
+        verify_group_after(target, group)
+        return group
+
+
+def acknowledge_next(source, target, delivery):
+    """Confirm the independent durable target commit, then acknowledge source."""
+    cursor, group = source_next(source, delivery)
+    with transaction(target):
+        current = target_cursor(target, delivery)
+        if group is None:
+            if current != cursor:
+                raise ValueError("projection group cursor mismatch at acknowledgment")
+            return False
+        if current != (group.last, group.digest) or not exact_receipt(target, cursor, group):
+            raise ValueError("destination group receipt not committed")
+        verify_group_after(target, group)
+    with transaction(source, True):
+        if source_cursor(source, delivery) != cursor or read_group_tx(source, delivery.binding, cursor[0]) != group:
+            raise ValueError("source group changed before acknowledgment")
+        advance(source, SOURCE, delivery, cursor, group.last, group.digest)
+        if source_cursor(source, delivery) != (group.last, group.digest):
+            raise ValueError("source group acknowledgment readback failed")
+    return True
+
+
+def deliver_one(source, target, delivery):
+    group = project_next(source, target, delivery)
+    if group is None:
+        return False
+    if not acknowledge_next(source, target, delivery):
+        raise ValueError("projection group acknowledgment lost")
+    return True
+
+
+def read_current(source, target, delivery, read):
+    """Run a detached semantic read at an acknowledged, writer-fenced cut.
+
+    The caller provides a query-only knowledge connection and a synchronous
+    reader that materializes results before returning. It must leave the
+    transaction and connection settings under this function's ownership.
+    """
+    if one(target, "PRAGMA query_only") != (1,):
+        raise ValueError("current projection reads require a query-only target")
+    with transaction(source, True):
+        cut = source_cursor(source, delivery)
+        if group_head_tx(source, delivery.binding) != cut[0]:
+            raise ValueError("source has unacknowledged transaction groups")
+        with transaction(target):
+            if (target_cursor(target, delivery) != cut or
+                    base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
+                raise ValueError("target projection is not current")
+            result = read(target)
+            if not target.in_transaction or one(target, "PRAGMA query_only") != (1,):
+                raise ValueError("projection reader lost transaction ownership")
+            return result
