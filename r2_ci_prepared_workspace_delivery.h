@@ -114,7 +114,7 @@ done:
     if(installed && sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
-    if(cleanup) status=(out->thread_committed || out->cursor_committed)?R2_CI_PREPARED_WORK_RECOVERY_REQUIRED:R2_CI_PREPARED_WORK_ERROR;
+    if(cleanup) status=R2_CI_PREPARED_WORK_RECOVERY_REQUIRED;
     if(status==R2_CI_PREPARED_WORK_IDLE || status==R2_CI_PREPARED_WORK_PROGRESS) out->fault=(R2CIDeliveryFault){0};
     return status;
 }
