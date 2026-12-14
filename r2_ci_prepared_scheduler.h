@@ -170,6 +170,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     *out=(R2CIPreparedSchedulerReport){.status=R2_CI_PREPARED_TICK_ERROR};
     if(!s || !bounds || !read || now<0 || !feed_interval || !limit ||
         limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX || s->intent_lane>=6 ||
+        (s->recent_due!=0 && s->recent_due!=1) || (s->extended_due!=0 && s->extended_due!=1) ||
+        (s->extended_first!=0 && s->extended_first!=1) ||
+        r2_ci_prepared_extended_pool_active(&s->extended)<0 ||
+        !r2_ci_prepared_source_state_valid(&s->core.source) ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
     if(yield && yield(yield_ctx)) return out->status=R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedTickStatus rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&out->recurrent);
@@ -189,6 +193,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         out->lane=R2_CI_PREPARED_SCHED_RECENT;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_recent(p,owner,&s->core.source,
             bounds,read,discovery,native,yield,yield_ctx,&out->source));
+        if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->source.recent_offered)
+            s->core.recurrent.recent_queue_work=1;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->recent_due=0;
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
     }
