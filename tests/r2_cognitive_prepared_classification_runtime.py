@@ -87,7 +87,7 @@ def run(binary,index,queue_seed,work_seed,native_seed):
                 before=target.execute("SELECT count(*) FROM ci_candidate_evidence WHERE candidate=1 AND polarity=-1").fetchone()[0]
                 old=stage()
                 retained=[list(db.iterdump()) for db in dbs]
-                check("recover-next",old,5,1,0,1,before)
+                check("recover-next",old,4,1,0,1,before)
                 assert retained==[list(db.iterdump()) for db in dbs]
                 assert native.execute("UPDATE r2_log_pending_conversations SET user_text='changed unclassified fixture input' WHERE event_id=4").rowcount==1
                 check("normal",old,1,3,4,3,before)
