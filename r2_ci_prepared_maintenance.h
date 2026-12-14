@@ -36,24 +36,8 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maint_evidence_status
 static inline int r2_ci_prepared_maint_observed_tx(sqlite3 *index,
     const R2EvidenceKey *key,const R2CIPreparedEvidence *v)
 {
-    if(!key || !v || v->ref || v->owner.owner!=key->owner) return -1;
-    if(v->resolution==R2_CI_RESOLVED) {
-        if(!v->has_revision || !r2_evidence_key_equal(key,&v->revision.key)) return -1;
-        return r2_ci_registry_dependency_tx(index,&v->revision)==R2_CI_RESOLVED;
-    }
-    R2CIRegistryOwner owner={0};
-    int n=r2_ci_registry_read_tx(index,key->owner,&owner);
-    if(n!=1) return n<0?-1:0;
-    if(!r2_ci_prepared_owner_equal(&owner,&v->owner)) return 0;
-    if(v->has_revision) {
-        if(!r2_evidence_key_equal(key,&v->revision.key) || v->resolution!=v->revision.status) return -1;
-        R2CIRevision current={0};n=r2_ci_revision_read_tx(index,key,&current);
-        return n!=1?n<0?-1:0:r2_ci_prepared_revision_equal(&current,&v->revision);
-    }
-    if(v->owner.status==R2_CI_RESOLVED)
-        return v->resolution==R2_CI_GENERATION_CHANGED &&
-            memcmp(v->owner.last_generation.bytes,key->generation.bytes,16)!=0?1:-1;
-    return v->owner.status==v->resolution?1:-1;
+    if(!v || v->ref) return -1;
+    return r2_ci_prepared_evidence_current_tx(index,key,v);
 }
 
 typedef struct {
