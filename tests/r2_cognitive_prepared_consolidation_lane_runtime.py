@@ -136,7 +136,11 @@ def run(binary, aux, formation):
             queue.execute("INSERT INTO ci_job_claim_owner VALUES(4,1,?),(5,1,?)",(b'f'*16,b'k'*16))
             check(want(2),"yield",1);assert cursor==(0,)*8
             check(want(2),"yield",2);assert cursor==(0,)*8
+            check(want(-2),"select-recover",1);assert cursor==(0,)*8
+            check(want(3),"recover-select",2);assert cursor==(0,)*8
             check(want(-1,1,1));assert state(1)==(1,0,None)
+            saved=cursor
+            check(want(3,4,2),"recover-claimed-read",3);assert cursor==saved
             check(want(0,4,2));assert state(4)==(2,1,None)
             check(want(1,2,1,1,episode=6,reads=2));assert state(2)==(5,1,6)
             check(want(1,5,2,released=1));assert state(5)==(3,1,None)
