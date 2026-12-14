@@ -8,6 +8,13 @@
  * manifest. The split assembler preserves each role's original table
  * names; the single-file experiment alone uses prefixed names. Keep
  * namespace selection separate from role-bound transaction ownership. */
+static inline R2CIIndexTokens r2_ci_prepared_knowledge_tokens(const R2CIPreparedManifest *m)
+{
+    R2CIIndexTokens tokens={0};
+    memcpy(tokens.target.bytes,m->token[R2_CI_PREPARED_TARGET_TOKEN],16);
+    memcpy(tokens.journal.bytes,m->token[R2_CI_PREPARED_JOURNAL_TOKEN],16);
+    return tokens;
+}
 static inline int r2_ci_prepared_knowledge_operation_bound(const R2CIPreparedManifest *m,
     const R2CIKnowledgeOperation *o)
 {
@@ -76,8 +83,9 @@ static inline int r2_ci_prepared_knowledge_replay_callback(sqlite3 *work,sqlite3
     R2CIKnowledgeOperation actual={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     if(r2_ci_prepared_knowledge_operation_read_tx(work,c->manifest,c->operation->receipt,&actual,&state)!=1 ||
         !r2_ci_knowledge_operation_same(c->operation,&actual)) return -1;
+    R2CIIndexTokens tokens=r2_ci_prepared_knowledge_tokens(c->manifest);
     R2CIKnowledgeResult result={0};
-    int n=r2_ci_knowledge_result_read_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,c->manifest,&result);
+    int n=r2_ci_knowledge_result_read_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,c->manifest,&tokens,&result);
     if(n<0) return -1;
     if(!n) return state==R2_CI_KINTENT_PENDING?0:-1;
     if(state==R2_CI_KINTENT_PENDING &&
