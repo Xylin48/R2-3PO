@@ -338,10 +338,12 @@ static inline R2CIPrepare r2_ci_scheduler_open_native(R2CISchedulerRuntime *s,
 /* The caller already exclusively holds this directory descriptor for
  * the whole native core lifetime. Only attempts marked under that same
  * lock can be released on a later instance. Legacy attempts stay manual. */
-static inline int r2_ci_scheduler_claim_owner(R2CISchedulerRuntime *s,int locked_dir)
+static inline int r2_ci_scheduler_lock_identity(int locked_dir,R2EvidenceGeneration *out)
 {
+    if(!out) return -1;
+    *out=(R2EvidenceGeneration){0};
     struct stat binding;
-    if(!s || !s->ready || locked_dir<0 || fstat(locked_dir,&binding) || !S_ISDIR(binding.st_mode)) return -1;
+    if(locked_dir<0 || fstat(locked_dir,&binding) || !S_ISDIR(binding.st_mode)) return -1;
     /* Device/inode numbers identify a lock within this running kernel.
      * A copy on another host or a boot with a new lock domain must not
      * authorize takeover of an earlier claim. */
@@ -363,6 +365,15 @@ static inline int r2_ci_scheduler_claim_owner(R2CISchedulerRuntime *s,int locked
     R2EvidenceGeneration owner={0};
     if(ok) memcpy(owner.bytes,digest,sizeof(owner.bytes));
     if(!r2_evidence_generation_valid(&owner)) return -1;
+    *out=owner;
+    return 0;
+}
+
+static inline int r2_ci_scheduler_claim_owner(R2CISchedulerRuntime *s,int locked_dir)
+{
+    if(!s || !s->ready) return -1;
+    R2EvidenceGeneration owner={0};
+    if(r2_ci_scheduler_lock_identity(locked_dir,&owner)) return -1;
     s->recurrent.maintenance.claim_owner=owner;
     return 0;
 }
