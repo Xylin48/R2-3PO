@@ -14,7 +14,8 @@ static inline int r2_ci_prepared_read_authorize(void *context,int action,
     (void)schema;(void)program;
     R2CIPreparedReadGuard *g=context;
     if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE ||
-        (action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second))) return SQLITE_OK;
+        (action==SQLITE_PRAGMA && (r2_ci_prepared_identity_pragma(first,second) ||
+          (first && !second && !sqlite3_stricmp(first,"schema_version"))))) return SQLITE_OK;
     g->denied=1;return SQLITE_DENY;
 }
 static inline int r2_ci_prepared_read_current(sqlite3 *source,sqlite3 *knowledge,
