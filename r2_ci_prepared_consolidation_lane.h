@@ -184,23 +184,23 @@ static inline R2CIPreparedJobStatus r2_ci_prepared_consolidation_step(R2CIPrepar
         return rc==R2_CI_PREPARED_ACK_NO_RECEIPT?R2_CI_PREPARED_JOB_IDLE:R2_CI_PREPARED_JOB_ERROR;
     }
     rc=r2_ci_prepared_job_claim(p,c,id,selected,&job);
-    if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
-            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
-        }
+    if(rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {*c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;}
+    if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(rc!=R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_JOB_ERROR;
     out->claimed=1;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_JOB_YIELDED;
     out->processed=r2_ci_prepared_consolidation_process(p,&job,read,context,c->retry_deferred,&out->episode);
-    if(out->processed==R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p)) {
-        *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
-    }
+    /* A committed claim consumed its original selection and retry cadence.
+       Recovery must revisit the durable claimed attempt, not repeat the
+       deferred opportunity or pretend the claim was rolled back. */
+    if(out->processed==R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p))
+        return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(out->processed==R2_CI_PREPARED_CONSOLIDATE_ERROR) {
         if(c->retry_deferred) {
             rc=r2_ci_prepared_job_release(p,c,&job);
             if(rc==R2_CI_PREPARED_ACK_COMMITTED) out->released=1;
-            if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
-            *c=saved;return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
-        }
+            if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED)
+                return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
         }
         return R2_CI_PREPARED_JOB_ERROR;
     }
