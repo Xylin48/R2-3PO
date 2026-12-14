@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_scheduler.h"
+#include "r2_ci_test_rollback.h"
 #include <inttypes.h>
 #include <stdlib.h>
 
@@ -103,6 +104,24 @@ static int recovery_fixture(R2CIPreparedConnections *p,R2CIPreparedScheduler *s,
     R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_intent(p,s,reader,f,100,NULL,NULL,&report);
     if(release_fixture(p,p->work,denied) || status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED ||
         report.receipt || memcmp(before,s,sizeof(*s)) || f->reads || f->bounds) return -1;
+    /* Force each shared-intent order to exhaust a nonzero round first.
+       The second actual workspace release fails before selecting work.
+       Both original cursors and the lane preference must survive. */
+    for(int first=0;first<2;first++) {
+        s->intent_lane=3;s->extended_first=first;
+        s->knowledge=(R2CIPreparedReasonVisitCursor){INT64_MAX,INT64_MAX};
+        s->extended.visit=s->knowledge;
+        memcpy(before,s,sizeof(*s));
+        R2CITestRollbackFault fault={0};
+        if(r2_ci_test_rollback_install(p->work,&fault,2)) return -1;
+        status=r2_ci_prepared_scheduler_intent(p,s,reader,f,100,NULL,NULL,&report);
+        if(r2_ci_test_rollback_release(p->work,&fault) || status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED ||
+            report.receipt || report.intent_lane!=4 || memcmp(before,s,sizeof(*s)) || f->reads || f->bounds)
+            return -1;
+    }
+    s->intent_lane=0;s->extended_first=0;
+    s->knowledge=(R2CIPreparedReasonVisitCursor){0};s->extended.visit=s->knowledge;
+    memcpy(before,s,sizeof(*s));
     /* Also fail the actual outer source and knowledge preflight release.
        All scheduler state and native callback counters remain unchanged. */
     sqlite3 *roles[]={p->episodic,p->knowledge};
