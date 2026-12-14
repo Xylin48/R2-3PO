@@ -24,9 +24,12 @@ typedef struct {
 static inline int r2_ci_history_row_read(sqlite3_stmt *st,R2CIHistoryRow *out)
 {
     if(!st || !out) return -1;
-    R2CIHistoryRow row={.id=sqlite3_column_int64(st,0),.polarity=sqlite3_column_int(st,1)};
+    sqlite3_int64 polarity=sqlite3_column_int64(st,1),basis=sqlite3_column_int64(st,2);
+    if(sqlite3_column_type(st,1)!=SQLITE_INTEGER || sqlite3_column_type(st,2)!=SQLITE_INTEGER ||
+        (polarity!=-1 && polarity!=1) || (basis!=R2_CI_LINEAGE_DIRECT && basis!=R2_CI_LINEAGE_JOURNAL)) return -1;
+    R2CIHistoryRow row={.id=sqlite3_column_int64(st,0),.polarity=(int)polarity};
     R2CIRevision *a=&row.lineage.evidence,*b=&row.lineage.root;
-    row.lineage.basis=sqlite3_column_int(st,2);
+    row.lineage.basis=(R2CILineageBasis)basis;
     a->revision=sqlite3_column_int64(st,3);b->revision=sqlite3_column_int64(st,4);
     /* These are original recorded classification receipts, not current
        native availability. The observation counter was not retained
