@@ -113,6 +113,15 @@ static int pool_case(R2CIPreparedConnections *p,const size_t quota[5],Fixture *f
             n=r2_ci_prepared_extended_pool_resume(p,quota,&pool,reader,f,NULL,NULL,&selected);
             if(r2_ci_test_rollback_release(p->work,&fault) || n!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
                 selected!=active_ids[active] || memcmp(&pool,&retained,sizeof(pool)) || f->reads!=before) return -1;
+            /* Empty discovery followed by a failed active read must
+               preserve the old bounded round as well as the active slot. */
+            pool.visit=(R2CIPreparedReasonVisitCursor){INT64_MAX,INT64_MAX};
+            pool.discover_first=1;retained=pool;selected=0;
+            if(r2_ci_test_rollback_install(p->work,&fault,2)) return -1;
+            n=r2_ci_prepared_extended_pool_next(p,quota,&pool,reader,f,NULL,NULL,&selected);
+            if(r2_ci_test_rollback_release(p->work,&fault) || n!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
+                selected!=active_ids[active] || memcmp(&pool,&retained,sizeof(pool)) || f->reads!=before) return -1;
+            pool.visit=visit;pool.discover_first=discover;
             selected=0;
             n=r2_ci_prepared_extended_pool_resume(p,quota,&pool,reader,f,NULL,NULL,&selected);
             if(n!=R2_CI_PREPARED_EXT_LANE_FRESH || (selected!=ids[0] && selected!=ids[1]) ||
