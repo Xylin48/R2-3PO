@@ -104,7 +104,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_classification_ack(R2CIPrepar
     *out=R2_CI_REASON_PENDING;
     if(!p || !receipt || receipt->state!=R2_CI_REASON_PENDING || !r2_ci_prepared_classification_bound(&p->manifest,receipt)) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedClassificationAck c={.manifest=&p->manifest,.receipt=receipt,.basis=basis,.review_obsolete=review_obsolete};
-    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_CLASSIFICATION,r2_ci_prepared_classification_ack_callback,&c);
+    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_CLASSIFICATION,receipt->id,r2_ci_prepared_classification_ack_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) *out=c.disposition;
     return rc;
 }
