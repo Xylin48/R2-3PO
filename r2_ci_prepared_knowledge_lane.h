@@ -34,14 +34,15 @@ static inline int r2_ci_prepared_knowledge_publish_callback(sqlite3 *knowledge,v
         r2_ci_prepared_knowledge_operation_read_tx(p->work,&p->manifest,c->operation->receipt,&actual,&state)!=1 ||
         state!=R2_CI_KINTENT_PENDING || !r2_ci_knowledge_operation_same(c->operation,&actual)) return -1;
     /* A concurrent exact publication wins before any eligibility test. */
+    R2CIIndexTokens tokens=r2_ci_prepared_knowledge_tokens(&p->manifest);
     R2CIKnowledgeResult result={0};
-    int n=r2_ci_knowledge_result_read_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&result);
+    int n=r2_ci_knowledge_result_read_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&result);
     if(n<0) return -1;
     if(n==1) {c->semantic=0;return 0;}
     R2CIPreparedKnowledgeSweepStatus sweep=r2_ci_prepared_knowledge_sweep_tx(knowledge,&p->manifest,&actual,c->sweep);
     if(sweep==R2_CI_PREPARED_KSWEEP_WAIT) {c->semantic=2;return -1;}
     if(sweep!=R2_CI_PREPARED_KSWEEP_READY) return -1;
-    c->semantic=r2_ci_knowledge_result_commit_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&result);
+    c->semantic=r2_ci_knowledge_result_commit_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&result);
     return c->semantic==0?0:-1;
 }
 typedef struct {
@@ -67,7 +68,8 @@ static inline int r2_ci_prepared_knowledge_disposition_callback(sqlite3 *work,sq
     R2CIPreparedKnowledgeSweepStatus sweep=r2_ci_prepared_knowledge_sweep_tx(knowledge,c->manifest,c->operation,c->sweep);
     if(sweep==R2_CI_PREPARED_KSWEEP_ERROR) return -1;
     if(sweep==R2_CI_PREPARED_KSWEEP_READY && c->eligibility_rejected) {
-        n=r2_ci_knowledge_eligible_named_using_tx(knowledge,c->operation,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,c->manifest);
+        R2CIIndexTokens tokens=r2_ci_prepared_knowledge_tokens(c->manifest);
+        n=r2_ci_knowledge_eligible_named_using_tx(knowledge,c->operation,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,c->manifest,&tokens);
         if(n<0) return -1;
         if(n==1) sweep=R2_CI_PREPARED_KSWEEP_OBSOLETE;
     }
