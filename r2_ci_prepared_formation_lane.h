@@ -31,7 +31,8 @@ static inline int r2_ci_prepared_formation_select(R2CIPreparedConnections *p,R2C
     R2CIPreparedFormationCursor next=*cursor;int64_t id=0;
     int n=r2_ci_prepared_queue_bound_tx(p->queue,&p->manifest)?
         r2_ci_formation_visit_query(p->queue,&next.after,&next.through,&id):-1;
-    if(r2_ci_prepared_rollback_owned(p->queue) || n<0) return -1;
+    if(r2_ci_prepared_rollback_owned(p->queue)) return -2;
+    if(n<0) return -1;
     *cursor=next;*selected=id;return n;
 }
 typedef struct {
@@ -115,16 +116,18 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_LANE_YIELDED;
         report->delivery=r2_ci_prepared_recover_one(p->episodic,p->knowledge,&p->manifest,&report->group);
-        if(report->delivery==R2_CI_PREPARED_DELIVERY_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+        if(report->delivery==R2_CI_PREPARED_DELIVERY_COMMITTED_RELEASE_FAILED || report->delivery==R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
         return report->delivery<0?R2_CI_PREPARED_LANE_ERROR:R2_CI_PREPARED_LANE_PROGRESS;
     }
     R2CIPreparedFormationCursor saved=*cursor;int64_t selected=0;
     int n=r2_ci_prepared_formation_select(p,cursor,&selected);
+    if(n==-2) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
     if(n<0) return R2_CI_PREPARED_LANE_ERROR;
     if(yield && yield(yield_context)) {*cursor=saved;return R2_CI_PREPARED_LANE_YIELDED;}
     if(!n) return R2_CI_PREPARED_LANE_IDLE;
     report->selected=selected;
     R2CIFormationOffer offer={0};n=r2_ci_prepared_formation_offer_read(p,selected,&offer);
+    if(n==-2) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
     if(n<0) return R2_CI_PREPARED_LANE_ERROR;
     if(!n || offer.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_LANE_PROGRESS;
     R2CIPreparedFormationWitness witness={0};R2CIFormationOffer observed={0};
