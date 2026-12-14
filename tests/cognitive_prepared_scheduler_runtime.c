@@ -28,6 +28,83 @@ static int bounds(void *context,R2EvidenceBounds *out)
     return r2_evidence_read_bounds_sqlite(f->native,R2_EVIDENCE_LIFE_LOG,out);
 }
 static int yield_now(void *context) {(void)context;return 1;}
+/* SQLite itself denies the actual release; no fake scheduler status.
+ * The caller restores the authorizer and releases the still-owned read
+ * reservation before continuing. No durable row is changed by this test. */
+static int deny_rollback(void *context,int action,const char *first,const char *second,
+    const char *schema,const char *program)
+{
+    (void)second;(void)schema;(void)program;
+    if(action==SQLITE_TRANSACTION && first && !sqlite3_stricmp(first,"ROLLBACK")) {
+        (*(unsigned *)context)++;return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+static int release_fixture(R2CIPreparedConnections *p,sqlite3 *db,unsigned denied)
+{
+    int retained=!sqlite3_get_autocommit(db);
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_rollback_owned(db)) return -1;
+    return denied && retained && r2_ci_prepared_aux_connections(p)?0:-1;
+}
+static int recovery_fixture(R2CIPreparedConnections *p,R2CIPreparedScheduler *s,
+    R2CIPreparedScheduler *before,const size_t quota[5],Fixture *f)
+{
+    if(r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest)!=R2_CI_PREPARED_OPEN_CURRENT) return -1;
+    for(int kind=R2_CI_REASON_VISIT_CLASSIFICATION;kind<=R2_CI_REASON_VISIT_EXTENDED;kind++) {
+        R2CIPreparedReasonVisitCursor expected={0},actual={0},empty={0};
+        int64_t eid=0,id=0;
+        R2CIPreparedReasonVisitStatus good=r2_ci_prepared_reason_visit(p,quota,(R2CIReasoningVisitKind)kind,
+            &expected,NULL,NULL,&eid);
+        if(good!=R2_CI_PREPARED_REASON_VISIT_IDLE && good!=R2_CI_PREPARED_REASON_VISIT_SELECTED) return -1;
+        unsigned denied=0;
+        if(sqlite3_set_authorizer(p->work,deny_rollback,&denied)!=SQLITE_OK) return -1;
+        R2CIPreparedReasonVisitStatus bad=r2_ci_prepared_reason_visit(p,quota,(R2CIReasoningVisitKind)kind,
+            &actual,NULL,NULL,&id);
+        if(release_fixture(p,p->work,denied) || bad!=R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED ||
+            id || memcmp(&actual,&empty,sizeof(actual))) return -1;
+        if(r2_ci_prepared_reason_visit(p,quota,(R2CIReasoningVisitKind)kind,&actual,NULL,NULL,&id)!=good ||
+            id!=eid || memcmp(&actual,&expected,sizeof(actual))) return -1;
+    }
+    /* Absent identity still uses the real owned snapshot and must never
+       report clean absence after its release failed. */
+    unsigned denied=0;
+    R2CIReasoningReceipt classification={0};
+    if(sqlite3_set_authorizer(p->work,deny_rollback,&denied)!=SQLITE_OK) return -1;
+    int n=r2_ci_prepared_classification_read(p,quota,INT64_MAX,&classification);
+    if(release_fixture(p,p->work,denied) || n!=-2 || classification.id) return -1;
+    denied=0;R2CIKnowledgeOperation operation={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    if(sqlite3_set_authorizer(p->work,deny_rollback,&denied)!=SQLITE_OK) return -1;
+    n=r2_ci_prepared_knowledge_operation_read(p,quota,INT64_MAX,&operation,&state);
+    if(release_fixture(p,p->work,denied) || n!=-2 || operation.receipt) return -1;
+    denied=0;R2CIExtendedPending pending={0};R2CIExtendedStage stage={0};
+    if(sqlite3_set_authorizer(p->work,deny_rollback,&denied)!=SQLITE_OK) return -1;
+    n=r2_ci_prepared_extended_read(p,quota,INT64_MAX,&pending,&stage,&state);
+    if(release_fixture(p,p->work,denied) || n!=-2 || pending.receipt || stage.position) return -1;
+    denied=0;R2CIPreparedFormationCursor formation={0},empty={0};int64_t id=0;
+    if(sqlite3_set_authorizer(p->queue,deny_rollback,&denied)!=SQLITE_OK) return -1;
+    n=r2_ci_prepared_formation_select(p,&formation,&id);
+    if(release_fixture(p,p->queue,denied) || n!=-2 || id || memcmp(&formation,&empty,sizeof(formation))) return -1;
+    /* Scheduler must not consume its intent opportunity or read native
+       evidence when discovery could not release the workspace snapshot. */
+    memcpy(before,s,sizeof(*s));R2CIPreparedSchedulerReport report={0};
+    denied=0;
+    if(sqlite3_set_authorizer(p->work,deny_rollback,&denied)!=SQLITE_OK) return -1;
+    R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_intent(p,s,reader,f,100,NULL,NULL,&report);
+    if(release_fixture(p,p->work,denied) || status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED ||
+        report.receipt || memcmp(before,s,sizeof(*s)) || f->reads || f->bounds) return -1;
+    /* Also fail the actual outer source and knowledge preflight release.
+       All scheduler state and native callback counters remain unchanged. */
+    sqlite3 *roles[]={p->episodic,p->knowledge};
+    for(size_t i=0;i<2;i++) {
+        denied=0;
+        if(sqlite3_set_authorizer(roles[i],deny_rollback,&denied)!=SQLITE_OK) return -1;
+        status=r2_ci_prepared_scheduler_step(p,s,bounds,reader,reader,f,100,4,4,NULL,NULL,&report);
+        if(release_fixture(p,roles[i],denied) || status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED ||
+            report.lane!=R2_CI_PREPARED_SCHED_PROJECTION || memcmp(before,s,sizeof(*s)) ||
+            f->reads || f->bounds) return -1;
+    }
+    return 0;
+}
 int main(int argc,char **argv)
 {
     if(argc!=15) return 2;
@@ -46,6 +123,7 @@ int main(int argc,char **argv)
     Fixture f={.p=&p,.native=native};
     R2CIPreparedScheduler *s=calloc(1,sizeof(*s)),*before=calloc(1,sizeof(*before));
     if(!s || !before || r2_ci_prepared_scheduler_init_locked(&p,quota,dir,s)) return 2;
+    if(recovery_fixture(&p,s,before,quota,&f)) {fputs("prepared cleanup fixture failed\n",stderr);return 2;}
     R2CIPreparedSchedulerReport report={0};
     /* A mismatched prepared placement may not consume work or native IO. */
     unsigned char *identity=(unsigned char *)&s->core.identity;
