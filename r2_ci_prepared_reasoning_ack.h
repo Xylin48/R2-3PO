@@ -92,6 +92,40 @@ static inline int r2_ci_prepared_reason_ack_audit_valid(const R2CIPreparedReason
     }
     return modified==expected;
 }
+/* All three original pending/applied/obsolete state machines use 1/2/3.
+ * Prepared classification does not terminally acknowledge capacity (4).
+ * Bind the audit plan to the direct row as well as the callback's
+ * immutable semantic identity. A zero-change accepted replay must
+ * already be applied, never merely an unchanged pending receipt. */
+static inline int r2_ci_prepared_reason_ack_state_tx(sqlite3 *work,R2CIPreparedReasonAckKind kind,
+    int64_t receipt,int *state)
+{
+    if(!state) return -1;
+    *state=0;
+    if(!work || sqlite3_get_autocommit(work) || receipt<=0) return -1;
+    const char *sql=kind==R2_CI_PREPARED_REASON_ACK_CLASSIFICATION?
+        "SELECT status FROM main.ci_concept_reasoning WHERE id=?1;":
+        kind==R2_CI_PREPARED_REASON_ACK_KNOWLEDGE?
+        "SELECT state FROM main.ci_concept_knowledge_intent WHERE receipt=?1;":
+        kind==R2_CI_PREPARED_REASON_ACK_EXTENDED?
+        "SELECT state FROM main.ci_extended_decision_v1 WHERE receipt=?1;":NULL;
+    if(!sql) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL),value=0;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        value=sqlite3_column_int(st,0);
+        rc=value>=1 && value<=3?sqlite3_step(st):SQLITE_ERROR;
+    } else rc=SQLITE_ERROR;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *state=value;return 0;
+}
+static inline int r2_ci_prepared_reason_ack_state_valid(int before,int after,sqlite3_int64 modified,int accepted)
+{
+    if(modified<0 || (accepted!=0 && accepted!=1)) return 0;
+    if(modified) return accepted && before==1 && (after==2 || after==3);
+    return accepted?before==2 && after==2:before==1 && after==1;
+}
 /* Source writer reservation -> knowledge read snapshot -> workspace
  * writer. The callback is trusted, synchronous, and performs no native
  * or model I/O. Return 1 verified disposition, 0 no result/no mutation,
@@ -107,10 +141,13 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding binding={0},verified={0};
     R2CIPreparedReasonAckAudit audit_before={0},audit_after={0};
     R2CIPreparedAckGuard kg={0};R2CIPreparedReasonAckGuard wg={.kind=kind};
-    int ki=0,wi=0,committed=0,cleanup=0;R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
+    int ki=0,wi=0,committed=0,cleanup=0,state_before=0,state_after=0;
+    R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_tx(source,knowledge,m,&before) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&binding) ||
+        r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_before) ||
+        (state_before!=1 && state_before!=2) ||
         r2_ci_prepared_reason_ack_audit_tx(work,kind,receipt,&audit_before)) goto done;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_ack_authorize,&kg)!=SQLITE_OK) goto done;
     ki=1;
@@ -127,6 +164,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     if(rc<0 || rc>1 || kg.denied || wg.denied || modified<changes ||
         r2_ci_prepared_reason_ack_audit_tx(work,kind,receipt,&audit_after) ||
         !r2_ci_prepared_reason_ack_audit_valid(&audit_before,&audit_after,modified-changes,direct,rc) ||
+        r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_after) ||
+        !r2_ci_prepared_reason_ack_state_valid(state_before,state_after,modified-changes,rc) ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(knowledge,NULL) || sqlite3_next_stmt(work,NULL) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(knowledge,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_tx(source,knowledge,m,&after) ||
