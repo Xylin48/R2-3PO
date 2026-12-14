@@ -7,6 +7,8 @@ typedef enum {
     R2_CI_EXT_AUDIT_PROGRESS,R2_CI_EXT_AUDIT_COMPLETE,R2_CI_EXT_AUDIT_STALE
 } R2CIExtendedAuditResult;
 
+enum {R2_CI_EXT_AUDIT_SEQUENTIAL=0,R2_CI_EXT_AUDIT_SHARED=1,R2_CI_EXT_AUDIT_PREPARED=2};
+
 typedef struct {
     sqlite3 *db;
     int64_t data_version,schema_version,changes;
@@ -26,7 +28,7 @@ typedef struct {
     R2CIRevision observed;
     R2CIExtendedSynthesis tail,page;
     R2CIExtendedAuditResult result;
-    int shared_layout; /* only caller-owned shared transaction paths */
+    int shared_layout; /* explicit transaction mode; 1 shared, 2 prepared pair */
 } R2CIExtendedAudit;
 
 static inline int r2_ci_extended_audit_store(sqlite3 *db,R2CIExtendedAuditStore *out)
@@ -58,31 +60,34 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_current(
  * through the durable cursor. Pin physical schema version and logical
  * roles here, not the autocommit store-change counters used by legacy
  * streaming. Both role pointers intentionally identify one connection. */
-static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_shared_tx(
-    sqlite3 *db,const R2CICoordinator *binding,int64_t thread,int64_t version,
-    R2CIIndexBinding layout,const void *expected,R2CIExtendedAudit *out)
+static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_owned_tx(
+    sqlite3 *work,sqlite3 *index,const R2CICoordinator *binding,int64_t thread,int64_t version,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,int mode,R2CIExtendedAudit *out)
 {
     if(!out) return R2_CI_EXT_AUDIT_ERROR;
     *out=(R2CIExtendedAudit){0};
-    if(!db || !binding || !layout || thread<=0 || version<=0 ||
-        sqlite3_get_autocommit(db) || !layout(db,expected)) return R2_CI_EXT_AUDIT_ERROR;
-    R2CIExtendedAudit a={.version=version,.result=R2_CI_EXT_AUDIT_PROGRESS,.shared_layout=1};
-    a.work.db=db;a.index.db=db;
-    if(r2_ci_scalar(db,"PRAGMA main.schema_version;",&a.work.schema_version))
+    if(!work || !index || !binding || !layout || thread<=0 || version<=0 ||
+        sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
+        (mode==R2_CI_EXT_AUDIT_SHARED?(work!=index || projected!=NULL):
+         mode==R2_CI_EXT_AUDIT_PREPARED?(work==index || !projected):1) ||
+        !layout(index,expected)) return R2_CI_EXT_AUDIT_ERROR;
+    R2CIExtendedAudit a={.version=version,.result=R2_CI_EXT_AUDIT_PROGRESS,.shared_layout=mode};
+    a.work.db=work;a.index.db=index;
+    if(r2_ci_scalar(work,"PRAGMA main.schema_version;",&a.work.schema_version) ||
+        r2_ci_scalar(index,"PRAGMA main.schema_version;",&a.index.schema_version))
         return R2_CI_EXT_AUDIT_ERROR;
-    a.index.schema_version=a.work.schema_version;
     R2CIConceptContinuation v={0};
-    int n=r2_ci_concept_continuation_work_tx(binding,db,thread,&v);
+    int n=r2_ci_concept_continuation_work_tx(binding,work,thread,&v);
     if(n<0) return R2_CI_EXT_AUDIT_ERROR;
     if(!n) return R2_CI_EXT_AUDIT_INCOMPLETE;
     if(v.thread.version!=version) return R2_CI_EXT_AUDIT_STALE;
-    n=r2_ci_concept_review_using_tx(db,v.saved.candidate,&v.current,layout,expected);
+    n=r2_ci_concept_review_owned_tx(index,v.saved.candidate,&v.current,layout,expected,projected);
     if(n<0) return R2_CI_EXT_AUDIT_ERROR;
     if(!n || !v.current.inventory.complete) return R2_CI_EXT_AUDIT_INCOMPLETE;
     a.catalog=v.current.inventory;
-    n=r2_ci_extended_progress_named_tx(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,version,&v.current,&a.expected);
+    n=r2_ci_extended_progress_named_tx(work,mode==R2_CI_EXT_AUDIT_SHARED?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,thread,version,&v.current,&a.expected);
     if(n==1 && a.expected.done==a.expected.session.total && !a.expected.gaps && !a.expected.deferred) {
-        n=r2_ci_extended_synthesis_read_tx(db,&a.expected,0,&a.tail);
+        n=r2_ci_extended_synthesis_read_tx(work,&a.expected,0,&a.tail);
         if(n==1 && (a.tail.through!=a.expected.done || a.tail.version>version)) n=0;
     } else if(n==1) n=0;
     if(n<0) return R2_CI_EXT_AUDIT_ERROR;
@@ -90,9 +95,14 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_shared_tx(
     memcpy(a.assessment.chain,a.expected.session.seed,32);
     memcpy(a.page.chain,a.expected.session.seed,32);
     memcpy(a.page.assessment_after,a.expected.session.seed,32);
-    if(!layout(db,expected)) return R2_CI_EXT_AUDIT_ERROR;
+    if(!layout(index,expected)) return R2_CI_EXT_AUDIT_ERROR;
     *out=a;return R2_CI_EXT_AUDIT_PROGRESS;
 }
+
+static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_shared_tx(
+    sqlite3 *db,const R2CICoordinator *binding,int64_t thread,int64_t version,
+    R2CIIndexBinding layout,const void *expected,R2CIExtendedAudit *out)
+{return r2_ci_extended_audit_begin_owned_tx(db,db,binding,thread,version,layout,expected,NULL,R2_CI_EXT_AUDIT_SHARED,out);}
 
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin(
     const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
@@ -155,8 +165,9 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_dependency_mode(
     sqlite3 *work,sqlite3 *index,R2CIExtendedAudit *audit,int shared)
 {
     if(!audit || audit->shared_layout!=shared ||
-        (shared && (!work || work!=index || audit->work.db!=work || audit->index.db!=index ||
-            sqlite3_get_autocommit(work)))) return R2_CI_EXT_AUDIT_ERROR;
+        (shared && (!work || !index || (shared==R2_CI_EXT_AUDIT_SHARED?work!=index:
+            shared==R2_CI_EXT_AUDIT_PREPARED?work==index:1) || audit->work.db!=work || audit->index.db!=index ||
+            sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index)))) return R2_CI_EXT_AUDIT_ERROR;
     R2CIInventoryPage catalog={0};
     int n=shared?r2_ci_inventory_page_tx(index,&audit->catalog,audit->cursor,1,&catalog):
         r2_ci_inventory_page(index,&audit->catalog,audit->cursor,1,&catalog);
@@ -220,8 +231,10 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_synthesis_mode(
     sqlite3 *work,R2CIExtendedAudit *audit,int shared)
 {
     if(!audit || audit->shared_layout!=shared ||
-        (shared && (!work || audit->work.db!=work || audit->index.db!=work ||
-            sqlite3_get_autocommit(work)))) return R2_CI_EXT_AUDIT_ERROR;
+        (shared && (!work || audit->work.db!=work || !audit->index.db ||
+            (shared==R2_CI_EXT_AUDIT_SHARED?audit->index.db!=work:
+             shared==R2_CI_EXT_AUDIT_PREPARED?audit->index.db==work:1) ||
+            sqlite3_get_autocommit(work) || sqlite3_get_autocommit(audit->index.db)))) return R2_CI_EXT_AUDIT_ERROR;
     const R2CIExtendedProgress *p=&audit->expected;
     const R2CIExtendedSynthesis *prior=&audit->page;
     R2CIExtendedSynthesis page={0};
