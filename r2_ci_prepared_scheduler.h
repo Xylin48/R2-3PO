@@ -142,9 +142,12 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
         if(rc==R2_CI_PREPARED_TICK_IDLE && !out->receipt)
             rc=first?r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out):
                 r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0);
-        if(rc==R2_CI_PREPARED_TICK_YIELDED) {
+        /* The first lane may have completed only an empty identity
+           round before the fallback hit recovery. Preserve both cursors
+           on interruption; active sweep/flight ownership stays local. */
+        if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) {
             s->knowledge=cursor;s->extended.visit=ext_cursor;
-        } else if(rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->extended_first=!first;
+        } else s->extended_first=!first;
     } else if(lane==5) {
         R2CIPreparedCueStatus n=r2_ci_prepared_cue_reconcile(p,yield,yield_ctx,&out->comparisons);
         out->semantic=n;out->receipt=out->comparisons.report.candidate;
