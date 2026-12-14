@@ -162,19 +162,23 @@ def manifest_bytes(delivery):
     return (json.dumps(manifest_record(delivery), sort_keys=True) + "\n").encode("ascii")
 
 
-def publish_manifest(root, delivery):
-    final = root / MANIFEST
+def publish_record(root, name, payload):
+    final = root / name
     stream = NamedTemporaryFile(mode="wb", dir=root, delete=False)
     pending = Path(stream.name)
     try:
         with stream:
-            stream.write(manifest_bytes(delivery))
+            stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
         os.link(pending, final, follow_symlinks=False)
     finally:
         pending.unlink()
     audit._sync_directory(root)
+
+
+def publish_manifest(root, delivery):
+    publish_record(root, MANIFEST, manifest_bytes(delivery))
 
 
 def load_manifest(root):

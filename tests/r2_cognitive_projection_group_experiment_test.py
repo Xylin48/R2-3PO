@@ -653,6 +653,52 @@ def exercise_interruption(index):
     print('Prepared split recovers from process death at three commit boundaries in DELETE and WAL modes.')
 
 
+def exercise_restore(index):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
+    from r2_cognitive_split_restore_experiment import checkpoint_split, restore_split
+
+    def expect_refusal(operation, reason):
+        try:
+            operation()
+        except ValueError as error:
+            if reason not in str(error):
+                raise
+        else:
+            raise AssertionError(f'expected checkpoint refusal: {reason}')
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        live, snapshot, restored = (root / name for name in ('live', 'snapshot', 'restored'))
+        delivery = enroll_index(live, assemble_index(index, live))
+        with (closing(open_role(live, 'episodic')) as source, closing(open_role(live, 'knowledge')) as target):
+            for db in (source, target):
+                if db.execute('PRAGMA journal_mode=WAL').fetchone() != ('wal',):
+                    raise AssertionError('expected a WAL checkpoint source')
+            group = write_reference_group(source, target, delivery, advance_first_owner)
+            expect_refusal(lambda: checkpoint_split(live, snapshot), 'unacknowledged')
+            if not deliver_one(source, target, delivery):
+                raise AssertionError('expected source group acknowledged before checkpoint')
+            cut = checkpoint_split(live, snapshot)
+            if cut != (group.last, group.digest):
+                raise AssertionError('checkpoint missed acknowledged WAL group')
+            write_reference_group(source, target, delivery, advance_first_owner)
+            if not deliver_one(source, target, delivery):
+                raise AssertionError('expected the live split to move past checkpoint')
+        expect_refusal(lambda: restore_split(snapshot, restored, (0, delivery.base)), 'receipt or file images')
+        if restore_split(snapshot, restored, cut) != delivery or load_manifest(restored) != delivery:
+            raise AssertionError('restored split role identity changed')
+        with (closing(open_role(restored, 'episodic')) as source, closing(open_role(restored, 'knowledge')) as target):
+            if project_next(source, target, delivery) is not None:
+                raise AssertionError('restored pair contained unacknowledged work')
+            with transaction(source):
+                if source_cursor(source, delivery) != cut:
+                    raise AssertionError('restored pair did not retain exact acknowledged group')
+        with (snapshot / 'knowledge.db').open('ab') as file:
+            file.write(b'tampered')
+        expect_refusal(lambda: restore_split(snapshot, root / 'damaged', cut), 'receipt or file images')
+    print('Prepared split restores an exact WAL checkpoint and rejects the wrong cut and altered files.')
+
+
 if __name__ == '__main__':
     import sys
 
@@ -668,6 +714,7 @@ if __name__ == '__main__':
         exercise_split_binding(index)
         exercise_knowledge_writer(index)
         exercise_interruption(index)
+        exercise_restore(index)
         if args.reference_extension is not None:
             exercise_native_reference(index, args.reference_extension)
     else:
