@@ -9,7 +9,7 @@ typedef struct {int64_t after,through;} R2CIPreparedReasonVisitCursor;
 typedef enum {
     R2_CI_PREPARED_REASON_VISIT_ERROR=-1,R2_CI_PREPARED_REASON_VISIT_IDLE=0,
     R2_CI_PREPARED_REASON_VISIT_SELECTED,R2_CI_PREPARED_REASON_VISIT_YIELDED,
-    R2_CI_PREPARED_REASON_VISIT_WAIT
+    R2_CI_PREPARED_REASON_VISIT_WAIT,R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED
 } R2CIPreparedReasonVisitStatus;
 /* Use exact source/workspace semantic identity and a current knowledge
  * cut before selecting. Pending projection is a separate recovery unit;
@@ -27,7 +27,8 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit_excludin
         (excluded && kind!=R2_CI_REASON_VISIT_EXTENDED) || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_VISIT_YIELDED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_REASON_VISIT_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
+        R2_CI_PREPARED_REASON_VISIT_ERROR:R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_REASON_VISIT_WAIT;
     sqlite3 *source=p->episodic,*knowledge=p->knowledge,*work=p->work;
     if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_REASON_VISIT_ERROR;
@@ -41,7 +42,8 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit_excludin
         n=r2_ci_reasoning_visit_query_excluding(work,kind,kind==R2_CI_REASON_VISIT_EXTENDED?&workspace:NULL,
             excluded,&next.after,&next.through,&id);
     int a=r2_ci_prepared_rollback_owned(work),b=r2_ci_prepared_rollback_owned(knowledge),c=r2_ci_prepared_rollback_owned(source);
-    if(a || b || c || n<0) return R2_CI_PREPARED_REASON_VISIT_ERROR;
+    if(a || b || c) return R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED;
+    if(n<0) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_VISIT_YIELDED;
     *cursor=next;*selected=id;return n?R2_CI_PREPARED_REASON_VISIT_SELECTED:R2_CI_PREPARED_REASON_VISIT_IDLE;
 }
