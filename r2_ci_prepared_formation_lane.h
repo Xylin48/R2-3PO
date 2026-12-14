@@ -89,7 +89,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal_observed(R
         (requested!=R2_CI_FORM_OBSOLETE && requested!=R2_CI_FORM_DEFERRED)) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedFormationTerminal c={.manifest=&p->manifest,.offer=offer,.requested=requested,.witness=witness};
     R2CIPreparedAckResult rc=r2_ci_prepared_formation_disposition_current(p->episodic,p->knowledge,p->queue,
-        &p->manifest,r2_ci_prepared_formation_terminal_callback,&c);
+        &p->manifest,offer->id,r2_ci_prepared_formation_terminal_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) {*committed=c.committed;*out=c.result;}
     return rc;
 }
