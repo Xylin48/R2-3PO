@@ -6,7 +6,7 @@
  * the actual formation receipt/offer identity contract; this helper does
  * not infer a decision from a projection receipt or fabricate an offer.
  * Source writer -> knowledge read -> queue writer, released in reverse.
- * Callback returns 1 exact receipt acknowledged/replayed, 0 no receipt,
+ * Callback returns 1 verified disposition, 0 no receipt/no mutation,
  * -1 rejected. All connections exclusively owned, no native/model I/O. */
 typedef int (*R2CIPreparedFormationAck)(sqlite3 *queue,sqlite3 *knowledge,void *context);
 typedef enum {
@@ -34,9 +34,10 @@ static inline int r2_ci_prepared_queue_bound_tx(sqlite3 *queue,const R2CIPrepare
 {return !r2_ci_prepared_aux_tx(queue,m,NULL,1);}
 /* The callback may stage a disposition, but only the owner can commit.
  * Revalidate both cut and queue lineage before committing the queue.
- * An absent receipt must not leave any writes. An already acknowledged
- * exact receipt is success even when the queue update is a no-op. */
-static inline R2CIPreparedAckResult r2_ci_prepared_formation_ack_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
+ * A zero callback result must not leave any writes. An already verified
+ * disposition is success even when the queue update is a no-op. Only the
+ * semantic callback can authorize a terminal non-receipt disposition. */
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
     const R2CIPreparedManifest *m,R2CIPreparedFormationAck ack,void *context)
 {
     if(!m || !ack || !r2_ci_prepared_delivery_connections(source,knowledge) || !queue || queue==source || queue==knowledge ||
@@ -78,4 +79,8 @@ done:
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
     return status;
 }
+/* The existing receipt-only entry point retains its contract. */
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_ack_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
+    const R2CIPreparedManifest *m,R2CIPreparedFormationAck ack,void *context)
+{return r2_ci_prepared_formation_disposition_current(source,knowledge,queue,m,ack,context);}
 #endif

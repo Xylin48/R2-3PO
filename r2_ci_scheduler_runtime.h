@@ -11,6 +11,7 @@
 #include "r2_ci_knowledge_pending.h"
 #include "r2_ci_extended_transfer.h"
 #include "r2_ci_inventory_native.h"
+#include "r2_ci_formation_visit.h"
 
 /* Owner of three explicitly supplied derived connections. This object is
  * used only by the existing post-turn scheduler, never by a new worker.
@@ -542,6 +543,7 @@ static inline int r2_ci_scheduler_receipt_visit_query(sqlite3 *work,R2CIPendingV
     *receipt=0;
     if(!work || *after<0 || *through<*after ||
         (flights && kind!=R2_CI_VISIT_EXTENDED)) return -1;
+    if(kind==R2_CI_VISIT_FORMATION) return r2_ci_formation_visit_query(work,after,through,receipt);
     const char *query=NULL;
     switch(kind) {
     case R2_CI_VISIT_CLASSIFICATION:
@@ -552,14 +554,10 @@ static inline int r2_ci_scheduler_receipt_visit_query(sqlite3 *work,R2CIPendingV
         if(!r2_evidence_generation_valid(workspace)) return -1;
         query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 "
             "AND receipt NOT IN(?4,?5,?6,?7) ORDER BY receipt LIMIT 1;";break;
-    case R2_CI_VISIT_FORMATION:
-        query="SELECT id FROM main.ci_formation_offer WHERE state=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT 1;";break;
     default:return -1;
     }
     int64_t bound=*through;
-    const char *maximum=kind==R2_CI_VISIT_FORMATION?
-        "SELECT COALESCE(max(id),0) FROM main.ci_formation_offer;":
-        "SELECT COALESCE(max(id),0) FROM main.ci_concept_reasoning;";
+    const char *maximum="SELECT COALESCE(max(id),0) FROM main.ci_concept_reasoning;";
     if(!bound && r2_ci_scalar(work,maximum,&bound)) return -1;
     if(bound<*after) return -1;
     sqlite3_stmt *st=NULL;
