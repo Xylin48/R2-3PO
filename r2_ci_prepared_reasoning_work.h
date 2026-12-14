@@ -1,0 +1,108 @@
+#ifndef R2_CI_PREPARED_REASONING_WORK_H
+#define R2_CI_PREPARED_REASONING_WORK_H
+#include "r2_ci_prepared_concept_selection.h"
+#include "r2_ci_reasoning_model.h"
+
+/* Reasoning writes belong to the original workspace, never the
+ * projected knowledge database. The callback must finish its semantic
+ * checks before returning; the owner publishes nothing on retry. */
+typedef int (*R2CIPreparedReasoningWork)(R2CIPreparedConnections *,void *);
+typedef enum {
+    R2_CI_PREPARED_REASON_WORK_FAILED=-1,R2_CI_PREPARED_REASON_WORK_WAIT=0,
+    R2_CI_PREPARED_REASON_WORK_COMMITTED,R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED
+} R2CIPreparedReasonWorkStatus;
+static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current(R2CIPreparedConnections *p,
+    const size_t quota[5],R2CIPreparedReasoningWork write,void *context,
+    int (*authorize)(void *,int,const char *,const char *,const char *,const char *))
+{
+    if(!quota || !write || !authorize || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_WORK_FAILED;
+    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
+    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS)
+        return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_REASON_WORK_WAIT:R2_CI_PREPARED_REASON_WORK_FAILED;
+    sqlite3 *source=p->episodic,*index=p->knowledge,*work=p->work;
+    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_REASON_WORK_FAILED;
+    R2CIPreparedReasonWorkStatus status=R2_CI_PREPARED_REASON_WORK_FAILED;
+    R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
+    R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
+    int ki=0,wi=0,cleanup=0;
+    if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_current_tx(source,index,&p->manifest,&before) ||
+        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&initial)) goto done;
+    if(sqlite3_set_authorizer(index,r2_ci_prepared_selection_authorize,&kg)!=SQLITE_OK) goto done;
+    ki=1;
+    if(sqlite3_set_authorizer(work,authorize,&wg)!=SQLITE_OK) goto done;
+    wi=1;
+    sqlite3_int64 prior=sqlite3_total_changes64(work);
+    int n=write(p,context);
+    if(sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
+    wi=0;
+    if(sqlite3_set_authorizer(index,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
+    ki=0;
+    if(n<0 || n>1 || kg.denied || wg.denied ||
+        (n==1 && sqlite3_total_changes64(work)<=prior) ||
+        sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(index,NULL) || sqlite3_next_stmt(work,NULL) ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(index,"main")!=SQLITE_TXN_READ ||
+        sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
+        r2_ci_prepared_current_tx(source,index,&p->manifest,&after) || !r2_ci_prepared_cursor_equal(&before,&after) ||
+        r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&checked) ||
+        !r2_ci_delivery_equal(&initial.delivery,&checked.delivery) || !r2_ci_prepared_fk_clean(work)) goto done;
+    if(!n) {status=R2_CI_PREPARED_REASON_WORK_WAIT;goto done;}
+    if(sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work)) goto done;
+    status=R2_CI_PREPARED_REASON_WORK_COMMITTED;
+done:
+    if(wi && sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) cleanup=1;
+    if(ki && sqlite3_set_authorizer(index,NULL,NULL)!=SQLITE_OK) cleanup=1;
+    if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
+    if(r2_ci_prepared_rollback_owned(index)) cleanup=1;
+    if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    return cleanup?R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:status;
+}
+static inline int r2_ci_prepared_reasoning_gap_authorize(void *context,int action,const char *first,
+    const char *second,const char *schema,const char *program)
+{
+    R2CIPreparedExtendedBuildGuard *g=context;
+    if(r2_ci_prepared_extended_build_read_action(action,first,second)) return SQLITE_OK;
+    if(g->work && first && schema && !strcmp(schema,"main")) {
+        if(!program && action==SQLITE_INSERT && !sqlite3_stricmp(first,"ci_extended_gap")) return SQLITE_OK;
+        if(!program && (action==SQLITE_INSERT || action==SQLITE_UPDATE) &&
+            !sqlite3_stricmp(first,"ci_extended_progress_cache_v1")) return SQLITE_OK;
+        if(program && (action==SQLITE_INSERT || action==SQLITE_UPDATE) &&
+            ((!strcmp(program,"ci_extended_gap_audit_i") && !sqlite3_stricmp(first,"ci_extended_audit_epoch")) ||
+             (!strcmp(program,"ci_extended_gap_epoch_i") && !sqlite3_stricmp(first,"ci_extended_gap_epoch_v1")))) return SQLITE_OK;
+    }
+    g->denied=1;return SQLITE_DENY;
+}
+typedef struct {
+    const R2CIConceptSelection *s;
+    size_t position;
+    R2CIExtendedGapReason reason;
+} R2CIPreparedReasoningGap;
+static inline int r2_ci_prepared_reasoning_gap_tx(R2CIPreparedConnections *p,void *context)
+{
+    R2CIPreparedReasoningGap *c=context;const R2CIConceptSelection *s=c->s;
+    sqlite3 *work=p->work;
+    if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || c->position>=s->refresh.sources.count ||
+        !s->extended.next.ref || c->reason<R2_CI_EXT_GAP_MISSING || c->reason>R2_CI_EXT_GAP_INVALID_TEXT ||
+        !r2_evidence_key_equal(&s->extended.next.key,&s->refresh.sources.sources[c->position].key)) return -1;
+    const R2CIConceptObservation *o=&s->refresh.observations[c->position];
+    if(c->reason<R2_CI_EXT_GAP_NO_TEXT) {
+        if(c->reason!=r2_ci_extended_resolution_gap(o->status)) return -1;
+    } else if(!o->exact_observation || o->status!=R2_CI_RESOLVED) return -1;
+    R2CIPreparedConceptStatus status=r2_ci_prepared_selection_current_tx(p,s);
+    if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status<0?-1:0;
+    R2CIConceptReview current={0};R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
+    R2CIConceptRefreshResult result=r2_ci_concept_refresh_finish_owned_tx(p->knowledge,&s->refresh,
+        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&current);
+    if(result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return result==R2_CI_CONCEPT_REFRESH_ERROR?-1:0;
+    if(!r2_ci_concept_same(&current,&s->review)) return 0;
+    const R2CIExtendedProgress *prior=&s->extended.progress;
+    int64_t epoch=0,fence=prior->gap_fence;
+    if(r2_ci_audit_epoch(work,s->thread,&epoch) ||
+        (!prior->gaps && r2_ci_extended_pass_fence_tx(work,prior,s->version,&fence)) ||
+        r2_ci_concept_gap_insert_tx(work,s,prior,o,fence,c->reason) ||
+        r2_ci_extended_gap_advance_tx(work,s->version,&current,prior,&s->extended.next,fence,epoch)) return -1;
+    return 1;
+}
+#endif
