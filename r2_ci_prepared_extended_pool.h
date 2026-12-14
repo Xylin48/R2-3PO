@@ -83,8 +83,10 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_pool_next(R
         }
     }
     R2CIPreparedExtendedLaneStatus rc=r2_ci_prepared_extended_pool_resume(p,quota,pool,read,native,yield,yield_context,receipt);
-    if(rc==R2_CI_PREPARED_EXT_LANE_YIELDED) pool->visit=previous;
-    else if(rc!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED) pool->discover_first=1;
+    /* An empty discovery round can reset its cursor before a resumed
+       flight fails to release. Neither interrupted unit consumes it. */
+    if(rc==R2_CI_PREPARED_EXT_LANE_YIELDED || rc==R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED) pool->visit=previous;
+    else pool->discover_first=1;
     return rc;
 }
 #endif
