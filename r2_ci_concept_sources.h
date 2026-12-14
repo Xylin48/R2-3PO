@@ -56,13 +56,13 @@ static inline int r2_ci_concept_text(sqlite3_stmt *st,int col,char *out,size_t c
 }
 /* Read canonical inputs in the same index snapshot as their review.
  * 1 found, 0 absent, -1 invalid. No implicit semantic classifications. */
-static inline int r2_ci_concept_sources_attention_using_tx(sqlite3 *db,int64_t candidate,
+static inline int r2_ci_concept_sources_attention_owned_tx(sqlite3 *db,int64_t candidate,
     const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review,
-    R2CIIndexBinding layout,const void *expected)
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
 {
     if(!out || !review) return -1;
     *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
-    R2CIConceptReview v={0};int found=r2_ci_concept_review_using_tx(db,candidate,&v,layout,expected);
+    R2CIConceptReview v={0};int found=r2_ci_concept_review_owned_tx(db,candidate,&v,layout,expected,projected);
     if(found!=1) return found;
     R2CIConceptSources s={.candidate=candidate,.target=v.target,.journal=v.journal,
         .history_before=v.review.evidence.history_before,.history_through=v.review.evidence.history_through,
@@ -144,6 +144,14 @@ static inline int r2_ci_concept_sources_attention_using_tx(sqlite3 *db,int64_t c
     }
     *out=s;*review=v;return 1;
 }
+/* The original single-index and single-file callers retain their
+ * existing token resolution. Prepared consumers supply bound tokens
+ * from the independently verified current role pair. */
+static inline int r2_ci_concept_sources_attention_using_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review,
+    R2CIIndexBinding layout,const void *expected)
+{return r2_ci_concept_sources_attention_owned_tx(db,candidate,after,comparison_after,out,review,layout,expected,NULL);}
+
 static inline int r2_ci_concept_sources_attention_tx(sqlite3 *db,int64_t candidate,
     const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review)
 {return r2_ci_concept_sources_attention_using_tx(db,candidate,after,comparison_after,out,review,NULL,NULL);}
