@@ -320,6 +320,9 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         assert(r2_ci_reasoning_save(b,s->work,s->queue,s->index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
         t=saved;r2_ci_reasoning_input_release(&in);
     }
+    /* Prepared pre-decision fixture: actual assessment and synthesis
+       are saved, but neither audit nor stage nor adoption exists yet. */
+    if(seed_boundary==5) return;
     int advanced=0;
     R2CIExtendedAuditResult audit=R2_CI_EXT_AUDIT_PROGRESS;
     for(int i=0;i<roots*2 && audit==R2_CI_EXT_AUDIT_PROGRESS;i++)
@@ -1342,7 +1345,7 @@ static void fixture_archived_inputs(sqlite3 *src)
 static int seed_compatibility(const char *dir,int boundary,int executable)
 {
     char work[4096],queue[4096],index[4096],native[4096];
-    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=4);
+    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=5 && (!executable || boundary<=4));
     const char *names[]={"work","queue","index","native.db"};
     char *paths[]={work,queue,index,native};
     for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++) {
@@ -1366,10 +1369,16 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
     explicit_choice(&s,src,g,53,0,work,boundary);
-    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==1);
+    assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==(boundary==5?0:1));
+    if(boundary==5) {
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==53);
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_synthesis;")==27);
+        assert(!scalar(s.work,"SELECT count(*) FROM ci_extended_audit_cursor;") &&
+            !scalar(s.work,"SELECT count(*) FROM ci_extended_manifest_v1;"));
+    }
     r2_ci_scheduler_close(&s);
     assert(sqlite3_close(src)==SQLITE_OK);
-    printf("Seeded pending extended compatibility boundary %d\n",boundary);
+    printf("Seeded extended compatibility boundary %d\n",boundary);
     return 0;
 }
 
@@ -2697,7 +2706,7 @@ static int run(int eligible)
 int main(int argc,char **argv)
 {
     if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
-        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='4')
+        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='5')
         return seed_compatibility(argv[2],argv[3][0]-'0',0);
     if(argc==4 && !strcmp(argv[1],"--seed-executable") &&
         strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
