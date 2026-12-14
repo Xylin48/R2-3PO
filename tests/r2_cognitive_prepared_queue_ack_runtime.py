@@ -27,7 +27,7 @@ def run(binary):
             queue.execute("CREATE TABLE ci_queue_meta(id INTEGER PRIMARY KEY,token BLOB,target BLOB)")
             queue.execute("INSERT INTO ci_queue_meta VALUES(1,?,?)", TOKENS[1:3])
             queue.execute("CREATE TABLE ci_formation_offer(id INTEGER PRIMARY KEY AUTOINCREMENT,generation BLOB NOT NULL,prior_id INTEGER NOT NULL,turn_id INTEGER NOT NULL,state INTEGER NOT NULL DEFAULT 1 CHECK(state BETWEEN 1 AND 4),candidate INTEGER CHECK(candidate>0),CHECK(state=2 OR candidate IS NULL),UNIQUE(generation,prior_id,turn_id))")
-            queue.execute("INSERT INTO ci_formation_offer(generation,prior_id,turn_id) VALUES(?,3,9)", (b"q"*16,))
+            queue.execute("INSERT INTO ci_formation_offer(generation,prior_id,turn_id) VALUES(?,3,9),(?,9,12)", (b"q"*16,b"q"*16))
             queue.execute("CREATE TABLE ci_test_queue_sideeffect(value INTEGER)")
             queue.commit()
             def check(mode, expected, disposition=(1, None), count=0, head=0, a=0, b=0, busy=None):
@@ -43,6 +43,7 @@ def run(binary):
                     if busy is not None:
                         busy.rollback()
                 assert queue.execute("SELECT state,candidate FROM ci_formation_offer WHERE id=1").fetchone() == disposition
+                assert queue.execute("SELECT state,candidate FROM ci_formation_offer WHERE id=2").fetchone() == (1,None)
                 assert knowledge.execute("SELECT count(*) FROM ci_test_formation_receipt").fetchone() == (count,)
                 assert source.execute(f"SELECT COALESCE(max(sequence),0) FROM {E}").fetchone() == (head,)
                 assert source.execute(f"SELECT after_id FROM {CURSORS[0]}").fetchone() == (a,)
@@ -55,6 +56,10 @@ def run(binary):
                 checks += 1
             check("ack", (0, 1))
             check("write-no-receipt", (-1, 1))
+            check("missing-offer", (-1, 0))
+            check("accept-pending", (-1, 1))
+            check("wrong-row", (-1, 1))
+            check("multi-row", (-1, 1))
             check("owned", (-1, 0))
             check("ack", (-1, 0), busy=source)
             check("ack", (-1, 0), busy=queue)
@@ -84,6 +89,8 @@ def run(binary):
             check("commit-deny", (-1, 1), count=1, head=1, a=1, b=1)
             check("ack", (1, 1), (2, 7), count=1, head=1, a=1, b=1)
             check("ack", (1, 1), (2, 7), count=1, head=1, a=1, b=1)
+            check("no-receipt-terminal", (-1, 1), (2, 7), count=1, head=1, a=1, b=1)
+            check("replace-terminal", (-1, 1), (2, 7), count=1, head=1, a=1, b=1)
             for db in (*dbs, queue):
                 db.close()
     print(f"prepared queue ACK ownership: {checks}/{checks} passed")
