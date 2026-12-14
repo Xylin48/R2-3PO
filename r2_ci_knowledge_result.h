@@ -374,18 +374,16 @@ static inline int r2_ci_adoption_tx(sqlite3 *db,const R2CIConceptReview *review,
 /* Caller owns an index write transaction and has freshly resolved every
  * original supplied native utterance. Return 0 committed/replayed, 1
  * obsolete/ineligible, -1 failure. Caller rolls back nonzero results. */
-static inline int r2_ci_knowledge_result_commit_using_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
-    R2CIIndexBinding layout,const void *expected,R2CIKnowledgeResult *out)
+/* Read-only original eligibility predicate. Return 0 eligible, 1
+ * semantic rejection, -1 error. A terminal disposition can recheck
+ * this predicate without attempting or rolling back a knowledge write. */
+static inline int r2_ci_knowledge_eligible_using_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIIndexBinding layout,const void *expected)
 {
-    if(!out) return -1;
-    *out=(R2CIKnowledgeResult){0};
     if(!db || sqlite3_get_autocommit(db) || !r2_ci_knowledge_operation_valid(o) ||
-        (layout && (sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !layout(db,expected)))) return -1;
-    R2CIKnowledgeResult v={0};int found=r2_ci_knowledge_result_read_using_tx(db,o,layout,expected,&v);
-    if(found<0) return -1;
-    if(found) {*out=v;return 0;}
+        (layout && !layout(db,expected))) return -1;
     R2CIConceptSources s={0};R2CIConceptReview current={0};
-    found=r2_ci_concept_sources_attention_using_tx(db,o->review.candidate,NULL,-1,&s,&current,layout,expected);
+    int found=r2_ci_concept_sources_attention_using_tx(db,o->review.candidate,NULL,-1,&s,&current,layout,expected);
     if(found<0) return -1;
     if(!found || !r2_ci_concept_same(&o->review,&current)) return 1;
     for(size_t i=0;i<o->count;i++) {
@@ -406,7 +404,6 @@ static inline int r2_ci_knowledge_result_commit_using_tx(sqlite3 *db,const R2CIK
             for(;j<s.count;j++) if((s.sources[j].roles&role) && r2_evidence_key_equal(&s.sources[j].key,key)) break;
             if(j==s.count) return 1;
         }
-        if(r2_ci_basis_insert_tx(db,o,&v.basis)) return -1;
     } else {
         if(r2_ci_meta_learning_eligibility(&current.review)!=R2_CI_LEARN_ELIGIBLE) return 1;
         if(o->expanded.receipt) {
@@ -418,6 +415,22 @@ static inline int r2_ci_knowledge_result_commit_using_tx(sqlite3 *db,const R2CIK
         if(r2_ci_adoption_using_tx(db,&current,&existing,layout,expected)<0) return -1;
         if(existing.state==R2_CI_ADOPTION_CURRENT) return 1;
     }
+    return 0;
+}
+
+static inline int r2_ci_knowledge_result_commit_using_tx(sqlite3 *db,const R2CIKnowledgeOperation *o,
+    R2CIIndexBinding layout,const void *expected,R2CIKnowledgeResult *out)
+{
+    if(!out) return -1;
+    *out=(R2CIKnowledgeResult){0};
+    if(!db || sqlite3_get_autocommit(db) || !r2_ci_knowledge_operation_valid(o) ||
+        (layout && (sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !layout(db,expected)))) return -1;
+    R2CIKnowledgeResult v={0};int found=r2_ci_knowledge_result_read_using_tx(db,o,layout,expected,&v);
+    if(found<0) return -1;
+    if(found) {*out=v;return 0;}
+    int eligibility=r2_ci_knowledge_eligible_using_tx(db,o,layout,expected);
+    if(eligibility) return eligibility;
+    if(o->decision.kind==R2_CI_KNOWLEDGE_REAFFIRM && r2_ci_basis_insert_tx(db,o,&v.basis)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
         "INSERT INTO main.ci_knowledge_result(workspace,thread,version,receipt,candidate,kind,reviewed,basis,source_count) "
@@ -438,7 +451,9 @@ static inline int r2_ci_knowledge_result_commit_using_tx(sqlite3 *db,const R2CIK
         "VALUES(?1,?2,?3,?4,?5,?6);",-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<o->count;i++) {
         const R2CIRevision *r=&o->sources[i];int64_t ref=0;
-        if(r2_ci_ref(db,&r->key,&ref)) {rc=SQLITE_ERROR;break;}
+        /* A partition may resolve only an existing projected reference.
+           The canonical authority owns allocation, including no-op INSERTs. */
+        if(layout?r2_ci_ref_read_tx(db,&r->key,&ref)!=1:r2_ci_ref(db,&r->key,&ref)!=0) {rc=SQLITE_ERROR;break;}
         rc=sqlite3_bind_int64(st,1,v.id);
         if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,(int64_t)i+1);
         if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,ref);
