@@ -84,7 +84,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_knowledge_disposition(R2CIPre
     if(!out || !p || !r2_ci_prepared_knowledge_operation_bound(&p->manifest,o)) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedKnowledgeDisposition c={.manifest=&p->manifest,.operation=o,.sweep=sweep,
         .eligibility_rejected=eligibility_rejected,.state=R2_CI_KINTENT_PENDING};
-    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_KNOWLEDGE,
+    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_KNOWLEDGE,o->receipt,
         r2_ci_prepared_knowledge_disposition_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) {out->state=c.state;out->result=c.result;}
     return rc;
