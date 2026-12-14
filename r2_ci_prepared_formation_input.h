@@ -14,11 +14,19 @@ static inline int r2_ci_prepared_formation_offer_bound(const R2CIPreparedManifes
 /* Reuse the existing conversation validity, original user-field and UTF-8
  * rules. The payload belongs to the exact committed observation returned
  * by the prepared adapter, not a preview or a second unrelated read. */
-static inline R2CIFormationPreparation r2_ci_prepared_formation_source(sqlite3 *source,sqlite3 *knowledge,
+typedef struct {
+    R2EvidenceKey key;
+    R2CIPreparedEvidence observed;
+    R2CIFormationPreparation reason;
+    int valid;
+} R2CIPreparedFormationWitness;
+
+static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
-    R2CIRevision *out,char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
+    R2CIRevision *out,char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length,R2CIPreparedFormationWitness *witness)
 {
     *out=(R2CIRevision){0};text[0]=0;*length=0;
+    if(witness) *witness=(R2CIPreparedFormationWitness){0};
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage p={0};
     R2CIPreparedEvidenceStatus status=r2_ci_prepared_evidence_observe(source,knowledge,m,key,read,context,1,&v,&p);
     R2CIFormationPreparation result=R2_CI_FORMATION_WAIT;
@@ -36,8 +44,16 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_source(sqlite3 *
             }
         }
     }
+    if(witness && status==R2_CI_PREPARED_EVIDENCE_RECORDED &&
+        (result==R2_CI_FORMATION_STALE || result==R2_CI_FORMATION_TOO_LARGE))
+        *witness=(R2CIPreparedFormationWitness){.key=*key,.observed=v,.reason=result,.valid=1};
     r2_evidence_scoped_release(&p);return result;
 }
+
+static inline R2CIFormationPreparation r2_ci_prepared_formation_source(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+    R2CIRevision *out,char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
+{return r2_ci_prepared_formation_source_observed(source,knowledge,m,key,read,context,out,text,length,NULL);}
 typedef struct {const R2CIPreparedManifest *manifest;const R2CIFormationInput *input;} R2CIPreparedFormationCheck;
 /* Both independent observations must still be usable in ONE current cut.
  * The later native read can invalidate the earlier one; never expose a
@@ -57,19 +73,20 @@ static inline int r2_ci_prepared_formation_check_tx(sqlite3 *knowledge,void *con
 /* The caller supplies an already selected exact queue offer. No queue
  * disposition or inference happens here. Yield only outside transactions;
  * partial observations can remain durable, but partial text never escapes. */
-static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare(sqlite3 *source,sqlite3 *knowledge,
+static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare_observed(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,const R2CIFormationOffer *offer,R2CISourceReader read,void *context,
-    int (*yield)(void *),void *yield_context,R2CIFormationInput *out)
+    int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIPreparedFormationWitness *witness)
 {
     if(!out) return R2_CI_FORMATION_ERROR;
     *out=(R2CIFormationInput){0};
+    if(witness) *witness=(R2CIPreparedFormationWitness){0};
     if(!read || !r2_ci_prepared_formation_offer_bound(m,offer) ||
         !r2_ci_prepared_delivery_connections(source,knowledge)) return R2_CI_FORMATION_ERROR;
     R2CIFormationInput v={.offer=*offer};
     for(size_t i=0;i<2;i++) {
         if(yield && yield(yield_context)) return R2_CI_FORMATION_YIELDED;
         R2EvidenceKey key={offer->generation,R2_EVIDENCE_LIFE_LOG,i?offer->turn:offer->prior};
-        R2CIFormationPreparation rc=r2_ci_prepared_formation_source(source,knowledge,m,&key,read,context,&v.receipts[i],v.user[i],&v.lengths[i]);
+        R2CIFormationPreparation rc=r2_ci_prepared_formation_source_observed(source,knowledge,m,&key,read,context,&v.receipts[i],v.user[i],&v.lengths[i],witness);
         if(rc!=R2_CI_FORMATION_READY) return rc;
     }
     if(yield && yield(yield_context)) return R2_CI_FORMATION_YIELDED;
@@ -78,4 +95,8 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare(sqlite3 
     if(rc) return rc==1?R2_CI_FORMATION_WAIT:R2_CI_FORMATION_ERROR;
     *out=v;return R2_CI_FORMATION_READY;
 }
+static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,const R2CIFormationOffer *offer,R2CISourceReader read,void *context,
+    int (*yield)(void *),void *yield_context,R2CIFormationInput *out)
+{return r2_ci_prepared_formation_prepare_observed(source,knowledge,m,offer,read,context,yield,yield_context,out,NULL);}
 #endif
