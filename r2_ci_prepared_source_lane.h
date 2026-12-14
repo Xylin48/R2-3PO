@@ -81,7 +81,7 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_preflight(R2CIP
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_SOURCE_LANE_YIELDED;
     R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
     return open==R2_CI_PREPARED_OPEN_CURRENT?R2_CI_PREPARED_SOURCE_LANE_PROGRESS:
-        open==R2_CI_PREPARED_OPEN_INVALID?R2_CI_PREPARED_SOURCE_LANE_ERROR:R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
+        open==R2_CI_PREPARED_OPEN_INVALID?(r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_SOURCE_LANE_ERROR:R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED):R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
 }
 static inline int r2_ci_prepared_source_bounds_valid(const R2EvidenceBounds *b)
 {
