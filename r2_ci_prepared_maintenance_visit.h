@@ -37,6 +37,8 @@ static inline int r2_ci_prepared_history_due_read(sqlite3 *index,void *context)
     if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&aux)) {
         found=r2_ci_history_completed_read(p->work,&b,c->candidate,&last);
         n=r2_ci_history_reduce_observed_tx(index,c->candidate,&reduction);
+        if(n==1) n=r2_ci_history_rotation_match_tx(index,c->candidate,reduction.epoch,reduction.through,
+            reduction.root,reduction.row,reduction.visited,reduction.complete);
     }
     if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
     if(found<0 || n<0) return -1;
