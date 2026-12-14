@@ -38,14 +38,24 @@ static R2CIAdoption adoption(sqlite3 *index,int64_t candidate)
     sql(index,"COMMIT;");return result;
 }
 
-int main(void)
+int main(int argc,char **argv)
 {
-    sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-knowledge-XXXXXX";assert(mkdtemp(dir));
-    char work[256],queue[256],index[256];
-    assert(snprintf(work,sizeof(work),"%s/work",dir)>0);
-    assert(snprintf(queue,sizeof(queue),"%s/queue",dir)>0);
-    assert(snprintf(index,sizeof(index),"%s/index",dir)>0);
-    assert(!sqlite3_open(":memory:",&src));
+    int seed=0;
+    if(argc==3 && !strcmp(argv[1],"--seed-prepared-reaffirm")) seed=1;
+    else if(argc==3 && !strcmp(argv[1],"--seed-prepared-adopt")) seed=2;
+    else if(argc!=1) return 2;
+    sqlite3 *src=NULL;char temporary[]="/tmp/r2-ci-knowledge-XXXXXX";
+    const char *dir=seed?argv[2]:mkdtemp(temporary);
+    assert(dir && dir[0]=='/');
+    char work[4096],queue[4096],index[4096],native[4096];
+    const char *names[]={"work","queue","index","native.db"};
+    char *paths[]={work,queue,index,native};
+    for(size_t i=0;i<4;i++) {
+        int n=snprintf(paths[i],sizeof(work),"%s/%s",dir,names[i]);
+        assert(n>0 && (size_t)n<sizeof(work));
+        if(seed) assert(access(paths[i],F_OK)!=0);
+    }
+    assert(!sqlite3_open(seed?native:":memory:",&src));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
         "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
@@ -91,6 +101,12 @@ int main(void)
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     thread=saved;r2_ci_reasoning_input_release(&in);
     R2CIKnowledgeOperation pending={0};assert(r2_ci_knowledge_pending_read(s.work,&b->workspace,0,&pending)==1);
+    if(seed==1) {
+        int64_t receipt_id=pending.receipt;
+        r2_ci_scheduler_close(&s);
+        assert(sqlite3_close(src)==SQLITE_OK);
+        printf("%" PRId64 "\n",receipt_id);return 0;
+    }
     int64_t receipt=0;R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     R2CIKnowledgeOperation bounded={0};
     assert(r2_ci_knowledge_pending_read_range(s.work,&b->workspace,0,pending.receipt-1,&bounded)==0);
@@ -128,6 +144,12 @@ int main(void)
     assert(r2_ci_reasoning_save(b,s.work,s.queue,s.index,&sel,&d,reader,src,&saved)==R2_CI_CONCEPT_OK);
     thread=saved;r2_ci_reasoning_input_release(&in);
     assert(r2_ci_knowledge_pending_read(s.work,&b->workspace,0,&pending)==1 && pending.decision.kind==R2_CI_KNOWLEDGE_ADOPT);
+    if(seed==2) {
+        int64_t receipt_id=pending.receipt;
+        r2_ci_scheduler_close(&s);
+        assert(sqlite3_close(src)==SQLITE_OK);
+        printf("%" PRId64 "\n",receipt_id);return 0;
+    }
     assert(r2_ci_knowledge_pending_step(b,s.work,s.queue,s.index,0,reader,src,&receipt,&state)==1 && state==R2_CI_KINTENT_APPLIED);
     R2CIAdoption learned=adoption(s.index,candidate);
     assert(learned.id>0 && learned.state==R2_CI_ADOPTION_CURRENT);
