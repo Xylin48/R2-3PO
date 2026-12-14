@@ -29,6 +29,7 @@ typedef struct {
     R2CIExtendedSynthesis tail,page;
     R2CIExtendedAuditResult result;
     int shared_layout; /* explicit transaction mode; 1 shared, 2 prepared pair */
+    unsigned char placement[32]; /* prepared placement and knowledge identities */
 } R2CIExtendedAudit;
 
 static inline int r2_ci_extended_audit_store(sqlite3 *db,R2CIExtendedAuditStore *out)
@@ -62,17 +63,22 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_current(
  * streaming. Both role pointers intentionally identify one connection. */
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_owned_tx(
     sqlite3 *work,sqlite3 *index,const R2CICoordinator *binding,int64_t thread,int64_t version,
-    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,int mode,R2CIExtendedAudit *out)
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,const unsigned char *placement,int mode,R2CIExtendedAudit *out)
 {
     if(!out) return R2_CI_EXT_AUDIT_ERROR;
     *out=(R2CIExtendedAudit){0};
     if(!work || !index || !binding || !layout || thread<=0 || version<=0 ||
         sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
-        (mode==R2_CI_EXT_AUDIT_SHARED?(work!=index || projected!=NULL):
-         mode==R2_CI_EXT_AUDIT_PREPARED?(work==index || !projected):1) ||
+        (mode==R2_CI_EXT_AUDIT_SHARED?(work!=index || projected!=NULL || placement!=NULL):
+         mode==R2_CI_EXT_AUDIT_PREPARED?(work==index || !projected || !placement):1) ||
         !layout(index,expected)) return R2_CI_EXT_AUDIT_ERROR;
     R2CIExtendedAudit a={.version=version,.result=R2_CI_EXT_AUDIT_PROGRESS,.shared_layout=mode};
     a.work.db=work;a.index.db=index;
+    if(mode==R2_CI_EXT_AUDIT_PREPARED) {
+        R2EvidenceGeneration p={0},k={0};memcpy(p.bytes,placement,16);memcpy(k.bytes,placement+16,16);
+        if(!r2_evidence_generation_valid(&p) || !r2_evidence_generation_valid(&k)) return R2_CI_EXT_AUDIT_ERROR;
+        memcpy(a.placement,placement,32);
+    }
     if(r2_ci_scalar(work,"PRAGMA main.schema_version;",&a.work.schema_version) ||
         r2_ci_scalar(index,"PRAGMA main.schema_version;",&a.index.schema_version))
         return R2_CI_EXT_AUDIT_ERROR;
@@ -102,7 +108,7 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_owned_tx(
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin_shared_tx(
     sqlite3 *db,const R2CICoordinator *binding,int64_t thread,int64_t version,
     R2CIIndexBinding layout,const void *expected,R2CIExtendedAudit *out)
-{return r2_ci_extended_audit_begin_owned_tx(db,db,binding,thread,version,layout,expected,NULL,R2_CI_EXT_AUDIT_SHARED,out);}
+{return r2_ci_extended_audit_begin_owned_tx(db,db,binding,thread,version,layout,expected,NULL,NULL,R2_CI_EXT_AUDIT_SHARED,out);}
 
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_begin(
     const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
