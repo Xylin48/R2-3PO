@@ -567,10 +567,98 @@ def exercise_native_reference(index, extension):
         print('Production C reference, owner and revision statements project through the prepared split.')
 
 
+def advance_first_owner(db):
+    db.execute('UPDATE ci_owner_probe SET observation=observation+1 WHERE owner=(SELECT min(owner) FROM ci_owner_probe)')
+
+
+def interrupt_worker(root, point):
+    import os
+    import signal
+    from r2_cognitive_split_index_experiment import load_manifest, open_role
+
+    def stop():
+        print(point, flush=True)
+        os.kill(os.getpid(), signal.SIGKILL)
+
+    delivery = load_manifest(root)
+    with (closing(open_role(root, 'episodic')) as source, closing(open_role(root, 'knowledge')) as target):
+        if point == 'inside-source':
+            def staged(db):
+                advance_first_owner(db)
+                stop()
+
+            write_reference_group(source, target, delivery, staged)
+        elif point == 'before-target-commit':
+            def before_commit(action, argument, *_):
+                if action == sqlite3.SQLITE_TRANSACTION and argument == 'COMMIT':
+                    stop()
+                return sqlite3.SQLITE_OK
+
+            target.set_authorizer(before_commit)
+            project_next(source, target, delivery)
+        elif point == 'after-target-commit':
+            if project_next(source, target, delivery) is None:
+                raise AssertionError('no pending group at interruption boundary')
+            stop()
+        raise AssertionError(f'interruption worker did not stop at {point}')
+
+
+def exercise_interruption(index):
+    import signal
+    import subprocess
+    import sys
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
+
+    def interrupt(root, point):
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), '--interrupt-worker', str(root), point],
+            capture_output=True, text=True, timeout=20)
+        if result.returncode != -signal.SIGKILL or result.stdout.strip() != point:
+            raise AssertionError(f'interruption missed {point}: {result.returncode}, {result.stdout!r}, {result.stderr!r}')
+
+    def observation(db):
+        return db.execute('SELECT observation FROM ci_owner_probe ORDER BY owner LIMIT 1').fetchone()[0]
+
+    for mode in ('delete', 'wal'):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'split'
+            enroll_index(root, assemble_index(index, root))
+            delivery = load_manifest(root)
+            for role in ('episodic', 'knowledge'):
+                with closing(open_role(root, role)) as db:
+                    if db.execute(f'PRAGMA journal_mode={mode}').fetchone() != (mode,):
+                        raise AssertionError(f'could not set {mode}')
+            interrupt(root, 'inside-source')
+            with (closing(open_role(root, 'episodic')) as source, closing(open_role(root, 'knowledge')) as target):
+                baseline = observation(source)
+                if observation(target) != baseline or project_next(source, target, delivery) is not None:
+                    raise AssertionError('interrupted source group leaked')
+                group = write_reference_group(source, target, delivery, advance_first_owner)
+            interrupt(root, 'before-target-commit')
+            with closing(open_role(root, 'knowledge')) as target, transaction(target):
+                if observation(target) != baseline or target_cursor(target, delivery) != (0, delivery.base):
+                    raise AssertionError('interrupted destination transaction leaked')
+            interrupt(root, 'after-target-commit')
+            with (closing(open_role(root, 'episodic')) as source, closing(open_role(root, 'knowledge')) as target):
+                with transaction(source):
+                    if source_cursor(source, delivery) != (0, delivery.base):
+                        raise AssertionError('interrupted destination delivery acknowledged too early')
+                with transaction(target):
+                    if observation(target) != baseline+1 or target_cursor(target, delivery) != (group.last, group.digest):
+                        raise AssertionError('committed target group was lost')
+                if not deliver_one(source, target, delivery) or deliver_one(source, target, delivery):
+                    raise AssertionError('interrupted target receipt did not reconcile exactly once')
+                if observation(target) != baseline+1:
+                    raise AssertionError('restart replay applied the original mutation again')
+    print('Prepared split recovers from process death at three commit boundaries in DELETE and WAL modes.')
+
+
 if __name__ == '__main__':
     import sys
 
-    if '--prepared-index' in sys.argv:
+    if len(sys.argv) == 4 and sys.argv[1] == '--interrupt-worker':
+        interrupt_worker(Path(sys.argv[2]), sys.argv[3])
+    elif '--prepared-index' in sys.argv:
         parser = ArgumentParser(description=__doc__)
         parser.add_argument('--prepared-index', type=Path, required=True)
         parser.add_argument('--reference-extension', type=Path)
@@ -579,6 +667,7 @@ if __name__ == '__main__':
         exercise_prepared_index(index)
         exercise_split_binding(index)
         exercise_knowledge_writer(index)
+        exercise_interruption(index)
         if args.reference_extension is not None:
             exercise_native_reference(index, args.reference_extension)
     else:
