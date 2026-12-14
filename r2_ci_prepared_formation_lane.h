@@ -38,6 +38,7 @@ typedef struct {
     const R2CIPreparedManifest *manifest;
     const R2CIFormationOffer *offer;
     R2CIFormationState requested,committed;
+    const R2CIPreparedFormationWitness *witness;
     R2CIFormationResult result;
 } R2CIPreparedFormationTerminal;
 /* The source cut and knowledge snapshot stay pinned through queue commit.
@@ -56,23 +57,46 @@ static inline int r2_ci_prepared_formation_terminal_callback(sqlite3 *queue,sqli
         if(r2_ci_formation_ack_projected_tx(queue,knowledge,c->offer,r2_ci_prepared_knowledge_bound_tx,c->manifest,&target,&c->result)!=1) return -1;
         c->committed=R2_CI_FORM_DECIDED;return 1;
     }
-    if(actual.state!=R2_CI_FORM_PENDING && actual.state!=c->requested) return -1;
+    if(actual.state==c->requested && !actual.candidate) {c->committed=c->requested;return 1;}
+    if(actual.state!=R2_CI_FORM_PENDING) return -1;
+    /* A new terminal non-result requires the original observation.
+       A replay without that observation may ACK a result or verify a
+       previous terminal state, but cannot invent a new disposition. */
+    const R2CIPreparedFormationWitness *w=c->witness;
+    if(!w || !w->valid || w->key.owner!=R2_EVIDENCE_LIFE_LOG ||
+        memcmp(w->key.generation.bytes,c->offer->generation.bytes,16) ||
+        (w->key.id!=c->offer->prior && w->key.id!=c->offer->turn) ||
+        (c->requested==R2_CI_FORM_OBSOLETE?w->reason!=R2_CI_FORMATION_STALE:
+         w->reason!=R2_CI_FORMATION_TOO_LARGE)) return -1;
+    const R2CIPreparedEvidence *v=&w->observed;
+    if(v->resolution==R2_CI_RESOLVED) {
+        if(!v->ref) return -1;
+    } else if(c->requested==R2_CI_FORM_DEFERRED ||
+        (v->resolution!=R2_CI_MISSING && v->resolution!=R2_CI_GENERATION_CHANGED)) return -1;
+    n=r2_ci_prepared_evidence_current_tx(knowledge,&w->key,v);
+    if(n!=1) return n;
     if(r2_ci_formation_offer_finish_using_tx(queue,r2_ci_queue_legacy_identity,NULL,c->offer,c->requested,0)) return -1;
     c->committed=c->requested;return 1;
 }
-static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal(R2CIPreparedConnections *p,
-    const R2CIFormationOffer *offer,R2CIFormationState requested,R2CIFormationState *committed,R2CIFormationResult *out)
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal_observed(R2CIPreparedConnections *p,
+    const R2CIFormationOffer *offer,R2CIFormationState requested,const R2CIPreparedFormationWitness *witness,
+    R2CIFormationState *committed,R2CIFormationResult *out)
 {
     if(!committed || !out) return R2_CI_PREPARED_ACK_FAILED;
     *committed=0;*out=(R2CIFormationResult){0};
     if(!r2_ci_prepared_formation_connections(p) || !r2_ci_prepared_formation_offer_bound(&p->manifest,offer) ||
         (requested!=R2_CI_FORM_OBSOLETE && requested!=R2_CI_FORM_DEFERRED)) return R2_CI_PREPARED_ACK_FAILED;
-    R2CIPreparedFormationTerminal c={.manifest=&p->manifest,.offer=offer,.requested=requested};
+    R2CIPreparedFormationTerminal c={.manifest=&p->manifest,.offer=offer,.requested=requested,.witness=witness};
     R2CIPreparedAckResult rc=r2_ci_prepared_formation_disposition_current(p->episodic,p->knowledge,p->queue,
         &p->manifest,r2_ci_prepared_formation_terminal_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) {*committed=c.committed;*out=c.result;}
     return rc;
 }
+/* Existing explicit replay interface: no witness means no new non-result. */
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal(R2CIPreparedConnections *p,
+    const R2CIFormationOffer *offer,R2CIFormationState requested,R2CIFormationState *committed,R2CIFormationResult *out)
+{return r2_ci_prepared_formation_terminal_observed(p,offer,requested,NULL,committed,out);}
+
 /* One bounded projection recovery OR one finite offer visit per call.
  * A blocked/invalid offer advances the disposable round. Foreground
  * yield restores its position as in the existing scheduler, never
@@ -103,7 +127,9 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     R2CIFormationOffer offer={0};n=r2_ci_prepared_formation_offer_read(p,selected,&offer);
     if(n<0) return R2_CI_PREPARED_LANE_ERROR;
     if(!n || offer.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_LANE_PROGRESS;
-    R2CIPreparedFormationStatus visit=r2_ci_prepared_formation_visit(p,selected,read,context,yield,yield_context,out,&report->replayed);
+    R2CIPreparedFormationWitness witness={0};R2CIFormationOffer observed={0};
+    R2CIPreparedFormationStatus visit=r2_ci_prepared_formation_visit_observed(p,selected,read,context,yield,yield_context,
+        out,&report->replayed,&observed,&witness);
     report->visit=visit;
     if(visit==R2_CI_PREPARED_FORM_YIELDED) {*cursor=saved;report->selected=0;return R2_CI_PREPARED_LANE_YIELDED;}
     if(visit==R2_CI_PREPARED_FORM_ERROR) return R2_CI_PREPARED_LANE_ERROR;
@@ -115,8 +141,12 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     if(visit==R2_CI_PREPARED_FORM_ACKED) report->disposition=R2_CI_FORM_DECIDED;
     if(visit==R2_CI_PREPARED_FORM_STALE || visit==R2_CI_PREPARED_FORM_TOO_LARGE) {
         R2CIFormationState requested=visit==R2_CI_PREPARED_FORM_STALE?R2_CI_FORM_OBSOLETE:R2_CI_FORM_DEFERRED;
-        R2CIPreparedAckResult rc=r2_ci_prepared_formation_terminal(p,&offer,requested,&report->disposition,&report->replayed);
-        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+        if(!r2_ci_formation_offer_same(&offer,&observed) || !witness.valid) return R2_CI_PREPARED_LANE_ERROR;
+        if(yield && yield(yield_context)) {*cursor=saved;report->selected=0;return R2_CI_PREPARED_LANE_YIELDED;}
+        R2CIPreparedAckResult rc=r2_ci_prepared_formation_terminal_observed(p,&offer,requested,&witness,&report->disposition,&report->replayed);
+        if(rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED)
+            return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_ACK_NO_RECEIPT) {report->visit=R2_CI_PREPARED_FORM_WAIT;return R2_CI_PREPARED_LANE_PROGRESS;}
         if(rc!=R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_LANE_ERROR;
     }
     return R2_CI_PREPARED_LANE_PROGRESS;
