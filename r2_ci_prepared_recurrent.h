@@ -69,7 +69,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_projection(R2CIPre
     R2CIYield yield,void *yield_ctx,R2CIPreparedRecurrentReport *out)
 {
     R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(open==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_TICK_ERROR;
+    if(open==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
+        R2_CI_PREPARED_TICK_ERROR:R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
     if(open==R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_TICK_IDLE;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedGroup group={0};out->recovered_projection=1;
@@ -130,6 +131,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
         /* A preceding unit can have published canonical changes. */
         R2CIPreparedOpenState cut=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
         if(cut==R2_CI_PREPARED_OPEN_INVALID) {
+            if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             t->blocked|=R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION;break;
         }
         if(cut!=R2_CI_PREPARED_OPEN_CURRENT) {out->maintenance_projection_wait=1;break;}
@@ -273,6 +275,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedC
         if(kind && rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             r->knowledge_next=kind==R2_CI_KNOWLEDGE_HYPOTHESIS?R2_CI_KNOWLEDGE_ASSOCIATION:R2_CI_KNOWLEDGE_HYPOTHESIS;
     }
+    if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
     out->step.status=rc==R2_CI_PREPARED_TICK_PROGRESS?R2_CI_RECURRENT_PROGRESS:
         rc==R2_CI_PREPARED_TICK_IDLE?R2_CI_RECURRENT_IDLE:
         rc==R2_CI_PREPARED_TICK_YIELDED?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_BLOCKED;
