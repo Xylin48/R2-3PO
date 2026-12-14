@@ -35,13 +35,13 @@ static inline int r2_ci_prepared_knowledge_publish_callback(sqlite3 *knowledge,v
         state!=R2_CI_KINTENT_PENDING || !r2_ci_knowledge_operation_same(c->operation,&actual)) return -1;
     /* A concurrent exact publication wins before any eligibility test. */
     R2CIKnowledgeResult result={0};
-    int n=r2_ci_knowledge_result_read_using_tx(knowledge,&actual,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&result);
+    int n=r2_ci_knowledge_result_read_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&result);
     if(n<0) return -1;
     if(n==1) {c->semantic=0;return 0;}
     R2CIPreparedKnowledgeSweepStatus sweep=r2_ci_prepared_knowledge_sweep_tx(knowledge,&p->manifest,&actual,c->sweep);
     if(sweep==R2_CI_PREPARED_KSWEEP_WAIT) {c->semantic=2;return -1;}
     if(sweep!=R2_CI_PREPARED_KSWEEP_READY) return -1;
-    c->semantic=r2_ci_knowledge_result_commit_using_tx(knowledge,&actual,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&result);
+    c->semantic=r2_ci_knowledge_result_commit_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&result);
     return c->semantic==0?0:-1;
 }
 typedef struct {
@@ -67,12 +67,12 @@ static inline int r2_ci_prepared_knowledge_disposition_callback(sqlite3 *work,sq
     R2CIPreparedKnowledgeSweepStatus sweep=r2_ci_prepared_knowledge_sweep_tx(knowledge,c->manifest,c->operation,c->sweep);
     if(sweep==R2_CI_PREPARED_KSWEEP_ERROR) return -1;
     if(sweep==R2_CI_PREPARED_KSWEEP_READY && c->eligibility_rejected) {
-        n=r2_ci_knowledge_eligible_using_tx(knowledge,c->operation,r2_ci_prepared_knowledge_bound_tx,c->manifest);
+        n=r2_ci_knowledge_eligible_named_using_tx(knowledge,c->operation,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,c->manifest);
         if(n<0) return -1;
         if(n==1) sweep=R2_CI_PREPARED_KSWEEP_OBSOLETE;
     }
     if(sweep!=R2_CI_PREPARED_KSWEEP_OBSOLETE) return 0;
-    if(r2_ci_knowledge_ack_named_tx(work,R2_CI_MANIFEST_NAMES_WORKSPACE,c->operation,R2_CI_KINTENT_OBSOLETE)) return -1;
+    if(r2_ci_knowledge_ack_named_tx(work,R2_CI_MANIFEST_NAMES_LEGACY,c->operation,R2_CI_KINTENT_OBSOLETE)) return -1;
     c->state=R2_CI_KINTENT_OBSOLETE;return 1;
 }
 static inline R2CIPreparedAckResult r2_ci_prepared_knowledge_disposition(R2CIPreparedConnections *p,
