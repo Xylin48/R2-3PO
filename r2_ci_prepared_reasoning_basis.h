@@ -109,7 +109,8 @@ static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh(sqlite
     if(yield && yield(yield_context)) return R2_CI_PREPARED_BASIS_YIELDED;
     R2CIPreparedBasisCheck c={m,&b,R2_CI_PREPARED_BASIS_ERROR};
     int rc=r2_ci_prepared_read_current(source,knowledge,m,r2_ci_prepared_reason_basis_check,&c);
-    if(rc) return rc==1?R2_CI_PREPARED_BASIS_WAIT:R2_CI_PREPARED_BASIS_ERROR;
+    if(rc) return rc==-2?R2_CI_PREPARED_BASIS_RECOVERY_REQUIRED:
+        rc==1?R2_CI_PREPARED_BASIS_WAIT:R2_CI_PREPARED_BASIS_ERROR;
     *out=b;return c.status;
 }
 #endif
