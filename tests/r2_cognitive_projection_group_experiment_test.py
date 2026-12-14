@@ -424,7 +424,17 @@ def exercise_split_binding(index):
         with (closing(open_role(first, 'episodic')) as source,
               closing(open_role(first, 'knowledge')) as restored):
             expect_refusal(lambda: project_next(source, restored, load_manifest(first)), 'cursor mismatch')
-        print('Prepared split rejects missing, swapped, foreign, drifted and independently restored roles.')
+            from r2_cognitive_single_file import physical_catalog_digest
+            name, ddl = restored.execute(
+                "SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' "
+                "AND tbl_name='ci_source_revision' ORDER BY rowid LIMIT 1").fetchone()
+            before = physical_catalog_digest(restored)
+            restored.execute(f'DROP TRIGGER "{name}"')
+            restored.execute(ddl)
+            if physical_catalog_digest(restored) != before:
+                raise AssertionError('trigger order fixture unexpectedly changed the sorted DDL')
+            expect_refusal(lambda: project_next(source, restored, load_manifest(first)), 'catalog differs')
+        print('Prepared split rejects foreign, swapped, restored, catalog-drifted and trigger-reordered roles.')
 
 
 def exercise_knowledge_writer(index):

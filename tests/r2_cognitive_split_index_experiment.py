@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile
 from r2_cognitive_projection_experiment import Binding, INDEX_APPLICATION_ID, TABLES, install_capture, one, transaction
 from r2_cognitive_projection_delivery_experiment import KNOWLEDGE_APPLICATION_ID
 from r2_cognitive_single_file import (
-    audit, check_integrity, copy_table, objects, physical_catalog_digest, sequence_rows,
+    audit, check_integrity, copy_table, objects, sequence_rows,
     validate_local_dependencies,
 )
 from r2_cognitive_topology_inventory import index_partition, schema_catalog
@@ -18,7 +18,7 @@ from r2_cognitive_projection_group_experiment import install_groups
 from r2_cognitive_projection_group_delivery_experiment import (
     GroupDelivery, prepare_source, prepare_target, source_cursor, target_cursor,
 )
-from r2_cognitive_split_role_experiment import RolePair, install_role
+from r2_cognitive_split_role_experiment import RolePair, install_role, split_catalog_digest
 
 MANIFEST = "split-projection.json"
 
@@ -92,7 +92,7 @@ def assemble_role(source, target, catalog, tables, application_id):
             raise ValueError("split catalog or allocation sequence differs")
         check_integrity(target)
         validate_local_dependencies(target)
-        return physical_catalog_digest(target)
+        return split_catalog_digest(target)
 
 
 def verify_placement(original, rebuilt, role, tables, triggers):
@@ -151,7 +151,7 @@ def open_role(root, role):
 def manifest_record(delivery):
     pair = delivery.pair
     return {
-        "format": 2,
+        "format": 3,
         "delivery": [field.hex() for field in delivery.identity()],
         "placement": pair.placement.hex(),
         "catalogs": {"episodic": pair.episodic.hex(), "knowledge": pair.knowledge.hex()},
@@ -203,7 +203,7 @@ def enroll_index(root, roles):
     with closing(open_role(root, "episodic")) as source, closing(open_role(root, "knowledge")) as target:
         for role, db in (("episodic", source), ("knowledge", target)):
             path, seal = roles[role]
-            if path != root / f"{role}.db" or physical_catalog_digest(db) != seal:
+            if path != root / f"{role}.db" or split_catalog_digest(db) != seal:
                 raise ValueError("prepared catalog differs before enrollment")
         witness = one(source, "SELECT workspace,queue,target,journal FROM main.ci_runtime_set_v1")
         binding = Binding(*witness, os.urandom(16))

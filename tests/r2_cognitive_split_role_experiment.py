@@ -1,6 +1,7 @@
 """External placement witness for enrolled, detached split-index roles."""
 from contextlib import contextmanager
 from dataclasses import dataclass
+import hashlib
 
 from r2_cognitive_projection_experiment import TABLES, one, token
 from r2_cognitive_single_file import physical_catalog_digest
@@ -38,6 +39,17 @@ def mirror_programs():
             yield name, sql
 
 
+def split_catalog_digest(db):
+    """Bind exact DDL and relative trigger order for each SQLite table."""
+    digest = hashlib.sha256(b"R2-CI-split-catalog-v1\0" + physical_catalog_digest(db))
+    for name, in db.execute("SELECT name FROM main.sqlite_schema WHERE type='trigger' "
+                            "ORDER BY tbl_name,rowid"):
+        encoded = name.encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big"))
+        digest.update(encoded)
+    return digest.digest()
+
+
 def verify_role(db, pair, role):
     if pair is None:
         if has_role(db):
@@ -46,7 +58,7 @@ def verify_role(db, pair, role):
     if not has_role(db) or one(db, f"SELECT id,placement,role FROM main.{ROLE}") != (1, pair.placement, role):
         raise ValueError("split role placement differs")
     seal = pair.episodic if role == "episodic" else pair.knowledge
-    if physical_catalog_digest(db) != seal:
+    if split_catalog_digest(db) != seal:
         raise ValueError("split role catalog differs")
     if role == "knowledge":
         for name, sql in mirror_programs():
@@ -63,7 +75,7 @@ def install_role(db, placement, role):
     if role == "knowledge":
         for _, sql in mirror_programs():
             db.execute(sql)
-    return physical_catalog_digest(db)
+    return split_catalog_digest(db)
 
 
 @contextmanager
