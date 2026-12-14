@@ -207,10 +207,13 @@ static inline int r2_ci_cue_events_tx(sqlite3 *db,const R2EvidenceKey endpoints[
     *count=n;return 0;
 }
 
-static inline int r2_ci_cue_materialize_tx(sqlite3 *db,int64_t candidate,const R2CICueEvent *event)
+static inline int r2_ci_cue_materialize_owned_tx(sqlite3 *db,int64_t candidate,const R2CICueEvent *event,int projected)
 {
     int64_t a=0,b=0;
-    if(r2_ci_ref(db,&event->anchor,&a) || r2_ci_ref(db,&event->source,&b)) return -1;
+    if(projected) {
+        int anchor=r2_ci_ref_read_tx(db,&event->anchor,&a),source=r2_ci_ref_read_tx(db,&event->source,&b);
+        if(anchor!=1 || source!=1) return anchor<0 || source<0?-1:1;
+    } else if(r2_ci_ref(db,&event->anchor,&a) || r2_ci_ref(db,&event->source,&b)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
         "INSERT INTO main.ci_candidate_cue(candidate,source,anchor,queue,offer) "
@@ -315,10 +318,55 @@ static inline int r2_ci_cue_visit_tx(sqlite3 *db,int64_t global,int64_t *candida
     return 0;
 }
 
-/* One bounded migration chunk or one candidate opportunity. Bootstrap
- * remains atomic. Only the visit cursor may advance on a candidate
- * failure; its event cursor and materialized evidence never do.
- * No native reads, inference or classification. */
+/* Move only the scheduler's visit position, or complete one bootstrap
+ * chunk. Publication runs in a second transaction so a blocked candidate
+ * cannot prevent a later one from receiving a visit. */
+static inline int r2_ci_cue_reconcile_select_tx(sqlite3 *db,R2CICueReconcile *out)
+{
+    if(!db || !out || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+    R2EvidenceGeneration q={0};int64_t offer=0,global=0;int done=0;
+    R2CICueReconcile v={0};
+    if(r2_ci_cue_state_tx(db,&q,&offer,&done,&global) ||
+        (done?r2_ci_cue_visit_tx(db,global,&v.candidate):r2_ci_cue_bootstrap_tx(db,q,offer,&v))) return -1;
+    *out=v;
+    return v.bootstrap || v.candidate?1:0;
+}
+
+/* Materialization and the candidate's event cursor are one transaction.
+ * Projected callers must already own a fenced knowledge write. A missing
+ * projected reference returns 1 for retry, with rollback by the owner. */
+static inline int r2_ci_cue_reconcile_apply_tx(sqlite3 *db,int64_t candidate,int projected,R2CICueReconcile *out)
+{
+    if(!db || !out || candidate<=0 || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+    R2CICueReconcile v={.candidate=candidate};
+    R2EvidenceKey endpoints[2]={0};R2CICueEvent events[R2_CI_CUE_RECONCILE_BATCH]={0};
+    if(r2_ci_cue_candidate_tx(db,candidate,endpoints,&v.after)!=1 ||
+        r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&v.through) ||
+        v.through<v.after ||
+        r2_ci_cue_events_tx(db,endpoints,v.after,v.through,R2_CI_CUE_RECONCILE_BATCH,events,&v.visited)) return -1;
+    for(size_t i=0;i<v.visited;i++) {
+        int rc=r2_ci_cue_materialize_owned_tx(db,candidate,&events[i],projected);
+        if(rc) return rc;
+    }
+    int64_t next=v.visited==R2_CI_CUE_RECONCILE_BATCH?events[v.visited-1].id:v.through;
+    int ok=1;
+    if(next!=v.after) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(db,
+            "INSERT INTO main.ci_cue_reconcile_candidate(candidate,after_event) VALUES(?1,?2) "
+            "ON CONFLICT(candidate) DO UPDATE SET after_event=excluded.after_event;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.candidate);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+        R2EvidenceKey saved[2]={0};int64_t cursor=0;
+        if(ok) ok=r2_ci_cue_candidate_tx(db,v.candidate,saved,&cursor)==1 && cursor==next &&
+            r2_evidence_key_equal(&saved[0],&endpoints[0]) && r2_evidence_key_equal(&saved[1],&endpoints[1]);
+    }
+    if(!ok) return -1;
+    *out=v;return 0;
+}
+
 static inline int r2_ci_cue_reconcile_step_using(sqlite3 *db,R2CIIndexBinding layout,
     const void *expected,R2CICueReconcile *out)
 {
@@ -326,44 +374,15 @@ static inline int r2_ci_cue_reconcile_step_using(sqlite3 *db,R2CIIndexBinding la
     *out=(R2CICueReconcile){0};
     if(!db || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2EvidenceGeneration q={0};int64_t offer=0,global=0;int done=0;
     R2CICueReconcile v={0};
-    int ok=(!layout || layout(db,expected)) && !r2_ci_cue_state_tx(db,&q,&offer,&done,&global);
-    if(ok && !done) {
-        ok=!r2_ci_cue_bootstrap_tx(db,q,offer,&v);
-        if(r2_ci_finish(db,ok && (!layout || layout(db,expected)))) return -1;
-        *out=v;return 1;
-    }
-    if(ok) ok=!r2_ci_cue_visit_tx(db,global,&v.candidate);
-    if(r2_ci_finish(db,ok && (!layout || layout(db,expected)))) return -1;
+    int selected=(!layout || layout(db,expected))?r2_ci_cue_reconcile_select_tx(db,&v):-1;
+    if(r2_ci_finish(db,selected>=0 && (!layout || layout(db,expected)))) return -1;
+    if(v.bootstrap) {*out=v;return 1;}
     if(!v.candidate) return 0;
     /* Expose the failed visit's identity without claiming event progress. */
     out->candidate=v.candidate;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    sqlite3_stmt *st=NULL;int rc=SQLITE_OK;
-    R2EvidenceKey endpoints[2]={0};R2CICueEvent events[R2_CI_CUE_RECONCILE_BATCH]={0};
-    ok=!layout || layout(db,expected);
-    if(ok && v.candidate) {
-        ok=r2_ci_cue_candidate_tx(db,v.candidate,endpoints,&v.after)==1 &&
-            !r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&v.through) &&
-            v.through>=v.after;
-        if(ok) ok=!r2_ci_cue_events_tx(db,endpoints,v.after,v.through,R2_CI_CUE_RECONCILE_BATCH,events,&v.visited);
-        for(size_t i=0;ok && i<v.visited;i++) ok=!r2_ci_cue_materialize_tx(db,v.candidate,&events[i]);
-        int64_t next=v.visited==R2_CI_CUE_RECONCILE_BATCH?events[v.visited-1].id:v.through;
-        if(ok && next!=v.after) {
-            st=NULL;
-            rc=sqlite3_prepare_v2(db,
-                "INSERT INTO main.ci_cue_reconcile_candidate(candidate,after_event) VALUES(?1,?2) "
-                "ON CONFLICT(candidate) DO UPDATE SET after_event=excluded.after_event;",-1,&st,NULL);
-            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,v.candidate);
-            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,next);
-            if(rc==SQLITE_OK) rc=sqlite3_step(st);
-            ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
-            R2EvidenceKey saved[2]={0};int64_t cursor=0;
-            if(ok) ok=r2_ci_cue_candidate_tx(db,v.candidate,saved,&cursor)==1 && cursor==next &&
-                r2_evidence_key_equal(&saved[0],&endpoints[0]) && r2_evidence_key_equal(&saved[1],&endpoints[1]);
-        }
-    }
+    int ok=(!layout || layout(db,expected)) && !r2_ci_cue_reconcile_apply_tx(db,v.candidate,0,&v);
     if(r2_ci_finish(db,ok && (!layout || layout(db,expected)))) return -1;
     *out=v;return 1;
 }

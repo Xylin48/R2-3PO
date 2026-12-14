@@ -655,7 +655,57 @@ def exercise_native_reference(index, extension):
                     != (evidence_count+1,)):
                 raise AssertionError('formation lost a retained receipt, reference, cue or classification boundary')
 
-        print('Native classification and formation retain their receipts and use only projected reference IDs.')
+            waiting_key = (*new_evidence[:2], new_evidence[2]+1)
+            def historical_receipt(db, offer, turn):
+                db.execute('INSERT INTO ci_formation_result '
+                           'SELECT queue,?,generation,prior_id,?,prior_observation,prior_revision,prior_digest,'
+                           'turn_observation,turn_revision,turn_digest,NULL,0,0,0,0 '
+                           'FROM ci_formation_result WHERE queue=? AND offer=701', (offer, turn, delivery.binding.queue))
+
+            write_current(source, target, delivery, lambda db: historical_receipt(db, 703, next_native))
+            write_current(source, target, delivery, lambda db: historical_receipt(db, 704, waiting_key[2]))
+
+            def select():
+                return write_current(source, target, delivery, lambda db: db.execute(
+                    'SELECT r2_fixture_cue_select()').fetchone()[0])
+
+            def apply(candidate_id):
+                return write_current(source, target, delivery, lambda db: db.execute(
+                    'SELECT r2_fixture_cue_apply(?)', (candidate_id,)).fetchone()[0])
+
+            def cues():
+                return target.execute(
+                    'SELECT offer FROM ci_candidate_cue WHERE candidate=1 ORDER BY offer').fetchall()
+
+            def cursor():
+                return target.execute(
+                    'SELECT after_event FROM ci_cue_reconcile_candidate WHERE candidate=1').fetchone()
+
+            before = cues(), cursor()
+            if select() != 1:
+                raise AssertionError('initial cue scheduling opportunity changed')
+            try:
+                apply(1)
+            except sqlite3.OperationalError as error:
+                if 'cue reference pending' not in str(error):
+                    raise
+            else:
+                raise AssertionError('reconciliation advanced through an unallocated historical source')
+            if (cues(), cursor()) != before or select() <= 1:
+                raise AssertionError('failed candidate leaked a cue, advanced its event cursor or starved a later visit')
+
+            write_reference_group(source, target, delivery, lambda db: db.execute(
+                'SELECT r2_fixture_reference_allocate(?,?,?)', waiting_key).fetchone())
+            if not deliver_one(source, target, delivery):
+                raise AssertionError('expected the previously missing cue source to arrive')
+            for _ in range(8):
+                if select() == 1:
+                    break
+            else:
+                raise AssertionError('reconciliation did not revisit the blocked candidate')
+            if apply(1)!=4 or apply(1)!=0 or cues()!=[(701,), (703,), (704,)] or not cursor():
+                raise AssertionError('reconciliation did not atomically materialize the original historical cues')
+        print('Native classification, formation and reconciliation retain projected provenance and retry correctly.')
 
 
 def advance_first_owner(db):

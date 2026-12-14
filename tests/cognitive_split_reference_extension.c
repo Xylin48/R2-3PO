@@ -169,6 +169,28 @@ static void formation_publish(sqlite3_context *context,int count,sqlite3_value *
     else sqlite3_result_error(context,"projected formation failed",-1);
 }
 
+static void cue_select(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;(void)values;
+    sqlite3 *db=sqlite3_context_db_handle(context);
+    R2CICueReconcile result={0};
+    if(knowledge_layout(db,NULL) && r2_ci_cue_reconcile_select_tx(db,&result)>=0)
+        sqlite3_result_int64(context,result.bootstrap?-1:result.candidate);
+    else sqlite3_result_error(context,"cue candidate selection failed",-1);
+}
+
+static void cue_apply(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    sqlite3 *db=sqlite3_context_db_handle(context);
+    R2CICueReconcile result={0};
+    int rc=knowledge_layout(db,NULL)?
+        r2_ci_cue_reconcile_apply_tx(db,sqlite3_value_int64(values[0]),1,&result):-1;
+    if(!rc) sqlite3_result_int64(context,(int64_t)result.visited);
+    else if(rc==1) sqlite3_result_error(context,"cue reference pending",-1);
+    else sqlite3_result_error(context,"cue materialization failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -193,5 +215,9 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
     if(rc == SQLITE_OK)
         rc=sqlite3_create_function(db,"r2_fixture_formation_publish",7,SQLITE_UTF8|SQLITE_DIRECTONLY,
             NULL,formation_publish,NULL,NULL);
+    if(rc == SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_cue_select",0,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,cue_select,NULL,NULL);
+    if(rc == SQLITE_OK)
+        rc=sqlite3_create_function(db,"r2_fixture_cue_apply",1,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,cue_apply,NULL,NULL);
     return rc;
 }
