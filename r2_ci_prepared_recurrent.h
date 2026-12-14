@@ -15,7 +15,7 @@ typedef struct {
     R2CIPreparedSourceState source;
     unsigned char placement[32];
     size_t quota[5];
-    int delivery_first,ready;
+    int ready;
 } R2CIPreparedRecurrent;
 typedef enum {
     R2_CI_PREPARED_TICK_ERROR=-1,R2_CI_PREPARED_TICK_IDLE=0,
@@ -31,7 +31,8 @@ typedef struct {
     R2CIPreparedDeliveryResult projection;
     R2CIPreparedConceptStatus concept;
     int64_t selected_thread;
-    int recovered_projection;
+    int recovered_projection,maintenance_projection_wait;
+    size_t maintenance_claims;
 } R2CIPreparedRecurrentReport;
 
 static inline int r2_ci_prepared_recurrent_bound(R2CIPreparedConnections *p,const R2CIPreparedRecurrent *s)
@@ -59,10 +60,11 @@ static inline int r2_ci_prepared_recurrent_init(R2CIPreparedConnections *p,const
     v.recurrent.next=R2_CI_RECURRENT_MAINTENANCE;
     v.recurrent.knowledge_next=R2_CI_KNOWLEDGE_HYPOTHESIS;
     v.recurrent.concept_enabled=1;
+    v.recurrent.pair_maintenance=1;
     memcpy(v.placement,p->manifest.placement,16);
     memcpy(v.placement+16,p->manifest.token[R2_CI_PREPARED_KNOWLEDGE_TOKEN],16);
     memcpy(v.quota,quota,sizeof(v.quota));
-    v.delivery_first=1;v.ready=1;*out=v;return 0;
+    v.ready=1;*out=v;return 0;
 }
 
 static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_projection(R2CIPreparedConnections *p,
@@ -107,6 +109,76 @@ static inline R2CIRecurrentLane r2_ci_prepared_recurrent_next(const R2CIPrepared
     default:return R2_CI_RECURRENT_MAINTENANCE;
     }
 }
+/* Original combined maintenance policy. The split adds a distinct
+ * projection prerequisite: a new canonical group ends this bounded
+ * visit, leaving recovery to the next scheduler opportunity. Do not
+ * charge a projection write as a job ACK or a workspace cursor advance. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPreparedConnections *p,
+    R2CIPreparedRecurrent *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedRecurrentReport *out)
+{
+    R2CIRecurrent *r=&s->recurrent;R2CICoordinator *c=&r->maintenance;
+    R2CITick *t=&out->step.page.maintenance;
+    *t=(R2CITick){0};
+    if((c->next_lane!=R2_CI_LANE_DELIVERY && c->next_lane!=R2_CI_LANE_CONSOLIDATION) ||
+        (r->pair_maintenance!=0 && r->pair_maintenance!=1) ||
+        (r->recent_queue_work!=0 && r->recent_queue_work!=1)) return R2_CI_PREPARED_TICK_ERROR;
+    size_t budget=r2_ci_recurrent_maintenance_budget(r);
+    for(;t->attempted<budget;) {
+        unsigned stopped=t->idle|t->blocked;
+        if(stopped==(R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION)) break;
+        if(yield && yield(yield_ctx)) {t->yielded=1;break;}
+        /* A preceding unit can have published canonical changes. */
+        R2CIPreparedOpenState cut=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+        if(cut==R2_CI_PREPARED_OPEN_INVALID) {
+            t->blocked|=R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION;break;
+        }
+        if(cut!=R2_CI_PREPARED_OPEN_CURRENT) {out->maintenance_projection_wait=1;break;}
+        unsigned lane=c->next_lane;
+        if(stopped&lane) lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
+        unsigned next=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
+        if(lane==R2_CI_LANE_DELIVERY) {
+            R2CIPreparedWorkStatus n=r2_ci_prepared_workspace_delivery_step(p,s->quota,&out->delivery);
+            t->attempted++;c->next_lane=next;
+            if(n==R2_CI_PREPARED_WORK_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(n==R2_CI_PREPARED_WORK_PROGRESS) t->delivery_steps++;
+            else if(n==R2_CI_PREPARED_WORK_IDLE) t->idle|=lane;
+            else {t->blocked|=lane;t->delivery_fault=out->delivery.fault;}
+        } else {
+            R2CIPreparedJobStatus n=r2_ci_prepared_consolidation_step(p,c,s->quota,read,native,yield,yield_ctx,&out->consolidation);
+            R2CIPreparedConsolidationReport *v=&out->consolidation;
+            if(n==R2_CI_PREPARED_JOB_YIELDED && !v->claimed) {t->yielded=1;break;}
+            /* If another owner advanced the projection between checks,
+               this was a projection unit, not a consolidation visit. */
+            if(v->delivery!=R2_CI_PREPARED_DELIVERY_IDLE) {
+                out->maintenance_projection_wait=1;out->projection=v->delivery;
+                if(n==R2_CI_PREPARED_JOB_RECOVERY_REQUIRED ||
+                    v->delivery==R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED)
+                    return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+                if(v->delivery<0) t->blocked|=lane;
+                break;
+            }
+            t->attempted++;c->next_lane=next;
+            if(v->claimed) out->maintenance_claims++;
+            if(v->released) t->deferred++;
+            if(n==R2_CI_PREPARED_JOB_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(n==R2_CI_PREPARED_JOB_YIELDED) {t->yielded=1;break;}
+            if(n==R2_CI_PREPARED_JOB_IDLE) t->idle|=lane;
+            else if(n!=R2_CI_PREPARED_JOB_PROGRESS) {t->blocked|=lane;t->failed_job=v->selected;}
+            else if(v->episode>0) t->acknowledged++;
+            else if(v->claimed && v->processed==R2_CI_PREPARED_CONSOLIDATE_DEFERRED && !v->released) t->deferred++;
+            else if(v->claimed && v->processed==R2_CI_PREPARED_CONSOLIDATE_SUPERSEDED) t->superseded++;
+            else if(v->claimed && v->processed==R2_CI_PREPARED_CONSOLIDATE_WAIT) {t->blocked|=lane;t->failed_job=v->selected;}
+        }
+    }
+    if((!t->yielded && !out->maintenance_projection_wait) || t->attempted>=2) r->recent_queue_work=0;
+    if(t->yielded && !t->attempted) return R2_CI_PREPARED_TICK_YIELDED;
+    if(t->blocked) return R2_CI_PREPARED_TICK_BLOCKED;
+    return t->delivery_steps || t->acknowledged || t->deferred || t->superseded ||
+        out->maintenance_claims || out->maintenance_projection_wait?
+        R2_CI_PREPARED_TICK_PROGRESS:R2_CI_PREPARED_TICK_IDLE;
+}
+
 /* Exactly one recurrent opportunity after projection preflight. A pure
  * yield retains the same visit. An accepted claim is durable even when
  * foreground priority interrupts the following consolidation. */
@@ -129,19 +201,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedC
     out->step.lane=lane;
     rc=R2_CI_PREPARED_TICK_IDLE;
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {
-        if(s->delivery_first) {
-            R2CIPreparedWorkStatus n=r2_ci_prepared_workspace_delivery_step(p,s->quota,&out->delivery);
-            rc=n==R2_CI_PREPARED_WORK_PROGRESS?R2_CI_PREPARED_TICK_PROGRESS:
-                n==R2_CI_PREPARED_WORK_IDLE?R2_CI_PREPARED_TICK_IDLE:
-                n==R2_CI_PREPARED_WORK_RECOVERY_REQUIRED?R2_CI_PREPARED_TICK_RECOVERY_REQUIRED:R2_CI_PREPARED_TICK_BLOCKED;
-        } else {
-            R2CIPreparedJobStatus n=r2_ci_prepared_consolidation_step(p,&r->maintenance,s->quota,read,native,yield,yield_ctx,&out->consolidation);
-            rc=n==R2_CI_PREPARED_JOB_PROGRESS?R2_CI_PREPARED_TICK_PROGRESS:
-                n==R2_CI_PREPARED_JOB_IDLE?R2_CI_PREPARED_TICK_IDLE:
-                n==R2_CI_PREPARED_JOB_YIELDED?(out->consolidation.claimed?R2_CI_PREPARED_TICK_PROGRESS:R2_CI_PREPARED_TICK_YIELDED):
-                n==R2_CI_PREPARED_JOB_RECOVERY_REQUIRED?R2_CI_PREPARED_TICK_RECOVERY_REQUIRED:R2_CI_PREPARED_TICK_BLOCKED;
-        }
-        if(rc!=R2_CI_PREPARED_TICK_YIELDED) s->delivery_first=!s->delivery_first;
+        rc=r2_ci_prepared_recurrent_maintenance(p,s,read,native,yield,yield_ctx,out);
     } else if(lane==R2_CI_RECURRENT_SOURCE) {
         R2CIPreparedSourceLaneStatus n=r2_ci_prepared_source_history(p,&r->maintenance,&s->source,
             read,discovery,native,yield,yield_ctx,&out->source);
