@@ -1,7 +1,7 @@
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
-#include "r2_ci_prepared_extended_lane.h"
+#include "r2_ci_prepared_extended_pool.h"
 
 /* Actual stopped 53-root original decision, prepared independent roles.
  * No simulation of reasoning, stage validation, evidence or result APIs. */
@@ -51,6 +51,68 @@ static int verify_delivery(sqlite3 *index,const R2CIExtendedPending *pending,con
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 
+/* Exercise the actual two-decision seed. Positions are disposable, but
+ * independently verified stages and exact receipts survive a restart. */
+static int pool_case(R2CIPreparedConnections *p,const size_t quota[5],Fixture *f,int finish)
+{
+    sqlite3_stmt *st=NULL;int64_t ids[2]={0};
+    int rc=sqlite3_prepare_v2(p->work,"SELECT receipt FROM ci_extended_decision_v1 WHERE state=1 ORDER BY receipt;",-1,&st,NULL);
+    for(size_t i=0;i<2 && rc==SQLITE_OK;i++) {
+        if(sqlite3_step(st)!=SQLITE_ROW) {rc=SQLITE_ERROR;break;}
+        ids[i]=sqlite3_column_int64(st,0);
+    }
+    if(rc==SQLITE_OK && sqlite3_step(st)!=SQLITE_DONE) rc=SQLITE_ERROR;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_OK || ids[0]<=0 || ids[1]<=ids[0]) return -1;
+    R2CIExtendedPending pending[2]={0};R2CIExtendedStage stage[2]={0};
+    for(size_t i=0;i<2;i++) {
+        R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+        if(r2_ci_prepared_extended_read(p,quota,ids[i],&pending[i],&stage[i],&state)!=1 ||
+            state!=R2_CI_KINTENT_PENDING || stage[i].position<=0) return -1;
+    }
+    R2CIPreparedExtendedPool pool={0};int applied[2]={0},both=0,resumed=0;
+    int64_t cap=8*(stage[0].position+stage[1].position)+32;
+    for(int64_t visits=0;visits<cap;visits++) {
+        R2CIPreparedExtendedPool saved=pool;
+        int before=f->reads;int64_t selected=0;
+        if(r2_ci_prepared_extended_pool_next(p,quota,&pool,reader,f,deny,NULL,&selected)!=R2_CI_PREPARED_EXT_LANE_YIELDED ||
+            selected || memcmp(&saved,&pool,sizeof(pool)) || f->reads!=before) return -1;
+        R2CIPreparedExtendedLaneStatus n=r2_ci_prepared_extended_pool_next(p,quota,&pool,reader,f,NULL,NULL,&selected);
+        if(f->invalid || f->reads-before>2 || !r2_ci_prepared_aux_connections(p) ||
+            (n!=R2_CI_PREPARED_EXT_LANE_STAGE && n!=R2_CI_PREPARED_EXT_LANE_FRESH &&
+             n!=R2_CI_PREPARED_EXT_LANE_APPLIED)) return -1;
+        int which=selected==ids[0]?0:selected==ids[1]?1:-1;
+        if(which<0 || applied[which]) return -1;
+        if(n==R2_CI_PREPARED_EXT_LANE_APPLIED) {
+            if(!both || verify_delivery(p->knowledge,&pending[which],&stage[which])) return -1;
+            applied[which]=1;
+        }
+        int64_t pos[2]={0};
+        for(size_t i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
+            const R2CIPreparedExtendedFlight *v=&pool.slot[i];
+            if(v->active==ids[0]) pos[0]=v->fresh.position;
+            else if(v->active==ids[1]) pos[1]=v->fresh.position;
+            else if(v->active) return -1;
+        }
+        if(pos[0]>0 && pos[1]>0 && !both) {
+            both=1;
+            R2CIPreparedReasonVisitCursor visit=pool.visit;
+            int discover=pool.discover_first;
+            before=f->reads;selected=0;
+            n=r2_ci_prepared_extended_pool_resume(p,quota,&pool,reader,f,NULL,NULL,&selected);
+            if(n!=R2_CI_PREPARED_EXT_LANE_FRESH || (selected!=ids[0] && selected!=ids[1]) ||
+                memcmp(&visit,&pool.visit,sizeof(visit)) || discover!=pool.discover_first ||
+                f->reads-before>2 || !r2_ci_prepared_aux_connections(p)) return -1;
+            resumed=1;
+            if(!finish) {printf("prefix:%d:%d\n",both,resumed);return 0;}
+        }
+        if(applied[0] && applied[1]) {
+            if(!finish || !both || !resumed || r2_ci_prepared_extended_pool_active(&pool)!=0) return -1;
+            printf("finish:%d:%d\n",both,resumed);return 0;
+        }
+    }
+    return -1;
+}
+
 int main(int argc,char **argv)
 {
     if(argc!=15) return 2;
@@ -65,6 +127,13 @@ int main(int argc,char **argv)
     if(sqlite3_open_v2(argv[7],&native,SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK) return 2;
     const char *mode=argv[8];int64_t id=strtoll(argv[9],NULL,10);
     Fixture f={.p=&p,.native=native,.unavailable=!strcmp(mode,"unavailable")};
+    if(!strcmp(mode,"pool-prefix") || !strcmp(mode,"pool-finish")) {
+        int result=pool_case(&p,quota,&f,!strcmp(mode,"pool-finish"));
+        if(result || f.invalid || !r2_ci_prepared_aux_connections(&p) ||
+            !sqlite3_get_autocommit(native) || sqlite3_next_stmt(native,NULL)) return 2;
+        if(sqlite3_close(native)!=SQLITE_OK || r2_ci_prepared_connections_close(&p) || close(dir)) return 2;
+        return 0;
+    }
     if(strcmp(mode,"normal") && strcmp(mode,"yield") && strcmp(mode,"prefix") && strcmp(mode,"ack-deny") &&
         strcmp(mode,"publish-deny") && strcmp(mode,"unavailable") && strcmp(mode,"visit")) return 2;
     R2CIExtendedPending pending={0};R2CIExtendedStage stage={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
