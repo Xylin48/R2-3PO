@@ -1,17 +1,18 @@
 # R2-3PO Work Mode return handoff
 
-December 14, 2026 UTC · P5, Phase G · Audits 863–869. Resume with **Audit 870**.
+P5, Phase G · Audits 863–869 complete at the scoped implementation and verification level. Resume with **Audit 870**.
 
 | Checkpoint | Verified identity |
 |---|---|
 | Repository | `Xylin48/R2-3PO` |
 | Branch | `phase-g/migration-resource-evaluation-2026-12-13` |
-| Starting HEAD | `a9ed6126043d03d43b456c7c1296cc0fb3926a8c` |
-| Starting tree | `26e5806f8e3d9d523dd312644e65fa29006e6e2c` |
+| Audit 863 starting HEAD | `a9ed6126043d03d43b456c7c1296cc0fb3926a8c` |
+| Audit 863 starting tree | `26e5806f8e3d9d523dd312644e65fa29006e6e2c` |
+| Branch tip verified before this handoff refresh | `392afd82562f79938e4584103031fc60e1481f63` |
 | Latest source and fixture commit | `370991eeff8c85c851f27358b4504a822eff3d22` |
 | Latest implementation-log commit | `41644db7e2bd253eead4d9fefa1b3aa8061ddb15` |
 
-The previous Audit 862 return handoff remains in Git at the starting HEAD. Resolve the actual branch ref before changing files. Consult READ_FIRST, the five workbook volumes, the implementation logs and the Phase G scope. The complete historical manual read-through remains unfinished.
+The previous Audit 862 return handoff remains in Git at the Audit 863 starting HEAD. This refresh changes documentation only. Resolve the actual branch ref before changing files. Read `READ_FIRST.txt`, all five workbook volumes, all implementation logs (especially `IMPLEMENTATION_LOG_CACHE.txt`) and `PHASE_G_STORAGE_EVALUATION.md`. The complete historical manual read-through remains unfinished.
 
 ## Completed audits
 
@@ -47,6 +48,12 @@ python3 tests/r2_cognitive_projection_group_experiment_test.py \
   --prepared-native "$verify_dir/extended/native.db" --prepared-workspace "$verify_dir/extended/work" \
   --reference-extension "$verify_dir/split-native.so"
 ```
+
+## Audit 870 starting point
+
+- Trace `r2_ci_scheduler_open_native_bound` and store-path validation into the recurrent lane dispatch. The current host opens workspace, queue and one index. Start with an explicit opt-in scheduler entry backed by the prepared episodic/knowledge pair, keeping the default three-file path intact.
+- Exercise one complete bounded cycle first. Admit or resume a real prepared formation offer, resolve native inputs outside writer locks, project source transaction groups, commit the knowledge result, then acknowledge the exact queue receipt. Verify reopen and replay after an injected ACK failure. Route cue visits and reasoning acknowledgement through the same established role boundaries as subsequent lane work.
+- Before lifting any verification gate, distinguish detached adapter coverage from scheduler-level behavior and the eventual native host run. A successful prepared 53-root transfer starts after the offer/adoption boundary and leaves the positive detached input-to-offer path open.
 
 ## Continuation order
 
