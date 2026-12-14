@@ -160,7 +160,8 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
         return R2_CI_PREPARED_EXT_FRESH_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
     R2CIPreparedOpenState open_state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(open_state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_EXT_FRESH_ERROR;
+    if(open_state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
+        R2_CI_PREPARED_EXT_FRESH_ERROR:R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_FRESH_WAIT;
     R2CIPreparedAckResult ack=r2_ci_prepared_extended_replay(p,quota,pending);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) {*fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_FRESH_APPLIED;}
@@ -257,25 +258,31 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_flight_resu
         !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_LANE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_LANE_YIELDED;
     R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(open==R2_CI_PREPARED_OPEN_INVALID) {r2_ci_prepared_extended_flight_clear(flight);return R2_CI_PREPARED_EXT_LANE_ERROR;}
+    if(open==R2_CI_PREPARED_OPEN_INVALID) {
+        if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
+        r2_ci_prepared_extended_flight_clear(flight);return R2_CI_PREPARED_EXT_LANE_ERROR;
+    }
     if(open!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_LANE_WAIT;
     R2CIExtendedPending pending={0};R2CIExtendedStage stage={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     int n=r2_ci_prepared_extended_read(p,quota,flight->active,&pending,&stage,&state);
+    if(n==-2) return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
     if(n!=1) {
         r2_ci_prepared_extended_flight_clear(flight);
-        return n==-2?R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED:
-            n<0?R2_CI_PREPARED_EXT_LANE_ERROR:R2_CI_PREPARED_EXT_LANE_IDLE;
+        return n<0?R2_CI_PREPARED_EXT_LANE_ERROR:R2_CI_PREPARED_EXT_LANE_IDLE;
     }
     R2CIPreparedExtendedFreshStatus rc=r2_ci_prepared_extended_fresh_step(p,quota,&pending,&flight->fresh,read,native,yield,yield_context);
     if(rc==R2_CI_PREPARED_EXT_FRESH_ADVANCED || rc==R2_CI_PREPARED_EXT_FRESH_READY)
         return R2_CI_PREPARED_EXT_LANE_FRESH;
     if(rc==R2_CI_PREPARED_EXT_FRESH_YIELDED) return R2_CI_PREPARED_EXT_LANE_YIELDED;
+    if(rc==R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED) {
+        /* Keep the selected receipt; revalidate its durable progress. */
+        flight->fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
+    }
     r2_ci_prepared_extended_flight_clear(flight);
     switch(rc) {
     case R2_CI_PREPARED_EXT_FRESH_APPLIED:return R2_CI_PREPARED_EXT_LANE_APPLIED;
     case R2_CI_PREPARED_EXT_FRESH_OBSOLETE:return R2_CI_PREPARED_EXT_LANE_OBSOLETE;
     case R2_CI_PREPARED_EXT_FRESH_WAIT:return R2_CI_PREPARED_EXT_LANE_WAIT;
-    case R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED:return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
     default:return R2_CI_PREPARED_EXT_LANE_ERROR;
     }
 }
@@ -305,6 +312,7 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_lane_next(R
         }
         R2CIPreparedExtendedLaneStatus rc=r2_ci_prepared_extended_flight_stage(p,quota,flight,selected,yield,yield_context);
         if(rc==R2_CI_PREPARED_EXT_LANE_YIELDED) {flight->visit=previous;return rc;}
+        if(rc==R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED) flight->visit=previous;
         *receipt=selected;return rc;
     }
     int64_t selected=flight->active;
