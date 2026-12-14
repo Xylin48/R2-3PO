@@ -49,6 +49,21 @@ static inline int r2_ci_prepared_scheduler_init(R2CIPreparedConnections *p,const
     *out=(R2CIPreparedScheduler){0};
     return r2_ci_prepared_recurrent_init(p,quota,claim_owner,&out->core);
 }
+/* The caller retains the original native directory flock throughout
+ * the open/step/close lifetime. Re-read its published witness before
+ * deriving the same boot-scoped claim identity as the legacy owner. */
+static inline int r2_ci_prepared_scheduler_init_locked(R2CIPreparedConnections *p,const size_t quota[5],
+    int locked_dir,R2CIPreparedScheduler *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedScheduler){0};
+    if(!r2_ci_prepared_aux_connections(p) || locked_dir<0) return -1;
+    R2CICoordinator saved={0},expected=r2_ci_prepared_extended_binding(&p->manifest);
+    R2EvidenceGeneration owner={0};
+    if(r2_ci_native_set_read(locked_dir,&saved)!=1 || !r2_ci_coordinator_same(&saved,&expected) ||
+        r2_ci_scheduler_lock_identity(locked_dir,&owner)) return -1;
+    return r2_ci_prepared_scheduler_init(p,quota,&owner,out);
+}
 static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_source_status(R2CIPreparedSourceLaneStatus n)
 {
     switch(n) {
