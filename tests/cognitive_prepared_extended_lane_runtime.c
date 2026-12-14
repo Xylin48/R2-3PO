@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_extended_pool.h"
+#include "r2_ci_test_rollback.h"
 
 /* Actual stopped 53-root original decision, prepared independent roles.
  * No simulation of reasoning, stage validation, evidence or result APIs. */
@@ -70,6 +71,13 @@ static int pool_case(R2CIPreparedConnections *p,const size_t quota[5],Fixture *f
             state!=R2_CI_KINTENT_PENDING || stage[i].position<=0) return -1;
     }
     R2CIPreparedExtendedPool pool={0};int applied[2]={0},both=0,resumed=0;
+    /* Fail the post-discovery receipt snapshot, not the selector.
+       Its shared round must remain untouched until the retry. */
+    R2CITestRollbackFault fault={0};R2CIPreparedExtendedPool empty=pool;int64_t selected=0;
+    if(r2_ci_test_rollback_install(p->work,&fault,2)) return -1;
+    R2CIPreparedExtendedLaneStatus failed=r2_ci_prepared_extended_pool_next(p,quota,&pool,reader,f,NULL,NULL,&selected);
+    if(r2_ci_test_rollback_release(p->work,&fault) || failed!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
+        selected!=ids[0] || memcmp(&pool,&empty,sizeof(pool)) || f->reads) return -1;
     int64_t cap=8*(stage[0].position+stage[1].position)+32;
     for(int64_t visits=0;visits<cap;visits++) {
         R2CIPreparedExtendedPool saved=pool;
@@ -98,6 +106,14 @@ static int pool_case(R2CIPreparedConnections *p,const size_t quota[5],Fixture *f
             R2CIPreparedReasonVisitCursor visit=pool.visit;
             int discover=pool.discover_first;
             before=f->reads;selected=0;
+            R2CIPreparedExtendedPool retained=pool;
+            int64_t active_ids[R2_CI_EXTENDED_FLIGHTS];unsigned active,free_slot;
+            if(r2_ci_prepared_extended_pool_order(&pool,active_ids,&active,&free_slot) ||
+                active==R2_CI_EXTENDED_FLIGHTS || r2_ci_test_rollback_install(p->work,&fault,1)) return -1;
+            n=r2_ci_prepared_extended_pool_resume(p,quota,&pool,reader,f,NULL,NULL,&selected);
+            if(r2_ci_test_rollback_release(p->work,&fault) || n!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
+                selected!=active_ids[active] || memcmp(&pool,&retained,sizeof(pool)) || f->reads!=before) return -1;
+            selected=0;
             n=r2_ci_prepared_extended_pool_resume(p,quota,&pool,reader,f,NULL,NULL,&selected);
             if(n!=R2_CI_PREPARED_EXT_LANE_FRESH || (selected!=ids[0] && selected!=ids[1]) ||
                 memcmp(&visit,&pool.visit,sizeof(visit)) || discover!=pool.discover_first ||
@@ -144,8 +160,18 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"visit")) {
         R2CIPreparedExtendedFlight flight={0};
         int64_t selected=0;
+        R2CIPreparedExtendedFlight empty=flight;R2CITestRollbackFault fault={0};
+        if(r2_ci_test_rollback_install(p.work,&fault,2)) return 2;
         R2CIPreparedExtendedLaneStatus lane=r2_ci_prepared_extended_lane_next(&p,quota,&flight,reader,&f,NULL,NULL,&selected);
+        if(r2_ci_test_rollback_release(p.work,&fault) || lane!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
+            selected!=id || memcmp(&flight,&empty,sizeof(flight)) || f.reads) return 2;
+        lane=r2_ci_prepared_extended_lane_next(&p,quota,&flight,reader,&f,NULL,NULL,&selected);
         if(lane!=R2_CI_PREPARED_EXT_LANE_STAGE || selected!=id || flight.active!=id || f.reads) return 2;
+        R2CIPreparedExtendedFlight retained=flight;
+        if(r2_ci_test_rollback_install(p.work,&fault,1)) return 2;
+        lane=r2_ci_prepared_extended_lane_next(&p,quota,&flight,reader,&f,NULL,NULL,&selected);
+        if(r2_ci_test_rollback_release(p.work,&fault) || lane!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
+            selected!=id || memcmp(&flight,&retained,sizeof(flight)) || f.reads) return 2;
         f.unavailable=1;
         lane=r2_ci_prepared_extended_lane_next(&p,quota,&flight,reader,&f,NULL,NULL,&selected);
         if(lane!=R2_CI_PREPARED_EXT_LANE_WAIT || selected!=id || flight.active || flight.fresh.receipt ||
