@@ -154,17 +154,18 @@ finish:
  * pre-update selection version which will intentionally change here.
  * The caller must roll back every non-OK result and publish the output
  * only after commit. No native reader is invoked in this transaction. */
-static inline R2CIConceptResult r2_ci_concept_checkpoint_save_shared_tx(
-    const R2CICoordinator *binding,sqlite3 *db,const R2CIConceptReview *expected,
+static inline R2CIConceptResult r2_ci_concept_checkpoint_save_owned_tx(
+    const R2CICoordinator *binding,sqlite3 *work,sqlite3 *index,const R2CIConceptReview *expected,
     const R2CIConceptCheckpoint *checkpoint,const R2CIThread *thread,
-    R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding layout,const void *layout_expected,const R2CIIndexTokens *projected,
     R2CIConceptAppend append,void *append_context,R2CIThread *out)
 {
     if(!out || out==thread) return R2_CI_CONCEPT_ERROR;
     *out=(R2CIThread){0};
-    if(!binding || !db || !expected || !checkpoint || !layout ||
-        sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE ||
-        !layout(db,layout_expected) || !r2_ci_thread_valid(thread) ||
+    if(!binding || !work || !index || !expected || !checkpoint || !layout ||
+        sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
+        (work==index?projected!=NULL:projected==NULL) || sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
+        !layout(index,layout_expected) || !r2_ci_thread_valid(thread) ||
         thread->id<=0 || thread->version==INT64_MAX ||
         (thread->state!=R2_CI_THREAD_SUSPENDED && thread->state!=R2_CI_THREAD_WAITING) ||
         checkpoint->thread!=thread->id || checkpoint->candidate!=expected->candidate ||
@@ -175,10 +176,10 @@ static inline R2CIConceptResult r2_ci_concept_checkpoint_save_shared_tx(
     R2CIConceptContinuation prior={0};
     /* Inline the persisted-half checks because this helper precedes
        the public continuation reader in the dependency order. */
-    int n=r2_ci_concept_checkpoint_latest_tx(db,thread->id,&prior.saved);
+    int n=r2_ci_concept_checkpoint_latest_tx(work,thread->id,&prior.saved);
     if(n<0) return R2_CI_CONCEPT_ERROR;
     if(!n) return R2_CI_CONCEPT_RETRY;
-    n=r2_ci_thread_load_tx(db,thread->id,&prior.thread);
+    n=r2_ci_thread_load_tx(work,thread->id,&prior.thread);
     if(n<0) return R2_CI_CONCEPT_ERROR;
     if(!n || prior.thread.version!=thread->version ||
         prior.thread.state>=R2_CI_THREAD_COMPLETED ||
@@ -194,23 +195,30 @@ static inline R2CIConceptResult r2_ci_concept_checkpoint_save_shared_tx(
         memcmp(checkpoint->journal.bytes,binding->journal.bytes,16))
         return R2_CI_CONCEPT_CONFLICT;
     R2CIConceptReview current={0};
-    n=r2_ci_concept_review_using_tx(db,expected->candidate,&current,layout,layout_expected);
+    n=r2_ci_concept_review_owned_tx(index,expected->candidate,&current,layout,layout_expected,projected);
     if(n<0) return R2_CI_CONCEPT_ERROR;
     if(!n || !r2_ci_concept_same(expected,&current)) return R2_CI_CONCEPT_RETRY;
     R2CIThread next=*thread;
-    n=r2_ci_thread_save_tx(db,&next);
+    n=r2_ci_thread_save_tx(work,&next);
     if(n) return n==1?R2_CI_CONCEPT_RETRY:R2_CI_CONCEPT_ERROR;
-    if(r2_ci_concept_checkpoint_insert_tx(db,&next,&current) ||
-        (append && append(db,&next,&current,append_context))) return R2_CI_CONCEPT_ERROR;
+    if(r2_ci_concept_checkpoint_insert_tx(work,&next,&current) ||
+        (append && append(work,&next,&current,append_context))) return R2_CI_CONCEPT_ERROR;
     R2CIThread saved={0};R2CIConceptCheckpoint receipt={0};
     R2CIConceptReview verified={0};
-    if(r2_ci_thread_load_tx(db,next.id,&saved)!=1 || !r2_ci_thread_equal(&saved,&next) ||
-        r2_ci_concept_checkpoint_latest_tx(db,next.id,&receipt)!=1 ||
+    if(r2_ci_thread_load_tx(work,next.id,&saved)!=1 || !r2_ci_thread_equal(&saved,&next) ||
+        r2_ci_concept_checkpoint_latest_tx(work,next.id,&receipt)!=1 ||
         receipt.version!=next.version || !r2_ci_concept_checkpoint_matches(&receipt,&current) ||
-        r2_ci_concept_review_using_tx(db,current.candidate,&verified,layout,layout_expected)!=1 ||
-        !r2_ci_concept_same(&current,&verified) || !layout(db,layout_expected)) return R2_CI_CONCEPT_ERROR;
+        r2_ci_concept_review_owned_tx(index,current.candidate,&verified,layout,layout_expected,projected)!=1 ||
+        !r2_ci_concept_same(&current,&verified) || !layout(index,layout_expected)) return R2_CI_CONCEPT_ERROR;
     *out=next;return R2_CI_CONCEPT_OK;
 }
+
+static inline R2CIConceptResult r2_ci_concept_checkpoint_save_shared_tx(
+    const R2CICoordinator *binding,sqlite3 *db,const R2CIConceptReview *expected,
+    const R2CIConceptCheckpoint *checkpoint,const R2CIThread *thread,
+    R2CIIndexBinding layout,const void *layout_expected,
+    R2CIConceptAppend append,void *append_context,R2CIThread *out)
+{return r2_ci_concept_checkpoint_save_owned_tx(binding,db,db,expected,checkpoint,thread,layout,layout_expected,NULL,append,append_context,out);}
 
 static inline R2CIConceptResult r2_ci_concept_checkpoint_save(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptReview *expected,R2CIThread *thread)
