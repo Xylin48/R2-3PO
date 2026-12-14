@@ -147,4 +147,39 @@ static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3
 done:
     r2_evidence_scoped_release(&page);return status;
 }
+/* Read-only witness validation in a caller-owned current knowledge cut.
+ * A positive receipt may have been observed again with identical
+ * content; a negative receipt must still be the exact latest observation.
+ * Reference allocation, when requested, is checked against the mirror. */
+static inline int r2_ci_prepared_evidence_current_tx(sqlite3 *index,
+    const R2EvidenceKey *key,const R2CIPreparedEvidence *v)
+{
+    if(!index || sqlite3_get_autocommit(index) || !r2_evidence_key_valid(key) || !v ||
+        v->ref<0 || v->owner.owner!=key->owner) return -1;
+    if(v->resolution==R2_CI_RESOLVED) {
+        if(!v->has_revision || !r2_evidence_key_equal(key,&v->revision.key) ||
+            v->revision.status!=R2_CI_RESOLVED || v->owner.status!=R2_CI_RESOLVED ||
+            memcmp(v->owner.last_generation.bytes,key->generation.bytes,16)) return -1;
+        if(v->ref) {
+            int64_t ref=0;int n=r2_ci_ref_read_tx(index,key,&ref);
+            if(n!=1) return n<0?-1:0;
+            if(ref!=v->ref) return 0;
+        }
+        return r2_ci_registry_dependency_tx(index,&v->revision)==R2_CI_RESOLVED;
+    }
+    if(v->ref) return -1;
+    R2CIRegistryOwner owner={0};
+    int n=r2_ci_registry_read_tx(index,key->owner,&owner);
+    if(n!=1) return n<0?-1:0;
+    if(!r2_ci_prepared_owner_equal(&owner,&v->owner)) return 0;
+    if(v->has_revision) {
+        if(!r2_evidence_key_equal(key,&v->revision.key) || v->resolution!=v->revision.status) return -1;
+        R2CIRevision current={0};n=r2_ci_revision_read_tx(index,key,&current);
+        return n!=1?n<0?-1:0:r2_ci_prepared_revision_equal(&current,&v->revision);
+    }
+    if(v->owner.status==R2_CI_RESOLVED)
+        return v->resolution==R2_CI_GENERATION_CHANGED &&
+            memcmp(v->owner.last_generation.bytes,key->generation.bytes,16)!=0?1:-1;
+    return v->owner.status==v->resolution?1:-1;
+}
 #endif
