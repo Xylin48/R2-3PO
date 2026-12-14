@@ -1,70 +1,65 @@
 # R2-3PO Work Mode return handoff
 
-December 13, 2026 · P5, Phase G · Audit 862. Resume at **Audit 863**.
+December 14, 2026 UTC · P5, Phase G · Audits 863–869. Resume with **Audit 870**.
 
 | Checkpoint | Verified identity |
 |---|---|
 | Repository | `Xylin48/R2-3PO` |
 | Branch | `phase-g/migration-resource-evaluation-2026-12-13` |
-| Starting HEAD | `ebc79c39c436635d3d8b18cb226fc02b1e75b6bb` |
-| Starting tree | `59fefee26076bfefb3b28838ee0fbe8fc8b52d71` |
-| Latest source and fixtures | `254392cd1f27845a7313f4433bef855bc5918823` |
-| Latest implementation-log commit | `5a30db47ac224b0d8b7d16c07b5627b5172e515b` |
+| Starting HEAD | `a9ed6126043d03d43b456c7c1296cc0fb3926a8c` |
+| Starting tree | `26e5806f8e3d9d523dd312644e65fa29006e6e2c` |
+| Latest source and fixture commit | `370991eeff8c85c851f27358b4504a822eff3d22` |
+| Latest implementation-log commit | `41644db7e2bd253eead4d9fefa1b3aa8061ddb15` |
 
-Resolve the actual branch ref before continuing. The prior Audit 854 handoff is available at the starting commit. Read `READ_FIRST.txt`, all five workbook volumes, the implementation logs and Phase G scope. Full historical cache-log and workbook review remains unfinished. Do not treat that historical reading as covered by this session's scoped source review.
+The previous Audit 862 return handoff remains in Git at the starting HEAD. Resolve the actual branch ref before changing files. Consult READ_FIRST, the five workbook volumes, the implementation logs and the Phase G scope. The complete historical manual read-through remains unfinished.
 
 ## Completed audits
 
-| Audit | Commit | What changed |
+| Audit | Commit | Implementation and verified behavior |
 |---|---|---|
-| 855 | `f0fc734a63f9c11c4d06d4a4770dd1c0b2e908fd` | `tests/r2_cognitive_split_role_experiment.py`, split assembler, grouped capture/delivery and tests now bind the full catalogs and independent placement with a durable external manifest. Entry points validate role, catalog and cursor lineage. Wrong role, mismatched assembly and independently rewound knowledge are refused. |
-| 856 | `d3e0ee3d55e57c991753f599217994e721d944f4` | Added `write_current` to grouped delivery and mirror triggers to split role assembly. A source-then-target fence keeps writes at a common acknowledged cut. SQLite callback policy prevents projection writes and early commit. The temporary mirror grant is scoped to projection and preview. |
-| 857 | `cbd57cc29968dc258baf286622b9b859ffb42127` | `r2_ci_episode_sqlite.h` separates read-only canonical lookup from the original allocation path. `tests/cognitive_split_reference_extension.c` invokes the actual production statements inside prepared source and knowledge fixtures. An aborted source allocation rolls back, and one exact reference survives projection and reuse. |
-| 858 | `d3ee2c80e0cf8abbee12a30237d25c281fbefac5` | `r2_ci_registry.h` and `r2_ci_revision.h` expose the original owner and revision SQL as transaction-owned stores. The legacy wrappers retain their native read, observation CAS and commit. The fixture invokes both C stores in one source group. |
-| 859 | `1887c456e678fe103302132f20b3d93ed72b2609` | Prepared fixtures terminate real subprocesses at three commit boundaries in both DELETE and WAL. Reopen verified source rollback, target rollback, and replay of a durable target receipt before ACK without repeating the mutation. |
-| 860 | `af6f4752943a4fedb66b687c19426415b4195b5a` | `tests/r2_cognitive_split_restore_experiment.py` checkpoints the two index roles under one acknowledged cut, seals the image digests, and restores the exact caller-selected cut into a private directory. The WAL fixture verifies rollback to an earlier selected split checkpoint and rejection of lag, wrong cuts and changed bytes. |
-| 861 | `848aefcfe5eaff5bb134f4ec004b516735e25c04` | Prepared split seal includes per-table trigger order. Reordering identical DDL left the sorted catalog hash unchanged but now fails the role check. Reassemble earlier detached formats for format 3. |
-| 862 | `254392cd1f27845a7313f4433bef855bc5918823` | `r2_ci_candidate.h` exposes the original idempotent candidate SQL with mirror-only reference resolution for a fenced knowledge caller. The actual C fixture rejects a missing endpoint, then publishes and retries a candidate at the exact projected reference ID. Legacy candidate code keeps source allocation semantics. |
+| 863 | `7a2be786dcccb8354c1a1ec40ad7cf1084a0f60e` | `r2_ci_candidate.h` now routes classification maintenance through projected reference lookup and exact owner/root/source receipts when a knowledge binding is supplied. Tested future and obsolete observations, repeat delivery and missing-ref retry. |
+| 864 | `61052b743889d38dac2fac8b8af935269adbc88a` | `r2_ci_formation_result.h` and `r2_ci_candidate_cues.h` use the external consolidation identity and projected IDs. Retained original observations and quote spans, yes/no-proposal replay, cue provenance and no classification side effect were exercised. |
+| 865 | `ac2e5dab61b563f94d641f7414af83819bdbcc3b` | `r2_ci_cue_reconcile.h` separates scheduler visits/bootstrap from candidate publication. A late missing historical reference rolls back cue materialization and event progress without undoing the visit. Tested continued round fairness and idempotent retry. |
+| 866 | `a85616d08a4d094e48db135f72b4ededbe06c49b` | `r2_ci_formation_ack_projected_tx` independently acknowledges the real prepared queue only after finding the exact committed knowledge receipt. Tested early refusal, wrong queue, denied ACK, reopen and null-proposal replay. |
+| 867 | `66315c9216a3956aec926f7578e99a405a4aa85b` | `r2_ci_registry.h` and `r2_ci_revision.h` separate unlocked native preparation from grouped publication with complete prior receipt compare-and-store. Real prepared native SQL confirmed that a same-observation digest change invalidates the plan and rolls back a staged owner change. |
+| 868 | `2ea34b76c0809d71b486ccf1905b979892755c9d` | `r2_ci_delivery.h`, `r2_ci_concept_review.h` and `r2_ci_inventory_native_state.h` carry externally pinned target/journal tokens through prepared knowledge review. The populated original and split reviews hash identically at the same cut, including after a native revision. |
+| 869 | `370991eeff8c85c851f27358b4504a822eff3d22` | `r2_ci_reasoning_pending.h` and the detached single-file adapter share observed classification publication. The split uses projected lineage and acknowledges the exact independently committed append in the prepared workspace. A changed unclassified basis prevents publication, and denied ACK replay leaves one classification. |
 
-## Verification and remaining boundaries
+Every audit extends the same compiled fixture in `tests/cognitive_split_reference_extension.c` and the prepared Python suite in `tests/r2_cognitive_projection_group_experiment_test.py`. The prepared tests use actual native/schema code and four detached roles. Their retained decisions are controlled fixture inputs. The live four-role scheduler, model invocation and full lifecycle remain to be integrated.
 
-On the exact Audit 858 source archive at `/tmp/r2-a858-verify.vq4Et6`:
+## Verification
 
-```sh
-make TARGET=/tmp/r2-a858-verify.vq4Et6/r2-legacy
-make COGNITIVE=1 TARGET=/tmp/r2-a858-verify.vq4Et6/r2-cognitive
-python3 -u tests/run_cognitive_runtime.py --timeout 360
-```
+- Audit 866 exact archive `/tmp/r2-a866-verify.DMCyHt` built both Makefile modes, and `python3 -u tests/run_cognitive_runtime.py --timeout 360` passed **55/55**. The complete run predates Audits 867–869.
+- Audit 869 exact archive `/tmp/r2-a869-verify.o0zD5h` built both Makefile modes. Seven targeted native fixtures passed (registry, revision, candidate, formation, comparison cue, extended inventory and reasoning), plus assembly **4/4**, topology **8/8**, isolated projection **29/29** and the populated split/queue/native/workspace exercise. The real prepared single-file binding and 53-root extended transfer suites also passed after the shared reasoning refactor, including sweep restart and exact acknowledgement.
+- Both builds used `make TARGET=...` and `make COGNITIVE=1 TARGET=...`. Fixture compiles used `cc -std=c11 -Wall -Wextra -Werror -g -I. SOURCE -o OUTPUT -lsqlite3 -lcrypto -ljson-c`. For the two prepared single-file scenarios, compile `cognitive_single_file_binding_runtime.c`, `cognitive_single_file_prepare.c` and `cognitive_extended_semantic_runtime.c`, then use `run_prepared` and `run_extended_delivery` from `tests/r2_cognitive_single_file_runtime.py` with a new temporary root and 360-second timeout.
+- The native binaries were linked only. There was no linked R2 launch, physical R2 action, deployment, main merge or storage topology selection.
 
-Both Makefile builds passed. The full detached native suite passed 55/55 at Audit 858. The Audit 862 candidate change has separate exact-head verification below.
-
-The Audit 862 source archive at `/tmp/r2-a862-verify.bEm6v9` used both Makefile targets, with executables contained in that temporary directory. Both strict link modes passed.
-The exact-head native candidate fixture, assembly tests (4/4), topology tests (8/8), and isolated projection tests (29/29) passed. Formation, candidate history, cue reconciliation, owner registry and source revision fixtures also passed at the same head.
-Exact prepared verification can be reproduced from the current source without older scratch:
+Fresh prepared split fixture:
 
 ```sh
-verify_dir=$(mktemp -d /tmp/r2-split-verify.XXXXXX)
+verify_dir=$(mktemp -d /tmp/r2-split-delivery.XXXXXX)
 mkdir "$verify_dir/extended"
 cc -std=c11 -Wall -Wextra -Werror -g -I. tests/cognitive_extended_semantic_runtime.c -o "$verify_dir/seed" -lsqlite3 -lcrypto -ljson-c
 "$verify_dir/seed" --seed-compatibility "$verify_dir/extended" 1
 cc -std=c11 -Wall -Wextra -Werror -fPIC -shared -I. tests/cognitive_split_reference_extension.c -o "$verify_dir/split-native.so" -lcrypto
-python3 tests/r2_cognitive_projection_group_experiment_test.py --prepared-index "$verify_dir/extended/index" --reference-extension "$verify_dir/split-native.so"
+python3 tests/r2_cognitive_projection_group_experiment_test.py \
+  --prepared-index "$verify_dir/extended/index" --prepared-queue "$verify_dir/extended/queue" \
+  --prepared-native "$verify_dir/extended/native.db" --prepared-workspace "$verify_dir/extended/work" \
+  --reference-extension "$verify_dir/split-native.so"
 ```
 
-The prepared fixture covers original dependencies/cascades, manifests and ordered catalogs, write freshness and no competing allocation, real process interruption, paired checkpoint restore and real compiled C statement execution on their roles. The restore fixture covers the two prepared index roles and one explicitly selected acknowledged cut. It is separate from a full consistent restore of workspace, queue and native evidence. No full R2 process, physical host launch, deployment, main merge or production topology switch.
+## Continuation order
 
-## Continue in order
-
-1. **Audit 863** starts at the C evidence/classification and cue functions `r2_ci_candidate_add_lineage_tx`, `r2_ci_candidate_cues_add_tx` and cue reconciliation. Continue the split projected-key path from candidate endpoints. Prepare references on the authoritative source, wait for their committed cut, recheck native receipt identity, and use lookup-only code inside the fenced knowledge transaction. Never hold a target transaction across native I/O.
-2. Wire equivalent bindings through actual C coordination and scheduling. Keep source version, generation, observation and ownership checks, and preserve compatible role behavior in default topology. Separate native owner/revision preparation and CAS from grouped publication. The new C fixture invokes exact publication statements but does not schedule those wrappers in the four-role runtime.
-3. Carry the restore contract across workspace and queue and the five native owners. Reconcile checkpoints, interruptions and prior generations under the full staged workflow. Review all still-unverified historical behavior, including the detached positive 53-root offer and all four delivery flights.
-4. Run matched CI-22 resource and semantic evaluation only after equivalent behavior is established. Finish installation, rollback, CI-21/CI-23, V37 later feedback and V40 sustained operation at their required scope.
+1. **Audit 870** begins at scheduler placement. `r2_ci_scheduler_open_native_bound` in `r2_ci_scheduler_runtime.h`, `r2_ci_store_paths.h`, and the host call in `r2.c` still own the original work/queue/index set. Build an explicit opt-in prepared scheduler path with distinct episodic and knowledge ownership, validated manifest and cut, and no layout change to the default. Route formation publication/replay, cue visit/application, and reasoning receipt delivery through the verified caller-owned boundaries. Keep native source/model I/O outside the role writer locks.
+2. Verify end-to-end scheduler behavior for a missing reference, an unavailable source, obsolete retained premise, denied destination commit, denied ACK, pending-queue/workspace fairness, and retry after reopen. Move other knowledge publication/delivery lanes only once the same receipt semantics and ordering are established. The materialized split currently exposes validated transaction helpers; it does not provide the full scheduler orchestration.
+3. Complete whole-set restore with workspace, queue, four cognitive role identities and five native owners. Include the positive detached 53-root input/offer/adoption and remaining four independent delivery flights in the parity work. Complete historical workbook/cache review.
+4. Run matched semantic and resource workloads only once comparable end-to-end paths exist. Sustain and measure CI-21/22/23 and V37/V40 at their actual approval and deployment scopes.
 
 ## Phase G checklist
 
-- [x] Prepared 15/38 split and its exact compiled FK/trigger placement.
-- [x] Sealed prepared index pairing, mirror-only knowledge write fencing, grouped projection and independent ACK.
-- [x] Real C reference/owner/revision publication and candidate creation through the prepared fixture.
-- [x] Paired index-only checkpoint restore and six detached process interruption cases.
-- [ ] Complete native split scheduling, evidence/cue paths, full cross-role restore and semantic equivalence.
-- [ ] Full historical review, remaining single-file parity, matched resource comparison and CI-21/22/23 and V37/V40.
+- [x] Prepared catalog partition, role binding, transaction grouping and exact two-index checkpoint.
+- [x] Prepared native observation, classification, formation, cues, and review fingerprint parity.
+- [x] Independent prepared queue and workspace acknowledgements, with failure/replay fixtures.
+- [ ] Opt-in C scheduler and full role-aware lane integration.
+- [ ] Full whole-set restore, single-file/four-file semantic parity and remaining historical verification.
+- [ ] Equivalent-corpus resource comparison, CI-21/22/23 and sustained V37/V40 acceptance.
