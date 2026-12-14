@@ -81,7 +81,10 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
     } else if(lane==R2_CI_PREPARED_MAINT_HISTORY) {
         R2CIPreparedHistoryDue due={.p=p,.quota=quota,.candidate=candidate,.now=now};
         int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_history_due_read,&due);
-        if(n || due.cleanup) return n==-2 || due.cleanup?R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED:R2_CI_PREPARED_MAINT_ERROR;
+        if(n || due.cleanup){
+            if(n==-2 || due.cleanup){*cursor=before;return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;}
+            return R2_CI_PREPARED_MAINT_ERROR;
+        }
         s=r2_ci_prepared_history_scan(p,quota,candidate,now,due.repeat,read,native,yield,yield_ctx,&out->history);
         if(s==R2_CI_PREPARED_MAINT_IDLE && out->history.complete && !due.complete) {
             s=r2_ci_prepared_derived_step(p,candidate,0,yield,yield_ctx,&out->reduction,NULL);
@@ -97,7 +100,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
     /* A foreground interruption did not complete a semantic unit.
        Restore scheduling position; durable native observations, if any,
        remain valid. Other blocked visits advance to preserve fairness. */
-    if(s==R2_CI_PREPARED_MAINT_YIELDED) *cursor=before;
+    if(s==R2_CI_PREPARED_MAINT_YIELDED || s==R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED) *cursor=before;
     return s;
 }
 #endif
