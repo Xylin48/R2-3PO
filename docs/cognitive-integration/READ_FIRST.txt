@@ -51,6 +51,36 @@ WORK MODE TRANSFER — 12 December 2026
   WORK_MODE_RETURN_HANDOFF.md may be updated when work is exhausted
   or the creator expressly requests it; it is not a reason to stop.
 
+CREATOR-APPROVED DEVELOPMENT WORKFLOW — 14 December 2026
+
+  Continue substantive work across multiple dependency-ordered groups
+  in one workload. The creator explicitly approved the 870by–870cr
+  workload as the desired cadence: sustained implementation, source
+  review, root-cause corrections, verification where available, and
+  accurate checkpoints. Do not stop after one small change or require
+  repeated permission to continue work already within the agreed scope.
+  Intermediate progress panels are checkpoints, not stopping points.
+
+  Trace the original owners and actual execution paths before changing
+  behavior. Read the five volumes and relevant implementation logs;
+  verify branch HEAD and preserve newer work. Preserve compatible
+  behavior and fix root causes, not symptoms. Use source correctness
+  and actual evidence; CI/PR status and superficial smoke tests alone
+  are not acceptance. Do not run the live robot before final approval.
+
+  After a substantial workload, show a visual architecture/progress
+  panel, exact commit/file statistics, separate verified and unverified
+  results, Phase G milestone checklist and overall workbook status.
+  Preserve progress-estimate definitions; do not change a rough estimate
+  into measured acceptance or inflate counts. Record decisions, flaws,
+  blockers and next dependencies in the implementation log. Continue
+  useful work rather than stopping solely to write a return handoff.
+
+  No merge to main, physical deployment, storage topology selection,
+  Living Colors or Alternate Self Lab integration without separate
+  approval. A real limitation must be disclosed; do not fabricate work,
+  promise background execution, or count unexecuted cases as passing.
+
 ILLUSTRATED WORKBOOK — 9 December 2026
 
 Each volume now contains numbered plain-text figures with companion SVG
