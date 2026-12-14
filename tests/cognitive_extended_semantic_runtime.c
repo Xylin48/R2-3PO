@@ -1222,12 +1222,11 @@ static int64_t flight_position(const R2CISchedulerRuntime *s,int64_t receipt)
     return 0;
 }
 
-/* Stage and independently verify both destinations first, then run the
- * production scheduler with two actual pending freshness sweeps. */
-static void concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,
-    const char *work,const char *queue,const char *index,const size_t quotas[5])
+/* Shared original two-operation seed, with both destination stages
+ * verified but neither semantic result published. */
+static void prepare_concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,
+    R2CIExtendedPending p[2],R2CIExtendedStage staged[2])
 {
-    R2CIExtendedPending p[2]={0};R2CIExtendedStage staged[2]={0};
     pending_flight(s,src,g,1,53,&p[0],&staged[0]);
     pending_flight(s,src,g,54,44,&p[1],&staged[1]);
     assert(p[0].receipt<p[1].receipt && p[0].thread!=p[1].thread &&
@@ -1247,6 +1246,13 @@ static void concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceG
         assert(verified);
     }
     assert(!scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+}
+/* Run the original concurrent delivery fixture from the same real seed. */
+static void concurrent_delivery(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,
+    const char *work,const char *queue,const char *index,const size_t quotas[5])
+{
+    R2CIExtendedPending p[2]={0};R2CIExtendedStage staged[2]={0};
+    prepare_concurrent_delivery(s,src,g,p,staged);
     for(int restart=0;restart<2;restart++) {
         R2CISchedulerReport report={0};
         for(int unit=0;unit<12 && (!flight_position(s,p[0].receipt) || !flight_position(s,p[1].receipt));unit++)
@@ -1351,7 +1357,7 @@ static void fixture_archived_inputs(sqlite3 *src)
 static int seed_compatibility(const char *dir,int boundary,int executable)
 {
     char work[4096],queue[4096],index[4096],native[4096];
-    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=8 && (!executable || boundary<=4));
+    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=9 && (!executable || boundary<=4));
     const char *names[]={"work","queue","index","native.db"};
     char *paths[]={work,queue,index,native};
     for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++) {
@@ -1364,7 +1370,7 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
     if(!executable) flags|=SQLITE_OPEN_CREATE;
     assert(sqlite3_open_v2(native,&src,flags,NULL)==SQLITE_OK);
     if(executable) fixture_archived_inputs(src);
-    else fixture_native_inputs(src,53);
+    else fixture_native_inputs(src,boundary==9?106:53);
     R2EvidenceGeneration g={0};
     assert(!r2_evidence_generation_ensure(src,&g));
     const size_t quotas[5]={2,2,2,2,2}, executable_quotas[5]={16,16,8,8,8};
@@ -1374,6 +1380,15 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
     R2CIRegistryOwner owner={0};
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_LIFE_LOG,reader,src,&owner));
     assert(!r2_ci_registry_probe(s.index,R2_EVIDENCE_SENSORY_INDEX,reader,src,&owner));
+    if(boundary==9) {
+        R2CIExtendedPending pending[2]={0};R2CIExtendedStage staged[2]={0};
+        prepare_concurrent_delivery(&s,src,g,pending,staged);
+        assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==2);
+        r2_ci_scheduler_close(&s);
+        assert(sqlite3_close(src)==SQLITE_OK);
+        puts("Seeded two original concurrent extended decisions");
+        return 0;
+    }
     explicit_choice(&s,src,g,53,boundary==8?3:0,work,boundary);
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==(boundary>=5?0:1));
     if(boundary==5) {
@@ -2726,7 +2741,7 @@ static int run(int eligible)
 int main(int argc,char **argv)
 {
     if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
-        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='8')
+        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='9')
         return seed_compatibility(argv[2],argv[3][0]-'0',0);
     if(argc==4 && !strcmp(argv[1],"--seed-executable") &&
         strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
