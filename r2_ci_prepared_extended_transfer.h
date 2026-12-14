@@ -66,7 +66,8 @@ static inline int r2_ci_prepared_extended_read(R2CIPreparedConnections *p,const 
         n=r2_ci_prepared_extended_read_tx(p->work,&p->manifest,id,&v,&s,&found);
     int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),
         c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c || n<0) return -1;
+    if(a || b || c) return -2;
+    if(n<0) return -1;
     if(n==1) {*out=v;*stage=s;*state=found;}
     return n;
 }
@@ -155,19 +156,20 @@ static inline R2CIPreparedExtendedStageStatus r2_ci_prepared_extended_stage_step
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_STAGE_WAIT;
     R2CIExtendedPending pending={0};R2CIExtendedStage source={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     int n=r2_ci_prepared_extended_read(p,quota,id,&pending,&source,&state);
-    if(n!=1) return n<0?R2_CI_PREPARED_EXT_STAGE_ERROR:R2_CI_PREPARED_EXT_STAGE_IDLE;
+    if(n!=1) return n==-2?R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED:
+        n<0?R2_CI_PREPARED_EXT_STAGE_ERROR:R2_CI_PREPARED_EXT_STAGE_IDLE;
     R2CIPreparedAckResult ack=r2_ci_prepared_extended_replay(p,quota,&pending);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_EXT_STAGE_APPLIED;
-    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT || state!=R2_CI_KINTENT_PENDING) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_STAGE_YIELDED;
     R2CIPreparedExtendedCopy c={.p=p,.quota=quota,.pending=&pending,.status=R2_CI_PREPARED_EXT_STAGE_ERROR};
     R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
         r2_ci_prepared_extended_copy_callback,&c);
     int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
-    if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || (rc==R2_CI_PREPARED_WRITE_COMMITTED && cleanup))
+    if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
-    if(cleanup || rc!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_EXT_STAGE_ERROR;
+    if(rc!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(c.status!=R2_CI_PREPARED_EXT_STAGE_APPLIED) return c.status;
     ack=r2_ci_prepared_extended_replay(p,quota,&pending);
     return ack==R2_CI_PREPARED_ACK_COMMITTED?R2_CI_PREPARED_EXT_STAGE_APPLIED:R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
