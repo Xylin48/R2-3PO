@@ -141,8 +141,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
         if(lane==R2_CI_LANE_DELIVERY) {
             R2CIPreparedWorkStatus n=r2_ci_prepared_workspace_delivery_step(p,s->quota,&out->delivery);
             t->attempted++;
-            if(n==R2_CI_PREPARED_WORK_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p))
-                return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(n==R2_CI_PREPARED_WORK_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p)) {
+                c->next_lane=lane;return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            }
             c->next_lane=next;
             if(n==R2_CI_PREPARED_WORK_PROGRESS) t->delivery_steps++;
             else if(n==R2_CI_PREPARED_WORK_IDLE) t->idle|=lane;
@@ -150,7 +151,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
         } else {
             R2CIPreparedJobStatus n=r2_ci_prepared_consolidation_step(p,c,s->quota,read,native,yield,yield_ctx,&out->consolidation);
             R2CIPreparedConsolidationReport *v=&out->consolidation;
-            if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(!r2_ci_prepared_aux_connections(p)) {
+                c->next_lane=lane;return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            }
             if(n==R2_CI_PREPARED_JOB_YIELDED && !v->claimed) {t->yielded=1;break;}
             /* If another owner advanced the projection between checks,
                this was a projection unit, not a consolidation visit. */
@@ -165,7 +168,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
             t->attempted++;
             if(v->claimed) out->maintenance_claims++;
             if(v->released) t->deferred++;
-            if(n==R2_CI_PREPARED_JOB_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(n==R2_CI_PREPARED_JOB_RECOVERY_REQUIRED) {
+                c->next_lane=lane;return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            }
             c->next_lane=next;
             if(n==R2_CI_PREPARED_JOB_YIELDED) {t->yielded=1;break;}
             if(n==R2_CI_PREPARED_JOB_IDLE) t->idle|=lane;
