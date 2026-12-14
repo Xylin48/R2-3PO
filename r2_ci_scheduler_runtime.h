@@ -701,13 +701,10 @@ static inline int r2_ci_scheduler_extended_next_mode(R2CISchedulerRuntime *s,R2C
     out->intent_id=0;out->knowledge_state=R2_CI_KINTENT_PENDING;
     R2CIExtendedFlights *f=&s->extended_flights;
     if(!r2_ci_scheduler_extended_flight_valid(f)) return -1;
-    unsigned active=R2_CI_EXTENDED_FLIGHTS,free_slot=R2_CI_EXTENDED_FLIGHTS;
-    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
-        unsigned k=(f->next+i)%R2_CI_EXTENDED_FLIGHTS;
-        if(f->slot[k].receipt) {
-            if(active==R2_CI_EXTENDED_FLIGHTS) active=k;
-        } else if(free_slot==R2_CI_EXTENDED_FLIGHTS) free_slot=k;
-    }
+    unsigned active,free_slot;
+    int64_t ids[R2_CI_EXTENDED_FLIGHTS];
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) ids[i]=f->slot[i].receipt;
+    if(r2_ci_reasoning_flight_order(ids,f->next,&active,&free_slot)) return -1;
     int64_t before_after=s->extended_after,before_through=s->extended_through;
     if(free_slot<R2_CI_EXTENDED_FLIGHTS && (active==R2_CI_EXTENDED_FLIGHTS || f->discover_first)) {
         int64_t selected=0;
