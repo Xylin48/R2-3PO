@@ -137,6 +137,78 @@ static inline int r2_ci_attention_page_observed_using(sqlite3 *db,sqlite3 *index
     *out=p;return 0;
 }
 
+/* Caller owns both read snapshots, including the bound canonical token(s).
+ * No transaction lifecycle or native source access belongs to this page. */
+static inline int r2_ci_attention_page_owned_tx(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
+    size_t limit,R2CIAttentionPage *out,R2CIPageFault *fault,
+    R2CIIndexBinding layout,const void *expected,const R2EvidenceGeneration *target_token)
+{
+    if(fault) *fault=(R2CIPageFault){0};
+    if(!out) return -1;
+    *out=(R2CIAttentionPage){0};
+    if(!db || !index || !layout || !target_token || !r2_evidence_generation_valid(target_token) ||
+        sqlite3_get_autocommit(db) || sqlite3_get_autocommit(index) || !layout(index,expected) ||
+        after<0 || through<after || !limit || limit>R2_CI_THREAD_PAGE_MAX) return -1;
+    R2CIWorkspace w={0};R2CIAttentionPage p={.next_after=after};R2CIThread threads[R2_CI_THREAD_PAGE_MAX]={0};
+    R2CIActivation cues[R2_CI_WORKSPACE_MAX]={0};int64_t ids[R2_CI_THREAD_PAGE_MAX+1]={0};size_t n=0;
+    int ok=r2_ci_workspace_load_tx(db,&w)==0;
+    if(ok) {p.workspace=w.store;p.workspace_generation=w.generation;}
+    sqlite3_stmt *st=NULL;
+    int rc=ok?sqlite3_prepare_v2(db,"SELECT d.thread FROM main.ci_thread_dep d JOIN main.ci_thread t ON t.id=d.thread WHERE d.generation=?1 AND d.owner=?2 AND d.native_id=?3 AND d.thread>?4 AND d.thread<=?5 AND t.state IN(1,2,3) ORDER BY d.thread LIMIT ?6;",-1,&st,NULL):SQLITE_ERROR;
+    for(size_t i=0;rc==SQLITE_OK && i<w.count;i++) {
+        if(w.items[i].state!=R2_CI_ACTIVE) continue;
+        R2CIActivation *a=&cues[p.cue_count];*a=w.items[i];
+        p.cues[p.cue_count++]=(R2CIAttentionCue){.activation=a->id,.priority=a->priority};
+        rc=r2_ci_bind_key(st,&a->receipt.key);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,after);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,through);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,(int64_t)limit+1);
+        int64_t prev=after;
+        if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+            int64_t id=sqlite3_column_int64(st,0);
+            if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev || id>through) {rc=SQLITE_ERROR;break;}
+            prev=id;r2_ci_attention_insert(ids,&n,limit+1,id);
+        }
+        if(rc==SQLITE_DONE) rc=sqlite3_reset(st);
+    }
+    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_OK;
+    p.has_more=n>limit;p.count=p.has_more?limit:n;
+    R2CIPageFault local={0};
+    for(size_t i=0;ok && i<p.count;i++) {
+        ok=r2_ci_thread_load_tx(db,ids[i],&threads[i])==1 && threads[i].state<R2_CI_THREAD_COMPLETED;
+        if(ok) p.next_after=ids[i];
+        else local=(R2CIPageFault){.id=ids[i],.before=i};
+    }
+    if(!ok) {if(fault) *fault=local;return -1;}
+    p.target=*target_token;ok=1;
+    for(size_t i=0;ok && i<p.cue_count;i++) p.cues[i].observed=r2_ci_registry_dependency_tx(index,&cues[i].receipt);
+    for(size_t i=0;ok && i<p.count;i++) {
+        const R2CIThread *t=&threads[i];R2CIAttentionCandidate *c=&p.items[i];
+        ok=!memcmp(t->target.bytes,p.target.bytes,16) && !memcmp(t->store.bytes,p.workspace.bytes,16);
+        if(!ok) {local=(R2CIPageFault){.id=ids[i],.before=i};break;}
+        c->thread=t->id;c->version=t->version;c->state=t->state;
+        for(size_t j=0;j<t->count;j++) {
+            if(r2_ci_registry_dependency_tx(index,&t->deps[j])!=R2_CI_RESOLVED) c->unresolved++;
+            for(size_t k=0;k<p.cue_count;k++) if(r2_evidence_key_equal(&t->deps[j].key,&cues[k].receipt.key)) {
+                uint64_t bit=UINT64_C(1)<<k;c->matched|=bit;
+                if(p.cues[k].observed==R2_CI_RESOLVED) {
+                    c->current|=bit;c->counts[cues[k].priority-1]++;
+                    if(r2_ci_revision_matches(&t->deps[j],&cues[k].receipt)) c->exact_revision|=bit;
+                }
+            }
+        }
+        if(!c->matched) {ok=0;local=(R2CIPageFault){.id=ids[i],.before=i};}
+    }
+    if(ok && layout) ok=layout(index,expected);
+    if(!ok) {if(fault) *fault=local;return -1;}
+    for(size_t i=1;i<p.count;i++) {
+        R2CIAttentionCandidate c=p.items[i];size_t j=i;
+        while(j && r2_ci_attention_before(&c,&p.items[j-1])) {p.items[j]=p.items[j-1];j--;}
+        p.items[j]=c;
+    }
+    *out=p;return 0;
+}
+
 static inline int r2_ci_attention_page_observed(sqlite3 *db,sqlite3 *index,int64_t after,int64_t through,
     size_t limit,R2CIAttentionPage *out,R2CIPageFault *fault)
 {
