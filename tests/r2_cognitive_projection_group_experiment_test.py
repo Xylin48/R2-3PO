@@ -299,28 +299,22 @@ class GroupTest(unittest.TestCase):
 
 def exercise_prepared_index(index):
     """Compare the populated prepared index and the actual detached split."""
-    from r2_cognitive_single_file import physical_catalog_digest
-    from r2_cognitive_split_index_experiment import assemble_index
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         uri = index.resolve().as_uri() + '?mode=ro'
-        roles = assemble_index(index, root / 'split')
-        source_path, source_seal = roles['episodic']
-        target_path, target_seal = roles['knowledge']
+        split = root / 'split'
+        roles = assemble_index(index, split)
+        expected_delivery = enroll_index(split, roles)
+        delivery = load_manifest(split)
+        if delivery != expected_delivery:
+            raise ValueError('prepared split manifest did not survive reopen')
         with (closing(sqlite3.connect(uri, uri=True)) as original,
               closing(open_db(root / 'baseline')) as baseline,
-              closing(open_db(source_path)) as source,
-              closing(open_db(target_path)) as target):
+              closing(open_role(split, 'episodic')) as source,
+              closing(open_role(split, 'knowledge')) as target):
             original.backup(baseline)
-            if physical_catalog_digest(source) != source_seal or physical_catalog_digest(target) != target_seal:
-                raise ValueError('prepared split catalog changed before enrollment')
-            witness = source.execute('SELECT workspace,queue,target,journal FROM ci_runtime_set_v1').fetchone()
-            binding = Binding(*witness, b'j' * 16)
-            install_capture(source, binding)
-            install_groups(source, binding)
-            delivery = prepare_source(source, binding, b'k' * 16)
-            prepare_target(target, delivery)
             ref = baseline.execute(
                 'SELECT id,generation,owner,native_id FROM ci_ref '
                 'WHERE id IN (SELECT subject FROM ci_candidate) '
@@ -366,7 +360,7 @@ def exercise_prepared_index(index):
             with transaction(baseline, True):
                 observe(baseline)
                 baseline.execute('INSERT OR REPLACE INTO ci_ref VALUES(?,?,?,?)', ref)
-            write_group(source, binding, observe)
+            write_reference_group(source, target, delivery, observe)
             if not deliver_one(source, target, delivery):
                 raise ValueError('prepared observed revisions were not delivered')
             group = write_reference_group(source, target, delivery, lambda db: replace_reference(db, *ref))
@@ -386,12 +380,61 @@ def exercise_prepared_index(index):
             print('Prepared split matches the original FK refusal, invalidation and cascade witnesses.')
 
 
+def exercise_split_binding(index):
+    from dataclasses import replace
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
+
+    def expect_refusal(operation, message):
+        try:
+            operation()
+        except ValueError as error:
+            if message not in str(error):
+                raise
+        else:
+            raise AssertionError(f"expected {message!r}")
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        first = root / 'first'
+        second = root / 'second'
+        checkpoint = root / 'checkpoint.db'
+        roles = assemble_index(index, first)
+        expect_refusal(lambda: load_manifest(first), 'missing')
+        enroll_index(first, roles)
+        enroll_index(second, assemble_index(index, second))
+        delivery = load_manifest(first)
+        with (closing(open_role(first, 'episodic')) as source,
+              closing(open_role(first, 'knowledge')) as target,
+              closing(open_role(second, 'knowledge')) as foreign):
+            expect_refusal(lambda: project_next(source, foreign, delivery), 'placement differs')
+            expect_refusal(lambda: project_next(target, source, delivery), 'placement differs')
+            expect_refusal(lambda: project_next(source, target, replace(delivery, pair=None)), 'external placement')
+            expect_refusal(lambda: write_group(source, delivery.binding, lambda db: None), 'external placement')
+            with closing(sqlite3.connect(checkpoint)) as seed:
+                target.backup(seed)
+            target.execute('CREATE TABLE different_knowledge_catalog(id INTEGER)')
+            expect_refusal(lambda: project_next(source, target, delivery), 'catalog differs')
+            target.execute('DROP TABLE different_knowledge_catalog')
+            write_reference_group(source, target, delivery, lambda db: db.execute(
+                'UPDATE ci_owner_probe SET observation=observation+1 WHERE owner=(SELECT min(owner) FROM ci_owner_probe)'))
+            if not deliver_one(source, target, delivery):
+                raise AssertionError('expected a prepared source group')
+        (first / 'knowledge.db').unlink()
+        checkpoint.rename(first / 'knowledge.db')
+        with (closing(open_role(first, 'episodic')) as source,
+              closing(open_role(first, 'knowledge')) as restored):
+            expect_refusal(lambda: project_next(source, restored, load_manifest(first)), 'cursor mismatch')
+        print('Prepared split rejects missing, swapped, foreign, drifted and independently restored roles.')
+
+
 if __name__ == '__main__':
     import sys
 
     if '--prepared-index' in sys.argv:
         parser = ArgumentParser(description=__doc__)
         parser.add_argument('--prepared-index', type=Path, required=True)
-        exercise_prepared_index(parser.parse_args().prepared_index)
+        index = parser.parse_args().prepared_index
+        exercise_prepared_index(index)
+        exercise_split_binding(index)
     else:
         unittest.main()

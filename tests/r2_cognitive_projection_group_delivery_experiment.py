@@ -1,5 +1,6 @@
 """Atomic whole-group transfer between the detached projection roles."""
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 
 from r2_cognitive_projection_experiment import one, transaction
 from r2_cognitive_projection_delivery_experiment import (
@@ -12,9 +13,16 @@ from r2_cognitive_projection_group_experiment import (
     reference_replacement_row, stage_group_tx,
 )
 
+from r2_cognitive_split_role_experiment import RolePair, verify_role
+
 SOURCE = "r2_ci_projection_group_ack_v1"
 TARGET = GROUP_TARGET_CURSOR
 RECEIPT = "r2_ci_projection_group_receipt_v1"
+
+
+@dataclass(frozen=True)
+class GroupDelivery(Delivery):
+    pair: RolePair | None = None
 
 
 def receipt_schema():
@@ -32,7 +40,7 @@ def prepare_source(db, binding, knowledge):
         if group_head_tx(db, binding) != 0:
             raise ValueError("source seed cut already passed")
         schema = schema_digest(db)
-        delivery = Delivery(binding, knowledge, schema, base_digest(db, schema))
+        delivery = GroupDelivery(binding, knowledge, schema, base_digest(db, schema))
         initialize_cursor(db, SOURCE, delivery)
         if source_cursor(db, delivery) != (0, delivery.base):
             raise ValueError("source group seed readback failed")
@@ -53,6 +61,7 @@ def prepare_target(db, delivery):
 
 
 def source_cursor(db, delivery):
+    verify_role(db, delivery.pair, "episodic")
     head = group_head_tx(db, delivery.binding)
     if schema_digest(db) != delivery.schema:
         raise ValueError("canonical source schema changed")
@@ -65,6 +74,7 @@ def source_cursor(db, delivery):
 
 
 def target_cursor(db, delivery):
+    verify_role(db, delivery.pair, "knowledge")
     require_other_target_absent(db, TARGET_CURSOR)
     target_identity(db, delivery)
     verify_schema(db, (cursor_schema(TARGET), *receipt_schema()))
@@ -236,7 +246,7 @@ def write_reference_group(source, target, delivery, mutate):
             if (target_cursor(target, delivery) != cut or
                     base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
                 raise ValueError("target projection is not current")
-            group = stage_group_tx(source, delivery.binding, mutate)
+            group = stage_group_tx(source, delivery.binding, mutate, delivery.pair)
             if group is not None:
                 apply_group(target, group)
                 verify_final_images(target, group.events)

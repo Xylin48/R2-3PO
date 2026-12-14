@@ -8,6 +8,8 @@ from r2_cognitive_projection_experiment import (
 )
 from r2_cognitive_projection_delivery_experiment import SOURCE_CURSOR, verify_schema
 
+from r2_cognitive_split_role_experiment import verify_role
+
 GROUP = "r2_ci_projection_group_v1"
 OPEN = "r2_ci_projection_open_group_v1"
 REF_REPLACE = "r2_ci_projection_ref_replace_v1"
@@ -142,8 +144,9 @@ def write_group(db, binding, mutate):
         return stage_group_tx(db, binding, mutate)
 
 
-def stage_group_tx(db, binding, mutate):
+def stage_group_tx(db, binding, mutate, pair=None):
     """Seal a group inside a caller-owned immediate source transaction."""
+    verify_role(db, pair, "episodic")
     first = group_head_tx(db, binding) + 1
     db.execute(f"INSERT INTO main.{OPEN}(id,first) VALUES(1,?)", (first,))
     mutate(db)
@@ -155,6 +158,7 @@ def stage_group_tx(db, binding, mutate):
         group = load_group_tx(db, binding, first, last)
         db.execute(f"INSERT INTO main.{GROUP} VALUES(?,?,?)", (first, last, group.digest))
     db.execute(f"DELETE FROM main.{OPEN} WHERE id=1")
+    verify_role(db, pair, "episodic")
     if read_group_tx(db, binding, first - 1) != group:
         raise ValueError("source group seal readback failed")
     return group

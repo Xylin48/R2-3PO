@@ -1,15 +1,26 @@
 """Assemble the Phase G index partition in two disposable SQLite files."""
 from contextlib import closing
+from dataclasses import replace
+import json
+import os
 from pathlib import Path
 import sqlite3
+from tempfile import NamedTemporaryFile
 
-from r2_cognitive_projection_experiment import INDEX_APPLICATION_ID, TABLES, one, transaction
+from r2_cognitive_projection_experiment import Binding, INDEX_APPLICATION_ID, TABLES, install_capture, one, transaction
 from r2_cognitive_projection_delivery_experiment import KNOWLEDGE_APPLICATION_ID
 from r2_cognitive_single_file import (
-    check_integrity, copy_table, objects, physical_catalog_digest, sequence_rows,
+    audit, check_integrity, copy_table, objects, physical_catalog_digest, sequence_rows,
     validate_local_dependencies,
 )
 from r2_cognitive_topology_inventory import index_partition, schema_catalog
+from r2_cognitive_projection_group_experiment import install_groups
+from r2_cognitive_projection_group_delivery_experiment import (
+    GroupDelivery, prepare_source, prepare_target, source_cursor, target_cursor,
+)
+from r2_cognitive_split_role_experiment import RolePair, install_role
+
+MANIFEST = "split-projection.json"
 
 EPISODIC = frozenset(
     """ci_change ci_change_meta ci_consolidation_meta ci_episode ci_member
@@ -121,3 +132,90 @@ def assemble_index(index: Path, output: Path):
             verify_placement(catalog, schema_catalog(path), role, tables[role], triggers)
             report[role] = (path, seal)
     return report
+
+
+def open_role(root, role):
+    path = root / f"{role}.db"
+    if not path.is_file() or any(part.is_symlink() for part in (path, *path.parents)):
+        raise ValueError("split requires regular database paths")
+    db = sqlite3.connect(path.absolute().as_uri() + "?mode=rw", uri=True, isolation_level=None)
+    try:
+        for setting in ("foreign_keys=ON", "recursive_triggers=ON", "synchronous=FULL"):
+            db.execute(f"PRAGMA {setting}")
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
+def manifest_record(delivery):
+    pair = delivery.pair
+    return {
+        "format": 1,
+        "delivery": [field.hex() for field in delivery.identity()],
+        "placement": pair.placement.hex(),
+        "catalogs": {"episodic": pair.episodic.hex(), "knowledge": pair.knowledge.hex()},
+    }
+
+
+def manifest_bytes(delivery):
+    return (json.dumps(manifest_record(delivery), sort_keys=True) + "\n").encode("ascii")
+
+
+def publish_manifest(root, delivery):
+    final = root / MANIFEST
+    stream = NamedTemporaryFile(mode="wb", dir=root, delete=False)
+    pending = Path(stream.name)
+    try:
+        with stream:
+            stream.write(manifest_bytes(delivery))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(pending, final, follow_symlinks=False)
+    finally:
+        pending.unlink()
+    audit._sync_directory(root)
+
+
+def load_manifest(root):
+    payload, _ = audit._read_snapshot_manifest(root / MANIFEST)
+    record = json.loads(payload)
+    try:
+        identity = tuple(bytes.fromhex(field) for field in record["delivery"])
+        pair = RolePair(bytes.fromhex(record["placement"]), bytes.fromhex(record["catalogs"]["episodic"]),
+                        bytes.fromhex(record["catalogs"]["knowledge"]))
+        delivery = GroupDelivery(Binding(*identity[:5]), *identity[5:], pair=pair)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("invalid split placement manifest") from error
+    if payload != manifest_bytes(delivery):
+        raise ValueError("unexpected split placement manifest")
+    return delivery
+
+
+def enroll_index(root, roles):
+    """Bind the verified private rehearsal files and publish their opening witness last."""
+    if (root / MANIFEST).exists():
+        raise ValueError("split already enrolled")
+    with closing(open_role(root, "episodic")) as source, closing(open_role(root, "knowledge")) as target:
+        for role, db in (("episodic", source), ("knowledge", target)):
+            path, seal = roles[role]
+            if path != root / f"{role}.db" or physical_catalog_digest(db) != seal:
+                raise ValueError("prepared catalog differs before enrollment")
+        witness = one(source, "SELECT workspace,queue,target,journal FROM main.ci_runtime_set_v1")
+        binding = Binding(*witness, os.urandom(16))
+        install_capture(source, binding)
+        install_groups(source, binding)
+        delivery = prepare_source(source, binding, os.urandom(16))
+        prepare_target(target, delivery)
+        placement_token = os.urandom(16)
+        with transaction(source, True):
+            episodic = install_role(source, placement_token, "episodic")
+        with transaction(target, True):
+            knowledge = install_role(target, placement_token, "knowledge")
+        delivery = replace(delivery, pair=RolePair(placement_token, episodic, knowledge))
+        for db, cursor in ((source, source_cursor), (target, target_cursor)):
+            with transaction(db):
+                if cursor(db, delivery) != (0, delivery.base):
+                    raise ValueError("prepared split was changed during enrollment")
+    publish_manifest(root, delivery)
+    return delivery
