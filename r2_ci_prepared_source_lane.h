@@ -206,6 +206,15 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_recent(R2CIPrep
     return R2_CI_PREPARED_SOURCE_LANE_PROGRESS;
 }
 
+typedef struct {R2CIPreparedConnections *p;int pending;} R2CIPreparedGapDue;
+static inline int r2_ci_prepared_gap_due_read(sqlite3 *index,void *context)
+{
+    R2CIPreparedGapDue *c=context;
+    if(index!=c->p->knowledge || r2_ci_prepared_aux_source_tx(c->p->episodic,&c->p->manifest)) return -1;
+    c->pending=r2_ci_turn_gap_pending(c->p->episodic);
+    return c->pending<0?-1:0;
+}
+
 static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_gap(R2CIPreparedConnections *p,
     const R2CICoordinator *owner,R2CIPreparedSourceState *s,R2CIBoundsReader bounds,R2CISourceReader read,
     void *native,R2CIYield yield,void *yield_ctx,R2CIPreparedSourceReport *out)
@@ -214,6 +223,11 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_gap(R2CIPrepare
     *out=(R2CIPreparedSourceReport){0};
     R2CIPreparedSourceLaneStatus rc=r2_ci_prepared_source_preflight(p,owner,s,yield,yield_ctx);
     if(rc!=R2_CI_PREPARED_SOURCE_LANE_PROGRESS) return rc;
+    R2CIPreparedGapDue due={.p=p};
+    int probe=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_gap_due_read,&due);
+    if(probe) return probe==-2?R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED:R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
+    if(!due.pending) return R2_CI_PREPARED_SOURCE_LANE_IDLE;
+    if(yield && yield(yield_ctx)) return R2_CI_PREPARED_SOURCE_LANE_YIELDED;
     R2EvidenceBounds b={0};out->bounds_status=bounds(native,&b);
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_SOURCE_LANE_YIELDED;
     if(out->bounds_status || !r2_ci_prepared_source_bounds_valid(&b)) {
