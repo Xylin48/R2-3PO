@@ -103,10 +103,11 @@ static inline int r2_ci_revision_read_tx(sqlite3 *db,const R2EvidenceKey *key,R2
         int ok=1;
         for (int i=0;i<5;i++) if (sqlite3_column_type(st,i)!=SQLITE_INTEGER) ok=0;
         v.observation=sqlite3_column_int64(st,0);v.revision=sqlite3_column_int64(st,1);
-        v.status=sqlite3_column_int(st,2);v.known=sqlite3_column_int(st,3);
+        sqlite3_int64 status=sqlite3_column_int64(st,2),known=sqlite3_column_int64(st,3);
+        ok=ok && status>=R2_CI_RESOLVED && status<=R2_CI_INVALID &&
+            known>=R2_CI_REV_UNKNOWN && known<=R2_CI_REV_MISSING;
+        if(ok) {v.status=(R2CIResolution)status;v.known=(R2CIRevisionState)known;}
         ok=ok && v.observation>0 && v.revision>=0 && v.revision<=v.observation &&
-            v.status>=R2_CI_RESOLVED && v.status<=R2_CI_INVALID &&
-            v.known>=R2_CI_REV_UNKNOWN && v.known<=R2_CI_REV_MISSING &&
             ((v.known==R2_CI_REV_UNKNOWN)==(v.revision==0)) &&
             (v.status!=R2_CI_RESOLVED || v.known==R2_CI_REV_PRESENT) &&
             (v.status!=R2_CI_MISSING || v.known==R2_CI_REV_MISSING) && sqlite3_column_int64(st,4)==R2_CI_DIGEST_FORMAT;
