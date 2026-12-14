@@ -91,7 +91,12 @@ static inline int r2_ci_concept_sources_attention_owned_tx(sqlite3 *db,int64_t c
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         if(s.classifications>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
         R2CIConceptClassification *c=&s.classification[s.classifications];
-        c->id=sqlite3_column_int64(st,0);c->polarity=sqlite3_column_int(st,1);c->basis=sqlite3_column_int(st,2);
+        sqlite3_int64 polarity=sqlite3_column_int64(st,1),basis=sqlite3_column_int64(st,2);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_type(st,1)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,2)!=SQLITE_INTEGER || sqlite3_column_type(st,3)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,4)!=SQLITE_INTEGER || (polarity!=1 && polarity!=-1) ||
+            (basis!=R2_CI_LINEAGE_DIRECT && basis!=R2_CI_LINEAGE_JOURNAL)) {rc=SQLITE_ERROR;break;}
+        c->id=sqlite3_column_int64(st,0);c->polarity=(int)polarity;c->basis=(int)basis;
         c->ev_revision=sqlite3_column_int64(st,3);c->root_revision=sqlite3_column_int64(st,4);
         const void *ad=sqlite3_column_type(st,5)==SQLITE_BLOB && sqlite3_column_bytes(st,5)==32?sqlite3_column_blob(st,5):NULL;
         const void *bd=sqlite3_column_type(st,6)==SQLITE_BLOB && sqlite3_column_bytes(st,6)==32?sqlite3_column_blob(st,6):NULL;
