@@ -150,6 +150,30 @@ static inline R2CIFeedResult r2_ci_turn_feed_attach(R2CIRecurrent *r,sqlite3 *wo
         return R2_CI_FEED_ERROR;
     return rc;
 }
+/* Original supplemental window reconciliation, shared across physical
+ * layouts. A manual scan is independent of append-feed coverage.
+ * No durable cursor or native watermark is updated here. */
+static inline int r2_ci_turn_recent_anchor(const R2CITurnScan *prior,int prior_manual,
+    const R2CITurnScan *durable,int manual,R2CITurnScan *out)
+{
+    if(!prior || !durable || !out || durable->id<=0 || durable->after<0 || durable->through<durable->after ||
+        !r2_evidence_generation_valid(&durable->generation) || (manual!=0 && manual!=1) ||
+        (prior_manual!=0 && prior_manual!=1)) return -1;
+    R2CITurnScan current=*prior;
+    if(current.id && (current.after<0 || current.through<current.after ||
+        memcmp(current.generation.bytes,durable->generation.bytes,16))) return -1;
+    if(!current.id || (current.id!=durable->id && (manual || prior_manual))) {
+        current=*durable;
+        current.after=current.through;
+    } else {
+        if(current.id>durable->id) return -1;
+        current.id=durable->id;
+        if(current.after<durable->after) current.after=durable->after;
+        if(current.through<durable->through) current.through=durable->through;
+    }
+    current.done=0;*out=current;return 0;
+}
+
 /* Keep visit progress separately from both the original scan and
  * repair receipts. A durable visit still leaves unresolved gaps eligible
  * for the next bounded round. */
