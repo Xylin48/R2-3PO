@@ -11,7 +11,7 @@ from r2_cognitive_prepared_cut_runtime import setup, schema_hash, rows_hash, TAB
 from r2_cognitive_prepared_source_runtime import capture
 
 
-def prepare_roles(binary, root, journal):
+def prepare_roles(binary, root, journal, knowledge_sql=()):
     seed = root / "seed.db"
     subprocess.run([binary, "seed", str(seed)], check=True)
     with sqlite3.connect(seed) as template:
@@ -31,6 +31,8 @@ def prepare_roles(binary, root, journal):
         db.commit()
     capture(source)
     target.execute("CREATE TABLE ci_test_outcome(id INTEGER PRIMARY KEY)")
+    for sql in knowledge_sql:
+        target.execute(sql)
     schema, base = schema_hash(source), rows_hash(source, schema_hash(source))
     assert schema == schema_hash(target) and base == rows_hash(target, schema)
     manifest = root / "split-projection.json"

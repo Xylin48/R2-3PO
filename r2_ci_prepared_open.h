@@ -47,10 +47,11 @@ static inline int r2_ci_prepared_open_check(sqlite3 *db)
  * workspace/queue semantic readers remain required before lane use. */
 static inline int r2_ci_prepared_aux_tx(sqlite3 *db,const R2CIPreparedManifest *m,const size_t quota[5],int queue)
 {
-    if(!db || !m || !quota || sqlite3_get_autocommit(db) || !r2_ci_legacy_layout_allowed(db) ||
+    if(!db || !m || (queue!=0 && queue!=1) || (!queue && !quota) || sqlite3_get_autocommit(db) || !r2_ci_legacy_layout_allowed(db) ||
         !r2_ci_prepared_scalar(db,"PRAGMA main.application_id;",queue?1379021656:1379021655) ||
         !r2_ci_prepared_scalar(db,"PRAGMA main.user_version;",1) ||
         !r2_ci_prepared_scalar(db,"PRAGMA foreign_keys;",1) ||
+        !r2_ci_prepared_scalar(db,"PRAGMA recursive_triggers;",1) ||
         !r2_ci_prepared_scalar(db,"SELECT count(*) FROM temp.sqlite_schema;",0) ||
         !r2_ci_prepared_scalar(db,"SELECT count(*) FROM pragma_database_list WHERE name NOT IN('main','temp');",0)) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,queue?
