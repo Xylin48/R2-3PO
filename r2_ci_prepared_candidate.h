@@ -36,7 +36,8 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_candidate_visit(R2CIPre
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
     if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut==R2_CI_PREPARED_CONCEPT_PENDING?
-        R2_CI_PREPARED_CANDIDATE_PENDING:R2_CI_PREPARED_CANDIDATE_ERROR;
+        R2_CI_PREPARED_CANDIDATE_PENDING:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
+        R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     R2CIPreparedCandidateVisit c={.m=&p->manifest,.cursor=*cursor};
     int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_candidate_visit_read,&c);
     if(n) return n==-2?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
@@ -104,7 +105,8 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_candidate_create(R2CIPr
     if(n==R2_CI_PREPARED_REASON_WORK_WAIT) {
         if(c.status==R2_CI_PREPARED_CANDIDATE_EXISTING) {*out=c.thread;return c.status;}
         R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-        return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_CANDIDATE_PENDING:R2_CI_PREPARED_CANDIDATE_RETRY;
+        return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_CANDIDATE_PENDING:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
+        R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_RETRY;
     }
     return n==R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:
         R2_CI_PREPARED_CANDIDATE_ERROR;
