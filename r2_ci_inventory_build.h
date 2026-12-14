@@ -59,14 +59,14 @@ static inline int r2_ci_inventory_hash_finish(EVP_MD_CTX *ctx,R2CIInventoryState
     unsigned int bytes=0;
     return EVP_DigestFinal_ex(ctx,v->digest,&bytes)==1 && bytes==32;
 }
-static inline int r2_ci_inventory_seed_using_tx(sqlite3 *db,const R2CIInventoryBoundary *b,R2CIIndexBinding layout,
-    const void *expected,R2CIInventoryState *out)
+static inline int r2_ci_inventory_seed_owned_tx(sqlite3 *db,const R2CIInventoryBoundary *b,R2CIIndexBinding layout,
+    const void *expected,const R2CIIndexTokens *projected,R2CIInventoryState *out)
 {
     R2CIInventoryState v={.boundary=*b};
     int64_t endpoint_count=0;
-    R2EvidenceGeneration target={0},journal={0};
-    if((layout && !layout(db,expected)) ||
-        (layout?r2_ci_consolidation_token_row(db,&target):r2_ci_consolidation_token(db,&target)) || r2_ci_delivery_token(db,&journal)) return -1;
+    R2CIIndexTokens tokens={0};
+    if(r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
+    R2EvidenceGeneration target=tokens.target,journal=tokens.journal;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
     const char tag[]="R2-CI-full-inventory-v1";
     int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
@@ -106,6 +106,10 @@ static inline int r2_ci_inventory_seed_using_tx(sqlite3 *db,const R2CIInventoryB
     v.complete=!b->classification_through && !b->cue_through;
     *out=v;return 0;
 }
+
+static inline int r2_ci_inventory_seed_using_tx(sqlite3 *db,const R2CIInventoryBoundary *b,R2CIIndexBinding layout,
+    const void *expected,R2CIInventoryState *out)
+{return r2_ci_inventory_seed_owned_tx(db,b,layout,expected,NULL,out);}
 
 static inline int r2_ci_inventory_seed_tx(sqlite3 *db,const R2CIInventoryBoundary *b,R2CIInventoryState *out)
 {return r2_ci_inventory_seed_using_tx(db,b,NULL,NULL,out);}
@@ -204,27 +208,25 @@ static inline int r2_ci_inventory_write_tx(sqlite3 *db,const R2CIInventoryState 
 /* 1 advanced one durable unit, 0 no work, -1 transaction failure.
  * Same-epoch boundary changes violate the invalidation contract; do not
  * accidentally merge cache rows from two passes with the same stamp. */
-static inline int r2_ci_inventory_step_using(sqlite3 *db,int64_t candidate,
-    R2CIIndexBinding layout,const void *expected,R2CIInventoryState *out)
+static inline int r2_ci_inventory_step_owned_tx(sqlite3 *db,int64_t candidate,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,R2CIInventoryState *out)
 {
     if(!out) return -1;
     *out=(R2CIInventoryState){0};
-    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    if(layout && !layout(db,expected)) return r2_ci_finish(db,0);
+    if(!db || candidate<=0 || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || (!layout && !r2_ci_schema_ready(db))) return -1;
+    if(layout && !layout(db,expected)) return -1;
     R2CIInventoryBoundary b={0};
     int n=r2_ci_inventory_boundary_tx(db,candidate,&b);
-    if(n!=1 || !b.extended || b.pending) return r2_ci_finish(db,n>=0)?-1:0;
+    if(n!=1 || !b.extended || b.pending) return n<0?-1:0;
     R2CIInventoryState v={0};n=r2_ci_inventory_read_tx(db,candidate,&v);
     int ok=n>=0;
     if(ok && n && v.boundary.epoch==b.epoch && !r2_ci_inventory_boundary_same(&v.boundary,&b)) ok=0;
     if(ok && n && v.boundary.epoch>b.epoch) ok=0;
     if(ok && n && r2_ci_inventory_boundary_same(&v.boundary,&b) && v.complete) {
         v.boundary=b;
-        if(r2_ci_finish(db,1)) return -1;
         *out=v;return 0;
     }
-    if(ok && (!n || v.boundary.epoch!=b.epoch)) ok=!r2_ci_inventory_seed_using_tx(db,&b,layout,expected,&v);
+    if(ok && (!n || v.boundary.epoch!=b.epoch)) ok=!r2_ci_inventory_seed_owned_tx(db,&b,layout,expected,projected,&v);
     else if(ok) {
         v.boundary=b;
         if(v.classification_after<b.classification_through) ok=!r2_ci_inventory_classification_tx(db,&v);
@@ -240,9 +242,23 @@ static inline int r2_ci_inventory_step_using(sqlite3 *db,int64_t candidate,
                 saved.extended && !saved.pending && r2_ci_inventory_boundary_same(&b,&saved);
         }
     }
-    if(r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
     *out=v;return 1;
 }
+static inline int r2_ci_inventory_step_using(sqlite3 *db,int64_t candidate,
+    R2CIIndexBinding layout,const void *expected,R2CIInventoryState *out)
+{
+    if(!out) return -1;
+    *out=(R2CIInventoryState){0};
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIInventoryState value={0};
+    int n=r2_ci_inventory_step_owned_tx(db,candidate,layout,expected,NULL,&value);
+    if(r2_ci_finish(db,n>=0)) return -1;
+    if(n>=0) *out=value;
+    return n;
+}
+
 static inline int r2_ci_inventory_step(sqlite3 *db,int64_t candidate,R2CIInventoryState *out)
 {return r2_ci_inventory_step_using(db,candidate,NULL,NULL,out);}
 #endif
