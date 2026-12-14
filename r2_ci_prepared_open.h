@@ -1,0 +1,155 @@
+#ifndef R2_CI_PREPARED_OPEN_H
+#define R2_CI_PREPARED_OPEN_H
+#include "r2_ci_prepared_source.h"
+#include "r2_ci_native_paths.h"
+#include "r2_ci_layout_guard.h"
+
+typedef enum {
+    R2_CI_PREPARED_OPEN_INVALID=-1,R2_CI_PREPARED_OPEN_CURRENT=0,
+    R2_CI_PREPARED_OPEN_PENDING=1,R2_CI_PREPARED_OPEN_REPLAY=2
+} R2CIPreparedOpenState;
+/* Four existing role connections for the existing serialized scheduler.
+ * An opened placement is NOT a ready scheduler. Pending/replay are
+ * explicit recovery states; legacy recurrent dispatch must never use it. */
+typedef struct {
+    sqlite3 *work,*queue,*episodic,*knowledge;
+    R2CIStoreLocks locks;
+    R2CIPreparedManifest manifest;
+    int opened;
+    R2CIPreparedOpenState state;
+} R2CIPreparedConnections;
+
+/* Never release cooperative directory ownership while a handle may still
+ * be usable. A retained statement or transaction must be finished first;
+ * on close failure the remaining handles and locks stay owned for retry. */
+static inline int r2_ci_prepared_connections_close(R2CIPreparedConnections *p)
+{
+    if(!p) return -1;
+    sqlite3 **db[]={&p->knowledge,&p->episodic,&p->queue,&p->work};
+    for(size_t i=0;i<4;i++) if(*db[i] && (!sqlite3_get_autocommit(*db[i]) || sqlite3_next_stmt(*db[i],NULL))) return -1;
+    p->opened=0;
+    for(size_t i=0;i<4;i++) if(*db[i]) {
+        if(sqlite3_close(*db[i])!=SQLITE_OK) return -1;
+        *db[i]=NULL;
+    }
+    r2_ci_store_locks_release(&p->locks);*p=(R2CIPreparedConnections){0};return 0;
+}
+static inline int r2_ci_prepared_open_check(sqlite3 *db)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"PRAGMA main.quick_check(1);",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && r2_ci_prepared_text(st,0,"ok") && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok;
+}
+/* Workspace/queue identities are ordinary role metadata, not a new
+ * allocation. The existing prepared manifest pins their lineage. Check
+ * the exact quota, workspace cursor lineage and queue destination. Full
+ * workspace/queue semantic readers remain required before lane use. */
+static inline int r2_ci_prepared_aux_tx(sqlite3 *db,const R2CIPreparedManifest *m,const size_t quota[5],int queue)
+{
+    if(!db || !m || !quota || sqlite3_get_autocommit(db) || !r2_ci_legacy_layout_allowed(db) ||
+        !r2_ci_prepared_scalar(db,"PRAGMA main.application_id;",queue?1379021656:1379021655) ||
+        !r2_ci_prepared_scalar(db,"PRAGMA main.user_version;",1) ||
+        !r2_ci_prepared_scalar(db,"PRAGMA foreign_keys;",1) ||
+        !r2_ci_prepared_scalar(db,"SELECT count(*) FROM temp.sqlite_schema;",0) ||
+        !r2_ci_prepared_scalar(db,"SELECT count(*) FROM pragma_database_list WHERE name NOT IN('main','temp');",0)) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,queue?
+        "SELECT id,token,target FROM main.ci_queue_meta;":
+        "SELECT id,store,generation,next_id,q1,q2,q3,q4,q5 FROM main.ci_workspace_meta;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,1) &&
+        r2_ci_prepared_blob(st,1,m->token[queue?R2_CI_PREPARED_QUEUE_TOKEN:R2_CI_PREPARED_WORK_TOKEN],16);
+    if(queue) ok=ok && r2_ci_prepared_blob(st,2,m->token[R2_CI_PREPARED_TARGET_TOKEN],16);
+    else {
+        ok=ok && sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_int64(st,2)>=0 &&
+            sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int64(st,3)>0;
+        for(size_t i=0;ok && i<5;i++) ok=r2_ci_prepared_int(st,(int)i+4,(int64_t)quota[i]);
+    }
+    if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    if(queue) return 0;
+    st=NULL;rc=sqlite3_prepare_v2(db,"SELECT id,target,journal FROM main.ci_delivery;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,1) && r2_ci_prepared_blob(st,1,m->token[R2_CI_PREPARED_TARGET_TOKEN],16) &&
+        r2_ci_prepared_blob(st,2,m->token[R2_CI_PREPARED_JOURNAL_TOKEN],16) && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
+}
+static inline int r2_ci_prepared_aux_snapshot(sqlite3 *db,const R2CIPreparedManifest *m,const size_t quota[5],int queue)
+{
+    if(!db || !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=!r2_ci_prepared_aux_tx(db,m,quota,queue);
+    return !r2_ci_prepared_rollback_owned(db) && ok?0:-1;
+}
+/* Validate the legal restart states without applying, repairing or ACKing
+ * anything. In a pending prefix the final current-cut check is deferred
+ * until all pending groups have been delivered. */
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
+{
+    if(!m || !r2_ci_prepared_delivery_connections(source,target) ||
+        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_OPEN_INVALID;
+    R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
+    R2CIPreparedCursor a={0},b={0},verified={0};R2CIPreparedGroup g={0};int64_t head=0;
+    if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
+    if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target)) goto done;
+    if(!next) {
+        if(!r2_ci_prepared_current_tx(source,target,m,&verified)) state=R2_CI_PREPARED_OPEN_CURRENT;
+    } else if(r2_ci_prepared_cursor_group(&b,&g)) {
+        if(!r2_ci_prepared_group_images_tx(source,target,m,&g,0) &&
+            (g.last!=head || r2_ci_prepared_same_rows_tx(source,target,m))) state=R2_CI_PREPARED_OPEN_REPLAY;
+    } else if(r2_ci_prepared_cursor_equal(&a,&b)) {
+        if(!b.after) {
+            unsigned char rows[32];
+            if(r2_ci_prepared_rows_hash_tx(target,m,rows) || memcmp(rows,m->base,32)) goto done;
+        } else {
+            /* The last acknowledged group's final images must still be
+               present at this prefix, even if newer source groups wait. */
+            sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(source,"SELECT first FROM main.r2_ci_projection_group_v1 WHERE last=?;",-1,&st,NULL);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,b.after);
+            if(rc==SQLITE_OK) rc=sqlite3_step(st);
+            int64_t first=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
+            int ok=rc==SQLITE_ROW && first>0 && first<=b.after && r2_ci_prepared_int(st,0,first) && sqlite3_step(st)==SQLITE_DONE;
+            R2CIPreparedGroup prior={0};
+            if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_group_next_tx(source,m,first-1,&prior)!=1 ||
+                !r2_ci_prepared_cursor_group(&b,&prior) || r2_ci_prepared_group_images_tx(source,target,m,&prior,0)) goto done;
+        }
+        state=R2_CI_PREPARED_OPEN_PENDING;
+    }
+done:
+    {int a_rc=r2_ci_prepared_rollback_owned(target),b_rc=r2_ci_prepared_rollback_owned(source);
+    if(a_rc || b_rc) state=R2_CI_PREPARED_OPEN_INVALID;}
+    return state;
+}
+/* Explicit existing-only prepared connection ownership. The manifest and
+ * four native witness tokens must come from independent configuration,
+ * never from the candidate files. Native lock held by caller throughout.
+ * No CREATE, initialization, migration, attachment or automatic recovery. */
+static inline int r2_ci_prepared_connections_open(R2CIPreparedConnections *p,
+    const char *const paths[4],int native,const R2CIPreparedManifest *m,
+    const unsigned char witness[4][16],const size_t quota[5])
+{
+    if(!p || p->opened || p->work || p->queue || p->episodic || p->knowledge || p->locks.count ||
+        !r2_ci_prepared_manifest_valid(m) || !witness || memcmp(witness,m->token,64) || !quota) return -1;
+    size_t total=0;
+    for(size_t i=0;i<5;i++) {if(quota[i]>64-total) return -1;total+=quota[i];}
+    if(!total) return -1;
+    R2CIStorePath initial[4],current[4];
+    if(r2_ci_store_paths_check_prepared(paths,initial) || r2_ci_native_paths_exclude(native,initial,4) ||
+        r2_ci_store_locks_acquire_prepared(paths,initial,native,&p->locks)) return -1;
+    sqlite3 **db[]={&p->work,&p->queue,&p->episodic,&p->knowledge};
+    const int flags=SQLITE_OPEN_READWRITE|SQLITE_OPEN_FULLMUTEX|SQLITE_OPEN_NOFOLLOW;
+    for(size_t i=0;i<4;i++) {
+        if(sqlite3_open_v2(paths[i],db[i],flags,NULL)!=SQLITE_OK || sqlite3_busy_timeout(*db[i],2000)!=SQLITE_OK ||
+            sqlite3_exec(*db[i],"PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;PRAGMA synchronous=FULL;",NULL,NULL,NULL)!=SQLITE_OK ||
+            !r2_ci_prepared_open_check(*db[i])) goto fail;
+    }
+    if(r2_ci_store_paths_check_prepared(paths,current) || r2_ci_native_paths_exclude(native,current,4)) goto fail;
+    for(size_t i=0;i<4;i++) if(!r2_ci_store_paths_same_main(&initial[i],&current[i],0)) goto fail;
+    if(r2_ci_prepared_aux_snapshot(p->work,m,quota,0) || r2_ci_prepared_aux_snapshot(p->queue,m,quota,1)) goto fail;
+    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,m);
+    if(state==R2_CI_PREPARED_OPEN_INVALID) goto fail;
+    p->manifest=*m;p->state=state;p->opened=1;return 0;
+fail:
+    (void)r2_ci_prepared_connections_close(p);return -1;
+}
+#endif

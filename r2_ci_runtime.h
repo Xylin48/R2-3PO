@@ -6,6 +6,7 @@
 #include "r2_ci_history_scan.h"
 #include "r2_ci_history_reduce.h"
 #include "r2_ci_audit_epoch.h"
+#include "r2_ci_layout_guard.h"
 
 /* Explicit preparation of the minimum derived stores required by recurrent
  * coordination. This is not startup enrollment, path discovery, a scheduler,
@@ -186,6 +187,10 @@ static inline R2CIPrepare r2_ci_runtime_preflight(sqlite3 *work,sqlite3 *queue,
     R2CIWorkspace policy={0};
     if(!work || !queue || !index || work==queue || work==index || queue==index ||
         r2_ci_workspace_setup(&policy,quota)) return R2_CI_PREPARE_ARGUMENT;
+    /* Prepared layouts require their explicit owner. The episodic file
+       shares the legacy application ID; do not migrate it in place. */
+    if(!r2_ci_legacy_layout_allowed(work) || !r2_ci_legacy_layout_allowed(queue) ||
+        !r2_ci_legacy_layout_allowed(index)) return R2_CI_PREPARE_PREFLIGHT;
     int we=0,qe=0,ie=0;
     if(r2_ci_runtime_classify_store(work,R2_CI_WORKSPACE_APPLICATION_ID,1,&we) ||
         r2_ci_runtime_classify_store(queue,R2_CI_QUEUE_APP_ID,1,&qe) ||
