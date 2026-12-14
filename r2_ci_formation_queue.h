@@ -49,7 +49,9 @@ static inline int r2_ci_formation_offer_read_using_tx(sqlite3 *queue,int64_t id,
         if(ok) {
             memcpy(v.generation.bytes,g,16);
             v.id=sqlite3_column_int64(st,0);v.prior=sqlite3_column_int64(st,2);
-            v.turn=sqlite3_column_int64(st,3);v.state=sqlite3_column_int(st,4);
+            v.turn=sqlite3_column_int64(st,3);
+            sqlite3_int64 stored=sqlite3_column_int64(st,4);
+            v.state=stored>=R2_CI_FORM_PENDING && stored<=R2_CI_FORM_DEFERRED?(R2CIFormationState)stored:0;
             v.candidate=sqlite3_column_int64(st,5);
             ok=r2_ci_formation_offer_valid(&v) &&
                 (next?(v.id>id && v.state==R2_CI_FORM_PENDING):v.id==id);
