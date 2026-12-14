@@ -73,25 +73,38 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_feed_write(R2CIPreparedFee
     if(!c || c->queue_owned || !r2_ci_prepared_aux_connections(c->p) || !r2_ci_prepared_job_coordinator(c->p,c->owner)) return R2_CI_PREPARED_SOURCE_FAILED;
     R2CIPreparedGroup group={0};
     R2CIPreparedSourceResult rc=r2_ci_prepared_write_source(c->p->episodic,c->p->knowledge,&c->p->manifest,r2_ci_prepared_feed_write_tx,c,&group);
-    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc==R2_CI_PREPARED_SOURCE_NO_GROUP || rc==R2_CI_PREPARED_SOURCE_COMMITTED?
+    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
         R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
     c->queue_owned=0;return rc;
 }
-static inline R2CIFeedResult r2_ci_prepared_feed_select(R2CIPreparedConnections *p,const R2CICoordinator *owner,
-    const R2EvidenceBounds *bounds,int64_t *scan)
+/* Keep the original feed result separate from transaction ownership.
+ * A committed feed selection with failed release is not a clean result;
+ * the caller must re-read the durable feed before attaching it. */
+static inline R2CIFeedResult r2_ci_prepared_feed_select_checked(R2CIPreparedConnections *p,const R2CICoordinator *owner,
+    const R2EvidenceBounds *bounds,int64_t *scan,int *recovery)
 {
-    if(!scan) return R2_CI_FEED_ERROR;
-    *scan=0;R2CIPreparedFeedWrite c={.p=p,.owner=owner,.bounds=bounds,.mode=2};
-    if(r2_ci_prepared_feed_write(&c)!=R2_CI_PREPARED_SOURCE_NO_GROUP) return R2_CI_FEED_ERROR;
+    if(!scan || !recovery) return R2_CI_FEED_ERROR;
+    *scan=0;*recovery=0;R2CIPreparedFeedWrite c={.p=p,.owner=owner,.bounds=bounds,.mode=2};
+    R2CIPreparedSourceResult rc=r2_ci_prepared_feed_write(&c);
+    if(rc!=R2_CI_PREPARED_SOURCE_NO_GROUP) {
+        *recovery=rc==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
+        return R2_CI_FEED_ERROR;
+    }
     *scan=c.scan;return c.feed;
 }
+static inline R2CIFeedResult r2_ci_prepared_feed_select(R2CIPreparedConnections *p,const R2CICoordinator *owner,
+    const R2EvidenceBounds *bounds,int64_t *scan)
+{int recovery=0;return r2_ci_prepared_feed_select_checked(p,owner,bounds,scan,&recovery);}
 static inline int r2_ci_prepared_gap_visit(R2CIPreparedConnections *p,const R2CICoordinator *owner,
     const R2EvidenceBounds *bounds,R2CIFeedResult *feed,R2CITurnGapCursor *cursor)
 {
     if(!feed || !cursor) return -1;
     *feed=R2_CI_FEED_IDLE;*cursor=(R2CITurnGapCursor){0};
     R2CIPreparedFeedWrite c={.p=p,.owner=owner,.bounds=bounds,.mode=3};
-    if(!bounds || r2_ci_prepared_feed_write(&c)!=R2_CI_PREPARED_SOURCE_NO_GROUP) return -1;
+    if(!bounds) return -1;
+    R2CIPreparedSourceResult rc=r2_ci_prepared_feed_write(&c);
+    if(rc!=R2_CI_PREPARED_SOURCE_NO_GROUP) return rc==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED ||
+        rc==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED?-2:-1;
     *feed=c.feed;*cursor=c.cursor;return c.result;
 }
 /* Repair the selected historical gap only after a fresh native complete
@@ -103,14 +116,17 @@ static inline int r2_ci_prepared_gap_repair(R2CIPreparedConnections *p,const R2C
 {
     if(!out) return -1;
     *out=(R2CITurnBridge){0};
-    if(!read || !cursor || !r2_ci_prepared_job_coordinator(p,owner) || !r2_ci_prepared_turn_queue_ready(p)) return -1;
+    if(!read || !cursor || !r2_ci_prepared_job_coordinator(p,owner)) return -1;
+    int ready=r2_ci_prepared_turn_queue_check(p);
+    if(ready!=1) return ready==-2?2:-1;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return -1;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?-1:2;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return 2;
     R2CIPreparedFeedWrite c={.p=p,.owner=owner,.bounds=bounds,.cursor=*cursor,.mode=4};R2EvidenceKey key={0};
     if(sqlite3_exec(p->episodic,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int found=r2_ci_prepared_gap_key_tx(p->episodic,&p->manifest,owner,bounds,cursor,&c.selected_feed,&key);
-    if(r2_ci_prepared_rollback_owned(p->episodic) || found<0) return -1;
+    if(r2_ci_prepared_rollback_owned(p->episodic)) return 2;
+    if(found<0) return -1;
     if(!found) return 0;
     R2EvidenceScopedPage page={0};
     R2CIResolution resolution=r2_ci_resolve_key(read,context,&key,&page);
