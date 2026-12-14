@@ -19,6 +19,11 @@ static int ack(sqlite3 *work,sqlite3 *knowledge,void *context)
     if(!strcmp(f->mode,"deny-commit")) (void)exec(work,"COMMIT;");
     if(!strcmp(f->mode,"deny-pragma")) (void)exec(knowledge,"PRAGMA recursive_triggers=OFF;");
     if(!strcmp(f->mode,"deny-cross")) (void)exec(work,f->kind==1?"UPDATE ci_concept_knowledge_intent SET state=2;":"UPDATE ci_concept_reasoning SET status=2;");
+    if(!strcmp(f->mode,"accept-pending")) return 1;
+    if(!strcmp(f->mode,"no-result-applied")) return 0;
+    if(!strcmp(f->mode,"wrong-row")) return exec(work,f->kind==1?
+        "UPDATE ci_concept_reasoning SET status=2 WHERE id=2;":
+        "UPDATE ci_concept_knowledge_intent SET state=2 WHERE receipt=2;")?-1:1;
     const char *update=f->kind==1?"UPDATE ci_concept_reasoning SET status=2 WHERE id=1 AND status=1;":"UPDATE ci_concept_knowledge_intent SET state=2 WHERE receipt=1 AND state=1;";
     if(!strcmp(f->mode,"write-no-result")) { (void)exec(work,update);return 0; }
     if(!strcmp(f->mode,"multi")) return exec(work,f->kind==1?"UPDATE ci_concept_reasoning SET status=2;":"UPDATE ci_concept_knowledge_intent SET state=2;")?-1:1;
@@ -54,7 +59,8 @@ int main(int argc,char **argv)
         if(sqlite3_open_v2(paths[source?2:0],&busy,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK || exec(busy,"BEGIN IMMEDIATE;")) return 2;
         sqlite3_busy_timeout(source?p.episodic:p.work,0);
     }
-    int rc=r2_ci_prepared_reasoning_ack_current(&p,quota,(R2CIPreparedReasonAckKind)f.kind,ack,&f);
+    int64_t receipt=!strcmp(f.mode,"missing-receipt")?999:1;
+    int rc=r2_ci_prepared_reasoning_ack_current(&p,quota,(R2CIPreparedReasonAckKind)f.kind,receipt,ack,&f);
     if(busy && (exec(busy,"ROLLBACK;") || sqlite3_close(busy)!=SQLITE_OK)) return 2;
     if(!r2_ci_prepared_aux_connections(&p)) return 2;
     printf("%d:%d\n",rc,f.called);
