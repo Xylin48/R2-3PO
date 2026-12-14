@@ -10687,3 +10687,70 @@ Base e766c04d6b5119f93dd3b87948fd67b8e418b9a5; source/fixture tip ee023dd5346487
 - 870ew/870ey: original relation-key, history-row, and episode-snapshot functions and supporting types extracted as blob 66f230bae960fbc7093a5f01539091704fe0706c, shared helper blob above. Final committed fixture blob adc254f255e82af297710ac9096bf47712c74858. Strict C11 -Wall -Wextra -Werror with SQLite; 62 reference + 136 history + 52 episode cases = 250/250. Exact old function bodies 328d1ed32863092587642f02eda86722c1bd75d1, 13c4d5a5731c51691ac574b995a9fd6f033a3c19, ac108f04d5304a29ddadadb3d348ec29d57f7733 substituted individually and each fails the return-status rejection assertion. Final fixture checks actual DELETE/WAL mode and does not impose a noncontractual all-zero output on the relation helper after arbitrary errors. Both corrected fixtures repeated on fresh private databases; 614/614 distinct checks, six expected negative-control failures, not additional full-suite passes. Fixture tables intentionally omit CHECK constraints to exercise decoder defense, and job fixture uses explicit fixture layout identity.
 - 870ex: compare the stored sealed-stage verification value at full width before publishing its bool. Added actual prepared transfer fixture mode with two aliased INTEGER flags inside rollback-only disposable workspace transactions, restores CHECK enforcement and verifies same exact pending decision/seal and unchanged database dumps. 12 injected values defined across boundaries 1–3 and both journals, not executed. Full graph compilation, knowledge pending/result paths, candidate-review/selection, cursor and extended stage integration still require verification.
 - Local container still has no complete checkout; github.com/api.github.com DNS lookup returned no address. Archive retrieval not available through current container path. Local SQLite dev headers/compiler available; libpulse pkg-config check failed in combined dependency check. No full five-volume/log reread or full integration acceptance this workload. No physical deployment, main merge, topology choice, or unrelated subsystem integration. Phase G broad source milestone count remains 7/8 (87.5%, not measured release readiness). Next priority exact full checkout/build and outstanding integration tests/migration and resource acceptance, rather than treating isolated row-decoder tests as final acceptance.
+
+### 2026-12-14 — Audits 870fa–870fj: detached restore and physical resource acceptance
+
+Starting branch tip 5fa1641dd6df452d7165521a2b8cafc45adb526e (870ez).
+Read READ_FIRST, current Phase G storage evaluation and relevant
+Volume III/V acceptance passages. The full five-volume reread remains
+open. Prioritize restore and resource requirements instead of extending
+the previous enum audit indefinitely.
+
+- 870fa/870fb: paired-index checkpoint and restore publish only a verified
+  private sibling stage, using no-replace publication and an original
+  parent directory fd for cleanup. Reject wrong selected seals, occupied
+  or aliased destinations and unexpected inventory. Preserve a complete
+  published set if final directory fsync fails; do not claim durability
+  when that sync failed. Final source blob
+  e6b2ee026474f1898a76c04c1c1274d945e84f69.
+- 870fc: paired publication test blob
+  3cb83526f39e0ae1ef5e5a34f5cd68e39421a595, 32/32 cases passed across
+  DELETE/WAL. Actual backup, copy, hashes and Linux atomic rename;
+  semantic cut/binding predicates substituted. Includes renamed parent
+  and late destination, verification and publication failures.
+- 870fd/870fe: physical resource observer supports explicit combined,
+  three-file and four-file role maps; unchanged default, relative paths,
+  duplicate inode/path and sidecar alias rejection. Observer makes no
+  SQLite queries. Role field set must match for interval differences;
+  callers retain the same path map. Source blob
+  24090637e2dd2591da9f0998f0caee0ba1ed2fd9; test blob
+  4a15d0d2c9dae1896ac2aa7e86d1f627bc3416a4. Ten unittest methods
+  passed (five existing, five new, with subtests). Actual WAL physical
+  file accounting; not a workload comparison or topology selection.
+- 870ff/870fg: detached four-role checkpoint/restore captures exact
+  declared native inventory, independent placement/witness, acknowledged
+  cut, pending queue/workspace data; existing cooperating directory locks,
+  read-only source SQLite backups, strict selected receipt, integrity
+  checks, private stage semantic verification with unchanged sealed
+  bytes. No live activation; no production backup format change.
+  Final source blob 8b22f0125704734453612c32cbf660132dac6b8f.
+- 870fh: test blob 60e99394673e5d90754e6b489dd87b9f1fc93be3;
+  26/26 scoped cases across DELETE/WAL using five named synthetic native
+  databases plus four roles. Verify source unchanged, lock refusals,
+  unacknowledged cut, marker/inventory mismatch, verifier refusal or
+  mutation, selected seal mismatch, tampered self-consistent receipt,
+  and restoring older selected state after source advances.
+- Executed scoped Python tests against hash-matched complete changed
+  modules and actual relevant audit helper extracts
+  ca360a8722600b228b334d4d0933cad505663874 and
+  ded36526d3391dc6689699753793d0ee29c8338a. Semantic cut/binding
+  callbacks were explicit fixture substitutes for the checkpoint
+  tests; filesystem/SQLite/lock behavior was real. Total 68 executed
+  cases/methods; not 68 full-runtime acceptance passes.
+- 870fi: original C-generated pending-state checkpoint runtime driver
+  added, comparing workspace, queue/authoritative receipts and retained
+  native rows before/after restore. Requires original semantic seed and
+  prepared auxiliary binding fixture binaries. Unexecuted, including
+  its six planned journal-mode cases. This original seed contains one
+  native fixture database, not the complete installed native set.
+- 870fj: fixed G01–G12 acceptance ledger in Phase G storage evaluation;
+  three scoped passes, five partial, three open, one deferred. Retain
+  original broad 7/8 source milestone count; no claim of a measured
+  release-readiness percentage. Next: exact C build, original-seed
+  restore driver, full installed native migration/rollback, semantic
+  equivalence and repeated matched resource workloads.
+
+Limitations: no complete checkout (github.com/api.github.com DNS
+resolution unavailable from execution container), full C integration
+build or host trial. No main merge, live R2 activation, deployment,
+topology selection, native-owner or unrelated integration changes.
