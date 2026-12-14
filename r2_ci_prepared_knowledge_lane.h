@@ -106,13 +106,17 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
     int n=r2_ci_prepared_knowledge_operation_read(p,quota,id,&o,&state);
     if(n!=1) {
         r2_ci_prepared_knowledge_sweep_reset(sweep);
-        return n<0?R2_CI_PREPARED_KLANE_ERROR:R2_CI_PREPARED_KLANE_IDLE;
+        return n==-2?R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED:
+            n<0?R2_CI_PREPARED_KLANE_ERROR:R2_CI_PREPARED_KLANE_IDLE;
     }
     out->receipt=id;
     R2CIPreparedAckResult ack=r2_ci_prepared_knowledge_disposition(p,quota,&o,NULL,0,out);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED || ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) {
         r2_ci_prepared_knowledge_sweep_reset(sweep);
         return ack==R2_CI_PREPARED_ACK_COMMITTED?R2_CI_PREPARED_KLANE_PROGRESS:R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
+    }
+    if(ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) {
+        r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
     }
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT || state!=R2_CI_KINTENT_PENDING) {
         r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_ERROR;
@@ -135,11 +139,8 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
         R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
             r2_ci_prepared_knowledge_publish_callback,&c);
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
-        if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || (rc==R2_CI_PREPARED_WRITE_COMMITTED && cleanup)) {
+        if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
             r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
-        }
-        if(cleanup || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
-            r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_ERROR;
         }
         if(rc==R2_CI_PREPARED_WRITE_COMMITTED) published=1;
         else if(c.semantic==1) rejected=1;
@@ -151,7 +152,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
     ack=r2_ci_prepared_knowledge_disposition(p,quota,&o,sweep,rejected,out);
     r2_ci_prepared_knowledge_sweep_reset(sweep);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_KLANE_PROGRESS;
-    if(published || ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
+    if(published || ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
     return ack==R2_CI_PREPARED_ACK_NO_RECEIPT?R2_CI_PREPARED_KLANE_WAIT:R2_CI_PREPARED_KLANE_ERROR;
 }
 /* Fair finite rounds; continue an active sweep before consuming another
@@ -168,6 +169,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_next
     if(!selected) {
         R2CIPreparedReasonVisitStatus n=r2_ci_prepared_reason_visit(p,quota,R2_CI_REASON_VISIT_KNOWLEDGE,
             cursor,yield,yield_context,&selected);
+        if(n==R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED) return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
         if(n==R2_CI_PREPARED_REASON_VISIT_ERROR) return R2_CI_PREPARED_KLANE_ERROR;
         if(n==R2_CI_PREPARED_REASON_VISIT_IDLE) return R2_CI_PREPARED_KLANE_IDLE;
         if(n==R2_CI_PREPARED_REASON_VISIT_WAIT) return R2_CI_PREPARED_KLANE_WAIT;
