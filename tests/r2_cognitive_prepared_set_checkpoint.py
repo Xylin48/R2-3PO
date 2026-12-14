@@ -82,8 +82,10 @@ def record(root, cut, native_names, initialized, *, receipt=False):
 
 def checked_record(root, expected):
     try:
-        if type(expected) is not dict or expected["format"] != 1:
+        if type(expected) is not dict or type(expected["format"]) is not int or expected["format"] != 1:
             raise ValueError("invalid expected checkpoint format")
+        if type(expected["cut"]) is not list or len(expected["cut"]) != 2:
+            raise ValueError("invalid expected cut shape")
         cut = (expected["cut"][0], bytes.fromhex(expected["cut"][1]))
         if type(cut[0]) is not int or cut[0] < 0 or len(cut[1]) != 32:
             raise ValueError("invalid expected cut")
@@ -107,6 +109,7 @@ def verify_set(root, cut, delivery, native_names, initialized, verifier):
     dbs, _ = paths(root, native_names, initialized)
     for path in dbs.values():
         with closing(audit._readonly_connection(path)) as db:
+            db.row_factory = None
             check_integrity(db)
     verify_cut(root, cut, delivery)
     if verifier(root, cut) is not True:
