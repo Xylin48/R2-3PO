@@ -21,6 +21,12 @@ def run(binary, aux, formation):
                 INSERT INTO ci_concept_reasoning VALUES(1,3,1),(2,3,1);
                 INSERT INTO ci_concept_knowledge_intent VALUES(1,3,1),(2,3,1);
                 CREATE TABLE sideeffect(value INTEGER);
+                -- Empty membership for this ownership-only fixture. The separate
+                -- ACK audit fixture exercises actual trigger side effects.
+                CREATE TABLE ci_extended_assessment(receipt INTEGER UNIQUE,thread INTEGER);
+                CREATE TABLE ci_extended_synthesis(receipt INTEGER UNIQUE,thread INTEGER);
+                CREATE TABLE ci_extended_deferred_v1(receipt INTEGER UNIQUE,thread INTEGER);
+                CREATE TABLE ci_extended_audit_epoch(scope INTEGER PRIMARY KEY,serial INTEGER NOT NULL);
             """)
             target.execute("CREATE TABLE ci_test_reason_result(kind INTEGER,receipt INTEGER,workspace BLOB,target BLOB,journal BLOB,observation INTEGER,PRIMARY KEY(kind,receipt))")
             seal_catalog()
@@ -48,6 +54,15 @@ def run(binary, aux, formation):
             for kind,table,col in ((1,"ci_concept_reasoning","status"),(2,"ci_concept_knowledge_intent","state")):
                 check("normal",kind,(0,1))
                 check("write-no-result",kind,(-1,1))
+                check("missing-receipt",kind,(-1,0))
+                check("accept-pending",kind,(-1,1))
+                check("wrong-row",kind,(-1,1))
+                work.execute(f"UPDATE {table} SET {col}=3 WHERE {col}=1")
+                check("normal",kind,(-1,0))
+                work.execute(f"UPDATE {table} SET {col}=1 WHERE {col}=3")
+                work.execute("ALTER TABLE ci_extended_assessment RENAME TO unavailable")
+                check("normal",kind,(-1,0))
+                work.execute("ALTER TABLE unavailable RENAME TO ci_extended_assessment")
                 target.execute("INSERT INTO ci_test_reason_result VALUES(?,1,?,?,?,3)",(kind,TOKENS[0],TOKENS[2],TOKENS[3]))
                 for mode in ("deny-knowledge","deny-meta","deny-delivery","deny-commit","deny-pragma","deny-cross","multi","deny"):
                     check(mode,kind,(-1,1))
@@ -64,6 +79,7 @@ def run(binary, aux, formation):
                 work.execute(f"UPDATE {table} SET observation=3 WHERE observation=4")
                 check("normal",kind,(1,1),changed=True)
                 check("normal",kind,(1,1))
+                check("no-result-applied",kind,(-1,1))
             # No disposition can acknowledge an unconfirmed knowledge cut.
             token=("blob",TOKENS[0].hex().upper())
             owner=lambda n:image(("integer",2),("integer",n),("integer",1),token)
