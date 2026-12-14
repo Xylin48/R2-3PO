@@ -66,7 +66,8 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
     if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut==R2_CI_PREPARED_CONCEPT_PENDING?
-        R2_CI_PREPARED_CANDIDATE_PENDING:R2_CI_PREPARED_CANDIDATE_ERROR;
+        R2_CI_PREPARED_CANDIDATE_PENDING:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
+        R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     R2CIPreparedCueRefresh c={.p=p,.quota=quota,.scan=*scan};
     int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_refresh_read,&c);
     if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
