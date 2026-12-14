@@ -154,18 +154,17 @@ typedef enum {
  * If any meaningful index observation changed, discard only the derived
  * partial counts and begin a new epoch. Never discard ledger history.
  * No owner callback, full-history count or materialized root list. */
-static inline R2CIHistoryReduceResult r2_ci_history_reduce_step_using(sqlite3 *db,int64_t candidate,
+static inline R2CIHistoryReduceResult r2_ci_history_reduce_step_owned_tx(sqlite3 *db,int64_t candidate,
     R2CIIndexBinding layout,const void *expected,R2CIHistoryReduction *out)
 {
     if(!out) return R2_CI_REDUCE_ERROR;
     *out=(R2CIHistoryReduction){0};
-    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
-        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_REDUCE_ERROR;
-    if(layout && !layout(db,expected)) {r2_ci_finish(db,0);return R2_CI_REDUCE_ERROR;}
+    if(!db || candidate<=0 || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || (!layout && !r2_ci_schema_ready(db))) return R2_CI_REDUCE_ERROR;
+    if(layout && !layout(db,expected)) return R2_CI_REDUCE_ERROR;
     int64_t epoch=0,before=0,through=0;
     int ok=!r2_ci_history_epoch_read_tx(db,candidate,&epoch) && !r2_ci_candidate_window_tx(db,candidate,&before,&through);
-    if(!ok) {r2_ci_finish(db,0);return R2_CI_REDUCE_ERROR;}
-    if(!before) return r2_ci_finish(db,1)?R2_CI_REDUCE_ERROR:R2_CI_REDUCE_IDLE;
+    if(!ok) return R2_CI_REDUCE_ERROR;
+    if(!before) return R2_CI_REDUCE_IDLE;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT subject,object FROM main.ci_candidate WHERE id=?1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
@@ -190,7 +189,6 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step_using(sqlite3 *d
         focus=(R2CIHistoryFocus){.candidate=candidate,.epoch=epoch,.through=through};
     }
     else if(v.complete) {
-        if(r2_ci_finish(db,1)) return R2_CI_REDUCE_ERROR;
         *out=v;return R2_CI_REDUCE_IDLE;
     } else {
         R2CIHistoryRow row={0};int64_t root=0;
@@ -222,8 +220,22 @@ static inline R2CIHistoryReduceResult r2_ci_history_reduce_step_using(sqlite3 *d
         ok=layout(db,expected) && !r2_ci_history_epoch_read_tx(db,candidate,&actual) && actual==epoch &&
             !r2_ci_candidate_window_tx(db,candidate,&lower,&upper) && lower==before && upper==through;
     }
-    if(r2_ci_finish(db,ok)) return R2_CI_REDUCE_ERROR;
+    if(!ok) return R2_CI_REDUCE_ERROR;
     *out=v;return result;
+}
+
+static inline R2CIHistoryReduceResult r2_ci_history_reduce_step_using(sqlite3 *db,int64_t candidate,
+    R2CIIndexBinding layout,const void *expected,R2CIHistoryReduction *out)
+{
+    if(!out) return R2_CI_REDUCE_ERROR;
+    *out=(R2CIHistoryReduction){0};
+    if(!db || candidate<=0 || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_REDUCE_ERROR;
+    R2CIHistoryReduction value={0};
+    R2CIHistoryReduceResult n=r2_ci_history_reduce_step_owned_tx(db,candidate,layout,expected,&value);
+    if(r2_ci_finish(db,n>=0)) return R2_CI_REDUCE_ERROR;
+    if(n>=0) *out=value;
+    return n;
 }
 
 static inline R2CIHistoryReduceResult r2_ci_history_reduce_step(sqlite3 *db,int64_t candidate,R2CIHistoryReduction *out)
