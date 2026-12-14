@@ -92,7 +92,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_extended_replay(R2CIPreparedC
 {
     if(!p || !pending || pending->receipt<=0) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedExtendedReplay c={.manifest=&p->manifest,.pending=pending};
-    return r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_EXTENDED,
+    return r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_EXTENDED,pending->receipt,
         r2_ci_prepared_extended_replay_callback,&c);
 }
 
