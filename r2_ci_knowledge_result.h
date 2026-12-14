@@ -207,7 +207,7 @@ static inline int r2_ci_knowledge_result_read_named_using_tx(sqlite3 *db,const R
             (o->decision.kind==R2_CI_KNOWLEDGE_REAFFIRM?
              sqlite3_column_type(st,1)==SQLITE_INTEGER && v.basis>0:sqlite3_column_type(st,1)==SQLITE_NULL) &&
             sqlite3_column_type(st,2)==SQLITE_INTEGER && sqlite3_column_int64(st,2)==o->review.candidate &&
-            sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int(st,3)==(int)o->decision.kind &&
+            sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int64(st,3)==(int64_t)o->decision.kind &&
             d && !memcmp(d,o->review.digest,32) && sqlite3_column_type(st,5)==SQLITE_INTEGER &&
             sqlite3_column_int64(st,5)==o->receipt && sqlite3_column_type(st,6)==SQLITE_INTEGER &&
             sqlite3_column_int64(st,6)==(int64_t)o->count;
