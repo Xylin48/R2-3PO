@@ -38,7 +38,7 @@ static inline int r2_ci_formation_offer_same(const R2CIFormationOffer *a,const R
 typedef enum {
     R2_CI_FORMATION_ERROR=-1,R2_CI_FORMATION_READY=0,
     R2_CI_FORMATION_WAIT,R2_CI_FORMATION_STALE,R2_CI_FORMATION_TOO_LARGE,
-    R2_CI_FORMATION_YIELDED
+    R2_CI_FORMATION_YIELDED,R2_CI_FORMATION_RECOVERY_REQUIRED
 } R2CIFormationPreparation;
 typedef struct {
     R2CIFormationOffer offer;
