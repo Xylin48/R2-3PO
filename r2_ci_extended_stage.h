@@ -284,14 +284,15 @@ static inline int r2_ci_stage_verified_cursor_named(sqlite3 *db,R2CIStageNames n
         R2CIExtendedWire wire={0};
         unsigned char checksum[32],saved[32],seal[32];
         *position=sqlite3_column_int64(st,0);
-        *verified=sqlite3_column_int(st,3);
+        sqlite3_int64 stored_verified=sqlite3_column_int64(st,3);
         int ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,3)==SQLITE_INTEGER &&
+            stored_verified==(*position==s->position) &&
             *position>0 && *position<=s->position && !r2_ci_stage_wire_column(st,1,&wire) &&
             !r2_ci_wire_cursor(&wire,cursor) && wire.at==wire.limit &&
             !r2_ci_stage_checksum(s->seal,*position,&wire,checksum) &&
             !r2_ci_extended_blob(st,2,saved,32) && !memcmp(checksum,saved,32) &&
-            *verified==(*position==s->position) &&
-            (!*verified || (!r2_ci_extended_manifest_seal(&s->header,cursor,seal) && !memcmp(seal,s->seal,32)));
+            (!stored_verified || (!r2_ci_extended_manifest_seal(&s->header,cursor,seal) && !memcmp(seal,s->seal,32)));
+        if(ok) *verified=(int)stored_verified;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
