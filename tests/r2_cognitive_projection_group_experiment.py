@@ -10,6 +10,8 @@ from r2_cognitive_projection_delivery_experiment import SOURCE_CURSOR, verify_sc
 
 GROUP = "r2_ci_projection_group_v1"
 OPEN = "r2_ci_projection_open_group_v1"
+REF_REPLACE = "r2_ci_projection_ref_replace_v1"
+REPLACE_REFERENCE_SQL = "INSERT OR REPLACE INTO main.ci_ref(id,generation,owner,native_id) VALUES(?,?,?,?)"
 
 
 def schema_sql():
@@ -23,9 +25,15 @@ def schema_sql():
     yield (f"CREATE TRIGGER main.{EVENT}_group_guard BEFORE INSERT ON {EVENT} "
            f"WHEN NOT EXISTS(SELECT 1 FROM {OPEN} WHERE id=1) "
            "BEGIN SELECT RAISE(ABORT,'projection writer requires a transaction group'); END")
-    for action in ("UPDATE", "DELETE"):
-        yield (f"CREATE TRIGGER main.{GROUP}_{action.lower()}_guard BEFORE {action} ON {GROUP} "
-               "BEGIN SELECT RAISE(ABORT,'immutable projection group'); END")
+    yield (f"CREATE TABLE main.{REF_REPLACE}(first INTEGER PRIMARY KEY CHECK(first>0),"
+           "last INTEGER NOT NULL UNIQUE CHECK(last BETWEEN first AND first+2))")
+    yield (f"CREATE TRIGGER main.{REF_REPLACE}_group_guard BEFORE INSERT ON {REF_REPLACE} "
+           f"WHEN NOT EXISTS(SELECT 1 FROM {OPEN} WHERE id=1 AND first<=new.first) "
+           "BEGIN SELECT RAISE(ABORT,'reference replacement requires a transaction group'); END")
+    for table in (GROUP, REF_REPLACE):
+        for action in ("UPDATE", "DELETE"):
+            yield (f"CREATE TRIGGER main.{table}_{action.lower()}_guard BEFORE {action} ON {table} "
+                   "BEGIN SELECT RAISE(ABORT,'immutable projection group'); END")
 
 
 def install_groups(db, binding):
@@ -56,6 +64,15 @@ class Group:
     last: int
     digest: bytes
     events: tuple[Event, ...]
+    reference_replacements: tuple[tuple[int, int], ...]
+
+
+def reference_replacement_row(events):
+    if not 1 <= len(events) <= 3 or any(event.entity != "ci_ref" for event in events):
+        raise ValueError("invalid reference replacement membership")
+    if events[-1].operation != "insert" or any(event.operation != "delete" for event in events[:-1]):
+        raise ValueError("invalid reference replacement event order")
+    return events[-1].after
 
 
 def load_group_tx(db, binding, first, last):
@@ -70,7 +87,17 @@ def load_group_tx(db, binding, first, last):
         h.update(event.digest)
     if len(events) != last - first + 1:
         raise ValueError("source group event missing")
-    return Group(first, last, h.digest(), tuple(events))
+    replacements = tuple(db.execute(f"SELECT first,last FROM main.{REF_REPLACE} "
+                                    "WHERE first<=? AND last>=? ORDER BY first", (last, first)))
+    previous_end = first - 1
+    h.update(struct.pack(">Q", len(replacements)))
+    for start, end in replacements:
+        if not previous_end < start <= end <= last:
+            raise ValueError("reference replacement crosses its group boundary")
+        reference_replacement_row(events[start-first:end-first+1])
+        h.update(struct.pack(">QQ", start, end))
+        previous_end = end
+    return Group(first, last, h.digest(), tuple(events), replacements)
 
 
 def read_group_tx(db, binding, after):
@@ -126,3 +153,12 @@ def write_group(db, binding, mutate):
         if read_group_tx(db, binding, first - 1) != group:
             raise ValueError("source group seal readback failed")
         return group
+
+
+def replace_reference(db, ref_id, generation, owner, native_id):
+    """Retain the original SQLite statement boundary for reference REPLACE."""
+    if not db.in_transaction or not db.execute(f"SELECT 1 FROM main.{OPEN} WHERE id=1").fetchone():
+        raise ValueError("reference replacement requires the grouped writer")
+    first = head_tx(db) + 1
+    db.execute(REPLACE_REFERENCE_SQL, (ref_id, generation, owner, native_id))
+    db.execute(f"INSERT INTO main.{REF_REPLACE} VALUES(?,?)", (first, head_tx(db)))

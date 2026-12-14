@@ -1,15 +1,18 @@
 """Exercise durable group boundaries and atomic transfer using SQLite files."""
+from argparse import ArgumentParser
 from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
 
-from r2_cognitive_projection_experiment import TABLES, install_capture, read_next, transaction
+from r2_cognitive_projection_experiment import Binding, TABLES, install_capture, read_next, transaction
 from r2_cognitive_projection_experiment_test import BINDING, DIGEST, GEN, fixture
 from r2_cognitive_projection_delivery_experiment import KNOWLEDGE_APPLICATION_ID, prepare_source as prepare_rows
 from r2_cognitive_projection_delivery_experiment_test import open_db
-from r2_cognitive_projection_group_experiment import install_groups, read_group_tx, write_group
+from r2_cognitive_projection_group_experiment import (
+    install_groups, read_group_tx, replace_reference, write_group,
+)
 from r2_cognitive_projection_group_delivery_experiment import (
     RECEIPT, SOURCE, acknowledge_next, deliver_one, prepare_source, prepare_target,
     project_next, read_current, source_cursor, target_cursor,
@@ -202,6 +205,100 @@ class GroupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not current'):
                 read_current(self.source, observer, self.delivery, read)
 
+    def test_reference_replace_preserves_statement_boundary_and_insert_trigger(self):
+        for db in (self.source, self.target):
+            db.executescript("""CREATE TABLE dependent(ref INTEGER NOT NULL REFERENCES ci_ref(id));
+                INSERT INTO dependent VALUES(1);
+                CREATE TABLE effects(n INTEGER); INSERT INTO effects VALUES(0);
+                CREATE TRIGGER before_replace BEFORE INSERT ON ci_ref
+                WHEN EXISTS(SELECT 1 FROM ci_ref WHERE id=new.id)
+                BEGIN UPDATE effects SET n=n+1; END;""")
+        def mutate(db):
+            db.execute('UPDATE ci_owner_probe SET observation=2')
+            replace_reference(db, 1, GEN, 2, 7)
+
+        group = write_group(self.source, BINDING, mutate)
+        self.assertEqual(group.reference_replacements, ((2, 3),))
+        self.assertEqual([event.operation for event in group.events], ['update', 'delete', 'insert'])
+        self.assertTrue(deliver_one(self.source, self.target, self.delivery))
+        self.assertEqual(self.target.execute('SELECT ref FROM dependent').fetchall(), [(1,)])
+        self.assertEqual(self.target.execute('SELECT n FROM effects').fetchall(), [(1,)])
+
+    def test_reference_replace_with_two_distinct_collisions(self):
+        def mutate(db):
+            db.execute('INSERT INTO ci_ref VALUES(2,?,2,8)', (GEN,))
+            replace_reference(db, 1, GEN, 2, 8)
+
+        group = write_group(self.source, BINDING, mutate)
+        self.assertEqual(group.reference_replacements, ((2, 4),))
+        self.assertTrue(deliver_one(self.source, self.target, self.delivery))
+        self.assertEqual(self.target.execute('SELECT id,native_id FROM ci_ref').fetchall(), [(1, 8)])
+
+
+def exercise_prepared_index(index):
+    """Compare the actual populated index's triggers and FKs on isolated clones."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        uri = index.resolve().as_uri() + '?mode=ro'
+        with (closing(sqlite3.connect(uri, uri=True)) as original,
+              closing(open_db(root / 'baseline')) as baseline,
+              closing(open_db(root / 'source')) as source,
+              closing(open_db(root / 'target')) as target):
+            for db in (baseline, source, target):
+                original.backup(db)
+            target.execute(f'PRAGMA application_id={KNOWLEDGE_APPLICATION_ID}')
+            witness = source.execute('SELECT workspace,queue,target,journal FROM ci_runtime_set_v1').fetchone()
+            binding = Binding(*witness, b'j' * 16)
+            install_capture(source, binding)
+            install_groups(source, binding)
+            delivery = prepare_source(source, binding, b'k' * 16)
+            prepare_target(target, delivery)
+            ref = source.execute(
+                'SELECT id,generation,owner,native_id FROM ci_ref '
+                'WHERE id IN (SELECT subject FROM ci_candidate) '
+                'AND id IN (SELECT source FROM ci_inventory_source) ORDER BY id LIMIT 1').fetchone()
+            if ref is None:
+                raise ValueError('expected a populated prepared fixture with candidate and inventory references')
+            _, generation, owner, native_id = ref
+
+            def observe(db):
+                db.execute('UPDATE ci_owner_probe SET observation=observation+2 WHERE owner=?', (owner,))
+                args = generation, owner, native_id
+                where = 'WHERE generation=? AND owner=? AND native_id=?'
+                db.execute('UPDATE ci_source_revision SET observation=observation+2, revision=revision+1 '
+                           + where, args)
+                db.execute('UPDATE ci_source_revision SET observation=observation-1 ' + where, args)
+
+            tables = ('ci_history_epoch', 'ci_history_epoch_barrier', 'ci_history_candidate_epoch',
+                      'ci_inventory_extra_epoch', 'ci_extended_audit_epoch')
+
+            def epochs(db):
+                return {table: db.execute(f'SELECT * FROM {table} ORDER BY 1').fetchall() for table in tables}
+
+            before = epochs(baseline)
+            with transaction(baseline, True):
+                observe(baseline)
+                baseline.execute('INSERT OR REPLACE INTO ci_ref VALUES(?,?,?,?)', ref)
+            write_group(source, binding, observe)
+            if not deliver_one(source, target, delivery):
+                raise ValueError('prepared observed revisions were not delivered')
+            group = write_group(source, binding, lambda db: replace_reference(db, *ref))
+            if group.reference_replacements != ((4, 5),) or not deliver_one(source, target, delivery):
+                raise ValueError('prepared original REPLACE operation was not delivered')
+            expected = epochs(baseline)
+            if (expected == before or not expected['ci_inventory_extra_epoch'] or
+                    epochs(source) != expected or epochs(target) != expected or
+                    target.execute('PRAGMA foreign_key_check').fetchall()):
+                raise ValueError('prepared history, inventory, audit or foreign-key state differs')
+            print('Prepared reference REPLACE and grouped revisions preserve all five invalidation witnesses.')
+
 
 if __name__ == '__main__':
-    unittest.main()
+    import sys
+
+    if '--prepared-index' in sys.argv:
+        parser = ArgumentParser(description=__doc__)
+        parser.add_argument('--prepared-index', type=Path, required=True)
+        exercise_prepared_index(parser.parse_args().prepared_index)
+    else:
+        unittest.main()

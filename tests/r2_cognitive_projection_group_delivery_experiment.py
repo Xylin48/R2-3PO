@@ -5,7 +5,10 @@ from r2_cognitive_projection_delivery_experiment import (
     cursor_schema, initialize_cursor, key_of, read_cursor, read_row,
     require_other_target_absent, schema_digest, target_identity, verify_schema,
 )
-from r2_cognitive_projection_group_experiment import group_at_tail_tx, group_head_tx, read_group_tx
+from r2_cognitive_projection_group_experiment import (
+    REPLACE_REFERENCE_SQL, group_at_tail_tx, group_head_tx, read_group_tx,
+    reference_replacement_row,
+)
 
 SOURCE = "r2_ci_projection_group_ack_v1"
 TARGET = GROUP_TARGET_CURSOR
@@ -86,11 +89,11 @@ def exact_receipt(db, cursor, group):
                       (group.first,)).fetchone() == (group.last, cursor[1], group.digest)
 
 
-def verify_group_after(db, group):
+def verify_final_images(db, events):
     # A key can change multiple times in the same transaction. Compare its
     # final image, including keys deleted or re-created later in the group.
     expected = {}
-    for event in group.events:
+    for event in events:
         if event.before is not None:
             expected[event.entity, key_of(event.entity, event.before)] = None
         if event.after is not None:
@@ -98,6 +101,31 @@ def verify_group_after(db, group):
     for (entity, key), row in expected.items():
         if read_row(db, entity, key) != row:
             raise ValueError("projection group final image differs")
+
+
+def apply_reference_replacement(db, events):
+    row = reference_replacement_row(events)
+    conflicts = tuple(db.execute(
+        "SELECT id,generation,owner,native_id FROM main.ci_ref "
+        "WHERE id=? OR (generation=? AND owner=? AND native_id=?)", row))
+    if sorted(conflicts) != sorted(event.before for event in events[:-1]):
+        raise ValueError("reference replacement conflicts differ")
+    if db.execute(REPLACE_REFERENCE_SQL, row).rowcount != 1:
+        raise ValueError("reference replacement row count differs")
+    verify_final_images(db, events)
+
+
+def apply_group(db, group):
+    ends = dict(group.reference_replacements)
+    skip_through = 0
+    for event in group.events:
+        if event.sequence <= skip_through:
+            continue
+        if event.sequence in ends:
+            skip_through = ends[event.sequence]
+            apply_reference_replacement(db, group.events[event.sequence-group.first:skip_through-group.first+1])
+        else:
+            apply_row(db, event)
 
 
 def project_next(source, target, delivery):
@@ -110,19 +138,18 @@ def project_next(source, target, delivery):
                 raise ValueError("projection group cursor mismatch at idle")
             return None
         if current == (group.last, group.digest) and exact_receipt(target, cursor, group):
-            verify_group_after(target, group)
+            verify_final_images(target, group.events)
             return group
         if current != cursor:
             raise ValueError("projection group cursor mismatch before apply")
-        for event in group.events:
-            apply_row(target, event)
+        apply_group(target, group)
         target.execute(f"INSERT INTO main.{RECEIPT} VALUES(?,?,?,?)",
                        (group.first, group.last, cursor[1], group.digest))
         # The final event sequence is the cursor; the digest is of the whole group.
         advance(target, TARGET, delivery, cursor, group.last, group.digest)
         if target_cursor(target, delivery) != (group.last, group.digest) or not exact_receipt(target, cursor, group):
             raise ValueError("projection group receipt readback failed")
-        verify_group_after(target, group)
+        verify_final_images(target, group.events)
         return group
 
 
@@ -137,7 +164,7 @@ def acknowledge_next(source, target, delivery):
             return False
         if current != (group.last, group.digest) or not exact_receipt(target, cursor, group):
             raise ValueError("destination group receipt not committed")
-        verify_group_after(target, group)
+        verify_final_images(target, group.events)
     with transaction(source, True):
         if source_cursor(source, delivery) != cursor or read_group_tx(source, delivery.binding, cursor[0]) != group:
             raise ValueError("source group changed before acknowledgment")
