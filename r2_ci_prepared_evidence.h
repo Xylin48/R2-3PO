@@ -120,7 +120,8 @@ static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3
     if(!m || !r2_evidence_key_valid(key) || !read || (allocate_ref!=0 && allocate_ref!=1) ||
         (allocate_ref && key->owner>R2_EVIDENCE_LIFE_LINK)) return R2_CI_PREPARED_EVIDENCE_ERROR;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(source,target,m);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_EVIDENCE_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_delivery_connections(source,target)?
+        R2_CI_PREPARED_EVIDENCE_ERROR:R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EVIDENCE_PENDING;
     R2CIPreparedEvidencePlan plan={.manifest=m,.allocate_ref=allocate_ref,.apply_status=-1};R2EvidenceScopedPage page={0};
     if(r2_ci_registry_prepare_using(source,key->owner,read,context,r2_ci_prepared_episodic_bound_tx,m,&plan.registry))
@@ -134,7 +135,8 @@ static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3
     R2CIPreparedEvidenceStatus status=R2_CI_PREPARED_EVIDENCE_ERROR;
     R2CIPreparedSourceResult written=r2_ci_prepared_write_source(source,target,m,r2_ci_prepared_evidence_apply,&plan,&group);
     if(written==R2_CI_PREPARED_SOURCE_FAILED && plan.apply_status==1) status=R2_CI_PREPARED_EVIDENCE_RETRY;
-    if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED) status=R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
+    if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED)
+        status=R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
     if(written!=R2_CI_PREPARED_SOURCE_COMMITTED) goto done;
     status=R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
     R2CIPreparedDeliveryResult publication=r2_ci_prepared_project_next(source,target,m,&projected);
