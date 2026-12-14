@@ -105,6 +105,16 @@ int main(int argc,char **argv)
             (1u<<R2_CI_PREPARED_SCHED_INTENT);
         if((lanes&required)!=required || intents!=126u || !progress) return 2;
     } else if(inputs!=1 || accepted!=(unsigned)!strcmp(mode,"reasoning")) return 2;
+    /* The visit cap may land immediately after an authoritative write.
+     * Drain only published projection groups before the independent
+     * Python cut oracle; no additional scheduling or model opportunity. */
+    memcpy(before,s,sizeof(*s));
+    for(unsigned i=0;;i++) {
+        R2CIPreparedRecurrentReport projection={0};
+        R2CIPreparedTickStatus q=r2_ci_prepared_recurrent_projection(&p,NULL,NULL,&projection);
+        if(q==R2_CI_PREPARED_TICK_IDLE) break;
+        if(q!=R2_CI_PREPARED_TICK_PROGRESS || i>=64 || memcmp(before,s,sizeof(*s))) return 2;
+    }
     printf("%u:%u:%u:%u:%u:%u:%u:%u:%u:%d:%d\n",used,lanes,recurrent,intents,progress,blocked,yields,inputs,accepted,f.reads,f.bounds);
     free(before);free(s);
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || sqlite3_next_stmt(native,NULL) ||
