@@ -105,7 +105,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_knowledge_replay(R2CIPrepared
     if(!p || !r2_ci_prepared_knowledge_operation_bound(&p->manifest,operation))
         return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedKnowledgeReplay c={.manifest=&p->manifest,.operation=operation};
-    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_KNOWLEDGE,
+    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_KNOWLEDGE,operation->receipt,
         r2_ci_prepared_knowledge_replay_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) *out=c.result;
     return rc;
