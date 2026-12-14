@@ -16,12 +16,17 @@ static inline int r2_ci_prepared_admit_authorize(void *context,int action,const 
     if(action==SQLITE_INSERT && first && schema && !program && !strcmp(schema,"main") && !sqlite3_stricmp(first,"ci_job")) return SQLITE_OK;
     g->denied=1;return SQLITE_DENY;
 }
-static inline int r2_ci_prepared_turn_queue_ready(R2CIPreparedConnections *p)
+/* 1 bound and released, 0 invalid/unavailable, -2 owned release failed.
+ * The bool wrapper remains compatible with existing non-recovery callers. */
+static inline int r2_ci_prepared_turn_queue_check(R2CIPreparedConnections *p)
 {
     if(!r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return 0;
     int ok=!r2_ci_prepared_queue_binding_tx(p->queue,&p->manifest);
-    return !r2_ci_prepared_rollback_owned(p->queue) && ok;
+    if(r2_ci_prepared_rollback_owned(p->queue)) return -2;
+    return ok;
 }
+static inline int r2_ci_prepared_turn_queue_ready(R2CIPreparedConnections *p)
+{return r2_ci_prepared_turn_queue_check(p)==1;}
 static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConnections *p,const R2CIRevision *input,int64_t *out)
 {
     if(!out) return R2_CI_PREPARED_ACK_FAILED;
@@ -62,7 +67,9 @@ static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *
 {
     if(!out) return R2_CI_TURN_ERROR;
     *out=(R2CITurnBridge){0};
-    if(!read || !r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG || !r2_ci_prepared_turn_queue_ready(p)) return R2_CI_TURN_ERROR;
+    if(!read || !r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG) return R2_CI_TURN_ERROR;
+    int ready=r2_ci_prepared_turn_queue_check(p);
+    if(ready!=1) return ready==-2?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
     R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,key,read,context,0,&v,&page);
     if(rc!=R2_CI_PREPARED_EVIDENCE_RECORDED) return rc==R2_CI_PREPARED_EVIDENCE_ERROR?R2_CI_TURN_ERROR:R2_CI_TURN_RETRY;
@@ -73,7 +80,8 @@ static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *
     if(!complete) return R2_CI_TURN_INCOMPLETE;
     R2CITurnBridge result={.receipt=v.revision};
     R2CIPreparedAckResult ack=r2_ci_prepared_turn_enqueue(p,&v.revision,&result.job);
-    if(ack!=R2_CI_PREPARED_ACK_COMMITTED) return ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
+    if(ack!=R2_CI_PREPARED_ACK_COMMITTED) return ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED?
+        R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     *out=result;return R2_CI_TURN_OK;
 }
 /* The caller holds the exact authoritative and queue snapshots. */
@@ -119,7 +127,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_scan_write(R2CIPreparedSca
     R2CIPreparedGroup group={0};
     R2CIPreparedSourceResult rc=r2_ci_prepared_write_source(c->p->episodic,c->p->knowledge,&c->p->manifest,
         r2_ci_prepared_scan_write_tx,c,&group);
-    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc==R2_CI_PREPARED_SOURCE_NO_GROUP || rc==R2_CI_PREPARED_SOURCE_COMMITTED?
+    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
         R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
     c->queue_owned=0;return rc;
 }
@@ -160,22 +168,26 @@ static inline int r2_ci_prepared_turn_scan_step(R2CIPreparedConnections *p,int64
 {
     if(!out) return -1;
     *out=(R2CIPreparedScanReport){0};
-    if(id<=0 || !read || !r2_ci_prepared_turn_queue_ready(p)) return -1;
+    if(id<=0 || !read) return -1;
+    int ready=r2_ci_prepared_turn_queue_check(p);
+    if(ready!=1) return ready==-2?2:-1;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return -1;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?-1:2;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return 2;
     R2CIPreparedScanWrite c={.p=p};memcpy(c.queue.bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16);
     if(sqlite3_exec(p->episodic,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int ok=r2_ci_turn_scan_read_using_tx(p->episodic,id,r2_ci_prepared_episodic_bound_tx,&p->manifest,&c.scan)==1 &&
         !r2_ci_turn_scan_mode(p->episodic,id,&c.queue);
-    if(r2_ci_prepared_rollback_owned(p->episodic) || !ok) return -1;
+    if(r2_ci_prepared_rollback_owned(p->episodic)) return 2;
+    if(!ok) return -1;
     if(c.scan.done) return 1;
     R2CIPreparedScanVisit visit={.p=p,.read=read,.context=context,.result=R2_CI_TURN_ERROR};
     if(r2_ci_turn_scan_observe(p->episodic,&c.scan,discovery?discovery:read,context,r2_ci_prepared_scan_visit,&visit,&c.observation))
         return visit.result==R2_CI_TURN_RETRY?2:-1;
     c.admission=visit.admitted;out->admission=visit.admitted;out->observation=c.observation;
     R2CIPreparedSourceResult written=r2_ci_prepared_scan_write(&c);
-    if(written!=R2_CI_PREPARED_SOURCE_NO_GROUP) return written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || c.admission.job?2:-1;
+    if(written!=R2_CI_PREPARED_SOURCE_NO_GROUP) return written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED ||
+        written==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED || c.admission.job?2:-1;
     out->checkpoint_committed=1;return c.observation.done;
 }
 #endif
