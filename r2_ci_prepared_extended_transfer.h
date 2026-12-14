@@ -152,7 +152,8 @@ static inline R2CIPreparedExtendedStageStatus r2_ci_prepared_extended_stage_step
     if(!quota || id<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_STAGE_YIELDED;
     R2CIPreparedOpenState open_state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(open_state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_EXT_STAGE_ERROR;
+    if(open_state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
+        R2_CI_PREPARED_EXT_STAGE_ERROR:R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_STAGE_WAIT;
     R2CIExtendedPending pending={0};R2CIExtendedStage source={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     int n=r2_ci_prepared_extended_read(p,quota,id,&pending,&source,&state);
