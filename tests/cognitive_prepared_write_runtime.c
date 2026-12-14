@@ -1,0 +1,43 @@
+#include <stdlib.h>
+#include "r2_ci_prepared_write.h"
+static int reject_commit(void *context) {(void)context;return 1;}
+static int operate(sqlite3 *db,void *context)
+{
+    const char *mode=context;
+    if(sqlite3_exec(db,"INSERT INTO ci_test_outcome(ref) VALUES(1);",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!strcmp(mode,"callback-fail")) return -1;
+    if(!strcmp(mode,"deny-mirror")) (void)sqlite3_exec(db,"UPDATE ci_ref SET native_id=5;",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-receipt")) (void)sqlite3_exec(db,"DELETE FROM r2_ci_projection_group_receipt_v1;",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-commit")) (void)sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-ddl")) (void)sqlite3_exec(db,"CREATE TABLE bad(id);",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-pragma")) (void)sqlite3_exec(db,"PRAGMA foreign_keys=OFF;",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-savepoint")) (void)sqlite3_exec(db,"SAVEPOINT bad;",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-trigger")) (void)sqlite3_exec(db,"INSERT INTO ci_test_protected(id) VALUES(1);",NULL,NULL,NULL);
+    if(!strcmp(mode,"deny-role")) (void)sqlite3_exec(db,"DELETE FROM r2_ci_split_role_v1;",NULL,NULL,NULL);
+    if(!strcmp(mode,"foreign-key")) return sqlite3_exec(db,"INSERT INTO ci_test_outcome(ref) VALUES(99);",NULL,NULL,NULL)!=SQLITE_OK;
+    return 0;
+}
+int main(int argc,char **argv)
+{
+    if(argc!=5) return 2;
+    FILE *f=fopen(argv[1],"rb");char buf[1024];if(!f) return 2;
+    size_t n=fread(buf,1,sizeof(buf),f);int ok=feof(f) && !ferror(f);
+    if(fclose(f) || !ok) return 2;
+    R2CIPreparedManifest m={0};if(r2_ci_prepared_manifest_decode(buf,n,&m)) return 2;
+    sqlite3 *a=NULL,*b=NULL;
+    if(sqlite3_open_v2(argv[2],&a,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+        sqlite3_open_v2(argv[3],&b,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK) return 2;
+    const char *settings="PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;";
+    if(sqlite3_exec(a,settings,NULL,NULL,NULL)!=SQLITE_OK || sqlite3_exec(b,settings,NULL,NULL,NULL)!=SQLITE_OK) return 2;
+    if(!strcmp(argv[4],"commit-hook")) sqlite3_commit_hook(b,reject_commit,NULL);
+    if(!strcmp(argv[4],"owned")) {
+        if(sqlite3_exec(a,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return 2;
+        if(r2_ci_prepared_write_current(a,b,&m,operate,argv[4])!=R2_CI_PREPARED_WRITE_FAILED || sqlite3_get_autocommit(a)) return 2;
+        if(sqlite3_exec(a,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) return 2;
+        if(sqlite3_close(a)!=SQLITE_OK || sqlite3_close(b)!=SQLITE_OK) return 2;
+        return 1;
+    }
+    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(a,b,&m,operate,argv[4]);
+    if(!sqlite3_get_autocommit(a) || !sqlite3_get_autocommit(b) || sqlite3_close(a)!=SQLITE_OK || sqlite3_close(b)!=SQLITE_OK) return 2;
+    return rc==R2_CI_PREPARED_WRITE_COMMITTED?0:rc==R2_CI_PREPARED_WRITE_FAILED?1:2;
+}
