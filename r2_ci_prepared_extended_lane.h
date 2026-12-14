@@ -1,0 +1,212 @@
+#ifndef R2_CI_PREPARED_EXTENDED_LANE_H
+#define R2_CI_PREPARED_EXTENDED_LANE_H
+#include "r2_ci_prepared_extended_fresh.h"
+
+typedef struct {
+    R2CIPreparedConnections *p;
+    const size_t *quota;
+    const R2CIExtendedPending *pending;
+    const R2CIPreparedExtendedFrameSelection *selection;
+    const R2CIPreparedExtendedObservation *observation;
+    R2CIExtendedFreshness next;
+    int work_owned,semantic;
+} R2CIPreparedExtendedAdvance;
+
+/* Same original stage, frame and operation after releasing the snapshot
+ * for native I/O. The destination may have been changed in the interim.
+ * A negative observation uses only its own exact frame and stage epoch,
+ * not the earlier positive prefix (the observation may invalidate it). */
+static inline int r2_ci_prepared_extended_frame_same(const R2CIPreparedExtendedFrameSelection *a,
+    const R2CIPreparedExtendedFrameSelection *b)
+{
+    return a->position>0 && a->position==b->position &&
+        a->fresh.stage_epoch==b->fresh.stage_epoch &&
+        a->stage.position==b->stage.position &&
+        !memcmp(a->stage.header.digest,b->stage.header.digest,32) &&
+        !memcmp(a->stage.seal,b->stage.seal,32) &&
+        a->frame.kind==b->frame.kind && !memcmp(a->frame.digest,b->frame.digest,32);
+}
+static inline int r2_ci_prepared_extended_advance_callback(sqlite3 *knowledge,void *context)
+{
+    R2CIPreparedExtendedAdvance *c=context;R2CIPreparedConnections *p=c->p;
+    c->semantic=-1;
+    if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    c->work_owned=1;
+    R2CIPreparedAuxBinding binding={0};R2CIExtendedPending actual={0};R2CIExtendedStage source={0};
+    R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+        r2_ci_prepared_extended_read_tx(p->work,&p->manifest,c->pending->receipt,&actual,&source,&state)!=1 ||
+        state!=R2_CI_KINTENT_PENDING || !r2_ci_prepared_extended_same(c->pending,&actual)) return -1;
+    int n=r2_ci_extended_result_replay_named_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&source);
+    if(n<0) return -1;
+    if(n==1) {c->semantic=3;return 0;}
+    R2CIPreparedExtendedFrameSelection selected={0};
+    n=r2_ci_prepared_extended_select_tx(p->work,knowledge,&p->manifest,&actual,&c->selection->fresh,&selected);
+    if(n<0) return -1;
+    if(!n || !r2_ci_prepared_extended_epochs_same(&selected.fresh,&c->selection->fresh) ||
+        !r2_ci_prepared_extended_frame_same(&selected,c->selection)) {c->semantic=0;return -1;}
+    R2CIExtendedFreshness next=selected.fresh;
+    if(selected.frame.kind==R2_CI_MANIFEST_SOURCE) {
+        if(!c->observation) return -1;
+        n=r2_ci_prepared_extended_observation_tx(knowledge,&selected.frame.data.source.observed,c->observation);
+        if(n<0) return -1;
+        if(n!=1) {c->semantic=n;return -1;}
+        const R2CIRevision *now=&c->observation->evidence.revision;
+        unsigned char chain[32];
+        if(r2_ci_extended_delivery_hash("R2-CI-delivery-source-v1",next.chain,selected.frame.digest,
+            selected.position,now->observation,now->digest,chain) ||
+            r2_ci_extended_observation_append_tx(knowledge,actual.offer.manifest,selected.position,now,next.delivery_epoch)) return -1;
+        memcpy(next.chain,chain,32);next.delivery_epoch++;next.sources++;
+    } else if(selected.frame.kind!=R2_CI_MANIFEST_SYNTHESIS || c->observation ||
+        r2_ci_extended_observation_absent_tx(knowledge,actual.offer.manifest,selected.position)) return -1;
+    next.position=selected.position;
+    R2CIExtendedFreshness after={0};
+    if(r2_ci_prepared_extended_epochs_tx(knowledge,&actual,&selected.stage,&after) ||
+        !r2_ci_prepared_extended_epochs_same(&next,&after)) return -1;
+    c->next=next;c->semantic=1;return 0;
+}
+
+typedef struct {
+    const R2CIPreparedManifest *manifest;
+    const R2CIExtendedPending *pending;
+    const R2CIPreparedExtendedFrameSelection *selection;
+    const R2CIPreparedExtendedObservation *observation;
+    int eligibility_rejected;
+    R2CIKnowledgeIntentState state;
+} R2CIPreparedExtendedDisposition;
+/* Existing committed result always wins. Otherwise only an exact current
+ * negative observation or the original terminal eligibility predicate
+ * can retire the operation. A retry or malformed store stays pending. */
+static inline int r2_ci_prepared_extended_disposition_callback(sqlite3 *work,sqlite3 *knowledge,void *context)
+{
+    R2CIPreparedExtendedDisposition *c=context;
+    R2CIPreparedExtendedReplay replay={.manifest=c->manifest,.pending=c->pending};
+    int n=r2_ci_prepared_extended_replay_callback(work,knowledge,&replay);
+    if(n<0) return -1;
+    if(n==1) {c->state=R2_CI_KINTENT_APPLIED;return 1;}
+    R2CIExtendedPending actual={0};R2CIExtendedStage source={0},dest={0};
+    R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    if(r2_ci_prepared_extended_read_tx(work,c->manifest,c->pending->receipt,&actual,&source,&state)!=1 ||
+        state!=R2_CI_KINTENT_PENDING || !r2_ci_prepared_extended_same(c->pending,&actual)) return -1;
+    n=r2_ci_prepared_extended_verified_tx(knowledge,&actual,&source,&dest);
+    if(n!=1) return n;
+    if(c->observation) {
+        R2CIPreparedExtendedFrameSelection selected={.stage=dest,.position=c->selection->position};
+        if(r2_ci_prepared_extended_epochs_tx(knowledge,&actual,&dest,&selected.fresh)) return -1;
+        if(selected.fresh.stage_epoch!=c->selection->fresh.stage_epoch) return 0;
+        if(selected.position<=0 || selected.position>dest.position ||
+            r2_ci_stage_read_named(knowledge,R2_CI_STAGE_NAMES_LEGACY,actual.offer.manifest,
+                selected.position,&selected.frame)!=1) return -1;
+        if(!r2_ci_prepared_extended_frame_same(&selected,c->selection) || selected.frame.kind!=R2_CI_MANIFEST_SOURCE)
+            return 0;
+        n=r2_ci_prepared_extended_observation_tx(knowledge,&selected.frame.data.source.observed,c->observation);
+    } else if(c->eligibility_rejected) {
+        R2CIExtendedPublication plan={0};
+        R2CIIndexTokens tokens={.target=actual.target,.journal=actual.journal};
+        n=r2_ci_extended_publication_check_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&dest,
+            &c->selection->fresh,r2_ci_prepared_knowledge_bound_tx,c->manifest,&tokens,&plan);
+    } else return 0;
+    if(n<0) return -1;
+    if(n!=2) return 0;
+    n=r2_ci_extended_pending_finish_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,&actual,R2_CI_KINTENT_OBSOLETE);
+    if(n==1) c->state=R2_CI_KINTENT_OBSOLETE;
+    return n;
+}
+static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_dispose(R2CIPreparedConnections *p,
+    const size_t quota[5],const R2CIExtendedPending *pending,const R2CIPreparedExtendedFrameSelection *selection,
+    const R2CIPreparedExtendedObservation *observation,int rejected,int published)
+{
+    R2CIPreparedExtendedDisposition c={.manifest=&p->manifest,.pending=pending,.selection=selection,
+        .observation=observation,.eligibility_rejected=rejected,.state=R2_CI_KINTENT_PENDING};
+    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_EXTENDED,
+        r2_ci_prepared_extended_disposition_callback,&c);
+    if(rc==R2_CI_PREPARED_ACK_COMMITTED)
+        return c.state==R2_CI_KINTENT_APPLIED?R2_CI_PREPARED_EXT_FRESH_APPLIED:R2_CI_PREPARED_EXT_FRESH_OBSOLETE;
+    if(published || rc==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_ACK_CLEANUP_FAILED)
+        return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
+    return rc==R2_CI_PREPARED_ACK_NO_RECEIPT?R2_CI_PREPARED_EXT_FRESH_WAIT:R2_CI_PREPARED_EXT_FRESH_ERROR;
+}
+
+static inline int r2_ci_prepared_extended_publish_callback(sqlite3 *knowledge,void *context)
+{
+    R2CIPreparedExtendedAdvance *c=context;R2CIPreparedConnections *p=c->p;
+    c->semantic=-1;
+    if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    c->work_owned=1;
+    R2CIPreparedAuxBinding binding={0};R2CIExtendedPending actual={0};R2CIExtendedStage source={0},dest={0};
+    R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+        r2_ci_prepared_extended_read_tx(p->work,&p->manifest,c->pending->receipt,&actual,&source,&state)!=1 ||
+        state!=R2_CI_KINTENT_PENDING || !r2_ci_prepared_extended_same(c->pending,&actual)) return -1;
+    int n=r2_ci_extended_result_replay_named_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&source);
+    if(n<0) return -1;
+    if(n==1) {c->semantic=3;return 0;}
+    n=r2_ci_prepared_extended_verified_tx(knowledge,&actual,&source,&dest);
+    if(n!=1) {c->semantic=n;return -1;}
+    R2CIIndexTokens tokens={.target=actual.target,.journal=actual.journal};
+    c->semantic=r2_ci_extended_publish_owned_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&dest,
+        &c->selection->fresh,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
+    return c->semantic==1?0:-1;
+}
+
+/* One selected frame, or one final publication. Native I/O is performed
+ * only after releasing all snapshots. Durable observation append and
+ * its chain advance are committed before the caller retains progress. */
+static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step(R2CIPreparedConnections *p,
+    const size_t quota[5],const R2CIExtendedPending *pending,R2CIExtendedFreshness *fresh,
+    R2CISourceReader read,void *native,int (*yield)(void *),void *yield_context)
+{
+    if(!quota || !pending || pending->receipt<=0 || !fresh || !read || !r2_ci_prepared_aux_connections(p))
+        return R2_CI_PREPARED_EXT_FRESH_ERROR;
+    if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
+    R2CIPreparedOpenState open_state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    if(open_state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_EXT_FRESH_ERROR;
+    if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_FRESH_WAIT;
+    R2CIPreparedAckResult ack=r2_ci_prepared_extended_replay(p,quota,pending);
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED) {*fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_FRESH_APPLIED;}
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED)
+        return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
+    if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_EXT_FRESH_ERROR;
+    R2CIPreparedExtendedSelect c={.p=p,.quota=quota,.pending=pending,.fresh=fresh};
+    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_extended_select_callback,&c);
+    if(n) return n==1?R2_CI_PREPARED_EXT_FRESH_WAIT:n==-2?R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED:R2_CI_PREPARED_EXT_FRESH_ERROR;
+    if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
+    R2CIPreparedExtendedObservation observation={0},*observed=NULL;
+    int publish=!c.selection.position;
+    if(!publish && c.selection.frame.kind==R2_CI_MANIFEST_SOURCE) {
+        R2CIPreparedExtendedFreshStatus rc=r2_ci_prepared_extended_observe(p,&c.selection.frame,read,native,&observation);
+        if(rc!=R2_CI_PREPARED_EXT_FRESH_ADVANCED) return rc;
+        observed=&observation;
+    }
+    if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
+    /* A changed dependency may invalidate its previous positive prefix.
+       Check a negative observation directly under the exact ACK fence
+       before deciding whether the full sweep needs restarting. */
+    if(observed) {
+        const R2CIRevision *r=&c.selection.frame.data.source.observed;
+        if(observed->invalid_input || observation.evidence.resolution!=R2_CI_RESOLVED ||
+            !r2_ci_revision_matches(r,&observation.evidence.revision)) {
+            R2CIPreparedExtendedFreshStatus rc=r2_ci_prepared_extended_dispose(p,quota,pending,&c.selection,observed,0,0);
+            *fresh=(R2CIExtendedFreshness){0};return rc;
+        }
+    }
+    R2CIPreparedExtendedAdvance a={.p=p,.quota=quota,.pending=pending,.selection=&c.selection,.observation=observed,.semantic=-1};
+    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+        publish?r2_ci_prepared_extended_publish_callback:r2_ci_prepared_extended_advance_callback,&a);
+    int cleanup=a.work_owned && r2_ci_prepared_rollback_owned(p->work);
+    if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
+        *fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
+    }
+    if(rc==R2_CI_PREPARED_WRITE_COMMITTED) {
+        if(publish || a.semantic==3) {
+            *fresh=(R2CIExtendedFreshness){0};
+            return r2_ci_prepared_extended_dispose(p,quota,pending,&c.selection,NULL,0,1);
+        }
+        *fresh=a.next;
+        return fresh->position==c.selection.stage.position?R2_CI_PREPARED_EXT_FRESH_READY:R2_CI_PREPARED_EXT_FRESH_ADVANCED;
+    }
+    *fresh=(R2CIExtendedFreshness){0};
+    if(publish && a.semantic==2) return r2_ci_prepared_extended_dispose(p,quota,pending,&c.selection,NULL,1,0);
+    return a.semantic==0?R2_CI_PREPARED_EXT_FRESH_WAIT:R2_CI_PREPARED_EXT_FRESH_ERROR;
+}
+#endif
