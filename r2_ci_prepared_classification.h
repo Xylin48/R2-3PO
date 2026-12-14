@@ -145,7 +145,8 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     *out=(R2CIPreparedClassificationReport){.state=R2_CI_REASON_PENDING};
     if(!quota || id<=0 || !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CLASS_ERROR;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_CLASS_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
+        R2_CI_PREPARED_CLASS_ERROR:R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CLASS_WAIT;
     R2CIReasoningReceipt r={0};int n=r2_ci_prepared_classification_read(p,quota,id,&r);
     if(n==-2) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
@@ -199,7 +200,10 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_nex
     if(n==R2_CI_PREPARED_REASON_VISIT_YIELDED) return R2_CI_PREPARED_CLASS_YIELDED;
     R2CIPreparedClassificationStatus rc=r2_ci_prepared_classification_process(p,quota,selected,read,source,yield,yield_context,out);
     if(rc==R2_CI_PREPARED_CLASS_YIELDED) {*cursor=before;out->receipt=0;}
-    else out->receipt=selected;
+    else {
+        if(rc==R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED) *cursor=before;
+        out->receipt=selected;
+    }
     return rc;
 }
 #endif
