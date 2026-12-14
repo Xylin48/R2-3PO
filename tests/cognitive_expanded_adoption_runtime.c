@@ -45,13 +45,22 @@ static void sweep_prefix(R2CISchedulerRuntime *s,sqlite3 *src,R2CIKnowledgeSweep
         assert(!scalar(s->index,"SELECT count(*) FROM ci_knowledge_result;"));
     }
 }
-int main(void)
+int main(int argc,char **argv)
 {
-    sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-expanded-adoption-XXXXXX";assert(mkdtemp(dir));
-    char work[256],queue[256],index[256];
-    assert(snprintf(work,sizeof(work),"%s/work",dir)>0 && snprintf(queue,sizeof(queue),"%s/queue",dir)>0 &&
-        snprintf(index,sizeof(index),"%s/index",dir)>0);
-    assert(!sqlite3_open(":memory:",&src));
+    int seed=argc==3 && !strcmp(argv[1],"--seed-prepared-cumulative");
+    if(argc!=1 && !seed) return 2;
+    sqlite3 *src=NULL;char temporary[]="/tmp/r2-ci-expanded-adoption-XXXXXX";
+    const char *dir=seed?argv[2]:mkdtemp(temporary);
+    assert(dir && dir[0]=='/');
+    char work[4096],queue[4096],index[4096],native[4096];
+    const char *names[]={"work","queue","index","native.db"};
+    char *paths[]={work,queue,index,native};
+    for(size_t i=0;i<4;i++) {
+        int n=snprintf(paths[i],sizeof(work),"%s/%s",dir,names[i]);
+        assert(n>0 && (size_t)n<sizeof(work));
+        if(seed) assert(access(paths[i],F_OK)!=0);
+    }
+    assert(!sqlite3_open(seed?native:":memory:",&src));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
         "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
@@ -133,6 +142,12 @@ int main(void)
         operation.expanded.manifest.roots==5 && operation.expanded.manifest.pages==3 &&
         !strcmp(operation.expanded.decision_note,"Accept this revisable scoped relation."));
     assert(scalar(s.work,"SELECT count(*) FROM ci_cumulative_manifest_identity;")==1);
+    if(seed) {
+        int64_t receipt_id=operation.receipt;
+        r2_ci_scheduler_close(&s);
+        assert(sqlite3_close(src)==SQLITE_OK);
+        printf("%" PRId64 "\n",receipt_id);return 0;
+    }
     /* Simulate the pre-identity format without altering its native or
        derived source data. Additive upgrade must recover the exact marker. */
     sql(s.work,"DROP TRIGGER ci_cumulative_manifest_identity_capture;"
