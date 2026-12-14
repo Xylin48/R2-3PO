@@ -10102,3 +10102,116 @@ NEXT AUDIT 863:
 - Extend explicit restore workflows to workspace, queue and five native
   owners. Compare equal prepared runtime workloads only after semantic
   equivalence, including current single-file gaps.
+
+========================================================================
+P5 PHASE G — AUDITS 863–869 — DECEMBER 14, 2026 UTC
+========================================================================
+
+Actual GitHub starting HEAD a9ed6126043d03d43b456c7c1296cc0fb3926a8c
+matched the isolated local tracked tree 26e5806f8e3d9d523dd312644e65fa29006e6e2c.
+The default three-file wiring has no layout switch.
+
+Audit 863 — 7a2be786dcccb8354c1a1ec40ad7cf1084a0f60e
+- r2_ci_candidate.h uses the same classification/readback SQL for
+  authoritative and projected paths. The projected path requires a
+  role-bound write, checks the retained owner generation, observation,
+  revision and digest for evidence and root, and resolves existing
+  mirrored reference IDs. An absent mirrored ID retries without
+  allocation. Tests cover a future observation, superseded receipt,
+  current retry, duplicate polarity and post-projection retry.
+
+Audit 864 — 61052b743889d38dac2fac8b8af935269adbc88a
+- r2_ci_formation_result.h reads and publishes on knowledge by using
+  the externally bound consolidation target. The target table stays
+  episodic. r2_ci_candidate_cues.h uses the shared formation receipt
+  and original fanout SQL with projected references. A missing endpoint
+  postpones publication without writes. Prepared fixture verifies
+  retained observation, exact endpoint, candidate, yes/no-proposal,
+  idempotent replay, and comparison cue independent of evidence votes.
+
+Audit 865 — ac2e5dab61b563f94d641f7414af83819bdbcc3b
+- r2_ci_cue_reconcile.h exposes standalone select/bootstrap and
+  materialization transactions to the detached writer. The legacy
+  wrapper retains its two boundaries. A blocked late cue rolls back
+  earlier writes in that candidate batch and its event cursor. The
+  visit remains committed and the next candidate can be scheduled.
+  Prepared fixture revisits once authority allocates the old cue's
+  reference, materializes both cues and replays without extra rows.
+
+Audit 866 — a85616d08a4d094e48db135f72b4ededbe06c49b
+- r2_ci_formation_ack_projected_tx acknowledges a queue offer from the
+  exact independently committed knowledge receipt, while its caller
+  holds a fenced read. The fixture uses the actual prepared queue and
+  C queue statements, rejects acknowledgement before publication,
+  survives a denied ACK and a foreign queue with the same offer ID,
+  and replays both proposed and no-proposal outcomes exactly.
+
+Audit 867 — 66315c9216a3956aec926f7578e99a405a4aa85b
+- r2_ci_registry.h and r2_ci_revision.h split owner/native reads from
+  the authoritative compare-and-store transaction. Legacy wrappers
+  still own their transactions and returned payloads. Plans retain the
+  exact before observation/status/generation or observation/revision/
+  digest, so a changed exact receipt at the same counter also forces
+  retry. The prepared native SQLite fixture verifies no source
+  callback under the write lock and that an already staged owner
+  write rolls back if its revision plan becomes obsolete.
+
+Audit 868 — 2ea34b76c0809d71b486ccf1905b979892755c9d
+- r2_ci_delivery.h, r2_ci_inventory_native_state.h and
+  r2_ci_concept_review.h allow role-bound projected tokens to supply
+  consolidation and journal lineage. The shared review algorithm
+  keeps its exact digest encoding and scoped inventory validation.
+  The populated prepared baseline and split have identical review
+  digests at equivalent cuts. Unchanged bytes leave the fingerprint
+  stable; a new source revision changes it identically on both.
+
+Audit 869 — 370991eeff8c85c851f27358b4504a822eff3d22
+- r2_ci_reasoning_pending.h shares original reasoning classification
+  delivery across legacy, detached single-file and projected index.
+  tests/r2_ci_single_file_reasoning_experiment.h now uses that shared
+  transaction path. Exact prior appends replay first. New appends
+  check the retained ordered source basis, current concept review and
+  selected comparison receipt. A missing projected ref stays pending.
+- r2_ci_reasoning_ack_projected_tx checks workspace identity and
+  delivery tokens, the current external index role, and the exact
+  committed evidence before independently acknowledging the retained
+  workspace receipt. The populated detached fixture stages a
+  classification receipt in the real prepared workspace, rejects
+  changed unclassified basis and early ACK, injects an ACK failure,
+  and retries both boundaries with one stable applied classification.
+  The fixture supplies the prepared inputs; production model scheduling
+  is not running on four roles.
+
+VERIFICATION:
+- Audit 866 exact C source archive /tmp/r2-a866-verify.DMCyHt: both Makefile
+  strict link targets succeeded. python3 -u tests/run_cognitive_runtime.py
+  --timeout 360 passed 55/55. This full run predates Audits 867–869.
+- Audit 869 exact source archive /tmp/r2-a869-verify.o0zD5h: audit-specific
+  native registry, revision, candidate, formation, comparison cue,
+  extended inventory and reasoning fixtures, plus assembly 4/4,
+  topology 8/8, isolated projection 29/29 and the populated split
+  fixture with compiled native extension, all passed.
+- Both strict Audit 869 Makefile link modes passed. Actual prepared
+  single-file binding and 53-root extended transfer fixtures also
+  passed, including sweep restart and exact acknowledgement.
+- Latest prepared command:
+    cc -std=c11 -Wall -Wextra -Werror -fPIC -shared -I. tests/cognitive_split_reference_extension.c -o /tmp/r2-a869-split.so -lcrypto
+    seed=/tmp/r2-phaseg-prepared.qHncwL/extended
+    python3 tests/r2_cognitive_projection_group_experiment_test.py --prepared-index "$seed/index" --prepared-queue "$seed/queue" --prepared-native "$seed/native.db" --prepared-workspace "$seed/work" --reference-extension /tmp/r2-a869-split.so
+- No live R2, deployment, main merge, storage choice, or unrelated
+  integration. Full workbook/history review, positive detached 53-root
+  reasoning offer, full four-role runtime, coordinated restore of all
+  roles and resource/release acceptance remain open.
+
+NEXT AUDIT 870:
+- Introduce explicit opt-in split scheduler ownership and binding at
+  r2_ci_scheduler_open_native_bound, r2_ci_store_paths.h and recurrent
+  lane entry points. Existing R2CISchedulerRuntime and host r2.c open
+  a three-role set. Preserve that default. Where formation admission,
+  publication, reasoning and cue reconciliation already have
+  transaction-owned adapters, reuse them with native observation,
+  projected source events, knowledge commit and independent ACK.
+- Add a bounded prepared scheduler fixture with both success and
+  retry paths. Keep original native owners and model I/O outside
+  locks. Then complete evidence/adoption lanes, full coordinated restore
+  and matched resource evaluation once equivalence is established.

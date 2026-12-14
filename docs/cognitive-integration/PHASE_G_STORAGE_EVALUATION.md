@@ -939,3 +939,39 @@ new private directory. Missing ACK, a different cut or changed bytes
 reject that operation. It covers the two prepared index databases.
 Workspace, queue, native evidence, power-loss behavior and production
 installation/rollback are separate acceptance work.
+
+### Native evidence, formation and reasoning delivery (Audits 863–869)
+
+The prepared knowledge writer now exercises R2's classification,
+formation, cue reconciliation and retained reasoning C statements.
+Classification validates the original quote's source and root receipts
+and can retry a missing mirror ID without allocating it. Formation
+validates both retained endpoint receipts, preserves the original
+observation/quote spans, and commits the proposal (including a deliberate
+no-proposal result) and original comparison cue in one knowledge
+transaction. An independent queue acknowledgement requires that exact
+committed receipt. Cue visits remain separate from evidence publication:
+missing historical refs roll back materialization and event-cursor
+progress without starving later candidates.
+
+Owner/revision readers can prepare an observation with no derived write
+held, then compare the exact prior receipt and store under the authority's
+grouped writer. An intervening same-counter digest change was rejected
+and an earlier owner write in the attempted group rolled back. At
+equivalent cuts, the original and split indexes generate exactly the
+same populated concept-review fingerprint.
+
+Production, detached single-file and detached projected classification
+now share the observed-receipt application logic. The projected path
+checks the same retained ordered basis, review digest and selected cue.
+A changed unclassified source makes the outcome obsolete. Workspace
+acknowledgement uses the original receipt and the independently
+committed classification. The prepared workspace and queue tests
+exercise denied acknowledgement and exact replay without duplicate
+outcomes.
+
+These are explicit detached transaction adapters on prepared databases.
+The live scheduler still owns three role connections and does not route
+this split through its lanes. Coordinated restore of the workspace,
+queue, episodic index, knowledge index and native evidence, equivalent
+resource workloads and release acceptance remain outstanding.
