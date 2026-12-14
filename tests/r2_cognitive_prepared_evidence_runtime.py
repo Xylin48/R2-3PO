@@ -11,39 +11,45 @@ from r2_cognitive_prepared_cut_runtime import setup, schema_hash, rows_hash, TAB
 from r2_cognitive_prepared_source_runtime import capture
 
 
+def prepare_roles(binary, root, journal):
+    seed = root / "seed.db"
+    subprocess.run([binary, "seed", str(seed)], check=True)
+    with sqlite3.connect(seed) as template:
+        definitions = [template.execute("SELECT sql FROM sqlite_schema WHERE name=?", (name,)).fetchone()[0] for name in TABLES]
+    template.close()
+    paths = [root / f"{i}.db" for i in range(2)]
+    source, target = dbs = [sqlite3.connect(p) for p in paths]
+    for i, db in enumerate(dbs):
+        db.execute(f"PRAGMA journal_mode={journal}")
+        setup(db, i)
+        for table, ddl in zip(TABLES, definitions):
+            db.execute(f"DROP TABLE {table}")
+            db.execute(ddl)
+            if i:
+                for action in ("INSERT", "UPDATE", "DELETE"):
+                    db.execute(guard(table, action))
+        db.commit()
+    capture(source)
+    target.execute("CREATE TABLE ci_test_outcome(id INTEGER PRIMARY KEY)")
+    schema, base = schema_hash(source), rows_hash(source, schema_hash(source))
+    assert schema == schema_hash(target) and base == rows_hash(target, schema)
+    manifest = root / "split-projection.json"
+    record = {"format": 3, "placement": PLACEMENT.hex(), "delivery": [v.hex() for v in (*TOKENS, schema, base)],
+              "catalogs": {name: catalog(db).hex() for name, db in zip(("episodic", "knowledge"), dbs)}}
+    manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
+    for i, db in enumerate(dbs):
+        db.execute(f"UPDATE {CURSORS[i]} SET schema_hash=?,base_hash=?,digest=?", (schema, base, base))
+        db.commit()
+    return paths, dbs, manifest, schema, base
+
+
 def run(binary):
     checks = 0
     for journal in ("DELETE", "WAL"):
         with tempfile.TemporaryDirectory(prefix="r2-prepared-evidence-") as tmp:
             root = Path(tmp)
-            seed = root / "seed.db"
-            subprocess.run([binary, "seed", str(seed)], check=True)
-            with sqlite3.connect(seed) as template:
-                definitions = [template.execute("SELECT sql FROM sqlite_schema WHERE name=?", (name,)).fetchone()[0] for name in TABLES]
-            template.close()
-            paths = [root / f"{i}.db" for i in range(2)]
-            source, target = dbs = [sqlite3.connect(p) for p in paths]
-            for i, db in enumerate(dbs):
-                db.execute(f"PRAGMA journal_mode={journal}")
-                setup(db, i)
-                for table, ddl in zip(TABLES, definitions):
-                    db.execute(f"DROP TABLE {table}")
-                    db.execute(ddl)
-                    if i:
-                        for action in ("INSERT", "UPDATE", "DELETE"):
-                            db.execute(guard(table, action))
-                db.commit()
-            capture(source)
-            target.execute("CREATE TABLE ci_test_outcome(id INTEGER PRIMARY KEY)")
-            schema, base = schema_hash(source), rows_hash(source, schema_hash(source))
-            assert schema == schema_hash(target) and base == rows_hash(target, schema)
-            manifest = root / "split-projection.json"
-            record = {"format": 3, "placement": PLACEMENT.hex(), "delivery": [v.hex() for v in (*TOKENS, schema, base)],
-                      "catalogs": {name: catalog(db).hex() for name, db in zip(("episodic", "knowledge"), dbs)}}
-            manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
-            for i, db in enumerate(dbs):
-                db.execute(f"UPDATE {CURSORS[i]} SET schema_hash=?,base_hash=?,digest=?", (schema, base, base))
-                db.commit()
+            paths, dbs, manifest, schema, base = prepare_roles(binary, root, journal)
+            source, target = dbs
 
             def check(mode, expected, head, a, b, owner=2, allocate=1):
                 nonlocal checks
