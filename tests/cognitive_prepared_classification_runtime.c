@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_classification.h"
+#include "r2_ci_test_rollback.h"
 
 /* Full prepared clone fixture: no substitute reasoning implementations.
  * The Python driver supplies only stopped, disposable copies. */
@@ -46,7 +47,19 @@ int main(int argc,char **argv)
             sqlite3_commit_hook(p.knowledge,deny_publication,&f);
         }
         R2CIPreparedClassificationReport report={0};
-        R2CIPreparedClassificationStatus status=r2_ci_prepared_classification_process(&p,quota,id,reader,&f,NULL,NULL,&report);
+        R2CIPreparedClassificationStatus status;
+        if(!strcmp(mode,"recover-next")) {
+            if(id<=0) return 2;
+            R2CIPreparedReasonVisitCursor cursor={id-1,id},saved=cursor;
+            R2CITestRollbackFault fault={0};
+            if(r2_ci_test_rollback_install(p.work,&fault,2)) return 2;
+            status=r2_ci_prepared_classification_next(&p,quota,&cursor,reader,&f,NULL,NULL,&report);
+            if(r2_ci_test_rollback_release(p.work,&fault) || status!=R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED ||
+                cursor.after!=saved.after || cursor.through!=saved.through || report.receipt!=id || f.reads) return 2;
+            int64_t selected=0;
+            if(r2_ci_prepared_reason_visit(&p,quota,R2_CI_REASON_VISIT_CLASSIFICATION,&cursor,NULL,NULL,&selected)!=
+                R2_CI_PREPARED_REASON_VISIT_SELECTED || selected!=id) return 2;
+        } else status=r2_ci_prepared_classification_process(&p,quota,id,reader,&f,NULL,NULL,&report);
         printf("%d:%" PRId64 ":%d:%d\n",status,report.receipt,report.state,f.reads);
     }
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || !sqlite3_get_autocommit(native) || sqlite3_next_stmt(native,NULL)) return 2;
