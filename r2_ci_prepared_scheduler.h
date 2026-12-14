@@ -1,0 +1,221 @@
+#ifndef R2_CI_PREPARED_SCHEDULER_H
+#define R2_CI_PREPARED_SCHEDULER_H
+#include "r2_ci_prepared_recurrent.h"
+#include "r2_ci_prepared_classification.h"
+#include "r2_ci_prepared_knowledge_lane.h"
+#include "r2_ci_prepared_extended_lane.h"
+#include "r2_ci_prepared_maintenance_visit.h"
+#include "r2_ci_prepared_cue_reconcile.h"
+#include "r2_ci_prepared_formation_lane.h"
+#include "r2_ci_prepared_reasoning_save.h"
+
+/* Explicit detached scheduler; the production three-file owner is
+ * unchanged. The caller owns the native directory lock, its claim token,
+ * scheduling interval and model opportunities. Only disposable state
+ * lives here. No model response or source payload is stored in it. */
+typedef struct {
+    R2CIPreparedRecurrent core;
+    R2CIPreparedReasonVisitCursor classification,knowledge;
+    R2CIPreparedKnowledgeSweep sweep;
+    R2CIPreparedExtendedFlight extended;
+    R2CIPreparedFormationCursor formation;
+    R2CIPreparedMaintenanceVisits maintenance;
+    unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
+    int recent_due,extended_first,extended_due;
+} R2CIPreparedScheduler;
+typedef enum {
+    R2_CI_PREPARED_SCHED_RECURRENT=1,R2_CI_PREPARED_SCHED_PROJECTION,
+    R2_CI_PREPARED_SCHED_FEED,R2_CI_PREPARED_SCHED_RECENT,R2_CI_PREPARED_SCHED_GAP,
+    R2_CI_PREPARED_SCHED_INTENT,R2_CI_PREPARED_SCHED_EXTENDED
+} R2CIPreparedScheduleLane;
+typedef struct {
+    R2CIPreparedScheduleLane lane;
+    R2CIPreparedTickStatus status;
+    unsigned intent_lane;
+    int64_t receipt;
+    int semantic;
+    R2CIPreparedRecurrentReport recurrent;
+    R2CIPreparedSourceReport source;
+    R2CIPreparedClassificationReport classification;
+    R2CIPreparedKnowledgeLaneReport knowledge;
+    R2CIPreparedMaintenanceReport maintenance;
+    R2CIPreparedCueReport comparisons;
+} R2CIPreparedSchedulerReport;
+
+static inline int r2_ci_prepared_scheduler_init(R2CIPreparedConnections *p,const size_t quota[5],
+    const R2EvidenceGeneration *claim_owner,R2CIPreparedScheduler *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedScheduler){0};
+    return r2_ci_prepared_recurrent_init(p,quota,claim_owner,&out->core);
+}
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_source_status(R2CIPreparedSourceLaneStatus n)
+{
+    switch(n) {
+    case R2_CI_PREPARED_SOURCE_LANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
+    case R2_CI_PREPARED_SOURCE_LANE_PROGRESS:return R2_CI_PREPARED_TICK_PROGRESS;
+    case R2_CI_PREPARED_SOURCE_LANE_YIELDED:return R2_CI_PREPARED_TICK_YIELDED;
+    case R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED:return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    default:return R2_CI_PREPARED_TICK_BLOCKED;
+    }
+}
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_extended(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedSchedulerReport *out)
+{
+    R2CIPreparedExtendedLaneStatus n=r2_ci_prepared_extended_lane_next(p,s->core.quota,&s->extended,
+        read,native,yield,yield_ctx,&out->receipt);
+    out->semantic=n;
+    switch(n) {
+    case R2_CI_PREPARED_EXT_LANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
+    case R2_CI_PREPARED_EXT_LANE_STAGE:case R2_CI_PREPARED_EXT_LANE_FRESH:
+    case R2_CI_PREPARED_EXT_LANE_APPLIED:case R2_CI_PREPARED_EXT_LANE_OBSOLETE:return R2_CI_PREPARED_TICK_PROGRESS;
+    case R2_CI_PREPARED_EXT_LANE_YIELDED:return R2_CI_PREPARED_TICK_YIELDED;
+    case R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED:return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    default:return R2_CI_PREPARED_TICK_BLOCKED;
+    }
+}
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_knowledge(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedSchedulerReport *out)
+{
+    R2CIPreparedKnowledgeLaneStatus n=r2_ci_prepared_knowledge_lane_next(p,s->core.quota,&s->knowledge,&s->sweep,
+        read,native,yield,yield_ctx,&out->knowledge);
+    out->receipt=out->knowledge.receipt;out->semantic=n;
+    switch(n) {
+    case R2_CI_PREPARED_KLANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
+    case R2_CI_PREPARED_KLANE_PROGRESS:case R2_CI_PREPARED_KLANE_SWEEP_ADVANCED:return R2_CI_PREPARED_TICK_PROGRESS;
+    case R2_CI_PREPARED_KLANE_YIELDED:return R2_CI_PREPARED_TICK_YIELDED;
+    case R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED:return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    default:return R2_CI_PREPARED_TICK_BLOCKED;
+    }
+}
+/* Original six intent opportunities, with bounded/extended knowledge
+ * sharing the fourth. No fallback after a receipt has been examined. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,int64_t now,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedSchedulerReport *out)
+{
+    if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
+    unsigned lane=s->intent_lane+1;out->intent_lane=lane;
+    R2CIPreparedTickStatus rc=R2_CI_PREPARED_TICK_BLOCKED;
+    if(lane==1) {
+        R2CIPreparedClassificationStatus n=r2_ci_prepared_classification_next(p,s->core.quota,&s->classification,
+            read,native,yield,yield_ctx,&out->classification);
+        out->semantic=n;out->receipt=out->classification.receipt;
+        rc=n==R2_CI_PREPARED_CLASS_IDLE?R2_CI_PREPARED_TICK_IDLE:
+            n==R2_CI_PREPARED_CLASS_PROGRESS?R2_CI_PREPARED_TICK_PROGRESS:
+            n==R2_CI_PREPARED_CLASS_YIELDED?R2_CI_PREPARED_TICK_YIELDED:
+            n==R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED?R2_CI_PREPARED_TICK_RECOVERY_REQUIRED:R2_CI_PREPARED_TICK_BLOCKED;
+    } else if(lane==2 || lane==3 || lane==6) {
+        R2CIPreparedMaintenanceLane which=lane==2?R2_CI_PREPARED_MAINT_CANDIDATE:
+            lane==3?R2_CI_PREPARED_MAINT_HISTORY:R2_CI_PREPARED_MAINT_INVENTORY;
+        R2CIPreparedMaintenanceStatus n=r2_ci_prepared_maintenance_next(p,s->core.quota,&s->maintenance,which,
+            now,read,native,yield,yield_ctx,&out->maintenance);
+        out->semantic=n;out->receipt=out->maintenance.candidate;
+        rc=n==R2_CI_PREPARED_MAINT_IDLE?R2_CI_PREPARED_TICK_IDLE:
+            n==R2_CI_PREPARED_MAINT_PROGRESS || n==R2_CI_PREPARED_MAINT_COMPLETE?R2_CI_PREPARED_TICK_PROGRESS:
+            n==R2_CI_PREPARED_MAINT_YIELDED?R2_CI_PREPARED_TICK_YIELDED:
+            n==R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED?R2_CI_PREPARED_TICK_RECOVERY_REQUIRED:R2_CI_PREPARED_TICK_BLOCKED;
+    } else if(lane==4) {
+        R2CIPreparedReasonVisitCursor cursor=s->knowledge;
+        R2CIPreparedReasonVisitCursor ext_cursor=s->extended.visit;
+        int first=s->extended_first;
+        rc=first?r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out):
+            r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out);
+        if(rc==R2_CI_PREPARED_TICK_IDLE && !out->receipt)
+            rc=first?r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out):
+                r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out);
+        if(rc==R2_CI_PREPARED_TICK_YIELDED) {
+            s->knowledge=cursor;s->extended.visit=ext_cursor;
+        } else if(rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->extended_first=!first;
+    } else if(lane==5) {
+        R2CIPreparedCueStatus n=r2_ci_prepared_cue_reconcile(p,yield,yield_ctx,&out->comparisons);
+        out->semantic=n;out->receipt=out->comparisons.report.candidate;
+        rc=n==R2_CI_PREPARED_CUE_IDLE?R2_CI_PREPARED_TICK_IDLE:
+            n==R2_CI_PREPARED_CUE_PROGRESS?R2_CI_PREPARED_TICK_PROGRESS:
+            n==R2_CI_PREPARED_CUE_YIELDED?R2_CI_PREPARED_TICK_YIELDED:
+            n==R2_CI_PREPARED_CUE_RECOVERY_REQUIRED?R2_CI_PREPARED_TICK_RECOVERY_REQUIRED:R2_CI_PREPARED_TICK_BLOCKED;
+    } else return R2_CI_PREPARED_TICK_ERROR;
+    if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
+        s->intent_lane=lane==6?0:lane;
+    return rc;
+}
+
+/* Match original feed/intent opportunity cadence. One normal recurrent
+ * unit advances counters. Projection recovery, explicit source units,
+ * and optional active extended delivery do not consume those counters. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CIBoundsReader bounds,R2CISourceReader read,R2CISourceReader discovery,
+    void *native,int64_t now,unsigned feed_interval,size_t limit,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedSchedulerReport *out)
+{
+    if(!out) return R2_CI_PREPARED_TICK_ERROR;
+    *out=(R2CIPreparedSchedulerReport){.status=R2_CI_PREPARED_TICK_ERROR};
+    if(!s || !bounds || !read || now<0 || !feed_interval || !limit ||
+        limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX || s->intent_lane>=6 ||
+        !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
+    if(yield && yield(yield_ctx)) return out->status=R2_CI_PREPARED_TICK_YIELDED;
+    R2CIPreparedTickStatus rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&out->recurrent);
+    if(rc!=R2_CI_PREPARED_TICK_IDLE) {
+        out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;
+    }
+    R2CICoordinator *owner=&s->core.recurrent.maintenance;
+    if(!s->core.source.attached && !s->ticks_until_feed) {
+        out->lane=R2_CI_PREPARED_SCHED_FEED;
+        rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_feed(p,owner,&s->core.source,
+            bounds,native,yield,yield_ctx,&out->source));
+        if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
+            s->ticks_until_feed=feed_interval;
+        return out->status=rc;
+    }
+    if(s->recent_due && (s->core.source.attached || s->core.source.recent.id)) {
+        out->lane=R2_CI_PREPARED_SCHED_RECENT;
+        rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_recent(p,owner,&s->core.source,
+            bounds,read,discovery,native,yield,yield_ctx,&out->source));
+        if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->recent_due=0;
+        if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
+    }
+    if(s->extended_due) {
+        if(s->extended.active) {
+            out->lane=R2_CI_PREPARED_SCHED_EXTENDED;
+            rc=r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out);
+            if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->extended_due=0;
+            return out->status=rc;
+        }
+        s->extended_due=0;
+    }
+    int idle_gap_probe=0;
+    if(!s->ticks_until_gap) {
+        out->lane=R2_CI_PREPARED_SCHED_GAP;
+        rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_gap(p,owner,&s->core.source,
+            bounds,read,native,yield,yield_ctx,&out->source));
+        if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
+            s->ticks_until_gap=feed_interval;
+        if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
+        idle_gap_probe=1;
+    }
+    if(!s->ticks_until_intent) {
+        out->lane=R2_CI_PREPARED_SCHED_INTENT;
+        rc=r2_ci_prepared_scheduler_intent(p,s,read,native,now,yield,yield_ctx,out);
+        if(rc==R2_CI_PREPARED_TICK_YIELDED && idle_gap_probe) s->ticks_until_gap=0;
+        if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
+            s->ticks_until_intent=4;
+        return out->status=rc;
+    }
+    out->lane=R2_CI_PREPARED_SCHED_RECURRENT;
+    rc=r2_ci_prepared_recurrent_step(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,&out->recurrent);
+    if(out->recurrent.recovered_projection) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
+    if(rc==R2_CI_PREPARED_TICK_YIELDED && idle_gap_probe) s->ticks_until_gap=0;
+    if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || rc==R2_CI_PREPARED_TICK_ERROR)
+        return out->status=rc;
+    R2CIRecurrentLane lane=out->recurrent.step.lane;
+    if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !s->core.source.attached))
+        s->recent_due=s->core.source.attached || s->core.source.recent.id;
+    if(lane==R2_CI_RECURRENT_MAINTENANCE) s->extended_due=s->extended.active!=0;
+    if(s->ticks_until_feed) s->ticks_until_feed--;
+    if(s->ticks_until_gap) s->ticks_until_gap--;
+    if(s->ticks_until_intent) s->ticks_until_intent--;
+    return out->status=rc;
+}
+#endif
