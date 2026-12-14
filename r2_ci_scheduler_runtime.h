@@ -970,20 +970,8 @@ static inline int r2_ci_scheduler_recent_anchor(R2CISchedulerRuntime *s,R2CITurn
     R2CITurnScan durable={0};
     if(r2_ci_turn_scan_read(s->index,id,&durable)!=1 ||
         r2_ci_turn_scan_mode(s->index,id,&s->recurrent.maintenance.queue)) return -1;
-    R2CITurnScan current=s->recent_turns;
-    if(current.id && (current.after<0 || current.through<current.after ||
-        memcmp(current.generation.bytes,durable.generation.bytes,16))) return -1;
-    if(!current.id || (current.id!=id && (manual || s->recent_manual))) {
-        current=durable;
-        current.after=current.through;
-    } else {
-        if(current.id>id) return -1;
-        current.id=id;
-        if(current.after<durable.after) current.after=durable.after;
-        if(current.through<durable.through) current.through=durable.through;
-    }
-    current.done=0;
-    *out=current;*manual_out=manual;return 0;
+    if(r2_ci_turn_recent_anchor(&s->recent_turns,s->recent_manual,&durable,manual,out)) return -1;
+    *manual_out=manual;return 0;
 }
 
 /* Seed the recent boundary even if the native feed is empty. The native
