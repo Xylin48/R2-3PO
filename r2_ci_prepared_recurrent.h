@@ -13,7 +13,7 @@
 typedef struct {
     R2CIRecurrent recurrent;
     R2CIPreparedSourceState source;
-    unsigned char placement[32];
+    R2CIPreparedManifest identity;
     size_t quota[5];
     int ready;
 } R2CIPreparedRecurrent;
@@ -39,8 +39,7 @@ static inline int r2_ci_prepared_recurrent_bound(R2CIPreparedConnections *p,cons
 {
     return s && s->ready==1 && r2_ci_prepared_aux_connections(p) &&
         r2_ci_prepared_job_coordinator(p,&s->recurrent.maintenance) &&
-        !memcmp(s->placement,p->manifest.placement,16) &&
-        !memcmp(s->placement+16,p->manifest.token[R2_CI_PREPARED_KNOWLEDGE_TOKEN],16);
+        !memcmp(&s->identity,&p->manifest,sizeof(s->identity));
 }
 static inline int r2_ci_prepared_recurrent_init(R2CIPreparedConnections *p,const size_t quota[5],
     const R2EvidenceGeneration *claim_owner,R2CIPreparedRecurrent *out)
@@ -61,8 +60,7 @@ static inline int r2_ci_prepared_recurrent_init(R2CIPreparedConnections *p,const
     v.recurrent.knowledge_next=R2_CI_KNOWLEDGE_HYPOTHESIS;
     v.recurrent.concept_enabled=1;
     v.recurrent.pair_maintenance=1;
-    memcpy(v.placement,p->manifest.placement,16);
-    memcpy(v.placement+16,p->manifest.token[R2_CI_PREPARED_KNOWLEDGE_TOKEN],16);
+    v.identity=p->manifest;
     memcpy(v.quota,quota,sizeof(v.quota));
     v.ready=1;*out=v;return 0;
 }
