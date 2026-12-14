@@ -10552,3 +10552,29 @@ NEXT 870bm: candidate discovery/thread creation, actual history scan/reduction a
   done
   python3 -u tests/r2_cognitive_prepared_reasoning_runtime.py "$d/prepared_reasoning" --seed-builder "$d/extended_semantic"
 Full native builds, full restore/parity, matched CI-21/22/23 resource evaluation, sustained V37/V40 acceptance remain outstanding. Preserve default three-file behavior, original native evidence owners, startup prompt, text/vision model split.
+
+
+Audits 870bm-bx — 14 December 2026 — P5 Phase G. Audit 870 remains OPEN.
+Verified starting branch HEAD e4d073aee91537a17b7fa0a44ce4e7245d35eb15; latest source/fixture HEAD 08687e8b834bd8efd937c086a629ec3020e97b69, 15 commits ahead, 0 behind, 1091 additions/95 removals across 13 paths before this log. Direct git ls-remote again failed DNS; complete local C graph unavailable. Relevant actual source reviewed through connector; full historical workbook/log reread outstanding. No main merge, deployment, live R2 launch, topology selection or deferred subsystem integration.
+
+870bm c37877dbe0fe5511ab692fc90254ff07ec287994: original initial concept thread lookup/create and first checkpoint extracted into caller-owned workspace write; legacy wrapper retains original review and binding preflight, existing terminal threads remain historical.
+870bn d8d0d6718d38d374358f3c3beb801434e4917fb0, d2adf6edeeef38c5b2df08a32457ad6718b2641b: original bounded reducer and inventory catalog seed/step support owned transactions and projected token identity; legacy wrappers preserved.
+870bo 62e7cb1bdc9ca953f8629fc34c7c88656990ff13: prepared finite candidate ID visit and original thread/checkpoint create, exact review readback, existing-thread reuse; new thread limited to two direct mutations, version 1 suspended, no resurrection.
+870bp 24869b820377d96c8a5bb865962d8bae2b5ee880: current-cut history reduction/catalog dispatcher and positive/negative native evidence witness validation. Historical coverage remains observation, not adoption.
+870bq de13945a91fdff5c83ae14639eee1eb54b15b06f: prepared native history scan uses original durable pass/cursor and row classification, at most two distinct native keys outside locks; exact row/witness recheck then original workspace CAS, restricted scan/completed writes and exact change counts.
+870br d67782d1b76c95bae7c4a3d1143f359d8f19152a: original native inventory prepare/record split for owned transactions; explicit READ_REQUIRED unit, projected identity support, old wrapper retains native observation outside locks.
+870bs 17eac589b31a8e7abd9f085bd88bfb89de9d30fc: prepared native inventory one-key observation, original admissibility, exact pass/witness record, bounded validation, separate pending/recovery/yield.
+870bt 263879708f83b6859d5405ff9455e6170a9ec665, 40bf52ed2efcf9c46f1778cbe3075886ba88055f: independent finite candidate/history/inventory rounds, full rotation readiness before repeated history pass, original 900-second interval/backwards-clock behavior, foreground yield restores disposable visit cursor.
+870bu c673b971552344dcc18d4f9877767322e7b85f1d: additive original candidate-only fixture seeds 7/8, direct and sensory mirror variants, 53 roots, before thread/history/catalog; old seed modes preserved.
+870bv 160651e5863d33667de301346a9aa6b3a2c5e13c, 20de917d2c8c134eb84863988df6fc5509b47433: actual original clone C/Python maintenance fixture written, DELETE/WAL, denial/reopen/yield, duplicate-thread prevention, bounded native coverage, reduction, inventory, mirror handling, periodic revisit, projection/source invariants. NOT compiled or run.
+870bw da9de3ab55921d2fdf9550a9a4148750858df6e4: share original bounded concept thread ID selection across legacy and prepared discovery.
+870bx 08687e8b834bd8efd937c086a629ec3020e97b69: prepared saved-concept discovery page under current source/knowledge cut and validated workspace snapshot, original continuation/review, nonterminal-only, original cue/fault metadata, no partial page on failure, captured high-water mark for original recurrent fault/advance policy. No recurrent caller yet and no runtime fixture executed for this adapter.
+
+Verification boundary: zero newly executed full graph/runtime checks. Source review and connector commit ancestry only. Historical 1455 detached checks across 27 suites not rerun. Broad source implementation milestone reporting is not release-readiness measurement.
+NEXT 870by: original attention and prospective discovery snapshot ownership, knowledge hypothesis/association discovery (explicit projected identity, correct prepared table names), cue refresh/native feedback, feed attach/gap repair/recent-turn lanes, formation visit/decision disposition, then detached recurrent coordinator scheduling original lanes and concept owner. Preserve original finite page/fault semantics and foreground priority; no model call under transaction. Host explicit opt-in only after acceptance; default three-file behavior unchanged. If checkout becomes available compile and run all prior actual prepared fixtures, plus:
+  d=$(mktemp -d /tmp/r2-maintenance-full.XXXXXX)
+  for k in extended_semantic prepared_maintenance; do
+    cc -std=c11 -Wall -Wextra -Werror -g -I. tests/cognitive_${k}_runtime.c -o "$d/$k" -lsqlite3 -lcrypto -ljson-c
+  done
+  python3 -u tests/r2_cognitive_prepared_maintenance_runtime.py "$d/prepared_maintenance" --seed-builder "$d/extended_semantic"
+Full strict native builds, whole-store restore/parity, matched CI-21/22/23 resource evaluation, sustained V37/V40 acceptance remain outstanding. Preserve native evidence owners, startup prompt, text/vision split.
