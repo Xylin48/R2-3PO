@@ -6,7 +6,7 @@
  * Knowledge intents are attached to reasoning receipt IDs, so both
  * round bounds come from the same monotonic reasoning receipt table.
  * Do not parse payload here: one corrupt receipt must not pin a round. */
-typedef enum {R2_CI_REASON_VISIT_CLASSIFICATION=1,R2_CI_REASON_VISIT_KNOWLEDGE} R2CIReasoningVisitKind;
+typedef enum {R2_CI_REASON_VISIT_CLASSIFICATION=1,R2_CI_REASON_VISIT_KNOWLEDGE,R2_CI_REASON_VISIT_EXTENDED} R2CIReasoningVisitKind;
 static inline int r2_ci_reasoning_visit_query(sqlite3 *work,R2CIReasoningVisitKind kind,
     int64_t *after,int64_t *through,int64_t *receipt)
 {
@@ -19,6 +19,8 @@ static inline int r2_ci_reasoning_visit_query(sqlite3 *work,R2CIReasoningVisitKi
         query="SELECT id FROM main.ci_concept_reasoning WHERE status=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT 1;";break;
     case R2_CI_REASON_VISIT_KNOWLEDGE:
         query="SELECT receipt FROM main.ci_concept_knowledge_intent WHERE state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
+    case R2_CI_REASON_VISIT_EXTENDED:
+        query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
     default:return -1;
     }
     int64_t bound=*through;
