@@ -7,7 +7,7 @@
  * acknowledgments. Semantic callbacks must validate the actual original
  * workspace receipt and committed knowledge result (or a justified
  * terminal non-result). This helper does not infer either outcome. */
-typedef enum {R2_CI_PREPARED_REASON_ACK_CLASSIFICATION=1,R2_CI_PREPARED_REASON_ACK_KNOWLEDGE} R2CIPreparedReasonAckKind;
+typedef enum {R2_CI_PREPARED_REASON_ACK_CLASSIFICATION=1,R2_CI_PREPARED_REASON_ACK_KNOWLEDGE,R2_CI_PREPARED_REASON_ACK_EXTENDED} R2CIPreparedReasonAckKind;
 typedef int (*R2CIPreparedReasonAck)(sqlite3 *work,sqlite3 *knowledge,void *context);
 typedef struct {int denied;R2CIPreparedReasonAckKind kind;} R2CIPreparedReasonAckGuard;
 static inline int r2_ci_prepared_reason_ack_authorize(void *context,int action,const char *first,
@@ -18,7 +18,8 @@ static inline int r2_ci_prepared_reason_ack_authorize(void *context,int action,c
         (action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second))) return SQLITE_OK;
     if(action==SQLITE_UPDATE && first && second && schema && !program && !strcmp(schema,"main") &&
         ((g->kind==R2_CI_PREPARED_REASON_ACK_CLASSIFICATION && !sqlite3_stricmp(first,"ci_concept_reasoning") && !sqlite3_stricmp(second,"status")) ||
-         (g->kind==R2_CI_PREPARED_REASON_ACK_KNOWLEDGE && !sqlite3_stricmp(first,"ci_concept_knowledge_intent") && !sqlite3_stricmp(second,"state")))) return SQLITE_OK;
+         (g->kind==R2_CI_PREPARED_REASON_ACK_KNOWLEDGE && !sqlite3_stricmp(first,"ci_concept_knowledge_intent") && !sqlite3_stricmp(second,"state")) ||
+         (g->kind==R2_CI_PREPARED_REASON_ACK_EXTENDED && !sqlite3_stricmp(first,"ci_extended_decision_v1") && !sqlite3_stricmp(second,"state")))) return SQLITE_OK;
     g->denied=1;return SQLITE_DENY;
 }
 /* Source writer reservation -> knowledge read snapshot -> workspace
@@ -30,7 +31,7 @@ static inline int r2_ci_prepared_reason_ack_authorize(void *context,int action,c
 static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPreparedConnections *p,
     const size_t quota[5],R2CIPreparedReasonAckKind kind,R2CIPreparedReasonAck ack,void *context)
 {
-    if(!quota || !ack || (kind!=R2_CI_PREPARED_REASON_ACK_CLASSIFICATION && kind!=R2_CI_PREPARED_REASON_ACK_KNOWLEDGE) ||
+    if(!quota || !ack || (kind!=R2_CI_PREPARED_REASON_ACK_CLASSIFICATION && kind!=R2_CI_PREPARED_REASON_ACK_KNOWLEDGE && kind!=R2_CI_PREPARED_REASON_ACK_EXTENDED) ||
         !r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_ACK_FAILED;
     sqlite3 *source=p->episodic,*knowledge=p->knowledge,*work=p->work;const R2CIPreparedManifest *m=&p->manifest;
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding binding={0},verified={0};
