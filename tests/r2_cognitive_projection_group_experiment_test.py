@@ -15,7 +15,7 @@ from r2_cognitive_projection_group_experiment import (
 )
 from r2_cognitive_projection_group_delivery_experiment import (
     RECEIPT, SOURCE, acknowledge_next, deliver_one, prepare_source, prepare_target,
-    project_next, read_current, source_cursor, target_cursor, write_reference_group,
+    project_next, read_current, source_cursor, target_cursor, write_current, write_reference_group,
 )
 
 
@@ -427,6 +427,61 @@ def exercise_split_binding(index):
         print('Prepared split rejects missing, swapped, foreign, drifted and independently restored roles.')
 
 
+def exercise_knowledge_writer(index):
+    from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest, open_role
+
+    def denied(operation, exception, message):
+        try:
+            operation()
+        except exception as error:
+            if message not in str(error):
+                raise
+        else:
+            raise AssertionError(f"expected {message!r}")
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory) / 'roles'
+        enroll_index(root, assemble_index(index, root))
+        delivery = load_manifest(root)
+        with (closing(open_role(root, 'episodic')) as source,
+              closing(open_role(root, 'knowledge')) as target,
+              closing(open_role(root, 'episodic')) as competing_source):
+            competing_source.execute('PRAGMA busy_timeout=0')
+            candidate = """INSERT INTO ci_candidate(subject,object,predicate,scope)
+                           SELECT subject,object,predicate,? FROM ci_candidate WHERE id=1"""
+
+            def save(db):
+                denied(lambda: competing_source.execute('BEGIN IMMEDIATE'), sqlite3.OperationalError, 'locked')
+                return db.execute(candidate, ('verified knowledge write',)).lastrowid
+
+            def forbidden(db):
+                db.execute(candidate, ('rolled back mutation',))
+                db.execute('UPDATE ci_ref SET native_id=100000 WHERE id=1')
+
+            denied(lambda: target.execute('UPDATE ci_ref SET native_id=100000 WHERE id=1'),
+                   sqlite3.OperationalError, 'r2_ci_apply_projection_v1')
+            denied(lambda: write_current(source, target, delivery, forbidden),
+                   sqlite3.DatabaseError, 'not authorized')
+            denied(lambda: write_current(source, target, delivery, lambda db: db.commit()),
+                   sqlite3.DatabaseError, 'not authorized')
+            if target.execute("SELECT count(*) FROM ci_candidate WHERE scope='rolled back mutation'").fetchone() != (0,):
+                raise AssertionError('denied mirror write leaked an earlier knowledge mutation')
+            write_reference_group(source, target, delivery, lambda db: db.execute(
+                'UPDATE ci_owner_probe SET observation=observation+1 WHERE owner=(SELECT min(owner) FROM ci_owner_probe)'))
+            denied(lambda: write_current(source, target, delivery, save), ValueError, 'unacknowledged')
+            project_next(source, target, delivery)
+            denied(lambda: write_current(source, target, delivery, save), ValueError, 'unacknowledged')
+            if not acknowledge_next(source, target, delivery):
+                raise AssertionError('expected acknowledgement before knowledge write')
+            candidate_id = write_current(source, target, delivery, save)
+            if target.execute('SELECT scope FROM ci_candidate WHERE id=?', (candidate_id,)).fetchone() != (
+                    'verified knowledge write',):
+                raise AssertionError('fenced prepared knowledge mutation did not commit')
+            denied(lambda: target.execute('DELETE FROM ci_ref WHERE id=1'), sqlite3.OperationalError,
+                   'user-defined function')
+        print('Prepared knowledge write waits for acknowledgement and cannot allocate projected identities.')
+
+
 if __name__ == '__main__':
     import sys
 
@@ -436,5 +491,6 @@ if __name__ == '__main__':
         index = parser.parse_args().prepared_index
         exercise_prepared_index(index)
         exercise_split_binding(index)
+        exercise_knowledge_writer(index)
     else:
         unittest.main()

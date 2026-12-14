@@ -1,8 +1,9 @@
 """Atomic whole-group transfer between the detached projection roles."""
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+import sqlite3
 
-from r2_cognitive_projection_experiment import one, transaction
+from r2_cognitive_projection_experiment import TABLES, one, transaction
 from r2_cognitive_projection_delivery_experiment import (
     Delivery, GROUP_TARGET_CURSOR, TARGET_CURSOR, advance, apply_row, base_digest,
     cursor_schema, initialize_cursor, key_of, read_cursor, read_row,
@@ -13,7 +14,7 @@ from r2_cognitive_projection_group_experiment import (
     reference_replacement_row, stage_group_tx,
 )
 
-from r2_cognitive_split_role_experiment import RolePair, verify_role
+from r2_cognitive_split_role_experiment import ROLE, RolePair, projection_mutation, verify_role
 
 SOURCE = "r2_ci_projection_group_ack_v1"
 TARGET = GROUP_TARGET_CURSOR
@@ -154,7 +155,8 @@ def project_next(source, target, delivery):
             return group
         if current != cursor:
             raise ValueError("projection group cursor mismatch before apply")
-        apply_group(target, group)
+        with projection_mutation(target, delivery.pair):
+            apply_group(target, group)
         target.execute(f"INSERT INTO main.{RECEIPT} VALUES(?,?,?,?)",
                        (group.first, group.last, cursor[1], group.digest))
         # The final event sequence is the cursor; the digest is of the whole group.
@@ -195,6 +197,19 @@ def deliver_one(source, target, delivery):
     return True
 
 
+def require_current_source(db, delivery):
+    cut = source_cursor(db, delivery)
+    if group_head_tx(db, delivery.binding) != cut[0]:
+        raise ValueError("source has unacknowledged transaction groups")
+    return cut
+
+
+def require_current_target(source, target, delivery, cut):
+    if (target_cursor(target, delivery) != cut or
+            base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
+        raise ValueError("target projection is not current")
+
+
 def read_current(source, target, delivery, read):
     """Run a detached semantic read at an acknowledged, writer-fenced cut.
 
@@ -205,13 +220,9 @@ def read_current(source, target, delivery, read):
     if one(target, "PRAGMA query_only") != (1,):
         raise ValueError("current projection reads require a query-only target")
     with transaction(source, True):
-        cut = source_cursor(source, delivery)
-        if group_head_tx(source, delivery.binding) != cut[0]:
-            raise ValueError("source has unacknowledged transaction groups")
+        cut = require_current_source(source, delivery)
         with transaction(target):
-            if (target_cursor(target, delivery) != cut or
-                    base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
-                raise ValueError("target projection is not current")
+            require_current_target(source, target, delivery, cut)
             result = read(target)
             if not target.in_transaction or one(target, "PRAGMA query_only") != (1,):
                 raise ValueError("projection reader lost transaction ownership")
@@ -239,17 +250,60 @@ def write_reference_group(source, target, delivery, mutate):
     """
     with ExitStack() as preview:
         with transaction(source, True):
-            cut = source_cursor(source, delivery)
-            if group_head_tx(source, delivery.binding) != cut[0]:
-                raise ValueError("source has unacknowledged transaction groups")
+            cut = require_current_source(source, delivery)
             preview.enter_context(constraint_preview(target))
-            if (target_cursor(target, delivery) != cut or
-                    base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
-                raise ValueError("target projection is not current")
+            require_current_target(source, target, delivery, cut)
             group = stage_group_tx(source, delivery.binding, mutate, delivery.pair)
             if group is not None:
-                apply_group(target, group)
+                with projection_mutation(target, delivery.pair):
+                    apply_group(target, group)
                 verify_final_images(target, group.events)
                 if target.execute("PRAGMA main.foreign_key_check").fetchone():
                     raise ValueError("reference group would violate target foreign keys")
             return group
+
+
+@contextmanager
+def knowledge_statements(db):
+    tables = {
+        name for name, in db.execute(
+            "SELECT name FROM main.sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'"
+        )
+        if name not in TABLES and name != ROLE and not name.startswith("r2_ci_projection_")
+    }
+    read_actions = {sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
+    write_actions = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}
+
+    def authorize(action, first, second, schema, program):
+        if action in read_actions or (action in write_actions and schema == "main" and first in tables):
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    db.set_authorizer(authorize)
+    try:
+        yield
+    finally:
+        db.set_authorizer(None)
+
+
+def write_current(source, target, delivery, write):
+    """Run an owned knowledge mutation at a fenced, acknowledged cut.
+
+    The synchronous callback receives an owned target connection without
+    custom authorizers or connection functions. Its normal SQL can modify
+    knowledge tables and run local triggers, with commit owned by this API.
+    """
+    if delivery.pair is None:
+        raise ValueError("knowledge writes require a sealed prepared split")
+    with transaction(source, True):
+        cut = require_current_source(source, delivery)
+        with transaction(target, True):
+            require_current_target(source, target, delivery, cut)
+            with knowledge_statements(target):
+                result = write(target)
+            if not target.in_transaction:
+                raise ValueError("knowledge writer lost transaction ownership")
+            require_current_target(source, target, delivery, cut)
+            if target.execute("PRAGMA main.foreign_key_check").fetchone():
+                raise ValueError("knowledge write would violate target foreign keys")
+            return result

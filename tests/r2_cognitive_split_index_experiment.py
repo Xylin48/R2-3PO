@@ -151,7 +151,7 @@ def open_role(root, role):
 def manifest_record(delivery):
     pair = delivery.pair
     return {
-        "format": 1,
+        "format": 2,
         "delivery": [field.hex() for field in delivery.identity()],
         "placement": pair.placement.hex(),
         "catalogs": {"episodic": pair.episodic.hex(), "knowledge": pair.knowledge.hex()},
