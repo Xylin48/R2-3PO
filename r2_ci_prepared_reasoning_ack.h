@@ -51,22 +51,28 @@ static inline int r2_ci_prepared_reason_ack_audit_tx(sqlite3 *work,R2CIPreparedR
     if(kind==R2_CI_PREPARED_REASON_ACK_EXTENDED) return 0;
     if(kind!=R2_CI_PREPARED_REASON_ACK_CLASSIFICATION && kind!=R2_CI_PREPARED_REASON_ACK_KNOWLEDGE) return -1;
     static const char sql[]=
-        "SELECT refs.scope,count(*),COALESCE(e.serial,0) FROM ("
+        "SELECT refs.scope,count(*),e.serial,e.scope FROM ("
         "SELECT thread AS scope FROM (SELECT thread FROM main.ci_extended_assessment WHERE receipt=?1 "
         "UNION SELECT thread FROM main.ci_extended_synthesis WHERE receipt=?1) "
         "UNION ALL SELECT thread FROM main.ci_extended_deferred_v1 WHERE receipt=?1"
         ") refs LEFT JOIN main.ci_extended_audit_epoch e ON e.scope=refs.scope "
-        "GROUP BY refs.scope,e.serial ORDER BY refs.scope;";
+        "GROUP BY refs.scope,e.serial,e.scope ORDER BY refs.scope;";
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt);
     R2CIPreparedReasonAckAudit plan={0};size_t hits=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         int64_t scope=sqlite3_column_int64(st,0),count=sqlite3_column_int64(st,1),serial=sqlite3_column_int64(st,2);
+        int missing=sqlite3_column_type(st,3)==SQLITE_NULL;
+        /* An absent epoch starts at zero; a persisted zero, NULL, real
+           or otherwise malformed serial is not an absent epoch. */
+        int epoch_ok=missing?sqlite3_column_type(st,2)==SQLITE_NULL:
+            sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int64(st,3)==scope &&
+            sqlite3_column_type(st,2)==SQLITE_INTEGER && serial>0;
         if(plan.count>=3 || sqlite3_column_type(st,0)!=SQLITE_INTEGER ||
-            sqlite3_column_type(st,1)!=SQLITE_INTEGER || sqlite3_column_type(st,2)!=SQLITE_INTEGER ||
+            sqlite3_column_type(st,1)!=SQLITE_INTEGER || !epoch_ok ||
             scope<=0 || (plan.count && scope<=plan.scope[plan.count-1]) ||
-            count<1 || count>2 || serial<0 || hits+(size_t)count>3) {rc=SQLITE_ERROR;break;}
+            count<1 || count>2 || hits+(size_t)count>3) {rc=SQLITE_ERROR;break;}
         hits+=(size_t)count;
         size_t i=plan.count++;plan.scope[i]=scope;plan.serial[i]=serial;plan.bumps[i]=2*count;
     }
@@ -114,8 +120,11 @@ static inline int r2_ci_prepared_reason_ack_state_tx(sqlite3 *work,R2CIPreparedR
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
-        value=sqlite3_column_int(st,0);
-        rc=value>=1 && value<=3?sqlite3_step(st):SQLITE_ERROR;
+        /* Validate the full SQLite INTEGER before narrowing to the
+           state enum; large malformed values must not alias 1/2/3. */
+        sqlite3_int64 stored=sqlite3_column_int64(st,0);
+        if(stored>=1 && stored<=3) {value=(int)stored;rc=sqlite3_step(st);}
+        else rc=SQLITE_ERROR;
     } else rc=SQLITE_ERROR;
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     *state=value;return 0;
