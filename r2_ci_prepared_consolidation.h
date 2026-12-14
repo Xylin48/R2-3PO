@@ -113,7 +113,8 @@ static inline R2CIPreparedConsolidationStatus r2_ci_prepared_consolidation_proce
     if(!read || (follow_revision!=0 && follow_revision!=1) || !job) return R2_CI_PREPARED_CONSOLIDATE_ERROR;
     R2CIPreparedAckResult ack=r2_ci_prepared_consolidation_ack(p,job,out);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_CONSOLIDATE_ACKED;
-    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED)
+        return R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_CONSOLIDATE_ERROR;
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
     R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,&job->input.key,read,context,0,&v,&page);
@@ -134,7 +135,7 @@ static inline R2CIPreparedConsolidationStatus r2_ci_prepared_consolidation_proce
         R2CIPreparedAckResult transition=r2_ci_prepared_job_dispose(p,job,&v,disposition,replacement);
         if(transition==R2_CI_PREPARED_ACK_COMMITTED) result=disposition==R2_CI_JOB_DEFERRED?
             R2_CI_PREPARED_CONSOLIDATE_DEFERRED:R2_CI_PREPARED_CONSOLIDATE_SUPERSEDED;
-        else if(transition==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) result=R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
+        else if(transition==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || transition==R2_CI_PREPARED_ACK_CLEANUP_FAILED) result=R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
         goto done;
     }
     R2CIJob actual={0};int64_t receipt=0;
@@ -142,7 +143,7 @@ static inline R2CIPreparedConsolidationStatus r2_ci_prepared_consolidation_proce
     R2CIPreparedTurnPublication publication={.manifest=&p->manifest,.input=&job->input,.observed=&v.revision,.payload=&page};
     R2CIPreparedGroup group={0};
     R2CIPreparedSourceResult written=r2_ci_prepared_write_source(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_turn_publish,&publication,&group);
-    if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED) {result=R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;goto done;}
+    if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED) {result=R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;goto done;}
     if(written!=R2_CI_PREPARED_SOURCE_COMMITTED && written!=R2_CI_PREPARED_SOURCE_NO_GROUP) goto done;
     /* A committed reference group may still be pending; the exact episode
        receipt is authoritative independently of its projected reference. */
