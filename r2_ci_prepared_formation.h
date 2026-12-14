@@ -87,7 +87,8 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
     if(!read || !r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_FORM_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_FORM_YIELDED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_FORM_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
+        R2_CI_PREPARED_FORM_ERROR:R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
     R2CIFormationOffer offer={0};int n=r2_ci_prepared_formation_offer_read(p,id,&offer);
     if(n==-2) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
@@ -142,7 +143,8 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_accept(R2CIPr
     if(!r2_ci_prepared_formation_connections(p) || !read || !r2_ci_formation_decision_valid(in,decision) ||
         !r2_ci_prepared_formation_offer_bound(&p->manifest,&in->offer)) return R2_CI_PREPARED_FORM_ERROR;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_FORM_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
+        R2_CI_PREPARED_FORM_ERROR:R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
     R2CIPreparedAckResult ack=r2_ci_prepared_formation_replay(p,&in->offer,out);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
