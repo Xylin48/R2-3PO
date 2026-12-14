@@ -17,7 +17,8 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maint_cut(R2CIPrepare
 {
     R2CIPreparedConceptStatus s=r2_ci_prepared_concept_cut(p);
     return s==R2_CI_PREPARED_CONCEPT_PROGRESS?R2_CI_PREPARED_MAINT_PROGRESS:
-        s==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_MAINT_PENDING:R2_CI_PREPARED_MAINT_ERROR;
+        s==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_MAINT_PENDING:s==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
+        R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED:R2_CI_PREPARED_MAINT_ERROR;
 }
 static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maint_evidence_status(R2CIPreparedEvidenceStatus s)
 {
