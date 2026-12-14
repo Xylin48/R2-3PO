@@ -12,6 +12,7 @@
 #include "r2_ci_extended_transfer.h"
 #include "r2_ci_inventory_native.h"
 #include "r2_ci_formation_visit.h"
+#include "r2_ci_reasoning_visit.h"
 
 /* Owner of three explicitly supplied derived connections. This object is
  * used only by the existing post-turn scheduler, never by a new worker.
@@ -544,12 +545,10 @@ static inline int r2_ci_scheduler_receipt_visit_query(sqlite3 *work,R2CIPendingV
     if(!work || *after<0 || *through<*after ||
         (flights && kind!=R2_CI_VISIT_EXTENDED)) return -1;
     if(kind==R2_CI_VISIT_FORMATION) return r2_ci_formation_visit_query(work,after,through,receipt);
+    if(kind==R2_CI_VISIT_CLASSIFICATION || kind==R2_CI_VISIT_KNOWLEDGE)
+        return r2_ci_reasoning_visit_query(work,kind==R2_CI_VISIT_CLASSIFICATION?R2_CI_REASON_VISIT_CLASSIFICATION:R2_CI_REASON_VISIT_KNOWLEDGE,after,through,receipt);
     const char *query=NULL;
     switch(kind) {
-    case R2_CI_VISIT_CLASSIFICATION:
-        query="SELECT id FROM main.ci_concept_reasoning WHERE status=1 AND id>?1 AND id<=?2 ORDER BY id LIMIT 1;";break;
-    case R2_CI_VISIT_KNOWLEDGE:
-        query="SELECT receipt FROM main.ci_concept_knowledge_intent WHERE state=1 AND receipt>?1 AND receipt<=?2 ORDER BY receipt LIMIT 1;";break;
     case R2_CI_VISIT_EXTENDED:
         if(!r2_evidence_generation_valid(workspace)) return -1;
         query="SELECT receipt FROM main.ci_extended_decision_v1 WHERE workspace=?3 AND state=1 AND receipt>?1 AND receipt<=?2 "
