@@ -845,3 +845,64 @@ GitHub DNS and libpulse.pc remain absent. Source-only C changes and all
 earlier outstanding fixtures require exact-head acceptance. The original
 three-file runtime remains selected by default, with no migration or
 physical R2 execution.
+
+### Grouped projection and detached prepared split (Audits 849–854)
+
+The Audit 848 GitHub tree was reconstructed and matched in full. Both
+strict C link modes built, with 4/4 assembly tests, 8/8 topology tests,
+and 55/55 detached C fixtures. The actual native preparation entry
+point and the populated 53-root compatibility seed furnished the
+prepared binding and transfer fixtures. The full integration workload
+and behavioral equivalence remain open.
+
+The experimental split captures ordered source transactions under a
+single writer, seals the boundary and member digests within the source
+commit, and applies the group and receipt atomically in knowledge.
+Source acknowledgment remains independent. The query-only detached
+reader holds a source writer reservation while reading the matching
+acknowledged knowledge snapshot. It refuses lag or divergent rows.
+
+SQLite REPLACE needs its statement boundary. Reading only the resulting
+delete and insert caused a foreign-key failure when the original
+statement kept the referenced ID. Even if that intermediate FK check
+were deferred, the original BEFORE INSERT trigger needs the old conflict
+row to invalidate its inventory. The typed operation records and
+validates its span within the group and executes one original-form
+replacement. It also preserves the original cascading deletions.
+
+Reference edits can use a rollback-only target preview on a verified
+current cut before source commit. The source writer remains reserved
+first, then the knowledge writer is reserved through the source commit
+attempt; publication and acknowledgment remain separate. Immediate
+and deferred target FK refusals reject the source group before commit.
+The preview temporarily runs the original triggers with the destination
+data. Its write, lock time and whole-cut verification costs require
+measurement. It relies on routed writers and local transactional
+SQLite effects. Future C code must enforce these same contracts.
+
+The actual prepared 53-table index now assembles as 15 episodic tables
+and 38 knowledge tables plus three knowledge mirrors. The role assembler
+preserves explicit DDL, row identities, AUTOINCREMENT high water and
+relative trigger order, and verifies compiled FK and trigger edges.
+All 15 FK edges are local to the knowledge ci_ref mirror. All are
+NO ACTION on update. On delete, ci_inventory_source.source and
+ci_inventory_native_source.source cascade and the other thirteen
+retain NO ACTION.
+
+| Relocated triggers | Crossings | Original knowledge dependencies |
+|---|---:|---|
+| ci_hist_epoch_v2_owner_{delete,insert,update} and ci_hist_epoch_v2_ref_{delete,update} | 20 | History epoch and barrier |
+| ci_hist_epoch_v2_revision_{delete,insert,update} | 18 | Candidate evidence, candidate epoch and history epoch |
+| ci_inventory_revision_{delete,insert,update} | 21 | Candidate endpoints/cues, history epoch and inventory extra epoch |
+| ci_ref_audit_{d,i,replace_i,u} | 14 | Extended audit epoch and inventory membership |
+| ci_owner_probe_audit_observation and ci_source_revision_audit_observation | 6 | Extended audit epoch for observation rewind |
+
+The populated prepared split matched the original index for a refused
+dependent DELETE, permitted same-ID REPLACE, owner observation and
+source revision updates/rewinds, five history/inventory/audit witnesses,
+and reference/inventory membership. Projection tests passed 29/29.
+These are detached split checks. Source writer routing is experimental,
+knowledge write freshness and durable full-role identity enforcement
+are open, the four-role application is not connected, and complete
+matched semantic and resource evaluation has not started. The
+three-file topology remains the default.

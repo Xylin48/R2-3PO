@@ -9820,3 +9820,141 @@ allocation and FK/epoch invalidation routing, prepared 15/38 split
 catalog and actual four-role C boundary integration. Preserve current
 three-file semantics and measure only matched equivalent workloads.
 Complete restoration/rollback and sustained V37/V40 acceptance.
+
+========================================================================
+P5 PHASE G — AUDITS 849–854 — DECEMBER 13, 2026
+========================================================================
+
+Audit 849 — Reconstructed and verified Audit 848, compiled detached and
+ran native C fixtures. No change to production C source.
+- GitHub verified starting tip fda891188105d14e8cc73df8b6aadbeb3ea9156c.
+  git ls-remote through HTTPS still failed with GitHub DNS resolution.
+  Reassembled from the preserved Audit 760 snapshot and the GitHub
+  comparison, fetched changed contents and matched blob IDs, reconciled
+  expected tracked paths against the earlier verified local ancestor
+  1779f4a4cbbc8831dcf859eac41af287a8569f77 and removed five generated
+  Python caches from the verification index. Local git write-tree and
+  GitHub returned the same tree 70b1ee3a997685ebbc9a707a3d6e130ef74458f3.
+  The older dirty workspace checkout was not used or changed.
+- Commands from reconstructed tree:
+    make TARGET=/tmp/r2-phaseg-a849-1797221722446/final-r2
+    make COGNITIVE=1 TARGET=/tmp/r2-phaseg-a849-1797221722446/final-r2-cognitive
+    python3 tests/r2_cognitive_single_file_test.py
+    python3 tests/r2_cognitive_topology_inventory_test.py
+    python3 -u tests/run_cognitive_runtime.py --timeout 360
+  Both strict link modes exited 0; assembly 4/4; topology 8/8; native
+  suite 55/55. Compiler GCC 15.2.0; SQLite 3.46.1; OpenSSL 3.5.5;
+  libpulse 17.0; libcurl 8.18.0; json-c 0.18. No linked R2 run.
+- Separately compiled exact binding, prepare and seed fixtures with
+  cc -std=c11 -Wall -Wextra -Werror -g -I. SOURCE -o OUTPUT
+  -lsqlite3 -lcrypto -ljson-c; both run_prepared and
+  run_extended_delivery completed on actual prepared-role files. The
+  seed was the compatibility fixture with 53 roots. The detached
+  transfer restarts a disposable sweep, commits one result plus proof,
+  then acknowledges the original receipt without another native read.
+  This starts after selection/adoption and does not independently
+  demonstrate the positive 53-root detached input-to-offer path.
+- Scope verified also covers the isolated detached ordinary reasoning
+  input/parser/save fixture, physical binding, foreground context,
+  relation feedback and formation regression definitions executed by
+  the binding probe. Full route-by-route manual review of Audits
+  819–843 and full historical workbook/log reading remain incomplete.
+  Keep populated cue fairness/restart, all four independent delivery
+  flights and parity on the open acceptance list.
+
+Audits 850–851 — 5ccffc8b93eab08ea1bf51b4fd86d60150fa9588
+- tests/r2_cognitive_projection_experiment.py and
+  tests/r2_cognitive_projection_delivery_experiment.py preserve the
+  row-only surface for old experiments and reject grouped use through
+  that surface. Share event decode, cursor compare-and-advance and
+  canonical row operations with the grouped paths.
+- tests/r2_cognitive_projection_group_experiment.py owns BEGIN
+  IMMEDIATE, retains ordered old/new members including repeated keys,
+  commits an immutable first/last sequence and digest with source data,
+  and rejects canonical mutation without a writer group. The deferred
+  FK on the open marker prevents premature commits; source rollback
+  and savepoint rollback leave no unpublished events. Enroll at zero
+  events; never guess historical transaction boundaries.
+- tests/r2_cognitive_projection_group_delivery_experiment.py applies
+  the group plus exact receipt in one target transaction; separately
+  verifies and acknowledges at source. Before-images, final affected
+  rows and order survive close/reopen and an interrupted acknowledgment.
+  read_current takes the immediate source writer lock and a query-only
+  target snapshot at the matching acknowledged cut, comparing the
+  full projected canonical rows before calling a synchronous reader.
+  This covers detached reads only; no semantic C writer is wired.
+- tests/r2_cognitive_projection_group_experiment_test.py verifies the
+  source/target rollback, interrupted receipt, exact replay, concurrent
+  snapshot visibility and lag/ack/divergence rejection.
+
+Audit 852 — ad4c1090e7ecd62755ba7a82564c1e9d517e8847
+- Actual prepared index investigation found that direct same-ID
+  INSERT OR REPLACE can succeed in the original index while applying
+  its captured DELETE and INSERT in separate statements immediately
+  violates a knowledge FK. Further, the existing BEFORE INSERT
+  inventory trigger must see the original conflicting row.
+- Explicit replace_reference captures the original typed statement
+  boundary as authenticated group metadata. Target validates every
+  conflict and executes one original SQLite REPLACE SQL statement,
+  verifies affected final rows, and preserves FK/trigger ordering.
+  No arbitrary source SQL is serialized or executed. Tests cover
+  same-ID referenced row, BEFORE INSERT and two distinct conflicts.
+  An unannotated pair remains two statements, so actual authoritative
+  writers must route through the typed operation.
+
+Audit 853 — 2c17914b5648b6d43b7a85bbfbbbc56ff5b1ddae
+- write_reference_group reserves
+  source then target writers, verifies the prior cut, stages the
+  source group, applies a rollback-only knowledge preview, and checks
+  immediate and deferred target FKs before source commit. The preview
+  holds its writer reservation through the source commit attempt and
+  then rolls back. Publication and its receipt still happen through
+  ordinary delivery. Tests verify FK rejection leaves source intact,
+  cascading preview leaks no rows, deferred-FK failure, and a competing
+  target writer is refused during source COMMIT. It assumes pure local
+  SQLite programs and owns these detached writer paths.
+
+Audit 854 — 19439c8791fb19e0300312196dd535ad503b99e4
+- tests/r2_cognitive_split_index_experiment.py assembles the actual
+  53-table prepared index as 15 authoritative episodic tables and 38
+  knowledge tables, with three canonical mirrors in knowledge. It
+  installs the four local notification triggers on episodic; rehomes
+  the 17 crossing trigger programs without rewriting their DDL; and
+  confirms all 79 original compiled crossing accesses and all 15 FK
+  definitions remain exact and role-local. Authority stays at source.
+- Uses original explicit index/trigger DDL in original relative
+  order, row/storage-class/rowid checks, restored sqlite_sequence,
+  integrity/foreign-key checks, compiled dependency comparison,
+  placement IDs and external physical catalog hashes before enrollment.
+  These detached hashes are checked at assembly/enrollment; durable
+  linking and continuous full-role seal validation remain open.
+- Verification at source tree 298249ec87104f6092926c167cc9636a56c2b66d:
+    python3 -m py_compile tests/r2_cognitive_projection_group_experiment.py tests/r2_cognitive_projection_group_delivery_experiment.py tests/r2_cognitive_split_index_experiment.py
+    python3 -m unittest discover -s tests -p 'r2_cognitive_projection*_test.py'
+    python3 tests/r2_cognitive_projection_group_experiment_test.py --prepared-index /tmp/r2-a849-prepared.dTEATb/extended/index
+  29 isolated projection tests passed. Actual populated prepared split
+  agreed with the unsplit prepared index for dependent DELETE refusal,
+  grouped revision/rewind history and inventory invalidations, and
+  same-ID REPLACE with both inventory membership tables compared.
+  The detached role assembly and actual prepared-index
+  fixture were used. This was not a process-kill, restore or sustained
+  four-role test. Python-only additions did not change native build
+  inputs.
+- Exact GitHub remote tree hashes matched local staged trees at each
+  source checkpoint. No deployment, live R2, main merge, storage
+  topology choice, or unrelated integration.
+
+NEXT AUDIT 855:
+- Introduce role manifest/seal verification at reopen and every shared
+  runtime boundary. Route all authoritative C reference writes through
+  the validated grouped adapter, with statement-specific reference
+  allocation/mutation and no independent allocation on knowledge.
+  Enforce freshness for both read and write consumers. Cover group
+  reconciliation and role restore with mismatched/swap/rewound files.
+- Verify every dependency with representative populated fixtures,
+  including all fifteen FK edges, all affected trigger programs,
+  and original rollback ordering. Match source and knowledge cut
+  during C integration and keep the native five owners unchanged.
+- Complete remaining single-file parity verification and manual
+  historical review, then equal-workload resource comparisons
+  and CI-21/22/23 and V37/V40 acceptance.
