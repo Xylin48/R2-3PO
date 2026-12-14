@@ -187,35 +187,52 @@ static inline int r2_ci_extended_root_work_current(sqlite3 *work,int64_t thread,
 /* Shared-file selection owns the validated write transaction. Index
  * membership and workspace proof readback share that snapshot. A
  * partial prefix is durable only after the caller commits. */
-static inline int r2_ci_extended_root_verify_shared_tx(sqlite3 *db,
+/* A prepared prefix is scoped to its physical placement and knowledge
+ * identity, not merely equal mutation counters in another clone. */
+static inline int r2_ci_extended_root_scope_owned(sqlite3 *work,sqlite3 *index,
+    const unsigned char *placement,const R2CIExtendedProgress *p,int lane,unsigned char out[32])
+{
+    unsigned char base[32];
+    if(!work || !index || (work==index?placement!=NULL:placement==NULL) ||
+        r2_ci_extended_root_scope_named(work,index,work==index?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY,p,lane,base)) return -1;
+    if(!placement) {memcpy(out,base,32);return 0;}
+    return r2_ci_extended_gap_hash("R2-CI-prepared-root-scope-v1",base,placement,NULL,0,out);
+}
+
+static inline int r2_ci_extended_root_verify_owned_tx(sqlite3 *work,sqlite3 *index,
+    const unsigned char *placement,
     const R2CIExtendedProgress *p,const R2CIInventoryState *catalog,int lane,R2CIExtendedGapCursor *out)
 {
     if(!out) return -1;
     *out=(R2CIExtendedGapCursor){0};
-    if(!db || !p || !catalog || sqlite3_get_autocommit(db) ||
-        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE ||
+    if(!work || !index || !p || !catalog || sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
+        (work==index?placement!=NULL:placement==NULL) ||
+        sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
         (lane!=R2_CI_ROOT_DEFERRED && lane!=R2_CI_ROOT_ASSESSED)) return -1;
     R2CIExtendedGapCursor c={.observed=lane==R2_CI_ROOT_DEFERRED?p->deferred:p->done};
     int64_t thread=p->session.thread,audit=0,after=0,now=0;
-    if(c.observed<0 || r2_ci_extended_root_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,p,lane,c.scope) ||
-        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&audit) ||
-        r2_ci_extended_root_epoch(db,thread,lane,&c.epoch)) return -1;
+    if(c.observed<0 || r2_ci_extended_root_scope_owned(work,index,placement,p,lane,c.scope) ||
+        r2_ci_audit_epoch_named(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,thread,&audit) ||
+        r2_ci_extended_root_epoch(work,thread,lane,&c.epoch)) return -1;
     R2CIInventoryItem items[R2_CI_INVENTORY_PAGE_MAX];size_t count=0;
-    if(c.observed && r2_ci_extended_root_resume_tx(db,thread,lane,&c)) return -1;
-    if(c.checked<c.observed && r2_ci_extended_root_page_tx(db,p,lane,&c,items,&count)) return -1;
-    int n=r2_ci_extended_gap_index_tx(db,catalog,items,count);
+    if(c.observed && r2_ci_extended_root_resume_tx(work,thread,lane,&c)) return -1;
+    if(c.checked<c.observed && r2_ci_extended_root_page_tx(work,p,lane,&c,items,&count)) return -1;
+    int n=r2_ci_extended_gap_index_tx(index,catalog,items,count);
     if(n!=1) return n;
     if(count) {
         R2CIExtendedGapCursor saved=c;saved.checked=0;
-        if(r2_ci_extended_root_save_tx(db,thread,lane,&c) ||
-            r2_ci_extended_root_resume_tx(db,thread,lane,&saved) || saved.checked!=c.checked) return -1;
+        if(r2_ci_extended_root_save_tx(work,thread,lane,&c) ||
+            r2_ci_extended_root_resume_tx(work,thread,lane,&saved) || saved.checked!=c.checked) return -1;
     }
     unsigned char scope[32];
-    if(r2_ci_extended_root_epoch(db,thread,lane,&now) || now!=c.epoch ||
-        r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&after) || after!=audit ||
-        r2_ci_extended_root_scope_named(db,db,R2_CI_STAGE_NAMES_INDEX,p,lane,scope) ||
+    if(r2_ci_extended_root_epoch(work,thread,lane,&now) || now!=c.epoch ||
+        r2_ci_audit_epoch_named(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,thread,&after) || after!=audit ||
+        r2_ci_extended_root_scope_owned(work,index,placement,p,lane,scope) ||
         memcmp(scope,c.scope,32)) return -1;
     if(c.checked!=c.observed) return 0;
     *out=c;return 1;
 }
+static inline int r2_ci_extended_root_verify_shared_tx(sqlite3 *db,
+    const R2CIExtendedProgress *p,const R2CIInventoryState *catalog,int lane,R2CIExtendedGapCursor *out)
+{return r2_ci_extended_root_verify_owned_tx(db,db,NULL,p,catalog,lane,out);}
 #endif
