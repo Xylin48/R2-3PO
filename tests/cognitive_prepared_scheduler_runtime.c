@@ -84,6 +84,17 @@ static int recovery_fixture(R2CIPreparedConnections *p,R2CIPreparedScheduler *s,
     if(sqlite3_set_authorizer(p->queue,deny_rollback,&denied)!=SQLITE_OK) return -1;
     n=r2_ci_prepared_formation_select(p,&formation,&id);
     if(release_fixture(p,p->queue,denied) || n!=-2 || id || memcmp(&formation,&empty,sizeof(formation))) return -1;
+    /* The shared concept cut must preserve failed-release classification
+       through the candidate selector without advancing its cursor. */
+    sqlite3 *cut_roles[]={p->episodic,p->knowledge};
+    for(size_t i=0;i<2;i++) {
+        R2CIRecurrentCursor candidate_cursor={0},candidate_empty={0};int64_t candidate=0;
+        denied=0;
+        if(sqlite3_set_authorizer(cut_roles[i],deny_rollback,&denied)!=SQLITE_OK) return -1;
+        R2CIPreparedCandidateStatus selected=r2_ci_prepared_candidate_visit(p,&candidate_cursor,NULL,NULL,&candidate);
+        if(release_fixture(p,cut_roles[i],denied) || selected!=R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED ||
+            candidate || memcmp(&candidate_cursor,&candidate_empty,sizeof(candidate_cursor))) return -1;
+    }
     /* Scheduler must not consume its intent opportunity or read native
        evidence when discovery could not release the workspace snapshot. */
     memcpy(before,s,sizeof(*s));R2CIPreparedSchedulerReport report={0};
