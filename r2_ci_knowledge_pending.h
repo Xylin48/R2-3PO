@@ -33,7 +33,9 @@ static inline int r2_ci_knowledge_read_named_tx(sqlite3 *work,R2CIManifestStoreN
             if(sqlite3_column_type(st,ints[i])!=SQLITE_INTEGER) ok=0;
         v.receipt=sqlite3_column_int64(st,0);v.thread=sqlite3_column_int64(st,1);
         v.version=sqlite3_column_int64(st,2);v.review.candidate=sqlite3_column_int64(st,3);
-        v.decision.kind=sqlite3_column_int(st,7);
+        sqlite3_int64 kind=sqlite3_column_int64(st,7);
+        if(kind!=R2_CI_KNOWLEDGE_REAFFIRM && kind!=R2_CI_KNOWLEDGE_ADOPT) ok=0;
+        else v.decision.kind=(R2CIKnowledgeIntentKind)kind;
         const int lengths[]={16,16,32};
         void *dest[]={v.review.target.bytes,v.review.journal.bytes,v.review.digest};
         for(size_t i=0;i<3;i++) {
@@ -48,7 +50,7 @@ static inline int r2_ci_knowledge_read_named_tx(sqlite3 *work,R2CIManifestStoreN
             else {v.decision.slot[i]=(size_t)slot;v.decision.offset[i]=(size_t)off;v.decision.length[i]=(size_t)len;}
         }
         if(v.receipt<=after || v.receipt>through || v.thread<=0 || v.version<=0 || v.review.candidate<=0 ||
-            sqlite3_column_int(st,14)!=0 || sqlite3_column_int(st,15)!=0) ok=0;
+            sqlite3_column_int64(st,14)!=0 || sqlite3_column_int64(st,15)!=0) ok=0;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
