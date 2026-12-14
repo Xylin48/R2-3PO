@@ -5,8 +5,9 @@
 #include "r2_ci_knowledge_pending.h"
 
 /* Original explicit knowledge intent, including its optional cumulative
- * manifest. A prepared workspace and knowledge index use different
- * manifest table names. Never substitute the legacy single-index API. */
+ * manifest. The split assembler preserves each role's original table
+ * names; the single-file experiment alone uses prefixed names. Keep
+ * namespace selection separate from role-bound transaction ownership. */
 static inline int r2_ci_prepared_knowledge_operation_bound(const R2CIPreparedManifest *m,
     const R2CIKnowledgeOperation *o)
 {
@@ -24,13 +25,15 @@ static inline int r2_ci_prepared_knowledge_operation_read_tx(sqlite3 *work,
     if(!out || !state) return -1;
     *out=(R2CIKnowledgeOperation){0};*state=R2_CI_KINTENT_PENDING;
     if(!work || !m || id<=0 || sqlite3_get_autocommit(work)) return -1;
+    int64_t manifest_tables=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name IN('ci_cumulative_manifest','ci_cumulative_manifest_identity');",&manifest_tables) || manifest_tables!=2) return -1;
     R2EvidenceGeneration workspace={0};
     memcpy(workspace.bytes,m->token[R2_CI_PREPARED_WORK_TOKEN],16);
     R2CIKnowledgeOperation o={0};R2CIKnowledgeIntentState found=R2_CI_KINTENT_PENDING;
-    int n=r2_ci_knowledge_read_named_tx(work,R2_CI_MANIFEST_NAMES_WORKSPACE,&workspace,id-1,id,found,&o);
+    int n=r2_ci_knowledge_read_named_tx(work,R2_CI_MANIFEST_NAMES_LEGACY,&workspace,id-1,id,found,&o);
     if(!n) {
         found=R2_CI_KINTENT_APPLIED;
-        n=r2_ci_knowledge_read_named_tx(work,R2_CI_MANIFEST_NAMES_WORKSPACE,&workspace,id-1,id,found,&o);
+        n=r2_ci_knowledge_read_named_tx(work,R2_CI_MANIFEST_NAMES_LEGACY,&workspace,id-1,id,found,&o);
     }
     if(n!=1) return n;
     if(o.receipt!=id || !r2_ci_prepared_knowledge_operation_bound(m,&o)) return -1;
@@ -74,11 +77,11 @@ static inline int r2_ci_prepared_knowledge_replay_callback(sqlite3 *work,sqlite3
     if(r2_ci_prepared_knowledge_operation_read_tx(work,c->manifest,c->operation->receipt,&actual,&state)!=1 ||
         !r2_ci_knowledge_operation_same(c->operation,&actual)) return -1;
     R2CIKnowledgeResult result={0};
-    int n=r2_ci_knowledge_result_read_using_tx(knowledge,&actual,r2_ci_prepared_knowledge_bound_tx,c->manifest,&result);
+    int n=r2_ci_knowledge_result_read_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,c->manifest,&result);
     if(n<0) return -1;
     if(!n) return state==R2_CI_KINTENT_PENDING?0:-1;
     if(state==R2_CI_KINTENT_PENDING &&
-        r2_ci_knowledge_ack_named_tx(work,R2_CI_MANIFEST_NAMES_WORKSPACE,&actual,R2_CI_KINTENT_APPLIED)) return -1;
+        r2_ci_knowledge_ack_named_tx(work,R2_CI_MANIFEST_NAMES_LEGACY,&actual,R2_CI_KINTENT_APPLIED)) return -1;
     c->result=result;return 1;
 }
 /* An independent, restricted workspace ACK, or verified no-op replay.
