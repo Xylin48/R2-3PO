@@ -19,6 +19,38 @@ static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t thro
     return r2_evidence_read_scoped_detail_sqlite(f->native,owner,after,through,limit,1,out);
 }
 static int deny(void *context) {(void)context;return 1;}
+/* Recompute the original delivery chain from every actual persisted
+ * source frame and canonical observation before reporting applied. */
+static int verify_delivery(sqlite3 *index,const R2CIExtendedPending *pending,const R2CIExtendedStage *stage)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(index,"SELECT position,observation,revision,digest FROM ci_extended_delivery_source_v1 "
+        "WHERE manifest=?1 ORDER BY position;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,pending->offer.manifest,32,SQLITE_STATIC);
+    unsigned char chain[32];memcpy(chain,pending->operation,32);
+    int64_t count=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t pos=sqlite3_column_int64(st,0),observed=sqlite3_column_int64(st,1);
+        R2CIExtendedFrame frame={0};unsigned char digest[32],next[32];
+        if(r2_ci_stage_read(index,pending->offer.manifest,pos,&frame)!=1 ||
+            frame.kind!=R2_CI_MANIFEST_SOURCE || observed<=frame.data.source.observed.observation ||
+            sqlite3_column_int64(st,2)!=frame.data.source.observed.revision ||
+            r2_ci_extended_blob(st,3,digest,32) || memcmp(digest,frame.data.source.observed.digest,32) ||
+            r2_ci_extended_delivery_hash("R2-CI-delivery-source-v1",chain,frame.digest,pos,observed,digest,next)) {
+            rc=SQLITE_ERROR;break;
+        }
+        memcpy(chain,next,32);count++;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || count!=stage->header.sources) return -1;
+    st=NULL;rc=sqlite3_prepare_v2(index,"SELECT chain FROM ci_extended_delivery_proof_v1 WHERE manifest=?1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,pending->offer.manifest,32,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    unsigned char saved[32];
+    int ok=rc==SQLITE_ROW && !r2_ci_extended_blob(st,0,saved,32) && !memcmp(saved,chain,32) &&
+        sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
+}
+
 int main(int argc,char **argv)
 {
     if(argc!=15) return 2;
@@ -69,6 +101,7 @@ int main(int argc,char **argv)
         } while(status==R2_CI_PREPARED_EXT_FRESH_ADVANCED || status==R2_CI_PREPARED_EXT_FRESH_READY);
         sqlite3_commit_hook(p.work,NULL,NULL);
     }
+    if(status==R2_CI_PREPARED_EXT_FRESH_APPLIED && verify_delivery(p.knowledge,&pending,&stage)) return 2;
     printf("%d:%" PRId64 ":%" PRId64 ":%d\n",status,visits,position,f.reads);
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || !sqlite3_get_autocommit(native) ||
         sqlite3_next_stmt(native,NULL)) return 2;
