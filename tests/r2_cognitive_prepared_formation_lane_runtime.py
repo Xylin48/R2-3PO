@@ -101,6 +101,14 @@ def run(binary, formation):
                 assert queue.execute("SELECT state,candidate FROM ci_formation_offer WHERE id=?", (id,)).fetchone() == (state, candidate)
             check("normal", expect(0))
             a, b, c, d = (admit(turn) for turn in (9, 12, 99, 15))
+            # A requested disposition is not evidence. Reject a new
+            # terminal state without a native witness, even on a valid offer.
+            check("terminal-obsolete", expect(-1, a, d), at=(a, d))
+            disposition(a, 1)
+            # A later negative observation supersedes the first exact
+            # observation. It must be retried, not used to retire the offer.
+            check("terminal-stale-witness", expect(0, c, d, reads=6), at=(c, d))
+            disposition(c, 1)
             check("yield1", expect(3))
             check("yield2", expect(3))
             check("yield5", expect(3, visit=6, reads=2))
