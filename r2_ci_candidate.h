@@ -76,18 +76,20 @@ static inline int r2_ci_candidate_init(sqlite3 *db)
 /* Transaction-owned proposal insertion. A caller performing inference
  * must first resolve its exact native input receipts. No transaction
  * crosses an owner callback. Preserve the original idempotent identity. */
-static inline int r2_ci_candidate_create_using_tx(sqlite3 *db,R2CIIndexBinding layout,const void *expected,const R2EvidenceKey *subject,const R2EvidenceKey *object,
-    const char *predicate,const char *scope,int64_t *out)
+static inline int r2_ci_candidate_create_owned_tx(sqlite3 *db,R2CIIndexBinding layout,const void *expected,
+    const R2EvidenceKey *subject,const R2EvidenceKey *object,const char *predicate,const char *scope,
+    int projected,int64_t *out)
 {
     if(!out) return -1;
     *out=0;
-    if(!db || sqlite3_get_autocommit(db) || (layout?(!layout(db,expected) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE):!r2_ci_schema_ready(db)) ||
+    if(!db || sqlite3_get_autocommit(db) || (projected && !layout) || (layout?(!layout(db,expected) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE):!r2_ci_schema_ready(db)) ||
         !r2_evidence_key_valid(subject) || !r2_evidence_key_valid(object) ||
         subject->owner!=R2_EVIDENCE_LIFE_LOG || object->owner!=R2_EVIDENCE_LIFE_LOG ||
         !predicate || !scope || !*predicate || !*scope || strlen(predicate)>256 || strlen(scope)>512) return -1;
-    int ok=1;
     int64_t a=0,b=0,id=0;
-    ok=r2_ci_ref(db,subject,&a)==0 && r2_ci_ref(db,object,&b)==0;
+    int ok=projected?
+        (r2_ci_ref_read_tx(db,subject,&a)==1 && r2_ci_ref_read_tx(db,object,&b)==1):
+        (r2_ci_ref(db,subject,&a)==0 && r2_ci_ref(db,object,&b)==0);
     sqlite3_stmt *st=NULL;
     int rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_candidate(subject,object,predicate,scope) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS(SELECT 1 FROM main.ci_candidate WHERE subject=?1 AND object=?2 AND predicate=?3 AND scope=?4);",-1,&st,NULL):SQLITE_ERROR;
     for(int pass=0;pass<2;pass++) {
@@ -102,6 +104,20 @@ static inline int r2_ci_candidate_create_using_tx(sqlite3 *db,R2CIIndexBinding l
     }
     if(!ok || id<=0 || (layout && !layout(db,expected))) return -1;
     *out=id;return 0;
+}
+
+static inline int r2_ci_candidate_create_using_tx(sqlite3 *db,R2CIIndexBinding layout,const void *expected,
+    const R2EvidenceKey *subject,const R2EvidenceKey *object,const char *predicate,const char *scope,int64_t *out)
+{
+    return r2_ci_candidate_create_owned_tx(db,layout,expected,subject,object,predicate,scope,0,out);
+}
+
+/* Split callers supply a binding at the current projection cut and
+ * resolve every key on the authoritative role before entering here. */
+static inline int r2_ci_candidate_create_projected_tx(sqlite3 *db,R2CIIndexBinding layout,const void *expected,
+    const R2EvidenceKey *subject,const R2EvidenceKey *object,const char *predicate,const char *scope,int64_t *out)
+{
+    return r2_ci_candidate_create_owned_tx(db,layout,expected,subject,object,predicate,scope,1,out);
 }
 
 static inline int r2_ci_candidate_create_tx(sqlite3 *db,const R2EvidenceKey *subject,const R2EvidenceKey *object,

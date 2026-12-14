@@ -509,7 +509,7 @@ def exercise_native_reference(index, extension):
         with (closing(open_role(root, 'episodic')) as source, closing(open_role(root, 'knowledge')) as target):
             load_fixture(source)
             load_fixture(target)
-            generation, owner = source.execute('SELECT generation,owner FROM ci_ref ORDER BY id LIMIT 1').fetchone()
+            generation, owner = source.execute('SELECT generation,owner FROM ci_ref WHERE owner=2 ORDER BY id LIMIT 1').fetchone()
             next_native = source.execute('SELECT max(native_id)+1 FROM ci_ref').fetchone()[0]
             key = (generation, owner, next_native)
             def allocate(db):
@@ -517,6 +517,20 @@ def exercise_native_reference(index, extension):
 
             def lookup(db):
                 return db.execute('SELECT r2_fixture_reference_read(?,?,?)', key).fetchone()[0]
+
+            existing_ref, existing_generation, existing_owner, existing_native = target.execute(
+                'SELECT id,generation,owner,native_id FROM ci_ref WHERE owner=2 ORDER BY id LIMIT 1').fetchone()
+            def create_candidate(db):
+                return db.execute('SELECT r2_fixture_candidate_create(?,?,?,?,?,?)',
+                                  (existing_generation, existing_owner, existing_native, *key)).fetchone()[0]
+
+            try:
+                write_current(source, target, delivery, create_candidate)
+            except sqlite3.OperationalError as error:
+                if 'projected candidate failed' not in str(error):
+                    raise
+            else:
+                raise AssertionError('C candidate allocated a missing reference on knowledge')
 
             for db in (source, target):
                 try:
@@ -549,6 +563,11 @@ def exercise_native_reference(index, extension):
             if read_current(source, target, delivery, lookup) != ref:
                 raise AssertionError('native knowledge lookup did not resolve the projected reference')
             target.execute('PRAGMA query_only=OFF')
+            candidate = write_current(source, target, delivery, create_candidate)
+            if (write_current(source, target, delivery, create_candidate) != candidate or
+                    target.execute('SELECT subject,object FROM ci_candidate WHERE id=?', (candidate,)).fetchone()
+                    != (existing_ref, ref)):
+                raise AssertionError('C candidate did not retain projected endpoint IDs and idempotency')
             if write_reference_group(source, target, delivery, allocate) is not None or lookup(source) != ref:
                 raise AssertionError('duplicate native reference allocated a new group or identity')
 
@@ -574,7 +593,7 @@ def exercise_native_reference(index, extension):
                     observed(target) != before or not deliver_one(source, target, delivery) or
                     observed(source) != observed(target) or observed(target) == before):
                 raise AssertionError('native owner and revision publishing did not project as one exact group')
-        print('Production C reference, owner and revision statements project through the prepared split.')
+        print('Production C reference, owner, revision and candidate statements work on their prepared roles.')
 
 
 def advance_first_owner(db):

@@ -2,7 +2,7 @@
  * SQLite transaction. Load only into a disposable split fixture. */
 #include <sqlite3ext.h>
 SQLITE_EXTENSION_INIT1
-#include "r2_ci_registry.h"
+#include "r2_ci_candidate.h"
 
 static int ref_key(sqlite3_context *context,sqlite3_value **values,R2EvidenceKey *key)
 {
@@ -85,6 +85,26 @@ static void revision_observe(sqlite3_context *context,int count,sqlite3_value **
     sqlite3_result_error(context,"source revision observation failed",-1);
 }
 
+static int knowledge_layout(sqlite3 *db,const void *expected)
+{
+    (void)expected;
+    int64_t found = 0;
+    return r2_ci_scalar(db,"SELECT count(*) FROM main.r2_ci_split_role_v1 WHERE id=1 AND role='knowledge';",
+        &found) == 0 && found == 1;
+}
+
+static void candidate_create(sqlite3_context *context,int count,sqlite3_value **values)
+{
+    (void)count;
+    R2EvidenceKey subject = {0},object = {0};
+    if (!ref_key(context,values,&subject) || !ref_key(context,values+3,&object)) return;
+    int64_t candidate = 0;
+    if (r2_ci_candidate_create_projected_tx(sqlite3_context_db_handle(context),knowledge_layout,NULL,
+            &subject,&object,"projected reference fixture","prepared C split",&candidate) == 0)
+        sqlite3_result_int64(context,candidate);
+    else sqlite3_result_error(context,"projected candidate failed",-1);
+}
+
 int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *api)
 {
     (void)error;
@@ -100,5 +120,8 @@ int sqlite3_extension_init(sqlite3 *db,char **error,const sqlite3_api_routines *
     if (rc == SQLITE_OK)
         rc = sqlite3_create_function(db,"r2_fixture_revision_observe",3,SQLITE_UTF8|SQLITE_DIRECTONLY,
             NULL,revision_observe,NULL,NULL);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_create_function(db,"r2_fixture_candidate_create",6,SQLITE_UTF8|SQLITE_DIRECTONLY,
+            NULL,candidate_create,NULL,NULL);
     return rc;
 }
