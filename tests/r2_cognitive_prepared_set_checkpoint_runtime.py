@@ -1,0 +1,121 @@
+"""Exercise coordinated checkpointing with original C-generated semantic state.
+
+Requires the compiled cognitive_extended_semantic_runtime and
+cognitive_prepared_aux_binding_runtime fixtures. No production R2 process
+or original native store is opened. This uses the seed's one native
+fixture database, not a complete installed five-native-database set.
+"""
+import argparse
+from contextlib import closing, ExitStack
+from pathlib import Path
+import sqlite3
+import subprocess
+import tempfile
+
+import r2_cognitive_prepared_set_checkpoint as prepared
+from r2_cognitive_prepared_classification_runtime import clone
+from r2_cognitive_split_index_experiment import assemble_index, enroll_index
+from r2_cognitive_split_restore_publication_test import fail, no_stage
+
+NATIVE = ("native.db",)
+
+
+def run(binary, seed_builder):
+    checks = 0
+    for journal in ("DELETE", "WAL"):
+        with tempfile.TemporaryDirectory(prefix="r2-prepared-set-runtime-") as directory:
+            base = Path(directory)
+            seed = base / "seed"
+            seed.mkdir()
+            subprocess.run([seed_builder, "--seed-compatibility", str(seed), "1"],
+                           check=True, timeout=300)
+            live, snapshot, restored = (base / name for name in ("live", "snapshot", "restored"))
+            delivery = enroll_index(live, assemble_index(seed / "index", live))
+            (live / "native").mkdir()
+            for original, destination in (("work", "workspace.db"), ("queue", "queue.db"),
+                                          ("native.db", "native/native.db")):
+                clone(seed / original, live / destination)
+            marker = live / "native" / prepared.WITNESS
+            marker.write_bytes(b"R2CISET1" + b"".join(delivery.identity()[:4]))
+            db_names = [*(f"{role}.db" for role in prepared.ROLES), "native/native.db"]
+
+            def dump(root):
+                result = {}
+                for name in db_names:
+                    with closing(sqlite3.connect((root / name).resolve().as_uri() + "?mode=ro",
+                                                 uri=True)) as db:
+                        result[name] = list(db.iterdump())
+                return result
+
+            def probe(root, mode="normal", job=0):
+                argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
+                        *(str(root / f"{role}.db") for role in prepared.ROLES), mode, str(job)]
+                p = subprocess.run(argv, capture_output=True, text=True, timeout=90)
+                assert p.returncode == 0, (journal, mode, job, p.returncode, p.stdout, p.stderr)
+                values = tuple(map(int, p.stdout.strip().split(":")))
+                assert len(values) == 11, values
+                return values
+
+            with ExitStack() as stack:
+                dbs = {name: stack.enter_context(closing(sqlite3.connect(live / name)))
+                       for name in db_names}
+                for db in dbs.values():
+                    assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+                assert dbs["workspace.db"].execute(
+                    "SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1"
+                ).fetchone() == (1,)
+                jobs = dbs["queue.db"].execute("SELECT id,state,episode FROM ci_job ORDER BY id").fetchall()
+                original = dump(live)
+                normal = probe(live)
+                assert normal[:2] == (0, 0), normal
+                receipts = {}
+                for job, state, episode in jobs:
+                    observed = probe(live, "job", job)
+                    assert observed[:2] == (1, 0) and observed[7:10] == (job, state, episode or 0)
+                    if state == 5:
+                        assert observed[10] == episode
+                    receipts[job] = observed
+                assert dump(live) == original
+                calls = []
+
+                def verify(root, cut):
+                    assert probe(root) == normal
+                    for job, observed in receipts.items():
+                        assert probe(root, "job", job) == observed
+                    assert dump(root) == original
+                    calls.append(cut)
+                    return True
+
+                selected = prepared.checkpoint_set(live, snapshot, NATIVE, initialized=False,
+                                                   verifier=verify)
+                cut, _, _ = prepared.checked_record(snapshot, selected)
+                assert calls == [cut] and dump(live) == original
+                assert prepared.restore_set(snapshot, restored, selected, verifier=verify) == delivery
+                assert calls == [cut, cut]
+                assert prepared.record(restored, cut, NATIVE, False) == selected
+                assert verify(restored, cut) and dump(live) == original
+                checks += 1
+
+                wrong = {**selected, "cut": [cut[0] + 1, cut[1].hex()]}
+                output = base / "wrong-cut"
+                fail(lambda: prepared.restore_set(snapshot, output, wrong, verifier=verify),
+                     ValueError, "receipt or images differ")
+                no_stage(base, output)
+                checks += 1
+
+                output = base / "denied"
+                fail(lambda: prepared.restore_set(snapshot, output, selected, verifier=lambda *_: False),
+                     ValueError, "semantic verifier did not accept")
+                no_stage(base, output)
+                assert prepared.checked_record(snapshot, selected)[0] == cut
+                assert dump(live) == original
+                checks += 1
+    print(f"original C prepared-set checkpoint: {checks}/{checks} cases passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=lambda name: str(Path(name).resolve()))
+    parser.add_argument("--seed-builder", required=True, type=lambda name: str(Path(name).resolve()))
+    args = parser.parse_args()
+    run(args.binary, args.seed_builder)
