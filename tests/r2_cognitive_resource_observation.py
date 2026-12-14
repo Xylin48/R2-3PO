@@ -9,13 +9,24 @@ import os
 import stat
 
 
-ROLE_PATHS = {
-    **{f"native_{name}": f"R2/r2_{name}.db"
-       for name in ("memory", "reality", "fridge", "rewards", "addictions")},
-    **{f"cognitive_{name}": f"cognitive-{name}.db"
-       for name in ("workspace", "queue", "index")},
+NATIVE_ROLE_PATHS = {
+    f"native_{name}": f"R2/r2_{name}.db"
+    for name in ("memory", "reality", "fridge", "rewards", "addictions")
+}
+DEVICE_ROLE_PATHS = {
     "device_gameboy": "Devices/GameBoyAdvance/gameboy.db",
     "device_gameboy_state": "Devices/GameBoyAdvance/State/console_state.db",
+}
+DEFAULT_COGNITIVE_PATHS = {name: f"cognitive-{name}.db" for name in ("workspace", "queue", "index")}
+COGNITIVE_LAYOUTS = (
+    frozenset(("combined",)),
+    frozenset(("workspace", "queue", "index")),
+    frozenset(("workspace", "queue", "episodic", "knowledge")),
+)
+ROLE_PATHS = {
+    **NATIVE_ROLE_PATHS,
+    **{f"cognitive_{name}": path for name, path in DEFAULT_COGNITIVE_PATHS.items()},
+    **DEVICE_ROLE_PATHS,
 }
 SUFFIXES = {"main": "", "wal": "-wal", "shm": "-shm", "journal": "-journal"}
 COUNTERS = ("cpu_seconds", "cpu_user_seconds", "cpu_system_seconds",
@@ -24,17 +35,57 @@ COUNTERS = ("cpu_seconds", "cpu_user_seconds", "cpu_system_seconds",
 RSS_FIELDS = ("VmRSS", "VmHWM", "RssAnon", "RssFile", "RssShmem", "VmSwap")
 
 
-def storage_snapshot(workspace: Path) -> dict:
-    """Measure main/sidecar apparent and allocated bytes, no recursive scan."""
+def physical_role_paths(cognitive_paths=None) -> dict[str, Path]:
+    """Explicit physical files, never inferred from whatever happens to exist.
+
+    The legacy three-file defaults remain unchanged. A combined file is
+    counted once, not once per logical role. A split requires all four
+    physical paths. All paths are relative to the same fixture workspace.
+    """
+    cognitive = DEFAULT_COGNITIVE_PATHS if cognitive_paths is None else cognitive_paths
+    if frozenset(cognitive) not in COGNITIVE_LAYOUTS:
+        raise ValueError("unknown physical cognitive layout")
+    raw = {**NATIVE_ROLE_PATHS, **{f"cognitive_{name}": cognitive[name] for name in sorted(cognitive)},
+           **DEVICE_ROLE_PATHS}
+    paths = {}
+    allocated_names = set()
+    for role, value in raw.items():
+        relative = Path(value)
+        if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+            raise ValueError(f"invalid relative physical path: {role}")
+        paths[role] = relative
+        for suffix in SUFFIXES.values():
+            name = relative.with_name(relative.name + suffix)
+            if name in allocated_names:
+                raise ValueError("physical database or sidecar path is aliased")
+            allocated_names.add(name)
+    if any(parent in allocated_names for name in allocated_names for parent in name.parents):
+        raise ValueError("physical database or sidecar path is nested under another file")
+    return paths
+
+
+def storage_snapshot(workspace: Path, *, cognitive_paths=None) -> dict:
+    """Measure main/sidecar apparent and allocated bytes, no SQLite reads.
+
+    Supply the same explicit physical map at every endpoint of an interval.
+    Missing files contribute zero; duplicate physical files are rejected.
+    """
+    paths = physical_role_paths(cognitive_paths)
     result = {"sqlite_bytes": 0, "sqlite_allocated_bytes": 0, "sqlite_files": 0}
     for kind in SUFFIXES:
         result[f"sqlite_{kind}_bytes"] = 0
     for group in ("native", "cognitive", "device"):
         result[f"{group}_sqlite_bytes"] = 0
         result[f"{group}_sqlite_allocated_bytes"] = 0
-    for role, relative in ROLE_PATHS.items():
+    seen = set()
+    for role, relative in paths.items():
         main = workspace / relative
         group = role.split("_", 1)[0]
+        # Only descend through ordinary fixture directories. A missing
+        # role is legal, but a symlinked parent must not redirect it.
+        for parent in relative.parents:
+            if parent.parts and (workspace / parent).is_symlink():
+                raise ValueError(f"symlinked workload database parent: {relative}")
         result[f"{role}_bytes"] = 0
         result[f"{role}_allocated_bytes"] = 0
         for kind, suffix in SUFFIXES.items():
@@ -45,6 +96,10 @@ def storage_snapshot(workspace: Path) -> dict:
                 continue  # A checkpoint may remove a sidecar mid-sample.
             if not stat.S_ISREG(info.st_mode):
                 raise ValueError(f"nonregular workload database path: {relative}{suffix}")
+            identity = info.st_dev, info.st_ino
+            if identity in seen:
+                raise ValueError(f"physical workload database file is aliased: {relative}{suffix}")
+            seen.add(identity)
             allocated = info.st_blocks * 512  # POSIX st_blocks units on Linux.
             result["sqlite_files"] += 1
             result["sqlite_bytes"] += info.st_size
@@ -65,7 +120,8 @@ def _process_stat(path: Path) -> list[str]:
     return fields
 
 
-def resources(pid: int, workspace: Path, *, proc_root=Path("/proc"), clock_ticks=None) -> dict:
+def resources(pid: int, workspace: Path, *, proc_root=Path("/proc"), clock_ticks=None,
+              cognitive_paths=None) -> dict:
     root = proc_root / str(pid)
     first = _process_stat(root / "stat")
     fields = {}
@@ -91,7 +147,7 @@ def resources(pid: int, workspace: Path, *, proc_root=Path("/proc"), clock_ticks
             if key in COUNTERS:
                 fields[key] = int(value)
     fields["io_counters_available"] = int(all(key in fields for key in COUNTERS if key.startswith("io_")))
-    fields.update(storage_snapshot(workspace))
+    fields.update(storage_snapshot(workspace, cognitive_paths=cognitive_paths))
     last = _process_stat(root / "stat")
     if first[19] != last[19]:
         raise RuntimeError("process identity changed during resource observation")
@@ -117,6 +173,9 @@ def resource_delta(first: dict, last: dict) -> dict:
     counters = {key: last[key] - first[key] for key in COUNTERS if key in first and key in last}
     if any(value < 0 for value in counters.values()):
         raise ValueError("resource counter regressed within one process")
-    storage = {key: last[key] - first[key] for key in first.keys() & last.keys()
-               if key.endswith("_bytes") and not key.startswith("io_")}
+    def storage_keys(sample):
+        return {key for key in sample if key.endswith("_bytes") and not key.startswith("io_")}
+    if "sqlite_files" in first and "sqlite_files" in last and storage_keys(first) != storage_keys(last):
+        raise ValueError("resource interval crosses physical storage layouts")
+    storage = {key: last[key] - first[key] for key in storage_keys(first) & storage_keys(last)}
     return {"counter_delta": counters, "storage_delta_bytes": dict(sorted(storage.items()))}
