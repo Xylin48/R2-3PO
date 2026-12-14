@@ -35,9 +35,10 @@ static inline int r2_ci_relation_key(sqlite3_stmt *st,int col,R2EvidenceKey *key
         sqlite3_column_type(st,col+1)!=SQLITE_INTEGER ||
         sqlite3_column_type(st,col+2)!=SQLITE_INTEGER) return -1;
     const void *bytes=sqlite3_column_blob(st,col);
-    if (!bytes) return -1;
+    sqlite3_int64 owner=sqlite3_column_int64(st,col+1);
+    if (!bytes || owner<R2_EVIDENCE_MEMORY || owner>R2_EVIDENCE_ACTIVITY) return -1;
     memcpy(key->generation.bytes,bytes,R2_EVIDENCE_GENERATION_BYTES);
-    key->owner=sqlite3_column_int(st,col+1);
+    key->owner=(R2EvidenceOwner)owner;
     key->id=sqlite3_column_int64(st,col+2);
     return r2_evidence_key_valid(key)?0:-1;
 }
