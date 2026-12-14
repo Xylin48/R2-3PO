@@ -140,9 +140,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
         unsigned next=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
         if(lane==R2_CI_LANE_DELIVERY) {
             R2CIPreparedWorkStatus n=r2_ci_prepared_workspace_delivery_step(p,s->quota,&out->delivery);
-            t->attempted++;c->next_lane=next;
+            t->attempted++;
             if(n==R2_CI_PREPARED_WORK_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p))
                 return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            c->next_lane=next;
             if(n==R2_CI_PREPARED_WORK_PROGRESS) t->delivery_steps++;
             else if(n==R2_CI_PREPARED_WORK_IDLE) t->idle|=lane;
             else {t->blocked|=lane;t->delivery_fault=out->delivery.fault;}
@@ -161,10 +162,11 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
                 if(v->delivery<0) t->blocked|=lane;
                 break;
             }
-            t->attempted++;c->next_lane=next;
+            t->attempted++;
             if(v->claimed) out->maintenance_claims++;
             if(v->released) t->deferred++;
             if(n==R2_CI_PREPARED_JOB_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            c->next_lane=next;
             if(n==R2_CI_PREPARED_JOB_YIELDED) {t->yielded=1;break;}
             if(n==R2_CI_PREPARED_JOB_IDLE) t->idle|=lane;
             else if(n!=R2_CI_PREPARED_JOB_PROGRESS) {t->blocked|=lane;t->failed_job=v->selected;}
