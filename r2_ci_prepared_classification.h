@@ -58,7 +58,8 @@ static inline int r2_ci_prepared_classification_read(R2CIPreparedConnections *p,
         !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
         n=r2_ci_prepared_classification_read_tx(p->work,&p->manifest,id,&r);
     int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c || n<0) return -1;
+    if(a || b || c) return -2;
+    if(n<0) return -1;
     if(n) *out=r;
     return n;
 }
@@ -147,6 +148,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_CLASS_ERROR;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CLASS_WAIT;
     R2CIReasoningReceipt r={0};int n=r2_ci_prepared_classification_read(p,quota,id,&r);
+    if(n==-2) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     if(n<0) return R2_CI_PREPARED_CLASS_ERROR;
     if(!n) return R2_CI_PREPARED_CLASS_IDLE;
     out->receipt=id;
@@ -155,7 +157,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     r.state=R2_CI_REASON_PENDING;
     R2CIPreparedAckResult ack=r2_ci_prepared_classification_ack(p,quota,&r,NULL,0,&out->state);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_CLASS_PROGRESS;
-    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
+    if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_CLASS_ERROR;
     R2CIPreparedReasonBasis basis={0};R2CIPreparedBasisStatus fresh=r2_ci_prepared_reason_basis_refresh(p->episodic,p->knowledge,&p->manifest,
         r.decision.considered,r.decision.considered_count,read,source,yield,yield_context,&basis);
@@ -168,8 +170,8 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
         R2CIPreparedClassificationPublish c={.p=p,.quota=quota,.receipt=&r,.basis=&basis,.semantic=-1};
         R2CIPreparedWriteResult written=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_classification_publish_callback,&c);
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
-        if(written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || (written==R2_CI_PREPARED_WRITE_COMMITTED && cleanup)) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
-        if(cleanup || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) return R2_CI_PREPARED_CLASS_ERROR;
+        if(cleanup || written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
+            return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
         if(written==R2_CI_PREPARED_WRITE_COMMITTED) published=1;
         else if(c.semantic==R2_CI_REASON_PENDING) return R2_CI_PREPARED_CLASS_WAIT;
         else if(c.semantic==R2_CI_REASON_OBSOLETE) review_obsolete=1;
@@ -177,7 +179,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     } else if(fresh!=R2_CI_PREPARED_BASIS_OBSOLETE) return R2_CI_PREPARED_CLASS_ERROR;
     ack=r2_ci_prepared_classification_ack(p,quota,&r,&basis,review_obsolete,&out->state);
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_CLASS_PROGRESS;
-    if(published || ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
+    if(published || ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     return ack==R2_CI_PREPARED_ACK_NO_RECEIPT?R2_CI_PREPARED_CLASS_WAIT:R2_CI_PREPARED_CLASS_ERROR;
 }
 static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_next(R2CIPreparedConnections *p,
@@ -190,6 +192,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_nex
     R2CIPreparedReasonVisitCursor before=*cursor;
     int64_t selected=0;
     R2CIPreparedReasonVisitStatus n=r2_ci_prepared_reason_visit(p,quota,R2_CI_REASON_VISIT_CLASSIFICATION,cursor,yield,yield_context,&selected);
+    if(n==R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     if(n==R2_CI_PREPARED_REASON_VISIT_ERROR) return R2_CI_PREPARED_CLASS_ERROR;
     if(n==R2_CI_PREPARED_REASON_VISIT_IDLE) return R2_CI_PREPARED_CLASS_IDLE;
     if(n==R2_CI_PREPARED_REASON_VISIT_WAIT) return R2_CI_PREPARED_CLASS_WAIT;
