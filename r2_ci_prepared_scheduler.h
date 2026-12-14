@@ -218,4 +218,94 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     if(s->ticks_until_intent) s->ticks_until_intent--;
     return out->status=rc;
 }
+
+/* Optional inference opportunities stay outside scheduler_step. The
+ * serialized caller owns the returned input and the existing model.
+ * A missing/replaced selection is not authorization for another save. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_formation_input(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
+{
+    if(!out || !report) return R2_CI_PREPARED_TICK_ERROR;
+    *out=(R2CIFormationInput){0};*report=(R2CIPreparedFormationLaneReport){0};
+    if(!s || !read || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
+    R2CIPreparedFormationLaneStatus n=r2_ci_prepared_formation_next_mode(p,&s->formation,read,native,yield,yield_ctx,out,report);
+    switch(n) {
+    case R2_CI_PREPARED_LANE_INPUT:return R2_CI_PREPARED_TICK_INPUT;
+    case R2_CI_PREPARED_LANE_PROGRESS:return R2_CI_PREPARED_TICK_PROGRESS;
+    case R2_CI_PREPARED_LANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
+    case R2_CI_PREPARED_LANE_YIELDED:return R2_CI_PREPARED_TICK_YIELDED;
+    case R2_CI_PREPARED_LANE_RECOVERY_REQUIRED:return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    default:return R2_CI_PREPARED_TICK_BLOCKED;
+    }
+}
+static inline R2CIPreparedFormationStatus r2_ci_prepared_scheduler_formation_accept(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,const R2CIFormationInput *input,const R2CIFormationDecision *decision,
+    R2CISourceReader read,void *native,R2CIFormationResult *out)
+{
+    if(!out) return R2_CI_PREPARED_FORM_ERROR;
+    *out=(R2CIFormationResult){0};
+    if(!s || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_FORM_ERROR;
+    return r2_ci_prepared_formation_accept(p,input,decision,read,native,out);
+}
+
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIReasoningInput *out)
+{
+    if(!out) return R2_CI_PREPARED_TICK_ERROR;
+    *out=(R2CIReasoningInput){0};
+    if(!s || !read || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
+    R2CIConceptSelection *v=&s->core.recurrent.selection;
+    if(!v->thread || v->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return R2_CI_PREPARED_TICK_IDLE;
+    if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
+    R2CIPreparedRecurrentReport projection={0};
+    R2CIPreparedTickStatus recovery=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&projection);
+    if(recovery!=R2_CI_PREPARED_TICK_IDLE) return recovery;
+    /* Give the original completed extended synthesis its bounded audit
+       and stage opportunities before exposing an adoption option. */
+    if(v->extended.progress.session.start && !v->extended.next.ref &&
+        !v->extended.progress.gaps && !v->extended.progress.deferred) {
+        R2CIReasoningInput metadata={0};
+        R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
+        R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_plan(&plan);
+        if(checked!=R2_CI_PREPARED_REASON_INPUT_READY) {
+            if(checked==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(checked==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
+            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_BLOCKED;
+        }
+        if(metadata.extended_synthesis.last.through==metadata.extended.progress.session.total) {
+            R2CIExtendedOffer offer={0};
+            R2CIPreparedExtendedBuildStatus b=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
+            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) return R2_CI_PREPARED_TICK_PROGRESS;
+            if(b==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
+            if(b==R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(b==R2_CI_PREPARED_EXT_BUILD_STALE || b==R2_CI_PREPARED_EXT_BUILD_ERROR) {
+                r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_BLOCKED;
+            }
+        }
+    }
+    R2CIPreparedReasonInputStatus n=r2_ci_prepared_reasoning_input(p,s->core.quota,v,read,native,yield,yield_ctx,out);
+    if(n==R2_CI_PREPARED_REASON_INPUT_READY) return R2_CI_PREPARED_TICK_INPUT;
+    if(n==R2_CI_PREPARED_REASON_INPUT_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
+    if(n==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
+    if(n==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    r2_ci_recurrent_release_concept(&s->core.recurrent);
+    return n==R2_CI_PREPARED_REASON_INPUT_GAP_COMMITTED?R2_CI_PREPARED_TICK_PROGRESS:
+        n==R2_CI_PREPARED_REASON_INPUT_EMPTY?R2_CI_PREPARED_TICK_IDLE:R2_CI_PREPARED_TICK_BLOCKED;
+}
+static inline R2CIPreparedReasonSaveStatus r2_ci_prepared_scheduler_reasoning_accept(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,const R2CIReasoningInput *in,struct json_object *response,
+    R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,R2CIThread *out)
+{
+    if(!out) return R2_CI_PREPARED_REASON_SAVE_ERROR;
+    *out=(R2CIThread){0};
+    if(!s || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_REASON_SAVE_ERROR;
+    R2CIPreparedReasonSaveStatus n=r2_ci_prepared_reasoning_accept(p,s->core.quota,&s->core.recurrent.selection,
+        in,response,read,native,yield,yield_ctx,out);
+    if(n==R2_CI_PREPARED_REASON_SAVE_COMMITTED || n==R2_CI_PREPARED_REASON_SAVE_RETRY ||
+        n==R2_CI_PREPARED_REASON_SAVE_ERROR || n==R2_CI_PREPARED_REASON_SAVE_RECOVERY_REQUIRED)
+        r2_ci_recurrent_release_concept(&s->core.recurrent);
+    return n;
+}
 #endif
