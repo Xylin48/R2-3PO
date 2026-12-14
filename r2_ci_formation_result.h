@@ -1,32 +1,10 @@
 #ifndef R2_CI_FORMATION_RESULT_H
 #define R2_CI_FORMATION_RESULT_H
 #include "r2_ci_formation_queue.h"
+#include "r2_ci_formation_contract.h"
 #include "r2_ci_reasoning_receipt.h"
 #include "r2_ci_cue_reconcile.h"
 #include "r2_input.h"
-
-#define R2_CI_FORMATION_TEXT_BYTES 1536
-typedef enum {
-    R2_CI_FORMATION_ERROR=-1,R2_CI_FORMATION_READY=0,
-    R2_CI_FORMATION_WAIT,R2_CI_FORMATION_STALE,R2_CI_FORMATION_TOO_LARGE,
-    R2_CI_FORMATION_YIELDED
-} R2CIFormationPreparation;
-typedef struct {
-    R2CIFormationOffer offer;
-    R2CIRevision receipts[2];
-    size_t lengths[2];
-    char user[2][R2_CI_FORMATION_TEXT_BYTES+1];
-} R2CIFormationInput;
-typedef struct {
-    int propose;
-    char predicate[257],scope[513];
-    size_t offset[2],length[2];
-} R2CIFormationDecision;
-typedef struct {
-    int64_t candidate;
-    R2CIRevision receipts[2];
-    size_t offset[2],length[2];
-} R2CIFormationResult;
 
 /* A durable formation result pins the ORIGINAL proposal endpoints and
  * quotes, including a deliberate no-proposal outcome. It is committed
@@ -158,32 +136,6 @@ static inline R2CIFormationPreparation r2_ci_formation_prepare(sqlite3 *index,
     const R2CIFormationOffer *offer,R2CISourceReader read,void *source,R2CIFormationInput *out)
 {
     return r2_ci_formation_prepare_mode(index,offer,read,source,NULL,NULL,out);
-}
-static inline int r2_ci_formation_input_valid(const R2CIFormationInput *in)
-{
-    if(!in || !r2_ci_formation_offer_valid(&in->offer) || in->offer.state!=R2_CI_FORM_PENDING) return 0;
-    for(size_t i=0;i<2;i++) {
-        const R2CIRevision *r=&in->receipts[i];
-        if(!r2_evidence_key_valid(&r->key) || r->key.owner!=R2_EVIDENCE_LIFE_LOG ||
-            r->key.id!=(i?in->offer.turn:in->offer.prior) ||
-            memcmp(r->key.generation.bytes,in->offer.generation.bytes,16) ||
-            r->revision<=0 || r->observation<r->revision || r->status!=R2_CI_RESOLVED ||
-            r->known!=R2_CI_REV_PRESENT || !in->lengths[i] || in->lengths[i]>R2_CI_FORMATION_TEXT_BYTES ||
-            in->user[i][in->lengths[i]] || memchr(in->user[i],0,in->lengths[i]) ||
-            !r2_input_is_utf8(in->user[i])) return 0;
-    }
-    return 1;
-}
-static inline int r2_ci_formation_decision_valid(const R2CIFormationInput *in,const R2CIFormationDecision *d)
-{
-    if(!r2_ci_formation_input_valid(in) || !d || (d->propose!=0 && d->propose!=1) ||
-        !memchr(d->predicate,0,sizeof(d->predicate)) || !memchr(d->scope,0,sizeof(d->scope))) return 0;
-    if(!d->propose) return !d->predicate[0] && !d->scope[0] &&
-        !d->offset[0] && !d->offset[1] && !d->length[0] && !d->length[1];
-    if(!d->predicate[0] || !d->scope[0] || !r2_input_is_utf8(d->predicate) || !r2_input_is_utf8(d->scope)) return 0;
-    for(size_t i=0;i<2;i++) if(!d->length[i] || d->length[i]>512 ||
-        d->offset[i]>in->lengths[i] || d->length[i]>in->lengths[i]-d->offset[i]) return 0;
-    return 1;
 }
 /* 1 existing committed result, 0 absent, -1 invalid. Exact queue token
  * and offer identity prevent cross-store ID coincidence. A candidate

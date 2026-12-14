@@ -6,6 +6,7 @@
 #include "r2_ci_audit_epoch.h"
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
+#include "r2_ci_turn_text.h"
 
 /* A recorded interpretation and optional pending classification, owned by
  * the existing continuation cache. It is NOT another native observation.
@@ -210,13 +211,6 @@ static inline int r2_ci_reasoning_decision_valid(const R2CIReasoningDecision *d)
 }
 /* Exact user wording only. R2's generated reply may be historical context
  * but does not supply independent support for R2's own interpretation. */
-static inline const R2EvidenceField *r2_ci_reasoning_user(const R2EvidenceRecord *r)
-{
-    if(!r2_ci_turn_valid(r)) return NULL;
-    const R2EvidenceField *f=&r->fields[R2_EVIDENCE_LOG_ARCHIVE_USER];
-    if(f->type==R2_EVIDENCE_NULL) f=&r->fields[R2_EVIDENCE_LOG_PENDING_USER];
-    return f->type==R2_EVIDENCE_TEXT && f->bytes && f->length && !memchr(f->bytes,0,f->length)?f:NULL;
-}
 /* Share the native text admission rule between model preparation and
  * return-time validation. No truncated or invented substitute text. */
 static inline int r2_ci_reasoning_admissible_user(const R2EvidenceField *f)

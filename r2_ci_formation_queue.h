@@ -1,30 +1,8 @@
 #ifndef R2_CI_FORMATION_QUEUE_H
 #define R2_CI_FORMATION_QUEUE_H
 #include "r2_ci_consolidation.h"
+#include "r2_ci_formation_contract.h"
 
-/* A retrieval opportunity is not a relationship or a native experience.
- * The two IDs name actual historical conversation records in the same
- * source generation. The owner will freshly resolve them before forming
- * any concept. This additive metadata lives in the existing derived queue.
- * No text, model result or source payload is stored here. */
-typedef enum {
-    R2_CI_FORM_PENDING=1,R2_CI_FORM_DECIDED,R2_CI_FORM_OBSOLETE,
-    R2_CI_FORM_DEFERRED
-} R2CIFormationState;
-typedef struct {
-    R2EvidenceGeneration queue,target,generation;
-    int64_t id,prior,turn,candidate;
-    R2CIFormationState state;
-} R2CIFormationOffer;
-static inline int r2_ci_formation_offer_valid(const R2CIFormationOffer *v)
-{
-    return v && v->id>0 && v->prior>0 && v->turn>v->prior &&
-        r2_evidence_generation_valid(&v->queue) &&
-        r2_evidence_generation_valid(&v->target) &&
-        r2_evidence_generation_valid(&v->generation) &&
-        v->state>=R2_CI_FORM_PENDING && v->state<=R2_CI_FORM_DEFERRED &&
-        v->candidate>=0 && (v->state==R2_CI_FORM_DECIDED || !v->candidate);
-}
 static inline int r2_ci_formation_queue_init(sqlite3 *queue)
 {
     R2EvidenceGeneration q={0},t={0};
@@ -85,14 +63,6 @@ static inline int r2_ci_formation_offer_read_using_tx(sqlite3 *queue,int64_t id,
 
 static inline int r2_ci_formation_offer_read_tx(sqlite3 *queue,int64_t id,int next,R2CIFormationOffer *out)
 {return r2_ci_formation_offer_read_using_tx(queue,id,next,r2_ci_queue_legacy_identity,NULL,out);}
-static inline int r2_ci_formation_offer_same(const R2CIFormationOffer *a,const R2CIFormationOffer *b)
-{
-    return r2_ci_formation_offer_valid(a) && r2_ci_formation_offer_valid(b) &&
-        a->id==b->id && a->prior==b->prior && a->turn==b->turn &&
-        !memcmp(a->queue.bytes,b->queue.bytes,16) && !memcmp(a->target.bytes,b->target.bytes,16) &&
-        !memcmp(a->generation.bytes,b->generation.bytes,16);
-}
-
 /* Admission is a single short transaction after the original turn has
  * committed. A separately opened foreground queue connection may insert
  * this bounded metadata, but never run inference or write the index.
