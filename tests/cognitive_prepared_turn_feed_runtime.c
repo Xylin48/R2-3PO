@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_turn_feed.h"
+#include "r2_ci_test_rollback.h"
 typedef struct {R2CIPreparedConnections *p;sqlite3 *native;int reads,invalid,commits,deny;} Fixture;
 static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {
@@ -39,12 +40,21 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"feed-deny") || !strcmp(mode,"visit-deny")) {f.deny=1;sqlite3_commit_hook(p.episodic,deny,&f);}
     if(!strcmp(mode,"repair-deny")) {f.deny=3;sqlite3_commit_hook(p.episodic,deny,&f);}
     if(!strcmp(mode,"repair-queue-deny")) {f.deny=1;sqlite3_commit_hook(p.queue,deny,&f);}
-    if(!strncmp(mode,"feed",4)) status=r2_ci_prepared_feed_select(&p,&owner,&bounds,&scan);
+    sqlite3 *fault_db=NULL;unsigned fault_at=1;R2CITestRollbackFault fault={0};int recovery=0;
+    if(!strcmp(mode,"feed-release") || !strcmp(mode,"visit-release") ||
+        !strcmp(mode,"repair-queue-release")) fault_db=p.queue;
+    else if(!strcmp(mode,"repair-read-release")) {fault_db=p.episodic;fault_at=2;}
+    if(fault_db && r2_ci_test_rollback_install(fault_db,&fault,fault_at)) return 2;
+    if(!strcmp(mode,"feed-release")) status=r2_ci_prepared_feed_select_checked(&p,&owner,&bounds,&scan,&recovery);
+    else if(!strncmp(mode,"feed",4)) status=r2_ci_prepared_feed_select(&p,&owner,&bounds,&scan);
     else if(!strncmp(mode,"visit",5)) status=r2_ci_prepared_gap_visit(&p,&owner,&bounds,&feed,&cursor);
     else if(!strncmp(mode,"repair",6)) status=r2_ci_prepared_gap_repair(&p,&owner,&cursor,&bounds,reader,&f,&admitted);
     else if(!strcmp(mode,"explicit")) status=r2_ci_prepared_turn_scan_begin(&p,&bounds,&scan);
     else if(!strcmp(mode,"raw")) {R2CIPreparedGroup group={0};status=r2_ci_prepared_write_source(p.episodic,p.knowledge,&p.manifest,raw,NULL,&group);}
     else status=r2_ci_prepared_turn_scan_step(&p,id,reader,NULL,&f,&r);
+    if(fault_db && (r2_ci_test_rollback_release(fault_db,&fault) || f.reads || scan || admitted.job ||
+        (!strcmp(mode,"feed-release")?(status!=R2_CI_FEED_ERROR || !recovery):
+         !strcmp(mode,"visit-release")?(status!=-2 || cursor.scan || cursor.native):status!=2))) return 2;
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || !sqlite3_get_autocommit(db) || sqlite3_next_stmt(db,NULL)) return 2;
     printf("%d:%d:%" PRId64 ":%" PRId64 ":%" PRId64 ":%" PRId64 ":%" PRId64 ":%d:%" PRId64 ":%" PRId64 ":%" PRId64 "\n",status,f.reads,scan,cursor.scan,cursor.native,cursor.through_scan,cursor.through_native,feed,admitted.job,r.admission.job,r.observation.next);
     if(sqlite3_close(db)!=SQLITE_OK || r2_ci_prepared_connections_close(&p) || close(dir)) return 2;
