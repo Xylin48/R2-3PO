@@ -205,8 +205,22 @@ static inline int r2_ci_concept_observation_same(const R2CIRevision *a,const R2C
  * to the completed sweep. This is one registry snapshot, not a simultaneous
  * read of all native owners. A competing classification or observed change
  * requires a new sweep, rather than silently using a mixture of reviews. */
-static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_using_tx(sqlite3 *index,
-    const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,R2CIConceptReview *out)
+/* The prepared knowledge projection intentionally lacks the episodic
+ * token rows. Its independently bound current-cut owner supplies the
+ * original target and journal tokens instead. Legacy callers retain
+ * their original index binding predicate. */
+static inline int r2_ci_concept_refresh_owned_bound_tx(sqlite3 *index,
+    const R2CIConceptRefreshBinding *b,const R2CIIndexTokens *projected)
+{
+    if(!projected) return r2_ci_concept_index_bound_using(index,b);
+    if(!b || !b->sources || !b->layout || !index || sqlite3_get_autocommit(index)) return 0;
+    R2CIIndexTokens tokens={0};
+    return !r2_ci_index_tokens_tx(index,b->layout,b->expected,projected,&tokens) &&
+        !memcmp(tokens.target.bytes,b->sources->target.bytes,16) &&
+        !memcmp(tokens.journal.bytes,b->sources->journal.bytes,16);
+}
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sqlite3 *index,
+    const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,R2CIConceptReview *out)
 {
     if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
     *out=(R2CIConceptReview){0};
@@ -214,11 +228,11 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_using_tx(sql
         r->sources.count>R2_CI_CONCEPT_SOURCE_MAX || r->next!=r->sources.count ||
         sqlite3_get_autocommit(index)) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptRefreshBinding b={&r->sources,layout,expected};
-    if(!r2_ci_concept_index_bound_using(index,&b)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(!r2_ci_concept_refresh_owned_bound_tx(index,&b,projected)) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptSources s={0};R2CIConceptReview v={0};
-    int found=r2_ci_concept_sources_attention_using_tx(index,r->sources.candidate,
+    int found=r2_ci_concept_sources_attention_owned_tx(index,r->sources.candidate,
         r->sources.rotation_requested?r->sources.rotation_after:NULL,
-        r->sources.comparison_requested?r->sources.comparison_after:-1,&s,&v,layout,expected);
+        r->sources.comparison_requested?r->sources.comparison_after:-1,&s,&v,layout,expected,projected);
     R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_COMPLETE;
     if(found<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
     else if(!found) result=R2_CI_CONCEPT_REFRESH_ABSENT;
@@ -249,10 +263,16 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_using_tx(sql
             else if(!n || !r2_ci_concept_observation_same(&old->receipt,&now)) result=R2_CI_CONCEPT_REFRESH_RETRY;
         }
     }
-    if(result!=R2_CI_CONCEPT_REFRESH_ERROR && !r2_ci_concept_index_bound_using(index,&b))
+    if(result!=R2_CI_CONCEPT_REFRESH_ERROR && !r2_ci_concept_refresh_owned_bound_tx(index,&b,projected))
         return R2_CI_CONCEPT_REFRESH_ERROR;
     if(result==R2_CI_CONCEPT_REFRESH_COMPLETE) *out=v;
     return result;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_using_tx(sqlite3 *index,
+    const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,R2CIConceptReview *out)
+{
+    return r2_ci_concept_refresh_finish_owned_tx(index,r,layout,expected,NULL,out);
 }
 
 static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_using(sqlite3 *index,
