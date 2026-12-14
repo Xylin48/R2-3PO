@@ -55,7 +55,7 @@ static inline int r2_ci_concept_rotation_traversal_read_tx(sqlite3 *work,int64_t
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
         if(rc==SQLITE_ROW) {
             int64_t root=sqlite3_column_int64(st,0),saved=sqlite3_column_int64(st,1);
-            int reason=sqlite3_column_int(st,3);
+            sqlite3_int64 reason=sqlite3_column_int64(st,3);
             if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || sqlite3_column_type(st,1)!=SQLITE_INTEGER ||
                 sqlite3_column_type(st,2)!=SQLITE_INTEGER || sqlite3_column_int64(st,2)<=0 ||
                 sqlite3_column_type(st,3)!=SQLITE_INTEGER ||
