@@ -118,7 +118,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_dispose(R2
 {
     R2CIPreparedExtendedDisposition c={.manifest=&p->manifest,.pending=pending,.selection=selection,
         .observation=observation,.eligibility_rejected=rejected,.state=R2_CI_KINTENT_PENDING};
-    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_EXTENDED,
+    R2CIPreparedAckResult rc=r2_ci_prepared_reasoning_ack_current(p,quota,R2_CI_PREPARED_REASON_ACK_EXTENDED,pending->receipt,
         r2_ci_prepared_extended_disposition_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED)
         return c.state==R2_CI_KINTENT_APPLIED?R2_CI_PREPARED_EXT_FRESH_APPLIED:R2_CI_PREPARED_EXT_FRESH_OBSOLETE;
