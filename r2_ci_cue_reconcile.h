@@ -63,11 +63,13 @@ static inline int r2_ci_cue_state_tx(sqlite3 *db,R2EvidenceGeneration *queue,int
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(rc==SQLITE_ROW) {
         const void *q=sqlite3_column_type(st,0)==SQLITE_BLOB && sqlite3_column_bytes(st,0)==16?sqlite3_column_blob(st,0):NULL;
-        *offer=sqlite3_column_int64(st,1);*done=sqlite3_column_int(st,2);*candidate=sqlite3_column_int64(st,3);
+        *offer=sqlite3_column_int64(st,1);*candidate=sqlite3_column_int64(st,3);
+        sqlite3_int64 boot_done=sqlite3_column_int64(st,2);
         int ok=q && sqlite3_column_type(st,1)==SQLITE_INTEGER && *offer>=0 &&
-            sqlite3_column_type(st,2)==SQLITE_INTEGER && (*done==0 || *done==1) &&
+            sqlite3_column_type(st,2)==SQLITE_INTEGER && (boot_done==0 || boot_done==1) &&
             sqlite3_column_type(st,3)==SQLITE_INTEGER && *candidate>=0;
         if(ok) {
+            *done=(int)boot_done;
             memcpy(queue->bytes,q,16);
             ok=*offer?r2_evidence_generation_valid(queue):!r2_evidence_generation_valid(queue);
         }
