@@ -304,17 +304,18 @@ static inline int r2_ci_read_turn_snapshot(sqlite3 *db,int64_t id,R2CITurnEpisod
             sqlite3_column_bytes(st,4) != R2_EVIDENCE_GENERATION_BYTES || sqlite3_column_type(st,5) != SQLITE_INTEGER ||
             sqlite3_column_type(st,6) != SQLITE_INTEGER) { ok=0; break; }
         const void *bytes = sqlite3_column_blob(st,4);
-        if (!bytes) { ok=0; break; }
+        sqlite3_int64 owner=sqlite3_column_int64(st,5),role=sqlite3_column_int64(st,3);
+        if (!bytes || (owner!=R2_EVIDENCE_LIFE_LOG && owner!=R2_EVIDENCE_SENSORY_INDEX)) { ok=0; break; }
         R2EvidenceKey key = {0};
         memcpy(key.generation.bytes,bytes,R2_EVIDENCE_GENERATION_BYTES);
-        key.owner = sqlite3_column_int(st,5);
+        key.owner = (R2EvidenceOwner)owner;
         key.id = sqlite3_column_int64(st,6);
         if (!r2_evidence_key_valid(&key)) { ok=0; break; }
-        if (count == 0 && sqlite3_column_int(st,3)==R2_CI_TURN_ANCHOR && key.owner==R2_EVIDENCE_LIFE_LOG &&
+        if (count == 0 && role==R2_CI_TURN_ANCHOR && key.owner==R2_EVIDENCE_LIFE_LOG &&
             sqlite3_column_int64(st,1)==sqlite3_column_int64(st,2)) {
             value.anchor=key;
             value.revision=sqlite3_column_int64(st,0);
-        } else if (count == 1 && sqlite3_column_int(st,3)==R2_CI_SENSORY_INDEX_MEMBER &&
+        } else if (count == 1 && role==R2_CI_SENSORY_INDEX_MEMBER &&
             key.owner==R2_EVIDENCE_SENSORY_INDEX && key.id==value.anchor.id &&
             !memcmp(key.generation.bytes,value.anchor.generation.bytes,R2_EVIDENCE_GENERATION_BYTES)) {
             value.sensory=key;
