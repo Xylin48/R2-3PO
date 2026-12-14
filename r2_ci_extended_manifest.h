@@ -316,20 +316,20 @@ static inline int r2_ci_extended_manifest_export_next(sqlite3 *work,sqlite3 *ind
 /* Reconstruct the stream from an independently completed shared audit.
  * The caller owns this snapshot; no native access or stage write here.
  * Never carry this disposable export across a transaction boundary. */
-static inline int r2_ci_extended_manifest_export_shared_tx(sqlite3 *db,
-    const R2CICoordinator *binding,int64_t thread,int64_t version,
-    R2CIIndexBinding layout,const void *expected,R2CIExtendedManifestExport *out)
+static inline int r2_ci_extended_manifest_export_owned_tx(sqlite3 *work,sqlite3 *index,
+    const R2CICoordinator *binding,int64_t thread,int64_t version,R2CIIndexBinding layout,const void *expected,
+    const R2CIIndexTokens *projected,const unsigned char *placement,int mode,R2CIExtendedManifestExport *out)
 {
     if(!out) return -1;
     *out=(R2CIExtendedManifestExport){0};
     R2CIExtendedManifestExport e={0};
     R2CIExtendedAudit *audit=&e.scan;
-    R2CIExtendedAuditResult result=r2_ci_extended_audit_begin_shared_tx(db,binding,thread,version,
-        layout,expected,audit);
+    R2CIExtendedAuditResult result=r2_ci_extended_audit_begin_owned_tx(work,index,binding,thread,version,
+        layout,expected,projected,placement,mode,audit);
     if(result!=R2_CI_EXT_AUDIT_PROGRESS) return result==R2_CI_EXT_AUDIT_INCOMPLETE?0:-1;
     R2CIExtendedAuditEpoch epoch={0};
-    if(r2_ci_extended_audit_epochs(db,db,audit,&epoch)) return -1;
-    int n=r2_ci_extended_audit_resume_tx(db,audit,&epoch);
+    if(r2_ci_extended_audit_epochs(work,index,audit,&epoch)) return -1;
+    int n=r2_ci_extended_audit_resume_tx(work,audit,&epoch);
     if(n<0) return -1;
     if(n!=1 || audit->result!=R2_CI_EXT_AUDIT_COMPLETE) return 0;
     R2CIExtendedManifest *m=&e.header;
@@ -340,34 +340,41 @@ static inline int r2_ci_extended_manifest_export_shared_tx(sqlite3 *db,
     m->cue_through=audit->catalog.boundary.cue_through;
     m->synthesis_receipt=audit->tail.receipt;m->synthesis_version=audit->tail.version;
     memcpy(m->synthesis,audit->tail.chain,32);
-    if(r2_ci_extended_manifest_scope(db,m) || r2_ci_extended_manifest_header_hash(m,m->digest) ||
-        r2_ci_extended_manifest_cursor_init(m,&e.cursor) || !layout(db,expected)) return -1;
+    if(r2_ci_extended_manifest_scope(index,m) || r2_ci_extended_manifest_header_hash(m,m->digest) ||
+        r2_ci_extended_manifest_cursor_init(m,&e.cursor) || !layout(index,expected)) return -1;
     audit->cursor=(R2CIInventoryCursor){0};audit->assessed=0;audit->mirrors=0;
     audit->assessment=e.cursor.assessment;audit->page=e.cursor.page;
     audit->result=R2_CI_EXT_AUDIT_PROGRESS;
     *out=e;return 1;
 }
 
+static inline int r2_ci_extended_manifest_export_shared_tx(sqlite3 *db,
+    const R2CICoordinator *binding,int64_t thread,int64_t version,
+    R2CIIndexBinding layout,const void *expected,R2CIExtendedManifestExport *out)
+{return r2_ci_extended_manifest_export_owned_tx(db,db,binding,thread,version,layout,expected,NULL,NULL,R2_CI_EXT_AUDIT_SHARED,out);}
+
 /* Only the export's owning snapshot may request its next unit. The
  * stage owner reconstructs the header from the actual complete proof
  * before every durable frame append, never from the stage alone. */
-static inline int r2_ci_extended_manifest_export_next_shared_tx(sqlite3 *db,
+static inline int r2_ci_extended_manifest_export_next_owned_tx(sqlite3 *work,sqlite3 *index,
     R2CIExtendedManifestExport *e,R2CIExtendedFrame *out)
 {
     if(!out) return -1;
     *out=(R2CIExtendedFrame){0};
-    if(!db || !e || !e->scan.shared_layout || e->scan.work.db!=db || e->scan.index.db!=db ||
-        sqlite3_get_autocommit(db) || e->scan.result!=R2_CI_EXT_AUDIT_PROGRESS) return -1;
+    if(!work || !index || !e || !e->scan.shared_layout || e->scan.work.db!=work || e->scan.index.db!=index ||
+        sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) || e->scan.result!=R2_CI_EXT_AUDIT_PROGRESS ||
+        (e->scan.shared_layout==R2_CI_EXT_AUDIT_SHARED?work!=index:
+         e->scan.shared_layout==R2_CI_EXT_AUDIT_PREPARED?work==index:1)) return -1;
     if(r2_ci_extended_manifest_complete(&e->header,&e->cursor)) return 0;
     R2CIExtendedAudit scan=e->scan;
     R2CIExtendedFrame frame={0};
     if(r2_ci_extended_manifest_page_due(&e->header,&e->cursor)) {
-        R2CIExtendedAuditResult n=r2_ci_extended_audit_synthesis_mode(db,&scan,1);
+        R2CIExtendedAuditResult n=r2_ci_extended_audit_synthesis_mode(work,&scan,scan.shared_layout);
         if(n!=R2_CI_EXT_AUDIT_PROGRESS && n!=R2_CI_EXT_AUDIT_COMPLETE) return -1;
         frame.kind=R2_CI_MANIFEST_SYNTHESIS;frame.data.synthesis=scan.page;
     } else {
         if(scan.cursor.visited>=scan.catalog.sources ||
-            r2_ci_extended_audit_dependency_mode(db,db,&scan,1)!=R2_CI_EXT_AUDIT_PROGRESS) return -1;
+            r2_ci_extended_audit_dependency_mode(work,index,&scan,scan.shared_layout)!=R2_CI_EXT_AUDIT_PROGRESS) return -1;
         frame.kind=R2_CI_MANIFEST_SOURCE;
         frame.data.source.item=scan.item;frame.data.source.observed=scan.observed;
         if(scan.item.key.owner==R2_EVIDENCE_LIFE_LOG) frame.data.source.assessment=scan.assessment;
@@ -377,4 +384,7 @@ static inline int r2_ci_extended_manifest_export_next_shared_tx(sqlite3 *db,
         r2_ci_extended_manifest_accept(&e->header,&frame,&cursor)) return -1;
     e->cursor=cursor;e->scan=scan;*out=frame;return 1;
 }
+static inline int r2_ci_extended_manifest_export_next_shared_tx(sqlite3 *db,
+    R2CIExtendedManifestExport *e,R2CIExtendedFrame *out)
+{return r2_ci_extended_manifest_export_next_owned_tx(db,db,e,out);}
 #endif
