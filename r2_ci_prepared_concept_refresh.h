@@ -35,7 +35,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_cut(R2CIPreparedC
     if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CONCEPT_ERROR;
     R2CIPreparedOpenState s=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
     return s==R2_CI_PREPARED_OPEN_CURRENT?R2_CI_PREPARED_CONCEPT_PROGRESS:
-        s==R2_CI_PREPARED_OPEN_INVALID?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_PENDING;
+        s==R2_CI_PREPARED_OPEN_INVALID?(r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED):R2_CI_PREPARED_CONCEPT_PENDING;
 }
 typedef struct {
     R2CIPreparedConnections *p;
