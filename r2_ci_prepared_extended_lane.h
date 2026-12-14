@@ -274,10 +274,9 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_flight_resu
     if(rc==R2_CI_PREPARED_EXT_FRESH_ADVANCED || rc==R2_CI_PREPARED_EXT_FRESH_READY)
         return R2_CI_PREPARED_EXT_LANE_FRESH;
     if(rc==R2_CI_PREPARED_EXT_FRESH_YIELDED) return R2_CI_PREPARED_EXT_LANE_YIELDED;
-    if(rc==R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED) {
-        /* Keep the selected receipt; revalidate its durable progress. */
-        flight->fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
-    }
+    /* The fresh step owns invalidation of its prefix. Retain any
+       unconsumed position and the exact active receipt on recovery. */
+    if(rc==R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED) return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
     r2_ci_prepared_extended_flight_clear(flight);
     switch(rc) {
     case R2_CI_PREPARED_EXT_FRESH_APPLIED:return R2_CI_PREPARED_EXT_LANE_APPLIED;
