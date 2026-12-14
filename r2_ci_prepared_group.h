@@ -121,21 +121,27 @@ static inline int r2_ci_prepared_event_hash(sqlite3_stmt *st,const R2CIPreparedM
     ok=ok && EVP_DigestUpdate(ctx,"]",1)==1 && EVP_DigestFinal_ex(ctx,out,&bytes)==1 && bytes==32;
     EVP_MD_CTX_free(ctx);return ok?0:-1;
 }
-static inline int r2_ci_prepared_group_head_tx(sqlite3 *db,int64_t *out)
+static inline int r2_ci_prepared_event_head_tx(sqlite3 *db,int64_t *out)
 {
-    if(!db || !out || sqlite3_get_autocommit(db) ||
-        !r2_ci_prepared_scalar(db,"SELECT count(*) FROM main.r2_ci_projection_open_group_v1;",0)) return -1;
+    if(!db || !out || sqlite3_get_autocommit(db)) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
         "SELECT COALESCE(max(sequence),0) FROM main.r2_ci_projection_event_v1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t head=rc==SQLITE_ROW?sqlite3_column_int64(st,0):-1;
     int ok=rc==SQLITE_ROW && head>=0 && r2_ci_prepared_int(st,0,head) && sqlite3_step(st)==SQLITE_DONE;
-    if(sqlite3_finalize(st)!=SQLITE_OK || !ok || !r2_ci_prepared_scalar(db,
-        "SELECT COALESCE(max(last),0) FROM main.r2_ci_projection_group_v1;",head)) return -1;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     st=NULL;rc=sqlite3_prepare_v2(db,"SELECT seq FROM main.sqlite_sequence WHERE name='r2_ci_projection_event_v1';",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=(rc==SQLITE_DONE && !head) || (rc==SQLITE_ROW && r2_ci_prepared_int(st,0,head) && sqlite3_step(st)==SQLITE_DONE);
     if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    *out=head;return 0;
+}
+static inline int r2_ci_prepared_group_head_tx(sqlite3 *db,int64_t *out)
+{
+    int64_t head=0;
+    if(!out || r2_ci_prepared_event_head_tx(db,&head) ||
+        !r2_ci_prepared_scalar(db,"SELECT count(*) FROM main.r2_ci_projection_open_group_v1;",0) ||
+        !r2_ci_prepared_scalar(db,"SELECT COALESCE(max(last),0) FROM main.r2_ci_projection_group_v1;",head)) return -1;
     *out=head;return 0;
 }
 static inline int r2_ci_prepared_replace_members(sqlite3 *db,int64_t first,int64_t last)
@@ -152,33 +158,13 @@ static inline int r2_ci_prepared_replace_members(sqlite3 *db,int64_t first,int64
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && ok && done?0:-1;
 }
-/* Return 1 for an authenticated group, 0 at the exact tail, -1 on
- * inconsistent history. The caller's cursor may not split a group. */
-static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedManifest *m,
-    int64_t after,R2CIPreparedGroup *out)
+/* Compute the same immutable group hash before sealing or on readback.
+ * The caller owns the source snapshot and has validated its lineage. */
+static inline int r2_ci_prepared_group_hash_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    int64_t first,int64_t last,unsigned char out[32])
 {
-    if(!out) return -1;
-    *out=(R2CIPreparedGroup){0};R2CIPreparedCursor identity={0};int64_t head=0;
-    if(after<0 || r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&identity) ||
-        r2_ci_prepared_group_head_tx(db,&head) || after>head) return -1;
-    sqlite3_stmt *st=NULL;int rc=SQLITE_OK,ok=1;
-    if(after) {
-        rc=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.r2_ci_projection_group_v1 WHERE last=?;",-1,&st,NULL);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
-        if(rc==SQLITE_OK) rc=sqlite3_step(st);
-        ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,1) && sqlite3_step(st)==SQLITE_DONE;
-        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
-    }
-    if(after==head) return 0;
-    R2CIPreparedGroup group={.first=after+1};st=NULL;
-    rc=sqlite3_prepare_v2(db,"SELECT last,digest FROM main.r2_ci_projection_group_v1 WHERE first=?;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,group.first);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_BLOB &&
-        sqlite3_column_bytes(st,1)==32 && sqlite3_column_blob(st,1);
-    if(ok) {group.last=sqlite3_column_int64(st,0);memcpy(group.digest,sqlite3_column_blob(st,1),32);
-        ok=group.last>=group.first && group.last<=head && sqlite3_step(st)==SQLITE_DONE;}
-    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    if(!db || !m || !out || sqlite3_get_autocommit(db) || first<=0 || last<first) return -1;
+    R2CIPreparedGroup group={.first=first,.last=last};sqlite3_stmt *st=NULL;int rc=SQLITE_OK,ok=1;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();if(!ctx) return -1;
     static const char tag[]="R2-CI-projection-group-v1";
     ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 && EVP_DigestUpdate(ctx,tag,sizeof(tag))==1 &&
@@ -218,9 +204,40 @@ static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedMan
     }
     unsigned int bytes=0;
     ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE && seen==count &&
-        EVP_DigestFinal_ex(ctx,digest,&bytes)==1 && bytes==32 && !memcmp(digest,group.digest,32);
+        EVP_DigestFinal_ex(ctx,digest,&bytes)==1 && bytes==32;
     EVP_MD_CTX_free(ctx);
     if(!ok) return -1;
+    memcpy(out,digest,32);return 0;
+}
+/* Return 1 for an authenticated group, 0 at the exact tail, -1 on
+ * inconsistent history. The caller's cursor may not split a group. */
+static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    int64_t after,R2CIPreparedGroup *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedGroup){0};R2CIPreparedCursor identity={0};int64_t head=0;
+    if(after<0 || r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&identity) ||
+        r2_ci_prepared_group_head_tx(db,&head) || after>head) return -1;
+    sqlite3_stmt *st=NULL;int rc=SQLITE_OK,ok=1;
+    if(after) {
+        rc=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.r2_ci_projection_group_v1 WHERE last=?;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,1) && sqlite3_step(st)==SQLITE_DONE;
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    }
+    if(after==head) return 0;
+    R2CIPreparedGroup group={.first=after+1};st=NULL;
+    rc=sqlite3_prepare_v2(db,"SELECT last,digest FROM main.r2_ci_projection_group_v1 WHERE first=?;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,group.first);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_type(st,1)==SQLITE_BLOB &&
+        sqlite3_column_bytes(st,1)==32 && sqlite3_column_blob(st,1);
+    if(ok) {group.last=sqlite3_column_int64(st,0);memcpy(group.digest,sqlite3_column_blob(st,1),32);
+        ok=group.last>=group.first && group.last<=head && sqlite3_step(st)==SQLITE_DONE;}
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    unsigned char digest[32];
+    if(r2_ci_prepared_group_hash_tx(db,m,group.first,group.last,digest) || memcmp(digest,group.digest,32)) return -1;
     *out=group;return 1;
 }
 #endif
