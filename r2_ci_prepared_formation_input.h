@@ -31,6 +31,7 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed(
     R2CIPreparedEvidenceStatus status=r2_ci_prepared_evidence_observe(source,knowledge,m,key,read,context,1,&v,&p);
     R2CIFormationPreparation result=R2_CI_FORMATION_WAIT;
     if(status==R2_CI_PREPARED_EVIDENCE_ERROR) result=R2_CI_FORMATION_ERROR;
+    else if(status==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) result=R2_CI_FORMATION_RECOVERY_REQUIRED;
     else if(status==R2_CI_PREPARED_EVIDENCE_RECORDED) {
         if(v.resolution==R2_CI_MISSING || v.resolution==R2_CI_GENERATION_CHANGED) result=R2_CI_FORMATION_STALE;
         else if(v.resolution==R2_CI_RESOLVED) {
@@ -92,7 +93,8 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare_observed
     if(yield && yield(yield_context)) return R2_CI_FORMATION_YIELDED;
     R2CIPreparedFormationCheck check={m,&v};
     int rc=r2_ci_prepared_read_current(source,knowledge,m,r2_ci_prepared_formation_check_tx,&check);
-    if(rc) return rc==1?R2_CI_FORMATION_WAIT:R2_CI_FORMATION_ERROR;
+    if(rc) return rc==-2?R2_CI_FORMATION_RECOVERY_REQUIRED:
+        rc==1?R2_CI_FORMATION_WAIT:R2_CI_FORMATION_ERROR;
     *out=v;return R2_CI_FORMATION_READY;
 }
 static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare(sqlite3 *source,sqlite3 *knowledge,
