@@ -13,7 +13,10 @@
  * absent files, and reject sidecars without their owning main file.
  * This is under the cooperating native core directory lock in production;
  * it is not protection against arbitrary simultaneous external renames. */
-enum { R2_CI_PATH_NAME_MAX=255, R2_CI_SQLITE_PATHS=4, R2_CI_STORE_ROLES=3 };
+/* The legacy work/queue/index path count is unchanged. Prepared split
+ * callers explicitly supply work/queue/episodic/knowledge. */
+enum { R2_CI_PATH_NAME_MAX=255, R2_CI_SQLITE_PATHS=4, R2_CI_STORE_ROLES=3,
+       R2_CI_PREPARED_STORE_ROLES=4 };
 typedef struct {
     struct stat parent,files[R2_CI_SQLITE_PATHS];
     int present[R2_CI_SQLITE_PATHS];
@@ -76,10 +79,14 @@ done:
     close(dir);return result;
 }
 
-static inline int r2_ci_store_paths_check(const char *const paths[R2_CI_STORE_ROLES],
-    R2CIStorePath out[R2_CI_STORE_ROLES])
+static inline int r2_ci_store_role_count_valid(size_t count)
+{return count==R2_CI_STORE_ROLES || count==R2_CI_PREPARED_STORE_ROLES;}
+
+static inline int r2_ci_store_paths_check_count(const char *const *paths,
+    R2CIStorePath *out,size_t count)
 {
-    for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
+    if(!paths || !out || !r2_ci_store_role_count_valid(count)) return -1;
+    for(size_t i=0;i<count;i++) {
         if(r2_ci_store_path_check(paths[i],&out[i])) return -1;
         for(size_t j=0;j<=i;j++) {
             int same_parent=r2_ci_store_same_file(&out[i].parent,&out[j].parent);
@@ -92,6 +99,21 @@ static inline int r2_ci_store_paths_check(const char *const paths[R2_CI_STORE_RO
                 }
         }
     }
+    return 0;
+}
+
+static inline int r2_ci_store_paths_check(const char *const paths[R2_CI_STORE_ROLES],
+    R2CIStorePath out[R2_CI_STORE_ROLES])
+{return r2_ci_store_paths_check_count(paths,out,R2_CI_STORE_ROLES);}
+
+static inline int r2_ci_store_paths_check_prepared(const char *const paths[R2_CI_PREPARED_STORE_ROLES],
+    R2CIStorePath out[R2_CI_PREPARED_STORE_ROLES])
+{
+    if(r2_ci_store_paths_check_count(paths,out,R2_CI_PREPARED_STORE_ROLES)) return -1;
+    /* A prepared split is an existing placement, never a request to
+       create a missing role or silently repair a partial installation. */
+    for(size_t i=0;i<R2_CI_PREPARED_STORE_ROLES;i++)
+        if(!out[i].present[0]) return -1;
     return 0;
 }
 
@@ -111,8 +133,8 @@ static inline int r2_ci_store_paths_same_main(const R2CIStorePath *old,
  * No separate replaceable lockfile or SQLite file descriptor is used. */
 typedef struct {
     size_t count;
-    int fd[R2_CI_STORE_ROLES];
-    struct stat parent[R2_CI_STORE_ROLES];
+    int fd[R2_CI_PREPARED_STORE_ROLES];
+    struct stat parent[R2_CI_PREPARED_STORE_ROLES];
 } R2CIStoreLocks;
 
 static inline void r2_ci_store_locks_release(R2CIStoreLocks *locks)
@@ -122,13 +144,13 @@ static inline void r2_ci_store_locks_release(R2CIStoreLocks *locks)
     *locks=(R2CIStoreLocks){0};
 }
 
-static inline int r2_ci_store_locks_acquire(const char *const paths[R2_CI_STORE_ROLES],
-    const R2CIStorePath checked[R2_CI_STORE_ROLES],int native,R2CIStoreLocks *out)
+static inline int r2_ci_store_locks_acquire_count(const char *const *paths,
+    const R2CIStorePath *checked,size_t count,int native,R2CIStoreLocks *out)
 {
-    if(!paths || !checked || !out || out->count) return -1;
+    if(!paths || !checked || !out || out->count || !r2_ci_store_role_count_valid(count)) return -1;
     struct stat root;
     if(fstat(native,&root) || !S_ISDIR(root.st_mode)) return -1;
-    for(size_t i=0;i<R2_CI_STORE_ROLES;i++) {
+    for(size_t i=0;i<count;i++) {
         char leaf[R2_CI_PATH_NAME_MAX+1];
         struct stat parent;
         int fd=r2_ci_store_parent_open(paths[i],leaf);
@@ -147,6 +169,26 @@ static inline int r2_ci_store_locks_acquire(const char *const paths[R2_CI_STORE_
         out->parent[out->count]=parent;
         out->fd[out->count++]=fd;
     }
+    return 0;
+fail:
+    r2_ci_store_locks_release(out);return -1;
+}
+
+static inline int r2_ci_store_locks_acquire(const char *const paths[R2_CI_STORE_ROLES],
+    const R2CIStorePath checked[R2_CI_STORE_ROLES],int native,R2CIStoreLocks *out)
+{return r2_ci_store_locks_acquire_count(paths,checked,R2_CI_STORE_ROLES,native,out);}
+
+static inline int r2_ci_store_locks_acquire_prepared(const char *const paths[R2_CI_PREPARED_STORE_ROLES],
+    const R2CIStorePath checked[R2_CI_PREPARED_STORE_ROLES],int native,R2CIStoreLocks *out)
+{
+    if(!paths || !checked || !out || out->count) return -1;
+    for(size_t i=0;i<R2_CI_PREPARED_STORE_ROLES;i++)
+        if(!checked[i].present[0]) return -1;
+    if(r2_ci_store_locks_acquire_count(paths,checked,R2_CI_PREPARED_STORE_ROLES,native,out)) return -1;
+    R2CIStorePath current[R2_CI_PREPARED_STORE_ROLES];
+    if(r2_ci_store_paths_check_prepared(paths,current)) goto fail;
+    for(size_t i=0;i<R2_CI_PREPARED_STORE_ROLES;i++)
+        if(!r2_ci_store_paths_same_main(&checked[i],&current[i],0)) goto fail;
     return 0;
 fail:
     r2_ci_store_locks_release(out);return -1;
