@@ -7,6 +7,7 @@
 #include "r2_ci_turn_bridge.h"
 #include "r2_input.h"
 #include "r2_ci_turn_text.h"
+#include "r2_ci_reasoning_basis.h"
 
 /* A recorded interpretation and optional pending classification, owned by
  * the existing continuation cache. It is NOT another native observation.
@@ -17,7 +18,6 @@ typedef enum {
     R2_CI_REASON_NO_CLASS=0,R2_CI_REASON_PENDING,R2_CI_REASON_APPLIED,
     R2_CI_REASON_OBSOLETE,R2_CI_REASON_CAPACITY
 } R2CIReasoningState;
-#define R2_CI_REASON_INPUT_MAX 3
 #define R2_CI_REASON_SOURCE_BYTES 1536
 /* Disposable identity of the attention scope that produced the model
  * input. This is not a replacement for the canonical concept digest. */
