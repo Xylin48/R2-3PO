@@ -6,17 +6,20 @@ case-plan implementation under test; substitute only native execution
 and the full semantic history query, whose real fixtures are separate.
 """
 from contextlib import closing, redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import r2_cognitive_pending_compatibility as driver
+import r2_cognitive_compatibility_common as common
 
 
 class PendingCaseControl(unittest.TestCase):
@@ -148,6 +151,98 @@ class PendingCaseControl(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "journal selection"):
             self.run_cases(("DELETE", "DELETE"))
         self.assertFalse((self.base / "pending-compatibility.jsonl").exists())
+
+
+class PendingBuildControl(unittest.TestCase):
+    """Actual Git archives, compiler and child failures in a toy repository.
+
+    No R2 owner is implemented by these tiny C programs. The assertions
+    cover retained build evidence, not semantic compatibility acceptance.
+    """
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.output = self.base / "output"
+        self.output.mkdir()
+        self.git("init", "-q")
+        (self.repo / "tests").mkdir()
+        (self.repo / "version.h").write_text("#define TOY_VERSION 1\n")
+        self.old = self.commit("baseline")
+        (self.repo / "version.h").write_text("#define TOY_VERSION 2\n")
+        (self.repo / "tests" / "r2_cognitive_pending_compatibility.c").write_text(
+            '#include "version.h"\nint main(void){return TOY_VERSION;}\n')
+        self.seed_source = self.repo / "tests" / "cognitive_extended_semantic_runtime.c"
+        self.seed_source.write_text('#include <stdio.h>\nint main(void){fputs("toy seed failure\\n", stderr);return 17;}\n')
+        self.new = self.commit("candidate")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.repo), *args], text=True).strip()
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("-c", "user.name=R2 fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def run_main(self, old=None, new=None):
+        argv = ["pending", "--baseline", old or self.old, "--candidate", new or self.new,
+                "--journal", "DELETE", "--output-dir", str(self.output)]
+        with patch.object(common, "REPO", self.repo), patch.object(sys, "argv", argv), \
+                redirect_stdout(io.StringIO()):
+            return driver.main()
+
+    def build_receipts(self):
+        return [json.loads(line) for line in
+                (self.output / "pending-compatibility-build.jsonl").read_text().splitlines()]
+
+    def test_archive_failure_is_retained(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_main(old="refs/heads/missing")
+        rows = self.build_receipts()
+        self.assertEqual([r["status"] for r in rows], ["started", "failed"])
+        self.assertEqual(rows[-1]["stage"], "archive-baseline")
+        self.assertFalse((self.output / "pending-compatibility.jsonl").exists())
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_compiler_failure_retains_diagnostics(self):
+        self.seed_source.write_text("#error TOY_BUILD_FAILURE\n")
+        new = self.commit("invalid seed")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_main(new=new)
+        rows = self.build_receipts()
+        self.assertEqual([r["status"] for r in rows], ["started", "archived", "failed"])
+        self.assertEqual(rows[-1]["stage"], "build-seed")
+        self.assertIn("TOY_BUILD_FAILURE", (self.output / "seed.build.log").read_text())
+        self.assertFalse((self.output / "pending-compatibility.jsonl").exists())
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_archived_revisions_build_and_failed_seed_stays_unaccepted(self):
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.run_main()
+        self.assertEqual(error.exception.returncode, 17)
+        rows = self.build_receipts()
+        self.assertEqual([r["status"] for r in rows],
+                         ["started", "archived", "built", "built", "built", "ready", "failed"])
+        self.assertEqual((rows[1]["baseline"], rows[1]["candidate"]), (self.old, self.new))
+        self.assertEqual(rows[-1]["stage"], "cases")
+        self.assertEqual((self.output / "old" / "version.h").read_text(), "#define TOY_VERSION 1\n")
+        self.assertEqual((self.output / "new" / "version.h").read_text(), "#define TOY_VERSION 2\n")
+        for receipt in rows[2:5]:
+            binary = self.output / receipt["binary"]
+            self.assertEqual(receipt["sha256"], hashlib.sha256(binary.read_bytes()).hexdigest())
+            self.assertTrue((self.output / receipt["log"]).is_file())
+        self.assertEqual(subprocess.run([str(self.output / "old-component")]).returncode, 1)
+        self.assertEqual(subprocess.run([str(self.output / "new-component")]).returncode, 2)
+        case_rows = [json.loads(line) for line in
+                     (self.output / "pending-compatibility.jsonl").read_text().splitlines()]
+        self.assertEqual([r["status"] for r in case_rows], ["started", "failed"])
+        self.assertEqual(case_rows[-1]["stage"], "seed")
+        self.assertEqual(case_rows[-1]["completed"], 0)
+        self.assertIn("toy seed failure", (self.output / "delete" / "accepted" / "seed.log").read_text())
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
 
 if __name__ == "__main__":
