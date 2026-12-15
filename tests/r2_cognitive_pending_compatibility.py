@@ -129,8 +129,9 @@ def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str],
             directory = base / journal.lower() / name
             try:
                 directory.mkdir(parents=True)
-                subprocess.run([str(seed), "--seed-compatibility", str(directory), str(boundary)],
-                               check=True, timeout=180, env=env)
+                with (directory / "seed.log").open("w", encoding="utf-8") as log:
+                    subprocess.run([str(seed), "--seed-compatibility", str(directory), str(boundary)],
+                                   check=True, timeout=180, env=env, stdout=log, stderr=subprocess.STDOUT)
                 stage = "initial"
                 configure_journal(directory, FILES, journal)
                 identities = {filename: regular_identity(directory / filename, nonempty=True)
@@ -217,28 +218,45 @@ def main() -> int:
     with (tempfile.TemporaryDirectory(prefix="r2-pending-compatibility-") if output is None
           else nullcontext(str(output))) as tmp:
         base = Path(tmp)
-        old, new = base / "old", base / "new"
-        old_sha, new_sha = archive(args.baseline, old), archive(args.candidate, new)
-        if old_sha == new_sha:
-            parser.error("baseline and candidate must differ")
-        print(f"Native component compatibility baseline={old_sha} candidate={new_sha}", flush=True)
-        driver = new / "tests/r2_cognitive_pending_compatibility.c"
-        seed = base / "seed"
-        old_bin, new_bin = base / "old-component", base / "new-component"
-        compile_fixture(new / "tests/cognitive_extended_semantic_runtime.c", new, seed, args.sanitize)
-        compile_fixture(driver, old, old_bin, args.sanitize)
-        compile_fixture(driver, new, new_bin, args.sanitize)
-        env = os.environ.copy()
-        if args.sanitize:
-            env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
-        def sha256(path):
-            with path.open("rb") as stream:
-                return hashlib.file_digest(stream, "sha256").hexdigest()
-        append_receipt(base / "pending-compatibility-build.jsonl", {
-            "baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
-            "binaries": {binary.name: sha256(binary) for binary in (seed, old_bin, new_bin)},
-            "driver": sha256(driver)})
-        count = cases(base, seed, old_bin, new_bin, env, args.journal or JOURNALS)
+        evidence = base / "pending-compatibility-build.jsonl"
+        append_receipt(evidence, {"status": "started", "baseline_ref": args.baseline,
+                                  "candidate_ref": args.candidate, "sanitize": args.sanitize,
+                                  "journals": args.journal or JOURNALS})
+        stage = "archive-baseline"
+        try:
+            old, new = base / "old", base / "new"
+            old_sha = archive(args.baseline, old)
+            stage = "archive-candidate"
+            new_sha = archive(args.candidate, new)
+            if old_sha == new_sha:
+                parser.error("baseline and candidate must differ")
+            print(f"Native component compatibility baseline={old_sha} candidate={new_sha}", flush=True)
+            append_receipt(evidence, {"status": "archived", "baseline": old_sha, "candidate": new_sha})
+            driver = new / "tests/r2_cognitive_pending_compatibility.c"
+            seed = base / "seed"
+            old_bin, new_bin = base / "old-component", base / "new-component"
+            for source, headers, binary in (
+                    (new / "tests/cognitive_extended_semantic_runtime.c", new, seed),
+                    (driver, old, old_bin), (driver, new, new_bin)):
+                stage = "build-" + binary.name
+                compile_fixture(source, headers, binary, args.sanitize)
+                with binary.open("rb") as stream:
+                    seal = hashlib.file_digest(stream, "sha256").hexdigest()
+                append_receipt(evidence, {"status": "built", "binary": binary.name, "sha256": seal})
+            env = os.environ.copy()
+            if args.sanitize:
+                env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
+            with driver.open("rb") as stream:
+                seal = hashlib.file_digest(stream, "sha256").hexdigest()
+            append_receipt(evidence, {"status": "ready", "driver": seal,
+                                      "baseline": old_sha, "candidate": new_sha})
+            stage = "cases"
+            count = cases(base, seed, old_bin, new_bin, env, args.journal or JOURNALS)
+            append_receipt(evidence, {"status": "passed", "completed": count})
+        except BaseException as error:
+            append_receipt(evidence, {"status": "failed", "stage": stage,
+                                      "type": type(error).__name__, "message": str(error)})
+            raise
     print(f"PASS {count} cross-revision native component scenarios (synthetic owner; not whole R2)")
     return 0
 
