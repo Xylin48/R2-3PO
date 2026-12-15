@@ -130,6 +130,8 @@ def run(binary):
             for db in dbs:
                 db.close()
     print(f"prepared open: {checks}/{checks} passed")
+    from r2_cognitive_open_history_cross_language import run as run_history
+    run_history(binary)
 
 
 if __name__ == "__main__":
