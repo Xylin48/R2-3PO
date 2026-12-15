@@ -76,6 +76,13 @@ def run_job(job, binaries, isolated, env, timeout, root=ROOT):
 
 
 def execute(jobs, root, output, compiler, flags, env, timeout, driver_timeout, compile_only=False):
+    # These fixtures use assertions as their acceptance contract.
+    # Neither inherited Python optimization nor a CC -DNDEBUG option
+    # may turn a failing test into a nominal successful process exit.
+    env = dict(env)
+    for key in ("PYTHONOPTIMIZE", "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"):
+        env.pop(key, None)
+    flags = [*flags, "-UNDEBUG"]
     binaries = {}
     failed_builds = []
     failed_jobs = []
