@@ -5,6 +5,7 @@ owners. They must not be counted as completed V40 layout trials.
 """
 from contextlib import closing
 import os
+import shutil
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -15,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from r2_cognitive_layout_measurement import measured
-from r2_cognitive_layout_outcome import original, outcome, verify_initial, digest
+from r2_cognitive_layout_outcome import original, outcome, verify_initial, digest, native_input_receipt
 
 
 class MeasurementTests(unittest.TestCase):
@@ -84,6 +85,72 @@ print('completed')
         self.assertEqual(child.returncode, -signal.SIGKILL)
         with self.assertRaises(ChildProcessError):
             os.waitpid(child.pid, os.WNOHANG)
+
+
+class NativeInputTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="r2-native-measurement-input-")
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "native.db"
+
+    def initialize(self, journal):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            self.assertEqual(db.execute(f"PRAGMA journal_mode={journal}").fetchone(), (journal.lower(),))
+            db.execute("CREATE TABLE fixture(id INTEGER PRIMARY KEY,payload TEXT)")
+            db.execute("INSERT INTO fixture VALUES(1,'original')")
+        return native_input_receipt(self.path, journal)
+
+    def test_read_only_wal_artifacts_do_not_invalidate_original_payload(self):
+        before = self.initialize("WAL")
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+            self.assertEqual(db.execute("SELECT * FROM fixture").fetchall(), [(1, "original")])
+        after = native_input_receipt(self.path, "WAL", before)
+        self.assertEqual(before["main"], after["main"])
+        self.assertEqual(before["sidecars"], {})
+        if "-wal" in after["sidecars"]:
+            self.assertEqual(after["sidecars"]["-wal"], 0)
+
+    def test_main_bytes_and_inode_must_both_match(self):
+        before = self.initialize("DELETE")
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE fixture SET payload='changed'")
+        with self.assertRaisesRegex(ValueError, "identity or bytes changed"):
+            native_input_receipt(self.path, "DELETE", before)
+        current = native_input_receipt(self.path, "DELETE")
+        previous = self.path.with_name("original.db")
+        self.path.rename(previous)
+        shutil.copyfile(previous, self.path)
+        self.assertEqual(previous.read_bytes(), self.path.read_bytes())
+        with self.assertRaisesRegex(ValueError, "identity or bytes changed"):
+            native_input_receipt(self.path, "DELETE", current)
+
+    def test_sidecars_cannot_conceal_new_payload_or_wrong_mode(self):
+        before = self.initialize("WAL")
+        wal = self.path.with_name(self.path.name + "-wal")
+        shm = self.path.with_name(self.path.name + "-shm")
+        journal = self.path.with_name(self.path.name + "-journal")
+        wal.touch()
+        with self.assertRaisesRegex(ValueError, "unexpected native input sidecar"):
+            native_input_receipt(self.path, "WAL")
+        native_input_receipt(self.path, "WAL", before)
+        wal.write_bytes(b"unexpected payload pages")
+        with self.assertRaisesRegex(ValueError, "unexpected native input sidecar"):
+            native_input_receipt(self.path, "WAL", before)
+        wal.unlink()
+        shm.touch()
+        with self.assertRaisesRegex(ValueError, "SHM lacks its WAL"):
+            native_input_receipt(self.path, "WAL", before)
+        shm.unlink()
+        journal.touch()
+        with self.assertRaisesRegex(ValueError, "unexpected native input sidecar"):
+            native_input_receipt(self.path, "WAL", before)
+        journal.unlink()
+        wal.symlink_to(self.path.with_name("missing"))
+        with self.assertRaisesRegex(ValueError, "invalid native input file"):
+            native_input_receipt(self.path, "WAL", before)
+        wal.unlink()
+        with self.assertRaisesRegex(ValueError, "requested SQLite journal mode"):
+            native_input_receipt(self.path, "DELETE")
 
 
 class OutcomeTests(unittest.TestCase):
