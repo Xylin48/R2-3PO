@@ -28,13 +28,29 @@ int main(void)
     R2EvidenceGeneration g={0};assert(r2_evidence_generation_ensure(source,&g)==0);
     R2EvidenceBounds bounds={0};assert(r2_evidence_read_bounds_sqlite(source,R2_EVIDENCE_LIFE_LINK,&bounds)==0 && bounds.through==6 && bounds.excluded_nonpositive==1);
     assert(sqlite3_open(path,&index)==SQLITE_OK && r2_ci_init(index)==0 && r2_ci_relation_init(index)==0 && r2_ci_activity_init(index)==0 && r2_ci_relation_scan_init(index)==0);
-    int64_t scan=0;R2CIRelationScan s={0};assert(r2_ci_relation_scan_begin(index,&bounds,&scan)==0);
+    int64_t scan=0;R2CIRelationScan s={0};
+    sql(index,"CREATE TEMP TRIGGER distort_scan_start AFTER INSERT ON main.ci_relation_scan "
+        "BEGIN UPDATE ci_relation_scan SET through_id=through_id+1 WHERE id=NEW.id; END;");
+    assert(r2_ci_relation_scan_begin(index,&bounds,&scan)==-1 && !scan && sqlite3_get_autocommit(index));
+    assert(!scalar(index,"SELECT count(*) FROM ci_relation_scan;"));
+    sql(index,"DROP TRIGGER temp.distort_scan_start;");
+    assert(r2_ci_relation_scan_begin(index,&bounds,&scan)==0);
     sql(source,"INSERT INTO r2_log_links VALUES(9,2,2,'self',NULL,'a');");
     int writes=sqlite3_total_changes(source);
     sql(index,"CREATE TRIGGER block_cursor BEFORE UPDATE ON ci_relation_scan BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_relation_scan_step(index,scan,reader,source)==-1 && scalar(index,"SELECT count(*) FROM ci_relation;")==1);
     assert(r2_ci_relation_scan_read(index,scan,&s)==1 && !s.after && s.excluded_nonpositive==1);
     sql(index,"DROP TRIGGER block_cursor;");
+    sql(index,"CREATE TEMP TRIGGER skip_scan AFTER UPDATE OF after_id ON main.ci_relation_scan "
+        "BEGIN UPDATE ci_relation_scan SET after_id=through_id,done=1 WHERE id=NEW.id; END;");
+    assert(r2_ci_relation_scan_step(index,scan,reader,source)==-1 && sqlite3_get_autocommit(index));
+    assert(r2_ci_relation_scan_read(index,scan,&s)==1 && !s.after && !s.done);
+    sql(index,"DROP TRIGGER temp.skip_scan;");
+    /* All of the captured scan identity participates in the stale check. */
+    sql(index,"UPDATE ci_relation_scan SET excluded_nonpositive=2;");
+    assert(r2_ci_relation_scan_checkpoint(index,&s,1,0,0)==-1);
+    assert(r2_ci_relation_scan_read(index,scan,&s)==1 && !s.after && s.excluded_nonpositive==2);
+    sql(index,"UPDATE ci_relation_scan SET excluded_nonpositive=1;");
     assert(sqlite3_close(index)==SQLITE_OK && sqlite3_open(path,&index)==SQLITE_OK && r2_ci_init(index)==0);
     assert(r2_ci_relation_scan_step(index,scan,reader,source)==0 && scalar(index,"SELECT count(*) FROM ci_relation;")==1);
     assert(r2_ci_relation_scan_read(index,scan,&s)==1 && s.after==1);
@@ -42,6 +58,11 @@ int main(void)
     sql(index,"CREATE TRIGGER block_gap BEFORE INSERT ON ci_relation_scan_gap BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_relation_scan_step(index,scan,reader,source)==-1 && r2_ci_relation_scan_read(index,scan,&s)==1 && s.after==1);
     sql(index,"DROP TRIGGER block_gap;");
+    sql(index,"CREATE TEMP TRIGGER lose_scan_gap AFTER INSERT ON main.ci_relation_scan_gap "
+        "BEGIN DELETE FROM ci_relation_scan_gap WHERE scan_id=NEW.scan_id AND native_id=NEW.native_id; END;");
+    assert(r2_ci_relation_scan_step(index,scan,reader,source)==-1 && sqlite3_get_autocommit(index));
+    assert(r2_ci_relation_scan_read(index,scan,&s)==1 && s.after==1 && !scalar(index,"SELECT count(*) FROM ci_relation_scan_gap;"));
+    sql(index,"DROP TRIGGER temp.lose_scan_gap;");
     assert(r2_ci_relation_scan_step(index,scan,reader,source)==0 && scalar(index,"SELECT native_id FROM ci_relation_scan_gap;")==3);
     assert(r2_ci_relation_scan_step(index,scan,reader,source)==1 && scalar(index,"SELECT count(*) FROM ci_relation;")==2);
     assert(r2_ci_relation_scan_read(index,scan,&s)==1 && s.done && s.after==6);
