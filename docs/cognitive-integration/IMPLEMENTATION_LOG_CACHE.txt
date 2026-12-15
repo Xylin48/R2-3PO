@@ -12200,3 +12200,146 @@ not an acceptance or release percentage. No topology authorization,
 physical execution or deployment. Continue exact dependency closure
 and original acceptance in a full checkout before claiming Phase G
 complete.
+
+
+======================================================================
+2026-12-15 | 870ms–870n2 | canonical identity and restore continuity
+======================================================================
+Active branch phase-g/migration-resource-evaluation-2026-12-13.
+Started at 81c6666635e318a696c487b70f424804c94e5eec.
+READ_FIRST, relevant workbook/ledger and original owner/driver sources
+reviewed. Complete historical five-volume/all-log reread not finished.
+
+870ms fe8208fedcc6d8f9097fae9f0365fa64dd4ee745
+  r2_ci_episode_sqlite.h 2f4453baf0762ce986193e9c02ab7ad30042a7b7
+  Canonical ref allocation reads exact existing key; absent ref uses
+  explicit INSERT and one changed row, verifies last_insert_rowid against
+  key readback. Standalone calls BEGIN IMMEDIATE and commit/rollback;
+  existing transaction ownership remains with caller.
+870mt 2eedf7e70f7c5069fd15e0bb711986c7c23cf2f0
+  tests/cognitive_episode_runtime.c 82fd3e6d58c2d9c85a51a7c32a373d224da61eca
+  Original code reproduces allocated-ID replacement. Corrected test
+  proves rollback with episode/ref unchanged, standalone rollback,
+  caller-owned transaction rollback and no-write existing ref replay.
+870mu 81b27028ec06d1238ac095cc782a5e26283c31a4
+  r2_ci_association.h 877f76245cfa149a9dffb6ac4ee435b363749125
+  Use telemetry captures and verifies mapping within same write
+  transaction; side-effect remapping and increment roll back together.
+  Existing telemetry is not recast as a fresh owner observation.
+870mv 043908cb8a78c6891855938b969d2616d9c9719f
+  tests/cognitive_association_runtime.c 615fe013a74926d9682bb6083579129e538cf950
+  Original owner reproduces remap side effect; corrected ordinary and
+  sanitizer runs preserve use count and original mapping on refusal.
+870mw cea1ff47c8c6a779342a4748b7ceba0fd8935c7e
+  tests/r2_cognitive_layout_outcome.py 201182d8644c1d4f281e70fae03ac021d1c9863d
+  Explicit allow_read_sidecars on initial continuation receipt allows
+  empty WAL/SHM caused by read-only verification. Default original
+  seed/copy contract unchanged, nonempty WAL and rollback journal refused.
+870mx 8c27cc338755b9e69acc3b7613e63b5c3b75a09a
+  tests/r2_cognitive_continuation_receipt.py 02a21e39f41c57cbe45018f9b67bce63e57459a5
+  Exact declared role/native/marker regular file identities and journal
+  mode; native main bytes and marker bytes preserved across operations.
+  Live/restored copies each have their own identity receipt.
+870my 2d7d38101287782dd0fc6272340d3cf9e40c6f12
+  tests/r2_cognitive_continuation_receipt_test.py 36e026d0fecdd7ffa49dae2e3c593c49aed7e6d0
+  Five real SQLite methods pass, including eight separate byte-identical
+  replacement roles/native/marker subcases, same-inode native or marker
+  mutation, independent copies, legal derived updates, WAL readback
+  artifacts, missing/aliased files and wrong journal refusal.
+870mz 2d724d9c20142b4bad7b69fda97781b775a6b7b7
+  tests/r2_cognitive_prepared_set_checkpoint_runtime.py
+  cec0338b30d2e6a50671529b4c25f2b4469844dc
+  Original continuation now records initial, before/after child and
+  timeout/exit evidence, per-fixture immutable receipts and native
+  readback in continuation-receipts.jsonl outside the copied stores.
+  Existing semantic comparison and sealed snapshot checks retained.
+  Edited driver source-reviewed; full import/native closure unexecuted.
+870n0 572edf907f0056044b8200a817c42d4f72d7e702
+  r2_ci_workspace.h 0bfd88da57ee1a2a8dab1d7381b3aa4a1326fde7
+  Rebinding requires nonregressing saved observation and revision;
+  same revision must match exact saved digest. Genuine newer revision
+  still permitted, not a general proof of arbitrary fork lineage.
+870n1 0a37f5f6aec4cf4bbb04ed97899e680af04595b4
+  tests/cognitive_workspace_runtime.c 006ae5c057e3d57b4b181f810f06847692e696ab
+  Actual SQLite backup of earlier native and index stores, real source
+  refreshes on clone. Reproduce lower revision at higher observation
+  and same revision/different digest separately on old code. Both
+  corrected rebindings refuse and retain exact saved workspace.
+  Initial negative test setup was corrected to enable the cloned
+  index connection's required foreign_keys; that setup failure is
+  not counted as a defect reproduction.
+870n2 8d06e57ec76f65d4f4884146f3c406bfc7dd4907
+  Phase G ledger updated without upgrading any acceptance gate.
+
+Actual final verification:
+- Four deliberate pre-fix assertion failures, exit 134: canonical
+  reference identity replacement; association telemetry remap;
+  older saved workspace content revision; same-revision digest fork.
+  These negative controls are not passing acceptance executions.
+- 18 native standalone families, one ordinary and one separate
+  ASan/UBSan build per family, 36 successful final executions:
+    cognitive_activity_bundle_runtime
+    cognitive_activity_runtime
+    cognitive_activity_scan_runtime
+    cognitive_association_runtime
+    cognitive_episode_runtime
+    cognitive_evidence_budget_runtime
+    cognitive_evidence_identity_runtime
+    cognitive_evidence_runtime
+    cognitive_evidence_scoped_runtime
+    cognitive_prepared_store_paths_runtime
+    cognitive_registry_runtime
+    cognitive_relation_bundle_runtime
+    cognitive_relation_runtime
+    cognitive_relation_scan_runtime
+    cognitive_revision_runtime
+    cognitive_sqlite_profile_runtime
+    cognitive_store_locks_runtime
+    cognitive_workspace_runtime
+  Strict C11 -Wall -Wextra -Werror, SQLite/OpenSSL where required,
+  address/undefined sanitizers, non-PIE, no recovery, leak detection.
+  Repeated individual runs not counted again.
+- Four same-file native revision/registry sequences (ordinary and
+  sanitizer x DELETE/WAL), 16 successful child executions. Exact
+  baseline d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc binaries and
+  current candidate compiled from verified header closure. Fixture
+  C blob 050fe2c941999d682af98ccb35dfcaabb03efcac and Python
+  799168e611804eb29593cd503653cadc6ee684bb.
+  An initial invocation accidentally used the previous candidate
+  rather than the baseline; identical binary guard correctly refused,
+  then correct pinned baseline was used. Refused invocation not counted.
+  JSONL SHA256 ordinary
+  51f921968669ca2f463c6aabae0e4fe4178d6e0df5dfce2a9c9a0f5fa9478de4
+  sanitizer
+  385b4ff9a923f833b1e65e445ad07f1967afc6c65d94423da323cbeb6279dcf4
+- Five new continuation-receipt methods and nine existing pending
+  runner-control methods pass (14 ordinary Python methods, 1.489s).
+  Actual stopped SQLite readback; existing pending controls intentionally
+  use synthetic child/semantic snapshot or actual toy Git and compiler.
+- Ten original native installation-receipt methods with the actual
+  provisioning owner, each of two builds (20 method executions).
+  Synthetic role table schemas, actual native directory reservation
+  and SQLite files. Original files unchanged, fresh/legacy/complete
+  reserve/finish, witness and missing owner/alias/generation refusal.
+  Not full executable provisioning. Test source blobs:
+  r2_native_provision.h 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c
+  tests/native_provision_receipt_runtime.c 48b98d5f5a0caf893eb646f4fe2ebabd0c6187d5
+  tests/r2_cognitive_native_installation_receipt_test.py
+  3d680c5d3ab2226ea7fe56d822bea78030975a98
+- 50 locally materialized C/header/Python blobs independently matched
+  the exact tree of 0a37f5f6aec4cf4bbb04ed97899e680af04595b4.
+  Local raw evidence /tmp/r2-870o (not uploaded). Unverified attempted
+  consolidation header transfer rejected by exact hash check; no
+  handoff fixture execution or acceptance counted.
+
+Toolchain SQLite 3.46.1, GCC 14.2.0. Direct repository checkout DNS
+failure; no libpulse development metadata. Complete source graph not
+materialized. Prepared consolidation caller/authorizer, workspace
+handoff and refresh sources reviewed, complete dependent fixtures not
+executed. Full 32+32 original restore, ten original pending operations,
+V38/V39 executable transitions, 36 matched V40 trials, mixed/model
+resource/accuracy comparison and creator-authorized topology still
+outstanding. Gate ledger unchanged: 3 scoped passes, 5 partial,
+3 open, 1 deferred. No production topology selection, schema change,
+main merge, physical deployment or execution, startup/model routing
+change or Living Colors/Alternate Self Lab integration.
