@@ -10889,3 +10889,51 @@ migration/rollback, actual comparative workload, live R2 or deployment.
 No topology decision or main merge. Next execute exact prepared-set
 checkpoint and single-file binding jobs from complete candidate checkout,
 then the remaining native jobs and matched workload acceptance.
+
+### 2026-12-14 — Audits 870gk–870gp: original operation continuation after coordinated restore
+
+Starting tip bbdd05db58b0c1c66ebb365886faf58738152442.
+READ_FIRST and Phase G ledger, original C seed boundary definitions,
+actual prepared extended lane/auxiliary binding, native path and lock
+ownership, checkpoint and projection readback contracts inspected.
+Full five-volume and implementation-log reread remains open.
+
+- 870gk 61d6b8615b8222ec011d59f9ee49fc85240a6619:
+  extend original C checkpoint beyond readback; compare resumed original
+  operation on restored and independently retained working images.
+- 870gl eca6852472ea89d9524dfe6dea88e9f344a131a0:
+  use independently verified current acknowledged cut after resumed
+  source observations, rather than falsely requiring the pre-resume cut;
+  require exact unchanged cut and proof for committed-result replay.
+  Check complete native logical image and external marker bytes.
+- 870gm 562e21e80e1082f89a74580fe0b960bd44b70931:
+  planner routes actual extended lane as a third checkpoint dependency,
+  without removing its independent fixture job.
+- 870gn 8b72091dd9e558de60b8ac6e75310d73ce329392:
+  update planner regression for exact expanded argument/dependency list.
+- 870go 65f9226af9b5fd17bcdab3df2cf00690327337ed:
+  retain four original C boundary seeds across both journal modes;
+  compare original seed bytes after each independent working clone.
+  Checkpoint driver defines 28 planned cases, 22 more than the previous
+  six, including four actual lane continuation comparisons. Direct
+  boundary selection available. No cases executed with original C.
+- 870gp 631f64567eb9a76d0add15991e7a22dd16a9b9fa:
+  Phase G ledger retains scope, provenance and limitations.
+
+Exact planner blob cfccb16dbfd714a0a7f9b21a2cecc3224d89b7ad
+matched locally and exercised with synthetic file inventory: exact
+checkpoint dependencies, args, independent extended job and missing
+binary refusal verified. Exact runtime driver blob
+8b19274e9aa47e0166c5f464cc383095d84e70b0 matched locally and
+Python syntax compilation passed. These are not complete runner
+regression or native semantics results. Direct git ls-remote attempted
+and failed with Could not resolve host: github.com; no complete checkout,
+C include graph or original C-generated restore executed. Default
+900-second driver budget may need increasing for the expanded job;
+actual timing unmeasured. Full five-native installed set remains open.
+
+G07/G11 open; fixed ledger unchanged (three scoped passes, five partial,
+three open, one deferred). No production C changes, topology decision,
+main merge, live R2 execution or deployment. Next execute the exact
+checkpoint and single-file jobs with full native dependencies, then
+the remaining acceptance suite and matched resource workloads.
