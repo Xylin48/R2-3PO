@@ -36,6 +36,13 @@ def target_cut(source, target, binding, cut):
         raise ValueError("fixture target projection is not current")
 
 
+def history_cut(source, target, binding):
+    # This toy fixture has only its explicit cut predicate, not a retained
+    # projection event stream. The real-history checkpoint tests run the
+    # unmodified acceptance path with actual enrolled projection owners.
+    target_cut(source, target, binding, source_cut(source, binding))
+
+
 def fail(operation, expected, reason=None):
     try:
         operation()
@@ -73,7 +80,8 @@ def run_journal(journal):
         stack.enter_context(patch.multiple(split, load_manifest=read_binding,
                                            publish_manifest=write_binding,
                                            require_current_source=source_cut,
-                                           require_current_target=target_cut))
+                                           require_current_target=target_cut,
+                                           verify_history_cut=history_cut))
         assert split.checkpoint_split(live, snapshot) == CUT
         expected = split.checked_snapshot(snapshot, CUT)
         assert split.restore_split(snapshot, restored, CUT) == TOKEN
