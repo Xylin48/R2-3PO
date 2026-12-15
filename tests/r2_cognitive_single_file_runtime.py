@@ -1,5 +1,7 @@
 """Verify detached assembly of the complete prepared cognitive role catalog."""
+import argparse
 from contextlib import closing
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -106,3 +108,22 @@ def run_extended_delivery(root: Path, seed: Path, probe: Path, *, env, timeout):
     candidate = root / "extended-detached.db"
     assembly = from_snapshot(snapshot, candidate)
     run_probe(root, probe, candidate, assembly, ["--exercise-delivery", fixture / "native.db"], env, timeout)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepare", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--probe", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--seed-builder", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--output-dir", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--timeout", type=int, default=900)
+    args = parser.parse_args()
+    if args.timeout <= 0 or not args.output_dir.is_dir() or any(args.output_dir.iterdir()):
+        parser.error("positive timeout and empty private output directory required")
+    env = os.environ.copy()
+    run_prepared(args.output_dir, args.prepare, args.probe, env=env, timeout=args.timeout)
+    run_extended_delivery(args.output_dir, args.seed_builder, args.probe, env=env, timeout=args.timeout)
+
+
+if __name__ == "__main__":
+    main()
