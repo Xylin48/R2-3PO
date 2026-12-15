@@ -1042,7 +1042,9 @@ int main(int argc,char **argv)
         r2_ci_coordinator_same(&actual,&expected.lineage) &&
         !r2_ci_workspace_db_ready(db) && !r2_ci_schema_ready(db) &&
         r2_ci_queue_token(db,&q,&target)==-1;
-    if(ok) {
+    /* Negative-control rejection remains part of ordinary binding tests,
+     * not the measured successful operation on a correctly bound file. */
+    if(ok && !measure) {
         /* An externally supplied wrong catalog must fail closed without
          * leaving a read transaction or a partially returned binding. */
         R2CISingleFileExpected wrong=expected;
