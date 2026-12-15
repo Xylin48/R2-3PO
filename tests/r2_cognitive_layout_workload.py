@@ -28,7 +28,7 @@ from r2_cognitive_split_index_experiment import assemble_index, enroll_index, op
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_prepared_cut_verification import CURSORS
 from r2_cognitive_layout_measurement import measured
-from r2_cognitive_layout_outcome import original, outcome, verify_initial
+from r2_cognitive_layout_outcome import native_input_receipt, original, outcome, verify_initial
 
 REPO = Path(__file__).resolve().parents[1]
 DRIVER = Path("tests/r2_cognitive_layout_workload.py")
@@ -117,11 +117,7 @@ def journal_mode(path, journal):
             raise ValueError(f"requested journal mode not available: {path.name}")
 
 
-def verify_final(root, paths, journal, work, index, native, native_hash, operation, extra):
-    if sha256(native) != native_hash:
-        raise ValueError("original native fixture bytes changed during delivery")
-    if any(Path(str(native) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
-        raise ValueError("native fixture retained unexpected sidecars")
+def verify_final(root, paths, journal, work, index, operation, extra):
     for filename in paths.values():
         with closing(sqlite3.connect((root / filename).as_uri() + "?mode=ro", uri=True)) as db:
             if db.execute("PRAGMA journal_mode").fetchone() != (journal.lower(),):
@@ -231,12 +227,15 @@ def execute(base, revision, args):
                 journal_mode(root / filename, journal)
             journal_mode(native, journal)
             entry["initial_outcome"] = verify_initial(work, index, operation, boundary, combined=layout == "one")
-            native_hash = sha256(native)
+            entry["native_before"] = native_input_receipt(native, journal)
             entry["measurement"] = measured(argv, root, paths, timeout=args.timeout)
             retain()
             if entry["measurement"]["exit_code"] != 0:
                 raise RuntimeError(f"original {layout}-file operation failed; see {root.name}/operation.stderr")
-            observed = verify_final(root, paths, journal, work, index, native, native_hash, operation, extra)
+            entry["native_after"] = native_input_receipt(native, journal, entry["native_before"])
+            observed = verify_final(root, paths, journal, work, index, operation, extra)
+            if native_input_receipt(native, journal, entry["native_before"]) != entry["native_after"]:
+                raise ValueError("native input changed during independent final verification")
             entry["outcome"] = observed
             if boundary in references and observed["semantic"] != references[boundary]:
                 raise ValueError("matched layout operation semantics differ")
