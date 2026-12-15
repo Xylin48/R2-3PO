@@ -113,7 +113,7 @@ def verify_placement(original, rebuilt, role, tables, triggers):
         raise ValueError("prepared split dependency identities differ")
 
 
-def verify_assembled_role(source, path, tables, application_id, seal):
+def verify_assembled_role(source, path, tables, application_id, seal, catalog):
     if audit._existing_sqlite_paths(path) != [path]:
         raise ValueError("assembled role is not a standalone SQLite file")
     with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
@@ -123,6 +123,18 @@ def verify_assembled_role(source, path, tables, application_id, seal):
             if (one(db, "PRAGMA main.application_id") != (application_id,) or
                     one(db, "PRAGMA main.user_version") != (1,) or split_catalog_digest(db) != seal):
                 raise ValueError("reopened split role identity differs")
+            actual = objects(db)
+            if set(actual) != set(catalog):
+                raise ValueError("reopened split catalog differs from source placement")
+            # SQLite executes triggers with an order that depends on their
+            # creation order. Compare that order independently of the seal
+            # calculated by the builder, for every original trigger owner.
+            def trigger_order(items):
+                return sorted((owner, tuple(name for kind, name, table, _ in items
+                                            if kind == "trigger" and table == owner))
+                              for owner in {owner for kind, _, owner, _ in items if kind == "trigger"})
+            if trigger_order(actual) != trigger_order(catalog):
+                raise ValueError("reopened split trigger order differs")
             for table in sorted(tables):
                 compare_table_rows(source, db, table, table)
             if sequence_rows(db) != [row for row in sequence_rows(source) if row[0] in tables]:
@@ -172,17 +184,21 @@ def assemble_index(index: Path, output: Path):
                 catalog = schema_catalog_tx(source)
                 tables, triggers = placement(catalog)
                 original = objects(source)
-                for role, application_id in (("episodic", INDEX_APPLICATION_ID),
-                                             ("knowledge", KNOWLEDGE_APPLICATION_ID)):
+                roles = (("episodic", INDEX_APPLICATION_ID), ("knowledge", KNOWLEDGE_APPLICATION_ID))
+                expected = {role: role_objects(original, role, tables[role], triggers) for role, _ in roles}
+                for role, application_id in roles:
                     path = stage / f"{role}.db"
                     with closing(sqlite3.connect(path, isolation_level=None)) as target:
-                        seal = assemble_role(source, target, role_objects(original, role, tables[role], triggers),
-                                             tables[role], application_id)
+                        seal = assemble_role(source, target, expected[role], tables[role], application_id)
+                    report[role] = (original_output / path.name, seal)
+                # Both closed files must pass the independent readback.
+                # A later assembly must not invalidate an earlier check.
+                for role, application_id in roles:
+                    path = stage / f"{role}.db"
                     verify_placement(catalog, schema_catalog(path), role, tables[role], triggers)
-                    verify_assembled_role(source, path, tables[role], application_id, seal)
+                    verify_assembled_role(source, path, tables[role], application_id, report[role][1], expected[role])
                     with path.open("rb") as stream:
                         os.fsync(stream.fileno())
-                    report[role] = (original_output / path.name, seal)
                 if {path.name for path in stage.iterdir()} != {"episodic.db", "knowledge.db"}:
                     raise ValueError("unexpected split staging inventory")
                 validate()
