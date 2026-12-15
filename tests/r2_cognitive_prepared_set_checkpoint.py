@@ -119,6 +119,22 @@ def verify_set(root, cut, delivery, native_names, initialized, verifier):
     return before
 
 
+def readonly_projection(path):
+    """Open the actual projection reader contract without granting writes."""
+    db = audit._readonly_connection(path)
+    try:
+        db.row_factory = None
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA recursive_triggers=ON")
+        if any(db.execute(f"PRAGMA {setting}").fetchone() != (1,)
+               for setting in ("query_only", "foreign_keys", "recursive_triggers")):
+            raise ValueError("read-only projection connection contract unavailable")
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
 def checkpoint_set(root, output, native_names, *, initialized, verifier):
     """Capture the complete declared fixture under cooperating owner locks."""
     root = Path(root).absolute()
@@ -132,11 +148,9 @@ def checkpoint_set(root, output, native_names, *, initialized, verifier):
                 delivery = load_manifest(root)
                 witness(root, delivery)
                 static = {name: audit._snapshot_digest(path) for name, path in markers.items()}
-                with (closing(audit._readonly_connection(dbs["episodic.db"])) as source,
-                      closing(audit._readonly_connection(dbs["knowledge.db"])) as target,
+                with (closing(readonly_projection(dbs["episodic.db"])) as source,
+                      closing(readonly_projection(dbs["knowledge.db"])) as target,
                       transaction(source), transaction(target)):
-                    # The canonical SQL validators expect ordinary tuple rows.
-                    source.row_factory = target.row_factory = None
                     cut = require_current_source(source, delivery)
                     require_current_target(source, target, delivery, cut)
                     (stage / "native").mkdir(mode=0o700)
