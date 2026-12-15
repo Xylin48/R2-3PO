@@ -7,36 +7,10 @@ import sqlite3
 import subprocess
 
 from r2_cognitive_single_file import (
-    ROLE_LOCAL_TABLES, ROLE_LOCAL_TRIGGERS, PREFIX, ROLES, audit, from_snapshot,
+    PREFIX, ROLES, audit, compare_dependencies, from_snapshot,
 )
 from r2_cognitive_topology_inventory import schema_catalog
 from r2_cognitive_topology_report import verified_topology_catalog
-
-
-def compare_dependencies(original, merged):
-    """Compare SQLite-resolved dependencies under the explicit renames."""
-    ownership = {
-        "foreign_keys": ("source", "target"),
-        "compiled_accesses": ("source", "target"),
-        "unresolved_schema_accesses": ("source", "target"),
-    }
-    for key in ("compile_failures", "unobserved_schema_programs", "unsupported_view_operations"):
-        if any(catalog[key] for catalog in [merged, *original.values()]):
-            raise ValueError(f"prepared catalog has unverified program operations: {key}")
-    for key, identifiers in ownership.items():
-        expected = set()
-        for role, catalog in original.items():
-            renames = {name: PREFIX[role] + name
-                       for name in set(ROLE_LOCAL_TABLES) | ROLE_LOCAL_TRIGGERS} if role in PREFIX else {}
-            for edge in catalog[key]:
-                expected.add(tuple(sorted(
-                    (field, renames.get(value, value) if field in identifiers else value)
-                    for field, value in edge.items()
-                )))
-        actual = {tuple(sorted(edge.items())) for edge in merged[key]}
-        if actual != expected:
-            raise ValueError(f"merged catalog {key}: missing={sorted(expected-actual)!r}; "
-                             f"unexpected={sorted(actual-expected)!r}")
 
 
 def seed_manifest(db, table, note):
