@@ -27,6 +27,15 @@ def read_rows(path, statement, parameters=()):
         return db.execute(statement, parameters).fetchall()
 
 
+def logical_image(path):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        return tuple(db.iterdump())
+
+
+def role_images(root):
+    return tuple((role, logical_image(root / f"{role}.db")) for role in prepared.ROLES)
+
+
 def operation_state(root, receipt, manifest):
     work, knowledge = root / "workspace.db", root / "knowledge.db"
     return (
@@ -58,6 +67,7 @@ def resume_extended(binary, root, cut, delivery, boundary):
     [header] = original_stage[0]
     total = header[1]
     assert total > 2 and header[4] is not None and len(original_stage[2]) == total
+    assert len(original_stage[1]) == 1 and original_stage[1][0][0] == total and original_stage[1][0][3] == 1
     if boundary == 1:
         assert initial_stage == ([], [], [])
     elif boundary == 2:
@@ -68,10 +78,7 @@ def resume_extended(binary, root, cut, delivery, boundary):
         assert len(initial_stage[1]) == 1 and initial_stage[1][0][0] == total and initial_stage[1][0][3] == 1
     assert before[0] == [(operation, 1)]
     assert bool(before[1]) == (boundary == 4) and bool(before[2]) == (boundary == 4)
-    def native_image():
-        with closing(sqlite3.connect(native.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-            return tuple(db.iterdump())
-    native_rows = native_image()
+    native_rows = logical_image(native)
     markers = tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
@@ -93,24 +100,29 @@ def resume_extended(binary, root, cut, delivery, boundary):
             current, = source.execute(f"SELECT after_id,digest FROM {CURSORS[0]}").fetchall()
         verify_cut(root, current, delivery)
         assert current[0] >= cut[0]
-        assert native_rows == native_image()
+        assert native_rows == logical_image(native)
         assert markers == tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
         return result, current, transfer
     first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
     assert transfer == ({1: 2 * total + 2, 2: 2 * total - 1}.get(boundary, 0)), (boundary, total, transfer)
     finished_stage = stage_state(root / "knowledge.db", manifest)
-    assert finished_stage[0] == original_stage[0] and finished_stage[2] == original_stage[2]
-    assert len(finished_stage[1]) == 1 and finished_stage[1][0][0] == total and finished_stage[1][0][3] == 1
+    # Match the complete independently verified cursor and its checksum,
+    # not just its terminal position or verified flag.
+    assert finished_stage == original_stage
     after = operation_state(root, receipt, manifest)
     assert after[0] == [(operation, 2)] and len(after[1]) == len(after[2]) == 1 and after[3]
     if boundary == 4:
         assert first == (4, 1, 0, 0) and final_cut == cut and after[1:] == before[1:]
     else:
         assert first[1] > 1 and first[2] > 0 and first[3] > 0
+    # Exact receipt replay is not allowed to mutate any other cognitive
+    # row (workspace generation, queue, source journal or learned state).
+    final_roles = role_images(root)
     assert call() == ((4, 1, 0, 0), final_cut, 0)
     assert operation_state(root, receipt, manifest) == after
     assert stage_state(root / "knowledge.db", manifest) == finished_stage
-    return first, final_cut, transfer, after, finished_stage
+    assert role_images(root) == final_roles
+    return first, final_cut, transfer, after, finished_stage, final_roles
 
 
 def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
