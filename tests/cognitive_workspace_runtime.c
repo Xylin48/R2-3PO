@@ -92,12 +92,24 @@ int main(void)
        receipt. Neither resolve nor explicit rebinding may regress the
        durable workspace activation. */
     R2CIRevision old_b=b;
+    sqlite3 *fork_source=clone(source),*fork_index=clone(idx);
+    assert(!r2_ci_init(fork_index) && !r2_ci_revision_init(fork_index));
     for(int i=0;i<4;i++) b=refresh(idx,&k2,source);
     assert(b.observation>old_b.observation+1);
     assert(!r2_ci_workspace_deactivate(&w,two,0) &&
         !r2_ci_workspace_activate(&w,idx,&b,R2_CI_FOCUS_REQUEST,&again) && again==two &&
         !r2_ci_workspace_checkpoint(db,&w));
     R2CIWorkspace saved=w;
+    /* A divergent restored branch can have a higher revision at the
+       same observation. Both counters are valid locally, but that pair
+       cannot be a continuation of the saved receipt. */
+    sql(fork_source,"UPDATE memories SET memory='forked two' WHERE id=2;");
+    R2CIRevision fork_b;
+    do {fork_b=refresh(fork_index,&k2,fork_source);} while(fork_b.observation<b.observation);
+    assert(fork_b.observation==b.observation && fork_b.revision>b.revision);
+    assert(r2_ci_workspace_activate(&w,fork_index,&fork_b,R2_CI_FOCUS_REQUEST,&again)==-1 && !again &&
+        r2_ci_workspace_equal(&w,&saved));
+    assert(sqlite3_close(fork_index)==SQLITE_OK && sqlite3_close(fork_source)==SQLITE_OK);
     sql(idx,"UPDATE ci_source_revision SET observation=revision WHERE owner=1 AND native_id=2;");
     assert(r2_ci_workspace_activate(&w,idx,&old_b,R2_CI_FOCUS_REQUEST,&again)==-1 && !again &&
         r2_ci_workspace_equal(&w,&saved));
