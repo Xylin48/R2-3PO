@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""G07: exact executable-created five-owner fixture, original C pending restore.
+
+The compile-disabled core is built for a new private directory and speaks
+only to the scripted loopback model. The original native state is sealed.
+The original C semantic seed then appends evidence to an independent
+memory clone, and the prepared four-role owner resumes it after restore.
+This does not activate a storage layout or access an installed user store.
+"""
+import argparse
+from contextlib import nullcontext
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from r2_cognitive_compatibility import (
+    LEGACY_DIARY, archive, build, native_owner_history, native_snapshot,
+    run_case, seed_legacy_diary, store_bytes,
+)
+from r2_cognitive_native_installation_receipt import native_installation_receipt, regular_identity
+from r2_cognitive_pending_compatibility import compile_fixture
+from r2_cognitive_installed_native_seed import template_receipt
+from r2_cognitive_prepared_set_checkpoint_runtime import run as run_checkpoint
+from r2_cognitive_single_file import audit
+import r2_offline_conversation_integration as fixture
+
+REPO = Path(__file__).resolve().parents[1]
+DRIVER = Path("tests/r2_cognitive_full_native_checkpoint.py")
+FIXTURES = (
+    "cognitive_prepared_aux_binding_runtime",
+    "cognitive_extended_semantic_runtime",
+    "cognitive_prepared_extended_lane_runtime",
+)
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def execute_archive(base, revision, sanitize):
+    if not __debug__:
+        raise RuntimeError("full native checkpoint requires Python assertions")
+    native_base = base / "native-core"
+    native_base.mkdir()
+    core = build(REPO, native_base, "native-off", False, sanitize)
+    workspace = native_base / "workspace"
+    workspace.mkdir()
+    seed_legacy_diary(workspace)
+    legacy = regular_identity(workspace / "R2/r2_memory.db", nonempty=True)
+    server, thread = fixture.serve()
+    try:
+        marker = "Original installed native checkpoint fixture turn."
+        run_case(core, workspace, f"http://127.0.0.1:{server.server_port}",
+                 marker, False, False, native_base / "native.log", 600)
+    finally:
+        try:
+            server.shutdown()
+        finally:
+            server.server_close()
+            thread.join(timeout=3)
+            if thread.is_alive():
+                raise RuntimeError("native fixture model server did not terminate")
+    installation = native_installation_receipt(workspace)
+    assert installation["owners"]["r2_memory.db"]["identity"] == legacy
+    assert LEGACY_DIARY in native_owner_history(workspace)["native_diaries"]
+    rows, generation = native_snapshot(workspace)
+    assert len([row for row in rows.values() if row[-2:] == (marker, fixture.REPLY)]) == 1
+    assert not store_bytes(workspace)
+    template = base / "native-sealed"
+    audit.create_snapshot_set(workspace / "R2", template)
+    seal = template_receipt(template)
+    # This is the source installation created by the exact candidate core,
+    # not a schema imitation; do not remove or edit any native source row.
+    native_original = {name: sha256(workspace / "R2" / name) for name in installation["owners"]}
+    binaries = {}
+    for name in FIXTURES:
+        binary = base / name
+        compile_fixture(REPO / "tests" / f"{name}.c", REPO, binary, sanitize)
+        binaries[name] = binary
+    evidence = {
+        "scope": "actual initialized native fixture; detached prepared four-role operation",
+        "revision": revision, "sanitize": sanitize,
+        "native_installation": installation, "original_native_turns": len(rows),
+        "original_memory_generation": generation.hex() if generation else None,
+        "native_template": seal,
+        "core_sha256": sha256(core),
+        "fixture_binaries": {name: sha256(binary) for name, binary in binaries.items()},
+        "status": "incomplete",
+    }
+    evidence_path = base / "full-native-checkpoint.json"
+    def retain():
+        evidence_path.write_text(json.dumps(evidence, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    retain()
+    try:
+        count = run_checkpoint(*(str(binaries[name]) for name in FIXTURES), native_template=template)
+        assert count == 16
+        assert template_receipt(template) == seal
+        assert {name: sha256(workspace / "R2" / name) for name in installation["owners"]} == native_original
+        evidence.update(status="passed", cases=count)
+    except Exception as error:
+        evidence.update(status="failed", failure={"type": type(error).__name__, "message": str(error)})
+        raise
+    finally:
+        retain()
+    print("PASS: full initialized five-owner detached checkpoint and continuation", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", default="HEAD")
+    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--output-dir", type=Path,
+                        help="Existing empty directory to retain exact source, binaries, native seal and evidence")
+    parser.add_argument("--execute-archive", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not __debug__:
+        raise RuntimeError("full native checkpoint requires Python assertions")
+    output = None if args.output_dir is None else args.output_dir.absolute()
+    if args.execute_archive:
+        if (output is None or not output.is_dir() or any(output.iterdir()) or
+                any(path.is_symlink() for path in (output, *output.parents)) or
+                REPO.parent != output.parent):
+            parser.error("archive execution requires its own empty sibling fixture directory")
+        execute_archive(output, args.candidate, args.sanitize)
+        return 0
+    if output is not None and (not output.is_dir() or any(output.iterdir()) or
+                               any(path.is_symlink() for path in (output, *output.parents))):
+        parser.error("output directory must be an existing empty non-symlink directory")
+    with (tempfile.TemporaryDirectory(prefix="r2-full-native-checkpoint-") if output is None
+          else nullcontext(str(output))) as tmp:
+        base = Path(tmp)
+        candidate = base / "candidate"
+        revision = archive(args.candidate, candidate)
+        run_root = base / "run"
+        run_root.mkdir()
+        env = os.environ.copy()
+        if args.sanitize:
+            env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
+        argv = [sys.executable, "-E", "-s", "-B", str(candidate / DRIVER),
+                "--execute-archive", "--candidate", revision, "--output-dir", str(run_root)]
+        if args.sanitize:
+            argv.append("--sanitize")
+        subprocess.run(argv, cwd=candidate, env=env, check=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
