@@ -1848,3 +1848,68 @@ operations, mixed/model accuracy/resource evidence and authorized
 topology choice remain outstanding. Fixed gate ledger is unchanged:
 three scoped passes, five partial, three open, one deferred. No live
 robot, main merge, production storage selection or deployment.
+
+
+### Native reader continuity and cross-revision pending-operation receipts — Audits 870m1–870m6
+
+The detached pending-operation component now opens its native evidence
+database read-only in every mode. Both pinned baseline and candidate
+scoped readers use read transactions. The existing five cross-revision
+pending-operation scenarios are now planned in both DELETE and WAL
+(ten cases, 42 planned transition children, including read replay).
+Each case retains original file identities, selected journal mode,
+complete typed logical images for all four files, the unchanged native
+main-file receipt, and individual transition results. A committed read
+replay must leave every logical image unchanged. Optional output
+retention keeps the private seed and transition directories and their
+logs; archive, build, interruption and case outcomes are separately
+recorded. This changes the detached acceptance driver, not production
+storage dispatch.
+
+Six runner-control unittest methods passed against the exact extracted
+driver and readback functions, with real SQLite files and deliberately
+synthetic seed/operation callbacks and a minimal history query. These
+exercised the ten-case/42-transition plan and rejected replay mutation,
+native byte changes, byte-identical file replacement, seed failure
+and duplicate journal selection. The full driver import/build closure
+and ten original native pending-operation scenarios were not executed.
+
+The following eleven existing native fixture families were separately
+compiled from their exact original sources and complete local header
+closures on the pinned baseline
+d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc and the candidate:
+evidence snapshot, scoped evidence, evidence identity, evidence budget,
+source revision, owner registry, episode persistence, directed
+relation, atomic relation bundle, activity lifecycle and atomic activity
+bundle. All 22 revision/job pairs passed normally and under ASan/UBSan
+(44 actual passing executions). The baseline's own budget and episode
+fixtures predate later candidate regression cases. A separate deliberate
+negative control compiled the current episode regression against the
+baseline headers: its removed-anchor trigger exposed the older false
+acceptance, while the current implementation passed its own rollback
+checks. This expected baseline failure is not counted among passing
+runs. All compiled source inputs were independently Git-blob matched.
+
+A new same-file native revision/registry compatibility fixture and
+receipt runner were executed using exact baseline and candidate header
+closures. Baseline records revision 1; candidate records corrected
+payload as revision 2; baseline records original payload as a new
+revision 3; candidate reopens and reads revision 3 without mutation.
+The digest of the original content returns without resetting revision
+or observation identity. Both source and derived file identities,
+native generation, dependency invalidation and final no-write readback
+are checked independently. Both journals passed normally and under
+sanitizers (four sequences, sixteen actual child executions). The
+fixture and runner are committed; local raw evidence is not a repository
+artifact. This is detached component compatibility on a synthetic native
+schema, not complete executable V38/V39 acceptance.
+
+No new full gate is closed. Fixed ledger remains three scoped passes,
+five partial, three open and one deferred. Original 32+32 restoration,
+ten pending-operation cases, full V38/V39 executable transitions,
+36 matched V40 trials, mixed/model resource and accuracy evaluation,
+and authorized topology decision remain outstanding. Direct checkout
+DNS and missing libpulse development metadata remain limitations.
+Full historical workbook/log reread is outstanding. No production
+owner changes, live robot execution, topology selection, deployment
+or main merge.
