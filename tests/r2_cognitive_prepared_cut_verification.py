@@ -104,6 +104,7 @@ def validate_image(entity, raw):
             assert kind == "null" and value is None
             row.append(None)
     assert valid_row(entity, row)
+    return tuple(row)
 
 
 def check_cut(source, target, schema, base, identity):
@@ -164,3 +165,49 @@ def check_cut(source, target, schema, base, identity):
         assert rows_hash(source, schema) == base
     # Compare every original transaction boundary, not just the final tail.
     assert target.execute(f"SELECT first,last,prior,digest FROM {RECEIPT} ORDER BY first").fetchall() == expected_receipts
+
+
+
+def verify_history(source, schema, base):
+    """Reverse captured transitions to the external enrollment seal in memory.
+
+    Offline only: one image of the canonical rows, streamed event history.
+    The caller owns a stable source snapshot and has checked group seals and
+    event order with check_cut. No SQLite write or synthetic row repair.
+    """
+    positions = {name: tuple(cols.index(key) for key in order.split(","))
+                 for (name, cols), order in zip(TABLES.items(), KEYS)}
+
+    def key(name, row):
+        return tuple(row[i] for i in positions[name])
+
+    state = {}
+    for name, cols in TABLES.items():
+        rows = state[name] = {}
+        for row in source.execute(f"SELECT {','.join(cols)} FROM main.{name}"):
+            assert valid_row(name, row) and key(name, row) not in rows
+            rows[key(name, row)] = row
+    for entity, operation, before, after in source.execute(
+            f"SELECT entity,operation,before_row,after_row FROM main.{E} ORDER BY sequence DESC"):
+        rows = state[entity]
+        if after is not None:
+            new = validate_image(entity, after)
+            assert rows.get(key(entity, new)) == new, "historical after-image differs"
+            del rows[key(entity, new)]
+        if before is not None:
+            old = validate_image(entity, before)
+            assert key(entity, old) not in rows, "historical before-image collision"
+            rows[key(entity, old)] = old
+    h = hashlib.sha256(b"R2-CI-projection-base-v1\0" + schema)
+    for name in TABLES:
+        h.update(name.encode("ascii") + b"\0")
+        for _, row in sorted(state[name].items()):
+            cells = [("null", None) if v is None else ("blob", v.hex().upper()) if type(v) is bytes else ("integer", v) for v in row]
+            h.update(image(*cells).encode("ascii") + b"\n")
+    assert h.digest() == base, "reconstructed enrollment image differs"
+
+
+def audit_cut(source, target, schema, base, identity):
+    """Full detached history acceptance, not a recurring scheduler read."""
+    check_cut(source, target, schema, base, identity)
+    verify_history(source, schema, base)
