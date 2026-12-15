@@ -37,13 +37,30 @@ int main(void)
     int writes=sqlite3_total_changes(source);
     R2CIRevision first=refresh(idx,&k,source);assert(first.observation==1 && first.revision==1 && first.known==R2_CI_REV_PRESENT);
     r=refresh(idx,&k,source);assert(r.observation==2 && r2_ci_revision_matches(&first,&r));
+    assert(r2_ci_revision_continues(&first,&r) && !r2_ci_revision_continues(&r,&first));
     R2CIRevision second=refresh(idx,&k2,source);assert(second.revision==1 && !r2_ci_revision_matches(&first,&second));
+    assert(!r2_ci_revision_continues(&first,&second));
     assert(sqlite3_total_changes(source)==writes);
     sql(source,"UPDATE memories SET memory='abc'||char(0)||'tail' WHERE id=1;");
     r=refresh(idx,&k,source);assert(r.revision==2 && !r2_ci_revision_matches(&first,&r));
     R2CIRevision changed=r;
+    assert(r2_ci_revision_continues(&first,&changed) && !r2_ci_revision_continues(&changed,&first));
+    /* Counter catch-up cannot repair a lower content revision or
+       a different digest at the same revision number. */
+    R2CIRevision fork=first;fork.observation=changed.observation+1;
+    assert(!r2_ci_revision_continues(&changed,&fork));
+    fork.revision=changed.revision;
+    assert(!r2_ci_revision_continues(&changed,&fork));
+    /* A revision cannot advance without a corresponding observation. */
+    fork=changed;fork.revision++;
+    assert(!r2_ci_revision_continues(&changed,&fork));
+    fork.revision++;fork.observation++;
+    assert(!r2_ci_revision_continues(&changed,&fork));
+    fork.observation++;
+    assert(r2_ci_revision_continues(&changed,&fork));
     r=refresh(idx,&k,NULL);assert(r.status==R2_CI_UNAVAILABLE && r.revision==2 && r.known==R2_CI_REV_PRESENT && !r2_ci_revision_matches(&changed,&r));
-    r=refresh(idx,&k,source);assert(r2_ci_revision_matches(&changed,&r));
+    assert(!r2_ci_revision_continues(&changed,&r));
+    r=refresh(idx,&k,source);assert(r2_ci_revision_matches(&changed,&r) && r2_ci_revision_continues(&changed,&r));
     sql(source,"UPDATE memories SET memory=CAST(memory AS BLOB) WHERE id=1;");
     r=refresh(idx,&k,source);assert(r.revision==3 && !r2_ci_revision_matches(&changed,&r));
     sql(source,"DELETE FROM memories WHERE id=1;");
@@ -52,6 +69,9 @@ int main(void)
     sql(source,"INSERT INTO memories VALUES(1,'abc','category','a','b');");
     r=refresh(idx,&k,source);assert(r.revision==5 && !r2_ci_revision_matches(&first,&r));
     assert(!memcmp(first.digest,r.digest,sizeof(r.digest)));
+    /* Genuine change, deletion and restoration may return to old bytes
+       while still carrying a later revision. */
+    assert(r2_ci_revision_continues(&first,&r) && r2_ci_revision_continues(&changed,&r));
     assert(sqlite3_close(idx)==SQLITE_OK && sqlite3_open(path,&idx)==SQLITE_OK && r2_ci_init(idx)==0 && r2_ci_revision_init(idx)==0);
     assert(r2_ci_revision_read(idx,&k,&r)==1 && r.revision==5);
     assert(sqlite3_open(path,&other)==SQLITE_OK && r2_ci_init(other)==0);
