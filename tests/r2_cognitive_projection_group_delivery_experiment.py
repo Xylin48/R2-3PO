@@ -10,7 +10,7 @@ from r2_cognitive_projection_delivery_experiment import (
     require_other_target_absent, schema_digest, target_identity, verify_schema,
 )
 from r2_cognitive_projection_group_experiment import (
-    REPLACE_REFERENCE_SQL, group_at_tail_tx, group_head_tx, read_group_tx,
+    GROUP, REPLACE_REFERENCE_SQL, group_at_tail_tx, group_head_tx, read_group_tx,
     reference_replacement_row, stage_group_tx,
 )
 
@@ -74,7 +74,15 @@ def source_cursor(db, delivery):
     return cursor
 
 
-def target_cursor(db, delivery):
+def target_cursor(db, delivery, source=None):
+    """Check local receipt continuity and, when paired, exact source boundaries.
+
+    A target-only check is sufficient at initial zero-cut enrollment. Every
+    cross-role read, write, delivery and acknowledgment supplies the source
+    snapshot; equal tail digests alone cannot authenticate group boundaries.
+    """
+    if source is not None and (source is db or not source.in_transaction or not db.in_transaction):
+        raise ValueError("paired receipt validation requires independent transactions")
     verify_role(db, delivery.pair, "knowledge")
     require_other_target_absent(db, TARGET_CURSOR)
     target_identity(db, delivery)
@@ -83,8 +91,14 @@ def target_cursor(db, delivery):
     last, final = 0, delivery.base
     for first, end, prior, digest in db.execute(
             f"SELECT first,last,prior,digest FROM main.{RECEIPT} ORDER BY first"):
-        if first != last + 1 or prior != final:
+        if (type(first) is not int or type(end) is not int or first != last + 1 or
+                not first <= end <= cursor[0] or prior != final or
+                type(digest) is not bytes or len(digest) != 32):
             raise ValueError("target group receipt prefix differs")
+        if source is not None and source.execute(
+                f"SELECT last,digest FROM main.{GROUP} WHERE first=?", (first,)
+        ).fetchall() != [(end, digest)]:
+            raise ValueError("target receipt differs from exact source group")
         last, final = end, digest
     if cursor != (last, final):
         raise ValueError("target group receipt tail differs")
@@ -142,50 +156,61 @@ def apply_group(db, group):
 
 
 def project_next(source, target, delivery):
-    """Commit every member and one exact receipt before returning a group."""
-    cursor, group = source_next(source, delivery)
-    with transaction(target, True):
-        current = target_cursor(target, delivery)
-        if group is None:
+    """Commit only the target group under the source writer reservation."""
+    with transaction(source, True):
+        cursor = source_cursor(source, delivery)
+        group = read_group_tx(source, delivery.binding, cursor[0])
+        head = group_head_tx(source, delivery.binding)
+        with transaction(target, True):
+            current = target_cursor(target, delivery, source)
+            if group is None:
+                require_current_target(source, target, delivery, cursor)
+                return None
+            if current == (group.last, group.digest) and exact_receipt(target, cursor, group):
+                verify_final_images(target, group.events)
+                if group.last == head:
+                    require_current_target(source, target, delivery, current)
+                return group
             if current != cursor:
-                raise ValueError("projection group cursor mismatch at idle")
-            return None
-        if current == (group.last, group.digest) and exact_receipt(target, cursor, group):
+                raise ValueError("projection group cursor mismatch before apply")
+            if not current[0] and base_digest(target, delivery.schema) != delivery.base:
+                raise ValueError("target projection seed differs")
+            with projection_mutation(target, delivery.pair):
+                apply_group(target, group)
+            target.execute(f"INSERT INTO main.{RECEIPT} VALUES(?,?,?,?)",
+                           (group.first, group.last, cursor[1], group.digest))
+            # The final event sequence is the cursor; the digest is of the whole group.
+            advance(target, TARGET, delivery, cursor, group.last, group.digest)
+            if (target_cursor(target, delivery, source) != (group.last, group.digest) or
+                    not exact_receipt(target, cursor, group)):
+                raise ValueError("projection group receipt readback failed")
             verify_final_images(target, group.events)
+            if group.last == head:
+                require_current_target(source, target, delivery, (group.last, group.digest))
             return group
-        if current != cursor:
-            raise ValueError("projection group cursor mismatch before apply")
-        with projection_mutation(target, delivery.pair):
-            apply_group(target, group)
-        target.execute(f"INSERT INTO main.{RECEIPT} VALUES(?,?,?,?)",
-                       (group.first, group.last, cursor[1], group.digest))
-        # The final event sequence is the cursor; the digest is of the whole group.
-        advance(target, TARGET, delivery, cursor, group.last, group.digest)
-        if target_cursor(target, delivery) != (group.last, group.digest) or not exact_receipt(target, cursor, group):
-            raise ValueError("projection group receipt readback failed")
-        verify_final_images(target, group.events)
-        return group
 
 
 def acknowledge_next(source, target, delivery):
-    """Confirm the independent durable target commit, then acknowledge source."""
-    cursor, group = source_next(source, delivery)
-    with transaction(target):
-        current = target_cursor(target, delivery)
-        if group is None:
-            if current != cursor:
-                raise ValueError("projection group cursor mismatch at acknowledgment")
-            return False
-        if current != (group.last, group.digest) or not exact_receipt(target, cursor, group):
-            raise ValueError("destination group receipt not committed")
-        verify_final_images(target, group.events)
-    with transaction(source, True):
-        if source_cursor(source, delivery) != cursor or read_group_tx(source, delivery.binding, cursor[0]) != group:
-            raise ValueError("source group changed before acknowledgment")
-        advance(source, SOURCE, delivery, cursor, group.last, group.digest)
-        if source_cursor(source, delivery) != (group.last, group.digest):
-            raise ValueError("source group acknowledgment readback failed")
-    return True
+    """Retain the independently committed target snapshot through source ACK."""
+    with ExitStack() as snapshot:
+        with transaction(source, True):
+            cursor = source_cursor(source, delivery)
+            group = read_group_tx(source, delivery.binding, cursor[0])
+            head = group_head_tx(source, delivery.binding)
+            snapshot.enter_context(transaction(target))
+            current = target_cursor(target, delivery, source)
+            if group is None:
+                require_current_target(source, target, delivery, cursor)
+                return False
+            if current != (group.last, group.digest) or not exact_receipt(target, cursor, group):
+                raise ValueError("destination group receipt not committed")
+            verify_final_images(target, group.events)
+            if group.last == head:
+                require_current_target(source, target, delivery, current)
+            advance(source, SOURCE, delivery, cursor, group.last, group.digest)
+            if source_cursor(source, delivery) != current:
+                raise ValueError("source group acknowledgment readback failed")
+            return True
 
 
 def deliver_one(source, target, delivery):
@@ -205,8 +230,10 @@ def require_current_source(db, delivery):
 
 
 def require_current_target(source, target, delivery, cut):
-    if (target_cursor(target, delivery) != cut or
-            base_digest(source, delivery.schema) != base_digest(target, delivery.schema)):
+    if target_cursor(target, delivery, source) != cut:
+        raise ValueError("target projection is not current")
+    source_rows = base_digest(source, delivery.schema)
+    if source_rows != base_digest(target, delivery.schema) or (not cut[0] and source_rows != delivery.base):
         raise ValueError("target projection is not current")
 
 
