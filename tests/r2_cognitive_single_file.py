@@ -359,16 +359,25 @@ def build(stores, dest, source_seal):
             "production_equivalence_proven": False}
 
 
+def require_new_output(output):
+    """Refuse the entire SQLite pathname family, including dangling links."""
+    audit._reject_snapshot_symlink_components(output)
+    conflicts = audit._existing_sqlite_paths(output)
+    if conflicts:
+        raise FileExistsError(f"output SQLite path already exists: {conflicts[0]}")
+
+
 def from_snapshot(snapshot, output):
     snapshot, output = snapshot.absolute(), output.absolute()
-    if any(p.is_symlink() for p in (output, *output.parents)) or output.exists():
-        raise ValueError("output must be a new non-symlink path")
+    require_new_output(output)
     if not output.parent.is_dir() or output.resolve().is_relative_to(snapshot.resolve()):
         raise ValueError("output must be outside the sealed source directory")
     paths = {role: snapshot / f"Cognitive/{role}.db" for role in ROLES}
     with audit._exclusive_native_directory(snapshot) as native_fd, audit._exclusive_snapshot_directories(
-            native_fd, snapshot, paths) as validate, tempfile.TemporaryDirectory(
+            native_fd, snapshot, paths, output.parent) as validate, tempfile.TemporaryDirectory(
                 prefix=".r2-layout-", dir=output.parent) as staging, ExitStack() as stack:
+        validate()
+        require_new_output(output)
         manifest = audit.verify_snapshot_manifest(snapshot)
         if manifest["status"] != "verified" or not manifest["cognitive_configured"] or not all(
                 f"Cognitive/{role}.db" in manifest["present"] for role in ROLES):
@@ -383,11 +392,17 @@ def from_snapshot(snapshot, output):
         validate()
         if audit.verify_snapshot_manifest(snapshot) != manifest:
             raise ValueError("sealed source changed during assembly")
+        if audit._existing_sqlite_paths(staged) != [staged] or not staged.is_file() or staged.is_symlink():
+            raise ValueError("assembled prototype is not a standalone SQLite file")
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())
+        # The destination parent is cooperatively locked throughout assembly.
+        # Recheck its identity and the entire pathname family before publish.
+        validate()
+        require_new_output(output)
         # Atomic no-overwrite publication, after SQLite closes its file.
-        os.link(staged, output)
-        fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY)
+        os.link(staged, output, follow_symlinks=False)
+        fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
             os.fsync(fd)
         except OSError as exc:
