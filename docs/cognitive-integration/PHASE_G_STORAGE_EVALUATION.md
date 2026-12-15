@@ -1463,3 +1463,76 @@ and V40 measurements remain unexecuted. G01 and G04 evidence strengthened
 but gate status unchanged: three scoped passes, five partial, three
 open, one deferred. GitHub checkout DNS and libpulse metadata remain
 unavailable. No live robot, topology decision, main merge or deployment.
+
+
+### Acceptance execution recovery and complete initialized-native fixture path — Audits 870jj–870jv
+
+The previously added native provision receipt probe had an argument-driven
+entry point but was missing from the explicit runtime plan. This blocked
+discovery of the entire suite, including selected jobs. Its driver now
+accepts the runner-built binary (standalone self-compilation is retained),
+and the plan explicitly registers its source, arguments and Python driver.
+The candidate tree contains 100 native runtime entry points and 38
+registered driver files. Inventory names and direct-main signatures were
+checked against the actual branch; the exact planner on the reconstructed
+inventory resolves 101 execution jobs and 101 C source dependencies.
+The actual registered native provision receipt job ran through the
+blob-matched runner and passed its ten existing methods both normally and
+with ASan/UBSan. This is a verified execution blocker removed, not a pass
+of the entire inventory.
+
+G07 now has a complete source-level route for the five initialized native
+owner files. The revision-pinned entry point is:
+
+    python3 tests/r2_cognitive_full_native_checkpoint.py --candidate HEAD
+
+An optional existing empty --output-dir retains the exact archived
+candidate, isolated native executable, fixture binaries, native seal and
+checkpoint result. --sanitize applies sanitizer builds. The entry point
+initializes an independent compile-disabled executable fixture containing
+the original legacy diary and a scripted foreground conversation, checks
+all five native owners and original memory inode, and seals the stopped
+native-only database set. It never reads an installed user's database.
+Only a private memory clone is passed to the original C semantic fixture.
+
+The new --seed-installed mode appends 53 archived conversation events
+above the maximum of retained event IDs, archived conversation IDs and
+their allocation high-water. Existing event/turn/diary data, generation
+identity and other owner rows must remain intact. The original accepted
+operation is formed against the offset native IDs. The independent
+Python reader compares complete original typed table rows (including
+multiplicity and hidden row identities), catalog, generation, exact new
+event and conversation payloads, sensory linkage, allocation sequences
+and foreign keys. The initialized marker and the remaining four native
+files are copied from the independently sealed template. Exact template
+inventory, no derived ownership, and unchanged seal are required.
+
+All four original operation boundaries (accepted, partially copied,
+verified, and committed before acknowledgment) are now supported in
+both DELETE and WAL modes. Actual workspace quotas are supplied to the
+C auxiliary binding probe. Four checkpoint/restore/rejection/continuation
+cases per boundary/mode require 32 full-native cases, in addition to the
+existing 32 synthetic-owner cases. Both compare the continued restored
+operation with the independently continued original fixture, preserve
+the complete native logical images and markers, and require mutation-free
+exact receipt replay. Compilation assertions cannot be disabled through
+CC options. No production layout dispatch or live native owner changed.
+
+Executed here: the installed append SQL and generation component,
+strict-compiled from exact extracted C source, passed eight distinct
+scoped cases (DELETE/WAL, identity present/absent, ordinary/high
+allocation counters) against original Life Log and sensory table DDL
+extracts with extra retained fixture data. All eight repeated under
+ASan/UBSan. The final blob-matched independent Python verifier passed,
+and rejected changed earlier archived rows. The complete semantic
+fixture, auxiliary binding C file and new executable-initialization/
+checkpoint integration have NOT been executed. The native seal adapter
+was not invoked by the scoped append tests.
+
+G07's missing full-owner acceptance implementation is now present, but
+its execution gate remains open. Full checkout and libpulse development
+dependency availability remain blockers. Neither the 32 synthetic-owner
+nor 32 initialized-owner checkpoint cases is credited as passed here.
+G01/G02/G03/G04/G08/G09/G11 retain their existing acceptance limitations;
+G12 remains deferred. Do not use the historical 7/8 implementation
+milestone as a current release-readiness percentage.
