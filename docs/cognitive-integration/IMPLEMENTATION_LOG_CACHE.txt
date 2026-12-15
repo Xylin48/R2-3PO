@@ -11781,3 +11781,100 @@ robot run, main merge, production owner change or deployment.
 Next acceptance execution requires exact complete source/dependencies;
 retain original case output and inspect actual failures rather than
 substituting new component counts for missing original runs.
+
+
+2026-12-15 — Audits 870ll–870m0: mixed V40 actual writer intervals,
+balanced execution and retained evidence; exact native conversation continuity.
+
+Starting HEAD 87c4f3af63942b237c263c03bbbe96958cc49da4.
+Reviewed READ_FIRST's creator-approved workflow, Phase G ledger,
+actual mixed workload and receipt/execution driver, original native
+provisioning, and pinned baseline/current Log.c conversation schemas
+and staging/publication code. Full historical workbook/log reread
+remains outstanding. Direct GitHub checkout DNS failure and missing
+libpulse metadata independently reproduced.
+
+- 870ll 79092a6274d8a8fb762ac6e0bb01aaf0cdbdf5f0:
+  actual observed acquired native write-transaction interval rather
+  than whole offered attempt; private BEGIN IMMEDIATE and COMMIT.
+- 870lm b943459b611e0038eccedc857a6c17f10cc3a38f:
+  mixed workload retains both offered and acquired windows; the
+  existing concurrent-writer acceptance predicate now uses the latter.
+- 870ln 8a125959040009928318991a390600215c0ea445:
+  real lock-contention, rollback and missing-owner component tests.
+- 870lo ce200b571d6fdd0648891e5f547ec25ba29e7d57:
+  rotate paired trial order, retain atomic progress reports and
+  interruption state; require active Python assertions.
+- 870lp 1403adaef209dcdebd8262ed028df0126e256c53:
+  optional private --output-dir retains the original mixed trial
+  directories and progress report; default temporary mode preserved.
+- 870lq 0a8e09f012e59cf890f1a3ece242bfd06633a22e:
+  six additional orchestration regression methods.
+- 870lr 98bab5454335e56a506d290a592dab56d8ef081d:
+  exact archived/pending native conversation receipt, independent
+  archive ID, immutable event/payload hash, memory_saved and both
+  AUTOINCREMENT sequences.
+- 870ls e0f9ec367ee5bf6de31d3998fb321208edc09041:
+  require and retain original conversation continuity at all V38/V39
+  transitions; existing native_snapshot API unchanged.
+- 870lt 13a9f715d4cd6ff7c9f56fad34908588e20fdae3:
+  update synthetic compatibility orchestration schema and add archive
+  ID replacement negative case; full module dependency run pending.
+- 870lu 2a9509b6fc74ab003f07bdc02f4b0421d1c5b699:
+  independent real SQLite conversation receipt regressions based
+  on baseline/current Log.c DDL.
+- 870lv bbafadce074d18d1a8b2dfaa12984d91d39f5bac:
+  require every committed conversation event to have pending or
+  archived evidence according to original atomic staging contract.
+- 870lw 0cfa073fc210e634ef533d03069860fca66c735f:
+  exact already-published pending replay and missing payload checks.
+- 870lx d9f69ddd12269292be78a8c91c62c6f3613de2d5:
+  require positive overlap; refuse invalid/nonfinite time windows.
+- 870ly 2d2f85d16dcc68859821e70472e3f7042804fdd5:
+  zero-duration/invalid-overlap regression.
+- 870lz fa4332e8e0be1fbe97a7bde89a9d447fe307f090:
+  Phase G evaluation ledger update.
+
+Actual component verification, exact final local Git blobs:
+  tests/r2_cognitive_native_writer.py 715ee681af50483d2f3874d23adb39ecc71ca03b
+  tests/r2_cognitive_native_writer_test.py 4f55e21de22a687e98a49aadd6b9fe43aba9550b
+  tests/r2_cognitive_workload_execution.py cf50514d1943cb75b0f8635cacc0bc7c6bd6def8
+  tests/r2_cognitive_workload_execution_test.py e2b4c39f59a87035b77d9bfc6517287c6a7028af
+  tests/r2_cognitive_workload_receipts.py 04bd5516b0ef19f1f9c90bc6c5c3998c581d2796
+  tests/r2_cognitive_native_conversation_receipt.py e0f7b909a3d5c0ef169376d4174319e81653afa9
+  tests/r2_cognitive_native_conversation_receipt_test.py 746e3abd5a35d563b824e50b105c14e3c7fda179
+
+Final python -m unittest -v r2_cognitive_native_writer_test
+r2_cognitive_workload_execution_test r2_cognitive_native_conversation_receipt_test:
+27/27 methods, 19 new and eight existing reruns; 1.742s unittest
+elapsed. Actual SQLite DELETE/WAL contention demonstrates offered
+overlap without acquired overlap; original exact fixture payload,
+atomic rollback, missing-owner refusal and valid interval accounting.
+Explicit synthetic process callbacks for runner orchestration, plus
+real failing child compile and optimized Python refusal. Native
+receipt tests use original four table DDL contracts; independent
+archive ID change despite identical event/text, missing both payloads,
+embedded NUL metadata/text, allocation high-water, legitimate
+pending publication/replay and memory_saved progress verified.
+The strict complete-conversation receipt is scoped to newly initialized
+detached compatibility fixtures, not arbitrary historical databases.
+
+Original C native_provision_runtime separately reconstructed and
+both exact blobs verified:
+  r2_native_provision.h 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c
+  tests/native_provision_runtime.c 8a8ab31cc0bea0d0a02407ef372e46d301a1cf4f
+C11 -Wall -Wextra -Werror -pedantic -UNDEBUG and ASan/UBSan
+-fno-sanitize-recover=all -no-pie, leak detection: both PASS.
+This is one existing original native component job, not two distinct
+jobs or a full V38/V39 acceptance. No source change needed there.
+
+An initial source patch for the orchestration helper failed its exact
+replacement guard; no edit was published by that attempt. Corrected
+the anchor and committed the verified source. No failed case was
+discarded to produce a pass. Full mixed executable, edited compatibility
+orchestration/import closure, and original C restoration/measurement
+include graphs remain unexecuted. No full acceptance gate newly closed:
+3 scoped passes, 5 partial, 3 open, 1 deferred. Original 32+32 restore,
+V38/V39, 36 matched V40 operation trials, mixed/model accuracy/resource
+evaluation and topology authorization still open. No live R2 execution,
+production storage selection, main merge or deployment.
