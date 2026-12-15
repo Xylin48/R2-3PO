@@ -57,6 +57,17 @@ static inline int r2_ci_workspace_refresh_observe_using(sqlite3 *index,const R2C
     return rc;
 }
 
+/* The source read has no workspace transaction. Recheck the selected
+ * snapshot, not just the persistent identities: a suspended or replaced
+ * activation must not authorize consolidation or advance a visit. */
+static inline int r2_ci_workspace_refresh_snapshot_same(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIWorkspace *selected)
+{
+    R2CICoordinator actual={0};R2CIWorkspace current={0};
+    return !r2_ci_coordinator_binding_snapshot(work,queue,index,&actual,&current) &&
+        r2_ci_coordinator_same(binding,&actual) && r2_ci_workspace_equal(selected,&current);
+}
+
 /* 1 observed one cue; 0 no active cue in the finite range; -1 error.
  * Source unavailability is an observation, not a failed unit. No source
  * payload escapes this interface and no workspace transaction is held
@@ -88,8 +99,7 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
        revised conversation was produced or the native probe failed.
        Do not skip a disposable cue visit or report progress against
        another store. Retain any committed native registry observation. */
-    if(r2_ci_coordinator_binding(work,queue,index,&actual) ||
-        !r2_ci_coordinator_same(binding,&actual)) {
+    if(!r2_ci_workspace_refresh_snapshot_same(binding,work,queue,index,&w)) {
         if(fault) *fault=(R2CIPageFault){0};
         return -1;
     }
@@ -101,8 +111,14 @@ static inline int r2_ci_workspace_refresh_next_observed(const R2CICoordinator *b
             r2_ci_job_enqueue_bound(queue,&binding->queue,&binding->target,&v.latest,&v.job)) {
             /* The bound enqueue can discover a replacement after the
                preflight. Distinguish this from a local admission fault. */
-            if(fault && (r2_ci_coordinator_binding(work,queue,index,&actual) ||
-                !r2_ci_coordinator_same(binding,&actual))) *fault=(R2CIPageFault){0};
+            if(fault && !r2_ci_workspace_refresh_snapshot_same(binding,work,queue,index,&w))
+                *fault=(R2CIPageFault){0};
+            return -1;
+        }
+        /* The admitted job remains durable; it does not prove the
+           selected activation still belongs to the current snapshot. */
+        if(!r2_ci_workspace_refresh_snapshot_same(binding,work,queue,index,&w)) {
+            if(fault) *fault=(R2CIPageFault){0};
             return -1;
         }
     }
