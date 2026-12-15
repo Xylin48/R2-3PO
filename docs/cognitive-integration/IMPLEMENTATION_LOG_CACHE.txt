@@ -12343,3 +12343,94 @@ outstanding. Gate ledger unchanged: 3 scoped passes, 5 partial,
 3 open, 1 deferred. No production topology selection, schema change,
 main merge, physical deployment or execution, startup/model routing
 change or Living Colors/Alternate Self Lab integration.
+
+
+2026-12-15 — P5 Phase G continuation, audits 870n4–870nc
+Starting exact branch HEAD 8a6eaf9482e81911c29304889b2b0a2c539202f7.
+READ_FIRST and relevant workbook II/III/IV/V excerpts plus preceding
+Phase G/cache checkpoints reviewed; full historical reread outstanding.
+
+870n4 025d91e11e06d7598f4d053a7df688c201dc47f3
+  Shared r2_ci_revision_continues predicate: identical valid key,
+  resolved/present receipt, nondecreasing observation/revision,
+  matching same-revision digest, revision delta <= observation delta.
+  A necessary condition, not general lineage authentication.
+870n5 37c710659c5d450a43950e820a5d6232dad08d37
+  Explicit workspace rebind uses shared predicate.
+870n6 24a39f25407a33e7d60162593fe850575f76f172
+  Original single-index cue refresh admits only forward revisions
+  consistent with the saved activation, not every nonmatching receipt.
+870n7 bae88835899528e5165ea1a4d4174f14c554ad4f
+  Same forward-correction rule in prepared split cue refresh.
+870n8 634b7d6cfd36da4eb6cd00c10139329ed9ecb7fb
+  Single-index cue refresh also compares entire bounded workspace
+  snapshot and coordinator identities after source callback and
+  after queue admission. Changed selection clears local fault
+  attribution and refuses cursor progress. Independently committed
+  observations/jobs remain durable. No cross-store atomicity claim.
+870n9 9a6790da253cd58466755ff5f95ddf0467b405c4
+  Extend actual native revision fixture for continuation order,
+  invalid counter/digest/status cases and later revision with earlier
+  content after source deletion/restoration.
+870na d421e77cb7a7029e1c12e09b53192b52f56c4991
+  Extend original cue refresh component fixture for real SQLite
+  backup forks (lower/same revision) and actual suspension during
+  native callback. This fixture has not been compiled or executed;
+  full coordinator/handoff closure not locally materialized.
+870nb e9fc45b0804723b04c6b4eb89aa21491ec80eab1
+  Original persisted workspace fixture now includes a real source
+  and index fork with equal observation but higher content revision.
+  Exact old header fails this assertion; corrected header refuses
+  rebind without modifying selected workspace.
+870nc 3d8dc2c74e932165da53eebf0d32df2310cdeee4
+  Phase G ledger updated, no acceptance gate upgraded.
+
+Actual final verification:
+- Extracted C revision predicate/supporting types from pinned source:
+  7035 bytes, FNV32 8b6612fe, SHA256
+  b6ac5c7ab0d130d7985487b1bf5462e580e5ebf7f63426371eff44f06b293029.
+  Local independent test SHA256
+  0c9028fcd4d8e15fd1b9277e43d3ec75b5d979aaf205f6e717a436802c7f4c3c.
+  2592 valid small counter/digest combinations and 14 boundary,
+  identity, status and null cases: 2606 pass per build, ordinary
+  and ASan/UBSan. Not a native acceptance matrix.
+- Two original native fixture families, four final executions:
+  cognitive_revision_runtime and cognitive_workspace_runtime,
+  ordinary and separate ASan/UBSan per family, all pass.
+  Strict C11 -Wall -Wextra -Werror -pedantic -UNDEBUG;
+  sanitizer no recovery, frame pointer, non-PIE, leak detection.
+  Actual SQLite/OpenSSL, temporary source and index copies.
+- One deliberate pre-fix failure: original workspace header
+  0bfd88da57ee1a2a8dab1d7381b3aa4a1326fde7 reconstructed and
+  verified by Git blob hash, using new workspace fixture.
+  Exit 134 at the fork_index/fork_b assertion (line 110).
+  Current exact header passes both builds; previous header restored
+  only in the isolated local negative-control run, never in Git.
+- Ten distinct current exact source blob checks:
+  r2_ci_episode_sqlite.h 2f4453baf0762ce986193e9c02ab7ad30042a7b7
+  r2_ci_resolve.h 9f069c6bc00ff879a580ba5ab20ab5eeaaa54716
+  r2_ci_revision.h 6bf4636c4fc94daad0e44e06fcb4d39d887ea483
+  r2_ci_workspace.h 4635241a5b716300f8b5a52053459e3c45dd1276
+  r2_evidence.h 2699e2479d21c0109c8e6d296a12894ae0a1f132
+  r2_evidence_identity.h 3729c7e7e7d5425f3f348f4fb4f1584aee158d25
+  r2_evidence_identity_sqlite.h 2e6bf80c25efa613869ff3955659307ec5565d5b
+  r2_evidence_sqlite.h 9fa8b65d092071015a4a688d00619f21a8f74313
+  tests/cognitive_revision_runtime.c 4c9f7f8aa4795f8accf11fbe77d63345034c297c
+  tests/cognitive_workspace_runtime.c b793b4b6366d263209a4e5a25fbfdb143955aeb7.
+  Local raw evidence /tmp/r2-870na; not uploaded. One failed
+  compressed transfer and one initial transcription hash mismatch
+  were rejected/corrected before native verification. No unverified
+  material counted as exact. Repeated successful executions are
+  not added to final unique build/fixture counts.
+
+G08/G09 strengthened; three scoped passes, five partial, three open,
+one deferred. Direct Git checkout DNS and missing libpulse
+development metadata remain blockers; original 32+32 restoration,
+ten pending operation cases, V38/V39 native transitions, 36 V40
+matched trials and model/mixed accuracy/resource comparison
+remain outstanding. Next dependent evidence is the complete original
+workspace-refresh/coordinator/handoff and prepared cue-refresh
+closures, then the remaining full original acceptance work.
+No topology authorization, schema change, startup/model routing
+change, physical R2 launch, deployment, main merge or deferred
+subsystem integration.
