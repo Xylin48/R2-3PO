@@ -8,6 +8,7 @@ from pathlib import Path
 import os
 import signal
 import subprocess
+import threading
 import time
 
 from r2_cognitive_resource_observation import storage_snapshot
@@ -36,23 +37,48 @@ def measured(argv, root, paths, timeout=900, interval=.05):
         start = time.monotonic()
         child = subprocess.Popen(argv, cwd=root, stdout=output, stderr=errors,
                                  start_new_session=True)
+        # A blocking per-PID reaper timestamps exit independently of the
+        # sampling interval. Polling wait4 would quantize short trials by
+        # up to one entire interval and bias a fast layout comparison.
+        finished = threading.Event()
+        result = {}
+
+        def reap():
+            try:
+                _, status, usage = os.wait4(child.pid, 0)
+                result.update(status=status, usage=usage, elapsed=time.monotonic() - start)
+            except BaseException as error:
+                result["error"] = error
+            finally:
+                finished.set()
+
+        waiter = threading.Thread(target=reap)
+        started = False
         try:
-            while True:
-                pid, status, usage = os.wait4(child.pid, os.WNOHANG)
-                if pid:
-                    child.returncode = os.waitstatus_to_exitcode(status)
-                    elapsed = time.monotonic() - start
-                    break
-                if time.monotonic() - start >= timeout:
+            waiter.start()
+            started = True
+            while not finished.is_set():
+                remaining = timeout - (time.monotonic() - start)
+                if remaining <= 0:
                     raise subprocess.TimeoutExpired(argv, timeout)
                 sample()
-                time.sleep(min(interval, max(0, timeout - (time.monotonic() - start))))
+                finished.wait(min(interval, max(0, timeout - (time.monotonic() - start))))
+            waiter.join()
+            if "error" in result:
+                raise result["error"]
+            child.returncode = os.waitstatus_to_exitcode(result["status"])
+            elapsed, usage = result["elapsed"], result["usage"]
         except BaseException:
-            if child.returncode is None:
+            if not finished.is_set():
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+            if started:
+                waiter.join()
+                if "status" in result:
+                    child.returncode = os.waitstatus_to_exitcode(result["status"])
+            else:
                 _, status, _ = os.wait4(child.pid, 0)
                 child.returncode = os.waitstatus_to_exitcode(status)
             raise
