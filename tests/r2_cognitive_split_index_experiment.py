@@ -10,10 +10,10 @@ from tempfile import NamedTemporaryFile
 from r2_cognitive_projection_experiment import Binding, INDEX_APPLICATION_ID, TABLES, install_capture, one, transaction
 from r2_cognitive_projection_delivery_experiment import KNOWLEDGE_APPLICATION_ID
 from r2_cognitive_single_file import (
-    audit, check_integrity, copy_table, objects, sequence_rows,
-    validate_local_dependencies,
+    audit, check_integrity, compare_table_rows, copy_table, objects, private_assembly,
+    sequence_rows, validate_local_dependencies,
 )
-from r2_cognitive_topology_inventory import index_partition, schema_catalog
+from r2_cognitive_topology_inventory import index_partition, schema_catalog, schema_catalog_tx
 from r2_cognitive_projection_group_experiment import install_groups
 from r2_cognitive_projection_group_delivery_experiment import (
     GroupDelivery, prepare_source, prepare_target, source_cursor, target_cursor,
@@ -70,7 +70,8 @@ def role_objects(catalog, role, tables, triggers):
 
 
 def assemble_role(source, target, catalog, tables, application_id):
-    if objects(target) or one(target, "PRAGMA main.application_id") != (0,):
+    if (target.in_transaction or objects(target) or one(target, "PRAGMA main.application_id") != (0,) or
+            one(target, "PRAGMA main.user_version") != (0,)):
         raise ValueError("split destination must be empty and unused")
     if one(target, "PRAGMA foreign_keys") != (0,):
         raise ValueError("split destination requires detached bulk assembly")
@@ -81,8 +82,9 @@ def assemble_role(source, target, catalog, tables, application_id):
         for table in sorted(tables):
             copy_table(source, target, table)
         sequences = [row for row in sequence_rows(source) if row[0] in tables]
-        target.execute("DELETE FROM main.sqlite_sequence")
-        target.executemany("INSERT INTO main.sqlite_sequence(name,seq) VALUES(?,?)", sequences)
+        if target.execute("SELECT 1 FROM main.sqlite_schema WHERE name='sqlite_sequence'").fetchone():
+            target.execute("DELETE FROM main.sqlite_sequence")
+            target.executemany("INSERT INTO main.sqlite_sequence(name,seq) VALUES(?,?)", sequences)
         for kind, name, owner, sql in catalog:
             if kind in ("index", "trigger"):
                 target.execute(sql)
@@ -111,26 +113,88 @@ def verify_placement(original, rebuilt, role, tables, triggers):
         raise ValueError("prepared split dependency identities differ")
 
 
+def verify_assembled_role(source, path, tables, application_id, seal):
+    if audit._existing_sqlite_paths(path) != [path]:
+        raise ValueError("assembled role is not a standalone SQLite file")
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("PRAGMA foreign_keys=ON")
+        with transaction(db):
+            if (one(db, "PRAGMA main.application_id") != (application_id,) or
+                    one(db, "PRAGMA main.user_version") != (1,) or split_catalog_digest(db) != seal):
+                raise ValueError("reopened split role identity differs")
+            for table in sorted(tables):
+                compare_table_rows(source, db, table, table)
+            if sequence_rows(db) != [row for row in sequence_rows(source) if row[0] in tables]:
+                raise ValueError("reopened split allocation sequence differs")
+            check_integrity(db)
+    if audit._existing_sqlite_paths(path) != [path]:
+        raise ValueError("reopened role has SQLite sidecars")
+
+
 def assemble_index(index: Path, output: Path):
-    """Use a stopped, private prepared index. Return only after both roles verify."""
-    catalog = schema_catalog(index)
-    tables, triggers = placement(catalog)
-    output.mkdir()
+    """Publish both verified private roles together from one stopped snapshot.
+
+    The directory leases protect cooperating offline users. This is not
+    live migration or a substitute for stopping independent source owners.
+    """
+    index, output = Path(index), Path(output)
+    original_output = output
+    index, output = index.absolute(), output.absolute()
+    for path in (index, output):
+        audit._reject_snapshot_symlink_components(path)
+    if not index.is_file() or not output.parent.is_dir():
+        raise ValueError("prepared index and destination parent must exist")
+    if output.exists():
+        raise FileExistsError("split destination must be new")
+    source_identity = index.stat()
+    def validate_source():
+        audit._reject_snapshot_symlink_components(index)
+        info = index.stat()
+        if (info.st_dev, info.st_ino) != (source_identity.st_dev, source_identity.st_ino):
+            raise ValueError("prepared index identity changed")
+
     report = {}
-    uri = index.resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as source, transaction(source):
-        if (one(source, "PRAGMA main.application_id") != (INDEX_APPLICATION_ID,) or
-                one(source, "PRAGMA main.user_version") != (1,)):
-            raise ValueError("unexpected prepared index identity")
-        original = objects(source)
-        for role, application_id in (("episodic", INDEX_APPLICATION_ID),
-                                     ("knowledge", KNOWLEDGE_APPLICATION_ID)):
-            path = output / f"{role}.db"
-            with closing(sqlite3.connect(path, isolation_level=None)) as target:
-                seal = assemble_role(source, target, role_objects(original, role, tables[role], triggers),
-                                     tables[role], application_id)
-            verify_placement(catalog, schema_catalog(path), role, tables[role], triggers)
-            report[role] = (path, seal)
+    uri = index.as_uri() + "?mode=ro"
+    with audit._exclusive_native_directory(index.parent) as native_fd, audit._exclusive_snapshot_directories(
+            native_fd, index.parent, None, output.parent) as validate, private_assembly(
+                output.parent) as (stage, parent_fd, validate_stage):
+        validate()
+        validate_stage()
+        validate_source()
+        with closing(sqlite3.connect(uri, uri=True)) as source:
+            source.execute("PRAGMA query_only=ON")
+            source.execute("PRAGMA foreign_keys=ON")
+            with transaction(source):
+                if (one(source, "PRAGMA main.application_id") != (INDEX_APPLICATION_ID,) or
+                        one(source, "PRAGMA main.user_version") != (1,)):
+                    raise ValueError("unexpected prepared index identity")
+                catalog = schema_catalog_tx(source)
+                tables, triggers = placement(catalog)
+                original = objects(source)
+                for role, application_id in (("episodic", INDEX_APPLICATION_ID),
+                                             ("knowledge", KNOWLEDGE_APPLICATION_ID)):
+                    path = stage / f"{role}.db"
+                    with closing(sqlite3.connect(path, isolation_level=None)) as target:
+                        seal = assemble_role(source, target, role_objects(original, role, tables[role], triggers),
+                                             tables[role], application_id)
+                    verify_placement(catalog, schema_catalog(path), role, tables[role], triggers)
+                    verify_assembled_role(source, path, tables[role], application_id, seal)
+                    with path.open("rb") as stream:
+                        os.fsync(stream.fileno())
+                    report[role] = (original_output / path.name, seal)
+                if {path.name for path in stage.iterdir()} != {"episodic.db", "knowledge.db"}:
+                    raise ValueError("unexpected split staging inventory")
+                validate()
+                validate_stage()
+                validate_source()
+                audit._reject_snapshot_symlink_components(output)
+                audit._sync_directory(stage)
+                audit._rename_new_directory(stage, output)
+                try:
+                    os.fsync(parent_fd)
+                except OSError as error:
+                    raise OSError("split published; directory durability not confirmed") from error
     return report
 
 
