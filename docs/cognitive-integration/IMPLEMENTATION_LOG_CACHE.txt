@@ -11068,3 +11068,116 @@ No production C owner change, topology selection, main merge, deployment
 or live R2 execution. Next run exact complete-checkout native checkpoint
 and single-file binding jobs, remaining native suite and matched
 executable workload; retain receipt boundary and corpus coverage fixes.
+
+
+2026-12-15 — Audits 870hi–870hz: historical integrity, native reopen and
+V40 incomplete-result retention.
+
+- 870hi ab5c8304cc026836fa0b8576e3aba43f61de3d5c: reverse reconstruction
+  of canonical enrollment state from validated ordered transition images.
+- 870hj a3eda85e6fcaec0dda038169526ac9d08de0a0c0: require independent
+  history audit in actual detached paired/coordinated acceptance.
+- 870hk 0b8850e23e02074970a15c2d0a98eac0e421a2df: reject unowned/shared
+  snapshots and disabled assertions; final verifier
+  b9545126f2db195c27a77c8e9059ef5a6687888e.
+- 870hl 0ae74a1b7be48c5265c5d506aeae755431000d8f: five history test
+  methods (blob 7f6b923d5589f140cf3d19646b13721a3a170f0d) passed;
+  both journal modes exercised. Repeated updates, key movement, reference
+  REPLACE, read-only audit, identical unjournaled drift, coherent reseal
+  and discontinuous history. Existing current-cut and hash-only checks
+  accepted the three invalid cases; full audit refused them.
+- 870hm b0c1abdc0631cd0480ebc8ec7703ecf8a6b4c0e5: native full source
+  group/event and replacement span coverage scan, including pending
+  suffix; group header 87cfcc7844fcdb7041c09ead5b4e20ad0db39edc.
+- 870hn de8f1f5d4dba1f35573f2188ad8079c7bbf8f0e9: require scan on
+  initial four-role prepared opening under source reservation. Retain
+  existing limited recurrent open-state check. Header
+  4f92e305b25265d7e1c8e661934018a69f67067c.
+- 870ho b08d4754406e1c44bb177cff19c68cc42787b606: native fixture history
+  and audit modes; blob 61aec4bf02ea319008dcbf4ab6d4c8b6fa180607.
+- 870hp 6233fab24367516be0bec15f85b16dd36f02442a: expanded native
+  cross-language driver 096ea55fbdd21afcffaebcfd4df7314e014f34f4.
+  54/54 checks passed, then repeated with ASan/UBSan; 34 additional
+  cases and 20 prior reruns. Valid pending history does not authorize
+  current reads.
+- 870hq 3342c83e5ad18bf0ac1143613b66d4bb5e23f49c: actual Python paired
+  and coordinated checkpoint tests ceeb18fa5c1b42e2bbd6b99e3e22c95760e418ad.
+  Two methods passed across both journals, invalid capture/resealed
+  restore refused with staging cleanup and original seal preservation.
+- 870hr 564b415d613df9feec20b79a250f4a8d9698d94e: separate history
+  predicate; final paired owner ec795a68c278609e4af132e7a010733086638801.
+  Coordinated owner unchanged cc9df33de9276800a2d96f650b9b11c01d75769b.
+- 870hs a859b57956f7be4e48f467fc40420f94ecd2666f and
+  870ht 34ea2addc76fd762bddeaeaae566ec9824bfaa63: explicitly toy
+  publication tests substitute their own semantic predicate; previous
+  paired 32/32 and coordinated 26/26 checks passed again.
+- 870hu 88d87acb6315314f375ac791ec589716a41f1629: V40 orchestration
+  935a8fa07c2d157e04b0320ca2880a195a03d2a0 preserves exact ordered
+  planned inventory, completed results, failed stage and later
+  unstarted entries; incomplete exit 2, no automatic retry, original
+  corpus/control, overlap and live-drain acceptance preserved.
+- 870hv f00fb278b3be22b488479cd4ab10c8827112d627: real mixed driver
+  delegates to helper, existing trial implementation unchanged.
+  Mixed blob 911265ff21cab9a0fe1fe98a019626b3ea92428a inspected, not run.
+- 870hw 7ac3ebf60b2faedb8ce06cbc4cc30edc47e37c49: eight orchestration
+  methods passed on synthetic callbacks and real failed child;
+  test 8854f7883dbd0f2f1238214e85c367be58dd72c2. Combined Python
+  suite 29/29 methods, 15 new and 14 prior reruns.
+- 870hx 8601a8e1b1d8924a7f8714471528d8c22e8d0924: actual four-connection
+  native opener regression 11fcee8e9b1b75b8e795d07e98924addb4bc95f1.
+  30/30 checks passed in DELETE/WAL and again with ASan/UBSan.
+  Exact previous opener 5a258f8bf11e041c50ae7934ec4658beb340b4f7
+  rebuilt with the remaining local dependencies and accepted an orphan
+  span at zero cut (negative control); new opener refuses. Old-event
+  drift refused in current, pending and replay states. All valid
+  opens retain logical contents and all closes release directory locks.
+- 870hy d7009e7dfc6e0b38bd397fe43981864b35a2d1c8: invoke new driver
+  from existing prepared open fixture; no additional job/C dependency.
+  Updated wrapper 5255d83497be884c2dd90e51539e865d9c3e8237; original
+  toy fixture section not rerun in this session.
+- 870hz edb8e997582e1b3a96dab3e44707019186589e2a: Phase G ledger
+  records exact scope and remaining gates.
+
+Native verification reproduced both complete local header graphs and
+matched Git blobs. Opener C driver 87031a7bb023cc3a4122e92b7f438a598a221906;
+headers layout_guard 7a49f22a6373eb856dfbda0ba2ccb560944a57e6,
+native_paths 70a1df61ae8c15547c440557aed11542a08941f9,
+prepared_apply 3aea244a4d9241dbd346864de0405abf5caa3a2e,
+prepared_cut 5b00765f0baa09b4df516888c5108a1349fedf0e,
+prepared_delivery b9b11a74050dc644e8cb9f775a050eb6211033f5,
+prepared_group 87cfcc7844fcdb7041c09ead5b4e20ad0db39edc,
+prepared_open 4f92e305b25265d7e1c8e661934018a69f67067c,
+prepared_role c8661aa3f42001ee1c0f3a0a06be69ebeb11d138,
+prepared_source ab3d92f859be5e81226cb1f816784093969c017d,
+prepared_write ae7e2447fbb4caaf5cd8499e8985aef7c80496ab,
+store_paths f7326ba5510eb110b1d596052edc5581b54b7e40,
+native_provision 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c.
+Strict C11 -Wall -Wextra -Werror -O1, linked sqlite3, crypto, json-c;
+sanitizer reruns add -fsanitize=address,undefined -fno-omit-frame-pointer
+-no-pie. Native unique additions 64 (34 cut, 30 open); sanitizer
+repetitions and other regression reruns not new cases. Native opener
+scans authenticated history but does not reverse reconstruct seed.
+Python reconstruction is offline and costs memory proportional to peak
+reconstructed canonical state; no full-scale startup measurement.
+
+Actual Python projection owners, checkpoint owners, and tests matched
+repository blobs. Larger audit_r2_databases.py
+dcc63762c0aa9b706f55f18e733c22b9150abdf5 (lines 62–154, 168–284,
+447–497, 586–615, 1543–1556), split-index
+3ac89e36f2d9d8188339af189f42b6d18b61d6c0 (lines 137–197),
+and single-file 3266cde6a020bf7fd14167ba3080ded120722cd2 were
+reconstructed only for exercised functions; synthetic payload schemas,
+not original installed native set. V40 tests cover ordinary exception
+retention, not hard termination or actual workload performance.
+
+Starting HEAD bdd97cbd7fcc5bbfdf4550687bd5f62376f73ae6. READ_FIRST,
+latest implementation-log tail and relevant workbook sections reviewed;
+full five-volume and historical log reread not completed. DNS failure
+prevents full checkout; libpulse development metadata unavailable.
+Original C-generated coordinated restore/continued operation (32 planned
+cases), legacy/installed compatibility, full native suite, complete
+schema inventory, actual V40 resource/accuracy evidence remain open.
+Next execute complete-checkout native checkpoint and single-file binding,
+installed compatibility and matched executable trials. Fixed ledger:
+three scoped passes, five partial, three open, one deferred.
+No topology selection, live robot execution, deployment or main merge.
