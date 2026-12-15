@@ -1996,3 +1996,69 @@ remain outstanding. Relevant workbook sections and prior implementation
 records were reviewed; the complete historical five-volume/all-log
 reread remains outstanding. No live robot, deployment, native owner
 schema changes, main merge, startup prompt or deferred subsystem changes.
+
+
+### Canonical identity, restored activation continuity, and continuation receipts (870ms–870n1)
+
+Canonical reference allocation now reads the original key before writing,
+uses an explicit insert only for an absent reference, checks exactly one
+direct change, and verifies that the allocated row ID is the ID returned
+for the exact key. Standalone calls own their transaction; existing
+transaction callers retain ownership and must roll back failure.
+Association use telemetry now verifies the directed mapping before and
+after incrementing the use count in the same transaction. A trigger that
+replaces a newly allocated canonical ID or remaps an edge during telemetry
+was reproduced against the old original owner code; both are refused
+by the corrected owner. Prepared consolidation's authorizer and
+transaction caller were source-reviewed, not executed as a full closure.
+
+Workspace rebinding previously checked only observation monotonicity
+against its saved activation. Two separate original-code failures were
+reproduced with actual sqlite3_backup copies of the earlier native
+source and index, followed by actual owner refreshes: an older content
+revision after observation catch-up, and a divergent digest assigned the
+same revision number. Both now refuse rebinding without changing the
+workspace, while matching receipts and genuine newer revisions retain
+existing behavior. This is not proof of lineage for arbitrary divergent
+histories with higher revision numbers.
+
+The original prepared-set restoration driver retains per-directory
+continuation receipts: role/native/marker inode identities, sealed
+native main-file bytes, marker bytes, actual journal modes, child-start
+and exit evidence and verified readback, plus timeout output. The live
+and restored fixtures have independent file identities; each preserves
+its own identities across replay. Derived progress is allowed. An
+explicit initial continuation option permits the empty WAL/SHM artifacts
+of earlier stopped read-only verification, not a payload-bearing WAL;
+original seed sealing remains strict. Five real SQLite continuation
+tests pass, including byte-identical file replacement, native/marker
+changes, legal derived progress and independent copies. The edited
+original driver is source-reviewed; its full import and native closure
+were not executed.
+
+Eighteen original native standalone fixture families pass ordinary and
+separate ASan/UBSan builds (36 final successful executions), extending
+the previous fourteen with workspace persistence, native store locks,
+prepared store paths and SQLite profiling. Four separate deliberate
+old-code failures reproduced the defects above. Four same-file
+baseline/candidate revision/registry sequences pass (16 children,
+DELETE/WAL and ordinary/sanitizer). The original native provisioning
+owner also passes all ten existing installation-receipt methods with
+each build, using synthetic SQLite role schemas, covering fresh, legacy
+and complete reservations and generation/file/witness preservation.
+These are not full executable first-install or migration tests.
+Five new continuation and nine existing pending-runner methods pass;
+the latter retain their documented synthetic controls. Fifty locally
+materialized current source blobs match the exact candidate tree.
+
+The G01/G07/G08/G09 component evidence is strengthened. The fixed gate
+ledger remains three scoped passes, five partial, three open and one
+deferred. Full native restoration (32+32), ten original pending cases,
+V38/V39 executable transitions, 36 matched V40 trials, mixed/model
+resource and accuracy comparison, and topology authorization remain
+outstanding. Direct checkout DNS and missing libpulse development
+metadata remain blockers; the additional consolidation header transfer
+failed exact hash verification and no handoff execution was counted.
+Full historical workbook/log reread remains outstanding. No live robot,
+deployment, main merge, topology selection, native owner schema change,
+startup/model change or deferred subsystem integration.
