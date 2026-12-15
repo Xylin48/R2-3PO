@@ -209,6 +209,42 @@ static inline int r2_ci_prepared_group_hash_tx(sqlite3 *db,const R2CIPreparedMan
     if(!ok) return -1;
     memcpy(out,digest,32);return 0;
 }
+/* Full source-history audit for initial prepared opening and detached
+ * acceptance, not a recurrent per-unit read. The caller owns a source
+ * snapshot with verified role identity. Check every sealed group (including
+ * pending groups), complete event coverage, and every replacement span.
+ * This authenticates retained bytes, not reconstruction of the seed rows. */
+static inline int r2_ci_prepared_history_tx(sqlite3 *db,const R2CIPreparedManifest *m,int64_t head)
+{
+    int64_t actual=0;
+    if(!m || head<0 || r2_ci_prepared_group_head_tx(db,&actual) || actual!=head) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
+        "SELECT first,last,digest FROM main.r2_ci_projection_group_v1 ORDER BY first;",-1,&st,NULL);
+    int64_t tail=0;int ok=rc==SQLITE_OK;
+    if(ok) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t first=sqlite3_column_int64(st,0),last=sqlite3_column_int64(st,1);
+        unsigned char seal[32];
+        if(tail==INT64_MAX || first!=tail+1 || last<first || last>head ||
+            !r2_ci_prepared_int(st,0,first) || !r2_ci_prepared_int(st,1,last) ||
+            r2_ci_prepared_group_hash_tx(db,m,first,last,seal) || !r2_ci_prepared_blob(st,2,seal,32)) {ok=0;break;}
+        tail=last;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok || rc!=SQLITE_DONE || tail!=head) return -1;
+    /* The group hashes reject overlapping/cross-boundary spans. Refuse
+     * orphan spans outside those groups, including at the zero cut. */
+    st=NULL;rc=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.r2_ci_projection_ref_replace_v1 "
+        "WHERE typeof(first)<>'integer' OR typeof(last)<>'integer' OR first<=0 OR last<first OR last>?;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,head);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,0) && sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    /* A gap/extra sequence not selected by any contiguous group must not
+     * survive merely because max(sequence) matches the durable high-water. */
+    st=NULL;rc=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.r2_ci_projection_event_v1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,head) && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
+}
 /* Return 1 for an authenticated group, 0 at the exact tail, -1 on
  * inconsistent history. The caller's cursor may not split a group. */
 static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedManifest *m,
