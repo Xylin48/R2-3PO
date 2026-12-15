@@ -2115,3 +2115,71 @@ workbook excerpts and READ_FIRST reviewed; full historical five-volume
 and all-log reread remains outstanding. No schema migration, topology
 selection, live robot execution, main merge, deployment or deferred
 subsystem integration.
+
+
+### Restored workspace publication and queued-work continuity (870ne–870nm)
+
+A workspace generation is a progress counter, not an exact description of
+the selected checkpoint. Two independent backups can advance to the same
+generation with different active selections. The persisted workspace
+owner now captures a canonical SHA-256 digest of the loaded checkpoint
+in RAM, including store token, generation, next ID, quota and ordered
+activation identities, source receipts and states. Publication checks
+that base inside the same write transaction before replacing any rows.
+Only a successful commit advances the saved RAM base. Exact stopped
+copies remain usable; an incompatible same-generation copy refuses
+publication, and commit denial preserves the old base for retry.
+This adds 32 bytes to the workspace object and bounded hashing over
+at most 64 activations; actual whole-model cost is not benchmarked.
+There is no new database column, format migration or general proof
+of arbitrary history lineage. First activation also validates both
+resolved receipt counters, rather than applying order checks only to
+rebinding existing activations.
+
+The shared queue admission owner now rejects an existing operation
+receipt newer in observation order than the replaying input. Equal or
+later observation of identical content reuses the original immutable
+job receipt; this aligns legacy admission with the prepared wrapper's
+existing check. Consolidation disposition requires compatible content
+history for resolved or missing observations before changing a claim.
+Lower revisions, equal-revision digest forks, impossible revision
+advances and missing at the admitted present revision cannot discard
+claimed work. A successor must have strictly higher content revision
+and a valid continuation from the admitted input. The prepared
+disposition and processing path uses the same condition, retaining
+the original owner-only negative observation and historical receipt
+semantics. This is a necessary continuity condition, not proof against
+all divergent histories with higher counters. No cross-store atomic
+commit or new recovery policy is asserted.
+
+The original workspace and consolidation fixtures now include actual
+SQLite backup forks, exact-copy publication, commit denial/retry,
+malformed initial receipt, earlier observation replay and retained
+claims. Their complete native include closures were not executed in
+this workload. Instead, three independently compiled component
+probes exercise the exact extracted workspace persistence, queue
+admission and queue claim/transition owners with real SQLite
+transactions, synthetic evidence receipts and narrow supporting
+definitions. All three pass ordinary and separate ASan/UBSan builds
+(six final executions). Four deliberate old-owner negative controls
+reproduce cross-fork checkpoint overwrite, malformed first activation,
+earlier replay admission and impossible successor transition; all exit
+134 at the new refusal assertion. The current and previous complete
+workspace header reconstructions match their Git blob hashes. Current
+and earlier consolidation prefixes match pinned lengths/FNV32; the
+complete consolidation header and prepared/native adapter closures
+were not locally compiled. The prepared integration changes are
+source-reviewed only. Repeated runs do not inflate unique counts.
+
+G08/G09 component evidence is strengthened; no full acceptance gate is
+upgraded. The fixed ledger remains three scoped passes, five partial,
+three open and one deferred. Direct checkout DNS, missing libpulse
+development metadata and incomplete dependency materialization remain
+limitations; a failed manual compressed transfer was discarded.
+Full original 32+32 restoration, ten original pending operations,
+V38/V39 executable transitions, 36 matched V40 trials, mixed/model
+accuracy and resource comparison, topology authorization and complete
+historical workbook/log reread remain outstanding. No production
+topology selection, schema migration, live R2 execution, deployment,
+main merge, startup/model routing change or deferred subsystem
+integration.
