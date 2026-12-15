@@ -1320,3 +1320,70 @@ resource/accuracy measurements remain open. Initial-open audit cost has
 not been measured at full historical scale. No topology selection, live
 robot execution, deployment or main merge. Ledger remains three scoped
 passes, five partial, three open, one deferred.
+
+
+### Closed single-file publication and exact data readback — Audits 870ib–870io
+
+The detached single-file publisher previously checked only the destination
+main pathname. A stale WAL, SHM, or rollback journal could remain beside a
+new candidate. Publication now checks the whole pathname family before
+assembly and immediately before the no-replacement link; the cooperating
+destination-parent lock is retained throughout. The private stage cleanup
+is anchored to the original parent inode and refuses removal of a
+replacement stage. If a parent is replaced, the original identifiable
+stage is removed and the unrelated replacement is preserved. A failure
+to fsync the parent after successful publication continues to retain the
+completed candidate and report uncertain directory durability. This is
+cooperating offline ownership, not protection against arbitrary external
+filesystem races.
+
+The SQLite-resolved dependency comparison was formerly only a fixture
+driver check after publication. It now belongs to the publisher. Compile
+the original role programs before copying, refuse unresolved/unobserved
+operations, and compare actual compiled foreign-key and trigger/view
+dependencies on the closed staged file under the explicit role renames.
+Identifier matching uses SQLite ASCII case semantics. The existing
+runtime driver shares this comparison implementation.
+
+The closed candidate is reopened read-only before publication. Compare
+its application/version, role source schemas, external source seal,
+independent original lineage, physical catalog hash, every original
+table's typed values (including generated values and hidden rowids),
+and original AUTOINCREMENT sequences. The assembly report is not the
+authority for original source identity or row count. Verify source seal
+again after final readback. Full row comparison is offline, in 256-row
+batches, and its full-history performance cost remains unmeasured.
+The same comparison helper is used by the precommit copy check; split
+assembly callers have not been rerun.
+
+Local verification used full Git-blob-matched single-file assembly
+module 6eef966692c19ea43d0dc6967846c79baf422e7a, original assembly test
+595bf8950d64aa37732c1ec7a73d4dcb2fc0fce0 and new publication test
+d37feb3ff7efab618352c4862a18b774e657a839. All 17 unittest methods passed:
+13 new publication methods plus four prior assembly methods. The actual
+SQLite catalog scanner was reconstructed from the inventory module
+93077d583e9dd1dd9c12aa71ed048516d2187d7d (ROLES through schema_catalog,
+8645 characters, FNV-1a 0xa636b632); actual cooperating directory lock and
+path helpers came from audit_r2_databases.py. The local harness substituted
+a small synthetic snapshot-creation/seal adapter for the remaining
+production audit module. Thus this is actual assembly, catalog, row
+readback and filesystem verification with synthetic role schemas, not
+execution against the complete native audit/snapshot implementation or
+production schemas. The original exact assembly blob
+3266cde6a020bf7fd14167ba3080ded120722cd2 reproduced both stale-WAL
+publication and publication of a same-count changed payload in the
+same local harness; the corrected module rejected both.
+
+The original-C coordinated restore driver now requires exact completed
+stage verification cursor/checksum, complete logical role-image equality
+between retained and restored continuation, and no logical role changes
+on receipt replay. The four boundary/two journal case count remains 32
+planned. This change is source-inspected, not an executed native test.
+
+Direct git ls-remote reproduced the GitHub DNS failure; libpulse
+development metadata remains unavailable. G03 is strengthened but still
+partial; full original C single-file binding and coordinated restore,
+legacy/installed migration, current full schema inventory, and actual
+matched resource/accuracy workloads remain open. Ledger unchanged:
+three scoped passes, five partial, three open, one deferred. No topology
+selection, live robot execution, deployment, or main merge.
