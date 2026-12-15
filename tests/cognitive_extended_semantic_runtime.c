@@ -268,11 +268,15 @@ static void verify_delivery(sqlite3 *index,const R2CIExtendedPending *pending,in
 
 /* Eligible extended history uses a model-fixture formation with quoted
  * endpoints and actual classified native roots, including a full reduction. */
-static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path,int seed_boundary)
+static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path,int seed_boundary,int64_t native_base)
 {
+    /* Only the retained-operation seed uses an installed native offset.
+       Other scenarios intentionally use their original fixed native IDs. */
+    assert(native_base>=0 && native_base<=INT64_MAX-roots &&
+        (!native_base || (seed_boundary>=1 && seed_boundary<=4 && !change_before_publish)));
     R2CICoordinator *b=&s->recurrent.maintenance;
     int64_t offer=0;
-    assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&g,1,2,&offer));
+    assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&g,native_base+1,native_base+2,&offer));
     R2CIFormationInput f={0};R2CIFormationDecision proposal={0};R2CIFormationResult formed={0};
     assert(r2_ci_scheduler_formation_next(s,reader,src,&f)==R2_CI_FORM_NEXT_INPUT);
     struct json_object *p=json_tokener_parse("{\"proposal\":{\"predicate\":\"reported preference\",\"scope\":\"fixture\","
@@ -280,7 +284,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     assert(p && !r2_ci_formation_parse(&f,p,&proposal));json_object_put(p);
     assert(!r2_ci_scheduler_formation_accept(s,&f,&proposal,reader,src,&formed) && formed.candidate>0);
     for(int i=3;i<=roots;i++) {
-        R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,i};
+        R2EvidenceKey key={g,R2_EVIDENCE_LIFE_LOG,native_base+i};
         assert(!r2_ci_candidate_add(s->index,formed.candidate,&key,1,reader,src));
     }
     if(change_before_publish==3) {
@@ -1354,6 +1358,37 @@ static void fixture_archived_inputs(sqlite3 *src)
         "VALUES(3,'conversation','2026-12-12 00:00:00');COMMIT;");
 }
 
+/* Append to an independently cloned, already initialized native memory
+ * store. Preserve all earlier event IDs, archived turns, pending rows and
+ * allocation high-water. The original empty-schema seed remains separate.
+ * The enclosing driver never passes an actual installed/user database. */
+static int64_t fixture_installed_inputs(sqlite3 *src)
+{
+    sql(src,"PRAGMA foreign_keys=ON;BEGIN IMMEDIATE;");
+    int64_t base=scalar(src,
+        "SELECT max(n) FROM (SELECT COALESCE(max(id),0) AS n FROM r2_log_events "
+        "UNION ALL SELECT COALESCE(max(id),0) FROM r2_log_conversations "
+        "UNION ALL SELECT COALESCE(max(seq),0) FROM sqlite_sequence "
+        "WHERE name IN ('r2_log_events','r2_log_conversations'));");
+    assert(base>=0 && base<=INT64_MAX-53);
+    char *statement=sqlite3_mprintf(
+        "WITH RECURSIVE ids(id,ordinal) AS (VALUES(%lld,1) UNION ALL "
+        "SELECT id+1,ordinal+1 FROM ids WHERE ordinal<53) "
+        "INSERT INTO r2_log_events(id,utc_time,local_time,monotonic_ms,category,event_type,summary,source) "
+        "SELECT id,'2026-12-12 00:00:00','2026-12-12 00:00:00',ordinal,'conversation','conversation_turn','test turn','r2_talk' FROM ids;"
+        "INSERT INTO r2_log_conversations(id,event_id,user_text,assistant_text) "
+        "SELECT id,id,printf('reported preference %%d',id-%lld),'assistant interpretation' FROM r2_log_events "
+        "WHERE id BETWEEN %lld AND %lld;"
+        "INSERT INTO r2_sensory_journal(event_id,journal_kind,indexed_utc) "
+        "VALUES(%lld,'conversation','2026-12-12 00:00:00');",
+        (long long)(base+1),(long long)base,(long long)(base+1),(long long)(base+53),(long long)(base+3));
+    assert(statement);
+    sql(src,statement);
+    sqlite3_free(statement);
+    sql(src,"COMMIT;");
+    return base;
+}
+
 static int seed_compatibility(const char *dir,int boundary,int executable)
 {
     char work[4096],queue[4096],index[4096],native[4096];
@@ -1369,7 +1404,9 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
     int flags=SQLITE_OPEN_READWRITE;
     if(!executable) flags|=SQLITE_OPEN_CREATE;
     assert(sqlite3_open_v2(native,&src,flags,NULL)==SQLITE_OK);
-    if(executable) fixture_archived_inputs(src);
+    int64_t native_base=0;
+    if(executable==2) native_base=fixture_installed_inputs(src);
+    else if(executable) fixture_archived_inputs(src);
     else fixture_native_inputs(src,boundary==9?106:53);
     R2EvidenceGeneration g={0};
     assert(!r2_evidence_generation_ensure(src,&g));
@@ -1389,7 +1426,7 @@ static int seed_compatibility(const char *dir,int boundary,int executable)
         puts("Seeded two original concurrent extended decisions");
         return 0;
     }
-    explicit_choice(&s,src,g,53,boundary==8?3:0,work,boundary);
+    explicit_choice(&s,src,g,53,boundary==8?3:0,work,boundary,native_base);
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1;")==(boundary>=5?0:1));
     if(boundary==5) {
         assert(scalar(s.work,"SELECT count(*) FROM ci_extended_assessment;")==53);
@@ -1439,7 +1476,7 @@ static int run(int eligible)
         return 0;
     }
     if(eligible>=1 && eligible<=5 && eligible!=3) {
-        explicit_choice(&s,src,g,ROOTS,eligible==2?1:eligible==4?2:eligible==5?3:0,work,0);
+        explicit_choice(&s,src,g,ROOTS,eligible==2?1:eligible==4?2:eligible==5?3:0,work,0,0);
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         return 0;
@@ -2746,6 +2783,9 @@ int main(int argc,char **argv)
     if(argc==4 && !strcmp(argv[1],"--seed-executable") &&
         strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
         return seed_compatibility(argv[2],argv[3][0]-'0',1);
+    if(argc==4 && !strcmp(argv[1],"--seed-installed") &&
+        strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
+        return seed_compatibility(argv[2],argv[3][0]-'0',2);
     if(argc!=1) return 2;
     assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));
     puts("Verified extended choice, publication, restart and revision-aware recall.");
