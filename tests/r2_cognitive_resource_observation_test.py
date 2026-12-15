@@ -196,5 +196,46 @@ class ResourceTest(unittest.TestCase):
                 resource_delta(before, after)
 
 
+    def test_exact_physical_scope_rejects_changed_paths_or_workspace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first, second = root / "first", root / "second"
+            first.mkdir()
+            second.mkdir()
+            layout = {"workspace": "w.db", "queue": "q.db", "index": "i.db"}
+            a = storage_snapshot(first, cognitive_paths=layout)
+            b = storage_snapshot(first, cognitive_paths=dict(reversed(list(layout.items()))))
+            self.assertEqual(a, b)
+            for other in (storage_snapshot(first, cognitive_paths={**layout, "index": "other.db"}),
+                          storage_snapshot(second, cognitive_paths=layout)):
+                with self.assertRaisesRegex(ValueError, "physical storage layouts"):
+                    resource_delta(a, other)
+            first.rename(root / "retired")
+            first.mkdir()
+            replacement = storage_snapshot(first, cognitive_paths=layout)
+            with self.assertRaisesRegex(ValueError, "workspace identities"):
+                resource_delta(a, replacement)
+
+    def test_same_start_tick_is_not_same_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fields = ["0"] * 20
+            fields[0], fields[19] = "S", "1001"
+            for pid in (42, 43):
+                process = root / str(pid)
+                process.mkdir()
+                (process / "stat").write_text(f"{pid} (fixture) " + " ".join(fields))
+                (process / "status").write_text("VmRSS: 10 kB\nVmHWM: 10 kB\n")
+            a = resources(42, root, proc_root=root, clock_ticks=100)
+            b = resources(43, root, proc_root=root, clock_ticks=100)
+            self.assertEqual(a["process_start_ticks"], b["process_start_ticks"])
+            self.assertEqual(a["process_pid"], 42)
+            with self.assertRaisesRegex(ValueError, "process identities"):
+                resource_delta(a, b)
+            (root / "42" / "stat").write_text("43 (fixture) " + " ".join(fields))
+            with self.assertRaisesRegex(RuntimeError, "PID differs"):
+                resources(42, root, proc_root=root, clock_ticks=100)
+
+
 if __name__ == "__main__":
     unittest.main()
