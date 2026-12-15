@@ -68,6 +68,10 @@ def measured(argv, root, paths, timeout=900, interval=.05):
                 raise result["error"]
             child.returncode = os.waitstatus_to_exitcode(result["status"])
             elapsed, usage = result["elapsed"], result["usage"]
+            # A slow storage sample may span the deadline and the child exit.
+            # Compare the reaper timestamp, not when the sampler returned.
+            if elapsed > timeout:
+                raise subprocess.TimeoutExpired(argv, timeout)
         except BaseException:
             if not finished.is_set():
                 try:
