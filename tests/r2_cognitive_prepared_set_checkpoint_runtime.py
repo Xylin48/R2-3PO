@@ -20,6 +20,8 @@ from r2_cognitive_split_index_experiment import assemble_index, enroll_index, op
 from r2_cognitive_prepared_cut_verification import check_cut, CURSORS
 from r2_cognitive_split_restore_publication_test import fail, no_stage
 from r2_cognitive_split_restore_experiment import verify_cut
+from r2_cognitive_table_image import logical_image, configure_journal, require_journal
+from r2_cognitive_layout_outcome import native_input_receipt
 from r2_cognitive_installed_native_seed import (
     INSTALLED_NATIVE, MEMORY, template_receipt, verify_installed_seed,
 )
@@ -30,11 +32,6 @@ NATIVE = ("native.db",)
 def read_rows(path, statement, parameters=()):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         return db.execute(statement, parameters).fetchall()
-
-
-def logical_image(path):
-    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        return tuple(db.iterdump())
 
 
 def role_images(root):
@@ -59,8 +56,11 @@ def stage_state(path, manifest):
     )
 
 
-def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, native_memory="native.db", initialized=False):
+def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, native_memory="native.db",
+                    initialized=False, *, journal):
     """Execute the original detached C lane after publication, never on the sealed snapshot."""
+    db_names = [*(f"{role}.db" for role in prepared.ROLES), *(f"native/{name}" for name in native_names)]
+    require_journal(root, db_names, journal)
     work = root / "workspace.db"
     native = root / "native" / native_memory
     [(receipt, manifest, operation)] = read_rows(work,
@@ -94,9 +94,11 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
             ]
     def call(mode="normal"):
+        require_journal(root, db_names, journal)
         p = subprocess.run([*argv, mode, str(receipt), *map(str, quota)],
                            capture_output=True, text=True, timeout=300)
         assert p.returncode == 0, (boundary, p.returncode, p.stdout, p.stderr)
+        require_journal(root, db_names, journal)
         result = tuple(map(int, p.stdout.strip().split(":")))
         transfer = 0
         if mode == "resume":
@@ -155,11 +157,11 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                 prepared.audit._copy_marker(template / MEMORY, seed / "native.db")
             subprocess.run([seed_builder, "--seed-installed" if initialized else "--seed-compatibility",
                             str(seed), str(boundary)], check=True, timeout=300)
+            seed_names = ("index", "work", "queue", "native.db")
+            seed_receipts = {name: native_input_receipt(seed / name, None) for name in seed_names}
             if initialized:
                 verify_installed_seed(template / MEMORY, seed / "native.db")
                 assert template_receipt(template) == original_template
-            seed_names = ("index", "work", "queue", "native.db")
-            seed_bytes = {name: (seed / name).read_bytes() for name in seed_names}
             for journal in ("DELETE", "WAL"):
                 base = Path(directory) / journal.lower()
                 base.mkdir()
@@ -169,6 +171,7 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                 for original, destination in (("work", "workspace.db"), ("queue", "queue.db"),
                                               ("native.db", "native/" + native_memory)):
                     clone(seed / original, live / destination)
+                    assert logical_image(seed / original) == logical_image(live / destination)
                 if initialized:
                     for name in native_names:
                         if name != native_memory:
@@ -179,12 +182,7 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                 db_names = [*(f"{role}.db" for role in prepared.ROLES), *(f"native/{name}" for name in native_names)]
 
                 def dump(root):
-                    result = {}
-                    for name in db_names:
-                        with closing(sqlite3.connect((root / name).resolve().as_uri() + "?mode=ro",
-                                                     uri=True)) as db:
-                            result[name] = list(db.iterdump())
-                    return result
+                    return {name: logical_image(root / name) for name in db_names}
 
                 def probe(root, mode="normal", job=0):
                     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
@@ -254,12 +252,24 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                 # The sealed source remains immutable. Compare resumed restored state
                 # with the independently retained uninterrupted fixture, after the
                 # negative restore cases have finished and all Python handles close.
-                expected = resume_extended(extended_binary, live, cut, delivery, boundary, native_names, native_memory, initialized)
-                actual = resume_extended(extended_binary, restored, cut, delivery, boundary, native_names, native_memory, initialized)
+                # Snapshot publication deliberately normalizes every backup to
+                # standalone DELETE mode. Only after exact restore acceptance
+                # may the private continuation switch to the selected mode.
+                # Never reconfigure the immutable sealed snapshot itself.
+                configure_journal(restored, db_names, journal)
+                require_journal(live, db_names, journal)
+                require_journal(restored, db_names, journal)
+                assert dump(live) == dump(restored) == original
+                assert prepared.checked_record(snapshot, selected)[0] == cut
+                expected = resume_extended(extended_binary, live, cut, delivery, boundary, native_names,
+                                           native_memory, initialized, journal=journal)
+                actual = resume_extended(extended_binary, restored, cut, delivery, boundary, native_names,
+                                         native_memory, initialized, journal=journal)
                 assert actual == expected, (boundary, journal, actual, expected)
                 assert prepared.checked_record(snapshot, selected)[0] == cut
                 checks += 1
-                assert all((seed / name).read_bytes() == image for name, image in seed_bytes.items())
+                for name, receipt in seed_receipts.items():
+                    native_input_receipt(seed / name, receipt["journal"], receipt)
     if initialized:
         assert template_receipt(template) == original_template
     scope = "five initialized native owners" if initialized else "one synthetic native owner"
