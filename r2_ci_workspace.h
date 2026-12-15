@@ -19,6 +19,9 @@ typedef struct {
 typedef struct {
     R2EvidenceGeneration store;
     int64_t generation,checkpoint,next_id;
+    /* In-memory receipt of the exact last loaded/committed checkpoint.
+       Not a new database field or a hash of native source text. */
+    unsigned char checkpoint_digest[R2_CI_DIGEST_BYTES];
     size_t count,quota[R2_CI_WORKSPACE_CLASSES];
     R2CIActivation items[R2_CI_WORKSPACE_MAX];
 } R2CIWorkspace;
@@ -45,6 +48,46 @@ static inline int r2_ci_workspace_valid(const R2CIWorkspace *w)
         for (size_t j=0;j<i;j++) if (a->id==w->items[j].id || r2_evidence_key_equal(&a->receipt.key,&w->items[j].receipt.key)) return 0;
     }
     return 1;
+}
+
+/* Canonical bounded checkpoint fingerprint. Ignore the RAM-only base
+ * receipt and checkpoint number; encode every persisted field explicitly.
+ * Item order is the owner's increasing activation-ID order. */
+static inline int r2_ci_workspace_digest(const R2CIWorkspace *w,unsigned char out[R2_CI_DIGEST_BYTES])
+{
+    if(!out) return -1;
+    memset(out,0,R2_CI_DIGEST_BYTES);
+    if(!r2_ci_workspace_valid(w) || !r2_evidence_generation_valid(&w->store)) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+    if(!ctx) return -1;
+    static const unsigned char domain[]="R2 workspace checkpoint v1";
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        EVP_DigestUpdate(ctx,domain,sizeof(domain))==1 &&
+        EVP_DigestUpdate(ctx,w->store.bytes,sizeof(w->store.bytes))==1 &&
+        r2_ci_digest_u64(ctx,(uint64_t)w->generation) &&
+        r2_ci_digest_u64(ctx,(uint64_t)w->next_id) &&
+        r2_ci_digest_u64(ctx,(uint64_t)w->count);
+    for(size_t i=0;ok && i<R2_CI_WORKSPACE_CLASSES;i++)
+        ok=r2_ci_digest_u64(ctx,(uint64_t)w->quota[i]);
+    for(size_t i=0;ok && i<w->count;i++) {
+        const R2CIActivation *a=&w->items[i];
+        const R2CIRevision *r=&a->receipt;
+        ok=(!i || w->items[i-1].id<a->id) &&
+            r2_ci_digest_u64(ctx,(uint64_t)a->id) &&
+            EVP_DigestUpdate(ctx,r->key.generation.bytes,sizeof(r->key.generation.bytes))==1 &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->key.owner) &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->key.id) &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->observation) &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->revision) &&
+            EVP_DigestUpdate(ctx,r->digest,sizeof(r->digest))==1 &&
+            r2_ci_digest_u64(ctx,(uint64_t)a->priority) &&
+            r2_ci_digest_u64(ctx,(uint64_t)a->state);
+    }
+    unsigned int n=0;
+    if(ok) ok=EVP_DigestFinal_ex(ctx,out,&n)==1 && n==R2_CI_DIGEST_BYTES;
+    EVP_MD_CTX_free(ctx);
+    if(!ok) memset(out,0,R2_CI_DIGEST_BYTES);
+    return ok?0:-1;
 }
 
 static inline int r2_ci_workspace_setup(R2CIWorkspace *w,const size_t quota[R2_CI_WORKSPACE_CLASSES])
@@ -221,7 +264,8 @@ static inline int r2_ci_workspace_load_tx(sqlite3 *db,R2CIWorkspace *out)
         memcpy(a->receipt.digest,d,32);a->receipt.status=R2_CI_RESOLVED;a->receipt.known=R2_CI_REV_PRESENT;
         a->priority=(R2CIFocusClass)priority;a->state=(R2CIActivationState)state;w.count++;
     }
-    if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_workspace_valid(&w)) return -1;
+    if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_workspace_valid(&w) ||
+        r2_ci_workspace_digest(&w,w.checkpoint_digest)) return -1;
     *out=w;return 0;
 }
 
@@ -247,8 +291,10 @@ static inline int r2_ci_workspace_equal(const R2CIWorkspace *a,const R2CIWorkspa
     return 1;
 }
 
-/* Persist one coherent bounded working set, not source data. Compare the
- * loaded checkpoint generation before writing, rejecting a stale writer.
+/* Persist one coherent bounded working set, not source data. Compare
+ * both the generation and exact loaded checkpoint receipt inside the
+ * write transaction. A copied branch can have the same counter but
+ * different activations; a counter alone is not a compare-and-swap.
  * Caller serializes access to RAM workspace and each SQLite connection. */
 static inline int r2_ci_workspace_checkpoint_tx(sqlite3 *db,const R2CIWorkspace *w)
 {
@@ -257,6 +303,7 @@ static inline int r2_ci_workspace_checkpoint_tx(sqlite3 *db,const R2CIWorkspace 
     R2CIWorkspace previous={0};
     int ok=r2_ci_workspace_load_tx(db,&previous)==0 && previous.generation==w->checkpoint &&
         !memcmp(previous.store.bytes,w->store.bytes,16) &&
+        !memcmp(previous.checkpoint_digest,w->checkpoint_digest,sizeof(w->checkpoint_digest)) &&
         !memcmp(previous.quota,w->quota,sizeof(w->quota)) && previous.next_id<=w->next_id;
     if (ok && w->generation==w->checkpoint) return r2_ci_workspace_equal(w,&previous)?0:-1;
     if (ok) ok=sqlite3_exec(db,"DELETE FROM main.ci_workspace_item;",NULL,NULL,NULL)==SQLITE_OK;
@@ -293,11 +340,15 @@ static inline int r2_ci_workspace_checkpoint_tx(sqlite3 *db,const R2CIWorkspace 
  * checkpoint; only the owner of a successful COMMIT may advance it. */
 static inline int r2_ci_workspace_checkpoint(sqlite3 *db,R2CIWorkspace *w)
 {
+    unsigned char digest[R2_CI_DIGEST_BYTES];
     if(!db || !w || !r2_ci_workspace_valid(w) || !sqlite3_get_autocommit(db) ||
-        !r2_ci_workspace_db_ready(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        !r2_ci_workspace_db_ready(db) || r2_ci_workspace_digest(w,digest) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int ok=!r2_ci_workspace_checkpoint_tx(db,w);
     if(r2_ci_finish(db,ok)) return -1;
-    w->checkpoint=w->generation;return 0;
+    w->checkpoint=w->generation;
+    memcpy(w->checkpoint_digest,digest,sizeof(digest));
+    return 0;
 }
 
 #endif
