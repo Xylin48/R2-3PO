@@ -115,6 +115,16 @@ def checked_snapshot(root, cut):
     return expected
 
 
+def verify_history_cut(source, target, delivery):
+    # The hot current-cut reader checks lineage, receipts and current
+    # row agreement. Publication of a detached image additionally
+    # requires the entire retained history to reach the sealed seed.
+    try:
+        audit_cut(source, target, delivery.schema, delivery.base, delivery.identity())
+    except (AssertionError, ValueError) as error:
+        raise ValueError("restored split history differs") from error
+
+
 def verify_cut(root, expected, delivery):
     with (closing(open_role(root, "episodic")) as source, closing(open_role(root, "knowledge")) as target,
           transaction(source), transaction(target)):
@@ -122,13 +132,7 @@ def verify_cut(root, expected, delivery):
         require_current_target(source, target, delivery, cut)
         if cut != expected:
             raise ValueError("restored split cut differs")
-        # The hot current-cut reader checks lineage, receipts and current
-        # row agreement. Publication of a detached image additionally
-        # requires the entire retained history to reach the sealed seed.
-        try:
-            audit_cut(source, target, delivery.schema, delivery.base, delivery.identity())
-        except (AssertionError, ValueError) as error:
-            raise ValueError("restored split history differs") from error
+        verify_history_cut(source, target, delivery)
         for db in (source, target):
             check_integrity(db)
 
