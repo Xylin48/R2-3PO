@@ -171,8 +171,11 @@ int main(int argc,char **argv)
         if(state!=R2_CI_KINTENT_PENDING || stage.position<=0 || stage.position>(INT64_MAX-3)/2) return 2;
         R2CIPreparedExtendedStageStatus n;
         do {
+            if(transfer>=2*stage.position+3) return 2;
+            transfer++;
             n=r2_ci_prepared_extended_stage_step(&p,quota,id,NULL,NULL);
-            if(++transfer>2*stage.position+3 || !r2_ci_prepared_aux_connections(&p) || f.reads) return 2;
+            if(!r2_ci_prepared_aux_connections(&p) || f.reads || !sqlite3_get_autocommit(native) ||
+                sqlite3_next_stmt(native,NULL)) return 2;
         } while(n==R2_CI_PREPARED_EXT_STAGE_ADVANCED);
         if(n!=R2_CI_PREPARED_EXT_STAGE_READY) return 2;
     }
