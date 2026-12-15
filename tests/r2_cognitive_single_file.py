@@ -18,7 +18,7 @@ import sqlite3
 import stat
 import tempfile
 
-from r2_cognitive_topology_inventory import ROLES, identifier, name_key
+from r2_cognitive_topology_inventory import ROLES, identifier, name_key, schema_catalog
 from r2_cognitive_topology_report import audit
 
 ROLE_IDS = {"workspace": 1379021655, "queue": 1379021656, "index": 1379021641}
@@ -361,6 +361,32 @@ def build(stores, dest, source_seal):
             "production_equivalence_proven": False}
 
 
+def compare_dependencies(original, merged):
+    """Compare SQLite-resolved dependencies under the explicit renames."""
+    ownership = {
+        "foreign_keys": ("source", "target"),
+        "compiled_accesses": ("source", "target"),
+        "unresolved_schema_accesses": ("source", "target"),
+    }
+    for key in ("compile_failures", "unobserved_schema_programs", "unsupported_view_operations"):
+        if any(catalog[key] for catalog in [merged, *original.values()]):
+            raise ValueError(f"prepared catalog has unverified program operations: {key}")
+    for key, identifiers in ownership.items():
+        expected = set()
+        for role, catalog in original.items():
+            renames = {name: PREFIX[role] + name
+                       for name in set(ROLE_LOCAL_TABLES) | ROLE_LOCAL_TRIGGERS} if role in PREFIX else {}
+            for edge in catalog[key]:
+                expected.add(tuple(sorted(
+                    (field, renames.get(value, value) if field in identifiers else value)
+                    for field, value in edge.items()
+                )))
+        actual = {tuple(sorted(edge.items())) for edge in merged[key]}
+        if actual != expected:
+            raise ValueError(f"merged catalog {key}: missing={sorted(expected-actual)!r}; "
+                             f"unexpected={sorted(actual-expected)!r}")
+
+
 def require_new_output(output):
     """Refuse the entire SQLite pathname family, including dangling links."""
     if any(p.is_symlink() for p in (output, *output.parents)) or output.exists():
@@ -429,6 +455,7 @@ def from_snapshot(snapshot, output):
         if manifest["status"] != "verified" or not manifest["cognitive_configured"] or not all(
                 f"Cognitive/{role}.db" in manifest["present"] for role in ROLES):
             raise ValueError("verified complete cognitive snapshot required")
+        original_dependencies = {role: schema_catalog(path) for role, path in paths.items()}
         sources = {role: stack.enter_context(closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)))
                    for role, path in paths.items()}
         for db in sources.values():
@@ -442,6 +469,7 @@ def from_snapshot(snapshot, output):
             raise ValueError("sealed source changed during assembly")
         if audit._existing_sqlite_paths(staged) != [staged] or not staged.is_file() or staged.is_symlink():
             raise ValueError("assembled prototype is not a standalone SQLite file")
+        compare_dependencies(original_dependencies, schema_catalog(staged))
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())
         # The destination parent is cooperatively locked throughout assembly.
