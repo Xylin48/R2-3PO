@@ -67,7 +67,7 @@ def run_boundary(binary, seed, boundary, journal):
                 assert before == (hashlib.sha256(native_path.read_bytes()).digest(), marker.read_bytes(), manifest.read_bytes())
                 assert work.execute("SELECT operation,state FROM ci_extended_decision_v1 WHERE receipt=?", (receipt,)).fetchone() == (operation, state_after)
                 assert rows_hash(source, schema) == base
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 for db in dbs:
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
