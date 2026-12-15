@@ -1773,3 +1773,78 @@ cases, V38/V39 executable compatibility, 36 matched V40 operation
 trials, ordinary mixed/model workloads and authorized topology decision
 remain outstanding. No production owner changes, live robot execution,
 deployment or main merge.
+
+
+### Mixed V40 measurement and exact native conversation continuity — Audits 870ll–870ly
+
+The detached mixed workload previously timed the entire writer invocation
+through connection close. A write blocked on SQLite's lock could therefore
+satisfy the concurrent-foreground requirement without acquiring a write
+transaction until after the foreground reply. The fixture now explicitly
+begins each private append with BEGIN IMMEDIATE, observes acquisition
+and successful commit, and records both the offered and acquired
+intervals. Only positive acquired/foreground interval intersections
+count for concurrent-write acceptance. Nonfinite, reversed and duplicate
+receipts are refused. Exact original synthetic payload and whole-batch
+rollback are retained; a missing native owner is never created by this
+writer. These are client-observed boundaries, not precise SQLite internal
+lock times or proof of overlapping model inference.
+
+Paired mixed workload repetitions now rotate all three modes through
+every position before reversing the cycle. Use three repetitions for a
+full positional rotation (six for all six permutations); fewer repetitions
+do not establish balanced ordering. This is a change to the detached
+experiment, not production scheduling. The original driver now accepts an
+existing empty private --output-dir to retain all trial directories and
+workload-progress.json. It writes complete progress images before builds
+and trials, after each result or failure, and at termination; a replacement
+image is published atomically only after strict JSON serialization.
+An interrupted run retains prior completed results and the interrupted
+stage. Assertions cannot be disabled in this acceptance runner. Default
+temporary operation remains supported. The revision-pinned wrapper can
+forward an absolute --output-dir to the archived driver.
+
+V38/V39's previous native_snapshot compared the linked Life Log event
+ID/category/type/source and exact archived conversation texts, but omitted
+the independent r2_log_conversations.id, other immutable event fields,
+pending archives and both AUTOINCREMENT high-water values. The candidate
+and pinned baseline Log.c schemas were reviewed. The original owner
+commits the event and pending archive in the same transaction, then
+publishes and acknowledges the archive in a second transaction. The new
+read-only receipt captures all conversation event IDs, independent archive
+IDs, pending membership, exact immutable metadata and payload digest,
+memory_saved and allocation sequences in one SQLite snapshot. It permits
+legitimate pending publication/acknowledgment and memory_saved advancement,
+but rejects identity replacement, lost or changed payload/metadata,
+missing archive and pending evidence, conflicting duplicate evidence,
+orphans, sequence regression and reuse of previously allocated identities.
+The strict complete-conversation contract is for this newly initialized
+detached V38/V39 fixture; it is not a repair or policy for arbitrary
+historical user databases. Existing native_snapshot API remains unchanged.
+Every compatibility transition retains this receipt in its evidence.
+
+Executed locally on exact Git-blob-matched Python files: 27 component
+unittest methods, 19 new and eight previous execution-orchestration
+reruns. Real SQLite lock contention in DELETE/WAL demonstrated offered
+overlap without acquired overlap; positive acquired overlap and failed
+batch rollback were verified. The actual orchestration helper was tested
+with explicit synthetic callbacks and a real failing compiler child.
+Exact baseline/candidate conversation table contracts were used in
+SQLite receipt tests including unchanged text with a replaced archive ID,
+embedded-NUL suffix, allocation reuse, pending replay and missing evidence.
+The new full compatibility-orchestration regression and edited mixed
+driver remain source-reviewed but not executed with their full import/
+native dependency chains.
+
+Additionally, the original native_provision_runtime C fixture and its
+complete single-header dependency matched their Git blobs and passed
+strict C11 and ASan/UBSan builds/runs. This is one original native
+component job, not an executable transition or a new complete gate.
+
+DNS resolution for direct GitHub checkout and libpulse development
+metadata are still unavailable in this environment. Full original C
+restoration (32+32 cases), executable V38/V39, 36 matched V40 owner
+operations, mixed/model accuracy/resource evidence and authorized
+topology choice remain outstanding. Fixed gate ledger is unchanged:
+three scoped passes, five partial, three open, one deferred. No live
+robot, main merge, production storage selection or deployment.
