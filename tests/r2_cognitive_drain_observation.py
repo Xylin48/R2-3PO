@@ -2,7 +2,7 @@
 import math
 import time
 
-from r2_cognitive_resource_observation import resource_delta
+from r2_cognitive_resource_observation import RESOURCE_IDENTITY_FIELDS, resource_delta
 
 
 class DrainObservation:
@@ -76,6 +76,14 @@ class DrainObservation:
     def record(self, elapsed_ms: float, observer_ms: float, progress: dict, resources: dict):
         assert math.isfinite(elapsed_ms) and math.isfinite(observer_ms)
         assert 0 <= observer_ms <= elapsed_ms
+        # Reject a foreign measurement before updating any accepted sample.
+        if self.resource_last is not None:
+            resource_delta(self.resource_last, resources)
+        for key, value in resources.items():
+            if key == "storage_scope_sha256":
+                assert type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+            else:
+                assert type(value) in (int, float) and math.isfinite(value) and value >= 0
         if self.last_ms is not None:
             assert elapsed_ms >= self.last_ms
             self.max_gap_ms = max(self.max_gap_ms, elapsed_ms - self.last_ms)
@@ -129,14 +137,10 @@ class DrainObservation:
         self._record_events(elapsed_ms, observer_ms, progress.get("event_stages"))
         self.previous_sample_started_ms = elapsed_ms - observer_ms
         for key, value in resources.items():
-            assert type(value) in (int, float) and math.isfinite(value) and value >= 0
-            if key not in ("process_start_ticks", "io_counters_available"):
+            if key not in RESOURCE_IDENTITY_FIELDS and key != "io_counters_available":
                 self.resource_peaks[key] = max(self.resource_peaks.get(key, 0), value)
         if self.resource_first is None:
             self.resource_first = dict(resources)
-        else:
-            # Validate every interval, not just the final reported delta.
-            resource_delta(self.resource_last, resources)
         self.resource_last = dict(resources)
         self.samples += 1
         self.last_ms = elapsed_ms
