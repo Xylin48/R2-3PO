@@ -26,6 +26,7 @@ static sqlite3 *clone(sqlite3 *source)
 /* Two legitimate branches can reach the same workspace generation
  * with different selections. A later checkpoint from either branch
  * must compare its exact loaded base, not just that generation. */
+static int deny_commit(void *context) {(void)context;return 1;}
 static void checkpoint_fork(sqlite3 *db,int64_t one,int64_t two)
 {
     sqlite3 *left=clone(db),*right=clone(db);
@@ -50,9 +51,15 @@ static void checkpoint_fork(sqlite3 *db,int64_t one,int64_t two)
        interchangeable, with no schema or application ID change. */
     sqlite3 *identical=clone(left);
     assert(!r2_ci_workspace_checkpoint(identical,&a));
-    assert(!r2_ci_workspace_deactivate(&a,two,1) &&
-        !r2_ci_workspace_checkpoint(identical,&a) && !r2_ci_workspace_load(identical,&actual) &&
-        r2_ci_workspace_equal(&actual,&a));
+    assert(!r2_ci_workspace_deactivate(&a,two,1));
+    unsigned char prior[R2_CI_DIGEST_BYTES];memcpy(prior,a.checkpoint_digest,sizeof(prior));
+    checkpoint=a.checkpoint;
+    sqlite3_commit_hook(identical,deny_commit,NULL);
+    assert(r2_ci_workspace_checkpoint(identical,&a)==-1 && a.checkpoint==checkpoint &&
+        !memcmp(prior,a.checkpoint_digest,sizeof(prior)) && sqlite3_get_autocommit(identical));
+    sqlite3_commit_hook(identical,NULL,NULL);
+    assert(!r2_ci_workspace_checkpoint(identical,&a) && !r2_ci_workspace_load(identical,&actual) &&
+        r2_ci_workspace_equal(&actual,&a) && !memcmp(a.checkpoint_digest,actual.checkpoint_digest,sizeof(prior)));
     assert(sqlite3_close(identical)==SQLITE_OK && sqlite3_close(right)==SQLITE_OK && sqlite3_close(left)==SQLITE_OK);
 }
 int main(void)
@@ -74,6 +81,13 @@ int main(void)
     R2EvidenceKey k={g,R2_EVIDENCE_MEMORY,1},k2={g,R2_EVIDENCE_MEMORY,2},k3={g,R2_EVIDENCE_MEMORY,3};
     R2CIRevision a=refresh(idx,&k,source),b=refresh(idx,&k2,source),c=refresh(idx,&k3,source);
     int64_t one=0,two=0,again=0;int writes=sqlite3_total_changes(source);
+    R2CIRevision invalid=a;invalid.observation=0;
+    /* The first activation must validate the same receipt counters as
+       a rebind; a matching digest alone is not a valid receipt. */
+    assert(r2_ci_workspace_activate_observed(&w,&invalid,&invalid,R2_CI_FOCUS_BACKGROUND,&again)==-1 &&
+        !again && !w.count && !w.generation);
+    assert(r2_ci_workspace_activate_observed(&w,&invalid,&a,R2_CI_FOCUS_BACKGROUND,&again)==-1 &&
+        !again && !w.count && !w.generation);
     assert(r2_ci_workspace_activate(&w,idx,&a,R2_CI_FOCUS_BACKGROUND,&one)==0 && one==1);
     assert(r2_ci_workspace_activate(&w,idx,&b,R2_CI_FOCUS_BACKGROUND,&again)==1 && !again && w.count==1);
     assert(r2_ci_workspace_activate(&w,idx,&b,R2_CI_FOCUS_REQUEST,&two)==0 && two==2);
