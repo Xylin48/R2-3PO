@@ -78,7 +78,8 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
         &c.cue.expected.key,read,native,0,&c.witness,&page);
     int revised_turn=rc==R2_CI_PREPARED_EVIDENCE_RECORDED && c.witness.has_revision &&
         c.witness.resolution==R2_CI_RESOLVED && c.witness.revision.key.owner==R2_EVIDENCE_LIFE_LOG &&
-        !r2_ci_revision_matches(&c.cue.expected,&c.witness.revision) &&
+        r2_ci_revision_continues(&c.cue.expected,&c.witness.revision) &&
+        c.witness.revision.revision>c.cue.expected.revision &&
         page.page.count==1 && page.page.records && r2_ci_turn_valid(page.page.records);
     r2_evidence_scoped_release(&page);
     if(rc!=R2_CI_PREPARED_EVIDENCE_RECORDED) {
