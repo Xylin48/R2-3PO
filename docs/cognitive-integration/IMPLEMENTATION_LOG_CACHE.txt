@@ -12434,3 +12434,106 @@ closures, then the remaining full original acceptance work.
 No topology authorization, schema change, startup/model routing
 change, physical R2 launch, deployment, main merge or deferred
 subsystem integration.
+
+
+2026-12-15 — P5 Phase G continuation, audits 870ne–870nn
+Starting branch HEAD e5f4241ccc92c8062797d3341826be995a67222b.
+READ_FIRST, relevant excerpts from workbook I–V and preceding cache
+and evaluation checkpoints reviewed. Full historical reread remains open.
+
+870ne 2a1e86c10ecbcd614b3e348682552c725035b996
+  Workspace RAM-only canonical SHA-256 checkpoint base. Compare exact
+  previously loaded base inside the checkpoint write transaction;
+  successful commit alone advances the RAM base. Same-generation
+  different selections are not interchangeable; exact stopped copy
+  is allowed. No database format change, 32 extra RAM bytes per
+  workspace and bounded hashing of at most 64 activations; full
+  executable resource overhead not measured.
+870nf 6b8e9991c1084066bd45c4b625cbc4221c935440
+  Extend original workspace fixture with independent SQLite backup
+  selections reaching equal generation; refusal and exact-copy replay.
+870ng 1ab1448aef0dc5110912ffe442a04aa1cea57106
+  First activation applies the shared resolved receipt counter
+  continuation rule, including malformed observation < revision.
+870nh b97e0047e6bcb13672058a06d1c63943fae62c84
+  Extend original workspace fixture for failed COMMIT retaining exact
+  base, successful retry and invalid first activation.
+870ni b65310f7b704542a7f94c62f440e0e9d84e4f119
+  Shared queue admission rejects replay older in observation order
+  than an existing operation receipt; equal/later identical content
+  preserves the original receipt without updates. Aligns legacy owner
+  with prepared admission wrapper.
+870nj d99c4675f88b11d72f72e6a907413560d4dd4307
+  Original native fixture extends isolated queue replay coverage.
+870nk aade0c49a6e858764a7d90b298ad26c8345f505d
+  Shared consolidation observation compatibility before disposition:
+  reject resolved lower/fork/impossible revisions; missing must follow
+  the admitted present revision. Keep claim on incompatible receipt.
+  Successor transition requires strictly higher revision and valid
+  continuation. Historical committed receipt replay unchanged.
+870nl 2254935d8b0ef3e5d54b798c143641ea2468d1b1
+  Prepared consolidation processing/disposition uses shared rule;
+  owner-only negative observation handling preserved. No claim of
+  general lineage authentication or cross-store atomicity.
+870nm 14580a84d6bb70b038bb4142d00b35c41ca58379
+  Extend actual native consolidation fixture with independent source/
+  index backups: older revision after observation catch-up, absent at
+  same revision, divergent equal-revision digest, retained exact claim,
+  correct branch completion and impossible direct successor rejection.
+870nn 28cbd73c81e7ebd415d2eb0657e8eff1e0f3c383
+  Evaluation ledger updated without upgrading acceptance gates.
+
+Actual verification this workload:
+- Three extracted-owner probe families, six final ordinary/ASan+UBSan
+  executions pass: workspace persistence, queue admission, claim and
+  transition owner. Real SQLite schema/backup/transaction/commit hook;
+  synthetic source receipts and narrow supporting definitions (not
+  original native reader, prepared adapter or full executable).
+  Strict C11 -Wall -Wextra -Werror -pedantic; sanitizer no recovery,
+  frame pointer, non-PIE, leak detection. SQLite 3.46.1, GCC 14.2.0.
+- Four deliberate old-owner failures (exit 134 at refusal assertion):
+  cross-fork checkpoint rc=0 rather than -1; malformed initial receipt
+  rc=0 count=1 rather than -1 count=0; older admission replay rc=0
+  instead of -1; impossible successor rc=0 instead of -1. Corrected
+  component results preserve the proper checkpoint or claim; compatible
+  copies, equal/later replay and valid successors still pass. Separate
+  first-activation ordinary probe duplicates workspace coverage and is
+  not a fourth family. Repeated builds/runs not added to unique count.
+- Exact Git blob reconstruction of workspace old/current headers:
+  4635241a5b716300f8b5a52053459e3c45dd1276 (17223 bytes)
+  2788d1db22db5e1a8e32bc37bbfd3c739bc270ea (19845 bytes).
+  Current header SHA256
+  6572bec2a35ef655d6536696f6ddc1a1264a33f4efa5bfdad5e3818a4fd08838.
+- Consolidation prefix from start through just before consolidation_init
+  matched pinned length/FNV32: current 23848/5856c950; pre-transition
+  22972/d3f76d2b; initial 22780/fd447e64 from connector. Current
+  prefix SHA256
+  cad87267d54850f463f31f83cf6466fdca9128046188f2ebc4dba230ba2bde15.
+  Earlier admission prefix 13902/295538ad; post-admission prefix
+  14094/c0cce5ce; current admission prefix 14984/b7225793.
+  Complete consolidation blob not materialized or hash-verified.
+- Local evidence /tmp/r2-870ne, not uploaded:
+  checkpoint_probe.c SHA256
+  3bbdc944237babff35b88b8c1a7702a12f581fcd21cdb19268e353d41b723085
+  queue_probe.c
+  66431586869440f65387258365064e2755bf1ddb3f45b5392038e7fee2a279ea
+  claim_probe.c
+  2d5a4f5a9364f49de6f201433596c2f8af0fe4000fa7d1c134a6291c39d95a54
+  activation_probe.c
+  6d31d0de5f5aa593656718ecddbc05ad4343fef9fde6bbaa6e2e60b8c98e8fdc.
+  Failed compressed source transfer discarded. Original native
+  workspace and consolidation fixture edits are source-reviewed,
+  not executed; complete coordinator/handoff/prepared closures not
+  compiled. No synthetic receipt counted as native evidence.
+
+G08/G09 component strength improved, fixed ledger unchanged:
+3 scoped passes, 5 partial, 3 open, 1 deferred. Original native
+32+32 restoration, ten pending cases, V38/V39, 36 matched V40,
+mixed/model accuracy/resource comparison, topology approval and
+complete historical reread remain outstanding. Direct checkout DNS,
+missing libpulse development metadata and incomplete dependency
+materialization remain limitations. Next dependency is native
+closure execution (workspace/queue/handoff/cue/consolidation) and
+then original acceptance trials. No new schema, topology selection,
+physical R2 execution, main merge, deployment, startup/model change,
+Living Colors or Alternate Self Lab integration.
