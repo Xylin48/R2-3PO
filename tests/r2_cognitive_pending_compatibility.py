@@ -17,7 +17,7 @@ import shlex
 import subprocess
 import tempfile
 
-from r2_cognitive_compatibility import BASELINE, OWNERS, archive, extended_history, preserve_history, ro
+from r2_cognitive_compatibility_common import BASELINE, OWNERS, archive, extended_history, preserve_history, ro
 from r2_cognitive_classification_history import classification_history, verify_classification_history
 from r2_cognitive_layout_outcome import native_input_receipt
 from r2_cognitive_table_image import logical_image, configure_journal, require_journal
