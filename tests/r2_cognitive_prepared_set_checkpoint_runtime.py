@@ -81,106 +81,111 @@ def resume_extended(binary, root, cut, delivery, boundary):
     return first, final_cut, after
 
 
-def run(binary, seed_builder, extended_binary, boundaries=(1, 3, 4)):
+def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
     checks = 0
-    for boundary, journal in ((b, j) for b in boundaries for j in ("DELETE", "WAL")):
+    for boundary in boundaries:
         with tempfile.TemporaryDirectory(prefix="r2-prepared-set-runtime-") as directory:
-            base = Path(directory)
-            seed = base / "seed"
+            seed = Path(directory) / "seed"
             seed.mkdir()
             subprocess.run([seed_builder, "--seed-compatibility", str(seed), str(boundary)],
                            check=True, timeout=300)
-            live, snapshot, restored = (base / name for name in ("live", "snapshot", "restored"))
-            delivery = enroll_index(live, assemble_index(seed / "index", live))
-            (live / "native").mkdir()
-            for original, destination in (("work", "workspace.db"), ("queue", "queue.db"),
-                                          ("native.db", "native/native.db")):
-                clone(seed / original, live / destination)
-            marker = live / "native" / prepared.WITNESS
-            marker.write_bytes(b"R2CISET1" + b"".join(delivery.identity()[:4]))
-            db_names = [*(f"{role}.db" for role in prepared.ROLES), "native/native.db"]
+            seed_names = ("index", "work", "queue", "native.db")
+            seed_bytes = {name: (seed / name).read_bytes() for name in seed_names}
+            for journal in ("DELETE", "WAL"):
+                base = Path(directory) / journal.lower()
+                base.mkdir()
+                live, snapshot, restored = (base / name for name in ("live", "snapshot", "restored"))
+                delivery = enroll_index(live, assemble_index(seed / "index", live))
+                (live / "native").mkdir()
+                for original, destination in (("work", "workspace.db"), ("queue", "queue.db"),
+                                              ("native.db", "native/native.db")):
+                    clone(seed / original, live / destination)
+                marker = live / "native" / prepared.WITNESS
+                marker.write_bytes(b"R2CISET1" + b"".join(delivery.identity()[:4]))
+                db_names = [*(f"{role}.db" for role in prepared.ROLES), "native/native.db"]
 
-            def dump(root):
-                result = {}
-                for name in db_names:
-                    with closing(sqlite3.connect((root / name).resolve().as_uri() + "?mode=ro",
-                                                 uri=True)) as db:
-                        result[name] = list(db.iterdump())
-                return result
+                def dump(root):
+                    result = {}
+                    for name in db_names:
+                        with closing(sqlite3.connect((root / name).resolve().as_uri() + "?mode=ro",
+                                                     uri=True)) as db:
+                            result[name] = list(db.iterdump())
+                    return result
 
-            def probe(root, mode="normal", job=0):
-                argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
-                        *(str(root / f"{role}.db") for role in prepared.ROLES), mode, str(job)]
-                p = subprocess.run(argv, capture_output=True, text=True, timeout=90)
-                assert p.returncode == 0, (journal, mode, job, p.returncode, p.stdout, p.stderr)
-                values = tuple(map(int, p.stdout.strip().split(":")))
-                assert len(values) == 11, values
-                return values
+                def probe(root, mode="normal", job=0):
+                    argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
+                            *(str(root / f"{role}.db") for role in prepared.ROLES), mode, str(job)]
+                    p = subprocess.run(argv, capture_output=True, text=True, timeout=90)
+                    assert p.returncode == 0, (journal, mode, job, p.returncode, p.stdout, p.stderr)
+                    values = tuple(map(int, p.stdout.strip().split(":")))
+                    assert len(values) == 11, values
+                    return values
 
-            with ExitStack() as stack:
-                dbs = {name: stack.enter_context(closing(sqlite3.connect(live / name)))
-                       for name in db_names}
-                for db in dbs.values():
-                    assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
-                assert dbs["workspace.db"].execute(
-                    "SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1"
-                ).fetchone() == (1,)
-                jobs = dbs["queue.db"].execute("SELECT id,state,episode FROM ci_job ORDER BY id").fetchall()
-                original = dump(live)
-                normal = probe(live)
-                assert normal[:2] == (0, 0), normal
-                receipts = {}
-                for job, state, episode in jobs:
-                    observed = probe(live, "job", job)
-                    assert observed[:2] == (1, 0) and observed[7:10] == (job, state, episode or 0)
-                    if state == 5:
-                        assert observed[10] == episode
-                    receipts[job] = observed
-                assert dump(live) == original
-                calls = []
+                with ExitStack() as stack:
+                    dbs = {name: stack.enter_context(closing(sqlite3.connect(live / name)))
+                           for name in db_names}
+                    for db in dbs.values():
+                        assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+                    assert dbs["workspace.db"].execute(
+                        "SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1"
+                    ).fetchone() == (1,)
+                    jobs = dbs["queue.db"].execute("SELECT id,state,episode FROM ci_job ORDER BY id").fetchall()
+                    original = dump(live)
+                    normal = probe(live)
+                    assert normal[:2] == (0, 0), normal
+                    receipts = {}
+                    for job, state, episode in jobs:
+                        observed = probe(live, "job", job)
+                        assert observed[:2] == (1, 0) and observed[7:10] == (job, state, episode or 0)
+                        if state == 5:
+                            assert observed[10] == episode
+                        receipts[job] = observed
+                    assert dump(live) == original
+                    calls = []
 
-                def verify(root, cut):
-                    assert probe(root) == normal
-                    for job, observed in receipts.items():
-                        assert probe(root, "job", job) == observed
-                    assert dump(root) == original
-                    calls.append(cut)
-                    return True
+                    def verify(root, cut):
+                        assert probe(root) == normal
+                        for job, observed in receipts.items():
+                            assert probe(root, "job", job) == observed
+                        assert dump(root) == original
+                        calls.append(cut)
+                        return True
 
-                selected = prepared.checkpoint_set(live, snapshot, NATIVE, initialized=False,
-                                                   verifier=verify)
-                cut, _, _ = prepared.checked_record(snapshot, selected)
-                assert calls == [cut] and dump(live) == original
-                assert prepared.restore_set(snapshot, restored, selected, verifier=verify) == delivery
-                assert calls == [cut, cut]
-                assert prepared.record(restored, cut, NATIVE, False) == selected
-                assert verify(restored, cut) and dump(live) == original
-                checks += 1
+                    selected = prepared.checkpoint_set(live, snapshot, NATIVE, initialized=False,
+                                                       verifier=verify)
+                    cut, _, _ = prepared.checked_record(snapshot, selected)
+                    assert calls == [cut] and dump(live) == original
+                    assert prepared.restore_set(snapshot, restored, selected, verifier=verify) == delivery
+                    assert calls == [cut, cut]
+                    assert prepared.record(restored, cut, NATIVE, False) == selected
+                    assert verify(restored, cut) and dump(live) == original
+                    checks += 1
 
-                wrong = {**selected, "cut": [cut[0] + 1, cut[1].hex()]}
-                output = base / "wrong-cut"
-                fail(lambda: prepared.restore_set(snapshot, output, wrong, verifier=verify),
-                     ValueError, "receipt or images differ")
-                no_stage(base, output)
-                checks += 1
+                    wrong = {**selected, "cut": [cut[0] + 1, cut[1].hex()]}
+                    output = base / "wrong-cut"
+                    fail(lambda: prepared.restore_set(snapshot, output, wrong, verifier=verify),
+                         ValueError, "receipt or images differ")
+                    no_stage(base, output)
+                    checks += 1
 
-                output = base / "denied"
-                fail(lambda: prepared.restore_set(snapshot, output, selected, verifier=lambda *_: False),
-                     ValueError, "semantic verifier did not accept")
-                no_stage(base, output)
-                assert prepared.checked_record(snapshot, selected)[0] == cut
-                assert dump(live) == original
-                checks += 1
+                    output = base / "denied"
+                    fail(lambda: prepared.restore_set(snapshot, output, selected, verifier=lambda *_: False),
+                         ValueError, "semantic verifier did not accept")
+                    no_stage(base, output)
+                    assert prepared.checked_record(snapshot, selected)[0] == cut
+                    assert dump(live) == original
+                    checks += 1
 
-            # The sealed source remains immutable. Compare resumed restored state
-            # with the independently retained uninterrupted fixture, after the
-            # negative restore cases have finished and all Python handles close.
-            if boundary in (3, 4):
-                expected = resume_extended(extended_binary, live, cut, delivery, boundary)
-                actual = resume_extended(extended_binary, restored, cut, delivery, boundary)
-                assert actual == expected, (boundary, journal, actual, expected)
-                assert prepared.checked_record(snapshot, selected)[0] == cut
-                checks += 1
+                # The sealed source remains immutable. Compare resumed restored state
+                # with the independently retained uninterrupted fixture, after the
+                # negative restore cases have finished and all Python handles close.
+                if boundary in (3, 4):
+                    expected = resume_extended(extended_binary, live, cut, delivery, boundary)
+                    actual = resume_extended(extended_binary, restored, cut, delivery, boundary)
+                    assert actual == expected, (boundary, journal, actual, expected)
+                    assert prepared.checked_record(snapshot, selected)[0] == cut
+                    checks += 1
+                assert all((seed / name).read_bytes() == image for name, image in seed_bytes.items())
     print(f"original C prepared-set checkpoint and continuation: {checks}/{checks} cases passed")
 
 
@@ -189,7 +194,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--seed-builder", required=True, type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--extended-binary", required=True, type=lambda name: str(Path(name).resolve()))
-    parser.add_argument("--boundary", action="append", type=int, choices=(1, 3, 4),
-                        help="Select seed boundary; default: all three")
+    parser.add_argument("--boundary", action="append", type=int, choices=(1, 2, 3, 4),
+                        help="Select seed boundary; default: all four")
     args = parser.parse_args()
-    run(args.binary, args.seed_builder, args.extended_binary, args.boundary or (1, 3, 4))
+    run(args.binary, args.seed_builder, args.extended_binary, args.boundary or (1, 2, 3, 4))
