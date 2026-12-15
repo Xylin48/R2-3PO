@@ -10,7 +10,8 @@ import tempfile
 import unittest
 
 from r2_cognitive_runtime_plan import (Job, fixture_plan, select_jobs, prepared_jobs,
-    DATABASE_PAIRS, OPTIONAL_ARGUMENTS, PREPARE, SEED, SINGLE, REPLAY, AUX, FORMATION)
+    DATABASE_PAIRS, OPTIONAL_ARGUMENTS, PREPARE, SEED, SINGLE, REPLAY, AUX, FORMATION,
+    NATIVE_RECEIPT, NATIVE_RECEIPT_DRIVER)
 from run_cognitive_runtime import checked, execute
 
 
@@ -70,6 +71,16 @@ class RuntimePlanTests(unittest.TestCase):
         self.assertEqual(selected[cross].arguments, ("@" + cut,))
         self.assertEqual(selected[cross].driver, "r2_cognitive_group_receipt_cross_language.py")
         (self.tests / selected[cross].driver).unlink()
+        with self.assertRaisesRegex(ValueError, "driver inventory differs"):
+            fixture_plan(self.root)
+
+    def test_native_receipt_probe_is_registered_and_reuses_runner_binary(self):
+        self.skeleton()
+        selected, = select_jobs(fixture_plan(self.root), [NATIVE_RECEIPT])
+        self.assertEqual(selected.sources, (NATIVE_RECEIPT,))
+        self.assertEqual(selected.arguments, ("--binary", "@" + NATIVE_RECEIPT))
+        self.assertEqual(selected.driver, NATIVE_RECEIPT_DRIVER)
+        (self.tests / NATIVE_RECEIPT_DRIVER).unlink()
         with self.assertRaisesRegex(ValueError, "driver inventory differs"):
             fixture_plan(self.root)
 
