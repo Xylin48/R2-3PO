@@ -5,6 +5,8 @@ These are samples, not process-tree or GPU accounting, and not SQLite cache
 hit statistics. No host cache is dropped; physical I/O counters are best effort.
 """
 from pathlib import Path
+import hashlib
+import json
 import os
 import stat
 
@@ -33,6 +35,7 @@ COUNTERS = ("cpu_seconds", "cpu_user_seconds", "cpu_system_seconds",
             "minor_faults", "major_faults", "io_rchar", "io_wchar", "io_syscr",
             "io_syscw", "io_read_bytes", "io_write_bytes")
 RSS_FIELDS = ("VmRSS", "VmHWM", "RssAnon", "RssFile", "RssShmem", "VmSwap")
+RESOURCE_IDENTITY_FIELDS = frozenset(("process_pid", "process_start_ticks", "storage_scope_sha256"))
 
 
 def physical_role_paths(cognitive_paths=None) -> dict[str, Path]:
@@ -64,6 +67,23 @@ def physical_role_paths(cognitive_paths=None) -> dict[str, Path]:
     return paths
 
 
+def storage_scope(workspace: Path, paths: dict[str, Path]) -> str:
+    """Bind the interval to an exact directory incarnation and role paths.
+
+    This is measurement identity, not a database content or topology seal.
+    Sidecars can appear/disappear; the selected paths must not change.
+    """
+    workspace = workspace.absolute()
+    if any(part.is_symlink() for part in (workspace, *workspace.parents)):
+        raise ValueError("symlinked workload workspace")
+    info = workspace.stat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError("workload workspace must be a directory")
+    identity = [str(workspace.resolve()), info.st_dev, info.st_ino,
+                sorted((role, str(path)) for role, path in paths.items())]
+    return hashlib.sha256(json.dumps(identity, ensure_ascii=True, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
 def storage_snapshot(workspace: Path, *, cognitive_paths=None) -> dict:
     """Measure main/sidecar apparent and allocated bytes, no SQLite reads.
 
@@ -71,7 +91,9 @@ def storage_snapshot(workspace: Path, *, cognitive_paths=None) -> dict:
     Missing files contribute zero; duplicate physical files are rejected.
     """
     paths = physical_role_paths(cognitive_paths)
-    result = {"sqlite_bytes": 0, "sqlite_allocated_bytes": 0, "sqlite_files": 0}
+    scope = storage_scope(workspace, paths)
+    result = {"sqlite_bytes": 0, "sqlite_allocated_bytes": 0, "sqlite_files": 0,
+              "storage_scope_sha256": scope}
     for kind in SUFFIXES:
         result[f"sqlite_{kind}_bytes"] = 0
     for group in ("native", "cognitive", "device"):
@@ -109,12 +131,18 @@ def storage_snapshot(workspace: Path, *, cognitive_paths=None) -> dict:
             result[f"{group}_sqlite_allocated_bytes"] += allocated
             result[f"{role}_bytes"] += info.st_size
             result[f"{role}_allocated_bytes"] += allocated
+    if storage_scope(workspace, paths) != scope:
+        raise RuntimeError("workload workspace identity changed during observation")
     return result
 
 
-def _process_stat(path: Path) -> list[str]:
+def _process_stat(path: Path, pid: int) -> list[str]:
     # comm is parenthesized and may contain spaces or ')' characters.
-    fields = path.read_text().rsplit(")", 1)[1].split()
+    raw = path.read_text()
+    prefix, separator, rest = raw.partition(" (")
+    if not separator or prefix != str(pid) or ")" not in rest:
+        raise RuntimeError("resource sample process PID differs")
+    fields = rest.rsplit(")", 1)[1].split()
     if len(fields) < 20 or fields[0] in {"Z", "X", "x"}:
         raise RuntimeError("resource sample requires a live process")
     return fields
@@ -122,8 +150,10 @@ def _process_stat(path: Path) -> list[str]:
 
 def resources(pid: int, workspace: Path, *, proc_root=Path("/proc"), clock_ticks=None,
               cognitive_paths=None) -> dict:
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("positive process PID required")
     root = proc_root / str(pid)
-    first = _process_stat(root / "stat")
+    first = _process_stat(root / "stat", pid)
     fields = {}
     for line in (root / "status").read_text().splitlines():
         name, _, value = line.partition(":")
@@ -148,16 +178,16 @@ def resources(pid: int, workspace: Path, *, proc_root=Path("/proc"), clock_ticks
                 fields[key] = int(value)
     fields["io_counters_available"] = int(all(key in fields for key in COUNTERS if key.startswith("io_")))
     fields.update(storage_snapshot(workspace, cognitive_paths=cognitive_paths))
-    last = _process_stat(root / "stat")
+    last = _process_stat(root / "stat", pid)
     if first[19] != last[19]:
         raise RuntimeError("process identity changed during resource observation")
     ticks = os.sysconf("SC_CLK_TCK") if clock_ticks is None else clock_ticks
     if ticks <= 0:
         raise ValueError("invalid clock tick frequency")
-    fields.update(process_start_ticks=int(last[19]), minor_faults=int(last[7]), major_faults=int(last[9]),
+    fields.update(process_pid=pid, process_start_ticks=int(last[19]), minor_faults=int(last[7]), major_faults=int(last[9]),
                   cpu_user_seconds=int(last[11]) / ticks, cpu_system_seconds=int(last[12]) / ticks)
     fields["cpu_seconds"] = fields["cpu_user_seconds"] + fields["cpu_system_seconds"]
-    if any(value < 0 for value in fields.values()):
+    if any(value < 0 for key, value in fields.items() if key != "storage_scope_sha256"):
         raise ValueError("negative resource counter")
     return fields
 
@@ -168,8 +198,10 @@ def resource_delta(first: dict, last: dict) -> dict:
     Counters missing from either endpoint are omitted, never replaced by zero.
     File sizes may shrink after a checkpoint; they are not monotonic counters.
     """
-    if first.get("process_start_ticks") != last.get("process_start_ticks"):
+    if any(first.get(key) != last.get(key) for key in ("process_pid", "process_start_ticks")):
         raise ValueError("resource interval crosses process identities")
+    if first.get("storage_scope_sha256") != last.get("storage_scope_sha256"):
+        raise ValueError("resource interval crosses physical storage layouts or workspace identities")
     counters = {key: last[key] - first[key] for key in COUNTERS if key in first and key in last}
     if any(value < 0 for value in counters.values()):
         raise ValueError("resource counter regressed within one process")
