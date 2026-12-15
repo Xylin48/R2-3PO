@@ -1913,3 +1913,86 @@ DNS and missing libpulse development metadata remain limitations.
 Full historical workbook/log reread is outstanding. No production
 owner changes, live robot execution, topology selection, deployment
 or main merge.
+
+
+### Exact cognitive episode, relationship and scan publication — Audits 870m9–870mp
+
+The existing activity and conversation episode owners previously validated
+parts of a publication without verifying its exact intended identity and
+revision. An activity insert or closure could succeed despite a changed
+revision. A conversation replay could execute a redundant anchor INSERT;
+a BEFORE INSERT trigger could remove an existing sensory member even when
+the original INSERT itself did nothing. A trigger could also reassign
+the freshly allocated episode ID before final lookup. These were
+reproduced with the original owner headers and real SQLite transactions.
+
+The activity owner now reads the prior episode in its owning transaction,
+distinguishes first observation, genuine closure, and unchanged replay,
+retains the existing episode ID, and verifies the intended revision and
+boundaries before commit. Closure increments exactly once; first observation
+of an already closed session starts at revision one. Maximum revision
+refuses further advancement. Conversation ingestion similarly reads the
+prior canonical reference and valid membership before any write, verifies
+the actual allocated ID, preserves existing sensory membership when a new
+notification omits it, and does not write redundant member INSERTs. A
+malformed existing episode fails rather than being silently repaired.
+No schema/version migration or new interpretation of source experience
+is introduced. The bound transaction API retains caller-owned rollback;
+a focused alternate-binding fixture covers preallocated references,
+late binding refusal, revision advancement and no-write replay. It is not
+a full prepared-layout consolidation experiment.
+
+Both activity and relation historical scans now verify the complete
+persisted start state, including captured bounds and excluded count,
+and the exact cursor and newly recorded gap inside the checkpoint
+transaction. The stale check includes the excluded count. A changed start,
+skipped cursor, or removed gap refuses the transaction. The evidence
+publication remains independently committed before the cursor advances,
+as in the original design; failed checkpoint replay preserves identity.
+Relation ingestion now selects creation, actual endpoint remapping, or
+no-write replay before issuing its SQL. The previous unconditional
+upsert could invoke BEFORE INSERT even for an unchanged relation.
+An aborted remap leaves its original directed mapping unchanged.
+
+All 14 original native fixture families passed the final strict C11
+and separate ASan/UBSan runs (28 final passing process executions):
+evidence snapshot/scoped snapshot/identity/payload budget, source
+revision, owner registry, episode persistence, activity lifecycle and
+atomic activity bundle, bounded activity scan, directed relation and
+atomic relation bundle, historical relation/typed episode join, and
+owner-backed association. Eleven separate deliberate pre-fix negative
+controls reproduced the described faults; their expected failures are
+not passes. Current source files and all local test dependencies were
+independently matched against 38 Git blobs. Four same-file baseline/
+candidate revision/registry sequences also passed again under DELETE/WAL,
+ordinary/sanitizer builds, with 16 successful child executions. They
+preserve source generation, file identities, correction revision and
+no-write final readback. These are native component results only.
+
+The original Git archive and durable-history helpers are extracted
+unchanged into r2_cognitive_compatibility_common.py. The full executable
+driver reexports the existing names. The detached pending and layout
+drivers no longer import the full offline model fixture merely for
+archive/history helpers. The exact eight-file pending Python import
+closure now executes all nine runner-control methods: six deliberately
+substitute the native operation and semantic snapshot while exercising
+actual SQLite readback and case bookkeeping; three use actual Git
+archives, compiler and child executions in a small disposable toy
+repository. The latter prove retained archive failure, compiler
+diagnostics, different immutable header revisions, actual binary seals,
+and failed seed accounting without counting a case as accepted.
+Per-binary build logs are retained in the pending runner output directory.
+The complete full executable and layout Python/native closures remain
+unexecuted. No toy result is an original R2 pending-operation pass.
+
+The fixed acceptance ledger is unchanged: three scoped passes, five
+partial, three open, one deferred. G04/G08/G09 component evidence is
+strengthened but complete layout and restart acceptance is still open.
+Direct checkout DNS and missing libpulse development metadata reproduced.
+The original 32+32 restoration cases, ten pending-operation cases,
+full V38/V39 executable transitions, 36 V40 matched trials, mixed/model
+resource/accuracy evaluation and creator-authorized topology selection
+remain outstanding. Relevant workbook sections and prior implementation
+records were reviewed; the complete historical five-volume/all-log
+reread remains outstanding. No live robot, deployment, native owner
+schema changes, main merge, startup prompt or deferred subsystem changes.
