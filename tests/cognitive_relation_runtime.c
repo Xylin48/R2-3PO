@@ -40,8 +40,11 @@ int main(void)
     assert(scalar(index,"SELECT count(*) FROM ci_ref;")==2);
     sql(index,"DROP TRIGGER reject_relation;");
     assert(r2_ci_ingest_relation(index,&e,&f,&t,&id)==0 && id>0);
+    /* A replay must never attempt an INSERT on a durable relationship. */
+    sql(index,"CREATE TEMP TRIGGER reject_relation_replay BEFORE INSERT ON main.ci_relation BEGIN SELECT RAISE(ABORT,'redundant insert'); END;");
     int changed=sqlite3_total_changes(index);
     assert(r2_ci_ingest_relation(index,&e,&f,&t,&again)==0 && id==again && sqlite3_total_changes(index)==changed);
+    sql(index,"DROP TRIGGER temp.reject_relation_replay;");
     r2_evidence_scoped_release(&e);get(source,R2_EVIDENCE_LIFE_LINK,2,&e);
     assert(r2_ci_ingest_relation(index,&e,&f,&t,&id2)==0 && id2!=id);
     r2_evidence_scoped_release(&e);get(source,R2_EVIDENCE_LIFE_LINK,3,&e);
@@ -64,7 +67,13 @@ int main(void)
     assert(r2_ci_resolve_relation(index,id,reader,source,&view)==1 && view.edge_status==R2_CI_INVALID && !view.edge.page.records);
     r2_ci_resolved_relation_release(&view);
     r2_evidence_scoped_release(&e);get(source,R2_EVIDENCE_LIFE_LINK,1,&e);
+    sql(index,"CREATE TEMP TRIGGER reject_relation_remap BEFORE UPDATE ON main.ci_relation BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    assert(r2_ci_ingest_relation(index,&e,&t,&f,&again)==-1 && !again && sqlite3_get_autocommit(index));
+    assert(r2_ci_read_relation(index,id,&r)==1 && r.from.id==2 && r.to.id==1);
+    sql(index,"DROP TRIGGER temp.reject_relation_remap;");
+    sql(index,"CREATE TEMP TRIGGER reject_relation_remap_insert BEFORE INSERT ON main.ci_relation BEGIN SELECT RAISE(ABORT,'wrong operation'); END;");
     assert(r2_ci_ingest_relation(index,&e,&t,&f,&again)==0 && again==id);
+    sql(index,"DROP TRIGGER temp.reject_relation_remap_insert;");
     assert(r2_ci_read_relation(index,id,&r)==1 && r.from.id==1 && r.to.id==2);
     sql(source,"DELETE FROM r2_log_events WHERE id=2;");
     assert(r2_ci_resolve_relation(index,id,reader,source,&view)==1 && view.to_status==R2_CI_MISSING && !view.edge.page.records && !view.from.page.records);
