@@ -12,6 +12,17 @@ static R2CIRevision refresh(sqlite3 *idx,const R2EvidenceKey *k,sqlite3 *source)
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(idx,k,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
     r2_evidence_scoped_release(&p);return r;
 }
+/* A restored branch can accumulate observations without retaining the
+   content revisions of the saved workspace. Use real SQLite snapshots
+   and owner refreshes rather than fabricated revision receipts. */
+static sqlite3 *clone(sqlite3 *source)
+{
+    sqlite3 *copy=NULL;
+    assert(sqlite3_open(":memory:",&copy)==SQLITE_OK);
+    sqlite3_backup *backup=sqlite3_backup_init(copy,"main",source,"main");
+    assert(backup && sqlite3_backup_step(backup,-1)==SQLITE_DONE && sqlite3_backup_finish(backup)==SQLITE_OK);
+    return copy;
+}
 int main(void)
 {
     sqlite3 *source=NULL,*idx=NULL,*db=NULL;
@@ -53,6 +64,8 @@ int main(void)
     r2_evidence_scoped_release(&p);
     assert(r2_ci_workspace_activate(&w,idx,&a,R2_CI_FOCUS_BACKGROUND,&again)==0 && again==one);
     assert(sqlite3_total_changes(source)==writes);
+    sqlite3 *old_source=clone(source),*old_index=clone(idx);
+    assert(r2_ci_init(old_index)==0 && r2_ci_revision_init(old_index)==0);
     sql(source,"UPDATE memories SET memory='corrected' WHERE id=1;");
     assert(r2_ci_workspace_resolve(&w,idx,one,reader,source,&p)==R2_CI_WORKSPACE_STALE && !p.page.records);
     assert(r2_ci_workspace_activate(&w,idx,&a,R2_CI_FOCUS_BACKGROUND,&again)==-1);
@@ -60,6 +73,21 @@ int main(void)
     assert(r2_ci_workspace_resolve(&w,idx,one,reader,NULL,&p)==R2_CI_WORKSPACE_UNAVAILABLE && !p.page.records);
     assert(r2_ci_workspace_resolve(&w,idx,one,reader,source,&p)==R2_CI_WORKSPACE_READY);
     r2_evidence_scoped_release(&p);
+    /* Both a lower revision and a divergent digest at the same revision
+       must be refused even after the observation counter catches up. */
+    R2CIWorkspace corrected=w;
+    R2CIRevision old_a;
+    do {old_a=refresh(old_index,&k,old_source);} while(old_a.observation<=a.observation);
+    assert(old_a.revision<a.revision);
+    assert(r2_ci_workspace_activate(&w,old_index,&old_a,R2_CI_FOCUS_BACKGROUND,&again)==-1 && !again &&
+        r2_ci_workspace_equal(&w,&corrected));
+    sql(old_source,"UPDATE memories SET memory='divergent' WHERE id=1;");
+    old_a=refresh(old_index,&k,old_source);
+    assert(old_a.revision==a.revision && old_a.observation>a.observation &&
+        !r2_ci_revision_matches(&old_a,&a));
+    assert(r2_ci_workspace_activate(&w,old_index,&old_a,R2_CI_FOCUS_BACKGROUND,&again)==-1 && !again &&
+        r2_ci_workspace_equal(&w,&corrected));
+    assert(sqlite3_close(old_index)==SQLITE_OK && sqlite3_close(old_source)==SQLITE_OK);
     /* A restored index can contain matching bytes but an older observed
        receipt. Neither resolve nor explicit rebinding may regress the
        durable workspace activation. */
