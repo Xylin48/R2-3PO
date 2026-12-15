@@ -121,17 +121,26 @@ static inline int r2_ci_ingest_relation(sqlite3 *db,const R2EvidenceScopedPage *
     if (!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int64_t e=0,f=0,t=0;
-    int ok=r2_ci_ref(db,&expected.edge,&e)==0 && r2_ci_ref(db,&expected.from,&f)==0 &&
-        r2_ci_ref(db,&expected.to,&t)==0;
-    sqlite3_stmt *st=NULL;
-    int rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_relation(edge_ref,from_ref,to_ref) VALUES(?1,?2,?3) "
-        "ON CONFLICT(edge_ref) DO UPDATE SET from_ref=excluded.from_ref,to_ref=excluded.to_ref "
-        "WHERE from_ref<>excluded.from_ref OR to_ref<>excluded.to_ref;",-1,&st,NULL):SQLITE_ERROR;
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,e);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,f);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,t);
-    if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    int ok=r2_ci_ref(db,&expected.edge,&e)==0;
+    R2CIRelation prior={0};
+    int found=ok?r2_ci_relation_read_tx(db,e,&prior):-1;
+    if (found<0 || (found && !r2_evidence_key_equal(&prior.edge,&expected.edge))) return r2_ci_finish(db,0);
+    int changed=!found || !r2_evidence_key_equal(&prior.from,&expected.from) ||
+        !r2_evidence_key_equal(&prior.to,&expected.to);
+    /* Existing, unchanged mappings are pure replays. Do not execute an
+     * INSERT conflict path: BEFORE INSERT can fire even for a no-op. */
+    if (changed) {
+        ok=r2_ci_ref(db,&expected.from,&f)==0 && r2_ci_ref(db,&expected.to,&t)==0;
+        sqlite3_stmt *st=NULL;
+        int rc=ok?sqlite3_prepare_v2(db,found?
+            "UPDATE main.ci_relation SET from_ref=?2,to_ref=?3 WHERE edge_ref=?1;":
+            "INSERT INTO main.ci_relation(edge_ref,from_ref,to_ref) VALUES(?1,?2,?3);",-1,&st,NULL):SQLITE_ERROR;
+        if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,e);
+        if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,f);
+        if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,t);
+        if (rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    }
     R2CIRelation actual={0};
     if (ok) ok=r2_ci_relation_read_tx(db,e,&actual)==1 &&
         r2_evidence_key_equal(&actual.edge,&expected.edge) &&
