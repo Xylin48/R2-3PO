@@ -64,6 +64,14 @@ int main(void)
         r2_ci_resolved_relation_release(&view);assert(r2_ci_assoc_note_use(db,&b)==0);
     }
     assert(r2_ci_assoc_read(db,id,&b)==1 && b.revision==1 && b.uses==3);
+    /* A telemetry write must not change the underlying directed edge. */
+    sql(db,"CREATE TEMP TRIGGER remap_on_use AFTER UPDATE OF uses ON main.ci_association "
+        "BEGIN UPDATE ci_relation SET from_ref=to_ref,to_ref=from_ref WHERE edge_ref=NEW.edge_ref; END;");
+    assert(r2_ci_assoc_note_use(db,&b)==-1 && sqlite3_get_autocommit(db));
+    R2CIRelation used_mapping={0};
+    assert(r2_ci_read_relation(db,id,&used_mapping)==1 && used_mapping.from.id==1 && used_mapping.to.id==2);
+    assert(r2_ci_assoc_read(db,id,&b)==1 && b.revision==1 && b.uses==3);
+    sql(db,"DROP TRIGGER temp.remap_on_use;");
     assert(sqlite3_total_changes(source)==writes);
     sql(source,"UPDATE r2_log_links SET notes='corrected' WHERE id=1;");
     assert(r2_ci_assoc_recall(db,id,reader,source,&b,&view)==R2_CI_ASSOC_STALE && !view.edge.page.records);
