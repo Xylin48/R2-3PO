@@ -2062,3 +2062,56 @@ failed exact hash verification and no handoff execution was counted.
 Full historical workbook/log reread remains outstanding. No live robot,
 deployment, main merge, topology selection, native owner schema change,
 startup/model change or deferred subsystem integration.
+
+
+### Forward revision continuity and selected activation (870n4–870nb)
+
+The shared revision continuation predicate requires resolved/present
+receipts, the same valid scoped key, nondecreasing observation and
+content-revision counters, and exact digest equality at the same
+revision. A higher revision must be supported by at least as many
+additional observations as additional content revisions. This is a
+necessary continuity condition, not a proof against every divergent
+higher-revision history. Exact historical receipt matching remains
+distinct from observation progress; source owners remain authoritative.
+
+Explicit workspace rebinding and both original single-index and
+prepared-split cue refresh paths use the same predicate. Automatic
+correction admission additionally requires a strictly higher content
+revision, so older receipts, same-revision digest conflicts and
+impossible revision advances cannot be treated as forward corrections.
+The legacy cue-refresh path compares the selected bounded workspace
+snapshot as well as coordinator identities after the owner callback
+and after queue admission. A changed selection is a global failure,
+not a local cursor skip. An already committed native observation or
+queue job remains durable; these independent stores have not become
+one cross-store atomic transaction. Prepared cue refresh already had
+its own selected-workspace check.
+
+The original native revision fixture and original persisted-workspace
+fixture pass strict C11 ordinary and separate ASan/UBSan builds,
+including the additional restored-fork test. The latter constructs
+real SQLite backup copies of the source and index, changes content on
+the fork, and advances observations to the saved count. The old
+workspace header (exact pinned blob) fails the new assertion with
+exit 134, while the current header refuses the conflicting rebind
+without changing the workspace. The isolated extracted predicate
+also passes 2,606 counter/digest/key/status/boundary cases per build;
+these are predicate cases, not original native acceptance cases.
+Ten exact current source blobs were verified for the two native
+fixture closures. The legacy cue refresh component fixture was
+extended for lower/same-revision forks and suspension during the
+native read, but its complete dependency closure and the prepared
+cue-refresh closure were not built or executed in this workload.
+
+The G08/G09 source and component evidence is strengthened without
+upgrading an acceptance gate. Fixed ledger: three scoped passes,
+five partial, three open, one deferred. Original 32+32 restore
+cases, ten original pending operations, V38/V39 executable transitions,
+36 matched V40 trials, mixed/model resource and accuracy comparison,
+and topology authorization remain outstanding. Direct checkout DNS
+and libpulse development metadata remain unavailable. Relevant
+workbook excerpts and READ_FIRST reviewed; full historical five-volume
+and all-log reread remains outstanding. No schema migration, topology
+selection, live robot execution, main merge, deployment or deferred
+subsystem integration.
