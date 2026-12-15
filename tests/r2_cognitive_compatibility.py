@@ -561,15 +561,29 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                                   "message": str(error)})
         raise
     finally:
+        # Infrastructure cleanup must not hide an original transition
+        # failure or make completed transitions imply overall acceptance.
+        active_error = sys.exc_info()[0] is not None
+        cleanup = []
         if server is not None:
-            try:
-                server.shutdown()
-            finally:
-                server.server_close()
+            for stage, close in (("model-server-shutdown", server.shutdown),
+                                 ("model-server-close", server.server_close)):
+                try:
+                    close()
+                except Exception as error:
+                    cleanup.append((stage, error))
         if thread is not None:
-            thread.join(timeout=3)
-            if thread.is_alive():
-                raise RuntimeError("compatibility model fixture thread did not terminate")
+            try:
+                thread.join(timeout=3)
+                if thread.is_alive():
+                    raise RuntimeError("compatibility model fixture thread did not terminate")
+            except Exception as error:
+                cleanup.append(("model-server-join", error))
+        for stage, error in cleanup:
+            append_receipt(evidence, {"stage": stage, "status": "failed", "type": type(error).__name__,
+                                      "message": str(error)})
+        if cleanup and not active_error:
+            raise RuntimeError("compatibility model fixture cleanup failed") from cleanup[0][1]
 
 
 def main() -> int:
