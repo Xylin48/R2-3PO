@@ -1,0 +1,75 @@
+"""Measure one actual detached owner process, excluding assembly and readback.
+
+Linux wait4 supplies per-child resource totals even for short-lived workers.
+File samples are observations, not exact high-water values or disk I/O.
+No database is opened by the measurement loop.
+"""
+from pathlib import Path
+import os
+import signal
+import subprocess
+import time
+
+from r2_cognitive_resource_observation import storage_snapshot
+
+
+def measured(argv, root, paths, timeout=900, interval=.05):
+    if timeout <= 0 or interval <= 0:
+        raise ValueError("positive measurement timeout and interval required")
+    root = Path(root).absolute()
+    before = storage_snapshot(root, cognitive_paths=paths)
+    peaks = {key: value for key, value in before.items()
+             if key.startswith("cognitive_") and key.endswith("_bytes")}
+    samples = 0
+
+    def sample():
+        nonlocal samples
+        observed = storage_snapshot(root, cognitive_paths=paths)
+        if observed["storage_scope_sha256"] != before["storage_scope_sha256"]:
+            raise ValueError("measurement directory identity changed")
+        for key in peaks:
+            peaks[key] = max(peaks[key], observed[key])
+        samples += 1
+        return observed
+
+    with (root / "operation.stdout").open("xb") as output, (root / "operation.stderr").open("xb") as errors:
+        start = time.monotonic()
+        child = subprocess.Popen(argv, cwd=root, stdout=output, stderr=errors,
+                                 start_new_session=True)
+        try:
+            while True:
+                pid, status, usage = os.wait4(child.pid, os.WNOHANG)
+                if pid:
+                    child.returncode = os.waitstatus_to_exitcode(status)
+                    elapsed = time.monotonic() - start
+                    break
+                if time.monotonic() - start >= timeout:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                sample()
+                time.sleep(min(interval, max(0, timeout - (time.monotonic() - start))))
+        except BaseException:
+            if child.returncode is None:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                _, status, _ = os.wait4(child.pid, 0)
+                child.returncode = os.waitstatus_to_exitcode(status)
+            raise
+    after = sample()
+    return {
+        "argv": list(map(str, argv)), "exit_code": child.returncode,
+        "elapsed_seconds": elapsed,
+        "cpu_user_seconds": usage.ru_utime, "cpu_system_seconds": usage.ru_stime,
+        "max_rss_KiB": usage.ru_maxrss, "minor_faults": usage.ru_minflt,
+        "major_faults": usage.ru_majflt,
+        "block_input_operations": usage.ru_inblock,
+        "block_output_operations": usage.ru_oublock,
+        "voluntary_context_switches": usage.ru_nvcsw,
+        "involuntary_context_switches": usage.ru_nivcsw,
+        "storage_before": before, "storage_after": after,
+        "sampled_cognitive_file_peaks": peaks,
+        "storage_samples_after_start": samples,
+        "sample_interval_seconds": interval,
+        "scope": "one child including startup/exit; sampled physical cognitive files; no model or device accounting",
+    }
