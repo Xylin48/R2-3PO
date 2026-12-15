@@ -18,7 +18,9 @@ from unittest.mock import patch
 
 from r2_cognitive_layout_measurement import measured
 from r2_cognitive_resource_observation import storage_snapshot
-from r2_cognitive_layout_outcome import original, outcome, verify_initial, digest, native_input_receipt
+from r2_cognitive_layout_outcome import (
+    original, outcome, verify_initial, digest, native_input_receipt, copy_native_input,
+)
 
 
 class MeasurementTests(unittest.TestCase):
@@ -199,6 +201,67 @@ class NativeInputTests(unittest.TestCase):
         wal.unlink()
         with self.assertRaisesRegex(ValueError, "requested SQLite journal mode"):
             native_input_receipt(self.path, "DELETE")
+
+
+    def test_exact_stopped_clones_across_journal_modes(self):
+        parent = self.path.parent
+        for source_mode in ("DELETE", "WAL"):
+            with self.subTest(source_mode=source_mode):
+                self.path = parent / (source_mode + ".db")
+                before = self.initialize(source_mode)
+                self.assertEqual(native_input_receipt(self.path, None), before)
+                for target_mode in ("DELETE", "WAL"):
+                    images = []
+                    for layout in ("one", "three", "four"):
+                        target = parent / f"{source_mode}-{target_mode}-{layout}.db"
+                        copied = copy_native_input(self.path, target, before)
+                        self.assertNotEqual(copied["main"]["identity"], before["main"]["identity"])
+                        self.assertEqual(target.read_bytes(), self.path.read_bytes())
+                        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+                        with closing(sqlite3.connect(target)) as db:
+                            self.assertEqual(db.execute(f"PRAGMA journal_mode={target_mode}").fetchone(),
+                                             (target_mode.lower(),))
+                        ready = native_input_receipt(target, target_mode)
+                        self.assertEqual(ready["main"]["identity"], copied["main"]["identity"])
+                        images.append((ready["main"]["bytes"], ready["main"]["sha256"]))
+                        with closing(sqlite3.connect(target.as_uri() + "?mode=ro", uri=True)) as db:
+                            self.assertEqual(db.execute("SELECT * FROM fixture").fetchall(), [(1, "original")])
+                        native_input_receipt(target, target_mode, ready)
+                    self.assertEqual(len(set(images)), 1)
+                self.assertEqual(native_input_receipt(self.path, source_mode), before)
+
+    def test_clone_refuses_existing_target_family_and_source_sidecars(self):
+        before = self.initialize("WAL")
+        target = self.path.with_name("clone.db")
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            path = target.with_name(target.name + suffix)
+            path.symlink_to(self.path.with_name("missing"))
+            with self.assertRaisesRegex(FileExistsError, "native clone path already exists"):
+                copy_native_input(self.path, target, before)
+            self.assertTrue(path.is_symlink())
+            path.unlink()
+        wal = self.path.with_name(self.path.name + "-wal")
+        wal.touch()
+        with self.assertRaisesRegex(ValueError, "not sidecar-free"):
+            copy_native_input(self.path, target, before)
+        self.assertFalse(target.exists())
+        wal.unlink()
+        self.assertEqual(native_input_receipt(self.path, "WAL"), before)
+
+    def test_clone_refuses_changed_original_and_preserves_completed_target(self):
+        before = self.initialize("DELETE")
+        target = self.path.with_name("clone.db")
+        copied = copy_native_input(self.path, target, before)
+        with self.assertRaises(FileExistsError):
+            copy_native_input(self.path, target, before)
+        self.assertEqual(native_input_receipt(target, "DELETE"), copied)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE fixture SET payload='changed'")
+        refused = target.with_name("refused.db")
+        with self.assertRaisesRegex(ValueError, "identity or bytes changed"):
+            copy_native_input(self.path, refused, before)
+        self.assertFalse(refused.exists())
+        self.assertEqual(native_input_receipt(target, "DELETE"), copied)
 
 
 class OutcomeTests(unittest.TestCase):
