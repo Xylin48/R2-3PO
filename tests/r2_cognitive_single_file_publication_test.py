@@ -231,5 +231,45 @@ class SingleFilePublicationTests(unittest.TestCase):
         self.unchanged()
 
 
+    def test_closed_candidate_readback_rejects_changed_metadata_and_rows(self):
+        original = single.build
+        cases = (
+            ("UPDATE r2_ci_layout_source_v1 SET manifest=zeroblob(32)", "catalog or source seal differs"),
+            ("UPDATE r2_ci_layout_roles_v1 SET source_schema=zeroblob(32) WHERE role='queue'",
+             "source schema identity differs"),
+            ("UPDATE ci_queue_meta SET token=randomblob(16)", "lineage differs"),
+            ("CREATE TABLE isolated_extra(id INTEGER)", "catalog or source seal differs"),
+            ("DELETE FROM workspace_rows WHERE _rowid_=99", "row count differs"),
+        )
+        for statement, reason in cases:
+            with self.subTest(statement=statement):
+                def build(sources, dest, seal):
+                    report = original(sources, dest, seal)
+                    dest.execute(statement)
+                    dest.commit()
+                    return report
+
+                with patch.object(single, "build", build):
+                    with self.assertRaisesRegex(ValueError, reason):
+                        single.from_snapshot(self.snapshot, self.output)
+                self.assertFalse(self.output.exists())
+                self.unchanged()
+
+    def test_assembly_report_is_not_the_external_source_authority(self):
+        original = single.build
+        for field, value in (("source_manifest_sha256", "00" * 32),
+                             ("source_schema_sha256", {}),
+                             ("lineage", [])):
+            with self.subTest(field=field):
+                def build(sources, dest, seal):
+                    return {**original(sources, dest, seal), field: value}
+
+                with patch.object(single, "build", build):
+                    with self.assertRaisesRegex(ValueError, "independent source identity"):
+                        single.from_snapshot(self.snapshot, self.output)
+                self.assertFalse(self.output.exists())
+                self.unchanged()
+
+
 if __name__ == "__main__":
     unittest.main()
