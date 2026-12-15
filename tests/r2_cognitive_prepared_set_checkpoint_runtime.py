@@ -142,8 +142,8 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
     initialized = template is not None
     native_names = INSTALLED_NATIVE if initialized else NATIVE
     native_memory = MEMORY if initialized else "native.db"
-    boundaries = tuple(boundaries or ((3, 4) if initialized else (1, 2, 3, 4)))
-    if len(set(boundaries)) != len(boundaries) or not set(boundaries) <= set((3, 4) if initialized else (1, 2, 3, 4)):
+    boundaries = tuple(boundaries or (1, 2, 3, 4))
+    if len(set(boundaries)) != len(boundaries) or not set(boundaries) <= {1, 2, 3, 4}:
         raise ValueError("invalid seed boundaries for selected native fixture")
     original_template = template_receipt(template) if initialized else None
     checks = 0
@@ -273,7 +273,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed-builder", required=True, type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--extended-binary", required=True, type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--boundary", action="append", type=int, choices=(1, 2, 3, 4),
-                        help="Select seed boundary; default: all four, or installed boundaries 3 and 4")
+                        help="Select seed boundary; default: all four")
     parser.add_argument("--native-template", type=Path,
                         help="Sealed detached native-only fixture produced by exact executable initialization")
     args = parser.parse_args()
