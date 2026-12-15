@@ -1257,3 +1257,66 @@ was inspected but not run. No production C owner changes, topology
 selection, deployment, main merge, or live R2 execution. Ledger remains
 three scoped passes, five partial, three open, one deferred; G07/G11
 remain open.
+
+
+### Historical reconstruction, native reopen, and incomplete workload retention — Audits 870hi–870hy
+
+An acknowledged current cut and matching canonical rows do not establish that
+the retained transitions reconstruct the enrolled state. The detached
+Python audit now validates the exact ordered event/group/receipt chain,
+reverses canonical transitions into an in-memory state, checks each
+after-image and key collision, and compares the reconstructed seed with the
+independent enrollment digest. It requires distinct owned snapshots and
+active Python assertions. The actual paired and coordinated checkpoint
+publication/restore path calls this audit; invalid history cannot be
+accepted by resealing a matching pair. This is offline verification, not
+a per-unit recurrent scan. Memory use depends on the peak reconstructed
+canonical state; full history traversal and sorting costs remain unmeasured.
+This detects inconsistency with the enrolled seed, not arbitrary coordinated
+history rewriting that preserves both endpoints.
+
+The native prepared opener now checks complete source group/event coverage,
+each recomputed group seal and replacement span inventory, including pending
+groups, once on initial open under the source reservation. Existing recurrent
+open-state checks retain their prior bounded-to-current-path behavior; the
+native scan is not the Python reverse reconstruction. Strict C11 builds of
+the exact three-header cut and twelve-header prepared-open graphs passed
+54/54 and 30/30 cross-language checks respectively, in DELETE and WAL, and
+each suite passed again with ASan/UBSan. Of the cut checks, 20 are existing
+reruns and 34 are additional. All 30 actual four-connection opener checks
+are additional. The old exact opener header accepted an orphan span at the
+zero cut; the changed opener refuses it. Current, pending and replay reopen
+states remain distinct, no logical database rows are changed, and directory
+locks are released on successful and failed opens. The additional opener
+driver is invoked by the existing prepared-open job; no extra job or C
+dependency is added. Its original toy fixture section was not rerun here.
+
+The V40 orchestration helper retains an exact ordered trial inventory and
+completed results if a subsequent trial fails. Failed stage and unstarted
+trials are reported explicitly, with no automatic retry or replacement
+measurement. Incomplete acceptance remains exit status 2. Infrastructure
+startup/cleanup errors, identity/JSON validation and environment restoration
+are covered. This handles ordinary exceptions, not hard termination.
+The actual mixed workload driver delegates to the helper; actual trial
+execution remains unchanged and was not run here.
+
+New Python methods: five history, two actual checkpoint, eight workload
+orchestration (15 total). Combined suite: 29/29 methods (14 prior methods
+rerun). The paired and coordinated toy publication regression scripts
+also passed again (32/32 and 26/26). The actual projection owner modules
+and exercised checkpoint modules were matched to repository blobs; payload
+schemas remain small synthetic fixtures. The larger audit, split-index
+and single-file helper modules were reconstructed only for the exercised
+functions, not as complete files. The native opener and cut C sources and
+their complete local header graphs were blob-matched. Sanitizer reruns
+are not additional unique coverage. No original C-generated native set,
+actual V40 trial, installed compatibility or topology benchmark is implied.
+
+Full checkout still fails GitHub DNS resolution; libpulse development
+metadata is unavailable. All original-C coordinated restoration and
+continued-operation cases (32 planned), legacy/installed migration and
+rollback, complete current schema inventory and actual matched V40
+resource/accuracy measurements remain open. Initial-open audit cost has
+not been measured at full historical scale. No topology selection, live
+robot execution, deployment or main merge. Ledger remains three scoped
+passes, five partial, three open, one deferred.
