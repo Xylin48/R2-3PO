@@ -12,7 +12,7 @@ from contextlib import closing, ExitStack
 from pathlib import Path
 import sqlite3
 import subprocess
-import tempfile
+from r2_cognitive_checkpoint_evidence import CheckpointEvidence
 
 import r2_cognitive_prepared_set_checkpoint as prepared
 from r2_cognitive_prepared_classification_runtime import clone
@@ -137,21 +137,24 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
     return first, final_cut, transfer, after, finished_stage, final_roles
 
 
-def run(binary, seed_builder, extended_binary, boundaries=None, native_template=None):
+def run(binary, seed_builder, extended_binary, boundaries=None, native_template=None, *, output_dir=None):
     if not __debug__:
         raise RuntimeError("checkpoint acceptance requires Python assertions")
+    evidence = CheckpointEvidence(boundaries, output_dir)
+    with evidence.run():
+        return _run(binary, seed_builder, extended_binary, native_template, evidence)
+
+
+def _run(binary, seed_builder, extended_binary, native_template, evidence):
     template = None if native_template is None else Path(native_template).absolute()
     initialized = template is not None
     native_names = INSTALLED_NATIVE if initialized else NATIVE
     native_memory = MEMORY if initialized else "native.db"
-    boundaries = tuple(boundaries or (1, 2, 3, 4))
-    if len(set(boundaries)) != len(boundaries) or not set(boundaries) <= {1, 2, 3, 4}:
-        raise ValueError("invalid seed boundaries for selected native fixture")
+    boundaries = tuple(dict.fromkeys(case[0] for case in evidence.plan))
     original_template = template_receipt(template) if initialized else None
-    checks = 0
     for boundary in boundaries:
-        with tempfile.TemporaryDirectory(prefix="r2-prepared-set-runtime-") as directory:
-            seed = Path(directory) / "seed"
+        with evidence.directory(boundary) as directory:
+            seed = directory / "seed"
             seed.mkdir()
             if initialized:
                 prepared.audit._copy_marker(template / MEMORY, seed / "native.db")
@@ -232,14 +235,14 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                     assert calls == [cut, cut]
                     assert prepared.record(restored, cut, native_names, initialized) == selected
                     assert verify(restored, cut) and dump(live) == original
-                    checks += 1
+                    evidence.passed(boundary, journal, "checkpoint_restore")
 
                     wrong = {**selected, "cut": [cut[0] + 1, cut[1].hex()]}
                     output = base / "wrong-cut"
                     fail(lambda: prepared.restore_set(snapshot, output, wrong, verifier=verify),
                          ValueError, "receipt or images differ")
                     no_stage(base, output)
-                    checks += 1
+                    evidence.passed(boundary, journal, "wrong_cut_refused")
 
                     output = base / "denied"
                     fail(lambda: prepared.restore_set(snapshot, output, selected, verifier=lambda *_: False),
@@ -247,7 +250,7 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                     no_stage(base, output)
                     assert prepared.checked_record(snapshot, selected)[0] == cut
                     assert dump(live) == original
-                    checks += 1
+                    evidence.passed(boundary, journal, "verifier_refused")
 
                 # The sealed source remains immutable. Compare resumed restored state
                 # with the independently retained uninterrupted fixture, after the
@@ -267,14 +270,15 @@ def run(binary, seed_builder, extended_binary, boundaries=None, native_template=
                                          native_memory, initialized, journal=journal)
                 assert actual == expected, (boundary, journal, actual, expected)
                 assert prepared.checked_record(snapshot, selected)[0] == cut
-                checks += 1
                 for name, receipt in seed_receipts.items():
                     native_input_receipt(seed / name, receipt["journal"], receipt)
+                evidence.passed(boundary, journal, "continuation_replay")
     if initialized:
         assert template_receipt(template) == original_template
     scope = "five initialized native owners" if initialized else "one synthetic native owner"
-    print(f"original C prepared-set checkpoint and continuation ({scope}): {checks}/{checks} cases passed")
-    return checks
+    print(f"original C prepared-set checkpoint and continuation ({scope}): "
+          f"{evidence.completed}/{len(evidence.plan)} cases passed")
+    return evidence.completed
 
 
 if __name__ == "__main__":
@@ -286,5 +290,8 @@ if __name__ == "__main__":
                         help="Select seed boundary; default: all four")
     parser.add_argument("--native-template", type=Path,
                         help="Sealed detached native-only fixture produced by exact executable initialization")
+    parser.add_argument("--output-dir", type=Path,
+                        help="Existing empty directory for original case evidence and isolated artifacts")
     args = parser.parse_args()
-    run(args.binary, args.seed_builder, args.extended_binary, args.boundary, args.native_template)
+    run(args.binary, args.seed_builder, args.extended_binary, args.boundary, args.native_template,
+        output_dir=args.output_dir)
