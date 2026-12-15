@@ -67,6 +67,8 @@ def prepared_jobs():
     jobs.append(python_job("set_checkpoint", "--seed-builder", "@" + SEED,
                            "--extended-binary", "@" + prepared("extended_lane"),
                            dependencies=(SEED, prepared("extended_lane")), first=AUX))
+    jobs.append(Job("cognitive_group_receipt_cross_language", "python", (prepared("cut"),),
+                    "r2_cognitive_group_receipt_cross_language.py", ("@" + prepared("cut"),)))
     name = prepared("classification")
     jobs.append(Job(name, "classification", (name, SEED), f"r2_{name}.py"))
     return jobs
@@ -82,6 +84,7 @@ def fixture_plan(root: Path):
     jobs.append(Job(SINGLE, "single-file", (SINGLE, PREPARE, SEED)))
     registered_drivers = {job.driver for job in jobs if job.driver}
     found_drivers = {path.name for path in tests.glob("r2_cognitive_prepared_*runtime.py")}
+    found_drivers.update(path.name for path in tests.glob("r2_cognitive_group_receipt_cross_language.py"))
     if registered_drivers != found_drivers:
         raise ValueError(f"prepared driver inventory differs: missing={sorted(registered_drivers-found_drivers)}, "
                          f"unregistered={sorted(found_drivers-registered_drivers)}")
