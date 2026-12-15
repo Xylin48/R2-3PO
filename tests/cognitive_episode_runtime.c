@@ -25,6 +25,56 @@ static int source_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t t
     return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);
 }
 
+typedef struct { int calls, reject_after; } Binding;
+static int bound_layout(sqlite3 *db,const void *expected)
+{
+    Binding *b=(Binding *)expected;
+    ++b->calls;
+    return scalar(db,"PRAGMA application_id;")==12345 && scalar(db,"PRAGMA foreign_keys;")==1 &&
+        (!b->reject_after || b->calls<b->reject_after);
+}
+
+/* The alternate layout callback is a narrow test of the original bound
+ * transaction entry point, not a prepared physical-layout experiment. */
+static void bound_fixture(const R2EvidenceScopedPage *t,const R2EvidenceScopedPage *s)
+{
+    sqlite3 *db=NULL;int64_t anchor=0,id=0,retry=0;
+    assert(sqlite3_open(":memory:",&db)==SQLITE_OK && r2_ci_init(db)==0);
+    sql(db,"PRAGMA application_id=12345; BEGIN IMMEDIATE;");
+    R2EvidenceKey key={t->generation,t->page.records[0].owner,t->page.records[0].id};
+    assert(r2_ci_ref(db,&key,&anchor)==0 && anchor>0);
+    sql(db,"COMMIT;");
+    assert(!r2_ci_schema_ready(db));
+    int64_t ref_sequence=scalar(db,"SELECT seq FROM sqlite_sequence WHERE name='ci_ref';");
+    Binding binding={.reject_after=2};
+    sql(db,"BEGIN IMMEDIATE;");
+    assert(r2_ci_ingest_turn_using_tx(db,t,NULL,bound_layout,&binding,&id)==-1 && !id && binding.calls==2);
+    assert(!sqlite3_get_autocommit(db));sql(db,"ROLLBACK;");
+    assert(scalar(db,"SELECT count(*) FROM ci_ref;")==1 && !scalar(db,"SELECT count(*) FROM ci_episode;") &&
+        scalar(db,"SELECT seq FROM sqlite_sequence WHERE name='ci_ref';")==ref_sequence);
+    binding=(Binding){0};sql(db,"BEGIN IMMEDIATE;");
+    assert(r2_ci_ingest_turn_using_tx(db,t,NULL,bound_layout,&binding,&id)==0 && id>0 && binding.calls==2);
+    sql(db,"COMMIT;");
+    assert(scalar(db,"SELECT anchor_ref FROM ci_episode;")==anchor &&
+        scalar(db,"SELECT seq FROM sqlite_sequence WHERE name='ci_ref';")==ref_sequence);
+    sql(db,"UPDATE ci_episode SET revision=9223372036854775807; BEGIN IMMEDIATE;");
+    binding=(Binding){0};
+    assert(r2_ci_ingest_turn_using_tx(db,t,s,bound_layout,&binding,&retry)==-1 && !retry);
+    sql(db,"ROLLBACK;");
+    assert(scalar(db,"SELECT count(*) FROM ci_ref;")==1 && scalar(db,"SELECT revision FROM ci_episode;")==INT64_MAX);
+    sql(db,"UPDATE ci_episode SET revision=7; BEGIN IMMEDIATE;");binding=(Binding){0};
+    assert(r2_ci_ingest_turn_using_tx(db,t,s,bound_layout,&binding,&retry)==0 && retry==id && binding.calls==2);
+    sql(db,"COMMIT;");
+    R2CITurnEpisode stored={0};
+    assert(r2_ci_read_turn_snapshot(db,id,&stored)==1 && stored.revision==8 && stored.has_sensory);
+    int changes=sqlite3_total_changes(db);
+    sql(db,"BEGIN IMMEDIATE;");binding=(Binding){0};
+    assert(r2_ci_ingest_turn_using_tx(db,t,NULL,bound_layout,&binding,&retry)==0 && retry==id && binding.calls==2);
+    sql(db,"COMMIT;");
+    assert(sqlite3_total_changes(db)==changes && r2_ci_read_turn_snapshot(db,id,&stored)==1 && stored.revision==8 && stored.has_sensory);
+    assert(sqlite3_close(db)==SQLITE_OK);
+}
+
 int main(void)
 {
     sqlite3 *source=NULL,*index=NULL,*other=NULL;
@@ -101,6 +151,7 @@ int main(void)
     assert(r2_ci_ingest_turn(index,&t,&s,&again)==0 && again==id);
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
     assert(view.anchor.id==1 && view.sensory.id==1 && view.anchor.owner!=view.sensory.owner);
+    bound_fixture(&t,&s);
     /* A replay that omits the sensory input must not attempt an anchor
      * insertion or lose the already committed sensory membership. */
     sql(index,"CREATE TEMP TRIGGER remove_existing_sensory BEFORE INSERT ON main.ci_member WHEN NEW.role=1 "
