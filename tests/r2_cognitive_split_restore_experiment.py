@@ -9,6 +9,7 @@ import stat
 import tempfile
 
 from r2_cognitive_projection_experiment import transaction
+from r2_cognitive_prepared_cut_verification import audit_cut
 from r2_cognitive_projection_group_delivery_experiment import require_current_source, require_current_target
 from r2_cognitive_single_file import audit, check_integrity
 from r2_cognitive_split_index_experiment import MANIFEST, load_manifest, open_role, publish_manifest, publish_record
@@ -121,6 +122,13 @@ def verify_cut(root, expected, delivery):
         require_current_target(source, target, delivery, cut)
         if cut != expected:
             raise ValueError("restored split cut differs")
+        # The hot current-cut reader checks lineage, receipts and current
+        # row agreement. Publication of a detached image additionally
+        # requires the entire retained history to reach the sealed seed.
+        try:
+            audit_cut(source, target, delivery.schema, delivery.base, delivery.identity())
+        except (AssertionError, ValueError) as error:
+            raise ValueError("restored split history differs") from error
         for db in (source, target):
             check_integrity(db)
 
