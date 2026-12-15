@@ -19,6 +19,7 @@ import stat
 import tempfile
 
 from r2_cognitive_topology_inventory import ROLES, identifier, name_key, schema_catalog
+from r2_cognitive_table_image import objects, sequence_rows, table_columns
 from r2_cognitive_topology_report import audit
 
 ROLE_IDS = {"workspace": 1379021655, "queue": 1379021656, "index": 1379021641}
@@ -50,12 +51,6 @@ ROLE_LOCAL_TRIGGERS = STAGE_TRIGGERS | {
 PREFIX = {"workspace": "r2w_", "index": "r2i_"}
 META_TABLE = "r2_ci_layout_roles_v1"
 SEAL_TABLE = "r2_ci_layout_source_v1"
-
-
-def objects(db):
-    return db.execute(
-        "SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
-        "WHERE name NOT GLOB 'sqlite_*' ORDER BY rowid").fetchall()
 
 
 def schema_digest(db):
@@ -205,36 +200,6 @@ def merged_catalog(clones):
     return result
 
 
-def table_columns(db, name):
-    rows = db.execute("SELECT type,wr FROM pragma_table_list WHERE schema='main' AND name=?", (name,)).fetchall()
-    if len(rows) != 1 or rows[0][0] != "table":
-        raise ValueError(f"virtual/shadow/unsupported table: {name}")
-    without_rowid = bool(rows[0][1])
-    info = db.execute("SELECT name,type,pk,hidden FROM pragma_table_xinfo(?) ORDER BY cid", (name,)).fetchall()
-    if not info or any(hidden not in (0, 2, 3) for _, _, _, hidden in info):
-        raise ValueError(f"unsupported column shape: {name}")
-    columns = [column for column, _, _, _ in info]
-    writable = [column for column, _, _, hidden in info if hidden == 0]
-    primary = sorted((pk, column, dtype) for column, dtype, pk, _ in info if pk)
-    if without_rowid:
-        if not primary:
-            raise ValueError("WITHOUT ROWID table lacks primary key")
-        order = [column for _, column, _ in primary]
-    else:
-        has_pk_index = db.execute("SELECT 1 FROM pragma_index_list(?) WHERE origin='pk'", (name,)).fetchone()
-        if len(primary) == 1 and primary[0][2].upper() == "INTEGER" and not has_pk_index:
-            order = [primary[0][1]]
-        else:
-            taken = {name_key(column) for column in columns}
-            rowid = next((alias for alias in ("rowid", "_rowid_", "oid") if alias not in taken), None)
-            if rowid is None:
-                raise ValueError(f"all rowid aliases shadowed: {name}")
-            writable.insert(0, rowid)
-            columns.insert(0, rowid)
-            order = [rowid]
-    return writable, columns, order
-
-
 def copy_table(source, dest, name):
     writable, _, order = table_columns(source, name)
     quoted = identifier(name)
@@ -271,17 +236,6 @@ def compare_table_rows(source, dest, original, renamed):
             if not a:
                 return count
             count += len(a)
-
-
-def sequence_rows(db):
-    if not db.execute("SELECT 1 FROM main.sqlite_schema WHERE name='sqlite_sequence'").fetchone():
-        return []
-    rows = db.execute("SELECT name,seq FROM main.sqlite_sequence ORDER BY name").fetchall()
-    if any(type(name) is not str or type(seq) is not int for name, seq in rows):
-        raise ValueError("invalid AUTOINCREMENT sequence")
-    if len({name_key(name) for name, _ in rows}) != len(rows):
-        raise ValueError("ambiguous AUTOINCREMENT sequence")
-    return rows
 
 
 def build(stores, dest, source_seal):
