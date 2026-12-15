@@ -76,7 +76,8 @@ def check_cut(source, target, schema, base, identity):
         assert first == tail + 1
         events = source.execute(f"SELECT sequence,entity,operation,before_row,after_row FROM {E} WHERE sequence BETWEEN ? AND ? ORDER BY sequence", (first, last)).fetchall()
         spans = source.execute(f"SELECT first,last FROM {R} WHERE first BETWEEN ? AND ? ORDER BY first", (first, last)).fetchall()
-        assert events and [row[0] for row in events] == list(range(first, last + 1))
+        assert events and len(events) == last - first + 1
+        assert all(row[0] == expected for expected, row in enumerate(events, first))
         assert seal == group_digest(events, spans, identity[:5])
         tail = last
         seals[last] = seal
@@ -89,6 +90,7 @@ def check_cut(source, target, schema, base, identity):
         assert rows_hash(source, schema) == base
     tail = 0
     for first, last, prior, seal in target.execute(f"SELECT first,last,prior,digest FROM {RECEIPT} ORDER BY first"):
+        assert last in seals and tail < last
         assert (first, prior, seal) == (tail + 1, seals[tail], seals[last])
         tail = last
     assert tail == head
