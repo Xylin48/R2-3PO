@@ -116,6 +116,30 @@ static inline int r2_ci_read_activity(sqlite3 *db,int64_t id,R2CIActivity *out)
     return r2_ci_activity_read_tx(db,id,out);
 }
 
+/* Lookup the durable episode before creating references or modifying it.
+ * Caller owns the write transaction, so absence and the prior revision
+ * belong to the same destination snapshot as the eventual publication. */
+static inline int r2_ci_activity_find_tx(sqlite3 *db,const R2EvidenceKey *session,R2CIActivity *out)
+{
+    *out=(R2CIActivity){0};
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT id FROM main.ci_activity WHERE generation=?1 AND session_id=?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,session->generation.bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,session->id);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    int64_t id=0;
+    if(found) {
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || (id=sqlite3_column_int64(st,0))<=0) rc=SQLITE_ERROR;
+        else rc=sqlite3_step(st);
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(!found) return 0;
+    R2CIActivity actual={0};
+    if(r2_ci_activity_read_tx(db,id,&actual)!=1 || !r2_evidence_key_equal(&actual.session,session)) return -1;
+    *out=actual;return 1;
+}
+
 /* Only an observed open-to-ended transition updates an existing boundary.
  * A delayed active snapshot cannot reopen a closed episode. A corrected
  * boundary requires explicit reconciliation, not a silent reassignment. */
@@ -131,43 +155,46 @@ static inline int r2_ci_ingest_activity(sqlite3 *db,const R2EvidenceScopedPage *
         !r2_ci_activity_matches(&expected,session->page.records,start->page.records,end?end->page.records:NULL)) return -1;
     if (!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int64_t s=0,e=0,id=0;
-    int ok=r2_ci_ref(db,&expected.start,&s)==0 && (!end || r2_ci_ref(db,&expected.end,&e)==0);
-    sqlite3_stmt *st=NULL;
-    int rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_activity(generation,session_id,start_ref,end_ref) "
-        "SELECT ?1,?2,?3,?4 WHERE NOT EXISTS(SELECT 1 FROM main.ci_activity WHERE generation=?1 AND session_id=?2);",-1,&st,NULL):SQLITE_ERROR;
-    if (rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,expected.session.generation.bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,expected.session.id);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,s);
-    if (rc==SQLITE_OK) rc=end?sqlite3_bind_int64(st,4,e):sqlite3_bind_null(st,4);
-    if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    st=NULL;
-    if (ok && end) {
-        rc=sqlite3_prepare_v2(db,"UPDATE main.ci_activity SET end_ref=?4,revision=revision+1 "
-            "WHERE generation=?1 AND session_id=?2 AND start_ref=?3 AND end_ref IS NULL AND revision<9223372036854775807;",-1,&st,NULL);
-        if (rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,expected.session.generation.bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
-        if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,expected.session.id);
-        if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,s);
-        if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,e);
-        if (rc==SQLITE_OK) rc=sqlite3_step(st);
-        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    R2CIActivity prior={0};
+    int found=r2_ci_activity_find_tx(db,&expected.session,&prior);
+    if(found<0) return r2_ci_finish(db,0);
+    int closing=found && !prior.ended && expected.ended;
+    if(found) {
+        if(!r2_evidence_key_equal(&prior.start,&expected.start) ||
+            (prior.ended && (!expected.ended || !r2_evidence_key_equal(&prior.end,&expected.end))) ||
+            (closing && prior.revision==INT64_MAX)) return r2_ci_finish(db,0);
+        expected.id=prior.id;
+        expected.revision=prior.revision+closing;
     }
-    st=NULL;
-    rc=ok?sqlite3_prepare_v2(db,"SELECT id FROM main.ci_activity WHERE generation=?1 AND session_id=?2;",-1,&st,NULL):SQLITE_ERROR;
-    if (rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,expected.session.generation.bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
-    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,expected.session.id);
-    if (rc==SQLITE_OK) rc=sqlite3_step(st);
-    if (rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {id=sqlite3_column_int64(st,0);rc=sqlite3_step(st);}
-    else rc=SQLITE_ERROR;
-    ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
+    int ok=1;
+    if(!found || closing) {
+        int64_t s=0,e=0;
+        ok=r2_ci_ref(db,&expected.start,&s)==0 && (!end || r2_ci_ref(db,&expected.end,&e)==0);
+        sqlite3_stmt *st=NULL;
+        int rc=ok?sqlite3_prepare_v2(db,found?
+            "UPDATE main.ci_activity SET end_ref=?4,revision=revision+1 "
+            "WHERE generation=?1 AND session_id=?2 AND start_ref=?3 AND end_ref IS NULL AND id=?5 AND revision=?6;":
+            "INSERT INTO main.ci_activity(generation,session_id,start_ref,end_ref) VALUES(?1,?2,?3,?4);",-1,&st,NULL):SQLITE_ERROR;
+        if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,expected.session.generation.bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,expected.session.id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,s);
+        if(rc==SQLITE_OK) rc=end?sqlite3_bind_int64(st,4,e):sqlite3_bind_null(st,4);
+        if(rc==SQLITE_OK && found) rc=sqlite3_bind_int64(st,5,prior.id);
+        if(rc==SQLITE_OK && found) rc=sqlite3_bind_int64(st,6,prior.revision);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+        if(ok && !found) expected.id=sqlite3_last_insert_rowid(db);
+    }
+    /* Verify the intended ID, exact revision and boundaries before commit.
+     * A successful statement alone is not a publication receipt. A replay
+     * preserves the actual previous revision, including legacy rows. */
     R2CIActivity actual={0};
-    if (ok) ok=r2_ci_activity_read_tx(db,id,&actual)==1 &&
-        r2_evidence_key_equal(&actual.session,&expected.session) &&
+    if(ok) ok=r2_ci_activity_find_tx(db,&expected.session,&actual)==1 &&
+        actual.id==expected.id && actual.revision==expected.revision &&
         r2_evidence_key_equal(&actual.start,&expected.start) && actual.ended==expected.ended &&
         (!end || r2_evidence_key_equal(&actual.end,&expected.end));
-    if (r2_ci_finish(db,ok)) return -1;
-    *out=id;
+    if(r2_ci_finish(db,ok)) return -1;
+    *out=expected.id;
     return 0;
 }
 
