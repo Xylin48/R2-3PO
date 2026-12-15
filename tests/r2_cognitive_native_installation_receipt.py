@@ -76,7 +76,8 @@ def native_installation_receipt(workspace):
             db.rollback()
         if regular_identity(path, nonempty=True) != identity:
             raise ValueError(f"native owner changed during readback: {name}")
-    if regular_identity(marker) != receipt["initialized"]["identity"]:
+    if (regular_identity(marker) != receipt["initialized"]["identity"] or
+            hashlib.sha256(marker.read_bytes()).hexdigest() != receipt["initialized"]["sha256"]):
         raise ValueError("native initialization marker changed during readback")
     return receipt
 
@@ -87,6 +88,8 @@ def preserve_native_installation(previous, current, stage):
         raise ValueError(f"{stage}: incomplete native owner evidence")
     if previous is None:
         return
+    if set(previous["owners"]) != set(OWNERS):
+        raise ValueError(f"{stage}: incomplete prior native owner evidence")
     if previous["initialized"] != current["initialized"]:
         raise ValueError(f"{stage}: initialized native witness replaced or changed")
     for name, old in previous["owners"].items():
