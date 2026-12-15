@@ -11878,3 +11878,161 @@ include graphs remain unexecuted. No full acceptance gate newly closed:
 V38/V39, 36 matched V40 operation trials, mixed/model accuracy/resource
 evaluation and topology authorization still open. No live R2 execution,
 production storage selection, main merge or deployment.
+
+
+2026-12-15 — Audits 870m1–870m8: exact native reader/revision/relationship
+cross-revision execution and stronger pending-operation receipts.
+
+Starting HEAD 62817d9f490f8abe96289c0ccce0b713cd797372.
+Read current READ_FIRST, relevant current source, prior log and Phase G
+ledger before changes. Complete historical five-volume and all-log
+reread remains outstanding. Direct GitHub checkout DNS failure and
+missing libpulse development metadata independently reproduced.
+Native toolchain: GCC 14.2.0, SQLite C 3.46.1, libcrypto 3.5.7,
+json-c 0.18, Python 3.13.5. Exact native source closures reconstructed
+from connector into private local directories; every compiled file
+Git-blob matched. Initial compressed evidence-header transfer did
+not match the expected hash; corrected using the original source
+before compiling. No invalid transferred source counted.
+
+- 870m1 e85a447089f62148dfb71302094b2cda70e1073c:
+  native evidence read-only in every detached pending operation mode,
+  same old/new scoped native read contract. C driver blob
+  a9225d7f1be18291b54e9483c83fdc1e31020d73.
+- 870m2 8e62df066590cfc678406fe1185baacb338d9bff:
+  five original pending scenarios now default both DELETE and WAL,
+  ten planned cases and 42 transition children including read replay.
+  Actual reopened journal mode, all four file identities, exact typed
+  logical images, unchanged native main bytes and retained transition
+  evidence. Private optional --output-dir, selectable --journal,
+  assertion requirement and source/fixture binary evidence.
+- 870m3 d7208ee6816439ac680bf9cfc8b4332b31fea279:
+  retain seed stdout/stderr and archive/build start/failure/completion
+  receipts even before first scenario. Final Python driver blob
+  cc3db3b4aac434b05dc5c580868341373191dd87. Compiler diagnostics
+  still go to the invoking output stream; build stage failures retained.
+- 870m4 0d3b17d61ceb859d4f67d4ee0309d7db25b6ad21:
+  independent runner-control tests, exact test blob
+  a2e1b4a3629a840b55962686639bf699ac37dee3.
+- 870m5 3ab0f6400cfcdd0269069debf614b3d740097604:
+  same-file native revision/registry compatibility fixture, source
+  tests/r2_cognitive_revision_compatibility.c, exact compiled blob
+  050fe2c941999d682af98ccb35dfcaabb03efcac.
+- 870m6 82f0cd28ba44f043ee401eff38e70156a4c0279c:
+  actual same-file fixture runner and receipt retention,
+  tests/r2_cognitive_revision_compatibility.py, exact executed blob
+  799168e611804eb29593cd503653cadc6ee684bb.
+- 870m7 02df4b27c540403d1ec934ee9b9f822424c184fa:
+  Phase G evaluation ledger update.
+
+Original native C fixtures: pinned baseline
+d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc versus current candidate.
+Each row below gives exact candidate blob and, when different, pinned
+baseline blob. The actual original tests and their complete local
+header closures were compiled, not replacement C implementations.
+
+  r2_evidence.h 2699e2479d21c0109c8e6d296a12894ae0a1f132
+  r2_evidence_sqlite.h 9fa8b65d092071015a4a688d00619f21a8f74313
+    baseline a1cc90b904353c6b17a8e72b74ed3028d57f2a13
+  r2_evidence_identity.h 3729c7e7e7d5425f3f348f4fb4f1584aee158d25
+    baseline 19822fa0a6d4aa4dcea358db93311656eb0e4c6e
+  r2_evidence_identity_sqlite.h 2e6bf80c25efa613869ff3955659307ec5565d5b
+    baseline 16ddb63ea51891ba750eeef720da196f90101a17
+  r2_ci_resolve.h 9f069c6bc00ff879a580ba5ab20ab5eeaaa54716
+  r2_ci_episode_sqlite.h 2a3a5753784b9aa57a194b22acac22a8fa062e81
+    baseline 8fb5bd93f8f032ae2f35b2610c2822a09c77d4ae
+  r2_ci_revision.h 1dba7bcd2ad345796b39f6acbc4ff3a86b15160b
+    baseline 0b06d0210400fe254f037792d1971938125a867a
+  r2_ci_registry.h 78b135f141a230f223a52efcb7fe28ea1934cd56
+    baseline afd33553801a593feedbb4bd8c3a971de0231f88
+  r2_ci_relation_sqlite.h 9136aba247721bf0b4b7f54ed7903e0568164fd4
+    baseline 2f5c155f7a7ab310c6db75548216c26223551226
+  r2_ci_activity_sqlite.h 9ec182d692dafe96900cf32fb3cc6ff9d5c72b63
+  tests/cognitive_evidence_runtime.c bbb09f60eeda170925f0602c33f1a5dd60a86142
+  tests/cognitive_evidence_scoped_runtime.c 06bd04c6b61447f35796e37ac66058432933e693
+  tests/cognitive_evidence_identity_runtime.c 35e0093407f644bb2913b2305dfaae9a586844d7
+  tests/cognitive_evidence_budget_runtime.c d5b0284e3868128a24fa3f54bd92edc6e6ac58ff
+    baseline 3895304ab782e81a87c62b8dd7398784bc9760f6
+  tests/cognitive_revision_runtime.c 40e250f8d0e25891e5f753203ced3d423bdd1aff
+  tests/cognitive_registry_runtime.c 84625a3f97860f53a87ce65692cf32a22ffcd49c
+  tests/cognitive_episode_runtime.c 878c5cd9f4b068ca9a4f18c72e7d9b69698e9f00
+    baseline ae1be963a622567bebd03353e0c545010c48c3b9
+  tests/cognitive_relation_runtime.c 5aaa54cd3aacf78785d637e6f8700fbcadbe1cf3
+  tests/cognitive_relation_bundle_runtime.c 55afd164e5016171e16e9a84fbee6174bc55e6b3
+  tests/cognitive_activity_runtime.c d1fab9f80ef3a8dbfabc5a090524e7b713cc3f0a
+  tests/cognitive_activity_bundle_runtime.c d9b8c7e765e942c9505f8ffd8f81750a1a418a06
+
+Strict C11 -Wall -Wextra -Werror -pedantic -UNDEBUG, local revision
+include path, SQLite and libcrypto as needed. Sanitizer builds:
+-fsanitize=address,undefined -fno-sanitize-recover=all -no-pie;
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1. Eleven existing fixture
+families, 22 revision/job pairs, 44 passing actual executions.
+These are not 44 distinct implementation cases. Baseline tests are
+their own original versions; later budget discovery and episode
+fault regressions are candidate-only coverage in this count.
+
+Evidence bytes including embedded NULs, same-snapshot WAL generation
+and payload, payload budget, scoped discovery, stale refresh and
+trigger rollback, dependency invalidation, canonical episode identity,
+directed relation correction/reorientation and missing endpoint,
+atomic relation snapshots under concurrent reversal, activity
+open-to-ended progression and stable identity, delayed open refusal,
+exact stop/checkpoint data, duplicate boundary and missing endpoint
+refusal, atomic activity snapshot under concurrent closure verified.
+
+Additional deliberate negative control: candidate episode fixture
+against baseline headers aborts at line 58 on the removed-anchor
+trigger assertion. Baseline accepts the missing anchor transaction;
+candidate rejects and rolls it back. This expected baseline failure
+is not a passing run or an unexpected candidate failure.
+
+Pending compatibility runner controls: 6/6 unittest methods passed
+in 0.724s. Exact test blob as above; exact extracted function bundle
+17999 characters, FNV-1a 3bbea423. Sources:
+  tests/r2_cognitive_compatibility.py 317d5724501615b3eab02888ec47c0ed4b3fb6f6
+  tests/r2_cognitive_topology_inventory.py 49a540d305dc7a52146dbf4710faeba3e674cf7a
+  tests/r2_cognitive_layout_outcome.py db77657f6ea678bf1bb4d298289651352ffa76e2
+  tests/r2_cognitive_native_installation_receipt.py d1e6b4d8c7209a3f2f12c54e3407a51a586be579
+  tests/r2_cognitive_table_image.py c7c420495b00c227a7c730d6680e3fab7958d1d8
+  tests/r2_cognitive_pending_compatibility.py cc3db3b4aac434b05dc5c580868341373191dd87
+
+Actual readback/journal/identity/image/receipt/plan functions exercised
+on real SQLite. Synthetic child callback and minimal history query
+explicitly substitute for original seed and semantic operations.
+Ten toy cases/42 transition calls; queue mutation on read replay,
+native byte mutation, byte-identical file replacement, failed seed,
+duplicate journal selection rejected. Full original Python import
+closure, archive/build main and ten original C pending cases not run.
+
+Same-file native fixture: both journal modes passed on the exact
+baseline/candidate headers, normally and under sanitizers: four
+sequences, sixteen actual child executions. Baseline revision 1
+(original), candidate 2 (embedded-NUL correction), baseline 3
+(original content as new observation), candidate reads 3. Original
+generation and both file identities retained, stale dependency
+invalidated, digest 1 equals 3 and differs from 2, final read
+preserves both main-file hashes. Source native writes are intentional
+private fixture operations, not writes by the cognitive reader.
+Candidate fixture and Python receipt runner source blobs matched.
+
+Actual binary SHA-256:
+  ordinary baseline d89a74b930ecaae5e0bb5a0f0da65185ca3bf3ffaddd55d14e96b0da8c41ee89
+  ordinary candidate 245c256b7f0bbc8f4e79680c0f80422e1a2519a49cd8117b54293c3c77b3f87e
+  sanitizer baseline cce8facee7fc2634a6ebdce844c583ae65c8cd70e3b355bc360ab0ca39f19368
+  sanitizer candidate c32cdcd71dee9bad1dff0df921ab90a0bdca6423d0c417860611e5196c0565bb
+
+Local raw JSONL evidence SHA-256:
+  ordinary 61754d4dbc91d8c9af4bbc210b096fd26f81a10941739abb93cd6cfd1ec5782f
+  sanitizer 21678bbce590c57a30b4a7a1e8ced0b5846491bc2aa052dbfd974f27a4446869
+The raw evidence and binaries are local, not repository artifacts.
+The committed runner can reproduce the experiment with private
+prebuilt binaries compiled against each exact revision header tree.
+
+No new full acceptance gate closed; 3 scoped passes, 5 partial,
+3 open, 1 deferred. Original 32+32 restoration, ten original
+pending operations, complete V38/V39 executable transitions, 36
+matched V40 owner trials, mixed/model resource and accuracy
+evaluation and topology authorization remain outstanding. This is
+native component evidence, not full executable or full-suite
+acceptance. No production owner changes, live robot run, deployment,
+topology selection, CI reliance or main merge.
