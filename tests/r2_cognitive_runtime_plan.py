@@ -1,0 +1,120 @@
+"""Explicit execution plan for detached cognitive C fixtures.
+
+A C entry point requiring a prepared database is not a standalone test.
+Every discovered C fixture must be covered by a job, and every prepared
+Python driver must be registered. Unknown argument contracts fail closed.
+"""
+from dataclasses import dataclass
+from pathlib import Path
+import re
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    mode: str
+    sources: tuple[str, ...]
+    driver: str | None = None
+    arguments: tuple[str, ...] = ()
+
+
+def prepared(name):
+    return f"cognitive_prepared_{name}_runtime"
+
+
+AUX = prepared("aux_binding")
+FORMATION = prepared("formation")
+SEED = "cognitive_extended_semantic_runtime"
+BOUNDED = "cognitive_knowledge_learning_runtime"
+CUMULATIVE = "cognitive_expanded_adoption_runtime"
+SINGLE = "cognitive_single_file_binding_runtime"
+PREPARE = "cognitive_single_file_prepare"
+REPLAY = prepared("knowledge_replay")
+DATABASE_PAIRS = frozenset(("cognitive_lineage_values_runtime",
+    "cognitive_persisted_enum_values_runtime", prepared("ack_values"),
+    prepared("formation_ack_values"), prepared("rollback_fault")))
+OPTIONAL_ARGUMENTS = frozenset((SEED, BOUNDED, CUMULATIVE, "cognitive_consolidation_mixed_runtime"))
+
+
+def python_job(name, *arguments, dependencies=(), first=None):
+    primary = prepared(name)
+    first = primary if first is None else first
+    return Job(primary, "python", (first, *dependencies),
+               f"r2_{primary}.py", ("@" + first, *arguments))
+
+
+def prepared_jobs():
+    jobs = []
+    for name in ("apply", "cut", "delivery", "evidence", "formation_input",
+                 "formation", "group", "native_evidence", "native_open",
+                 "open", "queue_ack", "reasoning_basis", "role", "source", "write"):
+        jobs.append(python_job(name))
+    for name in ("aux_binding", "cue_repair", "cue", "formation_lane"):
+        jobs.append(python_job(name, "@" + FORMATION, dependencies=(FORMATION,)))
+    for name in ("consolidation_ack", "consolidation_lane", "consolidation",
+                 "reasoning_ack", "reasoning_visit", "turn_feed", "workspace_delivery"):
+        jobs.append(python_job(name, "@" + AUX, "@" + FORMATION, dependencies=(AUX, FORMATION)))
+    for name in ("extended_build", "extended_lane", "extended_transfer",
+                 "maintenance", "reasoning", "scheduler"):
+        jobs.append(python_job(name, "--seed-builder", "@" + SEED, dependencies=(SEED,)))
+    jobs.append(python_job("turn_admission", "@" + AUX, "@" + FORMATION,
+                           "@" + prepared("consolidation_lane"),
+                           dependencies=(AUX, FORMATION, prepared("consolidation_lane"))))
+    jobs.append(python_job("knowledge_lane", "--bounded-seed", "@" + BOUNDED,
+                           "--cumulative-seed", "@" + CUMULATIVE,
+                           "--replay-binary", "@" + REPLAY,
+                           dependencies=(BOUNDED, CUMULATIVE, REPLAY)))
+    jobs.append(python_job("set_checkpoint", "--seed-builder", "@" + SEED,
+                           dependencies=(SEED,), first=AUX))
+    name = prepared("classification")
+    jobs.append(Job(name, "classification", (name, SEED), f"r2_{name}.py"))
+    return jobs
+
+
+def fixture_plan(root: Path):
+    tests = root / "tests"
+    fixtures = {path.stem: path for path in
+                (*tests.glob("cognitive_*runtime.c"), *tests.glob("native_provision*runtime.c"))}
+    if not fixtures:
+        raise ValueError("no cognitive runtime fixtures found")
+    jobs = prepared_jobs()
+    jobs.append(Job(SINGLE, "single-file", (SINGLE, PREPARE, SEED)))
+    registered_drivers = {job.driver for job in jobs if job.driver}
+    found_drivers = {path.name for path in tests.glob("r2_cognitive_prepared_*runtime.py")}
+    if registered_drivers != found_drivers:
+        raise ValueError(f"prepared driver inventory differs: missing={sorted(registered_drivers-found_drivers)}, "
+                         f"unregistered={sorted(found_drivers-registered_drivers)}")
+    # Only a primary execution job (or the dedicated replay dependency)
+    # consumes a fixture. Ordinary dependencies retain their own tests.
+    covered = {job.name for job in jobs} | {REPLAY}
+    for name in sorted(set(fixtures) - covered):
+        if name in DATABASE_PAIRS:
+            mode = "database-pair"
+        elif name == "cognitive_consolidation_mixed_runtime":
+            mode = "mixed"
+        elif name in OPTIONAL_ARGUMENTS or re.search(r"(?m)^int main\s*\(\s*void\s*\)", fixtures[name].read_text()):
+            mode = "direct"
+        else:
+            raise ValueError(f"unregistered C fixture argument contract: {name}")
+        jobs.append(Job(name, mode, (name,)))
+    if len({job.name for job in jobs}) != len(jobs):
+        raise ValueError("duplicate cognitive job name")
+    for job in jobs:
+        if not job.sources or any(not (tests / f"{source}.c").is_file() for source in job.sources):
+            raise ValueError(f"missing C fixture dependency: {job.name}")
+        if job.driver and not (tests / job.driver).is_file():
+            raise ValueError(f"missing prepared driver: {job.name}")
+        if any(arg[1:] not in job.sources for arg in job.arguments if arg.startswith("@")):
+            raise ValueError(f"unbound C argument: {job.name}")
+    if set(fixtures) != {name for job in jobs for name in job.sources if name != PREPARE}:
+        raise ValueError("C fixture coverage differs from discovered inventory")
+    return sorted(jobs, key=lambda job: job.name)
+
+
+def select_jobs(jobs, names):
+    if not names:
+        return jobs
+    known = {job.name for job in jobs}
+    if set(names) - known:
+        raise ValueError(f"unknown cognitive jobs: {sorted(set(names)-known)}")
+    return [job for job in jobs if job.name in names]
