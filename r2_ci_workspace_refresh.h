@@ -47,7 +47,9 @@ static inline int r2_ci_workspace_refresh_observe_using(sqlite3 *index,const R2C
                 layout?NULL:r2_ci_workspace_refresh_index_bound,binding,&v->latest,&p);
             *revised_turn=!rc && v->latest.key.owner==R2_EVIDENCE_LIFE_LOG &&
                 v->latest.status==R2_CI_RESOLVED && p.page.count==1 &&
-                r2_ci_turn_valid(p.page.records) && !r2_ci_revision_matches(&v->expected,&v->latest);
+                r2_ci_turn_valid(p.page.records) &&
+                r2_ci_revision_continues(&v->expected,&v->latest) &&
+                v->latest.revision>v->expected.revision;
             r2_evidence_scoped_release(&p);
             if(!rc) rc=r2_ci_registry_dependencies_using(index,&v->expected,1,layout,layout_expected,&v->observed);
         }
