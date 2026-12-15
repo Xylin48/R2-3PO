@@ -64,6 +64,11 @@ int main(void)
     assert(r2_ci_ingest_turn(index,&t,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
     assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_episode;"));
     sql(index,"DROP TRIGGER temp.distort_episode_revision;");
+    sql(index,"CREATE TEMP TRIGGER replace_episode_id AFTER INSERT ON main.ci_episode "
+        "BEGIN UPDATE ci_episode SET id=id+100 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_turn(index,&t,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
+    assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_episode;"));
+    sql(index,"DROP TRIGGER temp.replace_episode_id;");
     assert(r2_ci_ingest_turn(index,&t,NULL,&id)==0 && id>0);
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==1 && !view.has_sensory);
     int changes=sqlite3_total_changes(source);
@@ -96,6 +101,23 @@ int main(void)
     assert(r2_ci_ingest_turn(index,&t,&s,&again)==0 && again==id);
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
     assert(view.anchor.id==1 && view.sensory.id==1 && view.anchor.owner!=view.sensory.owner);
+    /* A replay that omits the sensory input must not attempt an anchor
+     * insertion or lose the already committed sensory membership. */
+    sql(index,"CREATE TEMP TRIGGER remove_existing_sensory BEFORE INSERT ON main.ci_member WHEN NEW.role=1 "
+        "BEGIN DELETE FROM ci_member WHERE episode_id=NEW.episode_id AND role=2; END;");
+    idx_changes=sqlite3_total_changes(index);
+    assert(r2_ci_ingest_turn(index,&t,NULL,&again)==0 && again==id && sqlite3_total_changes(index)==idx_changes);
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==0 && again==id && sqlite3_total_changes(index)==idx_changes);
+    sql(index,"DROP TRIGGER temp.remove_existing_sensory;");
+    /* A malformed pre-existing episode is not a new occurrence and must
+     * not be silently repaired by ordinary ingestion. */
+    sql(index,"DELETE FROM ci_member WHERE role=1;");
+    idx_changes=sqlite3_total_changes(index);
+    assert(r2_ci_ingest_turn(index,&t,&s,&again)==-1 && !again && sqlite3_get_autocommit(index));
+    assert(sqlite3_total_changes(index)==idx_changes && scalar(index,"SELECT count(*) FROM ci_member;")==1);
+    sql(index,"INSERT INTO ci_member SELECT id,anchor_ref,1 FROM ci_episode;");
+    assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
     assert(sqlite3_total_changes(source)==changes);
     r2_evidence_scoped_release(&t);
     sql(source,"INSERT INTO r2_log_conversations VALUES(100,1,'hello','reply'); DELETE FROM r2_log_pending_conversations WHERE event_id=1;");
