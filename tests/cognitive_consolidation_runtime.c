@@ -114,6 +114,21 @@ int main(void)
         !r2_ci_job_enqueue(queue,&observed_again,&again) && again==id2 && sqlite3_total_changes(queue)==changes &&
         r2_ci_job_read(queue,id2,&current)==1 && current.input.observation==b.observation &&
         current.state==R2_CI_JOB_PENDING && !current.attempt);
+    /* An independently restored earlier observation of identical
+       content must not claim an admission recorded after that read.
+       Later observations still reuse the original immutable receipt. */
+    sqlite3 *replay_queue=NULL;
+    assert(sqlite3_open(":memory:",&replay_queue)==SQLITE_OK && !r2_ci_queue_init(replay_queue,index));
+    int64_t replay_job=0,older_job=0;
+    assert(!r2_ci_job_enqueue(replay_queue,&observed_again,&replay_job) && replay_job>0);
+    int replay_changes=sqlite3_total_changes(replay_queue);
+    assert(r2_ci_job_enqueue(replay_queue,&b,&older_job)==-1 && !older_job &&
+        sqlite3_get_autocommit(replay_queue) && sqlite3_total_changes(replay_queue)==replay_changes);
+    assert(r2_ci_job_read(replay_queue,replay_job,&current)==1 &&
+        current.input.observation==observed_again.observation && current.state==R2_CI_JOB_PENDING);
+    assert(!r2_ci_job_enqueue(replay_queue,&observed_again,&older_job) && older_job==replay_job &&
+        sqlite3_total_changes(replay_queue)==replay_changes);
+    assert(sqlite3_close(replay_queue)==SQLITE_OK);
     assert(r2_ci_job_claim_bound(queue,id,&qt,&wrong,R2_CI_JOB_PENDING,&job)==-1 && !job.id);
     assert(r2_ci_job_claim_bound(queue,id,&qt,&it,R2_CI_JOB_DEFERRED,&job)==-1 && !job.id);
     sql(queue,"CREATE TRIGGER replace_claim_target AFTER UPDATE OF state ON ci_job "
