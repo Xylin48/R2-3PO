@@ -48,7 +48,7 @@ def check_cut(source, target, schema, base):
     assert tail == head
 
 
-def exercise(binary, seed, receipt, kind, journal, stale):
+def exercise(binary, seed, receipt, kind, journal, stale, replay_binary=None):
     with tempfile.TemporaryDirectory(prefix="r2-prepared-knowledge-") as directory:
         root = Path(directory)
         split = root / "split"
@@ -128,6 +128,32 @@ def exercise(binary, seed, receipt, kind, journal, stale):
                     db.rollback()
                 return result
 
+            def replay(mode, status, state, stored, result):
+                # This is the independent original-operation reader and ACK,
+                # not the knowledge-lane wrapper that also performs delivery.
+                for db in (*dbs, native):
+                    db.commit()
+                snapshots = [list(db.iterdump()) for db in dbs]
+                original = native_bytes(), marker.read_bytes(), manifest.read_bytes()
+                output = invoke([replay_binary, *args[1:-1], mode, str(receipt), *map(str, quota)])
+                assert output == "replay:" + ":".join(map(str, (status, state, *(result or (0, 0))))), (kind, journal, mode, output)
+                assert original == (native_bytes(), marker.read_bytes(), manifest.read_bytes())
+                assert work.execute("SELECT state FROM ci_concept_knowledge_intent WHERE receipt=?", (receipt,)).fetchone() == (stored,)
+                assert snapshots[:2] == [list(db.iterdump()) for db in dbs[:2]]
+                assert snapshots[3] == list(queue.iterdump())
+                if stored == state:
+                    assert snapshots[2] == list(work.iterdump())
+                if result:
+                    saved = stored_result()
+                    assert result == (saved[0], saved[1] or 0)
+                check_cut(source, target, schema, base)
+                for db in dbs:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.rollback()
+
+            if replay_binary:
+                replay("normal", 0, 1, 1, None)
+                replay("wrong-operation", -1, 1, 1, None)
             retained_dump=[list(db.iterdump()) for db in dbs]
             call("recover-next", 4, 1, 1, False, 0)
             call("recover-active", 4, 1, 1, False, 0)
@@ -135,17 +161,23 @@ def exercise(binary, seed, receipt, kind, journal, stale):
             if stale:
                 change_native()
                 call("normal", 1, 3, 3, False)
-                return 3
+                return 3 + (2 if replay_binary else 0)
             call("yield", 3, 1, 1, False, 0)
             call("publish-deny", -1, 1, 1, False, 2 * total, 2)
             committed = call("ack-deny", 4, 1, 1, True, 2 * total)
             change_native()
+            if replay_binary:
+                result = (committed[0], committed[1] or 0)
+                replay("wrong-operation", -1, 1, 1, None)
+                replay("ack-deny", -1, 1, 1, None)
+                replay("normal", 1, 1, 2, result)
+                replay("normal", 1, 2, 2, result)
             assert call("normal", 1, 2, 2, True, 0) == committed
             assert call("normal", 1, 2, 2, True, 0) == committed
-            return 7
+            return 7 + (6 if replay_binary else 0)
 
 
-def run(binary, bounded_seed, cumulative_seed):
+def run(binary, bounded_seed, cumulative_seed, replay_binary=None):
     checks = 0
     for kind in ("reaffirm", "adopt", "cumulative"):
         with tempfile.TemporaryDirectory(prefix=f"r2-original-{kind}-") as directory:
@@ -154,7 +186,7 @@ def run(binary, bounded_seed, cumulative_seed):
             receipt = int(invoke([builder, f"--seed-prepared-{kind}", str(seed)]).splitlines()[-1])
             for journal in ("DELETE", "WAL"):
                 for stale in (False, True):
-                    checks += exercise(binary, seed, receipt, kind, journal, stale)
+                    checks += exercise(binary, seed, receipt, kind, journal, stale, replay_binary)
     print(f"full prepared original knowledge delivery: {checks}/{checks} passed")
 
 
@@ -163,5 +195,6 @@ if __name__ == "__main__":
     parser.add_argument("binary")
     parser.add_argument("--bounded-seed", required=True)
     parser.add_argument("--cumulative-seed", required=True)
+    parser.add_argument("--replay-binary", help="also exercise direct original-operation replay")
     a = parser.parse_args()
-    run(a.binary, a.bounded_seed, a.cumulative_seed)
+    run(a.binary, a.bounded_seed, a.cumulative_seed, a.replay_binary)
