@@ -1194,3 +1194,66 @@ was matched locally and passed syntax compilation. C fixture blob
 310e320bdc36d12d7786942eca0bb3648aeff0ed was inspected but not compiled
 against the complete include graph. Scope remains detached; no
 production owner logic modified. G07 remains open.
+
+
+### Exact group boundaries and complete workload corpus — Audits 870gw–870haf
+
+The detached Python projection owner and independent cut checker previously
+accepted a target receipt that merged two independently committed source
+groups, while retaining the final cursor and canonical row digest. The
+old exact Python blobs reproduced this false acceptance in DELETE and WAL.
+The prepared C current-cut owner already requires exact source group
+metadata per target receipt; the Python owner now applies the same
+cross-role check before publication, replay, ACK and current-cut access.
+The source write reservation spans the target commit; the target read
+snapshot spans the source ACK commit. Seed and final row reconciliation
+are mandatory at the appropriate boundaries. Target-only structural
+inspection remains distinct from authenticated paired-cut acceptance.
+
+The independent checker validates the exact ordered receipt list, typed
+canonical payloads, group/event continuity, replacement spans and stream
+high-water. Five new unit methods passed in both journal modes against
+real detached Python capture, enrollment, preview, delivery, replacement
+and ACK owners, using small synthetic payload schemas. The new
+cross-language driver runs the existing native C current-cut validator
+against those same databases: 20/20 checks passed, including valid seed,
+multi-event group, pending source/target ACK, merged receipts, divergent
+rows and recovery of exact receipts/rows. The same 20 checks passed again
+with ASan/UBSan, and through the hash-matched runtime runner. These are
+reruns, not additional independent cases. The execution plan now retains
+the original prepared-cut job and adds one shared-binary job
+(100 planned execution jobs, still 100 distinct C dependencies, inferred
+from the previous inventory plus the new registration). Synthetic
+inventory verification confirmed missing-driver refusal and selection.
+
+The V40 comparator previously omitted archived conversation rows outside
+the explicitly selected cohorts. A hash-matched old implementation
+returned matched for two unequal snapshots; the new receipt retains the
+unassigned row count, content hash and local identity hash and makes any
+unassigned rows or missing/inconsistent coverage evidence incomplete.
+Initialization conversations are captured before historical insertion
+and compared as a separate receipt cohort without changing the existing
+scheduled drain cohorts. Nine receipt unit methods passed (three new,
+six regression reruns). This covers archived conversations returned by
+native_snapshot, not every native table, event, or actual R2 executable
+performance.
+
+Scoped build/run commands for a complete checkout:
+
+    python3 -m unittest discover -s tests -p 'r2_cognitive_group_receipt_boundary_test.py'
+    python3 -m unittest discover -s tests -p 'r2_cognitive_workload_receipts_test.py'
+    python3 tests/run_cognitive_runtime.py --only cognitive_group_receipt_cross_language
+    python3 tests/run_cognitive_runtime.py --sanitize --only cognitive_group_receipt_cross_language
+
+Direct full checkout still fails network DNS, and libpulse development
+metadata is unavailable. The exercised C component and its entire three
+header dependency chain were locally reconstructed and Git-blob matched.
+The Python owner modules and tests were matched; only the separately
+inspected physical_catalog_digest helper was extracted from its larger
+module. The full native graph, original C-generated coordinated restore,
+installed migration/rollback, complete schema inventory, and actual
+V40 executable comparison remain unexecuted. The mixed-driver integration
+was inspected but not run. No production C owner changes, topology
+selection, deployment, main merge, or live R2 execution. Ledger remains
+three scoped passes, five partial, three open, one deferred; G07/G11
+remain open.
