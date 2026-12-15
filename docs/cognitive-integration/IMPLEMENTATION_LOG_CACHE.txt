@@ -11650,3 +11650,41 @@ evaluation and final topology authorization remain open. Next
 priority actual complete source/dependencies and those runs, not
 increasing isolated case counts. No production owner change,
 main merge, deployment or live robot run.
+
+2026-12-15 — Audits 870ku–870kv: detached V40 deadline acceptance.
+
+Starting HEAD 6ae21a41ca720fe565804c346666e48ed2c9fb0b.
+Reproduced direct checkout DNS failure and unavailable libpulse pkg-config
+metadata. READ_FIRST's creator-approved 14 December workflow was reviewed.
+No complete historical workbook/log reread or full checkout was achieved.
+
+A slow storage observation could span both the configured deadline and
+the child exit. The main loop then observed the finished event and
+accepted the over-deadline child without checking the reaper timestamp.
+870ku 29639de33d626923022c91253b19022fcba83e68 checks actual observed
+reaper elapsed time before allowing measurement acceptance. This does
+not make a blocked filesystem sample interruptible or guarantee a hard
+wall-clock deadline for the sampler itself.
+
+Exact original measurement blob ce632d95c0a509d3a9fca9fa4596188e379559b2
+was reconstructed from connector base64 and matched locally. Corrected
+blob 8be8a270eb395c6959d22db1a7c839e7f198ca5c matched the remote update.
+A scoped local experiment used real /bin/sleep children, actual wait4
+and a deliberately synthetic storage observer whose in-flight sample
+joined the real reaper. Original: 1.503s child accepted with .5s limit;
+on-time .052s accepted; ordinary timeout killed and reaped. Corrected:
+late child refused (already reaped, exit 0), .055s on-time child accepted,
+ordinary timeout killed and reaped (SIGKILL). All cases checked absence
+of an unreaped child. Initial sleep-only probe was inconclusive due to
+child startup overhead; deterministic reaper synchronization replaced it.
+Corrected measurement module byte-compiled.
+
+870kv 61b0412eb2716f06015f8e44102129354aac20cc adds the corresponding
+repository regression with the real storage observer, two subcases.
+The committed regression has not been executed against the complete
+original test dependency chain. The local scoped probe is not a
+completed V40 layout trial. No full acceptance gate is newly passed:
+three scoped passes, five partial, three open, one deferred. Original
+32+32 restoration, V38/V39, 36 matched V40 trials and model/accuracy
+evaluation remain open. No topology selection, main merge, production
+deployment or live R2 execution.
