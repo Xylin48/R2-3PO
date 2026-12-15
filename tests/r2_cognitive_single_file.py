@@ -394,6 +394,37 @@ def compare_dependencies(original, merged):
                              f"unexpected={sorted(actual-expected)!r}")
 
 
+def verify_staged_binding(path, report, source_seal, source_catalogs, lineage):
+    """Read back the closed candidate before exposing its pathname."""
+    expected_schemas = {role: source_catalogs[role]["schema_sha256"] for role in ROLES}
+    if (report["source_manifest_sha256"] != source_seal.hex() or
+            report["source_schema_sha256"] != expected_schemas or
+            report["lineage"] != [value.hex() for value in lineage] or
+            report["application_id"] != APPLICATION_ID or report["version"] != VERSION):
+        raise ValueError("assembly report differs from independent source identity")
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("PRAGMA foreign_keys=ON")
+        if (exactly_one(db, "PRAGMA main.application_id") != (APPLICATION_ID,) or
+                exactly_one(db, "PRAGMA main.user_version") != (VERSION,) or
+                role_identity(db, db, db) != lineage):
+            raise ValueError("reopened prototype role identity differs")
+        expected_roles = sorted((role, ROLE_IDS[role], VERSION, bytes.fromhex(expected_schemas[role]))
+                                for role in ROLES)
+        if db.execute(f"SELECT role,application_id,user_version,source_schema FROM main.{META_TABLE} "
+                      "ORDER BY role").fetchall() != expected_roles:
+            raise ValueError("reopened prototype source schema identity differs")
+        catalog = physical_catalog_digest(db)
+        if (report["physical_catalog_sha256"] != catalog.hex() or
+                exactly_one(db, f"SELECT id,manifest,catalog FROM main.{SEAL_TABLE}") !=
+                (1, source_seal, catalog)):
+            raise ValueError("reopened prototype catalog or source seal differs")
+        for name, count in report["rows_by_table"].items():
+            if db.execute(f"SELECT count(*) FROM main.{identifier(name)}").fetchone() != (count,):
+                raise ValueError(f"reopened prototype row count differs: {name}")
+        check_integrity(db)
+
+
 def require_new_output(output):
     """Refuse the entire SQLite pathname family, including dangling links."""
     if any(p.is_symlink() for p in (output, *output.parents)) or output.exists():
@@ -468,9 +499,11 @@ def from_snapshot(snapshot, output):
                    for role, path in paths.items()}
         for db in sources.values():
             db.execute("PRAGMA query_only=ON")
+        lineage = source_identity(sources)
+        source_seal = bytes.fromhex(manifest["manifest_sha256"])
         staged = staging / "prototype.db"
         with closing(sqlite3.connect(staged)) as dest:
-            report = build(sources, dest, bytes.fromhex(manifest["manifest_sha256"]))
+            report = build(sources, dest, source_seal)
         validate()
         validate_stage()
         if audit.verify_snapshot_manifest(snapshot) != manifest:
@@ -478,6 +511,9 @@ def from_snapshot(snapshot, output):
         if audit._existing_sqlite_paths(staged) != [staged] or not staged.is_file() or staged.is_symlink():
             raise ValueError("assembled prototype is not a standalone SQLite file")
         compare_dependencies(original_dependencies, schema_catalog(staged))
+        verify_staged_binding(staged, report, source_seal, original_dependencies, lineage)
+        if audit._existing_sqlite_paths(staged) != [staged]:
+            raise ValueError("prototype readback created SQLite sidecars")
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())
         # The destination parent is cooperatively locked throughout assembly.
