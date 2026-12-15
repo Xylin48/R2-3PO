@@ -12537,3 +12537,52 @@ closure execution (workspace/queue/handoff/cue/consolidation) and
 then original acceptance trials. No new schema, topology selection,
 physical R2 execution, main merge, deployment, startup/model change,
 Living Colors or Alternate Self Lab integration.
+
+Audit 870np — exact native workspace/consolidation/handoff closures
+2026-12-15. P5 Phase G continuation from 5b5d3c2d42122d093eb61737379d338c64f40416.
+Reconstructed 13 complete original source/fixture files from the pinned
+GitHub tree; each verified with git hash-object against its Git blob ID.
+No generated substitutes or synthetic owner receipts:
+  r2_evidence.h 2699e2479d21c0109c8e6d296a12894ae0a1f132
+  r2_ci_resolve.h 9f069c6bc00ff879a580ba5ab20ab5eeaaa54716
+  r2_evidence_identity.h 3729c7e7e7d5425f3f348f4fb4f1584aee158d25
+  r2_evidence_sqlite.h 9fa8b65d092071015a4a688d00619f21a8f74313
+  r2_evidence_identity_sqlite.h 2e6bf80c25efa613869ff3955659307ec5565d5b
+  r2_ci_episode_sqlite.h 2f4453baf0762ce986193e9c02ab7ad30042a7b7
+  r2_ci_revision.h 6bf4636c4fc94daad0e44e06fcb4d39d887ea483
+  r2_ci_workspace.h 2788d1db22db5e1a8e32bc37bbfd3c739bc270ea
+  tests/cognitive_workspace_runtime.c 53e4d79c0ea244dbb26295e8f55e6d0dc9b38dd6
+  r2_ci_consolidation.h a2c488656c9b5029a2dc0b455e47fb384eacea0f
+  tests/cognitive_consolidation_runtime.c 69079af626440ffd94d7927befd7541dbf71dde7
+  r2_ci_workspace_handoff.h 66fba68f92f1d05ef8449e169f270df2cfcbc753
+  tests/cognitive_workspace_handoff_runtime.c 63c6cc65b4dac5cd6f72da2f6c1ad64f984401a4
+
+GCC 14.2.0, SQLite 3.46.1, OpenSSL 3.5.7. Built all three
+original native fixture programs with -I. -std=c11 -Wall -Wextra
+-Werror -pedantic and pkg-config --cflags --libs sqlite3 openssl.
+Repeated builds with -g -O1 -fsanitize=address,undefined
+-fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie.
+All three ordinary and all three sanitizer executions passed,
+ASAN_OPTIONS=detect_leaks=1; repeat execution also passed.
+Workspace: revision-aware persisted workspace, exact restored
+branch checkpoint, commit refusal/retry and admission validity.
+Consolidation: retained claim on incompatible restored history,
+correct-history completion, archive repair, and interrupted
+successor transaction/claim replay.
+Handoff: original queue/index owner binding and retirement
+fixture including target replacement and persisted checkpoint.
+Three original fixture families, six current ordinary/sanitizer
+results; no inflation of historical unique counts. These are
+detached native SQLite fixtures, not the original full process
+acceptance trials or a live robot test. Local sources and binaries
+under /tmp/r2-870no-native (not uploaded).
+The prior incomplete consolidation reconstruction and unexecuted
+workspace/consolidation/handoff fixture limitation is resolved
+for these exact versions. No runtime source changes in 870np.
+Continue cue-refresh/coordinator and prepared closures, then
+remaining full original acceptance trials. Git checkout DNS and
+libpulse development metadata still unavailable. Fixed ledger
+3 scoped passes, 5 partial, 3 open, 1 deferred; no gate upgrade.
+Complete historical workbook/log reread remains outstanding.
+No topology authorization, schema change, live robot execution,
+deployment, main merge, startup/model change or deferred integration.
