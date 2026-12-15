@@ -37,6 +37,14 @@ def operation_state(root, receipt, manifest):
     )
 
 
+def stage_state(path, manifest):
+    return (
+        read_rows(path, "SELECT header,position,cursor,checksum,seal FROM ci_extended_manifest_v1 WHERE id=?", (manifest,)),
+        read_rows(path, "SELECT position,cursor,checksum,verified FROM ci_extended_verify_v1 WHERE manifest=?", (manifest,)),
+        read_rows(path, "SELECT position,kind,source_ref,generation,owner,native_id,page_end,payload FROM ci_extended_frame_v1 WHERE manifest=? ORDER BY position", (manifest,)),
+    )
+
+
 def resume_extended(binary, root, cut, delivery, boundary):
     """Execute the original detached C lane after publication, never on the sealed snapshot."""
     work = root / "workspace.db"
@@ -45,6 +53,19 @@ def resume_extended(binary, root, cut, delivery, boundary):
         "SELECT receipt,manifest,operation FROM ci_extended_decision_v1 WHERE state=1")
     [quota] = read_rows(work, "SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta")
     before = operation_state(root, receipt, manifest)
+    original_stage = stage_state(work, manifest)
+    initial_stage = stage_state(root / "knowledge.db", manifest)
+    [header] = original_stage[0]
+    total = header[1]
+    assert total > 2 and header[4] is not None and len(original_stage[2]) == total
+    if boundary == 1:
+        assert initial_stage == ([], [], [])
+    elif boundary == 2:
+        assert len(initial_stage[0]) == 1 and initial_stage[0][0][1] == 2 and initial_stage[0][0][4] is None
+        assert not initial_stage[1] and initial_stage[2] == original_stage[2][:2]
+    else:
+        assert initial_stage[0] == original_stage[0] and initial_stage[2] == original_stage[2]
+        assert len(initial_stage[1]) == 1 and initial_stage[1][0][0] == total and initial_stage[1][0][3] == 1
     assert before[0] == [(operation, 1)]
     assert bool(before[1]) == (boundary == 4) and bool(before[2]) == (boundary == 4)
     def native_image():
@@ -54,11 +75,17 @@ def resume_extended(binary, root, cut, delivery, boundary):
     markers = tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
-            "normal", str(receipt), *map(str, quota)]
-    def call():
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+            ]
+    def call(mode="normal"):
+        p = subprocess.run([*argv, mode, str(receipt), *map(str, quota)],
+                           capture_output=True, text=True, timeout=300)
         assert p.returncode == 0, (boundary, p.returncode, p.stdout, p.stderr)
         result = tuple(map(int, p.stdout.strip().split(":")))
+        transfer = 0
+        if mode == "resume":
+            assert len(result) == 5, (boundary, result)
+            transfer, *result = result
+            result = tuple(result)
         assert len(result) == 4 and result[0] == 4, (boundary, result)
         with (closing(open_role(root, "episodic")) as source,
               closing(open_role(root, "knowledge")) as target):
@@ -68,17 +95,22 @@ def resume_extended(binary, root, cut, delivery, boundary):
         assert current[0] >= cut[0]
         assert native_rows == native_image()
         assert markers == tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
-        return result, current
-    first, final_cut = call()
+        return result, current, transfer
+    first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
+    assert transfer == ({1: 2 * total + 2, 2: 2 * total - 1}.get(boundary, 0)), (boundary, total, transfer)
+    finished_stage = stage_state(root / "knowledge.db", manifest)
+    assert finished_stage[0] == original_stage[0] and finished_stage[2] == original_stage[2]
+    assert len(finished_stage[1]) == 1 and finished_stage[1][0][0] == total and finished_stage[1][0][3] == 1
     after = operation_state(root, receipt, manifest)
     assert after[0] == [(operation, 2)] and len(after[1]) == len(after[2]) == 1 and after[3]
     if boundary == 4:
         assert first == (4, 1, 0, 0) and final_cut == cut and after[1:] == before[1:]
     else:
         assert first[1] > 1 and first[2] > 0 and first[3] > 0
-    assert call() == ((4, 1, 0, 0), final_cut)
+    assert call() == ((4, 1, 0, 0), final_cut, 0)
     assert operation_state(root, receipt, manifest) == after
-    return first, final_cut, after
+    assert stage_state(root / "knowledge.db", manifest) == finished_stage
+    return first, final_cut, transfer, after, finished_stage
 
 
 def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
@@ -179,12 +211,11 @@ def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
                 # The sealed source remains immutable. Compare resumed restored state
                 # with the independently retained uninterrupted fixture, after the
                 # negative restore cases have finished and all Python handles close.
-                if boundary in (3, 4):
-                    expected = resume_extended(extended_binary, live, cut, delivery, boundary)
-                    actual = resume_extended(extended_binary, restored, cut, delivery, boundary)
-                    assert actual == expected, (boundary, journal, actual, expected)
-                    assert prepared.checked_record(snapshot, selected)[0] == cut
-                    checks += 1
+                expected = resume_extended(extended_binary, live, cut, delivery, boundary)
+                actual = resume_extended(extended_binary, restored, cut, delivery, boundary)
+                assert actual == expected, (boundary, journal, actual, expected)
+                assert prepared.checked_record(snapshot, selected)[0] == cut
+                checks += 1
                 assert all((seed / name).read_bytes() == image for name, image in seed_bytes.items())
     print(f"original C prepared-set checkpoint and continuation: {checks}/{checks} cases passed")
 
