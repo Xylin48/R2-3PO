@@ -46,7 +46,8 @@ static void check_result(R2CISchedulerRuntime *s)
 int main(int argc,char **argv)
 {
     if(argc!=3 || argv[1][0]!='/') return 2;
-    const char *mode=argv[2];
+    int measure=!strcmp(argv[2],"measure");
+    const char *mode=measure?"finish":argv[2];
     if(strcmp(mode,"step") && strcmp(mode,"finish") && strcmp(mode,"ack") && strcmp(mode,"read")) return 2;
     char work[4096],queue[4096],index[4096],native[4096];
     const char *names[]={"work","queue","index","native.db"};
@@ -56,11 +57,16 @@ int main(int argc,char **argv)
         assert(n>0 && (size_t)n<sizeof(work));
     }
     Reader reader={.forbid=!strcmp(mode,"ack") || !strcmp(mode,"read")};
-    assert(sqlite3_open_v2(native,&reader.native,SQLITE_OPEN_READWRITE,NULL)==SQLITE_OK);
+    assert(sqlite3_open_v2(native,&reader.native,(measure?SQLITE_OPEN_READONLY:SQLITE_OPEN_READWRITE)|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK);
     size_t quotas[5]={2,2,2,2,2};
     R2CISchedulerRuntime s={0};
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
         !r2_ci_scheduler_enable_reasoning(&s));
+    if(measure) {
+        sqlite3 *roles[]={s.work,s.queue,s.index};
+        for(size_t i=0;i<sizeof(roles)/sizeof(roles[0]);i++)
+            sql(roles[i],"PRAGMA synchronous=FULL;");
+    }
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1;")==1);
     if(!strcmp(mode,"read")) {
         check_result(&s);
