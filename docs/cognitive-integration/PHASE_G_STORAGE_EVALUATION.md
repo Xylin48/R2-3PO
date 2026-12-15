@@ -1536,3 +1536,99 @@ nor 32 initialized-owner checkpoint cases is credited as passed here.
 G01/G02/G03/G04/G08/G09/G11 retain their existing acceptance limitations;
 G12 remains deferred. Do not use the historical 7/8 implementation
 milestone as a current release-readiness percentage.
+
+
+### Matched physical-layout operation measurement — Audits 870jy–870km
+
+The earlier V40 executable driver measures disabled R2 against the
+current three-file integration. It cannot answer the resource cost of
+equivalent operations in the detached one- and four-file candidates.
+The original single-file extended-delivery regression additionally ran
+on an in-memory copy, unsuitable for a physical-file comparison.
+
+A separate, revision-pinned detached comparison is now implemented:
+
+    mkdir /path/to/empty-private-layout-results
+    python3 tests/r2_cognitive_layout_workload.py --candidate HEAD \
+        --output-dir /path/to/empty-private-layout-results
+
+It archives the exact candidate, builds the original semantic seed
+fixture and actual one/three/four-file extended-operation owner probes,
+and retains binary/source hashes, original sealed cognitive images,
+private working files, stdout/stderr and JSON evidence. No libpulse
+or whole-core executable is needed for this narrower experiment;
+the complete C include graph, SQLite, libcrypto and json-c are required.
+No production path or topology activation changed.
+
+For each of the accepted-before-transfer and verified-before-publication
+boundaries, clone the SAME original C-generated accepted operation
+and native input for all candidates. The one-file owner operates on
+the physical private assembled database instead of an in-memory
+fault-injection copy. The three-file owner completes the original
+pending operation, and the four-file prepared owner resumes transfer
+or freshness using its original lane, projection validation and native
+directory lease. Each uses verified FULL synchronization for the
+operation, and the Python driver checks the selected DELETE/WAL
+journal mode before and after. Startup/exit overhead remains part of
+the measured child interval; assembly, seed creation and independent
+readback do not. No artificial restart or injected fault is included
+in the measured single-file path. The existing fault/restart tests
+remain unchanged.
+
+The default plan contains 36 trials: two original pending boundaries,
+two journal modes, three layouts, three repetitions with each layout
+occupying every execution position within each boundary/journal group.
+Before timing, independently require the exact pending decision and
+complete original source stage, the expected empty or verified
+destination stage and no already-published result/observations/proof.
+Afterward require the original acknowledged decision, exact complete
+source and destination headers, frames, checksums and verification
+cursor, exactly one result, and all original source positions with
+matching revision/digest evidence. The native C owners validate their
+own publication/replay proofs; retain actual observation ordinals and
+proof-chain hashes separately from common semantic equality. Verify
+the four-file projection cut/history, role integrity, foreign keys,
+native input bytes and original seed/seal immutability. A mismatch
+invalidates the comparison; it is not discarded to compute a ranking.
+
+Linux wait4 supplies per-child CPU times, peak RSS, faults, block
+operation counts and context switches even for short-lived children.
+A blocking per-PID reaper timestamps exit independently of periodic
+file sampling. Timeout kills and reaps the detached process group.
+The existing explicit physical-file observer records main/sidecar
+apparent and allocated sizes; retain samples' observed maxima, not
+an exact WAL high-water or disk-byte count. The synthetic native
+input is deliberately not included in the cognitive file-size total.
+No cache dropping, model/GPU measurement, process-tree accounting
+or SQLite page-cache claims. Only after all planned trials complete
+and match semantics does the report summarize each group by min,
+median, max and sample standard deviation (null for one trial).
+Individual raw measurements and failed/incomplete trial evidence
+remain available.
+
+Executed locally: nine component unittest methods passed, using
+actual child processes and SQLite files with synthetic operation
+schemas; three physical-file count subcases, four initial-boundary
+subcases, exact typed receipt differences, changed source/frame,
+missing ACK/extra result, proof shape and real process failure/
+timeout/reap. The initial timeout test relied on a child-written
+PID file before the deadline; corrected it to capture the real
+Popen object and verify termination/reaping, then all nine passed.
+Exact final measurement, outcome, test and full driver Git blobs
+were reconstructed; actual storage observer prefix matched.
+The full driver byte-compiled, and its actual plan/summary functions
+were exercised separately with synthetic resource values: 36 jobs,
+12 groups, balanced ordering, exact dispersion, incomplete inventory
+refusal. These are instrumentation/receipt checks, not original
+owner resource trials.
+
+The original C measurement modes and full revision-pinned experiment
+are source-reviewed but not compiled/executed here: GitHub checkout
+DNS remains unavailable. No comparative performance numbers,
+accuracy results, or final G11 pass are claimed. The full executable
+V38/V39 and original 32+32 pending restoration cases remain open.
+The ordinary V40 disabled/current-three-file workload and complete
+cross-layout scheduler/model-boundary equivalence remain separate
+requirements. The fixed ledger is unchanged (three scoped passes,
+five partial, three open, one deferred). No topology selected,
+no main merge, no physical deployment or live R2 run.
