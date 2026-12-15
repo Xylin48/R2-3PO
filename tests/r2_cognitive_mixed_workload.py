@@ -24,6 +24,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_native_writer import NativeWrite, append_native, summarize_writes
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_execution import trial_plan, execute_workload
 from r2_cognitive_drain_observation import observe_live_drain
@@ -34,23 +35,7 @@ from r2_cognitive_compatibility import (await_condition, durable_history, native
 
 
 def append_corpus(workspace: Path, cohort: str, first: int, count: int) -> set[int]:
-    ids = set()
-    with closing(sqlite3.connect(workspace / "R2" / "r2_memory.db", timeout=10)) as db, db:
-        for i in range(first, first + count):
-            user = f"Mixed workload {cohort} observation {i:08d}."
-            reply = "Recorded observation."
-            details = f"USER SAID:\n{user}\nR2 REPLIED:\n{reply}"
-            event = db.execute(
-                "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "
-                "VALUES('2026-12-10 00:00:00','2026-12-10 00:00:00',1,'conversation','conversation_turn',"
-                "'mixed workload fixture',?,'r2_talk');", (details,)
-            ).lastrowid
-            db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?)",
-                       (event, user, reply))
-            ids.add(event)
-    assert len(ids) == count
-    return ids
-
+    return set(append_native(workspace, cohort, first, count).ids)
 
 def latency(values: list[float]) -> dict:
     assert values
@@ -138,21 +123,19 @@ def summarize_topic(samples: list[dict]) -> dict:
     }
 
 
-def timed_append(workspace: Path, first: int, count: int) -> tuple[set[int], float, float]:
-    started = time.monotonic()
-    ids = append_corpus(workspace, "appended", first, count)
-    return ids, started, time.monotonic()
+def timed_append(workspace: Path, first: int, count: int) -> NativeWrite:
+    return append_native(workspace, "appended", first, count)
 
 
-def collect_appends(futures: deque[Future[tuple[set[int], float, float]]],
-                    cohorts: dict[str, set[int]], writes: list[tuple[float, float]],
+def collect_appends(futures: deque[Future[NativeWrite]],
+                    cohorts: dict[str, set[int]], writes: list[NativeWrite],
                     wait: bool = False) -> set[int]:
     new_ids = set()
     while futures and (wait or futures[0].done()):
-        ids, started, finished = futures.popleft().result()
-        assert not new_ids.intersection(ids) and not cohorts["appended"].intersection(ids)
-        new_ids.update(ids)
-        writes.append((started, finished))
+        write = futures.popleft().result()
+        assert not new_ids.intersection(write.ids) and not cohorts["appended"].intersection(write.ids)
+        new_ids.update(write.ids)
+        writes.append(write)
     cohorts["appended"].update(new_ids)
     return new_ids
 
@@ -214,7 +197,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     native_turns = {}
     topic_samples = []
     foreground_windows, write_windows = [], []
-    writes: deque[Future[tuple[set[int], float, float]]] = deque()
+    writes: deque[Future[NativeWrite]] = deque()
     restart = None
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
@@ -262,9 +245,11 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                         new_ids = collect_appends(writes, cohorts, write_windows)
                     else:
                         # Retain the original interleaved comparison.
-                        new_ids, started, finished = timed_append(workspace, i * args.batch, args.batch)
+                        write = timed_append(workspace, i * args.batch, args.batch)
+                        new_ids = write.ids
+                        assert not cohorts["appended"].intersection(new_ids)
                         cohorts["appended"].update(new_ids)
-                        write_windows.append((started, finished))
+                        write_windows.append(write)
                     current, _ = native_snapshot(workspace)
                     appended_original.update({k: current[k] for k in new_ids})
                     cohorts["foreground"] = {k for k, v in current.items() if v[-2].startswith("Mixed foreground turn ")}
@@ -387,8 +372,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     stores = store_snapshot(workspace)
     assert bool(stores) == enabled
     final = progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None
-    overlapping = sum(any(start < reply and finish > sent for sent, reply in foreground_windows)
-                      for start, finish in write_windows)
+    writer = summarize_writes(write_windows, foreground_windows, process_started)
+    assert writer["rows"] == len(cohorts["appended"])
     return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
             "physical_layout": "three-file" if enabled else "disabled",
             "binary_sha256": binary_sha256, "corpus": corpus,
@@ -398,8 +383,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             "scheduler": scheduler_metrics(log_text, enabled),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
             "topic_timing": summarize_topic(topic_samples),
-            "native_writer": {"transactions": len(write_windows), "rows": len(cohorts["appended"]),
-                              "transactions_overlapping_foreground": overlapping},
+            "native_writer": writer,
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
             "checkpoints": checkpoints, "before_drain": before_drain,
             "restart": restart, "final_progress": final, "live_drain": live_drain,
