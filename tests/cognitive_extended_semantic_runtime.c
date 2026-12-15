@@ -2784,7 +2784,7 @@ int main(int argc,char **argv)
         strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
         return seed_compatibility(argv[2],argv[3][0]-'0',1);
     if(argc==4 && !strcmp(argv[1],"--seed-installed") &&
-        strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
+        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='4')
         return seed_compatibility(argv[2],argv[3][0]-'0',2);
     if(argc!=1) return 2;
     assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));
