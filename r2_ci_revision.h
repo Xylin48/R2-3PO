@@ -276,4 +276,20 @@ static inline int r2_ci_revision_matches(const R2CIRevision *a,const R2CIRevisio
         a->revision==b->revision && r2_evidence_key_equal(&a->key,&b->key) && !memcmp(a->digest,b->digest,sizeof(a->digest));
 }
 
+
+/* A later resolved receipt for the same key must preserve content
+ * revision order as well as observation order. Each observation can
+ * advance the revision at most once. This detects known regressions
+ * and equal-revision forks, not arbitrary divergent higher revisions. */
+static inline int r2_ci_revision_continues(const R2CIRevision *saved,const R2CIRevision *current)
+{
+    if(!saved || !current || saved->status!=R2_CI_RESOLVED || current->status!=R2_CI_RESOLVED ||
+        saved->known!=R2_CI_REV_PRESENT || current->known!=R2_CI_REV_PRESENT ||
+        saved->revision<=0 || saved->observation<saved->revision ||
+        current->revision<saved->revision || current->observation<saved->observation ||
+        !r2_evidence_key_valid(&saved->key) || !r2_evidence_key_equal(&saved->key,&current->key)) return 0;
+    if(current->revision==saved->revision) return r2_ci_revision_matches(saved,current);
+    return current->revision-saved->revision<=current->observation-saved->observation;
+}
+
 #endif
