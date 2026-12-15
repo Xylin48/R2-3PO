@@ -236,7 +236,7 @@ def table_columns(db, name):
 
 
 def copy_table(source, dest, name):
-    writable, columns, order = table_columns(source, name)
+    writable, _, order = table_columns(source, name)
     quoted = identifier(name)
     def names(items):
         return ",".join(identifier(item) for item in items)
@@ -247,18 +247,30 @@ def copy_table(source, dest, name):
     while batch := cursor.fetchmany(256):
         dest.executemany(insert, batch)
         count += len(batch)
-    # Check all columns, including generated values and hidden rowids.
-    # Compare SQLite storage classes as well as Python value equality.
-    projection = ",".join(f"typeof({identifier(col)}),{identifier(col)}" for col in columns)
-    query = f"SELECT {projection} FROM main.{quoted} ORDER BY {names(order)}"
-    left, right = source.execute(query), dest.execute(query)
-    while True:
-        a, b = left.fetchmany(256), right.fetchmany(256)
-        if a != b:
-            raise ValueError(f"copied rows differ: {name}")
-        if not a:
-            break
+    if compare_table_rows(source, dest, name, name) != count:
+        raise ValueError(f"copied row count differs: {name}")
     return count
+
+
+def compare_table_rows(source, dest, original, renamed):
+    """Compare all typed columns, generated values and hidden rowids."""
+    shape = table_columns(source, original)
+    if table_columns(dest, renamed) != shape:
+        raise ValueError(f"copied table column shape differs: {original}/{renamed}")
+    _, columns, order = shape
+    projection = ",".join(f"typeof({identifier(col)}),{identifier(col)}" for col in columns)
+    ordering = ",".join(identifier(col) for col in order)
+    def query(name):
+        return f"SELECT {projection} FROM main.{identifier(name)} ORDER BY {ordering}"
+    count = 0
+    with closing(source.execute(query(original))) as left, closing(dest.execute(query(renamed))) as right:
+        while True:
+            a, b = left.fetchmany(256), right.fetchmany(256)
+            if a != b:
+                raise ValueError(f"copied rows differ: {original}/{renamed}")
+            if not a:
+                return count
+            count += len(a)
 
 
 def sequence_rows(db):
@@ -394,7 +406,7 @@ def compare_dependencies(original, merged):
                              f"unexpected={sorted(actual-expected)!r}")
 
 
-def verify_staged_binding(path, report, source_seal, source_catalogs, lineage):
+def verify_staged_binding(path, report, source_seal, source_catalogs, lineage, sources):
     """Read back the closed candidate before exposing its pathname."""
     expected_schemas = {role: source_catalogs[role]["schema_sha256"] for role in ROLES}
     if (report["source_manifest_sha256"] != source_seal.hex() or
@@ -419,9 +431,22 @@ def verify_staged_binding(path, report, source_seal, source_catalogs, lineage):
                 exactly_one(db, f"SELECT id,manifest,catalog FROM main.{SEAL_TABLE}") !=
                 (1, source_seal, catalog)):
             raise ValueError("reopened prototype catalog or source seal differs")
-        for name, count in report["rows_by_table"].items():
-            if db.execute(f"SELECT count(*) FROM main.{identifier(name)}").fetchone() != (count,):
-                raise ValueError(f"reopened prototype row count differs: {name}")
+        expected_counts, expected_sequences = {}, []
+        for role in ROLES:
+            def renamed(name):
+                return PREFIX[role] + name if role in PREFIX and name in ROLE_LOCAL_TABLES else name
+            original = sources[role]
+            for name in source_catalogs[role]["tables"]:
+                destination = renamed(name)
+                if destination in expected_counts:
+                    raise ValueError("reopened prototype table ownership differs")
+                count = compare_table_rows(original, db, name, destination)
+                expected_counts[destination] = count
+            expected_sequences.extend((renamed(name), seq) for name, seq in sequence_rows(original))
+        if report["rows_by_table"] != expected_counts:
+            raise ValueError("reopened prototype row count differs from assembly report")
+        if sequence_rows(db) != sorted(expected_sequences):
+            raise ValueError("reopened prototype allocation sequence differs")
         check_integrity(db)
 
 
@@ -511,7 +536,7 @@ def from_snapshot(snapshot, output):
         if audit._existing_sqlite_paths(staged) != [staged] or not staged.is_file() or staged.is_symlink():
             raise ValueError("assembled prototype is not a standalone SQLite file")
         compare_dependencies(original_dependencies, schema_catalog(staged))
-        verify_staged_binding(staged, report, source_seal, original_dependencies, lineage)
+        verify_staged_binding(staged, report, source_seal, original_dependencies, lineage, sources)
         if audit._existing_sqlite_paths(staged) != [staged]:
             raise ValueError("prototype readback created SQLite sidecars")
         with staged.open("rb") as stream:
@@ -520,6 +545,8 @@ def from_snapshot(snapshot, output):
         # Recheck its identity and the entire pathname family before publish.
         validate()
         validate_stage()
+        if audit.verify_snapshot_manifest(snapshot) != manifest:
+            raise ValueError("sealed source changed during final readback")
         require_new_output(output)
         # Atomic no-overwrite publication into the original locked parent,
         # after SQLite closes its file. Never publish into a replacement.
