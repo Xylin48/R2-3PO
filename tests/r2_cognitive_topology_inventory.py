@@ -32,130 +32,147 @@ def schema_catalog(path: Path) -> dict:
     with closing(sqlite3.connect(uri, uri=True, timeout=2)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("PRAGMA foreign_keys=ON")
-        objects = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_schema "
-                             "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").fetchall()
-        tables = {name for kind, name, _, _ in objects if kind == "table"}
-        triggers = {name: owner for kind, name, owner, _ in objects if kind == "trigger"}
-        views = {name for kind, name, _, _ in objects if kind == "view"}
-        programs = {}
-        for kind, names in (("trigger", triggers), ("view", views)):
-            for name in names:
-                programs.setdefault(name_key(name), []).append((kind, name))
-        edges = []
-        failures = []
-        columns = {}
-        accesses = set()
-        unresolved = set()
-        observed = set()
-        unsupported = []
-        physical_objects = {name_key(name): name for name in tables | views}
-        # sqlite_schema.tbl_name preserves the spelling used in CREATE
-        # TRIGGER, which need not match the actual table/view name.
-        triggers = {name: physical_objects.get(name_key(owner), owner)
-                    for name, owner in triggers.items()}
-        for table in sorted(tables):
-            cols = db.execute("SELECT name,hidden FROM pragma_table_xinfo(?) ORDER BY cid", (table,)).fetchall()
-            columns[table] = [name for name, _ in cols]
-            for fk in db.execute("SELECT id,seq,\"table\",\"from\",\"to\",on_update,on_delete "
-                                 "FROM pragma_foreign_key_list(?) ORDER BY id,seq", (table,)):
-                key, seq, target, source_col, target_col, on_update, on_delete = fk
-                edges.append({"source": table, "target": target, "fk": key, "column_position": seq,
-                              "source_column": source_col, "target_column": target_col,
-                              "on_update": on_update, "on_delete": on_delete})
-        # Authorizer callbacks reveal resolved trigger/view accesses while
-        # SQLite compiles EXPLAIN statements. No payload rows are read.
-        current_sources = set()
-        selected_view = None
-
-        def authorizer(action, first, second, schema, source):
-            # SQLite emits a table-level READ with an empty column and no
-            # origin for some view inputs (for example, the right side of
-            # JOIN USING when only the left column is projected). The
-            # explicit view probe establishes reachability, not which
-            # nested view introduced that input.
-            table_read = action == sqlite3.SQLITE_READ and second == "" and schema is None
-            if source is None:
-                if not table_read or selected_view is None:
-                    return sqlite3.SQLITE_OK
-                source = selected_view
-            current_sources.add(source)
-            candidates = programs.get(name_key(source), [])
-            if len(candidates) == 1:
-                kind, program = candidates[0]
-                observed.add((kind, program))
-            else:
-                kind, program = "unresolved", source
-                unresolved.add((source, "program", "", "", "ambiguous or unknown schema program"))
-            if action in ACCESS:
-                target = physical_objects.get(name_key(first)) if first else None
-                # This fresh connection has only the persistent main
-                # catalog. SQLite may omit its name for a table-level READ.
-                main_access = schema == "main" or table_read
-                if kind == "unresolved" or not main_access or target is None:
-                    unresolved.add((source, ACCESS[action], first or "", schema or "",
-                                    "unresolved source, schema or target"))
-                else:
-                    accesses.add((kind, program, ACCESS[action], target))
-            return sqlite3.SQLITE_OK
-        db.set_authorizer(authorizer)
+        db.execute("BEGIN")
         try:
-            for table in sorted(tables | views):
-                quoted = identifier(table)
-                commands = []
-                if table in views:
-                    commands.append(("select", f"SELECT * FROM {quoted} LIMIT 0"))
-                if table in tables or table in triggers.values():
-                    try:
-                        cols = db.execute("SELECT name FROM pragma_table_xinfo(?) WHERE hidden=0 ORDER BY cid",
-                                          (table,)).fetchall()
-                    except sqlite3.Error as exc:
-                        cols = []
-                        failures.append({"object": table, "operation": "columns", "error": str(exc)})
-                    commands.extend((("insert", f"INSERT INTO {quoted} DEFAULT VALUES"),
-                                     ("delete", f"DELETE FROM {quoted}")))
-                    if cols:
-                        assignments = ",".join(f"{identifier(name)}={identifier(name)}" for (name,) in cols)
-                        commands.append(("update", f"UPDATE {quoted} SET {assignments}"))
-                for operation, sql in commands:
-                    current_sources.clear()
-                    selected_view = table if operation == "select" else None
-                    try:
-                        # A SELECT on EXPLAIN's instruction stream does not
-                        # execute the underlying statement, including triggers.
-                        db.execute("EXPLAIN " + sql).fetchall()
-                    except sqlite3.Error as exc:
-                        detail = {"object": table, "operation": operation, "error": str(exc)}
-                        # A read-only view need not implement all three write
-                        # operations. Only classify the direct unsupported
-                        # operation, not a failure inside an invoked program.
-                        if (table in views and operation != "select" and not current_sources and
-                                str(exc) == f"cannot modify {table} because it is a view"):
-                            unsupported.append(detail)
-                        else:
-                            failures.append(detail)
+            return schema_catalog_tx(db)
         finally:
-            db.set_authorizer(None)
-        schema_bytes = json.dumps(objects, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        return {"schema_sha256": hashlib.sha256(schema_bytes).hexdigest(),
-                "application_id": db.execute("PRAGMA application_id").fetchone()[0],
-                "user_version": db.execute("PRAGMA user_version").fetchone()[0],
-                "tables": sorted(tables), "columns": columns, "triggers": triggers,
-                "views": sorted(views), "foreign_keys": edges,
-                "schema_objects": [{"type": kind, "name": name, "owner": owner}
-                                   for kind, name, owner, _ in objects],
-                "compiled_accesses": [{"source_kind": kind, "source": s, "operation": op, "target": target}
-                                      for kind, s, op, target in sorted(accesses)],
-                "unresolved_schema_accesses": [
-                    {"source": s, "operation": op, "target": target, "schema": schema, "reason": reason}
-                    for s, op, target, schema, reason in sorted(unresolved)],
-                "unobserved_schema_programs": [
-                    {"type": kind, "name": name}
-                    for kind, name in sorted({item for items in programs.values() for item in items} - observed)],
-                "unsupported_view_operations": unsupported,
-                "compile_failures": failures,
-                "page_size": db.execute("PRAGMA page_size").fetchone()[0],
-                "page_count": db.execute("PRAGMA page_count").fetchone()[0],
-                "freelist_count": db.execute("PRAGMA freelist_count").fetchone()[0]}
+            db.rollback()
+
+
+def schema_catalog_tx(db):
+    """Inspect a caller-owned read-only snapshot on a dedicated connection.
+
+    The caller must not use another authorizer or concurrent connection
+    operations. The schema, program compilation and subsequent row copy
+    can now share one SQLite snapshot.
+    """
+    if (not db.in_transaction or db.execute("PRAGMA query_only").fetchone() != (1,) or
+            db.execute("PRAGMA foreign_keys").fetchone() != (1,)):
+        raise ValueError("catalog requires an owned query-only snapshot with foreign keys enabled")
+    objects = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_schema "
+                         "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").fetchall()
+    tables = {name for kind, name, _, _ in objects if kind == "table"}
+    triggers = {name: owner for kind, name, owner, _ in objects if kind == "trigger"}
+    views = {name for kind, name, _, _ in objects if kind == "view"}
+    programs = {}
+    for kind, names in (("trigger", triggers), ("view", views)):
+        for name in names:
+            programs.setdefault(name_key(name), []).append((kind, name))
+    edges = []
+    failures = []
+    columns = {}
+    accesses = set()
+    unresolved = set()
+    observed = set()
+    unsupported = []
+    physical_objects = {name_key(name): name for name in tables | views}
+    # sqlite_schema.tbl_name preserves the spelling used in CREATE
+    # TRIGGER, which need not match the actual table/view name.
+    triggers = {name: physical_objects.get(name_key(owner), owner)
+                for name, owner in triggers.items()}
+    for table in sorted(tables):
+        cols = db.execute("SELECT name,hidden FROM pragma_table_xinfo(?) ORDER BY cid", (table,)).fetchall()
+        columns[table] = [name for name, _ in cols]
+        for fk in db.execute("SELECT id,seq,\"table\",\"from\",\"to\",on_update,on_delete "
+                             "FROM pragma_foreign_key_list(?) ORDER BY id,seq", (table,)):
+            key, seq, target, source_col, target_col, on_update, on_delete = fk
+            edges.append({"source": table, "target": target, "fk": key, "column_position": seq,
+                          "source_column": source_col, "target_column": target_col,
+                          "on_update": on_update, "on_delete": on_delete})
+    # Authorizer callbacks reveal resolved trigger/view accesses while
+    # SQLite compiles EXPLAIN statements. No payload rows are read.
+    current_sources = set()
+    selected_view = None
+
+    def authorizer(action, first, second, schema, source):
+        # SQLite emits a table-level READ with an empty column and no
+        # origin for some view inputs (for example, the right side of
+        # JOIN USING when only the left column is projected). The
+        # explicit view probe establishes reachability, not which
+        # nested view introduced that input.
+        table_read = action == sqlite3.SQLITE_READ and second == "" and schema is None
+        if source is None:
+            if not table_read or selected_view is None:
+                return sqlite3.SQLITE_OK
+            source = selected_view
+        current_sources.add(source)
+        candidates = programs.get(name_key(source), [])
+        if len(candidates) == 1:
+            kind, program = candidates[0]
+            observed.add((kind, program))
+        else:
+            kind, program = "unresolved", source
+            unresolved.add((source, "program", "", "", "ambiguous or unknown schema program"))
+        if action in ACCESS:
+            target = physical_objects.get(name_key(first)) if first else None
+            # This fresh connection has only the persistent main
+            # catalog. SQLite may omit its name for a table-level READ.
+            main_access = schema == "main" or table_read
+            if kind == "unresolved" or not main_access or target is None:
+                unresolved.add((source, ACCESS[action], first or "", schema or "",
+                                "unresolved source, schema or target"))
+            else:
+                accesses.add((kind, program, ACCESS[action], target))
+        return sqlite3.SQLITE_OK
+    db.set_authorizer(authorizer)
+    try:
+        for table in sorted(tables | views):
+            quoted = identifier(table)
+            commands = []
+            if table in views:
+                commands.append(("select", f"SELECT * FROM {quoted} LIMIT 0"))
+            if table in tables or table in triggers.values():
+                try:
+                    cols = db.execute("SELECT name FROM pragma_table_xinfo(?) WHERE hidden=0 ORDER BY cid",
+                                      (table,)).fetchall()
+                except sqlite3.Error as exc:
+                    cols = []
+                    failures.append({"object": table, "operation": "columns", "error": str(exc)})
+                commands.extend((("insert", f"INSERT INTO {quoted} DEFAULT VALUES"),
+                                 ("delete", f"DELETE FROM {quoted}")))
+                if cols:
+                    assignments = ",".join(f"{identifier(name)}={identifier(name)}" for (name,) in cols)
+                    commands.append(("update", f"UPDATE {quoted} SET {assignments}"))
+            for operation, sql in commands:
+                current_sources.clear()
+                selected_view = table if operation == "select" else None
+                try:
+                    # A SELECT on EXPLAIN's instruction stream does not
+                    # execute the underlying statement, including triggers.
+                    db.execute("EXPLAIN " + sql).fetchall()
+                except sqlite3.Error as exc:
+                    detail = {"object": table, "operation": operation, "error": str(exc)}
+                    # A read-only view need not implement all three write
+                    # operations. Only classify the direct unsupported
+                    # operation, not a failure inside an invoked program.
+                    if (table in views and operation != "select" and not current_sources and
+                            str(exc) == f"cannot modify {table} because it is a view"):
+                        unsupported.append(detail)
+                    else:
+                        failures.append(detail)
+    finally:
+        db.set_authorizer(None)
+    schema_bytes = json.dumps(objects, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return {"schema_sha256": hashlib.sha256(schema_bytes).hexdigest(),
+            "application_id": db.execute("PRAGMA application_id").fetchone()[0],
+            "user_version": db.execute("PRAGMA user_version").fetchone()[0],
+            "tables": sorted(tables), "columns": columns, "triggers": triggers,
+            "views": sorted(views), "foreign_keys": edges,
+            "schema_objects": [{"type": kind, "name": name, "owner": owner}
+                               for kind, name, owner, _ in objects],
+            "compiled_accesses": [{"source_kind": kind, "source": s, "operation": op, "target": target}
+                                  for kind, s, op, target in sorted(accesses)],
+            "unresolved_schema_accesses": [
+                {"source": s, "operation": op, "target": target, "schema": schema, "reason": reason}
+                for s, op, target, schema, reason in sorted(unresolved)],
+            "unobserved_schema_programs": [
+                {"type": kind, "name": name}
+                for kind, name in sorted({item for items in programs.values() for item in items} - observed)],
+            "unsupported_view_operations": unsupported,
+            "compile_failures": failures,
+            "page_size": db.execute("PRAGMA page_size").fetchone()[0],
+            "page_count": db.execute("PRAGMA page_count").fetchone()[0],
+            "freelist_count": db.execute("PRAGMA freelist_count").fetchone()[0]}
 
 
 def topology_catalog(paths: dict[str, Path]) -> dict:
