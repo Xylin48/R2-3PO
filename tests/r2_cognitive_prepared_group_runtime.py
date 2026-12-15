@@ -16,21 +16,11 @@ O = "r2_ci_projection_open_group_v1"
 R = "r2_ci_projection_ref_replace_v1"
 
 
-def image(*cells):
-    return json.dumps(cells, separators=(",", ":"))
+from r2_cognitive_prepared_cut_verification import image, group_digest
 
 
 def digest(rows, spans):
-    h = hashlib.sha256(b"R2-CI-projection-group-v1\0" + b"".join(TOKENS[:5]))
-    h.update(struct.pack(">QQ", rows[0][0], rows[-1][0]))
-    for row in rows:
-        h.update(hashlib.sha256(b"R2-CI-projection-event-v1\0" + b"".join(TOKENS[:5]) +
-                                json.dumps(row, separators=(",", ":"), ensure_ascii=True).encode("ascii")).digest())
-    h.update(struct.pack(">Q", len(spans)))
-    for span in spans:
-        h.update(struct.pack(">QQ", *span))
-    return h.digest()
-
+    return group_digest(rows, spans, TOKENS[:5])
 
 def run(binary):
     with tempfile.TemporaryDirectory(prefix="r2-prepared-group-") as tmp:
