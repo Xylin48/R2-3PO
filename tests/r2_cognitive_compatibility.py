@@ -24,7 +24,9 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_classification_history import classification_history, verify_classification_history
-from r2_cognitive_native_installation_receipt import (native_installation_receipt, preserve_native_installation, append_receipt)
+from r2_cognitive_native_installation_receipt import (
+    native_installation_receipt, preserve_native_installation, append_receipt, regular_identity,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc"
@@ -447,8 +449,10 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     workspace.mkdir()
     owner_history: dict[str, set[tuple]] = {}
     owner_cases: list[tuple[str, str, str, str]] = []
+    legacy_memory_identity = None
     if native_owners:
         seed_legacy_diary(workspace)
+        legacy_memory_identity = regular_identity(workspace / "R2" / "r2_memory.db", nonempty=True)
         owner_history = {"native_diaries": {LEGACY_DIARY}}
     # Also pass opt-in environment to a compile-disabled executable:
     # runtime flags must not secretly enable unavailable code.
@@ -470,9 +474,10 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     old_installation = None
     evidence = base / "native-installation-evidence.jsonl"
     stage = "model-server-start"
-    server, thread = fixture.serve()
-    url = f"http://127.0.0.1:{server.server_port}"
+    server = thread = None
     try:
+        server, thread = fixture.serve()
+        url = f"http://127.0.0.1:{server.server_port}"
         for name, build_name, opted_in, attached in cases:
             stage = name
             before = store_bytes(workspace)
@@ -489,6 +494,8 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                 fixture.LocalOllama.compatibility_writes = {}
                 fixture.LocalOllama.compatibility_diary_entry = None
             installation = native_installation_receipt(workspace)
+            if legacy_memory_identity is not None and installation["owners"]["r2_memory.db"]["identity"] != legacy_memory_identity:
+                raise ValueError(f"{name}: original legacy memory file replaced")
             preserve_native_installation(old_installation, installation, name)
             rows, generation = native_snapshot(workspace)
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
@@ -554,9 +561,15 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                                   "message": str(error)})
         raise
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
+        if server is not None:
+            try:
+                server.shutdown()
+            finally:
+                server.server_close()
+        if thread is not None:
+            thread.join(timeout=3)
+            if thread.is_alive():
+                raise RuntimeError("compatibility model fixture thread did not terminate")
 
 
 def main() -> int:
