@@ -84,7 +84,8 @@ static inline int r2_ci_prepared_aux_snapshot(sqlite3 *db,const R2CIPreparedMani
 /* Validate the legal restart states without applying, repairing or ACKing
  * anything. In a pending prefix the final current-cut check is deferred
  * until all pending groups have been delivered. */
-static inline R2CIPreparedOpenState r2_ci_prepared_open_state(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int full_history)
 {
     if(!m || !r2_ci_prepared_delivery_connections(source,target) ||
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_OPEN_INVALID;
@@ -92,7 +93,8 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state(sqlite3 *source,sq
     R2CIPreparedCursor a={0},b={0},verified={0};R2CIPreparedGroup g={0};int64_t head=0;
     if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
-    if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target)) goto done;
+    if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) ||
+        (full_history && r2_ci_prepared_history_tx(source,m,head))) goto done;
     if(!next) {
         if(!r2_ci_prepared_current_tx(source,target,m,&verified)) state=R2_CI_PREPARED_OPEN_CURRENT;
     } else if(r2_ci_prepared_cursor_group(&b,&g)) {
@@ -121,6 +123,10 @@ done:
     if(a_rc || b_rc) state=R2_CI_PREPARED_OPEN_INVALID;}
     return state;
 }
+/* Recurrent lane checks retain the existing limited validation. The full
+ * retained history is authenticated once at initial prepared opening. */
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
+{return r2_ci_prepared_open_state_checked(source,target,m,0);}
 /* Explicit existing-only prepared connection ownership. The manifest and
  * four native witness tokens must come from independent configuration,
  * never from the candidate files. Native lock held by caller throughout.
@@ -147,7 +153,7 @@ static inline int r2_ci_prepared_connections_open(R2CIPreparedConnections *p,
     if(r2_ci_store_paths_check_prepared(paths,current) || r2_ci_native_paths_exclude(native,current,4)) goto fail;
     for(size_t i=0;i<4;i++) if(!r2_ci_store_paths_same_main(&initial[i],&current[i],0)) goto fail;
     if(r2_ci_prepared_aux_snapshot(p->work,m,quota,0) || r2_ci_prepared_aux_snapshot(p->queue,m,quota,1)) goto fail;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,m);
+    R2CIPreparedOpenState state=r2_ci_prepared_open_state_checked(p->episodic,p->knowledge,m,1);
     if(state==R2_CI_PREPARED_OPEN_INVALID) goto fail;
     p->manifest=*m;p->state=state;p->opened=1;return 0;
 fail:
