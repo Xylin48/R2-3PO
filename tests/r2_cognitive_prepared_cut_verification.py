@@ -167,7 +167,6 @@ def check_cut(source, target, schema, base, identity):
     assert target.execute(f"SELECT first,last,prior,digest FROM {RECEIPT} ORDER BY first").fetchall() == expected_receipts
 
 
-
 def verify_history(source, schema, base):
     """Reverse captured transitions to the external enrollment seal in memory.
 
@@ -187,8 +186,8 @@ def verify_history(source, schema, base):
         for row in source.execute(f"SELECT {','.join(cols)} FROM main.{name}"):
             assert valid_row(name, row) and key(name, row) not in rows
             rows[key(name, row)] = row
-    for entity, operation, before, after in source.execute(
-            f"SELECT entity,operation,before_row,after_row FROM main.{E} ORDER BY sequence DESC"):
+    for entity, before, after in source.execute(
+            f"SELECT entity,before_row,after_row FROM main.{E} ORDER BY sequence DESC"):
         rows = state[entity]
         if after is not None:
             new = validate_image(entity, after)
@@ -209,5 +208,9 @@ def verify_history(source, schema, base):
 
 def audit_cut(source, target, schema, base, identity):
     """Full detached history acceptance, not a recurring scheduler read."""
+    if not __debug__:
+        raise RuntimeError("detached history audit requires Python assertions")
+    if source is target or not source.in_transaction or not target.in_transaction:
+        raise ValueError("detached history audit requires independent snapshots")
     check_cut(source, target, schema, base, identity)
     verify_history(source, schema, base)
