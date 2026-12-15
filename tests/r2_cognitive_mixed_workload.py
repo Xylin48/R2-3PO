@@ -191,8 +191,11 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     with (base / "init.log").open("w") as log:
         subprocess.run([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, args.context),
                        input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
+    initial_rows, _ = native_snapshot(workspace)
     historical = append_corpus(workspace, "historical", 0, args.history)
     original, _ = native_snapshot(workspace)
+    assert all(original.get(k) == v for k, v in initial_rows.items())
+    assert not set(initial_rows).intersection(historical)
     initial_storage = storage_snapshot(workspace)
     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
     runtime_env = fixture.runtime_environment(workspace, url, args.context)
@@ -371,7 +374,10 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     rows, generation = native_snapshot(workspace)
     assert all(rows.get(k) == v for k, v in (original | appended_original).items())
     assert all(rows.get(k) == v for k, v in actual)
-    corpus = corpus_receipt(rows, cohorts, generation)
+    # The initialization archive is part of the observed workload, but
+    # remains separate from the three explicitly scheduled drain cohorts.
+    # Any other conversation rows must be retained as unassigned evidence.
+    corpus = corpus_receipt(rows, {**cohorts, "initial": set(initial_rows)}, generation)
     with binary.open("rb") as stream:
         binary_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
     with closing(ro(workspace / "R2" / "r2_memory.db")) as native:
