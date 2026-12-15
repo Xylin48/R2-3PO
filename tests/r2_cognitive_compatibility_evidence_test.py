@@ -172,5 +172,30 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         self.assertIn("compatibility matrix requires Python assertions", result.stderr)
 
 
+    def test_cleanup_failure_does_not_turn_completed_transitions_into_acceptance(self):
+        self.server.shutdown.side_effect = OSError("shutdown failed")
+        self.thread.is_alive.return_value = True
+        with self.assertRaisesRegex(RuntimeError, "fixture cleanup failed"):
+            self.matrix(synthetic_transition)
+        records = self.records()
+        self.assertEqual(len([r for r in records if r["status"] == "passed"]), 8)
+        self.assertEqual([(r["stage"], r["status"]) for r in records[-2:]],
+                         [("model-server-shutdown", "failed"), ("model-server-join", "failed")])
+        self.server.server_close.assert_called_once()
+        self.thread.join.assert_called_once_with(timeout=3)
+
+    def test_cleanup_failure_preserves_original_transition_exception(self):
+        self.server.shutdown.side_effect = OSError("shutdown failed")
+        def failed(*args):
+            raise ValueError("original transition failure")
+        with self.assertRaisesRegex(ValueError, "original transition failure"):
+            self.matrix(failed)
+        self.assertEqual([(r["stage"], r["message"]) for r in self.records()],
+                         [("legacy-disabled", "original transition failure"),
+                          ("model-server-shutdown", "shutdown failed")])
+        self.server.server_close.assert_called_once()
+        self.thread.join.assert_called_once_with(timeout=3)
+
+
 if __name__ == "__main__":
     unittest.main()
