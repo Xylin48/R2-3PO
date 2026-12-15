@@ -1703,3 +1703,73 @@ deferred. The original 32+32 restoration matrices, full V38/V39
 executable compatibility, V40 matched resource/model/accuracy
 evaluation and authorized final topology still need acceptance.
 No live robot, main merge, production topology selection or deployment.
+
+
+### Matched input, restoration equivalence and complete case evidence — Audits 870kx–870li
+
+The V40 single-file measured owner no longer performs its intentional
+wrong-catalog rejection control inside the timing interval. The original
+unmeasured regression retains that control. Each matched workload now
+copies the exact stopped native source bytes instead of independently
+running a SQLite backup per layout. Native input receipts cover all four
+original seed files, retain inode/size/SHA-256 and journal header evidence,
+and require identical native bytes within each original boundary/journal
+group after journal selection. Existing destination families, aliased
+paths, unexpected source sidecars and changed original inputs are refused.
+
+G07 restoration was previously comparing a retained WAL installation
+with a restored standalone DELETE backup in its WAL continuation case.
+The standalone sealed backup contract is unchanged. Following successful
+exact restore verification, only the private restored continuation
+installation is switched to the selected mode. All actual reopened
+native and cognitive database journal modes are checked on both retained
+and restored paths before and after continuation/replay. Logical
+verification now uses the shared typed table-image reader: complete
+catalog and creation order, application/user version, allocation
+sequences, row identities, generated values, typed payloads and
+multiplicity. It explicitly refuses unsupported internal catalog
+objects. SQL dump equality is no longer the complete checkpoint
+comparison. Existing single-file assembly helper names are preserved
+as re-exports of their unchanged shared implementations.
+
+The original checkpoint runner requires an explicit ordered plan of
+four acceptance cases for each selected boundary and journal. The
+default remains 32 cases per native scope (64 total across the two
+scopes). Duplicate/out-of-order cases or incomplete plans cannot
+produce a completed result. Optional --output-dir for the detached
+runner retains boundary-specific seeds, live/snapshot/restored
+directories and checkpoint-cases.jsonl, including failed/incomplete
+progress. The full-native wrapper now requests this retained evidence
+and records overall initialization/build/run failures in
+full-native-run.jsonl. Default standalone temporary operation remains
+available. No original cases have been counted as executed by these
+changes.
+
+Local verification at 8623e918: all 27 component unittest methods
+passed using the complete nine-file Python import closure, every file
+matched to its actual Git blob. Fourteen methods are new, 13 are
+existing reruns, including the previously unexecuted deadline
+regression with the actual storage observer. The new matched-clone
+test exercises 12 source-mode/target-mode/layout combinations.
+Actual SQLite demonstrated that iterdump could not distinguish changed
+hidden rowid or an embedded-NUL suffix; the typed reader detects both.
+The nine-database detached toy restoration fixture verifies matching
+DELETE/WAL continuation conditions, complete logical equality and
+unchanged sealed backup bytes. Five case-accounting tests establish
+explicit 32-case coverage, incomplete/duplicate refusal, retained
+failure evidence, ephemeral mode and output-directory refusal. These
+are not original C-owner operation, executable compatibility or
+matched performance cases.
+
+The edited workload/assembly/checkpoint drivers and C timing control
+were source-reviewed; their full original dependency chains were not
+executed. No native performance result or full compatibility pass is
+claimed. Direct checkout DNS failure and missing libpulse development
+metadata were reproduced; the narrower matched C experiment does not
+require libpulse but still requires the full original include graph.
+G07/G11 acceptance remains open. Fixed ledger: three scoped passes,
+five partial, three open and one deferred. Original 32+32 restoration
+cases, V38/V39 executable compatibility, 36 matched V40 operation
+trials, ordinary mixed/model workloads and authorized topology decision
+remain outstanding. No production owner changes, live robot execution,
+deployment or main merge.
