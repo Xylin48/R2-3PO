@@ -85,7 +85,7 @@ def exercise(binary, seed, journal, scenario):
                 assert before == (native_bytes(), marker.read_bytes(), manifest.read_bytes())
                 assert work.execute("SELECT operation,state FROM ci_extended_decision_v1 WHERE receipt=?", (receipt,)).fetchone() == (operation, state)
                 assert bool(result()) == has_result and bool(proof()) == has_result
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 saved = observations()
                 assert [r[0] for r in saved] == [r[0] for r in source_frames[:len(saved)]]
                 for pos, obs, rev, dig in saved:
@@ -176,7 +176,7 @@ def exercise_pool(binary, seed, journal):
                     db.commit()
                 assert invoke([*args, mode, "0", *map(str, quota)]) == mode.removeprefix("pool-") + ":1:1"
                 assert immutable() == prior
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 for receipt, mid, operation in decisions:
                     assert work.execute("SELECT operation,state FROM ci_extended_decision_v1 WHERE receipt=?",
                                         (receipt,)).fetchone() == (operation, state)
