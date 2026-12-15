@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 
-from r2_cognitive_compatibility import archive
+from r2_cognitive_compatibility_common import archive
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_single_file import audit, from_snapshot, ROLES
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role, MANIFEST
