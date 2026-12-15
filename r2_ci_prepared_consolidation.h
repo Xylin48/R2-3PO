@@ -66,6 +66,16 @@ static inline int r2_ci_prepared_job_dispose_authorize(void *context,int action,
     if(action==SQLITE_INSERT && first && schema && !program && !strcmp(schema,"main") && !sqlite3_stricmp(first,"ci_job")) return SQLITE_OK;
     return r2_ci_prepared_job_ack_authorize(g,action,first,second,schema,program);
 }
+/* Owner-only negative observations (unavailable/generation changed)
+ * need no record revision. If a record revision was captured it must
+ * be compatible with the admitted job before any disposition. */
+static inline int r2_ci_prepared_job_observation_compatible(const R2CIJob *job,const R2CIPreparedEvidence *v)
+{
+    return job && v && (v->has_revision?
+        v->resolution==v->revision.status && r2_ci_job_observation_compatible(&job->input,&v->revision):
+        v->resolution!=R2_CI_RESOLVED && v->resolution!=R2_CI_MISSING);
+}
+
 /* An observation returned by the prepared evidence adapter is usable for
  * terminal disposition only while its exact registry/revision rows remain
  * unchanged. The source reservation also excludes newly committed receipts.
@@ -74,7 +84,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_dispose(R2CIPreparedConne
     const R2CIPreparedEvidence *observed,R2CIJobState disposition,const R2CIRevision *replacement)
 {
     if(!job || !r2_ci_job_input_valid(&job->input) || !observed || (disposition!=R2_CI_JOB_DEFERRED && disposition!=R2_CI_JOB_SUPERSEDED) ||
-        observed->owner.owner!=job->input.key.owner || !r2_ci_prepared_aux_connections(p) ||
+        observed->owner.owner!=job->input.key.owner || !r2_ci_prepared_job_observation_compatible(job,observed) ||
+        !r2_ci_prepared_aux_connections(p) ||
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3 *source=p->episodic,*queue=p->queue;R2CIRegistryOwner owner={0};R2CIRevision revision={0};
     R2CIJob actual={0};int64_t episode=0;R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
@@ -122,7 +133,7 @@ static inline R2CIPreparedConsolidationStatus r2_ci_prepared_consolidation_proce
     if(observed==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) return R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
     if(observed!=R2_CI_PREPARED_EVIDENCE_RECORDED) return R2_CI_PREPARED_CONSOLIDATE_WAIT;
     R2CIPreparedConsolidationStatus result=R2_CI_PREPARED_CONSOLIDATE_ERROR;
-    if(v.has_revision && v.revision.observation<job->input.observation) goto done;
+    if(!r2_ci_prepared_job_observation_compatible(job,&v)) goto done;
     int resolved=v.resolution==R2_CI_RESOLVED && v.has_revision && page.page.count==1;
     int complete=resolved && r2_ci_turn_valid(page.page.records);
     if(!complete || !r2_ci_revision_matches(&job->input,&v.revision)) {
