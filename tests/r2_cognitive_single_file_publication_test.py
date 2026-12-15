@@ -239,7 +239,10 @@ class SingleFilePublicationTests(unittest.TestCase):
              "source schema identity differs"),
             ("UPDATE ci_queue_meta SET token=randomblob(16)", "lineage differs"),
             ("CREATE TABLE isolated_extra(id INTEGER)", "catalog or source seal differs"),
-            ("DELETE FROM workspace_rows WHERE _rowid_=99", "row count differs"),
+            ("DELETE FROM workspace_rows WHERE _rowid_=99", "copied rows differ"),
+            ("UPDATE workspace_rows SET payload='changed' WHERE _rowid_=99", "copied rows differ"),
+            ("UPDATE sqlite_sequence SET seq=999 WHERE name='workspace_sequence'",
+             "allocation sequence differs"),
         )
         for statement, reason in cases:
             with self.subTest(statement=statement):
@@ -259,13 +262,15 @@ class SingleFilePublicationTests(unittest.TestCase):
         original = single.build
         for field, value in (("source_manifest_sha256", "00" * 32),
                              ("source_schema_sha256", {}),
-                             ("lineage", [])):
+                             ("lineage", []),
+                             ("rows_by_table", {})):
             with self.subTest(field=field):
                 def build(sources, dest, seal):
                     return {**original(sources, dest, seal), field: value}
 
                 with patch.object(single, "build", build):
-                    with self.assertRaisesRegex(ValueError, "independent source identity"):
+                    reason = "row count differs" if field == "rows_by_table" else "independent source identity"
+                    with self.assertRaisesRegex(ValueError, reason):
                         single.from_snapshot(self.snapshot, self.output)
                 self.assertFalse(self.output.exists())
                 self.unchanged()
