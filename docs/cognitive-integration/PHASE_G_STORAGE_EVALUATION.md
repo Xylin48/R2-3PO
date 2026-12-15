@@ -992,13 +992,13 @@ No percentage of live release readiness is inferred from these rows.
 | G02 | Complete current schema inventory and ownership/dependency analysis | Partial; earlier detached inventory and mapping exist; refresh against the exact candidate. |
 | G03 | One-file role identity, namespace, transaction and disabled-mode equivalence | Partial; earlier detached adapter evidence; full executable equivalence open. |
 | G04 | Four-file identity, projection, ACK and invalidation equivalence | Partial; detached prepared adapters and earlier scoped tests exist; latest complete build and semantic suite open. |
-| G05 | Paired-index checkpoint publication and restoration | Scoped pass: 32/32 DELETE/WAL cases, actual SQLite backup/copy, locks where applicable, hashing and atomic no-replace publication; fixture semantic predicates substituted. |
-| G06 | Declared four-role plus native fixture checkpoint and restoration | Scoped pass: 26/26 DELETE/WAL cases, actual backups, directory locks, exact selected seal, integrity and publication; synthetic native schemas and fixture semantic predicates. |
+| G05 | Paired-index checkpoint publication and restoration | Scoped pass: 32/32 DELETE/WAL cases, actual SQLite backup/copy, locks where applicable, hashing and atomic no-replace publication; fixture semantic predicates substituted; additionally 870fo exercises the actual projection validators. |
+| G06 | Declared four-role plus native fixture checkpoint and restoration | Scoped pass: 26/26 DELETE/WAL cases, actual backups, directory locks, exact selected seal, integrity and publication; synthetic native schemas; 870fo additionally exercises actual projection/cut/role/manifest validators without substitutes. |
 | G07 | Restore original C-generated pending state, then full installed native set | Open; original C semantic restore driver committed in 870fi, unexecuted; all-five-native real-schema migration and continuation still required. |
 | G08 | Matched native corpus and model-boundary semantic equivalence across layouts | Partial; prior detached exact receipt and concept-review evidence does not establish complete executable equivalence. |
 | G09 | Interruption/restart at every durable handoff | Partial; prior six projection interruption scenarios and current publication refusal cases; full runtime and power-loss behavior not established. |
-| G10 | Explicit physical-file resource observation | Scoped pass: 10/10 unittest methods (five existing, five new); actual one-, three- and four-file WAL fixtures, apparent/allocated bytes and alias refusal. |
-| G11 | Repeated matched workload, resource and accuracy comparison | Open; V40/CI22 actual results on equivalent executable paths required; no topology selected. |
+| G10 | Explicit physical-file resource observation | Scoped pass: 10/10 unittest methods (five existing, five new); actual one-, three- and four-file WAL fixtures, apparent/allocated bytes and alias refusal; three further identity regressions passed in 870fm. |
+| G11 | Repeated matched workload, resource and accuracy comparison | Open; corpus/model-control receipts and revision-pinned V40 entry point added in 870fp–870ft, with nine focused tests passed. Actual equivalent executable results required; no topology selected. |
 | G12 | Authorized layout selection and final machine acceptance | Deferred; only after preceding evidence and creator authorization (CI23); no physical deployment. |
 
 Current subgate evidence: three scoped passes, five partial, three open,
@@ -1028,3 +1028,47 @@ auxiliary binding fixtures, run
 then execute the complete matched migration/restore and workload suite.
 Full repository checkout/build and host acceptance remain unavailable
 in the current environment.
+
+### Follow-up evidence — 2026-12-14, Audits 870fl–870ft
+
+Resource observation now identifies the exact workspace directory incarnation,
+role-to-path mapping and process PID/start tick. The drain observer rejects
+foreign or malformed samples before mutating accepted progress; identities
+are not numeric resource peaks. Three focused regressions passed.
+
+The coordinated checkpoint's original generic read-only connection did
+not enable the foreign-key and recursive-trigger settings required by the
+actual projection identity validator. The earlier synthetic predicate tests
+missed this incompatibility. The corrected connection verifies query-only,
+foreign-key and recursive-trigger settings before starting its snapshot.
+The original adapter failed the actual validator in both journal modes.
+The corrected implementation passed 20/20 scoped cases across DELETE/WAL
+using real grouped projection, role enrollment, cut, receipt and manifest
+validators, paired and coordinated backup/restore, exact replay and
+rejection of byte-consistent but semantically inconsistent target clones.
+Workspace, queue and native payload schemas remain synthetic, and this is
+not the original C-generated restore gate (G07).
+
+V40 now retains per-cohort exact content multisets (including duplicates),
+separate native identity receipts, ordered actual foreground model-control
+and supplied-context hashes, and executable hashes. Differences in corpus
+or request controls are reported and reject a matched comparison without
+discarding results. Six receipt tests passed. These checks are necessary
+but insufficient for accuracy or semantic equivalence. Independent fixture
+allocations need not use the same native IDs; identity receipts are never
+substituted for R2's native identity or revision.
+
+The revision-pinned V40 wrapper archives a selected local commit and runs
+the driver from that archive, records its archive/driver hashes and basic
+host metadata, and preserves nonzero exits and unparseable output. Three
+tests using actual temporary Git repositories and synthetic child drivers
+passed. For an available complete checkout, an explicit entry point is:
+
+    python3 tests/r2_cognitive_reproducible_workload.py --candidate HEAD -- --help
+
+Supply the actual workload options after the separator for a measured run.
+The existing mixed driver is disabled/three-file only. No complete V40
+workload, alternate-layout executable equivalence, current C fixture build
+or installed-set restore was executed in this audit. G05/G06/G10 evidence
+is stronger, but the fixed ledger counts remain three scoped passes,
+five partial, three open, one deferred; G07/G11 remain open.
