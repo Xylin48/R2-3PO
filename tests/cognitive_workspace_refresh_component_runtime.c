@@ -16,6 +16,26 @@ static int fault_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t th
     if(++f->calls==f->on_call) {assert(!rc && sqlite3_get_autocommit(f->changed));sql(f->changed,f->statement);}
     return rc;
 }
+static sqlite3 *clone(sqlite3 *source)
+{
+    sqlite3 *copy=NULL;
+    assert(sqlite3_open(":memory:",&copy)==SQLITE_OK);
+    sqlite3_backup *backup=sqlite3_backup_init(copy,"main",source,"main");
+    assert(backup && sqlite3_backup_step(backup,-1)==SQLITE_DONE && sqlite3_backup_finish(backup)==SQLITE_OK);
+    return copy;
+}
+typedef struct {sqlite3 *source,*work;int64_t activation;int calls;} Suspend;
+static int suspend_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    Suspend *f=ctx;
+    int rc=reader(f->source,owner,after,through,limit,out);
+    if(++f->calls==2) {
+        R2CIWorkspace w={0};
+        assert(!rc && !r2_ci_workspace_load(f->work,&w));
+        assert(!r2_ci_workspace_deactivate(&w,f->activation,0) && !r2_ci_workspace_checkpoint(f->work,&w));
+    }
+    return rc;
+}
 static void drain(R2CICoordinator *c,sqlite3 *work,sqlite3 *queue,sqlite3 *index,sqlite3 *source)
 {
     for(int i=0;i<100;i++) {
@@ -77,6 +97,8 @@ int main(void)
     assert(r2_ci_workspace_refresh_next_observed(&c,work,queue,index,0,INT64_MAX,reader,NULL,&v,&fault)==1 &&
         v.observed==R2_CI_UNAVAILABLE && !v.job && !fault.id);
     assert_workspace(work,&before);
+    sqlite3 *old_source=clone(src),*old_index=clone(index);
+    assert(!r2_ci_init(old_index) && !r2_ci_revision_init(old_index));
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='new observation' WHERE event_id=1;");
     int64_t writes=sqlite3_total_changes64(src);
     assert(r2_ci_workspace_refresh_next_observed(&c,work,queue,index,0,INT64_MAX,reader,src,&v,&fault)==1 &&
@@ -89,6 +111,45 @@ int main(void)
         sqlite3_total_changes64(src)==writes);
     assert(r2_ci_workspace_refresh_next_observed(&c,work,queue,index,active.activation,INT64_MAX,reader,src,&v,&fault)==0 && !v.activation);
     assert_workspace(work,&before);
+
+    /* Reactivate the actual acknowledged correction, then observe an
+       independent older native/index copy with its original identities.
+       Catch its observation count up without changing its old content. */
+    R2CITurnBridge corrected={0};
+    assert(r2_ci_turn_reactivate(&c,work,queue,index,new_job,R2_CI_FOCUS_DIALOGUE,reader,src,&corrected)==R2_CI_TURN_OK &&
+        corrected.activation==active.activation);
+    R2CIWorkspace saved={0};
+    assert(!r2_ci_workspace_load(work,&saved) && saved.items[0].receipt.revision==corrected.receipt.revision);
+    R2CIRevision old={0};R2EvidenceScopedPage payload={0};
+    do {
+        assert(!r2_ci_revision_refresh(old_index,&a,reader,old_source,&old,&payload) && old.status==R2_CI_RESOLVED);
+        r2_evidence_scoped_release(&payload);
+    } while(old.observation<=saved.items[0].receipt.observation);
+    assert(old.revision<saved.items[0].receipt.revision);
+    assert(r2_ci_workspace_refresh_next_observed(&c,work,queue,old_index,0,INT64_MAX,reader,old_source,&v,&fault)==1 &&
+        v.observed==R2_CI_INVALID && !v.job && !fault.id &&
+        v.latest.revision<saved.items[0].receipt.revision);
+    assert_workspace(work,&saved);
+    sql(old_source,"UPDATE r2_log_pending_conversations SET assistant_text='different branch' WHERE event_id=1;");
+    assert(r2_ci_workspace_refresh_next_observed(&c,work,queue,old_index,0,INT64_MAX,reader,old_source,&v,&fault)==1 &&
+        v.observed==R2_CI_INVALID && !v.job && !fault.id &&
+        v.latest.revision==saved.items[0].receipt.revision &&
+        !r2_ci_revision_matches(&v.latest,&saved.items[0].receipt));
+    assert(scalar(queue,"SELECT count(*) FROM ci_job;")==2);
+    assert_workspace(work,&saved);
+    assert(!sqlite3_close(old_index) && !sqlite3_close(old_source));
+
+    /* Actual suspension during the native read changes the selected
+       workspace snapshot without replacing any database identity.
+       The observation can persist; admission/visit may not. */
+    sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='third observation' WHERE event_id=1;");
+    Suspend suspended={src,work,corrected.activation,0};
+    assert(r2_ci_workspace_refresh_next_observed(&c,work,queue,index,0,INT64_MAX,suspend_reader,&suspended,&v,&fault)==-1 &&
+        suspended.calls==2 && !v.activation && !fault.id &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==2);
+    assert(!r2_ci_workspace_deactivate(&saved,corrected.activation,0));
+    assert_workspace(work,&saved);
+    assert(r2_ci_revision_read(index,&a,&old)==1 && old.revision==corrected.receipt.revision+1);
     assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(index) && !sqlite3_close(src));
     puts("Native workspace refresh component fixture passed.");return 0;
 }
