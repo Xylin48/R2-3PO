@@ -11688,3 +11688,96 @@ three scoped passes, five partial, three open, one deferred. Original
 32+32 restoration, V38/V39, 36 matched V40 trials and model/accuracy
 evaluation remain open. No topology selection, main merge, production
 deployment or live R2 execution.
+
+
+2026-12-15 — Audits 870kx–870lk: matched input, restoration
+equivalence, complete case accounting and retained failure evidence.
+
+Starting HEAD 4d22629e93baeb75d43c0eac4d0e79aecdf4e5fd.
+Recalled creator-approved R2 workflow before starting; traced the
+original matched layout and checkpoint owner paths, native readback,
+seed creation, snapshot/restore assembly, compatibility matrix and
+relevant V38–V40 workbook cases. Full historical five-volume and
+all-log reread remains outstanding.
+
+- 870kx 9ac69049d316be3c059e54e5c802e13d8181fa69:
+  remove intentional wrong-catalog refusal from the timed single-file
+  owner path only; preserve ordinary negative control.
+- 870ky 6e0da446602d53f75b7ed8863d7f0ab0d745a49f:
+  exact stopped native file cloning, no SQLite backup per layout,
+  exclusive destination creation, source receipts and identity.
+- 870kz 9dad777e33997932a35488e4d2f38b61d910e15f:
+  seal all four original seed files and require identical native input
+  bytes across matched trials after selecting journal mode.
+- 870la ef968c3b65ed846db7fc11a7756da94d0421042b:
+  three native cloning/readback tests, 12 source/target/layout
+  combinations; existing and unsafe destination refusal and changed
+  original refusal.
+- 870lb fd5c18f5f60de46961bb798764c929e923db1900:
+  shared exact typed logical table-image reader with ordered schema,
+  hidden rowid, storage classes, generated values, sequences and
+  version/application metadata; explicit actual journal verification.
+- 870lc d3c3e81281fbed876447f4057a971833a15a7b5b:
+  extract unchanged three table helpers from single-file assembly;
+  preserve existing exported helper names.
+- 870ld 9ebe54c9500df5d28c59779041b62f04c4562c14:
+  correct restored WAL continuation: exact sealed DELETE backup is
+  verified first, only private restored copy switched to selected
+  journal. Check actual modes and typed state on both continued
+  installations; preserve original seed receipts and sealed source.
+- 870le 9300ee6b12c1d4b9dec165a8518f420b57debc6a:
+  six real SQLite typed-image and nine-file fixture tests.
+- 870lf a2ef42a87f75e50bb1f09a32f9c3e63d8467745d:
+  explicit ordered original-case plan and optional retained evidence.
+- 870lg d0aa6fb70a8a19978d2b83878b9c01032d7ed1b6:
+  require checkpoint/restore, wrong-cut refusal, verifier refusal
+  and continuation/replay cases per boundary/journal; retain original
+  boundary directories with optional --output-dir.
+- 870lh aeaff5b1f59302845036975b90aff4fd52ec8a2f:
+  full initialized-native wrapper retains original checkpoint cases
+  and start/failure/completion records even for setup/build errors.
+- 870li 8623e918ba4933ac30b7b2a036d3c3079dc6fd24:
+  five case-accounting and evidence retention tests.
+- 870lj 3ce8465760204791a6e16cf55541d9f8f1ca9fcc:
+  Phase G evaluation ledger update.
+
+Exact local Python dependency closure matched current Git blobs:
+  tests/r2_cognitive_checkpoint_evidence.py b3c6ac1c48a0453b0128d8cea7fe55fbfec929cb
+  tests/r2_cognitive_checkpoint_evidence_test.py 90a48cbd0b52202d742c20365314515b366fd881
+  tests/r2_cognitive_layout_measurement.py 8be8a270eb395c6959d22db1a7c839e7f198ca5c
+  tests/r2_cognitive_layout_measurement_test.py cbb985ea68b3346fa3e8b84ab3278d789e200ba9
+  tests/r2_cognitive_layout_outcome.py db77657f6ea678bf1bb4d298289651352ffa76e2
+  tests/r2_cognitive_resource_observation.py dab2ddcfdf132e3b9957dbf052638f429fa45f0a
+  tests/r2_cognitive_table_image.py c7c420495b00c227a7c730d6680e3fab7958d1d8
+  tests/r2_cognitive_table_image_test.py 2390bef2e9be721258c2b20938938c7256fffb70
+  tests/r2_cognitive_topology_inventory.py 49a540d305dc7a52146dbf4710faeba3e674cf7a
+
+Final combined real component run:
+  python -m unittest -v r2_cognitive_layout_measurement_test \
+      r2_cognitive_table_image_test r2_cognitive_checkpoint_evidence_test
+  27/27 methods passed, 14 new and 13 existing reruns; 7.433s local
+  unittest elapsed. Existing committed deadline regression now
+  executed with exact storage observer, not only extracted callback.
+  SQLite source/target clone equality across all 12 combinations.
+  SQL dump collision on hidden rowid and embedded-NUL text suffix
+  reproduced, corrected typed reader distinguishes both. Nine-file
+  toy snapshot/restore in DELETE/WAL proves exact logical state and
+  same actual continuation modes, unchanged sealed bytes.
+  Accounting tests require exact 32-entry plan; no original C cases
+  credited by these tests. Topology inventory transcription mismatch
+  corrected before final local execution; final nine hashes matched.
+
+Full edited driver dependency chains and changed single-file C owner
+were source-reviewed but not built/executed; actual direct checkout
+DNS failure and missing libpulse metadata reproduced. Narrower C
+benchmark requires complete include graph, not libpulse. Full
+original C restoration 32+32, full V38/V39, actual 36 matched V40
+operation trials, ordinary mixed/model resource and accuracy workload,
+and topology approval remain outstanding. No new acceptance gate
+closed: 3 scoped passes, 5 partial, 3 open, 1 deferred. No comparative
+performance claims, full implementation-readiness estimate, live
+robot run, main merge, production owner change or deployment.
+
+Next acceptance execution requires exact complete source/dependencies;
+retain original case output and inspect actual failures rather than
+substituting new component counts for missing original runs.
