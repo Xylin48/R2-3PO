@@ -23,6 +23,68 @@ static R2CIRevision refresh(sqlite3 *index,sqlite3 *source,const R2EvidenceKey *
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(index,k,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
     r2_evidence_scoped_release(&p);return r;
 }
+static sqlite3 *clone(sqlite3 *db)
+{
+    sqlite3 *copy=NULL;
+    assert(sqlite3_open(":memory:",&copy)==SQLITE_OK);
+    sqlite3_backup *backup=sqlite3_backup_init(copy,"main",db,"main");
+    assert(backup && sqlite3_backup_step(backup,-1)==SQLITE_DONE && !sqlite3_backup_finish(backup));
+    return copy;
+}
+static void restored_claim_fork(sqlite3 *source,sqlite3 *index,const R2EvidenceKey *key)
+{
+    sqlite3 *new_source=clone(source),*new_index=clone(index),*old_source=clone(source),*old_index=clone(index),*queue=NULL;
+    assert(!r2_ci_init(new_index) && !r2_ci_init(old_index));
+    assert(!r2_ci_revision_init(new_index) && !r2_ci_revision_init(old_index));
+    sql(new_source,"UPDATE r2_log_pending_conversations SET assistant_text='committed correction' WHERE event_id=1;");
+    R2CIRevision admitted=refresh(new_index,new_source,key),old={0};
+    assert(admitted.revision==2);
+    assert(sqlite3_open(":memory:",&queue)==SQLITE_OK && !r2_ci_queue_init(queue,new_index));
+    int64_t id=0;R2CIJob job={0},actual={0};
+    assert(!r2_ci_job_enqueue(queue,&admitted,&id) && !r2_ci_job_claim(queue,id,&job));
+    do {old=refresh(old_index,old_source,key);} while(old.observation<=admitted.observation);
+    assert(old.revision<admitted.revision);
+    assert(r2_ci_job_process_revised(queue,old_index,&job,reader,old_source,1)==-1 &&
+        r2_ci_job_read(queue,id,&actual)==1 && r2_ci_job_same_claim(&job,&actual) &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==1);
+    /* Missing at the same content revision cannot dispose of the saved
+       present receipt either. Use another independent stopped copy. */
+    sqlite3 *missing_source=clone(old_source),*missing_index=clone(old_index);
+    assert(!r2_ci_init(missing_index) && !r2_ci_revision_init(missing_index));
+    sql(missing_source,"DELETE FROM r2_log_pending_conversations WHERE event_id=1; DELETE FROM r2_log_events WHERE id=1;");
+    assert(r2_ci_job_process_revised(queue,missing_index,&job,reader,missing_source,1)==-1 &&
+        r2_ci_job_read(queue,id,&actual)==1 && r2_ci_job_same_claim(&job,&actual));
+    assert(!sqlite3_close(missing_index) && !sqlite3_close(missing_source));
+    sql(old_source,"UPDATE r2_log_pending_conversations SET assistant_text='divergent correction' WHERE event_id=1;");
+    old=refresh(old_index,old_source,key);
+    assert(old.revision==admitted.revision && old.observation>admitted.observation &&
+        !r2_ci_revision_matches(&old,&admitted));
+    assert(r2_ci_job_process_revised(queue,old_index,&job,reader,old_source,1)==-1 &&
+        r2_ci_job_read(queue,id,&actual)==1 && r2_ci_job_same_claim(&job,&actual) &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==1);
+    /* A direct successor transition cannot assert revision progress
+       unsupported by observations, even if the new revision is valid
+       in isolation. The admitted claim stays intact. */
+    R2CIRevision impossible={0};
+    R2CIRevision later=refresh(new_index,new_source,key);
+    assert(later.revision==admitted.revision && later.observation>admitted.observation);
+    int64_t other_id=0;R2CIJob other_job={0};
+    /* The original claim can still complete against its real history. */
+    assert(!r2_ci_job_process_revised(queue,new_index,&job,reader,new_source,1) &&
+        r2_ci_job_read(queue,id,&actual)==1 && actual.state==R2_CI_JOB_ACKED &&
+        scalar(new_index,"SELECT count(*) FROM ci_turn_receipt;")==1);
+    sql(new_source,"UPDATE r2_log_pending_conversations SET assistant_text='next correction' WHERE event_id=1;");
+    later=refresh(new_index,new_source,key);
+    for(int i=0;i<3;i++) later=refresh(new_index,new_source,key);
+    assert(!r2_ci_job_enqueue(queue,&later,&other_id) && !r2_ci_job_claim(queue,other_id,&other_job));
+    impossible=later;impossible.revision++;impossible.digest[0]^=1;
+    assert(r2_ci_job_input_valid(&impossible) && !r2_ci_revision_continues(&later,&impossible));
+    assert(r2_ci_job_transition_revised(queue,&other_job,R2_CI_JOB_SUPERSEDED,0,&impossible)==-1 &&
+        r2_ci_job_read(queue,other_id,&actual)==1 && r2_ci_job_same_claim(&other_job,&actual) &&
+        scalar(queue,"SELECT count(*) FROM ci_job;")==2);
+    assert(!sqlite3_close(queue) && !sqlite3_close(old_index) && !sqlite3_close(old_source) &&
+        !sqlite3_close(new_index) && !sqlite3_close(new_source));
+}
 static void exit_after_successor(sqlite3_context *ctx,int argc,sqlite3_value **argv)
 {
     (void)ctx;(void)argc;(void)argv;
@@ -70,6 +132,7 @@ int main(void)
     assert(r2_ci_queue_init(source,index)==-1 && r2_ci_queue_init(index,index)==-1);
     R2EvidenceKey k={g,R2_EVIDENCE_LIFE_LOG,1},k2={g,R2_EVIDENCE_LIFE_LOG,2};
     R2CIRevision a=refresh(index,source,&k),b=refresh(index,source,&k2);
+    restored_claim_fork(source,index,&k);
     int writes=sqlite3_total_changes(source);int64_t id=0,id2=0,again=0,episode=0;
     R2EvidenceGeneration qt={0},it={0};
     assert(!r2_ci_queue_token(queue,&qt,&it));
