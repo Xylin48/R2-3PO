@@ -1124,3 +1124,43 @@ installation. Actual installed-set migration, current complete schema
 inventory, native C integration and matched executable resource
 comparison remain open. Ledger counts remain three scoped passes,
 five partial, three open, one deferred.
+
+### Coordinated restore continuation — Audits 870gk–870go
+
+The original C-generated checkpoint driver now captures four durable
+extended-operation boundaries (accepted decision, partial transfer,
+sealed/verified stage, committed result before independent workspace ACK)
+in both DELETE and WAL modes. Each boundary retains one immutable
+original-C seed and independently assembles both journal variants. The
+original six-case checkpoint/refusal coverage expands to 28 planned
+cases: 24 capture/restore/refusal cases and four matched post-restore
+continuation cases. The latter exercise the sealed-stage and
+result-before-ACK boundaries using the actual prepared extended C lane
+on the retained working copy and restored working copy, never on the
+sealed checkpoint. Match operation identity, result, proof, ordered
+observations, acknowledged projection cut and returned native-read
+counts; repeat the operation with zero native reads and no changed
+result or cut. At the committed-result boundary the original proof and
+result must remain unchanged even on the first ACK attempt. Compare
+native logical images, placement witness and manifest; verify the
+original selected checkpoint and seed bytes remain unchanged.
+
+The runtime plan compiles the auxiliary binding, original semantic seed,
+and prepared extended lane binaries for the checkpoint job. The existing
+independent extended-lane job is retained; total execution job count does
+not change. The driver permits explicit `--boundary 1` through
+`--boundary 4` selection when invoked directly. Full suite runtime is
+unmeasured; an exact-checkout runner may require a larger driver timeout.
+
+Verified locally: exact planner blob
+cfccb16dbfd714a0a7f9b21a2cecc3224d89b7ad exercised with a synthetic
+fixture inventory, including exact three-binary dependency/arguments,
+retained independent extended job, and refusal of the missing binary.
+Exact checkpoint driver blob 8b19274e9aa47e0166c5f464cc383095d84e70b0
+passed Python syntax compilation. These are not native semantic passes.
+Direct GitHub checkout was attempted in the current environment and
+failed DNS resolution. No original C seed or native continuation case
+was executed in this workload. G07 remains open; the evidence counts
+remain three scoped passes, five partial, three open, one deferred.
+No installed five-native-store restore, topology selection, live R2
+activation, physical deployment or main merge.
