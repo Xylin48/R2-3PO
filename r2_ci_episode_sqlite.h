@@ -113,16 +113,29 @@ static inline int r2_ci_ref_read_tx(sqlite3 *db,const R2EvidenceKey *key,int64_t
     return 1;
 }
 
-/* Only the canonical authority may allocate a missing reference. */
+/* Only the canonical authority may allocate a missing reference.
+ * Preserve the caller's transaction; standalone callers need their own
+ * transaction so failed identity readback cannot publish a replacement. */
 static inline int r2_ci_ref(sqlite3 *db,const R2EvidenceKey *key,int64_t *ref)
 {
     if (!db || !ref || !r2_evidence_key_valid(key)) return -1;
-    sqlite3_stmt *st = NULL;
-    int rc = sqlite3_prepare_v2(db,"INSERT INTO main.ci_ref(generation,owner,native_id) SELECT ?1,?2,?3 WHERE NOT EXISTS(SELECT 1 FROM main.ci_ref WHERE generation=?1 AND owner=?2 AND native_id=?3);",-1,&st,NULL);
-    if (rc == SQLITE_OK) rc = r2_ci_bind_key(st,key);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (sqlite3_finalize(st) != SQLITE_OK || rc != SQLITE_DONE) return -1;
-    return r2_ci_ref_read_tx(db,key,ref) == 1 ? 0 : -1;
+    int own=sqlite3_get_autocommit(db);
+    if(own && sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t value=0;
+    int found=r2_ci_ref_read_tx(db,key,&value),ok=found>=0;
+    if(ok && !found) {
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_ref(generation,owner,native_id) VALUES(?1,?2,?3);",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
+        int64_t allocated=ok?sqlite3_last_insert_rowid(db):0;
+        if(ok) ok=allocated>0 && r2_ci_ref_read_tx(db,key,&value)==1 && value==allocated;
+    }
+    if(own && r2_ci_finish(db,ok)) return -1;
+    if(!ok) return -1;
+    *ref=value;
+    return 0;
 }
 
 static inline int r2_ci_field_text(const R2EvidenceField *f,const char *value)
