@@ -201,4 +201,24 @@ class DrainTest(unittest.TestCase):
         self.assertEqual(len(obs.resource_peaks),1)
 
 
+    def test_rejected_resource_scope_does_not_contaminate_accepted_samples(self):
+        obs = DrainObservation()
+        progress = lambda ack: {'cohorts':{'history':{'total':2,'acknowledged':ack,
+            'remaining':2-ack,'historical_only':0}}}
+        identity = {'process_pid':42,'process_start_ticks':7,'storage_scope_sha256':'a'*64}
+        obs.record(10,1,progress(0),{**identity,'cpu_seconds':1,'sqlite_bytes':100})
+        for altered in ({'process_pid':43},{'storage_scope_sha256':'b'*64}):
+            with self.assertRaisesRegex(ValueError, 'identities|layouts'):
+                obs.record(20,1,progress(2),{**identity,**altered,'cpu_seconds':9,'sqlite_bytes':900})
+            self.assertEqual(obs.report()['samples'],1)
+            self.assertEqual(obs.report()['cohorts']['history']['last_acknowledged'],0)
+            self.assertEqual(obs.report()['max_sample_gap_ms'],0)
+        obs.record(30,1,progress(1),{**identity,'cpu_seconds':2,'sqlite_bytes':200})
+        report=obs.report()
+        self.assertEqual(report['samples'],2)
+        self.assertEqual(report['cohorts']['history']['last_acknowledged'],1)
+        self.assertEqual(report['resource_peaks'],{'cpu_seconds':2,'sqlite_bytes':200})
+        self.assertEqual(report['resource_first']['storage_scope_sha256'],'a'*64)
+
+
 if __name__ == '__main__': unittest.main()
