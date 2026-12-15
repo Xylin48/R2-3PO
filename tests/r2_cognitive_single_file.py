@@ -361,24 +361,31 @@ def build(stores, dest, source_seal):
             "production_equivalence_proven": False}
 
 
+def require_verified_programs(catalogs):
+    for key in ("compile_failures", "unobserved_schema_programs", "unsupported_view_operations",
+                "unresolved_schema_accesses"):
+        if any(catalog[key] for catalog in catalogs):
+            raise ValueError(f"prepared catalog has unverified program operations: {key}")
+
+
 def compare_dependencies(original, merged):
     """Compare SQLite-resolved dependencies under the explicit renames."""
+    if set(original) != set(ROLES):
+        raise ValueError("complete original dependency inventory required")
+    require_verified_programs([merged, *original.values()])
     ownership = {
         "foreign_keys": ("source", "target"),
         "compiled_accesses": ("source", "target"),
         "unresolved_schema_accesses": ("source", "target"),
     }
-    for key in ("compile_failures", "unobserved_schema_programs", "unsupported_view_operations"):
-        if any(catalog[key] for catalog in [merged, *original.values()]):
-            raise ValueError(f"prepared catalog has unverified program operations: {key}")
     for key, identifiers in ownership.items():
         expected = set()
         for role, catalog in original.items():
-            renames = {name: PREFIX[role] + name
+            renames = {name_key(name): PREFIX[role] + name
                        for name in set(ROLE_LOCAL_TABLES) | ROLE_LOCAL_TRIGGERS} if role in PREFIX else {}
             for edge in catalog[key]:
                 expected.add(tuple(sorted(
-                    (field, renames.get(value, value) if field in identifiers else value)
+                    (field, renames.get(name_key(value), value) if field in identifiers else value)
                     for field, value in edge.items()
                 )))
         actual = {tuple(sorted(edge.items())) for edge in merged[key]}
@@ -456,6 +463,7 @@ def from_snapshot(snapshot, output):
                 f"Cognitive/{role}.db" in manifest["present"] for role in ROLES):
             raise ValueError("verified complete cognitive snapshot required")
         original_dependencies = {role: schema_catalog(path) for role, path in paths.items()}
+        require_verified_programs(original_dependencies.values())
         sources = {role: stack.enter_context(closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)))
                    for role, path in paths.items()}
         for db in sources.values():
