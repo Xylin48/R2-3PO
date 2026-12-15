@@ -74,9 +74,14 @@ static inline int r2_ci_workspace_activate_observed(R2CIWorkspace *w,const R2CIR
         if (r2_evidence_key_equal(&w->items[i].receipt.key,&current.key)) pos=i;
         else if (w->items[i].priority==priority) used++;
     }
-    /* The saved activation is an observed receipt too. A restored
-     * index must not replace it with an older observation. */
-    if (pos<w->count && current.observation<w->items[pos].receipt.observation) return -1;
+    /* Observation progress alone cannot establish content continuity:
+     * a restored index may accumulate observations on an older revision
+     * or assign the same revision number to a different digest. */
+    if (pos<w->count) {
+        const R2CIRevision *saved=&w->items[pos].receipt;
+        if (current.observation<saved->observation || current.revision<saved->revision ||
+            (current.revision==saved->revision && !r2_ci_revision_matches(saved,&current))) return -1;
+    }
     if (used>=w->quota[priority-1]) return 1;
     if (pos<w->count && w->items[pos].priority==priority && w->items[pos].state==R2_CI_ACTIVE && r2_ci_revision_matches(&w->items[pos].receipt,&current)) {
         *id=w->items[pos].id;return 0;
