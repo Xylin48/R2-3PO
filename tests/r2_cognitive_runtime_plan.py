@@ -30,6 +30,8 @@ CUMULATIVE = "cognitive_expanded_adoption_runtime"
 SINGLE = "cognitive_single_file_binding_runtime"
 PREPARE = "cognitive_single_file_prepare"
 REPLAY = prepared("knowledge_replay")
+NATIVE_RECEIPT = "native_provision_receipt_runtime"
+NATIVE_RECEIPT_DRIVER = "r2_cognitive_native_installation_receipt_test.py"
 DATABASE_PAIRS = frozenset(("cognitive_lineage_values_runtime",
     "cognitive_persisted_enum_values_runtime", prepared("ack_values"),
     prepared("formation_ack_values"), prepared("rollback_fault")))
@@ -67,6 +69,8 @@ def prepared_jobs():
     jobs.append(python_job("set_checkpoint", "--seed-builder", "@" + SEED,
                            "--extended-binary", "@" + prepared("extended_lane"),
                            dependencies=(SEED, prepared("extended_lane")), first=AUX))
+    jobs.append(Job(NATIVE_RECEIPT, "python", (NATIVE_RECEIPT,), NATIVE_RECEIPT_DRIVER,
+                    ("--binary", "@" + NATIVE_RECEIPT)))
     jobs.append(Job("cognitive_group_receipt_cross_language", "python", (prepared("cut"),),
                     "r2_cognitive_group_receipt_cross_language.py", ("@" + prepared("cut"),)))
     name = prepared("classification")
@@ -85,6 +89,7 @@ def fixture_plan(root: Path):
     registered_drivers = {job.driver for job in jobs if job.driver}
     found_drivers = {path.name for path in tests.glob("r2_cognitive_prepared_*runtime.py")}
     found_drivers.update(path.name for path in tests.glob("r2_cognitive_group_receipt_cross_language.py"))
+    found_drivers.update(path.name for path in tests.glob(NATIVE_RECEIPT_DRIVER))
     if registered_drivers != found_drivers:
         raise ValueError(f"prepared driver inventory differs: missing={sorted(registered_drivers-found_drivers)}, "
                          f"unregistered={sorted(found_drivers-registered_drivers)}")
