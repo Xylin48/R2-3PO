@@ -77,7 +77,7 @@ def exercise(binary, seed, journal, mode):
                 assert work.execute("SELECT count(*) FROM ci_extended_assessment").fetchone() == (assessments,)
                 assert target.execute("SELECT * FROM ci_candidate_evidence ORDER BY 1,2").fetchall() == ledger
                 assert prior == (native_bytes(), marker.read_bytes(), manifest.read_bytes())
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 for db in dbs:
                     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
                     db.execute("BEGIN IMMEDIATE")
