@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from r2_cognitive_workload_execution import execute_workload, trial_plan
+from r2_cognitive_workload_execution import execute_workload, trial_plan, retain_report
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 
 ROW = ("conversation", "conversation_turn", "r2_talk", "turn", "reply")
@@ -79,9 +79,9 @@ class WorkloadExecutionTests(unittest.TestCase):
         self.events.append(("trial", enabled, observer))
         return result(enabled, observer)
 
-    def execute(self, *, serve=None, compile_core=None, trial=None):
+    def execute(self, *, serve=None, compile_core=None, trial=None, retain=False):
         report, status = execute_workload(self.root, self.args, serve or self.serve,
-                                          compile_core or self.compile, trial or self.trial)
+                                          compile_core or self.compile, trial or self.trial, retain=retain)
         json.dumps(report, allow_nan=False)
         return report, status
 
@@ -191,6 +191,88 @@ class WorkloadExecutionTests(unittest.TestCase):
         self.assertIsNone(report["comparison"])
         self.assertEqual(report["execution"]["failures"][0]["stage"], "comparison")
         self.assertIn("comparison evidence invalid", report["execution"]["incomplete_reasons"])
+
+
+    def test_paired_order_rotates_every_mode_through_every_position(self):
+        plans = [trial_plan(repetition, "paired") for repetition in range(1, 7)]
+        self.assertEqual(len(set(plans)), 6)
+        expected = set(plans[0])
+        for offset in (0, 3):
+            for position in range(3):
+                self.assertEqual({plan[position] for plan in plans[offset:offset+3]}, expected)
+        for invalid in (0, -1, True):
+            with self.assertRaises(ValueError):
+                trial_plan(invalid, "paired")
+
+    def read_progress(self):
+        return json.loads((self.root / "workload-progress.json").read_text())
+
+    def test_retained_progress_before_compile_and_after_trial_failure(self):
+        def compile_core(base, *, accelerate_reflection):
+            current = self.read_progress()
+            self.assertEqual(current["status"], "running")
+            entry, = [p for p in current["execution"]["planned"] if p["status"] == "started"]
+            self.assertEqual(entry["stage"], "compile")
+            return self.compile(base, accelerate_reflection=accelerate_reflection)
+
+        def trial(base, binary, url, enabled, args, observer):
+            current = self.read_progress()
+            entry, = [p for p in current["execution"]["planned"] if p["status"] == "started"]
+            self.assertEqual(entry["stage"], "trial")
+            if enabled:
+                self.assertEqual(len(current["results"]), 1)
+                (base / "trial.log").write_text("actual failure evidence")
+                raise RuntimeError("original trial failure")
+            return self.trial(base, binary, url, enabled, args, observer)
+
+        report, status = self.execute(compile_core=compile_core, trial=trial, retain=True)
+        self.assertEqual(status, 2)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(self.read_progress(), report)
+        self.assertEqual((self.root / "1/enabled-poll/trial.log").read_text(), "actual failure evidence")
+        self.assertFalse(list(self.root.glob(".workload-progress-*")))
+
+    def test_interruption_retains_previous_results_and_restores_environment(self):
+        def trial(base, binary, url, enabled, args, observer):
+            if enabled:
+                raise KeyboardInterrupt("fixture interruption")
+            return self.trial(base, binary, url, enabled, args, observer)
+        with patch.dict(os.environ, {"R2_TEST_COGNITIVE": "original"}):
+            with self.assertRaises(KeyboardInterrupt):
+                self.execute(trial=trial, retain=True)
+            self.assertEqual(os.environ["R2_TEST_COGNITIVE"], "original")
+        report = self.read_progress()
+        self.assertEqual(report["status"], "interrupted")
+        self.assertEqual(len(report["results"]), 1)
+        self.assertEqual(report["execution"]["planned"][1]["status"], "interrupted")
+        self.assertEqual(report["execution"]["planned"][1]["failure"]["stage"], "trial")
+        self.assertFalse(report["execution"]["all_planned_trials_completed"])
+        self.assertEqual(self.events[-3:], ["shutdown", "close", ("join", 3)])
+
+    def test_atomic_progress_preserves_previous_valid_image(self):
+        retain_report(self.root, {"status": "running", "results": []})
+        before = self.read_progress()
+        with self.assertRaises(ValueError):
+            retain_report(self.root, {"invalid": float("nan")})
+        self.assertEqual(self.read_progress(), before)
+        self.assertFalse(list(self.root.glob(".workload-progress-*")))
+
+    def test_retained_directory_refusal_does_not_start_server(self):
+        (self.root / "existing").write_text("original")
+        with self.assertRaisesRegex(ValueError, "empty regular directory"):
+            self.execute(retain=True)
+        self.assertEqual(self.events, [])
+        self.assertEqual((self.root / "existing").read_text(), "original")
+
+    def test_optimized_python_cannot_accept_workload(self):
+        code = (
+            "from r2_cognitive_workload_execution import execute_workload; "
+            "execute_workload(None, None, None, None, None)"
+        )
+        child = subprocess.run([sys.executable, "-O", "-c", code],
+                               cwd=Path(__file__).resolve().parent, capture_output=True, text=True)
+        self.assertNotEqual(child.returncode, 0)
+        self.assertIn("mixed workload acceptance requires Python assertions", child.stderr)
 
 
 if __name__ == "__main__":
