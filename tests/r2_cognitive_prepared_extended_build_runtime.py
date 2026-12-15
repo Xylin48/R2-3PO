@@ -64,7 +64,7 @@ def exercise(binary, seed, journal):
                     assert status == expected, (journal, mode, status, expected)
                 assert original == (hashlib.sha256(native_path.read_bytes()).digest(), marker.read_bytes(), manifest.read_bytes())
                 assert rows_hash(source, schema) == base
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 assert work.execute("SELECT * FROM ci_concept_reasoning ORDER BY id").fetchall() == original_reasoning
                 assert work.execute("SELECT * FROM ci_concept_checkpoint ORDER BY thread,version").fetchall() == original_checkpoint
                 assert work.execute("SELECT count(*) FROM ci_extended_decision_v1").fetchone() == (0,)
