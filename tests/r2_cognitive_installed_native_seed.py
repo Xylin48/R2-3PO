@@ -20,7 +20,7 @@ def template_receipt(template):
     """Require an independently sealed, initialized native-only fixture."""
     receipt = prepared.audit.verify_snapshot_manifest(template)
     if (receipt["status"] != "verified" or receipt["cognitive_configured"] is not False or
-            not set((*INSTALLED_NATIVE, prepared.INITIALIZED)) <= set(receipt["present"])):
+            set((*INSTALLED_NATIVE, prepared.INITIALIZED)) != set(receipt["present"])):
         raise ValueError("complete sealed native-only installation template required")
     if (template / prepared.WITNESS).exists() or (template / prepared.WITNESS).is_symlink():
         raise ValueError("native template already belongs to a derived installation")
@@ -64,6 +64,10 @@ def verify_installed_seed(template_memory, seeded_memory):
             "UNION ALL SELECT COALESCE(max(id),0) FROM r2_log_conversations "
             "UNION ALL SELECT COALESCE(max(seq),0) FROM sqlite_sequence "
             "WHERE name IN ('r2_log_events','r2_log_conversations'))").fetchone()
+        assert new.execute("SELECT id,utc_time,local_time,monotonic_ms,category,event_type,summary,source "
+                           "FROM r2_log_events WHERE id>? ORDER BY id", (base,)).fetchall() == [
+            (base+i, "2026-12-12 00:00:00", "2026-12-12 00:00:00", i,
+             "conversation", "conversation_turn", "test turn", "r2_talk") for i in range(1, 54)]
         assert new.execute("SELECT id,event_id,user_text,assistant_text FROM r2_log_conversations "
             "WHERE event_id>? ORDER BY event_id", (base,)).fetchall() == [
                 (base+i, base+i, f"reported preference {i}", "assistant interpretation") for i in range(1, 54)]
