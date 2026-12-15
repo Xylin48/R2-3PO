@@ -24,6 +24,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_classification_history import classification_history, verify_classification_history
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
 from r2_cognitive_native_installation_receipt import (
     native_installation_receipt, preserve_native_installation, append_receipt, regular_identity,
 )
@@ -472,6 +473,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     old_history: dict[str, set[tuple]] = {}
     native_witness = None
     old_installation = None
+    old_conversations = None
     evidence = base / "native-installation-evidence.jsonl"
     stage = "model-server-start"
     server = thread = None
@@ -497,6 +499,8 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             if legacy_memory_identity is not None and installation["owners"]["r2_memory.db"]["identity"] != legacy_memory_identity:
                 raise ValueError(f"{name}: original legacy memory file replaced")
             preserve_native_installation(old_installation, installation, name)
+            conversations = native_conversation_receipt(workspace)
+            preserve_conversation_receipt(old_conversations, conversations, name)
             rows, generation = native_snapshot(workspace)
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
             matching = [key for key, value in rows.items() if value[-2] == marker]
@@ -548,8 +552,9 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                 owner_history = current_owners
             append_receipt(evidence, {"stage": name, "status": "passed", "build": build_name,
                 "opted_in": opted_in, "attached": attached, "native_conversation_id": matching[0],
-                "native_installation": installation})
+                "native_installation": installation, "native_conversations": conversations})
             old_installation = installation
+            old_conversations = conversations
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
                   f"generation={generation.hex() if generation else 'unenrolled'} "
                   f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))} "
