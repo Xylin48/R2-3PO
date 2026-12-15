@@ -1,7 +1,8 @@
 """Exercise coordinated checkpointing with original C-generated semantic state.
 
 Requires the compiled cognitive_extended_semantic_runtime and
-cognitive_prepared_aux_binding_runtime fixtures. No production R2 process
+cognitive_prepared_aux_binding_runtime and cognitive_prepared_extended_lane_runtime
+fixtures. No production R2 process
 or original native store is opened. This uses the seed's one native
 fixture database, not a complete installed five-native-database set.
 """
@@ -16,18 +17,70 @@ import r2_cognitive_prepared_set_checkpoint as prepared
 from r2_cognitive_prepared_classification_runtime import clone
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index
 from r2_cognitive_split_restore_publication_test import fail, no_stage
+from r2_cognitive_split_restore_experiment import verify_cut
 
 NATIVE = ("native.db",)
 
 
-def run(binary, seed_builder):
+def read_rows(path, statement, parameters=()):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        return db.execute(statement, parameters).fetchall()
+
+
+def operation_state(root, receipt, manifest):
+    work, knowledge = root / "workspace.db", root / "knowledge.db"
+    return (
+        read_rows(work, "SELECT operation,state FROM ci_extended_decision_v1 WHERE receipt=?", (receipt,)),
+        read_rows(knowledge, "SELECT * FROM ci_extended_result_v1 WHERE manifest=?", (manifest,)),
+        read_rows(knowledge, "SELECT * FROM ci_extended_delivery_proof_v1 WHERE manifest=?", (manifest,)),
+        read_rows(knowledge, "SELECT * FROM ci_extended_delivery_source_v1 WHERE manifest=? ORDER BY position", (manifest,)),
+    )
+
+
+def resume_extended(binary, root, cut, delivery, boundary):
+    """Execute the original detached C lane after publication, never on the sealed snapshot."""
+    work = root / "workspace.db"
+    native = root / "native/native.db"
+    [(receipt, manifest, operation)] = read_rows(work,
+        "SELECT receipt,manifest,operation FROM ci_extended_decision_v1 WHERE state=1")
+    [quota] = read_rows(work, "SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta")
+    before = operation_state(root, receipt, manifest)
+    assert before[0] == [(operation, 1)]
+    assert bool(before[1]) == (boundary == 4) and bool(before[2]) == (boundary == 4)
+    native_rows = read_rows(native, "SELECT * FROM r2_log_pending_conversations ORDER BY event_id")
+    markers = tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
+    argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
+            *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
+            "normal", str(receipt), *map(str, quota)]
+    def call():
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+        assert p.returncode == 0, (boundary, p.returncode, p.stdout, p.stderr)
+        result = tuple(map(int, p.stdout.strip().split(":")))
+        assert len(result) == 4 and result[0] == 4, (boundary, result)
+        verify_cut(root, cut, delivery)
+        assert native_rows == read_rows(native, "SELECT * FROM r2_log_pending_conversations ORDER BY event_id")
+        assert markers == tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
+        return result
+    first = call()
+    after = operation_state(root, receipt, manifest)
+    assert after[0] == [(operation, 2)] and len(after[1]) == len(after[2]) == 1 and after[3]
+    if boundary == 4:
+        assert first == (4, 1, 0, 0) and after[1:] == before[1:]
+    else:
+        assert first[1] > 1 and first[2] > 0 and first[3] > 0
+    assert call() == (4, 1, 0, 0)
+    assert operation_state(root, receipt, manifest) == after
+    return first, after
+
+
+def run(binary, seed_builder, extended_binary, boundaries=(1, 3, 4)):
     checks = 0
-    for journal in ("DELETE", "WAL"):
+    for boundary, journal in ((b, j) for b in boundaries for j in ("DELETE", "WAL")):
         with tempfile.TemporaryDirectory(prefix="r2-prepared-set-runtime-") as directory:
             base = Path(directory)
             seed = base / "seed"
             seed.mkdir()
-            subprocess.run([seed_builder, "--seed-compatibility", str(seed), "1"],
+            subprocess.run([seed_builder, "--seed-compatibility", str(seed), str(boundary)],
                            check=True, timeout=300)
             live, snapshot, restored = (base / name for name in ("live", "snapshot", "restored"))
             delivery = enroll_index(live, assemble_index(seed / "index", live))
@@ -110,12 +163,25 @@ def run(binary, seed_builder):
                 assert prepared.checked_record(snapshot, selected)[0] == cut
                 assert dump(live) == original
                 checks += 1
-    print(f"original C prepared-set checkpoint: {checks}/{checks} cases passed")
+
+            # The sealed source remains immutable. Compare resumed restored state
+            # with the independently retained uninterrupted fixture, after the
+            # negative restore cases have finished and all Python handles close.
+            if boundary in (3, 4):
+                expected = resume_extended(extended_binary, live, cut, delivery, boundary)
+                actual = resume_extended(extended_binary, restored, cut, delivery, boundary)
+                assert actual == expected, (boundary, journal, actual, expected)
+                assert prepared.checked_record(snapshot, selected)[0] == cut
+                checks += 1
+    print(f"original C prepared-set checkpoint and continuation: {checks}/{checks} cases passed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--seed-builder", required=True, type=lambda name: str(Path(name).resolve()))
+    parser.add_argument("--extended-binary", required=True, type=lambda name: str(Path(name).resolve()))
+    parser.add_argument("--boundary", action="append", type=int, choices=(1, 3, 4),
+                        help="Select seed boundary; default: all three")
     args = parser.parse_args()
-    run(args.binary, args.seed_builder)
+    run(args.binary, args.seed_builder, args.extended_binary, args.boundary or (1, 3, 4))
