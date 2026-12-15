@@ -11563,3 +11563,90 @@ three scoped passes, five partial, three open, one deferred. No
 production code path changes, main merge, deployment, live R2 run or
 topology selection. Historical 7/8 source milestone not a readiness
 estimate.
+
+
+2026-12-15 — Audits 870kp–870ks: actual current native fixture
+execution and removal of a V40 WAL readback false refusal.
+
+Starting HEAD 3fbcaf63a39030610f30956a8fad9c13a9c1d2a2.
+Prioritized executing existing native acceptance components. Direct
+git ls-remote still failed Could not resolve host: github.com; pkg-config
+missing libpulse. No complete source checkout available. Transferred
+small closed include graphs through the GitHub connector. All native
+fixture source files and local dependencies exactly Git-blob matched:
+
+  r2_ci_store_paths.h f7326ba5510eb110b1d596052edc5581b54b7e40
+  tests/cognitive_store_locks_runtime.c e9d4c762c98a95e34b590754908a2e965a43b3d5
+  tests/cognitive_prepared_store_paths_runtime.c bfcc7894f368340d162babd3e5371b38f76e8994
+  r2_ci_prepared_role.h c8661aa3f42001ee1c0f3a0a06be69ebeb11d138
+  r2_ci_prepared_group.h 87cfcc7844fcdb7041c09ead5b4e20ad0db39edc
+  r2_ci_prepared_cut.h 5b00765f0baa09b4df516888c5108a1349fedf0e
+  tests/cognitive_prepared_role_runtime.c 3386b5e0fd05fb2c4fef2bac74c155a24c1eec28
+  tests/cognitive_prepared_group_runtime.c cc9ef09c55e0123d6ce1adc41b054065b4bdb246
+  tests/cognitive_prepared_cut_runtime.c 61aec4bf02ea319008dcbf4ab6d4c8b6fa180607
+  tests/r2_cognitive_prepared_role_runtime.py f2e21cfce89a4fef9813668e65624741e9d61e5d
+  tests/r2_cognitive_prepared_group_runtime.py 93bc218dbf3db5278e601db4271990a6049a3bf4
+  tests/r2_cognitive_prepared_cut_runtime.py 1a2b2bb43a13e64a31fd9bf8a4d3a3628c0eca8b
+  tests/r2_cognitive_prepared_cut_verification.py b9545126f2db195c27a77c8e9059ef5a6687888e
+  r2_native_provision.h 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c
+  tests/native_provision_fault_runtime.c 21e8ab97948e66ef59e4f950c52d6b0b9b2ed122
+  tests/r2_ci_test_rollback.h 1735c7c09982d09f9f7364ec1ba76886c050d5d6
+  tests/cognitive_prepared_rollback_fault_runtime.c 91e8c04e4bc50622ac2d14868061dd347c258701
+  r2_sqlite_profile.h 76dfd4e9a09fffe214586fd1452b532979e4af5e
+  tests/cognitive_sqlite_profile_runtime.c e5340e5512cebc40a9ecf0ce262171db2c876c8b
+
+Actual C11 -Wall -Wextra -Werror -pedantic -UNDEBUG builds and all
+eight existing native jobs passed. System pkg-config sqlite3 3.46.1,
+libcrypto 3.5.7, json-c 0.18. Full Python role/group/cut drivers
+26/26,18/18,21/21 (65 cases) on their original synthetic fixture
+schemas. Existing native provision fault fixture linked actual
+--wrap=openat,fsync,unlinkat: fresh 27, legacy 23, finish-fresh 9,
+finish-legacy 9 (68 total), surviving witness refusal passed.
+Actual SQLite nth-rollback fault fixture 64/64 on private DELETE/WAL
+files. Both directory lease fixtures and SQLite profile fixture
+passed. All eight rerun with ASan/UBSan and leak detection, all passed.
+197 individually numbered cases plus the three aggregate fixture
+jobs; sanitizer repetitions not new cases. Existing cases rerun
+on this exact revision, not 197 newly implemented tests. Local
+transcription mismatches in role header and group Python driver
+corrected before compilation/execution; every final hash matched.
+
+V40 source review and actual C read-only experiment identified
+a false refusal on stopped WAL input. Local minimal SQLite read
+probe (not repository semantic owner) on closed WAL DB produced
+zero-byte WAL and 32768-byte SHM, unchanged main SHA-256. DELETE
+produced none. Old sidecar guard rejected WAL; corrected verifier
+accepted the same observation in both modes.
+
+- 870kp d6643675de60ec89b44c56fe3e26cd8560707b87:
+  native_input_receipt validates exact journal header, main-file
+  inode/size/SHA-256, no initial sidecars, only empty WAL and
+  associated SHM after WAL readback. Final outcome blob
+  fbc3c2209b81a3e41049e0cddfc9342ebcdf8284.
+- 870kq 9be5bb2770bb9b77b9cfeadd70fa13c69a6de96b:
+  record native input before/after and recheck after final semantic
+  readback; workload driver 8e33e4b9a197eedce4c436a721ec2fe72be6d8e4.
+- 870kr 2ac58a1712b9aaf8f32da81ea270f4988460e5ad:
+  three new native input regression methods, final test blob
+  693037bfb004900e1d7d8f1d031a56d2eb7b29d5.
+- 870ks 6398aa9cf1de8e5ca122fe857d976161373c130e:
+  current Phase G ledger records exact native fixture results.
+
+Final outcome, workload, measurement test and existing measurement
+ce632d95c0a509d3a9fca9fa4596188e379559b2 Git blobs matched locally.
+Existing observer prefix from prior workload retained. Workload
+driver byte-compiled. All 12 component methods passed, three new
+and nine reruns. Actual C read-only probe negative control also
+confirmed old rejection and new acceptance, exact main unchanged.
+Initial local probe compile lacked stddef for NULL; corrected before
+running. No original V40 owner benchmark executed. No full Python
+driver dependency chain or full C scheduler built.
+
+G01/G04/G09/G10 scoped native verification strengthened. Full
+acceptance ledger unchanged. Full historical workbook reread still
+outstanding; original 32+32 continuation matrices, executable
+V38/V39, 36 matched V40 operation trials, whole-model/accuracy
+evaluation and final topology authorization remain open. Next
+priority actual complete source/dependencies and those runs, not
+increasing isolated case counts. No production owner change,
+main merge, deployment or live robot run.
