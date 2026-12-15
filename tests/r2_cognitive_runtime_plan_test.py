@@ -45,8 +45,11 @@ class RuntimePlanTests(unittest.TestCase):
                                       "cognitive_prepared_knowledge_lane_runtime"])
         self.assertEqual(len(selected), 2)
         checkpoint = next(job for job in selected if "set_checkpoint" in job.name)
-        self.assertEqual(checkpoint.sources, (AUX, SEED))
-        self.assertEqual(checkpoint.arguments, ("@" + AUX, "--seed-builder", "@" + SEED))
+        extended = "cognitive_prepared_extended_lane_runtime"
+        self.assertEqual(checkpoint.sources, (AUX, SEED, extended))
+        self.assertEqual(checkpoint.arguments, ("@" + AUX, "--seed-builder", "@" + SEED,
+                                                "--extended-binary", "@" + extended))
+        self.assertIn(extended, {job.name for job in jobs})
         knowledge = next(job for job in selected if "knowledge_lane" in job.name)
         self.assertIn(REPLAY, knowledge.sources)
         self.assertEqual(knowledge.arguments[-2:], ("--replay-binary", "@" + REPLAY))
