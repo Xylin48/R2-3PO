@@ -7,6 +7,7 @@ SQLite internal lock timings or proof that inference itself overlapped.
 """
 from contextlib import closing
 from dataclasses import dataclass
+import math
 import sqlite3
 import time
 
@@ -52,14 +53,23 @@ def append_native(workspace, cohort, first, count):
 
 def summarize_writes(writes, foreground, origin):
     """Retain separately the offered and actual acquired write windows."""
+    foreground = tuple(foreground)
+    if (not math.isfinite(origin) or any(not (math.isfinite(sent) and math.isfinite(reply)
+                                            and origin <= sent <= reply)
+                                         for sent, reply in foreground)):
+        raise ValueError("invalid foreground observation window")
+
     def overlaps(start, finish):
-        return any(start < reply and finish > sent for sent, reply in foreground)
+        return start < finish and any(sent < reply and start < reply and finish > sent
+                                      for sent, reply in foreground)
 
     rows = set()
     windows = []
     for write in writes:
-        if (not origin <= write.offered <= write.acquired <= write.committed
-                or not write.ids or rows.intersection(write.ids)):
+        if (not all(math.isfinite(t) for t in (write.offered, write.acquired, write.committed))
+                or not origin <= write.offered <= write.acquired <= write.committed
+                or not write.ids or any(type(i) is not int or i <= 0 for i in write.ids)
+                or rows.intersection(write.ids)):
             raise ValueError("invalid or overlapping native write receipt")
         rows.update(write.ids)
         windows.append({
