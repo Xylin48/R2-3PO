@@ -22,6 +22,8 @@ from r2_cognitive_split_restore_publication_test import fail, no_stage
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_table_image import logical_image, configure_journal, require_journal
 from r2_cognitive_layout_outcome import native_input_receipt
+from r2_cognitive_continuation_receipt import continuation_receipt
+from r2_cognitive_native_installation_receipt import append_receipt
 from r2_cognitive_installed_native_seed import (
     INSTALLED_NATIVE, MEMORY, template_receipt, verify_installed_seed,
 )
@@ -57,10 +59,19 @@ def stage_state(path, manifest):
 
 
 def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, native_memory="native.db",
-                    initialized=False, *, journal):
+                    initialized=False, *, journal, evidence_path=None):
     """Execute the original detached C lane after publication, never on the sealed snapshot."""
-    db_names = [*(f"{role}.db" for role in prepared.ROLES), *(f"native/{name}" for name in native_names)]
-    require_journal(root, db_names, journal)
+    roles = tuple(f"{role}.db" for role in prepared.ROLES)
+    natives = tuple(f"native/{name}" for name in native_names)
+    markers = (prepared.MANIFEST, f"native/{prepared.WITNESS}")
+    if initialized:
+        markers += (f"native/{prepared.INITIALIZED}",)
+    initial = continuation_receipt(root, roles, natives, markers, journal)
+    def retain(status, **fields):
+        if evidence_path is not None:
+            append_receipt(evidence_path, {"status": status, "fixture": root.name,
+                                          "boundary": boundary, "journal": journal, **fields})
+    retain("initial", receipt=initial)
     work = root / "workspace.db"
     native = root / "native" / native_memory
     [(receipt, manifest, operation)] = read_rows(work,
@@ -86,19 +97,29 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
     def native_images():
         return tuple((name, logical_image(root / "native" / name)) for name in native_names)
     native_rows = native_images()
-    marker_paths = [root / prepared.MANIFEST, root / "native" / prepared.WITNESS]
-    if initialized:
-        marker_paths.append(root / "native" / prepared.INITIALIZED)
-    markers = tuple(p.read_bytes() for p in marker_paths)
+    # Marker identities and bytes are included in the independent
+    # continuation receipt, not merely the logical comparison.
     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
             ]
+    ordinal = 0
     def call(mode="normal"):
-        require_journal(root, db_names, journal)
-        p = subprocess.run([*argv, mode, str(receipt), *map(str, quota)],
-                           capture_output=True, text=True, timeout=300)
+        nonlocal ordinal
+        ordinal += 1
+        observed = continuation_receipt(root, roles, natives, markers, journal, initial)
+        retain("child-started", ordinal=ordinal, mode=mode, receipt=observed)
+        try:
+            p = subprocess.run([*argv, mode, str(receipt), *map(str, quota)],
+                               capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired as error:
+            def text(value):
+                return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+            retain("child-timeout", ordinal=ordinal, mode=mode,
+                   stdout=text(error.stdout), stderr=text(error.stderr))
+            raise
+        retain("child-exited", ordinal=ordinal, mode=mode,
+               returncode=p.returncode, stdout=p.stdout, stderr=p.stderr)
         assert p.returncode == 0, (boundary, p.returncode, p.stdout, p.stderr)
-        require_journal(root, db_names, journal)
         result = tuple(map(int, p.stdout.strip().split(":")))
         transfer = 0
         if mode == "resume":
@@ -113,7 +134,8 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
         verify_cut(root, current, delivery)
         assert current[0] >= cut[0]
         assert native_rows == native_images()
-        assert markers == tuple(p.read_bytes() for p in marker_paths)
+        observed = continuation_receipt(root, roles, natives, markers, journal, initial)
+        retain("child-verified", ordinal=ordinal, mode=mode, receipt=observed)
         return result, current, transfer
     first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
     assert transfer == ({1: 2 * total + 2, 2: 2 * total - 1}.get(boundary, 0)), (boundary, total, transfer)
@@ -264,10 +286,11 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                 require_journal(restored, db_names, journal)
                 assert dump(live) == dump(restored) == original
                 assert prepared.checked_record(snapshot, selected)[0] == cut
+                continuation_log = base / "continuation-receipts.jsonl"
                 expected = resume_extended(extended_binary, live, cut, delivery, boundary, native_names,
-                                           native_memory, initialized, journal=journal)
+                                           native_memory, initialized, journal=journal, evidence_path=continuation_log)
                 actual = resume_extended(extended_binary, restored, cut, delivery, boundary, native_names,
-                                         native_memory, initialized, journal=journal)
+                                         native_memory, initialized, journal=journal, evidence_path=continuation_log)
                 assert actual == expected, (boundary, journal, actual, expected)
                 assert prepared.checked_record(snapshot, selected)[0] == cut
                 for name, receipt in seed_receipts.items():
