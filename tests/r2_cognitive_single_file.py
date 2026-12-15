@@ -6,14 +6,16 @@ Never mutate originals; SQLite rewrites role-local references on private clones.
 Unknown object collisions, unsupported table kinds and unverified lineage
 fail explicitly rather than silently coalescing tables.
 """
-from contextlib import closing, ExitStack
+from contextlib import closing, contextmanager, ExitStack
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
+import stat
 import tempfile
 
 from r2_cognitive_topology_inventory import ROLES, identifier, name_key
@@ -368,6 +370,49 @@ def require_new_output(output):
         raise FileExistsError(f"output SQLite path already exists: {conflicts[0]}")
 
 
+@contextmanager
+def private_assembly(parent):
+    """Keep private staging cleanup anchored to the original parent inode.
+
+    The caller owns the cooperating destination lock. Refuse path
+    replacement rather than publishing or deleting a replacement stage.
+    """
+    parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        info = os.fstat(parent_fd)
+        parent_identity = info.st_dev, info.st_ino
+        stage = Path(tempfile.mkdtemp(prefix=".r2-layout-", dir=parent))
+        info = os.stat(stage.name, dir_fd=parent_fd, follow_symlinks=False)
+        stage_identity = info.st_dev, info.st_ino
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("invalid private assembly directory")
+
+        def same(info, identity):
+            return stat.S_ISDIR(info.st_mode) and (info.st_dev, info.st_ino) == identity
+
+        def validate():
+            audit._reject_snapshot_symlink_components(stage)
+            if (not same(parent.lstat(), parent_identity) or
+                    not same(stage.lstat(), stage_identity) or
+                    not same(os.stat(stage.name, dir_fd=parent_fd, follow_symlinks=False), stage_identity)):
+                raise ValueError("assembly parent or staging directory changed")
+
+        try:
+            validate()
+            yield stage, parent_fd, validate
+        finally:
+            try:
+                info = os.stat(stage.name, dir_fd=parent_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                if not same(info, stage_identity):
+                    raise ValueError("assembly staging directory replaced; cleanup refused")
+                shutil.rmtree(stage.name, dir_fd=parent_fd)
+    finally:
+        os.close(parent_fd)
+
+
 def from_snapshot(snapshot, output):
     snapshot, output = snapshot.absolute(), output.absolute()
     require_new_output(output)
@@ -375,9 +420,10 @@ def from_snapshot(snapshot, output):
         raise ValueError("output must be outside the sealed source directory")
     paths = {role: snapshot / f"Cognitive/{role}.db" for role in ROLES}
     with audit._exclusive_native_directory(snapshot) as native_fd, audit._exclusive_snapshot_directories(
-            native_fd, snapshot, paths, output.parent) as validate, tempfile.TemporaryDirectory(
-                prefix=".r2-layout-", dir=output.parent) as staging, ExitStack() as stack:
+            native_fd, snapshot, paths, output.parent) as validate, private_assembly(
+                output.parent) as (staging, parent_fd, validate_stage), ExitStack() as stack:
         validate()
+        validate_stage()
         require_new_output(output)
         manifest = audit.verify_snapshot_manifest(snapshot)
         if manifest["status"] != "verified" or not manifest["cognitive_configured"] or not all(
@@ -387,10 +433,11 @@ def from_snapshot(snapshot, output):
                    for role, path in paths.items()}
         for db in sources.values():
             db.execute("PRAGMA query_only=ON")
-        staged = Path(staging) / "prototype.db"
+        staged = staging / "prototype.db"
         with closing(sqlite3.connect(staged)) as dest:
             report = build(sources, dest, bytes.fromhex(manifest["manifest_sha256"]))
         validate()
+        validate_stage()
         if audit.verify_snapshot_manifest(snapshot) != manifest:
             raise ValueError("sealed source changed during assembly")
         if audit._existing_sqlite_paths(staged) != [staged] or not staged.is_file() or staged.is_symlink():
@@ -400,18 +447,17 @@ def from_snapshot(snapshot, output):
         # The destination parent is cooperatively locked throughout assembly.
         # Recheck its identity and the entire pathname family before publish.
         validate()
+        validate_stage()
         require_new_output(output)
-        # Atomic no-overwrite publication, after SQLite closes its file.
-        os.link(staged, output, follow_symlinks=False)
-        fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        # Atomic no-overwrite publication into the original locked parent,
+        # after SQLite closes its file. Never publish into a replacement.
+        os.link(staged, output.name, dst_dir_fd=parent_fd, follow_symlinks=False)
         try:
-            os.fsync(fd)
+            os.fsync(parent_fd)
         except OSError as exc:
             # Publication already occurred. Never remove the only visible
             # completed file on uncertain directory durability.
             raise OSError("prototype published; directory durability not confirmed") from exc
-        finally:
-            os.close(fd)
         return report
 
 
