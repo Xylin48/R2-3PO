@@ -1632,3 +1632,74 @@ cross-layout scheduler/model-boundary equivalence remain separate
 requirements. The fixed ledger is unchanged (three scoped passes,
 five partial, three open, one deferred). No topology selected,
 no main merge, no physical deployment or live R2 run.
+
+
+### Current native fixture execution and V40 stopped-WAL input correction — Audits 870kp–870kr
+
+The complete dependency closure of eight existing native fixture jobs
+was reconstructed locally from the exact candidate revision, rather
+than using extracted implementations. All C translation units, local
+headers and the three cross-language Python drivers/independent verifier
+matched their Git SHA-1 blobs. System SQLite 3.46.1, libcrypto 3.5.7
+and json-c 0.18 were available. Every fixture compiled with C11,
+-Wall -Wextra -Werror -pedantic -UNDEBUG and executed successfully.
+The same eight fixtures were rebuilt and rerun with ASan/UBSan and
+leak detection enabled; all passed.
+
+| Actual native job | Result |
+| --- | --- |
+| cognitive_store_locks_runtime | PASS (contention, unwind, borrowed lease, shared/moved parent, symlink refusal) |
+| cognitive_prepared_store_paths_runtime | PASS (all four role paths and ownership/refusal boundaries) |
+| cognitive_prepared_role_runtime | 26/26 |
+| cognitive_prepared_group_runtime | 18/18 |
+| cognitive_prepared_cut_runtime | 21/21 |
+| native_provision_fault_runtime | 68/68 injected syscall boundaries plus surviving witness refusal |
+| cognitive_prepared_rollback_fault_runtime | 64/64 actual SQLite nth-rollback cases |
+| cognitive_sqlite_profile_runtime | PASS (statement and cache interval semantics) |
+
+These are eight of the 101 registered execution jobs, not a complete
+suite run. The 65 cross-language cases use the existing synthetic
+detached role fixtures; the provision/rollback jobs use their existing
+private fault fixtures. No original semantic seed, complete native
+runtime, model or production store was substituted or invoked. The
+sanitizer repetitions do not increase the distinct case count. The
+actual retained native component checks strengthen G01/G04/G09/G10;
+they do not establish whole-layout compatibility or pending operation
+continuation.
+
+The V40 matched driver had a concrete false refusal: it required no
+native SQLite sidecars after the read-only operation. A stopped,
+checkpointed WAL fixture opened with the system C SQLite library and
+SQLITE_OPEN_READONLY actually left a zero-byte WAL and a 32768-byte
+SHM, with unchanged main-file SHA-256. The same direct read in DELETE
+mode left no sidecars. This is normal readback behavior, not a new
+committed native payload. The new native_input_receipt checks exact
+main-file inode, byte size, SHA-256 and SQLite header journal-mode
+bytes before/after the measured child; initially no sidecars are
+permitted. After WAL readback only regular single-link zero-byte WAL
+and associated SHM are allowed. Any nonempty WAL, rollback journal,
+unexpected mode, orphan SHM, changed main identity/bytes or
+nonregular/aliased file is refused. Both receipts are retained in each
+trial record. This is for stopped disposable fixtures and assumes no
+external concurrent writer. Cognitive file-size observations still
+exclude the synthetic native input.
+
+The exact final outcome module, measurement module, regression test
+and workload driver were locally Git-blob matched. All 12 component
+test methods passed (three new, nine reruns), including actual
+SQLite read-only WAL behavior, changed main bytes, byte-identical
+replacement inode, stale/nonempty WAL, orphan SHM, journal and
+dangling sidecar rejection. The full workload driver byte-compiled;
+the actual 36 original-owner trials remain unexecuted. No comparative
+latency/resource or accuracy numbers are claimed.
+
+Complete checkout DNS failure and missing libpulse metadata were
+reproduced. Full original source tree reconstruction was not possible
+through the available connector; the small independently closed native
+dependency sets above were transferred and verified. The G01/G04/G09
+component execution gap is smaller, but the fixed 12-gate acceptance
+ledger remains three scoped passes, five partial, three open and one
+deferred. The original 32+32 restoration matrices, full V38/V39
+executable compatibility, V40 matched resource/model/accuracy
+evaluation and authorized final topology still need acceptance.
+No live robot, main merge, production topology selection or deployment.
