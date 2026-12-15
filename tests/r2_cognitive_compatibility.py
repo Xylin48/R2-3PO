@@ -10,8 +10,9 @@ No checkout switch, Git network access, deployment, or live R2 paths.
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
+from contextlib import closing, nullcontext
 import hashlib
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -23,6 +24,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_classification_history import classification_history, verify_classification_history
+from r2_cognitive_native_installation_receipt import (native_installation_receipt, preserve_native_installation, append_receipt)
 
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc"
@@ -57,7 +59,7 @@ def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool) ->
     # one-unit scheduler does not continually add accelerated diary work.
     env = os.environ.copy()
     env.update(R2_TEST_COGNITIVE=str(int(enabled)), R2_TEST_SANITIZERS=str(int(sanitize)))
-    subprocess.run([sys.executable, "-c",
+    subprocess.run([sys.executable, "-E", "-s", "-B", "-c",
                     "import sys; from pathlib import Path; "
                     "import r2_offline_conversation_integration as f; "
                     "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
@@ -392,8 +394,15 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None) -> None:
-    os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
-    env = fixture.runtime_environment(workspace, url, CONTEXT)
+    previous = os.environ.get("R2_TEST_COGNITIVE")
+    try:
+        os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
+        env = fixture.runtime_environment(workspace, url, CONTEXT)
+    finally:
+        if previous is None:
+            os.environ.pop("R2_TEST_COGNITIVE", None)
+        else:
+            os.environ["R2_TEST_COGNITIVE"] = previous
     with log.open("w", encoding="utf-8") as output:
         process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                    stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -432,6 +441,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
 
 def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
            native_owners: bool = False) -> None:
+    if not __debug__:
+        raise RuntimeError("compatibility matrix requires Python assertions")
     workspace = base / "workspace"
     workspace.mkdir()
     owner_history: dict[str, set[tuple]] = {}
@@ -456,10 +467,14 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     old_stores: dict[str, tuple] = {}
     old_history: dict[str, set[tuple]] = {}
     native_witness = None
+    old_installation = None
+    evidence = base / "native-installation-evidence.jsonl"
+    stage = "model-server-start"
     server, thread = fixture.serve()
     url = f"http://127.0.0.1:{server.server_port}"
     try:
         for name, build_name, opted_in, attached in cases:
+            stage = name
             before = store_bytes(workspace)
             marker = "Compatibility fixture original native report " + name
             owner_case = native_owner_case(name) if native_owners else None
@@ -473,6 +488,8 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             finally:
                 fixture.LocalOllama.compatibility_writes = {}
                 fixture.LocalOllama.compatibility_diary_entry = None
+            installation = native_installation_receipt(workspace)
+            preserve_native_installation(old_installation, installation, name)
             rows, generation = native_snapshot(workspace)
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
             matching = [key for key, value in rows.items() if value[-2] == marker]
@@ -522,12 +539,20 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                     assert owner_write_processed(workspace, completed), name
                     assert owner_diary_processed(workspace, completed), name
                 owner_history = current_owners
+            append_receipt(evidence, {"stage": name, "status": "passed", "build": build_name,
+                "opted_in": opted_in, "attached": attached, "native_conversation_id": matching[0],
+                "native_installation": installation})
+            old_installation = installation
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
                   f"generation={generation.hex() if generation else 'unenrolled'} "
                   f"derived_stores={len(stores)} receipts={len(history.get('turn_receipts', set()))} "
                   f"extended_decisions={len(history.get('extended_decisions', set()))} "
                   f"extended_results={len(history.get('extended_results', set()))}", flush=True)
             old_rows, old_stores = rows, stores
+    except Exception as error:
+        append_receipt(evidence, {"stage": stage, "status": "failed", "type": type(error).__name__,
+                                  "message": str(error)})
+        raise
     finally:
         server.shutdown()
         server.server_close()
@@ -535,10 +560,14 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
 
 
 def main() -> int:
+    if not __debug__:
+        raise RuntimeError("compatibility matrix requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", default=BASELINE)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--output-dir", type=Path,
+                        help="Retain isolated builds, logs, databases and stage evidence in an existing empty directory")
     parser.add_argument("--native-owners", action="store_true",
                         help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
     parser.add_argument("--progress-timeout", type=int, default=600,
@@ -547,7 +576,15 @@ def main() -> int:
     args = parser.parse_args()
     if args.progress_timeout <= 0:
         parser.error("progress timeout must be positive")
-    with tempfile.TemporaryDirectory(prefix="r2-cognitive-compatibility-") as tmp:
+    output = args.output_dir
+    if output is not None:
+        output = output.absolute()
+        if (not output.is_dir() or any(path.is_symlink() for path in (output, *output.parents)) or
+                any(output.iterdir())):
+            parser.error("output directory must be an existing empty non-symlink directory")
+        print(f"Retaining isolated compatibility artifacts in {output}", flush=True)
+    with (tempfile.TemporaryDirectory(prefix="r2-cognitive-compatibility-") if output is None
+          else nullcontext(str(output))) as tmp:
         base = Path(tmp)
         old, new = base / "old", base / "new"
         old_sha, new_sha = archive(args.baseline, old), archive(args.candidate, new)
@@ -561,6 +598,11 @@ def main() -> int:
             for mode, enabled in (("off", False), ("on", True)):
                 name = label + "-" + mode
                 binaries[name] = build(source, base, name, enabled, args.sanitize)
+        (base / "build-evidence.json").write_text(json.dumps({
+            "baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
+            "fixture_sha256": hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest(),
+            "binaries": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in binaries.items()},
+        }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         matrix(base, binaries, args.progress_timeout, args.native_owners)
     print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
           "every enabled transition consolidated its new turn.")
