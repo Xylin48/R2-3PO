@@ -1,0 +1,137 @@
+"""Real single-file assembly publication on private synthetic role schemas."""
+from contextlib import closing
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import r2_cognitive_single_file as single
+from r2_cognitive_single_file_test import fixture
+
+
+class SingleFilePublicationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="r2-single-publication-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.source, self.snapshot, self.destination = (self.root / name for name in ("source", "sealed", "out"))
+        paths = {f"Cognitive/{role}.db": self.source / f"Cognitive/{role}.db" for role in single.ROLES}
+        (self.source / "Cognitive").mkdir(parents=True)
+        self.destination.mkdir()
+        for role, path in zip(single.ROLES, paths.values()):
+            with closing(fixture(role)) as src, closing(sqlite3.connect(path)) as dst:
+                src.backup(dst)
+        single.audit.create_snapshot_set(self.source, self.snapshot, cognitive_paths=paths)
+        self.manifest = single.audit.verify_snapshot_manifest(self.snapshot)
+        self.output = self.destination / "prototype.db"
+
+    def unchanged(self):
+        self.assertEqual(single.audit.verify_snapshot_manifest(self.snapshot), self.manifest)
+        self.assertEqual(list(self.destination.glob(".r2-layout-*")), [])
+
+    def test_publication_produces_only_complete_standalone_file(self):
+        result = single.from_snapshot(self.snapshot, self.output)
+        self.assertEqual(result["source_manifest_sha256"], self.manifest["manifest_sha256"])
+        self.assertEqual(list(self.destination.iterdir()), [self.output])
+        self.assertEqual(self.output.stat().st_nlink, 1)
+        with closing(sqlite3.connect(self.output.as_uri() + "?mode=ro", uri=True)) as db:
+            single.check_integrity(db)
+            self.assertEqual(single.physical_catalog_digest(db).hex(), result["physical_catalog_sha256"])
+        before = self.output.read_bytes()
+        with self.assertRaisesRegex(ValueError, "new non-symlink"):
+            single.from_snapshot(self.snapshot, self.output)
+        self.assertEqual(self.output.read_bytes(), before)
+        self.unchanged()
+
+    def test_every_existing_sidecar_refused_before_assembly(self):
+        for suffix in ("-wal", "-shm", "-journal"):
+            with self.subTest(suffix=suffix):
+                path = Path(str(self.output) + suffix)
+                path.write_bytes(b"unrelated SQLite file")
+                try:
+                    with patch.object(single, "build", side_effect=AssertionError("unexpected assembly")):
+                        with self.assertRaisesRegex(FileExistsError, "output SQLite path already exists"):
+                            single.from_snapshot(self.snapshot, self.output)
+                    self.assertFalse(self.output.exists())
+                    self.assertEqual(path.read_bytes(), b"unrelated SQLite file")
+                    self.unchanged()
+                finally:
+                    path.unlink()
+
+    def test_dangling_sidecar_and_main_symlink_are_refused(self):
+        dangling = self.destination / "missing"
+        sidecar = Path(str(self.output) + "-wal")
+        sidecar.symlink_to(dangling)
+        with self.assertRaises(FileExistsError):
+            single.from_snapshot(self.snapshot, self.output)
+        self.assertTrue(sidecar.is_symlink())
+        self.assertFalse(dangling.exists())
+        sidecar.unlink()
+        self.output.symlink_to(dangling)
+        with self.assertRaisesRegex(ValueError, "new non-symlink"):
+            single.from_snapshot(self.snapshot, self.output)
+        self.assertTrue(self.output.is_symlink())
+        self.assertFalse(dangling.exists())
+        self.unchanged()
+
+    def test_late_sidecar_never_becomes_part_of_published_database(self):
+        sidecar = Path(str(self.output) + "-journal")
+        original = single.build
+
+        def build(*args):
+            result = original(*args)
+            sidecar.write_bytes(b"late unrelated journal")
+            return result
+
+        with patch.object(single, "build", build):
+            with self.assertRaisesRegex(FileExistsError, "output SQLite path already exists"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(sidecar.read_bytes(), b"late unrelated journal")
+        self.unchanged()
+
+    def test_destination_directory_lock_covers_actual_assembly(self):
+        with single.audit._exclusive_native_directory(self.destination):
+            with self.assertRaisesRegex(OSError, "directory is in use"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        original = single.build
+        checked = []
+
+        def build(*args):
+            with self.assertRaisesRegex(OSError, "directory is in use"):
+                with single.audit._exclusive_native_directory(self.destination):
+                    self.fail("second cooperating writer acquired destination")
+            checked.append(True)
+            return original(*args)
+
+        with patch.object(single, "build", build):
+            single.from_snapshot(self.snapshot, self.output)
+        self.assertEqual(checked, [True])
+        with single.audit._exclusive_native_directory(self.destination):
+            pass
+        self.unchanged()
+
+    def test_parent_sync_failure_retains_published_complete_file(self):
+        original = os.fsync
+        identity = self.destination.stat()
+
+        def fsync(fd):
+            info = os.fstat(fd)
+            if (info.st_dev, info.st_ino) == (identity.st_dev, identity.st_ino):
+                raise OSError("injected parent sync failure")
+            return original(fd)
+
+        with patch.object(single.os, "fsync", fsync):
+            with self.assertRaisesRegex(OSError, "prototype published"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertTrue(self.output.is_file())
+        with closing(sqlite3.connect(self.output.as_uri() + "?mode=ro", uri=True)) as db:
+            single.check_integrity(db)
+        self.unchanged()
+
+
+if __name__ == "__main__":
+    unittest.main()
