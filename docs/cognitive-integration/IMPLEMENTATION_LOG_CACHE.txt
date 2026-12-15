@@ -12036,3 +12036,167 @@ evaluation and topology authorization remain outstanding. This is
 native component evidence, not full executable or full-suite
 acceptance. No production owner changes, live robot run, deployment,
 topology selection, CI reliance or main merge.
+
+
+2026-12-15 — Phase G native episode/relation/scan continuity and exact
+pending runner import/build evidence, Audits 870m9–870mq.
+Starting branch head fb6124b07592e89cbd8d94585b5642a2f48a9ef7.
+
+Reviewed READ_FIRST and relevant workbook/implementation/Phase G
+sections; full historical five-volume and all-log reread remains
+outstanding. Continued original owner code instead of adding substitute
+acceptance cases. Native owner changes are within the cognitive index;
+no native Life Log/Memory/Diary schema, startup/model routing, real
+machine, topology selection, main merge or deferred integration changes.
+
+870m9 3b8de244285f1cdd96fdab4285e364c237623fcf
+  r2_ci_activity_sqlite.h 5f0cf5c5a65166e29d0860cdfb3b9df2af506272.
+  Prior durable episode ID/revision lookup inside existing transaction;
+  distinct creation/closure/replay, exact persisted intended ID,
+  revision and boundaries. New already-closed observation revision 1;
+  closure increments once; max revision refuses overflow.
+870ma 6fac248bd3c3d4d0ccee2a2db8bd4b6377ee564f
+  tests/cognitive_activity_runtime.c 933044404080fff93b0a7d5214b85e79fa965aa8.
+  Reproduced old insert and closure revision alteration, regression
+  for reassigned ID, overflow, closed-first and no-write replay.
+870mb d699d7779e21dbfb3d39b815f0867cd8a9434748
+  r2_ci_episode_sqlite.h 822679fda08507128e7304bb51bba24f371ee8e2.
+  Prior canonical reference and complete valid member lookup before
+  changes. Exact allocated identity/revision and complete intended
+  membership verified; preserve earlier sensory member if replay omits
+  it. No redundant member writes. Deliberate fail rather than implicit
+  repair for invalid existing episode. Same schema and API.
+870mc 00d34eefb21fb79f925372f41f923edc38b869a0
+  Regress BEFORE INSERT replay removal of previous sensory member and
+  AFTER INSERT reassignment of newly allocated episode ID.
+870md 4c0a6a8bee89df8c8bb531ac26f056ca04448161
+  tests/cognitive_episode_runtime.c 43e901bdccaa869d5115c8877e467aff60a639a2.
+  Explicit alternate layout-binding callback, preallocated reference
+  preservation, late binding failure with caller rollback, maximum
+  revision and legacy 7->8 advancement, no-write sensory replay.
+  This is a bound transaction fixture, not complete prepared-layout
+  consolidation acceptance.
+870me adc642e9384a6f2224c28bdf7ab805be2b9cc687
+  tests/r2_cognitive_compatibility_common.py e47d79a73218d3a0464a8ff6442bb783816d486d.
+  Extract original immutable revision archive and history functions
+  unchanged; compared exact removed function blocks.
+870mf 99e2e87e2e077e065f7a2faed6076281c45f11b4
+  tests/r2_cognitive_compatibility.py f4471f156fa63b29e7228e75fbe4602c20e4c378.
+  Full executable module reexports original common names.
+870mg 40ae0d97a9dd6fb74f5a2681f639156daaa4821b
+  Pending component uses common helpers without loading the full
+  offline conversation fixture.
+870mh 8da54619d41a667131fabfc34b01520dfe2d1e55
+  tests/r2_cognitive_layout_workload.py 5190388bf14d26a373b873f44e67fab75bad2d35.
+  Layout workload uses the same independent archive helper.
+870mi 6dfa2010b0fbb59cf93b137e7d9b573ad6fc90c8
+  r2_ci_activity_scan.h c853aeda98271c06099aa32070acb04f7803b388.
+870mj b4443d46fa2f3e2936dceda65bc38b28ac6bdbf0
+  r2_ci_relation_scan.h 5475686f2284b65f017c51f9c0ab9ef574aaca6a.
+  Both scans verify exact durable start, cursor and new gap before
+  commit; stale checkpoint includes captured excluded count; strict
+  relation done decoding. Original separate evidence/cursor commit
+  boundary retained, so failed cursor retries do not duplicate evidence.
+870mk e614cf875fd9a928ece389761f32299e202a1e32
+  tests/cognitive_activity_scan_runtime.c 482fc412de4fbf0de5e714cc82913e11aee27834.
+870ml a88acc17954c4d60b70f80d0605abfa8320ee2ce
+  tests/cognitive_relation_scan_runtime.c 0517469d464e06527c37f6f1fee74020a76daf98.
+  Each scan fixture exercises altered starting bounds, premature cursor
+  completion, removed gap, stale excluded count, rollback/reopen and
+  correction/rescan. Six separate original negative controls failed
+  their intended assertions (not accepted outcomes).
+870mm 0d89623785d97f5dc788f928ce2538991637b006
+  r2_ci_relation_sqlite.h 251414921d4c83c865a086e850ee92125139391a.
+  Distinguish absent relation, changed direction/endpoints, and pure
+  unchanged replay before issuing SQL. Existing unchanged mapping
+  no longer attempts INSERT ON CONFLICT. Remap updates existing
+  canonical edge, checks one affected row and retains exact mapping
+  verification.
+870mn e5613f8bd62a65ae1826977f7882e51447241f2b
+  tests/cognitive_relation_runtime.c 5899093b5746956949e26503bdb7b16b4a9d7151.
+  Reproduced redundant INSERT trigger on unchanged old replay, then
+  verified no-write replay, rejected actual remap rollback, and remap
+  using UPDATE rather than INSERT.
+870mo 677e9faffeb79ad842cc3875d0fafd2a604fddd8
+  tests/r2_cognitive_pending_compatibility.py a79f6c5a4c976846f5f8c5a62b8d78d8657955b6.
+  Optional compiler output file preserves existing positional API.
+  Pending runner retains per-binary build diagnostics and build seals.
+870mp 86c35ad403b490c0d5f375402982b5ad2bf6e338
+  tests/r2_cognitive_pending_compatibility_test.py 985a3fb8803f6f937d2424884b344d483c7bde70.
+  Three actual archive/compiler/child failure controls on a separate
+  small disposable toy Git repository; distinct pinned headers and
+  binaries, real failing compiler diagnostics and actual failed seed
+  with zero accepted cases.
+870mq bdc5508f32ee81ae79b61ae843b8b3af66f5bd64
+  Updated Phase G evidence ledger.
+
+Actual final local candidate verification: 14 original fixture families,
+28 final successful executions (one ordinary and one sanitizer build per
+family). Strict C11 -Wall -Wextra -Werror -pedantic -UNDEBUG, SQLite and
+OpenSSL, plus address/undefined sanitizers, no recovery, leak detection,
+non-PIE sanitizer binary. Fixture names:
+  cognitive_activity_bundle_runtime
+  cognitive_activity_runtime
+  cognitive_activity_scan_runtime
+  cognitive_association_runtime
+  cognitive_episode_runtime
+  cognitive_evidence_budget_runtime
+  cognitive_evidence_identity_runtime
+  cognitive_evidence_runtime
+  cognitive_evidence_scoped_runtime
+  cognitive_registry_runtime
+  cognitive_relation_bundle_runtime
+  cognitive_relation_runtime
+  cognitive_relation_scan_runtime
+  cognitive_revision_runtime
+Earlier repeated executions are not additional final family counts.
+Eleven deliberate pre-fix original owner failures: activity insert
+and closure revision (2), episode identity and sensory replay (2),
+activity scan bounds/cursor/gap (3), relation scan bounds/cursor/gap
+(3), redundant relation replay insert (1). All reproduced separately
+with actual old owner source and intended assertion failure, exit 134.
+These are negative controls, not successful acceptance runs.
+
+Same-file revision/registry compatibility: reused exact pinned
+baseline d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc binaries and
+compiled candidate with corrected episode/activity headers. Four
+sequences (ordinary/sanitizer x DELETE/WAL), 16 child executions
+successful; source generation and file identities preserved, revision
+1->2->3 then no-write candidate readback at 3. Source fixture blobs
+050fe2c941999d682af98ccb35dfcaabb03efcac (C) and
+799168e611804eb29593cd503653cadc6ee684bb (Python).
+Local JSONL SHA256:
+ ordinary 10e297b614587551fac6d162e4ef319ae5f562602b8c91c259838da084096f09
+ sanitizer 27de175977b8284b6f18e2923264aeeff2446e025ee8873399b705dce2c27490.
+
+Actual pending driver Python import closure (eight complete files):
+  r2_cognitive_classification_history.py a73cc72157a2ac488c616fa8daca030526e3de91
+  r2_cognitive_compatibility_common.py e47d79a73218d3a0464a8ff6442bb783816d486d
+  r2_cognitive_layout_outcome.py db77657f6ea678bf1bb4d298289651352ffa76e2
+  r2_cognitive_native_installation_receipt.py d1e6b4d8c7209a3f2f12c54e3407a51a586be579
+  r2_cognitive_pending_compatibility.py a79f6c5a4c976846f5f8c5a62b8d78d8657955b6
+  r2_cognitive_pending_compatibility_test.py 985a3fb8803f6f937d2424884b344d483c7bde70
+  r2_cognitive_table_image.py c7c420495b00c227a7c730d6680e3fab7958d1d8
+  r2_cognitive_topology_inventory.py 49a540d305dc7a52146dbf4710faeba3e674cf7a
+Nine methods pass: six existing mocked native-operation/snapshot
+controls with actual SQLite/readback/runner bookkeeping, plus three
+new real Git/compiler/child controls using toy sources. The original
+ten C semantic cases were not executed. Full executable/layout
+modules are source-reviewed imports, not executed complete closures.
+All 38 locally used C/header/Python source files independently
+matched the tree of 86c35ad403b490c0d5f375402982b5ad2bf6e338.
+Local raw artifacts are in /tmp/r2-870n (not uploaded evidence).
+No changed source was pushed before its local blob match, except
+the extraction/import-only edits checked by exact source comparison.
+
+Direct checkout DNS remains unavailable (git ls-remote exit 128);
+libpulse pkg-config missing. SQLite 3.46.1, OpenSSL 3.5.7 and json-c
+0.18 available. Full source graph not materialized. The original
+32+32 restoration cases, ten pending cases, V38/V39 executable
+transitions, 36 matched V40 trials, mixed/model resource and accuracy
+comparison remain unexecuted. Gate count unchanged: 3 scoped passes,
+5 partial, 3 open, 1 deferred. Historical 7/8 source milestone is
+not an acceptance or release percentage. No topology authorization,
+physical execution or deployment. Continue exact dependency closure
+and original acceptance in a full checkout before claiming Phase G
+complete.
