@@ -24,7 +24,8 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
-from r2_cognitive_workload_receipts import corpus_receipt, foreground_request, comparison_evidence
+from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_workload_execution import trial_plan, execute_workload
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
@@ -413,14 +414,6 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             "drained_at_last_live_sample": live_drain["complete_at_last_sample"] if live_drain else None}
 
 
-def trial_plan(repetition: int, observer_mode: str):
-    """Alternate order to reduce systematic warmup and host-load bias."""
-    assert repetition > 0 and observer_mode in ("poll", "endpoints", "paired")
-    modes = ((False, "poll"), (True, "poll"), (True, "endpoints")) if observer_mode == "paired" else (
-        (False, "poll"), (True, observer_mode))
-    return modes if repetition % 2 else tuple(reversed(modes))
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history", type=int, default=4096)
@@ -449,36 +442,9 @@ def main() -> int:
             not math.isfinite(args.drain_interval) or args.drain_interval <= 0):
         parser.error("positive workload sizes/observer interval and nonnegative drain time required")
     with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
-        root = Path(tmp)
-        server, thread = fixture.serve()
-        try:
-            url = f"http://127.0.0.1:{server.server_port}"
-            results = []
-            for repetition in range(1, args.repeat + 1):
-                for enabled, observer_mode in trial_plan(repetition, args.drain_observer):
-                    base = root / str(repetition) / (("enabled-" + observer_mode) if enabled else "disabled")
-                    base.mkdir(parents=True)
-                    os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
-                    binary = fixture.compile_core(base, accelerate_reflection=False)
-                    result = trial(base, binary, url, enabled, args, observer_mode)
-                    results.append({"trial": repetition, **result})
-            comparison = comparison_evidence(results)
-            print(json.dumps({"scope": "partial V40, scripted model, polling latency",
-                              "configuration": vars(args), "results": results,
-                              "comparison": comparison}, indent=2, allow_nan=False))
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=3)
-    # A bounded observation period without full drain is explicitly incomplete.
-    if args.concurrent_writes and any(not result["native_writer"]["transactions_overlapping_foreground"]
-                                      for result in results):
-        return 2
-    if not comparison["matched_corpus_and_foreground_controls"]:
-        return 2
-    # Completion observed only after shutdown is not live-drain acceptance.
-    return 0 if all(result["drained"] and result["drained_at_last_live_sample"]
-                    for result in results if result["enabled"]) else 2
+        report, status = execute_workload(Path(tmp), args, fixture.serve, fixture.compile_core, trial)
+        print(json.dumps(report, indent=2, allow_nan=False))
+        return status
 
 
 if __name__ == "__main__":
