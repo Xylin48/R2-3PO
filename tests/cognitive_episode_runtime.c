@@ -34,6 +34,32 @@ static int bound_layout(sqlite3 *db,const void *expected)
         (!b->reject_after || b->calls<b->reject_after);
 }
 
+/* Standalone allocation must roll back a failed publication too. The
+ * transaction variant must leave ownership with the caller. */
+static void canonical_fixture(const R2EvidenceScopedPage *t)
+{
+    sqlite3 *db=NULL;
+    assert(sqlite3_open(":memory:",&db)==SQLITE_OK && r2_ci_init(db)==0);
+    R2EvidenceKey key={t->generation,t->page.records[0].owner,t->page.records[0].id};
+    int64_t ref=0,again=0;
+    sql(db,"CREATE TEMP TRIGGER distort_ref AFTER INSERT ON main.ci_ref "
+        "BEGIN UPDATE ci_ref SET id=id+100 WHERE id=NEW.id; END;");
+    assert(r2_ci_ref(db,&key,&ref)==-1 && !ref && sqlite3_get_autocommit(db));
+    assert(!scalar(db,"SELECT count(*) FROM ci_ref;"));
+    sql(db,"BEGIN IMMEDIATE;");
+    assert(r2_ci_ref(db,&key,&ref)==-1 && !ref && !sqlite3_get_autocommit(db));
+    sql(db,"ROLLBACK; DROP TRIGGER temp.distort_ref;");
+    assert(!scalar(db,"SELECT count(*) FROM ci_ref;"));
+    assert(r2_ci_ref(db,&key,&ref)==0 && ref>0 && sqlite3_get_autocommit(db));
+    int changes=sqlite3_total_changes(db);
+    int64_t seq=scalar(db,"SELECT seq FROM sqlite_sequence WHERE name='ci_ref';");
+    sql(db,"CREATE TEMP TRIGGER reject_ref_replay BEFORE INSERT ON main.ci_ref "
+        "BEGIN SELECT RAISE(ABORT,'redundant reference'); END;");
+    assert(r2_ci_ref(db,&key,&again)==0 && again==ref && sqlite3_get_autocommit(db));
+    assert(sqlite3_total_changes(db)==changes && scalar(db,"SELECT seq FROM sqlite_sequence WHERE name='ci_ref';")==seq);
+    assert(sqlite3_close(db)==SQLITE_OK);
+}
+
 /* The alternate layout callback is a narrow test of the original bound
  * transaction entry point, not a prepared physical-layout experiment. */
 static void bound_fixture(const R2EvidenceScopedPage *t,const R2EvidenceScopedPage *s)
@@ -119,6 +145,11 @@ int main(void)
     assert(r2_ci_ingest_turn(index,&t,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
     assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_episode;"));
     sql(index,"DROP TRIGGER temp.replace_episode_id;");
+    sql(index,"CREATE TEMP TRIGGER replace_ref_id AFTER INSERT ON main.ci_ref "
+        "BEGIN UPDATE ci_ref SET id=id+100 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_turn(index,&t,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
+    assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_episode;"));
+    sql(index,"DROP TRIGGER temp.replace_ref_id;");
     assert(r2_ci_ingest_turn(index,&t,NULL,&id)==0 && id>0);
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==1 && !view.has_sensory);
     int changes=sqlite3_total_changes(source);
@@ -152,6 +183,7 @@ int main(void)
     assert(r2_ci_read_turn(index,id,&view)==1 && view.revision==2 && view.has_sensory);
     assert(view.anchor.id==1 && view.sensory.id==1 && view.anchor.owner!=view.sensory.owner);
     bound_fixture(&t,&s);
+    canonical_fixture(&t);
     /* A replay that omits the sensory input must not attempt an anchor
      * insertion or lose the already committed sensory membership. */
     sql(index,"CREATE TEMP TRIGGER remove_existing_sensory BEFORE INSERT ON main.ci_member WHEN NEW.role=1 "
