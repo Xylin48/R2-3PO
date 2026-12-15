@@ -31,8 +31,22 @@ def regular_identity(path, *, nonempty=False):
     return [info.st_dev, info.st_ino]
 
 
+def sqlite_sidecars(root, name):
+    sidecars = []
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = root / (name + suffix)
+        if sidecar.exists() or sidecar.is_symlink():
+            regular_identity(sidecar)
+            sidecars.append(sidecar.name)
+    return sidecars
+
+
 def native_installation_receipt(workspace):
-    """Capture all five stopped SQLite owners, never create or repair files."""
+    """Inspect all five stopped owners without creating or repairing payloads.
+
+    SQLite read-only WAL access may itself create transient sidecars.
+    Retain both observations, not as durable installation identity.
+    """
     root = Path(workspace) / "R2"
     if not root.is_dir() or any(path.is_symlink() for path in (root, *root.parents)):
         raise ValueError("native installation requires a regular directory")
@@ -45,12 +59,7 @@ def native_installation_receipt(workspace):
     for name, required in OWNERS.items():
         path = root / name
         identity = regular_identity(path, nonempty=True)
-        sidecars = []
-        for suffix in ("-wal", "-shm", "-journal"):
-            sidecar = root / (name + suffix)
-            if sidecar.exists() or sidecar.is_symlink():
-                regular_identity(sidecar)
-                sidecars.append(sidecar.name)
+        before_sidecars = sqlite_sidecars(root, name)
         with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")
@@ -72,8 +81,10 @@ def native_installation_receipt(workspace):
             receipt["owners"][name] = {"identity": identity, "required_table": required,
                 "generation": generation, "tables": tables, "schema_sha256": hashlib.sha256(encoded).hexdigest(),
                 "application_id": db.execute("PRAGMA main.application_id").fetchone()[0],
-                "user_version": db.execute("PRAGMA main.user_version").fetchone()[0], "sidecars": sidecars}
+                "user_version": db.execute("PRAGMA main.user_version").fetchone()[0],
+                "sidecars_before_readback": before_sidecars}
             db.rollback()
+        receipt["owners"][name]["sidecars_after_readback"] = sqlite_sidecars(root, name)
         if regular_identity(path, nonempty=True) != identity:
             raise ValueError(f"native owner changed during readback: {name}")
     if (regular_identity(marker) != receipt["initialized"]["identity"] or
