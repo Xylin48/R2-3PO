@@ -150,7 +150,14 @@ int main(int argc,char **argv)
     if(r2_ci_prepared_connections_open_semantic_native(&p,paths,dir,argv[1],quota,&binding)) return 2;
     sqlite3 *native=NULL;
     if(sqlite3_open_v2(argv[7],&native,SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK) return 2;
-    const char *mode=argv[8];int64_t id=strtoll(argv[9],NULL,10);
+    int measure=!strcmp(argv[8],"measure-resume") || !strcmp(argv[8],"measure-normal");
+    const char *mode=!strcmp(argv[8],"measure-resume")?"resume":!strcmp(argv[8],"measure-normal")?"normal":argv[8];
+    int64_t id=strtoll(argv[9],NULL,10);
+    if(measure) {
+        sqlite3 *roles[]={p.work,p.queue,p.episodic,p.knowledge};
+        for(size_t i=0;i<sizeof(roles)/sizeof(roles[0]);i++)
+            if(sqlite3_exec(roles[i],"PRAGMA synchronous=FULL;",NULL,NULL,NULL)!=SQLITE_OK) return 2;
+    }
     Fixture f={.p=&p,.native=native,.unavailable=!strcmp(mode,"unavailable")};
     if(!strcmp(mode,"pool-prefix") || !strcmp(mode,"pool-finish")) {
         int result=pool_case(&p,quota,&f,!strcmp(mode,"pool-finish"));
