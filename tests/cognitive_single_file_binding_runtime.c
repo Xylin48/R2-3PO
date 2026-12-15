@@ -980,7 +980,9 @@ static int measure_delivery(sqlite3 *db,const R2CISingleFileExpected *expected,c
     R2CISingleDeliverySweep sweep={0};
     int64_t receipt=0,selected=0;
     int units=0,ok=0;
-    if(r2_ci_scalar(db,"SELECT receipt FROM main.ci_extended_decision_v1 WHERE state=1;",&receipt) || receipt<=0)
+    int64_t sync=0;
+    if(r2_ci_scalar(db,"PRAGMA synchronous;",&sync) || sync!=2 ||
+        r2_ci_scalar(db,"SELECT receipt FROM main.ci_extended_decision_v1 WHERE state=1;",&receipt) || receipt<=0)
         goto done;
     for(units=1;units<=1024;units++) {
         R2CISingleTransferResult transfer=r2_ci_single_file_stage_transfer(db,expected,receipt-1,receipt,&selected);
