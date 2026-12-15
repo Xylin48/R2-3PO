@@ -25,7 +25,7 @@ def compile_fixture(source: Path, headers: Path, output: Path, sanitize: bool) -
     if sanitize:
         flags += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-no-pie"]
     compiler = shlex.split(os.environ.get("CC", "cc"))
-    subprocess.run(compiler + flags + [str(source), "-o", str(output),
+    subprocess.run(compiler + flags + ["-UNDEBUG", str(source), "-o", str(output),
                    "-lsqlite3", "-lcrypto", "-ljson-c"], check=True, timeout=180)
 
 
