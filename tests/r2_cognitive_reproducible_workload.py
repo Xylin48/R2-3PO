@@ -46,7 +46,7 @@ def run_revision(repository, revision, driver_args):
             raise ValueError("archived workload driver is missing or outside candidate")
         driver_sha256 = file_sha256(driver)
         env = os.environ.copy()
-        for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"):
+        for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONOPTIMIZE"):
             env.pop(key, None)
         child = subprocess.run([sys.executable, "-s", "-B", str(driver), *driver_args],
                                cwd=checkout, env=env, capture_output=True, text=True,
