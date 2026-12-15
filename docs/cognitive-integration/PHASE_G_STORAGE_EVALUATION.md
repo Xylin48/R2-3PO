@@ -1387,3 +1387,79 @@ legacy/installed migration, current full schema inventory, and actual
 matched resource/accuracy workloads remain open. Ledger unchanged:
 three scoped passes, five partial, three open, one deferred. No topology
 selection, live robot execution, deployment, or main merge.
+
+
+### Split snapshot assembly and native installation evidence — Audits 870ir–870jg
+
+Catalog inspection now executes in an explicitly owned query-only SQLite
+transaction, refusing attached and temporary schema substitution. The
+split assembler shares that same source snapshot for catalog inspection,
+role placement and all row copying. Both closed files must pass original
+DDL, compiled dependency, relative trigger creation order, typed row,
+allocation sequence, identity and integrity checks after BOTH copies
+finish. The complete pair is published with a no-replacement directory
+rename under cooperating source and destination-parent leases. Private
+staging uses the existing anchored cleanup owner. A failed second role
+does not expose a partial first role; a post-publication parent sync
+failure reports uncertain durability but retains the complete pair.
+Independent source writers must still be stopped for migration; the WAL
+fixture verifies snapshot consistency, not authorization of live migration.
+
+Ten new split assembly methods passed against a private synthetic
+53-table catalog with the existing placement constraints (15 cross-role
+foreign keys, 79 compiled cross-role accesses and 17 relocated programs).
+An independent WAL writer changed source data and catalog during the
+copy; both staged roles retained the same earlier snapshot. The exact old
+assembler reproduced partial destination publication on second-role
+failure. The new assembler refuses that failure, late destination
+creation, changed payloads/sequences and reordered triggers even if the
+builder reseals its own catalog. All 17 existing single-file tests and
+seven standalone topology inventory methods passed again. The eighth
+topology method, sealed native report, requires the unavailable full
+audit adapter and was not rerun.
+
+The V38/V39 compatibility driver now requires stopped readback of all
+five native owner files at every original eight-stage transition:
+regular file/inode identity, required owner table, SQLite quick check,
+generation identity when enrolled, initialized marker identity/content,
+and no unfinished provisioning witnesses. The pinned legacy and current
+core source contracts were compared. Existing schema hashes/table
+inventories are retained as diagnostic evidence, not a prohibition on
+legitimate schema updates. The optional memory-only legacy seed must
+retain its original inode. WAL/SHM presence before and after readback
+is recorded separately because even read-only SQLite access can create
+transient sidecars. No native owner payload is repaired by this reader.
+
+An explicit empty --output-dir retains the isolated builds, databases,
+logs, exact build hashes and accepted/failed stage JSONL records.
+Existing temporary-directory mode remains default. Disabled Python
+assertions are refused; child compiler Python ignores inherited
+optimization and user import overrides; runtime fixture environment is
+restored. Cleanup attempts shutdown, close and join independently,
+retains cleanup failures, preserves an existing transition exception and
+does not turn eight completed transitions into overall acceptance when
+cleanup fails.
+
+Ten native receipt methods passed with the actual C reservation/finish
+owner and synthetic five-owner SQLite schemas, including fresh,
+memory-only legacy and complete modes in DELETE/WAL. All ten repeated
+with ASan/UBSan C probe. The original native provisioning C fixture
+also passed strict and sanitizer builds. Nine compatibility orchestration
+methods passed with explicit synthetic process callbacks and actual
+SQLite owner/metadata readback. No original R2 executable transition
+was executed by those methods.
+
+Total: 53 passing Python methods, 29 new and 24 existing reruns. C
+sanitizer repetitions are not additive new methods. Full blob-matched
+inventory and split assembly modules, split role owner, receipt helper
+and regression files were used; actual directory lease/path/sync/rename
+helpers were extracted from the audit module. Snapshot creation/sealing
+was substituted for single-file reruns; enrollment imports were
+unexercised stubs. Compatibility orchestration was reconstructed from
+exact matched source sections with synthetic process/semantic callbacks,
+not the complete executable harness. Full original-C catalog, native
+operation restoration (32 planned), complete V38/V39 executable matrix
+and V40 measurements remain unexecuted. G01 and G04 evidence strengthened
+but gate status unchanged: three scoped passes, five partial, three
+open, one deferred. GitHub checkout DNS and libpulse metadata remain
+unavailable. No live robot, topology decision, main merge or deployment.
