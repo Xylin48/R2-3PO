@@ -21,7 +21,7 @@ from r2_cognitive_compatibility import (
     LEGACY_DIARY, archive, build, native_owner_history, native_snapshot,
     run_case, seed_legacy_diary, store_bytes,
 )
-from r2_cognitive_native_installation_receipt import native_installation_receipt, regular_identity
+from r2_cognitive_native_installation_receipt import native_installation_receipt, regular_identity, append_receipt
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_installed_native_seed import template_receipt
 from r2_cognitive_prepared_set_checkpoint_runtime import run as run_checkpoint
@@ -45,6 +45,18 @@ def sha256(path):
 def execute_archive(base, revision, sanitize):
     if not __debug__:
         raise RuntimeError("full native checkpoint requires Python assertions")
+    run_evidence = base / "full-native-run.jsonl"
+    append_receipt(run_evidence, {"status": "started", "revision": revision, "sanitize": sanitize})
+    try:
+        _execute_archive(base, revision, sanitize)
+    except BaseException as error:
+        append_receipt(run_evidence, {"status": "failed", "type": type(error).__name__,
+                                      "message": str(error)})
+        raise
+    append_receipt(run_evidence, {"status": "passed", "cases": 32})
+
+
+def _execute_archive(base, revision, sanitize):
     native_base = base / "native-core"
     native_base.mkdir()
     core = build(REPO, native_base, "native-off", False, sanitize)
@@ -97,7 +109,10 @@ def execute_archive(base, revision, sanitize):
         evidence_path.write_text(json.dumps(evidence, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     retain()
     try:
-        count = run_checkpoint(*(str(binaries[name]) for name in FIXTURES), native_template=template)
+        case_output = base / "checkpoint-cases"
+        case_output.mkdir()
+        count = run_checkpoint(*(str(binaries[name]) for name in FIXTURES), native_template=template,
+                               output_dir=case_output)
         assert count == 32
         assert template_receipt(template) == seal
         assert {name: sha256(workspace / "R2" / name) for name in installation["owners"]} == native_original
