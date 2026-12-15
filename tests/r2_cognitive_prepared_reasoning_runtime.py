@@ -79,7 +79,7 @@ def exercise(binary, seed, journal, stale):
                     assert native_bytes() == prior
                 assert identities == (marker.read_bytes(), manifest.read_bytes())
                 assert target.execute("SELECT count(*) FROM ci_extended_result_v1").fetchone() == (0,)
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 assert work.execute("SELECT version FROM ci_thread WHERE id=?", (thread,)).fetchone() == (version,)
                 for db in dbs:
                     db.execute("BEGIN IMMEDIATE")
