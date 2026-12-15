@@ -219,46 +219,67 @@ static inline int r2_ci_ingest_turn_using_tx(sqlite3 *db,const R2EvidenceScopedP
     }
     if (!db || sqlite3_get_autocommit(db) ||
         (layout?!layout(db,expected):!r2_ci_schema_ready(db))) return -1;
-    int64_t ref = 0, episode = 0, member = 0, revision = 0;
-    int ok = r2_ci_ref(db,&anchor,&ref) == 0;
-    sqlite3_stmt *st = NULL;
-    int rc = ok ? sqlite3_prepare_v2(db,"INSERT INTO main.ci_episode(anchor_ref,kind) SELECT ?1,'conversation_turn' WHERE NOT EXISTS(SELECT 1 FROM main.ci_episode WHERE anchor_ref=?1);",-1,&st,NULL) : SQLITE_ERROR;
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st,1,ref);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    int created = rc == SQLITE_DONE && sqlite3_changes(db) == 1;
-    ok = sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE;
-    st = NULL;
-    rc = ok ? sqlite3_prepare_v2(db,"SELECT id,revision FROM main.ci_episode WHERE anchor_ref=?1 AND kind='conversation_turn';",-1,&st,NULL) : SQLITE_ERROR;
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st,1,ref);
-    if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (rc == SQLITE_ROW && sqlite3_column_type(st,0) == SQLITE_INTEGER && sqlite3_column_int64(st,0)>0 &&
-        sqlite3_column_type(st,1) == SQLITE_INTEGER && sqlite3_column_int64(st,1)>0) {
-        episode = sqlite3_column_int64(st,0);
-        revision = sqlite3_column_int64(st,1);
-        rc = sqlite3_step(st);
-        if (created && revision!=1) rc=SQLITE_ERROR;
-    } else rc = SQLITE_ERROR;
-    ok = sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE;
-    int added = 0, extra = 0;
-    if (ok) ok = r2_ci_member(db,episode,ref,R2_CI_TURN_ANCHOR,&added) == 0;
-    if (ok && sensory) ok = r2_ci_ref(db,&index,&member) == 0 && r2_ci_member(db,episode,member,R2_CI_SENSORY_INDEX_MEMBER,&extra) == 0;
-    if (ok && !created && (added || extra)) {
-        if (revision==INT64_MAX) return -1;
-        ++revision;
-        st = NULL;
-        rc = sqlite3_prepare_v2(db,"UPDATE main.ci_episode SET revision=revision+1 WHERE id=?1 AND revision<9223372036854775807;",-1,&st,NULL);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st,1,episode);
-        if (rc == SQLITE_OK) rc = sqlite3_step(st);
-        ok = rc == SQLITE_DONE && sqlite3_changes(db) == 1;
-        if (sqlite3_finalize(st) != SQLITE_OK) ok = 0;
+    /* Establish the durable episode before attempting any membership write.
+     * A repeated notification may omit an already-known sensory member; it
+     * must not erase that member or execute a redundant INSERT trigger. */
+    int64_t ref=0,episode=0,member=0,revision=1;
+    int anchor_exists=r2_ci_ref_read_tx(db,&anchor,&ref);
+    if(anchor_exists<0) return -1;
+    int found=0;
+    R2CITurnEpisode prior={0};
+    sqlite3_stmt *st=NULL;
+    int rc=SQLITE_DONE;
+    if(anchor_exists) {
+        rc=sqlite3_prepare_v2(db,"SELECT id FROM main.ci_episode WHERE anchor_ref=?1;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,ref);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        found=rc==SQLITE_ROW;
+        if(found) {
+            if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || (episode=sqlite3_column_int64(st,0))<=0) rc=SQLITE_ERROR;
+            else rc=sqlite3_step(st);
+        }
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+        st=NULL;
+        if(found) {
+            if(r2_ci_read_turn_snapshot(db,episode,&prior)!=1 || !r2_evidence_key_equal(&prior.anchor,&anchor) ||
+                (prior.has_sensory && sensory && !r2_evidence_key_equal(&prior.sensory,&index))) return -1;
+            revision=prior.revision;
+        }
     }
-    /* Validate the actual membership and exact revision in this same
-       transaction. A successful INSERT or UPDATE count is not a receipt. */
+    int add_sensory=sensory && !prior.has_sensory;
+    if(found && add_sensory && revision==INT64_MAX) return -1;
+    if(!found) {
+        if(!anchor_exists && r2_ci_ref(db,&anchor,&ref)) return -1;
+        rc=sqlite3_prepare_v2(db,"INSERT INTO main.ci_episode(anchor_ref,kind) VALUES(?1,'conversation_turn');",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,ref);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1) return -1;
+        episode=sqlite3_last_insert_rowid(db);
+        int added=0;
+        if(episode<=0 || r2_ci_member(db,episode,ref,R2_CI_TURN_ANCHOR,&added) || !added) return -1;
+    }
+    if(add_sensory) {
+        int added=0;
+        if(r2_ci_ref(db,&index,&member) || r2_ci_member(db,episode,member,R2_CI_SENSORY_INDEX_MEMBER,&added) || !added) return -1;
+        if(found) {
+            st=NULL;
+            rc=sqlite3_prepare_v2(db,"UPDATE main.ci_episode SET revision=revision+1 WHERE id=?1 AND revision=?2;",-1,&st,NULL);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,episode);
+            if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,revision);
+            if(rc==SQLITE_OK) rc=sqlite3_step(st);
+            if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(db)!=1) return -1;
+            ++revision;
+        }
+    }
+    /* Verify the complete intended membership, allocated identity and exact
+     * revision in the same transaction, including previously known members. */
     R2CITurnEpisode exact={0};
-    if (!ok || r2_ci_read_turn_snapshot(db,episode,&exact)!=1 || exact.revision!=revision ||
-        !r2_evidence_key_equal(&anchor,&exact.anchor) ||
-        (sensory && (!exact.has_sensory || !r2_evidence_key_equal(&index,&exact.sensory))) ||
-        (created && !sensory && exact.has_sensory) || (layout && !layout(db,expected))) return -1;
+    int want_sensory=prior.has_sensory || sensory!=NULL;
+    const R2EvidenceKey *expected_sensory=prior.has_sensory?&prior.sensory:&index;
+    if(r2_ci_read_turn_snapshot(db,episode,&exact)!=1 || exact.revision!=revision ||
+        !r2_evidence_key_equal(&anchor,&exact.anchor) || exact.has_sensory!=want_sensory ||
+        (want_sensory && !r2_evidence_key_equal(expected_sensory,&exact.sensory)) ||
+        (layout && !layout(db,expected))) return -1;
     *episode_out = episode;
     return 0;
 }
