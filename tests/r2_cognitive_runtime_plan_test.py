@@ -171,6 +171,20 @@ class RuntimePlanTests(unittest.TestCase):
         self.assertTrue((self.output / SINGLE / "ran").exists())
         self.assertIn("Passed 1/1 execution jobs", report)
 
+    def test_inherited_optimization_does_not_disable_fixture_assertions(self):
+        self.file("assertions.c", "#ifdef NDEBUG\n#error assertions disabled\n#endif\nint main(void){return 0;}\n")
+        self.file("assertions.py", "assert __debug__\nassert False, 'expected assertion failure'\n")
+        job = Job("assertions", "python", ("assertions",), "assertions.py", ("@assertions",))
+        output = io.StringIO()
+        with redirect_stdout(output):
+            status = execute([job], self.root, self.output, shlex.split(os.environ.get("CC", "cc")),
+                             ["-std=c11", "-Wall", "-Wextra", "-Werror", "-DNDEBUG"],
+                             {**os.environ, "PYTHONOPTIMIZE": "1"}, 30, 30)
+        self.assertEqual(status, 1)
+        self.assertIn("BUILD PASS assertions", output.getvalue())
+        self.assertIn("FAIL assertions", output.getvalue())
+        self.assertIn("Passed 0/1 execution jobs; 1 failed, 0 blocked", output.getvalue())
+
     def test_timeout_reports_incomplete_child(self):
         with self.assertRaises(subprocess.TimeoutExpired):
             checked([sys.executable, "-c", "import time;time.sleep(10)"], self.root,
