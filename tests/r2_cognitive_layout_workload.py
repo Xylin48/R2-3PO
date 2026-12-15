@@ -61,7 +61,8 @@ def sealed_seed(seed, binary, boundary, timeout):
 
 def prepare(root, seed, snapshot, layout, binaries, operation, boundary):
     root.mkdir()
-    native = root / "native.db"
+    native = root / ("native/native.db" if layout == "four" else "native.db")
+    native.parent.mkdir(exist_ok=True)
     audit.snapshot_database(seed / "native.db", native)
     source = lambda role: snapshot / f"Cognitive/{role}.db"
     extra = None
@@ -87,8 +88,7 @@ def prepare(root, seed, snapshot, layout, binaries, operation, boundary):
         work, index = root / "workspace.db", split / "knowledge.db"
         audit.snapshot_database(source("workspace"), work)
         audit.snapshot_database(source("queue"), root / "queue.db")
-        native_dir = root / "native"
-        native_dir.mkdir()
+        native_dir = native.parent
         (native_dir / ".r2-cognitive-set-v1").write_bytes(b"R2CISET1" + b"".join(delivery.identity()[:4]))
         paths = {"workspace": "workspace.db", "queue": "queue.db",
                  "episodic": "split/episodic.db", "knowledge": "split/knowledge.db"}
@@ -183,8 +183,9 @@ def execute(base, revision, args):
             seed, snapshot, seal, images, operation = seeds[boundary]
             root = base / f"boundary-{boundary}-{journal.lower()}-{repetition}-{layout}"
             paths, argv, work, index, native, extra = prepare(root, seed, snapshot, layout, binaries, operation, boundary)
-            for filename in (*paths.values(), native.name):
+            for filename in paths.values():
                 journal_mode(root / filename, journal)
+            journal_mode(native, journal)
             native_hash = sha256(native)
             entry["measurement"] = measured(argv, root, paths, timeout=args.timeout)
             retain()
