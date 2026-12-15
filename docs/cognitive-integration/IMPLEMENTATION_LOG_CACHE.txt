@@ -10822,3 +10822,70 @@ fixture build; original-C generated coordinated restore; legacy and full
 installed native acceptance; matched workloads on equivalent executable
 paths. Network DNS prevented a complete direct checkout. No live R2
 activation, native ownership change, deployment or main merge.
+
+### 2026-12-14 — Audits 870fw–870gi: complete fixture routing and actual binding verification
+
+Starting tip b9e8654d8cd57439df302e53a8bd033c14f36d9e.
+READ_FIRST, Phase G ledger, actual C entry points, prepared drivers and
+relevant semantic contracts reviewed; full five-volume/log reread open.
+
+- 870fw: original knowledge lane driver now optionally exercises direct
+  original-operation replay against bounded reaffirm/adopt and cumulative
+  seeds; missing receipt, mismatched operation, denied ACK after
+  committed result, exact ACK and repeated already-applied replay.
+  48 additional cases defined across both journals, not executed.
+- 870fx–870gb: explicit fixture plan
+  fbb5c30a77de0a170272f61137355636237fe383 replaces unqualified no-argument
+  dispatch of prepared fixtures. Exact branch filename inventory
+  e8a585a3e812fc97996c16a6cb46f3cb33c999ea (99 C runtime entry points,
+  one preparation helper, 36 prepared Python drivers); inspected
+  main/driver signatures, locally reconstructed inventory with declaration
+  stubs for plan verification only. 99 execution jobs, 100 distinct C
+  dependencies; direct replay covered in lane job, extra checkpoint job
+  reuses seed and auxiliary binding. Modes: 56 direct, 35 Python,
+  five database-pair, one mixed, one classification, one single-file.
+  Compile dependencies once, distinguish failed compilation, blocked
+  jobs, failed executions and passes; support list, exact job selection
+  and compile-only. Mixed invokes both modes. Single-file helper CLI
+  executes existing assembly and original extended delivery in a child.
+- 870gc–870gf: original-enrollment drivers incorrectly used fixed
+  synthetic projection tokens to recompute group digest. New independent
+  readback helper 9aa750263b882de354b0b33a796da8d3ff4f9172 verifies exact
+  external identity, schema, group/event continuity, canonical row hashes
+  and acknowledged receipts. Eight original-enrollment driver paths now
+  pass actual delivery identity, synthetic fixed-token digest wrapper
+  unchanged semantically. Regression blob
+  a1485ed00a941330855c5a7c3cafd6591c7d380e; two unittest methods passed
+  DELETE/WAL using real enrolled Python projection/replacement groups
+  and role/cut logic (synthetic payload schemas). Fixed tokens fail the
+  actual digest comparison; unacknowledged groups and foreign/altered
+  cursor identities rejected. Used hash-matched modules and scoped
+  helper extracts retained from 870fo, not a complete C build.
+- 870gg/870gh: runner clears inherited Python optimization/import
+  overrides and appends -UNDEBUG, so fixture assertions remain enabled.
+  Final runner blob 7d1c2e59d2c060dde7b1f649b203a3d5aff28d32;
+  test blob 287ed7e6c8906b1a508e31d5b4ab9689495ebd54. Eleven methods
+  passed using real C compiler/child processes on explicit synthetic
+  dispatch fixtures. Deliberate build error, execution error, timeout
+  and assertion failure retained as expected refusals. Actual old
+  rollback source 91e8c04e4bc50622ac2d14868061dd347c258701 and header
+  1735c7c09982d09f9f7364ec1ba76886c050d5d6 matched local blobs; compiled
+  strict C11 and reran 64/64 actual SQLite nth-rollback cases through
+  final runner (historical regression, not new distinct coverage).
+  Compile-only also verified. Pinned workload wrapper
+  b02bf9bd7a0a6e42789bf2bfda31473df4c4da56 clears PYTHONOPTIMIZE; three
+  existing archive-runner tests reran successfully.
+- 870gi: document exact runner commands, evidence scope and limitations
+  in Phase G ledger. 13 new scoped unittest methods (11 runner, two
+  enrolled cut) and 67 existing checks rerun (64 SQLite, three Git
+  archive runner). Do not aggregate these as full integration passes.
+  Current subgates remain three scoped passes, five partial, three open,
+  one deferred; fixture execution prerequisites improved, not closed
+  C restore or cross-layout acceptance.
+
+Complete Git checkout remains blocked by network resolution; no full
+C include graph, complete current catalog report, installed native
+migration/rollback, actual comparative workload, live R2 or deployment.
+No topology decision or main merge. Next execute exact prepared-set
+checkpoint and single-file binding jobs from complete candidate checkout,
+then the remaining native jobs and matched workload acceptance.
