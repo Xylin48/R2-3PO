@@ -11476,3 +11476,90 @@ unexecuted here). No new final acceptance gate claimed. Fixed ledger:
 three scoped passes, five partial, three open, one deferred. No live
 robot, topology choice, production owner change, deployment or main
 merge. Historical 7/8 milestone is not a readiness percentage.
+
+
+2026-12-15 — Audits 870jy–870kn: matched original extended-operation
+physical-layout measurement for partial V40.
+
+Starting HEAD b569f9a584ac00c0495e9495cd3a162068b84a69.
+Reviewed current Phase G ledger, ordinary V40 workload/receipt/runner,
+single-file binding/operation/delivery and actual C fixture,
+original pending-compatibility component, prepared extended lane,
+stage/result/proof schema, sealed assembly/restore and physical
+resource observer. Full historical workbook reread outstanding.
+
+- 870jy 774c7d3a483af7c2007f86dfa0b62e850b0a508f:
+  explicit disk-backed single-file pending operation instead of the
+  existing in-memory fault/restart test.
+- 870jz 915d9c36096d23b71293c5e9270618adb11ad014:
+  matched three-file original operation mode, native input read-only.
+- 870ka 96eaba956ea0ee14f154c62f156e0796d30d7254:
+  corresponding prepared four-file measurement modes.
+- 870kb 853bde2a0d2a3097fdaa82ccaa35ae9e5ac0baf8:
+  real child wait4 and physical-file resource measurement.
+- 870kc fcad1c7746b45375dc7898930a63e43d0dbb83af:
+  compare actual complete decision, verified stage, result and
+  evidence revisions/digests; separate observation histories.
+- 870kd 1b1f4d6310d97759ff9372c1dff85925d892b2e0:
+  revision-pinned matched layout driver, balanced order, retained
+  independent seeds, measurements and failures.
+- 870ke ec696946fb75bc6721186cbbb0cafb854a461080:
+  keep four-file synthetic native input inside its directory lease.
+- 870kf 33fb2d066dc12ca4779cb9a0905189502db37238:
+  require actual applied outcome and verified FULL sync, final
+  prepared extended C fixture ac44e8044d5ece6b95eb0512946c056e5e731c9d.
+- 870kg a4d1c32665fc906b02278e83f0c3aadd02fee6f4:
+  verify FULL sync on all three legacy role connections, final
+  pending C fixture 1a84eece4bf577f9208ef9ed4dad81830c307e98.
+- 870kh 90a4c07ab4295a41629e1bdd0350c1e21e8a731e:
+  verify FULL sync on single-file operation, final C fixture
+  4fc716737639c92b4abde8e264a8d0ab51a9df4f.
+- 870ki 99fad412a053ac59ef2a1175f35e2ae660d7701b:
+  independent exact initial-transfer boundary check; final outcome
+  module ba98385ba31cc7ba8ae168726c0db427ecb8e19f.
+- 870kj f96e2b19cebc796e2f53d00721264ab26c25060f:
+  require standalone seed and invoke initial semantic check before timing.
+- 870kk 07bfaff5e10df3facfc3381fcfe6ed3ca21a5c7d:
+  timestamp blocking per-PID wait4 exit without sampling interval
+  quantization; final measurement ce632d95c0a509d3a9fca9fa4596188e379559b2.
+- 870kl 0465bb5dd0b53072edcdc2fa93b265c4c35d715f:
+  nine scoped measurement/outcome methods, exact test blob
+  adb4d08c3bd6e9762ea227dd21014c1c6799ca0d.
+- 870km 45a339442a61eeb40692585dae3ae976d14a75d2:
+  group raw accepted trials with min/median/max/sample SD; final
+  workload driver 3fe9be925a96b02b632e9a4389e632d1f32e2bb5.
+- 870kn 7e9d76ac1a9ad26647b2a08193621af60c8211d1:
+  update Phase G evaluation and run contract.
+
+Verification: full local Git SHA-1 matches for the final measurement,
+outcome, test and workload Python modules. Actual physical observation
+prefix through storage_snapshot from dab2ddcfdf132e3b9957dbf052638f429fa45f0a
+matched 6500 chars FNV-1a f0b7f851. Nine unittest methods passed with
+real SQLite child processes and synthetic operation schema fixtures;
+real child resource acquisition, three file-count subcases, short
+child timing, nonzero failure log, timeout/reap, four initial state
+subcases and exact result/source/frame/ACK/proof differences. First
+timeout test depended on a child-written PID file before the deadline;
+corrected test to capture real Popen and verify waitpid reports no
+remaining child. Rerun 9/9. Driver byte-compiles; actual plan and
+summary functions extracted via AST verified 36 default planned jobs,
+12 groups, each layout occupying each position in each group, exact
+sample dispersion and refusal of an incomplete inventory using
+synthetic metric values. No original C owner benchmark executed.
+No complete Python integration driver dependency run claimed.
+
+Next acceptance execution on exact full checkout:
+  python3 tests/run_cognitive_runtime.py --only cognitive_prepared_set_checkpoint_runtime
+  python3 tests/r2_cognitive_full_native_checkpoint.py --candidate HEAD
+  python3 tests/r2_cognitive_layout_workload.py --candidate HEAD --output-dir EMPTY_PRIVATE_DIRECTORY
+  original exact V38/V39 executable compatibility and V40 mixed workload.
+
+Direct checkout DNS and libpulse development metadata still unavailable.
+New partial V40 experiment itself needs no libpulse/full R2 build,
+but requires complete original C include graph. No comparative timing,
+model accuracy or whole-layout equivalence claim. G11 open, original
+32+32 restoration cases open. No newly closed full acceptance gate;
+three scoped passes, five partial, three open, one deferred. No
+production code path changes, main merge, deployment, live R2 run or
+topology selection. Historical 7/8 source milestone not a readiness
+estimate.
