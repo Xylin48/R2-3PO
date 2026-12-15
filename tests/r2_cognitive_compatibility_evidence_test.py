@@ -28,11 +28,21 @@ def synthetic_transition(binary, workspace, url, marker, opted_in, attached, log
                 db.execute(f"CREATE TABLE {required}(id INTEGER PRIMARY KEY,payload TEXT)")
         (root / INITIALIZED).touch()
         with closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
-            db.executescript("CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,category TEXT,event_type TEXT,source TEXT);"
-                             "CREATE TABLE r2_log_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);")
+            db.executescript("""
+                CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    utc_time TEXT, local_time TEXT, monotonic_ms INTEGER, session_id INTEGER,
+                    category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,
+                    related_event_id INTEGER,memory_saved INTEGER DEFAULT 0);
+                CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);
+                CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,
+                    user_text TEXT,assistant_text TEXT);
+            """)
     with closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
-        event = db.execute("INSERT INTO r2_log_events(category,event_type,source) VALUES('conversation','turn','fixture')").lastrowid
-        db.execute("INSERT INTO r2_log_conversations VALUES(?,?,?)", (event, marker, compat.fixture.REPLY))
+        event = db.execute("INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,source) "
+                           "VALUES('2026-12-15 00:00:00','2026-12-15 00:00:00',1,'conversation','conversation_turn','fixture','fixture')").lastrowid
+        db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?)",
+                   (event, marker, compat.fixture.REPLY))
         if attached and not db.execute("SELECT 1 FROM sqlite_schema WHERE name='r2_ci_store_identity'").fetchone():
             db.execute("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB)")
             db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (TOKENS[4],))
@@ -87,8 +97,11 @@ class CompatibilityEvidenceTests(unittest.TestCase):
             "runtime-disabled", "rollback", "compile-disabled", "old-compile-disabled", "reupgrade"])
         self.assertTrue(all(r["status"] == "passed" for r in records))
         self.assertEqual([r["native_conversation_id"] for r in records], list(range(1, 9)))
-        for record in records:
+        for index, record in enumerate(records, 1):
             self.assertEqual(set(record["native_installation"]["owners"]), set(OWNERS))
+            self.assertEqual(len(record["native_conversations"]["records"]), index)
+            self.assertEqual(record["native_conversations"]["records"][0],
+                             records[0]["native_conversations"]["records"][0])
         self.server.shutdown.assert_called_once()
         self.server.server_close.assert_called_once()
         self.thread.join.assert_called_once_with(timeout=3)
@@ -109,6 +122,18 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         self.assertIn("r2_fridge.db", records[-1]["message"])
         self.server.shutdown.assert_called_once()
         self.thread.join.assert_called_once_with(timeout=3)
+
+    def test_archive_id_change_with_same_event_and_text_is_refused(self):
+        def change(*args):
+            synthetic_transition(*args)
+            if args[3].endswith("legacy-enrolled"):
+                with closing(sqlite3.connect(args[1] / "R2/r2_memory.db")) as db, db:
+                    db.execute("UPDATE r2_log_conversations SET id=50 WHERE event_id=1")
+                    db.execute("UPDATE sqlite_sequence SET seq=50 WHERE name='r2_log_conversations'")
+        with self.assertRaisesRegex(ValueError, "original native archive identity changed"):
+            self.matrix(change)
+        self.assertEqual([(r["stage"], r["status"]) for r in self.records()],
+                         [("legacy-disabled", "passed"), ("legacy-enrolled", "failed")])
 
     def test_model_start_failure_retained_without_synthetic_pass(self):
         with patch.object(compat.fixture, "serve", side_effect=OSError("model fixture unavailable")):
