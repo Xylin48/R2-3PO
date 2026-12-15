@@ -84,6 +84,32 @@ def validate_stage(frames, d):
         raise ValueError("incomplete original independently verified stage")
 
 
+def verify_initial(work, index, seed, boundary, *, combined=False):
+    """Exclude unequal pre-transferred work from a matched timing trial."""
+    d, original_stage = seed
+    if boundary not in (1, 3):
+        raise ValueError("unsupported matched-operation boundary")
+    with closing(ro(work)) as w, closing(ro(index)) as i:
+        w.execute("BEGIN")
+        i.execute("BEGIN")
+        if digest([decision(w)]) != digest([d]):
+            raise ValueError("initial decision differs from original")
+        source = stage(w, "r2w_" if combined else "")
+        dest = stage(i, "r2i_" if combined else "")
+        expected = tuple(digest(rows) for rows in original_stage)
+        if tuple(digest(rows) for rows in source) != expected:
+            raise ValueError("initial source stage differs from original")
+        initial_dest = expected if boundary == 3 else tuple(digest([]) for _ in STAGES)
+        if tuple(digest(rows) for rows in dest) != initial_dest:
+            raise ValueError("initial destination transfer boundary differs")
+        for table in ("ci_extended_result_v1", "ci_extended_delivery_source_v1",
+                      "ci_extended_delivery_proof_v1"):
+            if i.execute(f"SELECT count(*) FROM main.{table}").fetchone() != (0,):
+                raise ValueError("initial destination has unexpected published evidence")
+        return {"decision": digest([d]), "source_stage": list(expected),
+                "destination_stage": list(initial_dest)}
+
+
 def outcome(work, index, seed, *, combined=False):
     d, original_stage = seed
     with closing(ro(work)) as w, closing(ro(index)) as i:
