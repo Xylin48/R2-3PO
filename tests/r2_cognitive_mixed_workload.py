@@ -399,6 +399,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
 
 
 def main() -> int:
+    if not __debug__:
+        raise RuntimeError("mixed workload acceptance requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history", type=int, default=4096)
     parser.add_argument("--turns", type=int, default=32)
@@ -418,6 +420,8 @@ def main() -> int:
                         help="observe disabled idle process over the same requested drain duration; use paired fixed windows for comparison")
     parser.add_argument("--restart-before-drain", action="store_true",
                         help="Restart the executable between the foreground workload and backlog drain")
+    parser.add_argument("--output-dir",
+                        help="Existing empty private directory for exact trials, logs, stores and progress evidence")
     args = parser.parse_args()
     if args.resource_baseline_window and args.drain_observer not in ("paired", "endpoints"):
         parser.error("--resource-baseline-window requires a fixed-window observer")
@@ -425,10 +429,18 @@ def main() -> int:
             not math.isfinite(args.drain_seconds) or args.drain_seconds < 0 or
             not math.isfinite(args.drain_interval) or args.drain_interval <= 0):
         parser.error("positive workload sizes/observer interval and nonnegative drain time required")
-    with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
-        report, status = execute_workload(Path(tmp), args, fixture.serve, fixture.compile_core, trial)
-        print(json.dumps(report, indent=2, allow_nan=False))
-        return status
+    if args.output_dir is not None:
+        output = Path(args.output_dir).absolute()
+        if (not output.is_dir() or any(p.is_symlink() for p in (output, *output.parents))
+                or any(output.iterdir())):
+            parser.error("--output-dir requires an existing empty regular directory")
+        report, status = execute_workload(output, args, fixture.serve, fixture.compile_core, trial,
+                                          retain=True)
+    else:
+        with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
+            report, status = execute_workload(Path(tmp), args, fixture.serve, fixture.compile_core, trial)
+    print(json.dumps(report, indent=2, allow_nan=False))
+    return status
 
 
 if __name__ == "__main__":
