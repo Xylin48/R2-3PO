@@ -10,8 +10,58 @@ from contextlib import closing
 import hashlib
 import json
 import sqlite3
+import stat
 
 STAGES = ("ci_extended_manifest_v1", "ci_extended_frame_v1", "ci_extended_verify_v1")
+
+
+def native_input_receipt(path, journal, previous=None):
+    """Verify the private native payload without opening SQLite.
+
+    A stopped WAL-mode read-only connection can create an empty WAL and
+    nonempty SHM. Neither contains new committed payload pages. Preserve
+    the original main file identity and bytes; reject a nonempty WAL,
+    rollback journal, aliased/symlinked file or unexpected sidecar mode.
+    The caller owns the stopped disposable fixture, not a live store.
+    """
+    if journal not in ("DELETE", "WAL"):
+        raise ValueError("unknown native input journal mode")
+
+    def file_info(file):
+        info = file.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("invalid native input file: " + file.name)
+        return info
+
+    info = file_info(path)
+    with path.open("rb") as stream:
+        header = stream.read(100)
+        if (len(header) != 100 or header[:16] != b"SQLite format 3\0" or
+                header[18:20] != (b"\x02\x02" if journal == "WAL" else b"\x01\x01")):
+            raise ValueError("native input is not the requested SQLite journal mode")
+        stream.seek(0)
+        seal = hashlib.file_digest(stream, "sha256").hexdigest()
+    main = {"identity": [info.st_dev, info.st_ino], "bytes": info.st_size, "sha256": seal}
+    if previous is not None and (previous["journal"] != journal or previous["main"] != main):
+        raise ValueError("original native fixture identity or bytes changed")
+    sidecars = {}
+    for suffix in ("-wal", "-shm", "-journal"):
+        file = path.with_name(path.name + suffix)
+        try:
+            sidecar = file_info(file)
+        except FileNotFoundError:
+            continue
+        if previous is None or journal != "WAL" or suffix == "-journal" or (
+                suffix == "-wal" and sidecar.st_size != 0):
+            raise ValueError("unexpected native input sidecar: " + file.name)
+        sidecars[suffix] = sidecar.st_size
+    if "-shm" in sidecars and "-wal" not in sidecars:
+        raise ValueError("native input SHM lacks its WAL")
+    current = file_info(path)
+    if (current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns) != (
+            info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns):
+        raise ValueError("native input changed during readback")
+    return {"journal": journal, "main": main, "sidecars": sidecars}
 
 
 def typed(value):
