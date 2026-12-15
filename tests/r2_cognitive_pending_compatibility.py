@@ -9,7 +9,8 @@ boundaries. This is NOT an old/new full R2 executable or real model test.
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
+from contextlib import closing, nullcontext
+import hashlib
 import os
 from pathlib import Path
 import shlex
@@ -18,6 +19,12 @@ import tempfile
 
 from r2_cognitive_compatibility import BASELINE, OWNERS, archive, extended_history, preserve_history, ro
 from r2_cognitive_classification_history import classification_history, verify_classification_history
+from r2_cognitive_layout_outcome import native_input_receipt
+from r2_cognitive_table_image import logical_image, configure_journal, require_journal
+from r2_cognitive_native_installation_receipt import regular_identity, append_receipt
+
+FILES = ("native.db", "work", "queue", "index")
+JOURNALS = ("DELETE", "WAL")
 
 
 def compile_fixture(source: Path, headers: Path, output: Path, sanitize: bool) -> None:
@@ -82,55 +89,133 @@ def destination_progress(directory: Path) -> tuple[int, int, int]:
         return copied, verified, observations
 
 
-def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str]) -> None:
-    scenarios = (
+def scenario_plan(old, new):
+    return (
         ("accepted", 1, ((old, "step", 1), (new, "finish", 2))),
         ("copied", 2, ((new, "step", 1), (old, "step", 1), (new, "finish", 2))),
         ("verified", 3, ((old, "step", 1), (new, "finish", 2))),
         ("committed-old-ack", 4, ((new, "read", 1), (old, "ack", 2))),
         ("committed-new-ack", 4, ((old, "read", 1), (new, "ack", 2))),
     )
-    for name, boundary, actions in scenarios:
-        directory = base / name
-        directory.mkdir()
-        subprocess.run([str(seed), "--seed-compatibility", str(directory), str(boundary)],
-                       check=True, timeout=180, env=env)
-        previous, state, count = snapshot(directory)
-        assert state == 1 and count == int(boundary == 4), name
-        native = {k: v for k, v in previous.items() if k.startswith("r2_")}
-        progress = destination_progress(directory)
-        if boundary == 1:
-            assert progress == (-1, 0, 0), name
-        elif boundary == 2:
-            assert progress == (2, 0, 0), name
-        else:
-            assert progress[0] > 2 and progress[0] == progress[1], name
-            assert (progress[2] > 0) == (boundary == 4), name
-        for binary, mode, expected in (*actions, (old, "read", 2), (new, "read", 2)):
-            subprocess.run([str(binary), str(directory), mode], check=True, timeout=180, env=env)
-            current, state, count = snapshot(directory)
-            preserve_history(previous, current, name + "/" + binary.name + "/" + mode)
-            assert {k: v for k, v in current.items() if k.startswith("r2_")} == native
-            assert state == expected and count == int(state == 2 or boundary == 4), name
-            observed = destination_progress(directory)
-            if mode == "step":
-                assert all(a <= b for a, b in zip(progress, observed)) and observed != progress, name
-            elif mode in ("read", "ack"):
-                assert observed == progress, name
-            if state == 2:
-                assert observed[0] == observed[1] and observed[2] > 0, name
-            previous, progress = current, observed
-        print(f"PASS {name}: exact original inputs, native owner rows and destination receipt retained",
-              flush=True)
+
+
+
+def observe(directory, journal, identities, native):
+    """Independently retain physical binding and complete logical images."""
+    require_journal(directory, FILES, journal)
+    images = {name: logical_image(directory / name) for name in FILES}
+    if {name: regular_identity(directory / name, nonempty=True) for name in FILES} != identities:
+        raise ValueError("pending compatibility file identity changed")
+    native_after = native_input_receipt(directory / "native.db", journal, native)
+    return images, native_after
+
+
+def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str],
+          journals=JOURNALS) -> int:
+    if not __debug__:
+        raise RuntimeError("pending compatibility requires Python assertions")
+    journals = tuple(journals)
+    if not journals or len(set(journals)) != len(journals) or not set(journals) <= set(JOURNALS):
+        raise ValueError("invalid pending compatibility journal selection")
+    scenarios = scenario_plan(old, new)
+    evidence = base / "pending-compatibility.jsonl"
+    plan = [(journal, name, boundary) for journal in journals for name, boundary, _ in scenarios]
+    append_receipt(evidence, {"status": "started", "plan": plan})
+    completed = 0
+    for journal in journals:
+        for name, boundary, actions in scenarios:
+            label = journal + "/" + name
+            stage = "seed"
+            directory = base / journal.lower() / name
+            try:
+                directory.mkdir(parents=True)
+                subprocess.run([str(seed), "--seed-compatibility", str(directory), str(boundary)],
+                               check=True, timeout=180, env=env)
+                stage = "initial"
+                configure_journal(directory, FILES, journal)
+                identities = {filename: regular_identity(directory / filename, nonempty=True)
+                              for filename in FILES}
+                native_input = native_input_receipt(directory / "native.db", journal)
+                previous, state, count = snapshot(directory)
+                images, native_after = observe(directory, journal, identities, native_input)
+                native_image = images["native.db"]
+                assert state == 1 and count == int(boundary == 4), label
+                native = {k: v for k, v in previous.items() if k.startswith("r2_")}
+                progress = destination_progress(directory)
+                if boundary == 1:
+                    assert progress == (-1, 0, 0), label
+                elif boundary == 2:
+                    assert progress == (2, 0, 0), label
+                else:
+                    assert progress[0] > 2 and progress[0] == progress[1], label
+                    assert (progress[2] > 0) == (boundary == 4), label
+                append_receipt(evidence, {"status": "seeded", "case": label, "boundary": boundary,
+                                         "identities": identities, "native_input": native_after,
+                                         "images": images, "progress": progress})
+                for ordinal, (binary, mode, expected) in enumerate(
+                        (*actions, (old, "read", 2), (new, "read", 2)), 1):
+                    stage = f"{ordinal}-{binary.name}-{mode}"
+                    with (directory / (stage + ".log")).open("w", encoding="utf-8") as log:
+                        subprocess.run([str(binary), str(directory), mode], check=True, timeout=180,
+                                       env=env, stdout=log, stderr=subprocess.STDOUT)
+                    current, state, count = snapshot(directory)
+                    next_images, native_after = observe(directory, journal, identities, native_input)
+                    preserve_history(previous, current, label + "/" + stage)
+                    assert next_images["native.db"] == native_image, label
+                    assert {k: v for k, v in current.items() if k.startswith("r2_")} == native
+                    assert state == expected and count == int(state == 2 or boundary == 4), label
+                    observed = destination_progress(directory)
+                    if mode == "step":
+                        assert all(a <= b for a, b in zip(progress, observed)) and observed != progress, label
+                    elif mode in ("read", "ack"):
+                        assert observed == progress, label
+                    if mode == "read":
+                        # An already committed receipt read is not another
+                        # publication. No native or cognitive logical image
+                        # may be changed by either revision's read replay.
+                        assert next_images == images, (label, stage, "read replay changed state")
+                    if state == 2:
+                        assert observed[0] == observed[1] and observed[2] > 0, label
+                    append_receipt(evidence, {"status": "transition-passed", "case": label,
+                                             "stage": stage, "state": state, "result_count": count,
+                                             "images": next_images, "native_input": native_after,
+                                             "progress": observed})
+                    previous, progress, images = current, observed, next_images
+                completed += 1
+                append_receipt(evidence, {"status": "case-passed", "case": label})
+                print(f"PASS {label}: original inputs, file identities and exact read replay retained",
+                      flush=True)
+            except BaseException as error:
+                append_receipt(evidence, {"status": "failed", "case": label, "stage": stage,
+                                         "type": type(error).__name__, "message": str(error),
+                                         "completed": completed})
+                raise
+    if completed != len(plan):
+        raise ValueError("pending compatibility plan incomplete")
+    append_receipt(evidence, {"status": "passed", "completed": completed, "expected": len(plan)})
+    return completed
 
 
 def main() -> int:
+    if not __debug__:
+        raise RuntimeError("pending compatibility requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", default=BASELINE)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--journal", action="append", choices=JOURNALS,
+                        help="Select journal modes; default: both DELETE and WAL")
+    parser.add_argument("--output-dir", type=Path,
+                        help="Existing empty private directory for exact source, fixtures and transition evidence")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="r2-pending-compatibility-") as tmp:
+    output = None if args.output_dir is None else args.output_dir.absolute()
+    if output is not None and (not output.is_dir() or any(p.is_symlink() for p in (output, *output.parents))
+                               or any(output.iterdir())):
+        parser.error("--output-dir requires an existing empty regular directory")
+    if args.journal is not None and len(set(args.journal)) != len(args.journal):
+        parser.error("duplicate journal selection")
+    with (tempfile.TemporaryDirectory(prefix="r2-pending-compatibility-") if output is None
+          else nullcontext(str(output))) as tmp:
         base = Path(tmp)
         old, new = base / "old", base / "new"
         old_sha, new_sha = archive(args.baseline, old), archive(args.candidate, new)
@@ -146,8 +231,15 @@ def main() -> int:
         env = os.environ.copy()
         if args.sanitize:
             env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
-        cases(base, seed, old_bin, new_bin, env)
-    print("PASS five cross-revision native component scenarios (synthetic owner; not whole R2)")
+        def sha256(path):
+            with path.open("rb") as stream:
+                return hashlib.file_digest(stream, "sha256").hexdigest()
+        append_receipt(base / "pending-compatibility-build.jsonl", {
+            "baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
+            "binaries": {binary.name: sha256(binary) for binary in (seed, old_bin, new_bin)},
+            "driver": sha256(driver)})
+        count = cases(base, seed, old_bin, new_bin, env, args.journal or JOURNALS)
+    print(f"PASS {count} cross-revision native component scenarios (synthetic owner; not whole R2)")
     return 0
 
 
