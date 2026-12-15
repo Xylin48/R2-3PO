@@ -109,8 +109,8 @@ static inline int r2_ci_workspace_activate_observed(R2CIWorkspace *w,const R2CIR
     if (!id) return -1;
     *id=0;
     if (!r2_ci_workspace_valid(w) || !receipt || priority<1 || priority>R2_CI_WORKSPACE_CLASSES) return -1;
-    if(!observed || !r2_ci_revision_matches(receipt,observed) ||
-        receipt->observation>observed->observation) return -1;
+    if(!r2_ci_revision_matches(receipt,observed) ||
+        !r2_ci_revision_continues(receipt,observed)) return -1;
     R2CIRevision current=*observed;
     size_t pos=w->count,used=0;
     for (size_t i=0;i<w->count;i++) {
