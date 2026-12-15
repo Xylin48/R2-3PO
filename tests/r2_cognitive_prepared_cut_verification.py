@@ -85,7 +85,7 @@ def valid_row(entity, row):
 
 
 def validate_image(entity, raw):
-    assert type(raw) is str and raw.isascii() and "\\x00" not in raw
+    assert type(raw) is str and raw.isascii() and chr(0) not in raw
     cells = json.loads(raw)
     assert type(cells) is list and len(cells) == len(TABLES[entity])
     row = []
@@ -126,7 +126,7 @@ def check_cut(source, target, schema, base, identity):
     head, n = source.execute(f"SELECT COALESCE(max(sequence),0),count(*) FROM {E}").fetchone()
     assert type(head) is int and head == n and head >= 0
     high = source.execute("SELECT seq FROM main.sqlite_sequence WHERE name=?", (E,)).fetchall()
-    assert high == [(head,)] if head else high in ([], [(0,)])
+    assert (high == [(head,)] if head else high in ([], [(0,)]))
     assert source.execute(f"SELECT count(*) FROM {O}").fetchone() == (0,)
     expected_receipts = []
     final = base
