@@ -10754,3 +10754,71 @@ Limitations: no complete checkout (github.com/api.github.com DNS
 resolution unavailable from execution container), full C integration
 build or host trial. No main merge, live R2 activation, deployment,
 topology selection, native-owner or unrelated integration changes.
+
+### 2026-12-14 — Audits 870fl–870fu: actual projection restore and reproducible resource comparisons
+
+Starting branch tip 6ba2e7d82ecf49e94498aab2f444f20a1ca267cd.
+The current Phase G ledger and previous scoped restore evidence were
+reviewed; full five-volume reread and complete checkout remain open.
+
+- 870fl/870fm: resource samples now bind exact process PID/start tick,
+  workspace directory incarnation and physical role path mapping. Drain
+  observation rejects a foreign sample before changing accepted
+  progression, and excludes identity fields from numerical peaks.
+  Three new focused regression methods passed against complete
+  hash-matched observer modules; previous complete suites not rerun.
+  Observer blobs dab2ddcfdf132e3b9957dbf052638f429fa45f0a,
+  9a8be6a8c4bd34abd9ac504ddd7591026941514d.
+- 870fn: original coordinated checkpoint used a generic read-only
+  connection which lacked foreign_keys and recursive_triggers settings
+  required by actual projection identity validation. Corrected
+  readonly_projection verifies these settings and query_only, with tuple
+  rows, before opening the transaction. Prior checkpoint failed the real
+  validator in both journal modes; prior synthetic predicate tests had
+  concealed the incompatibility. Corrected checkpoint blob
+  cc9df33de9276800a2d96f650b9b11c01d75769b.
+- 870fo: exact committed fixture
+  665c44cbb81bd7ea4e1198600c733dccd9d2a4dd passed 20/20 scoped
+  cases across DELETE/WAL with actual grouped projection, role
+  enrollment, manifests, cut/receipt validation, paired/coordinated
+  checkpoints, restore, refusal before source ACK, exact replay without
+  duplicate invalidation, source advancement and rejection of altered
+  canonical target rows/catalog despite consistent recomputed bytes.
+  Actual Python projection modules were reconstructed with matching Git
+  blobs; necessary helper extracts were verified separately
+  (6984846ec6100a4e183c9c597693d3f731a91020,
+   cf5eb5f56fdf6bda276505aacee1e6e7e5d850b6,
+   c3458016560fdbbcf36237686886245f5ab60a19,
+   be6349be61003602ae7db00d59699a629ec13350).
+  Native and auxiliary payload schemas remain synthetic. Neither full
+  native C runtime nor original C-generated restore driver was run.
+  Two expected negative controls reproduced the old adapter failure.
+- 870fp/870fq: exact native cohort content multisets, separate generation
+  and identity receipts, foreground model-control and supplied-context
+  hashes; compare corpus and ordered controls without conflating
+  independently allocated local IDs or context differences. Six unit
+  tests passed including negative comparison cases. Blobs
+  7de657179f42c150c0cea44656bfcc43ac09a92a,
+  5bce4910bc4f9c3df4fbfbd765fcfe9b23942706.
+- 870fr: integrated receipts and executable SHA256 into existing V40
+  driver; mismatched corpus or controls return incomplete status while
+  retaining report. Source 9c0012e570c0d44610bd01f23246dc2096098c62.
+  Full driver not executed here.
+- 870fs/870ft: revision-pinned V40 runner archives a resolved Git commit,
+  runs its own archived test driver, records archive/driver hashes,
+  arguments, basic host metadata and child result/exit. Three tests
+  passed using real temporary Git repositories and synthetic drivers;
+  dirty changes excluded, negative/unparseable outcomes retained.
+  Blobs 7f4a9f4e365b904fe818efd1646b98a9be9adc88,
+  3b0e22d6aacec6b4d0b9252531e679a53fbe9457.
+- 870fu: updated fixed acceptance ledger and documented limits. Total
+  new executed scoped cases/methods: 32 (3+20+6+3), plus two expected
+  negative controls. G05/G06/G10 evidence strengthened; G07/G11 open.
+  Ledger remains three scoped passes, five partial, three open, one
+  deferred. No inferred release percentage or topology selection.
+
+Next: exact complete checkout and C semantic-seed/auxiliary binding
+fixture build; original-C generated coordinated restore; legacy and full
+installed native acceptance; matched workloads on equivalent executable
+paths. Network DNS prevented a complete direct checkout. No live R2
+activation, native ownership change, deployment or main merge.
