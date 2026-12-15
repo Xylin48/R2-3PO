@@ -57,6 +57,14 @@ def native_conversation_receipt(workspace):
                         raise ValueError("pending and archived native conversation evidence differs")
                     prior["pending"] = True
 
+        # The original Life Log owner commits the searchable event and
+        # pending archive together. An event with neither pending nor
+        # archived payload is therefore not complete conversation evidence.
+        turns = {event for (event,) in db.execute(
+            f"SELECT id FROM main.{EVENTS} WHERE category='conversation' AND event_type='conversation_turn'")}
+        if turns != set(records):
+            raise ValueError("native conversation event lacks pending or archived evidence")
+
         sequences = {name: 0 for name in (EVENTS, ARCHIVES)}
         seen = set()
         for name, seq in db.execute("SELECT name,seq FROM main.sqlite_sequence WHERE name IN (?,?)", tuple(sequences)):
