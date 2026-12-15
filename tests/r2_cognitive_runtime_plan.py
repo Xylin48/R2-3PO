@@ -65,7 +65,8 @@ def prepared_jobs():
                            "--replay-binary", "@" + REPLAY,
                            dependencies=(BOUNDED, CUMULATIVE, REPLAY)))
     jobs.append(python_job("set_checkpoint", "--seed-builder", "@" + SEED,
-                           dependencies=(SEED,), first=AUX))
+                           "--extended-binary", "@" + prepared("extended_lane"),
+                           dependencies=(SEED, prepared("extended_lane")), first=AUX))
     name = prepared("classification")
     jobs.append(Job(name, "classification", (name, SEED), f"r2_{name}.py"))
     return jobs
