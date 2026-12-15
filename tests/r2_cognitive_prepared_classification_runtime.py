@@ -13,8 +13,7 @@ import subprocess
 import tempfile
 
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role, MANIFEST
-from r2_cognitive_prepared_role_runtime import CURSORS
-from r2_cognitive_prepared_cut_runtime import rows_hash, schema_hash, E, G, O, R, RECEIPT, digest
+from r2_cognitive_prepared_cut_verification import rows_hash, schema_hash, check_cut
 
 
 def clone(original, destination):
@@ -66,22 +65,7 @@ def run(binary,index,queue_seed,work_seed,native_seed):
                     assert v==(status,receipt,state,reads),(journal,mode,v,(status,receipt,state,reads))
                     assert work.execute("SELECT status FROM ci_concept_reasoning WHERE id=?",(receipt,)).fetchone()==(stored,)
                     assert target.execute("SELECT count(*) FROM ci_candidate_evidence WHERE candidate=1 AND polarity=-1").fetchone()==(count,)
-                    head,n=source.execute(f"SELECT COALESCE(max(sequence),0),count(*) FROM {E}").fetchone()
-                    assert head==n and source.execute(f"SELECT count(*) FROM {O}").fetchone()==(0,)
-                    seals={0:base};tail=0
-                    for first,last,seal in source.execute(f"SELECT first,last,digest FROM {G} ORDER BY first"):
-                        assert first==tail+1
-                        events=source.execute(f"SELECT sequence,entity,operation,before_row,after_row FROM {E} WHERE sequence BETWEEN ? AND ? ORDER BY sequence",(first,last)).fetchall()
-                        spans=source.execute(f"SELECT first,last FROM {R} WHERE first BETWEEN ? AND ? ORDER BY first",(first,last)).fetchall()
-                        assert seal==digest(events,spans);tail=last;seals[last]=seal
-                    assert tail==head
-                    for i,db in enumerate((source,target)):
-                        assert db.execute(f"SELECT after_id,digest FROM {CURSORS[i]}").fetchone()==(head,seals[head])
-                    assert rows_hash(source,schema)==rows_hash(target,schema)
-                    tail=0
-                    for first,last,prior,seal in target.execute(f"SELECT first,last,prior,digest FROM {RECEIPT} ORDER BY first"):
-                        assert (first,prior,seal)==(tail+1,seals[tail],seals[last]);tail=last
-                    assert tail==head
+                    check_cut(source,target,schema,base,delivery.identity())
                     for db in dbs: db.execute("BEGIN IMMEDIATE");db.rollback()
                     checks+=1
                 before=target.execute("SELECT count(*) FROM ci_candidate_evidence WHERE candidate=1 AND polarity=-1").fetchone()[0]
