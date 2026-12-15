@@ -3,6 +3,7 @@
 The five payload tables are deliberately synthetic; this does not run R2
 or exercise the complete legacy/candidate executable migration matrix.
 """
+import argparse
 from contextlib import closing
 import copy
 import json
@@ -36,8 +37,13 @@ def enroll(path, generation):
 
 
 class NativeInstallationReceiptTests(unittest.TestCase):
+    provided_binary = None
+
     @classmethod
     def setUpClass(cls):
+        if cls.provided_binary is not None:
+            cls.binary = cls.provided_binary.resolve(strict=True)
+            return
         temp = tempfile.TemporaryDirectory(prefix="r2-native-receipt-build-")
         cls.addClassCleanup(temp.cleanup)
         cls.binary = Path(temp.name) / "provision"
@@ -236,4 +242,8 @@ class NativeInstallationReceiptTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--binary", type=Path)
+    args, unittest_args = parser.parse_known_args()
+    NativeInstallationReceiptTests.provided_binary = args.binary
+    unittest.main(argv=[__file__, *unittest_args])
