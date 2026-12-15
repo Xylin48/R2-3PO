@@ -965,13 +965,60 @@ static int exercise_extended(sqlite3 *source,const R2CISingleFileExpected *expec
     return result;
 }
 
+/* Disk-backed counterpart to the in-memory fault/restart regression.
+ * The caller supplies a disposable assembly with the exact external seal.
+ * Execute only the original pending operation, without injected writes,
+ * artificial restarts, synthetic manifest data or extra inference. */
+static int measure_delivery(sqlite3 *db,const R2CISingleFileExpected *expected,const char *path)
+{
+    sqlite3 *native=NULL;
+    if(sqlite3_open_v2(path,&native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL)!=SQLITE_OK) {
+        if(native) sqlite3_close(native);
+        return -1;
+    }
+    R2CIGapReader reader={db,native,0};
+    R2CISingleDeliverySweep sweep={0};
+    int64_t receipt=0,selected=0;
+    int units=0,ok=0;
+    if(r2_ci_scalar(db,"SELECT receipt FROM main.ci_extended_decision_v1 WHERE state=1;",&receipt) || receipt<=0)
+        goto done;
+    for(units=1;units<=1024;units++) {
+        R2CISingleTransferResult transfer=r2_ci_single_file_stage_transfer(db,expected,receipt-1,receipt,&selected);
+        if(selected!=receipt || !sqlite3_get_autocommit(db)) break;
+        if(transfer==R2_CI_SINGLE_TRANSFER_PROGRESS) continue;
+        if(transfer==R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED) {
+            int64_t state=0,candidate=0,id=0;
+            R2CIExtendedResultReceipt result={0};
+            R2CIExtendedStage stage={0};
+            R2CIExtendedManifestCursor cursor={0};
+            if(r2_ci_scalar(db,"SELECT state FROM main.ci_extended_decision_v1;",&state) ||
+                state!=R2_CI_KINTENT_APPLIED ||
+                r2_ci_scalar(db,"SELECT candidate FROM main.ci_extended_result_v1;",&candidate) ||
+                sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) break;
+            ok=r2_ci_single_file_current_tx(db,expected) &&
+                r2_ci_extended_result_read_named_tx(db,R2_CI_STAGE_NAMES_INDEX,&expected->lineage.workspace,
+                    receipt,candidate,&result,&stage,&cursor,&id)==1 && id>0 && result.receipt==receipt;
+            if(r2_ci_finish(db,ok)) ok=0;
+            break;
+        }
+        if(transfer!=R2_CI_SINGLE_TRANSFER_NEEDS_SOURCE) break;
+        R2CISingleSweepResult result=r2_ci_single_file_delivery_step(db,expected,receipt,&sweep,gap_reader,&reader);
+        if(result!=R2_CI_SINGLE_SWEEP_PROGRESS && result!=R2_CI_SINGLE_SWEEP_PUBLISHED) break;
+    }
+done:
+    if(sqlite3_close(native)!=SQLITE_OK || !sqlite3_get_autocommit(db)) ok=0;
+    if(ok) printf("PASS disk single-file delivery: units=%d reader_calls=%d\n",units,reader.reads);
+    return ok?0:-1;
+}
+
 int main(int argc,char **argv)
 {
     int exercise=argc==12 && !strcmp(argv[11],"--exercise");
     int delivery=argc==13 && !strcmp(argv[11],"--exercise-delivery");
-    if(argc!=11 && !exercise && !delivery) {
+    int measure=argc==13 && !strcmp(argv[11],"--measure-delivery");
+    if(argc!=11 && !exercise && !delivery && !measure) {
         fprintf(stderr,"usage: %s FILE MANIFEST_SHA CATALOG_SHA WORK_SCHEMA QUEUE_SCHEMA INDEX_SCHEMA WORK QUEUE TARGET JOURNAL "
-            "[--exercise | --exercise-delivery FIXTURE_NATIVE_DB]\n",argv[0]);
+            "[--exercise | --exercise-delivery FIXTURE_NATIVE_DB | --measure-delivery FIXTURE_NATIVE_DB]\n",argv[0]);
         return 2;
     }
     R2CISingleFileExpected expected={0};
@@ -982,13 +1029,13 @@ int main(int argc,char **argv)
     for(int i=0;i<4;i++)
         if(hex(argv[7+i],tokens[i]->bytes,16) || !r2_evidence_generation_valid(tokens[i])) return 2;
     sqlite3 *db=NULL;
-    if(sqlite3_open_v2(argv[1],&db,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL)!=SQLITE_OK) {
+    if(sqlite3_open_v2(argv[1],&db,(measure?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY)|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL)!=SQLITE_OK) {
         if(db) sqlite3_close(db);
         return 1;
     }
     R2CICoordinator actual={0};R2CIWorkspace snapshot={0};
     R2EvidenceGeneration q={0},target={0};
-    int ok=sqlite3_exec(db,"PRAGMA foreign_keys=ON; PRAGMA query_only=ON;",NULL,NULL,NULL)==SQLITE_OK &&
+    int ok=sqlite3_exec(db,measure?"PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;":"PRAGMA foreign_keys=ON; PRAGMA query_only=ON;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_single_file_binding_snapshot(db,&expected,&actual,&snapshot) &&
         r2_ci_coordinator_same(&actual,&expected.lineage) &&
         !r2_ci_workspace_db_ready(db) && !r2_ci_schema_ready(db) &&
@@ -1007,8 +1054,10 @@ int main(int argc,char **argv)
     }
     if(ok && exercise) ok=!exercise_copy(db,&expected);
     if(ok && delivery) ok=!exercise_extended(db,&expected,argv[12]);
+    if(ok && measure) ok=!measure_delivery(db,&expected,argv[12]);
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
-    if(ok && delivery) puts("Detached manifest transfer, sweep restart, publication and exact acknowledgment verified.");
+    if(ok && measure) { /* Measured delivery emitted its own result. */ }
+    else if(ok && delivery) puts("Detached manifest transfer, sweep restart, publication and exact acknowledgment verified.");
     else if(ok) puts(exercise?"Detached binding and disposable operation exercise verified.":"Detached single-file role binding verified; legacy readiness rejected.");
     else fputs("Detached single-file role binding failed.\n",stderr);
     return ok?0:1;
