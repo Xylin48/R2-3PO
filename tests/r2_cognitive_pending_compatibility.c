@@ -64,8 +64,10 @@ int main(int argc,char **argv)
         !r2_ci_scheduler_enable_reasoning(&s));
     if(measure) {
         sqlite3 *roles[]={s.work,s.queue,s.index};
-        for(size_t i=0;i<sizeof(roles)/sizeof(roles[0]);i++)
+        for(size_t i=0;i<sizeof(roles)/sizeof(roles[0]);i++) {
             sql(roles[i],"PRAGMA synchronous=FULL;");
+            assert(scalar(roles[i],"PRAGMA synchronous;")==2);
+        }
     }
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1;")==1);
     if(!strcmp(mode,"read")) {
