@@ -21,7 +21,23 @@ def corpus_receipt(rows, cohorts, generation):
         raise ValueError("invalid native generation")
     if not cohorts or any(type(name) is not str or not name for name in cohorts):
         raise ValueError("named workload cohorts required")
+    if any(type(event) is not int or event <= 0 for event in rows):
+        raise ValueError("invalid native snapshot identity")
     generation_hex = generation.hex() if generation is not None else None
+
+    def selected_receipt(ids):
+        selected = []
+        for event in sorted(ids):
+            row = rows.get(event)
+            if type(row) not in (tuple, list) or len(row) != 5 or any(type(value) is not str for value in row):
+                raise ValueError("missing or malformed native conversation row")
+            selected.append((event, tuple(row)))
+        return {
+            "count": len(selected),
+            "semantic_sha256": digest("R2-CI-workload-corpus-v1", sorted(row for _, row in selected)),
+            "identity_sha256": digest("R2-CI-workload-identity-v1", [generation_hex, selected]),
+        }
+
     seen, receipts = set(), {}
     for name, members in sorted(cohorts.items()):
         ids = tuple(members)
@@ -30,18 +46,13 @@ def corpus_receipt(rows, cohorts, generation):
         if len(set(ids)) != len(ids) or seen.intersection(ids):
             raise ValueError("duplicate or overlapping cohort identity")
         seen.update(ids)
-        selected = []
-        for event in sorted(ids):
-            row = rows.get(event)
-            if type(row) not in (tuple, list) or len(row) != 5 or any(type(value) is not str for value in row):
-                raise ValueError("missing or malformed native conversation row")
-            selected.append((event, tuple(row)))
-        receipts[name] = {
-            "count": len(selected),
-            "semantic_sha256": digest("R2-CI-workload-corpus-v1", sorted(row for _, row in selected)),
-            "identity_sha256": digest("R2-CI-workload-identity-v1", [generation_hex, selected]),
-        }
+        receipts[name] = selected_receipt(ids)
+    # A cohort-only hash must not conceal unexpected archive rows. Retain
+    # their exact content/identity independently, even when both modes
+    # happen to contain the same unexpected rows.
+    unassigned = selected_receipt(set(rows) - seen)
     return {"generation": generation_hex, "cohorts": receipts,
+            "snapshot_count": len(rows), "unassigned": unassigned,
             "semantic_sha256": digest("R2-CI-workload-cohorts-v1",
                 {name: [item["count"], item["semantic_sha256"]] for name, item in receipts.items()})}
 
@@ -87,6 +98,15 @@ def comparison_evidence(results):
     expected = controls(baseline)
     for position, trial in enumerate(results):
         reasons = []
+        corpus = trial["corpus"]
+        unassigned = corpus.get("unassigned")
+        if (type(unassigned) is not dict or type(unassigned.get("count")) is not int or
+                unassigned["count"] < 0 or type(corpus.get("snapshot_count")) is not int or
+                corpus["snapshot_count"] != unassigned["count"] +
+                sum(item["count"] for item in corpus["cohorts"].values())):
+            reasons.append("native corpus coverage unverified")
+        elif unassigned["count"]:
+            reasons.append("native rows outside declared cohorts")
         if trial["corpus"]["semantic_sha256"] != baseline["corpus"]["semantic_sha256"]:
             reasons.append("native cohort content differs")
         if controls(trial) != expected:
@@ -97,4 +117,4 @@ def comparison_evidence(results):
                                "reasons": reasons})
     return {"matched_corpus_and_foreground_controls": not mismatches,
             "reference_result_index": 0, "mismatches": mismatches,
-            "scope": "content multiset and request controls only; context and local identities recorded separately"}
+            "scope": "complete archived conversation cohort coverage, content multiset and request controls only; context and local identities recorded separately"}
