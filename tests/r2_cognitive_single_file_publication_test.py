@@ -184,5 +184,52 @@ class SingleFilePublicationTests(unittest.TestCase):
         self.unchanged()
 
 
+    def test_original_unresolved_trigger_cannot_acquire_cross_role_table(self):
+        with closing(sqlite3.connect(self.source / "Cognitive/workspace.db")) as db:
+            db.execute("CREATE TRIGGER bad AFTER INSERT ON workspace_rows "
+                       "BEGIN INSERT INTO index_only VALUES(new.payload); END")
+        with closing(sqlite3.connect(self.source / "Cognitive/index.db")) as db:
+            db.execute("CREATE TABLE index_only(payload TEXT)")
+        snapshot = self.root / "unresolved"
+        paths = {f"Cognitive/{role}.db": self.source / f"Cognitive/{role}.db" for role in single.ROLES}
+        single.audit.create_snapshot_set(self.source, snapshot, cognitive_paths=paths)
+        sealed = single.audit.verify_snapshot_manifest(snapshot)
+        with patch.object(single, "build", side_effect=AssertionError("unexpected assembly")):
+            with self.assertRaisesRegex(ValueError, "unverified program operations"):
+                single.from_snapshot(snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(single.audit.verify_snapshot_manifest(snapshot), sealed)
+        self.unchanged()
+
+    def test_unexpected_merged_program_is_refused_before_publication(self):
+        original = single.build
+
+        def build(sources, dest, seal):
+            report = original(sources, dest, seal)
+            dest.executescript("CREATE TABLE unexpected(payload TEXT); "
+                               "CREATE TRIGGER surprise AFTER INSERT ON workspace_rows "
+                               "BEGIN INSERT INTO unexpected VALUES(new.payload); END;")
+            return report
+
+        with patch.object(single, "build", build):
+            with self.assertRaisesRegex(ValueError, "merged catalog compiled_accesses"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        self.unchanged()
+
+    def test_role_local_fk_renaming_respects_sqlite_identifier_case(self):
+        with closing(sqlite3.connect(self.source / "Cognitive/workspace.db")) as db:
+            db.execute("CREATE TABLE case_child(manifest BLOB REFERENCES CI_EXTENDED_MANIFEST_V1(id))")
+        snapshot = self.root / "case-source"
+        paths = {f"Cognitive/{role}.db": self.source / f"Cognitive/{role}.db" for role in single.ROLES}
+        single.audit.create_snapshot_set(self.source, snapshot, cognitive_paths=paths)
+        report = single.from_snapshot(snapshot, self.output)
+        self.assertFalse(report["production_equivalence_proven"])
+        with closing(sqlite3.connect(self.output.as_uri() + "?mode=ro", uri=True)) as db:
+            self.assertEqual(db.execute("PRAGMA foreign_key_list(case_child)").fetchone()[2],
+                             "r2w_ci_extended_manifest_v1")
+        self.unchanged()
+
+
 if __name__ == "__main__":
     unittest.main()
