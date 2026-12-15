@@ -58,6 +58,21 @@ class RuntimePlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown cognitive jobs"):
             select_jobs(jobs, ["nonexistent"])
 
+    def test_cross_language_job_reuses_native_cut_and_preserves_original(self):
+        self.skeleton()
+        jobs = fixture_plan(self.root)
+        cut = "cognitive_prepared_cut_runtime"
+        cross = "cognitive_group_receipt_cross_language"
+        selected = {job.name: job for job in select_jobs(jobs, [cut, cross])}
+        self.assertEqual(set(selected), {cut, cross})
+        self.assertEqual(selected[cut].sources, (cut,))
+        self.assertEqual(selected[cross].sources, (cut,))
+        self.assertEqual(selected[cross].arguments, ("@" + cut,))
+        self.assertEqual(selected[cross].driver, "r2_cognitive_group_receipt_cross_language.py")
+        (self.tests / selected[cross].driver).unlink()
+        with self.assertRaisesRegex(ValueError, "driver inventory differs"):
+            fixture_plan(self.root)
+
     def test_missing_or_unregistered_driver_is_not_silently_skipped(self):
         self.skeleton()
         driver = self.tests / "r2_cognitive_prepared_role_runtime.py"
