@@ -155,8 +155,11 @@ int main(int argc,char **argv)
     int64_t id=strtoll(argv[9],NULL,10);
     if(measure) {
         sqlite3 *roles[]={p.work,p.queue,p.episodic,p.knowledge};
-        for(size_t i=0;i<sizeof(roles)/sizeof(roles[0]);i++)
-            if(sqlite3_exec(roles[i],"PRAGMA synchronous=FULL;",NULL,NULL,NULL)!=SQLITE_OK) return 2;
+        for(size_t i=0;i<sizeof(roles)/sizeof(roles[0]);i++) {
+            int64_t sync=0;
+            if(sqlite3_exec(roles[i],"PRAGMA synchronous=FULL;",NULL,NULL,NULL)!=SQLITE_OK ||
+                r2_ci_scalar(roles[i],"PRAGMA synchronous;",&sync) || sync!=2) return 2;
+        }
     }
     Fixture f={.p=&p,.native=native,.unavailable=!strcmp(mode,"unavailable")};
     if(!strcmp(mode,"pool-prefix") || !strcmp(mode,"pool-finish")) {
@@ -228,6 +231,7 @@ int main(int argc,char **argv)
         } while(status==R2_CI_PREPARED_EXT_FRESH_ADVANCED || status==R2_CI_PREPARED_EXT_FRESH_READY);
         sqlite3_commit_hook(p.work,NULL,NULL);
     }
+    if(measure && status!=R2_CI_PREPARED_EXT_FRESH_APPLIED) return 2;
     if(status==R2_CI_PREPARED_EXT_FRESH_APPLIED && verify_delivery(p.knowledge,&pending,&stage)) return 2;
     if(transfer) printf("%" PRId64 ":",transfer);
     printf("%d:%" PRId64 ":%" PRId64 ":%d\n",status,visits,position,f.reads);
