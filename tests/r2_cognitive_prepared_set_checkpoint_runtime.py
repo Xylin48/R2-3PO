@@ -1,9 +1,8 @@
 """Exercise coordinated checkpointing with original C-generated semantic state.
 
-Requires the compiled cognitive_extended_semantic_runtime and
+Requires the compiled cognitive_extended_semantic_runtime,
 cognitive_prepared_aux_binding_runtime and cognitive_prepared_extended_lane_runtime
-fixtures. No production R2 process
-or original native store is opened. This uses the seed's one native
+fixtures. No production R2 process or original native store is opened. This uses the seed's one native
 fixture database, not a complete installed five-native-database set.
 """
 import argparse
@@ -15,7 +14,8 @@ import tempfile
 
 import r2_cognitive_prepared_set_checkpoint as prepared
 from r2_cognitive_prepared_classification_runtime import clone
-from r2_cognitive_split_index_experiment import assemble_index, enroll_index
+from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role
+from r2_cognitive_prepared_cut_verification import check_cut, CURSORS
 from r2_cognitive_split_restore_publication_test import fail, no_stage
 from r2_cognitive_split_restore_experiment import verify_cut
 
@@ -47,7 +47,10 @@ def resume_extended(binary, root, cut, delivery, boundary):
     before = operation_state(root, receipt, manifest)
     assert before[0] == [(operation, 1)]
     assert bool(before[1]) == (boundary == 4) and bool(before[2]) == (boundary == 4)
-    native_rows = read_rows(native, "SELECT * FROM r2_log_pending_conversations ORDER BY event_id")
+    def native_image():
+        with closing(sqlite3.connect(native.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            return tuple(db.iterdump())
+    native_rows = native_image()
     markers = tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
@@ -57,20 +60,25 @@ def resume_extended(binary, root, cut, delivery, boundary):
         assert p.returncode == 0, (boundary, p.returncode, p.stdout, p.stderr)
         result = tuple(map(int, p.stdout.strip().split(":")))
         assert len(result) == 4 and result[0] == 4, (boundary, result)
-        verify_cut(root, cut, delivery)
-        assert native_rows == read_rows(native, "SELECT * FROM r2_log_pending_conversations ORDER BY event_id")
+        with (closing(open_role(root, "episodic")) as source,
+              closing(open_role(root, "knowledge")) as target):
+            check_cut(source, target, *delivery.identity()[-2:], delivery.identity())
+            current, = source.execute(f"SELECT after_id,digest FROM {CURSORS[0]}").fetchall()
+        verify_cut(root, current, delivery)
+        assert current[0] >= cut[0]
+        assert native_rows == native_image()
         assert markers == tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
-        return result
-    first = call()
+        return result, current
+    first, final_cut = call()
     after = operation_state(root, receipt, manifest)
     assert after[0] == [(operation, 2)] and len(after[1]) == len(after[2]) == 1 and after[3]
     if boundary == 4:
-        assert first == (4, 1, 0, 0) and after[1:] == before[1:]
+        assert first == (4, 1, 0, 0) and final_cut == cut and after[1:] == before[1:]
     else:
         assert first[1] > 1 and first[2] > 0 and first[3] > 0
-    assert call() == (4, 1, 0, 0)
+    assert call() == ((4, 1, 0, 0), final_cut)
     assert operation_state(root, receipt, manifest) == after
-    return first, after
+    return first, final_cut, after
 
 
 def run(binary, seed_builder, extended_binary, boundaries=(1, 3, 4)):
