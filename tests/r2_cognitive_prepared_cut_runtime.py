@@ -10,32 +10,7 @@ import tempfile
 from r2_cognitive_prepared_role_runtime import TOKENS, PLACEMENT, catalog, seed, guard, CURSORS
 from r2_cognitive_prepared_group_runtime import E, G, O, R, digest, image
 
-RECEIPT = "r2_ci_projection_group_receipt_v1"
-TABLES = {
-    "ci_ref": ("id", "generation", "owner", "native_id"),
-    "ci_owner_probe": ("owner", "observation", "status", "generation"),
-    "ci_source_revision": ("generation", "owner", "native_id", "observation", "revision", "status", "known", "format", "digest"),
-}
-KEYS = ("id", "owner", "generation,owner,native_id")
-
-
-def schema_hash(db):
-    h = hashlib.sha256(b"R2-CI-projection-schema-v1\0")
-    for name in TABLES:
-        sql, = db.execute("SELECT sql FROM sqlite_schema WHERE name=?", (name,)).fetchone()
-        h.update(json.dumps([name, sql], ensure_ascii=True).encode("ascii") + b"\n")
-    return h.digest()
-
-
-def rows_hash(db, schema):
-    h = hashlib.sha256(b"R2-CI-projection-base-v1\0" + schema)
-    for (name, cols), order in zip(TABLES.items(), KEYS):
-        h.update(name.encode("ascii") + b"\0")
-        for row in db.execute(f"SELECT {','.join(cols)} FROM {name} ORDER BY {order}"):
-            cells = [("null", None) if v is None else ("blob", v.hex().upper()) if type(v) is bytes else ("integer", v) for v in row]
-            h.update(image(*cells).encode("ascii") + b"\n")
-    return h.digest()
-
+from r2_cognitive_prepared_cut_verification import RECEIPT, TABLES, KEYS, schema_hash, rows_hash
 
 def setup(db, role):
     seed(db, role)
