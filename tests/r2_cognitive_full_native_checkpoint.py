@@ -98,7 +98,7 @@ def execute_archive(base, revision, sanitize):
     retain()
     try:
         count = run_checkpoint(*(str(binaries[name]) for name in FIXTURES), native_template=template)
-        assert count == 16
+        assert count == 32
         assert template_receipt(template) == seal
         assert {name: sha256(workspace / "R2" / name) for name in installation["owners"]} == native_original
         evidence.update(status="passed", cases=count)
