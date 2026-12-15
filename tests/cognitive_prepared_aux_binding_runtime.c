@@ -1,5 +1,7 @@
 #define _GNU_SOURCE
 #include <stdlib.h>
+#include <errno.h>
+#include <stdint.h>
 #include "r2_ci_prepared_aux_binding.h"
 int main(int argc,char **argv)
 {
@@ -9,7 +11,16 @@ int main(int argc,char **argv)
         if(sqlite3_open(argv[2],&db)!=SQLITE_OK || r2_ci_workspace_db_init(db,quota) || sqlite3_close(db)!=SQLITE_OK) return 2;
         return 0;
     }
-    if(argc!=9) return 2;
+    if(argc!=9 && argc!=14) return 2;
+    if(argc==14) for(size_t i=0;i<5;i++) {
+        char *end=NULL;
+        const char *arg=argv[9+i];
+        if(*arg<'0' || *arg>'9') return 2;
+        errno=0;
+        unsigned long long value=strtoull(arg,&end,10);
+        if(errno || !end || *end || !value || value>SIZE_MAX) return 2;
+        quota[i]=(size_t)value;
+    }
     int native=open(argv[2],O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
     if(native<0 || flock(native,LOCK_EX|LOCK_NB)) return 2;
     const char *paths[]={argv[3],argv[4],argv[5],argv[6]};R2CIPreparedConnections p={0};R2CIPreparedAuxBinding binding={0};
