@@ -11273,3 +11273,115 @@ No production C owner change, main merge, topology decision, live robot
 execution or physical deployment. Next execute original C single-file
 binding and coordinated restore with complete source dependencies, rerun
 split assembly, installed migration/rollback and matched workloads.
+
+
+2026-12-15 — Audits 870ir–870jh: coherent split publication and
+native installation/compatibility evidence.
+
+Starting HEAD 9ed0c04c106b89743cdbfb4b473b83082084e9c2.
+Reviewed READ_FIRST, split and single-file assembly contracts, SQLite
+catalog scanner, directory ownership, candidate and pinned legacy native
+startup contracts, native provisioning header and compatibility driver.
+Full historical workbook/log reread still outstanding.
+
+- 870ir b9d4468bb7090d31ac6ad2f7fec5e7918d3fe546:
+  catalog inspection under one owned query-only transaction.
+- 870is 4bc30bf183932a2733432d9c192514e50ec2a1f4:
+  refuse temp/attached schema substitution; final inventory blob
+  49a540d305dc7a52146dbf4710faeba3e674cf7a.
+- 870it 1b87f07920fd58ac47203b11e8c7562d1f56ee38:
+  share catalog and row snapshot across split assembly, hold cooperating
+  directory leases, privately build/read back both roles and publish via
+  no-replacement directory rename; preserve relative output path contract.
+- 870iu e7bb2f856a3a9e72442bf592f8a5e1f08592edc8:
+  eight split assembly regression methods.
+- 870iv e94633a987c6e762e17da5b3fd9b493881a31b45:
+  verify both closed roles after both builds complete; independently
+  compare original DDL and relative trigger order, not self-sealed report.
+  Final split module a6850cff33b3430bba771223c162b14ac9723c97.
+- 870iw 6828ea4c45e2a9f208ecbf9e589c85a207058703:
+  two additional split regressions; final test blob
+  0fc1639ff55cace1c1ff983879b35d257099f834.
+- 870ix ddd9bb871bceb0ce45cf847a38c0efb2491d9b6a:
+  stopped installation receipts for all five native owner files.
+- 870iy 2a78b01216a671dcb1c8b1be8b370556ec5c8b70:
+  require receipt at each original eight-stage compatibility transition;
+  explicit --output-dir retains isolated artifacts and per-stage evidence;
+  refuse disabled assertions, isolate compiler Python and restore env.
+- 870iz 0fce4b7dd722a7e593cfab753fb1f8ab293ec7e6:
+  refuse incomplete prior receipts and recheck marker content.
+- 870ja 74694d98ad345b5b41e14d05423e57859b2bf254:
+  verify original optional legacy seed inode; record server startup failure.
+- 870jb cf9c6d933623c73178a2c8ec87ca224459cacf1d:
+  distinguish pre/post readback transient SQLite sidecars from durable
+  identity after initial WAL subcase failures; helper blob
+  d1e6b4d8c7209a3f2f12c54e3407a51a586be579.
+- 870jc c87b73237713ebead5fb5bab4403b017f1cd1c88:
+  actual C reservation/finish receipt probe
+  48b98d5f5a0caf893eb646f4fe2ebabd0c6187d5.
+- 870jd 3b1a43fc65579c744826d1727193d43f4b778d99:
+  ten native receipt tests
+  94957d9410954b4f76f9e356ab42e25de696ff79.
+- 870je b9f50454310ec06d7d0a428e638fc6414245603b:
+  seven compatibility evidence orchestration regressions.
+- 870jf c2f43ae57ee9904e6e51435492ba56d10d873663:
+  independently attempt server cleanup operations; retain failures and
+  original transition exception; final driver blob
+  d25e0c311a25aad99ecb01129830feb710cbcd42.
+- 870jg 455ba9e69b2919943781cf2d1a98eaff714f946d:
+  two additional cleanup regressions; final compatibility evidence test
+  ebc910fedddc1a8744c3f57e311a35a838bbf631.
+- 870jh 5d35bbbf172d20a5d6b3038ab512b91840b9746c:
+  update Phase G verification ledger.
+
+Verification: 53 Python methods passed, 29 new and 24 reruns. Ten new
+split assembly and 17 prior single-file methods (27/27); seven of eight
+original topology methods (sealed audit report excluded); ten new
+native installation receipt methods; nine new compatibility evidence
+methods. Full local Git SHA-1 blob matches for the final split module,
+inventory module, split regression, native receipt helper/probe/test,
+compatibility evidence test and prior single-file modules. Actual split
+role module 5984e8afd27e8ad5095787b2aacdbf51e4ed7a38, actual one,
+transaction, TABLES and INDEX_APPLICATION_ID extracted from
+0f01a63044c32e621fc8abeacead18bcd55a6621; actual knowledge application ID
+from delivery owner. Directory locks, SQLite pathname inventory,
+directory sync and no-replace rename extracted from native audit
+dcc63762c0aa9b706f55f18e733c22b9150abdf5. Synthetic snapshot/seal adapter
+remains for prior single-file reruns; enrollment imports stubbed and not
+called. Split uses actual SQLite assembly, snapshot and file publication
+with synthetic 53-table payload schema and actual placement constraints.
+Exact old split blob 3ac89e36f2d9d8188339af189f42b6d18b61d6c0 negative
+control reproduced partial destination on second-role failure; corrected
+path refused publication and removed owned staging. WAL writer
+consistency checked for changed rows and schema.
+
+Pinned legacy r2.c fceb2698bf00fb6531bfcf1572f8f8b33253842e and candidate
+b004a71a2f1ec84654e984364ae58eaa1b364e5a inspected for shared native
+startup requirements. Native provisioning header
+6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c and original C fixture
+8a8ab31cc0bea0d0a02407ef372e46d301a1cf4f blob-matched, original fixture
+passed strict and ASan/UBSan builds. New actual C receipt probe passed
+with ten Python methods in each regular and ASan/UBSan build; synthetic
+SQLite owner schemas, not original owner runtime. Initial three WAL
+subcases exposed readback-created sidecars; corrected and rerun green.
+Sanitizer and intermediate reruns not counted as additional methods.
+
+Compatibility driver extracted sections locally matched: build through
+before extended_history (2969 characters, FNV-1a 6740e623), store_bytes
+(444, cf846bea), run_case through EOF at final blob (13754, 797c2b09).
+Python byte-compile passed. Nine exact test methods passed using actual
+extracted orchestration and SQLite readback, synthetic transition/build
+callbacks and mocked semantic history/turn predicates; real child Python
+assertion-isolation check. Not a full driver dependency run and not an
+actual V38/V39 transition result. Artifact retention remains opt-in.
+
+Current direct checkout DNS failure and missing libpulse development
+metadata reproduced. Full original C schema inventory, native
+single-file binding, coordinated restore/continuation (32 planned cases),
+actual executable V38/V39 migration/rollback and matched V40 workload
+measurements remain open. No production C owner changes. G01 and G04
+strengthened but unchanged gate ledger: three scoped passes, five
+partial, three open, one deferred. No topology selection, live robot,
+deployment or main merge. Next native acceptance requires full checkout
+and dependencies, exact original seed/catalog and actual executable
+runs; do not count synthetic orchestration as original execution.
