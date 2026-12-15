@@ -361,7 +361,8 @@ def build(stores, dest, source_seal):
 
 def require_new_output(output):
     """Refuse the entire SQLite pathname family, including dangling links."""
-    audit._reject_snapshot_symlink_components(output)
+    if any(p.is_symlink() for p in (output, *output.parents)) or output.exists():
+        raise ValueError("output must be a new non-symlink path")
     conflicts = audit._existing_sqlite_paths(output)
     if conflicts:
         raise FileExistsError(f"output SQLite path already exists: {conflicts[0]}")
