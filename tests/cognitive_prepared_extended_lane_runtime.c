@@ -159,10 +159,23 @@ int main(int argc,char **argv)
         if(sqlite3_close(native)!=SQLITE_OK || r2_ci_prepared_connections_close(&p) || close(dir)) return 2;
         return 0;
     }
-    if(strcmp(mode,"normal") && strcmp(mode,"yield") && strcmp(mode,"prefix") && strcmp(mode,"ack-deny") &&
+    if(strcmp(mode,"normal") && strcmp(mode,"resume") && strcmp(mode,"yield") && strcmp(mode,"prefix") && strcmp(mode,"ack-deny") &&
         strcmp(mode,"publish-deny") && strcmp(mode,"unavailable") && strcmp(mode,"visit")) return 2;
     R2CIExtendedPending pending={0};R2CIExtendedStage stage={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
     if(r2_ci_prepared_extended_read(&p,quota,id,&pending,&stage,&state)!=1) return 2;
+    /* A checkpoint may retain an accepted decision before transfer or
+       at a partial frame prefix. Use the original prepared stage owner,
+       not a direct table copy, then enter the existing freshness path. */
+    int64_t transfer=0;
+    if(!strcmp(mode,"resume")) {
+        if(state!=R2_CI_KINTENT_PENDING || stage.position<=0 || stage.position>(INT64_MAX-3)/2) return 2;
+        R2CIPreparedExtendedStageStatus n;
+        do {
+            n=r2_ci_prepared_extended_stage_step(&p,quota,id,NULL,NULL);
+            if(++transfer>2*stage.position+3 || !r2_ci_prepared_aux_connections(&p) || f.reads) return 2;
+        } while(n==R2_CI_PREPARED_EXT_STAGE_ADVANCED);
+        if(n!=R2_CI_PREPARED_EXT_STAGE_READY) return 2;
+    }
     R2CIExtendedFreshness fresh={0};
     R2CIPreparedExtendedFreshStatus status=R2_CI_PREPARED_EXT_FRESH_ERROR;
     int64_t visits=0,position=0;
@@ -206,6 +219,7 @@ int main(int argc,char **argv)
         sqlite3_commit_hook(p.work,NULL,NULL);
     }
     if(status==R2_CI_PREPARED_EXT_FRESH_APPLIED && verify_delivery(p.knowledge,&pending,&stage)) return 2;
+    if(transfer) printf("%" PRId64 ":",transfer);
     printf("%d:%" PRId64 ":%" PRId64 ":%d\n",status,visits,position,f.reads);
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || !sqlite3_get_autocommit(native) ||
         sqlite3_next_stmt(native,NULL)) return 2;
