@@ -44,6 +44,46 @@ class ReceiptTests(unittest.TestCase):
             with self.subTest(cohorts=cohorts), self.assertRaises(ValueError):
                 corpus_receipt(rows, cohorts, generation)
 
+    def test_unassigned_archive_rows_retained_and_refused_even_when_equal(self):
+        complete = corpus_receipt({1: ROW}, {"history": [1]}, None)
+        extra = corpus_receipt({1: ROW, 2: OTHER}, {"history": [1]}, None)
+        self.assertEqual(complete["semantic_sha256"], extra["semantic_sha256"])
+        self.assertEqual(extra["snapshot_count"], 2)
+        self.assertEqual(extra["unassigned"]["count"], 1)
+        self.assertNotEqual(complete["unassigned"]["semantic_sha256"],
+                            extra["unassigned"]["semantic_sha256"])
+        a = {"trial": 1, "enabled": False, "drain_observer": "none",
+             "corpus": extra, "foreground_requests": [foreground_request(request(), "turn")]}
+        b = {**a, "enabled": True, "drain_observer": "poll"}
+        report = comparison_evidence([a, b])
+        self.assertFalse(report["matched_corpus_and_foreground_controls"])
+        self.assertEqual([item["result_index"] for item in report["mismatches"]], [0, 1])
+        self.assertTrue(all(item["reasons"] == ["native rows outside declared cohorts"]
+                            for item in report["mismatches"]))
+
+    def test_initial_cohort_and_independent_identity_cover_whole_archive(self):
+        a = corpus_receipt({1: ROW, 2: OTHER}, {"initial": [1], "history": [2]}, None)
+        b = corpus_receipt({8: OTHER, 9: ROW}, {"initial": [9], "history": [8]}, b"b"*16)
+        self.assertEqual(a["snapshot_count"], 2)
+        self.assertEqual(a["unassigned"]["count"], 0)
+        self.assertEqual(a["semantic_sha256"], b["semantic_sha256"])
+        changed = corpus_receipt({8: OTHER, 9: OTHER}, {"initial": [9], "history": [8]}, b"b"*16)
+        self.assertNotEqual(a["semantic_sha256"], changed["semantic_sha256"])
+
+    def test_unknown_coverage_and_malformed_extra_rows_refused(self):
+        for rows in ({True: ROW}, {1: ROW, -1: OTHER}, {1: ROW, 2: OTHER[:-1]}):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                corpus_receipt(rows, {"history": [1]}, None)
+        corpus = corpus_receipt({1: ROW}, {"history": [1]}, None)
+        a = {"trial": 1, "enabled": False, "drain_observer": "none",
+             "corpus": corpus, "foreground_requests": [foreground_request(request(), "turn")]}
+        for incomplete in ({key: v for key, v in corpus.items() if key != "unassigned"},
+                           {**corpus, "snapshot_count": 2}):
+            b = {**a, "corpus": incomplete}
+            report = comparison_evidence([a, b])
+            self.assertFalse(report["matched_corpus_and_foreground_controls"])
+            self.assertEqual(report["mismatches"][0]["reasons"], ["native corpus coverage unverified"])
+
     def test_request_controls_and_context_remain_separate(self):
         a = foreground_request(request(), "turn")
         b = foreground_request(request(context="different retrieved evidence"), "turn")
