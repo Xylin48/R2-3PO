@@ -11385,3 +11385,94 @@ partial, three open, one deferred. No topology selection, live robot,
 deployment or main merge. Next native acceptance requires full checkout
 and dependencies, exact original seed/catalog and actual executable
 runs; do not count synthetic orchestration as original execution.
+
+
+2026-12-15 — Audits 870jj–870jw: remove the suite discovery blocker;
+implement the missing full initialized-native checkpoint route.
+
+Starting HEAD 299f26bab5b70a61495c3f715c22e21ffeebb1e2.
+Reviewed current Phase G ledger, native preparation and checkpoint
+contracts, original C semantic fixture boundary/formation paths, native
+startup/receipt and compatibility fixture. Full historical workbook
+reread remains outstanding.
+
+- 870jj 8ff933b2eebc6783560d2af499e61644db58f324:
+  native receipt driver accepts the explicit runner-built probe binary.
+- 870jk 8dae7baae30f11a0303f94c76d20624c92e96cc1:
+  register native receipt execution job and driver; whole-suite discovery
+  previously rejected its unregistered argument-based main.
+- 870jl f8dab7eef2383d21b967005eca938deff6d79909:
+  retain planner regression for the new registration.
+- 870jm 682dbf390569ad7e85f55e90b86e2c2e1d269487:
+  original C semantic fixture appends archived evidence to initialized
+  clone, uses offset native IDs and preserves original rows/allocation.
+- 870jn b33764ea12bea2b3b9dcf6b3006c9369f519aab0:
+  auxiliary binding probe accepts actual five workspace quotas,
+  retains original default invocation.
+- 870jo 3be9aed6de1f4d8061b9dff0d83c80f37bd457dc:
+  coordinated checkpoint accepts independently sealed five-owner
+  native template; verifies all native images and initialized marker
+  throughout restore, continued operation and receipt replay.
+- 870jp b5783b562dbc26af6778c7cfdc79cf87b1f79838:
+  independent typed native seed preservation reader.
+- 870jq a302cd33ff012dcf6c56b57a56555084762189dc:
+  revision-pinned full native executable initialization and checkpoint
+  acceptance entry point with optional retained output.
+- 870jr 4f078ab3eea8a3fe545d259fc5f4a858ce166ee2:
+  require exact initialized five-owner inventory and exact appended
+  event payloads, final seed reader blob
+  3603e6854aaaa6b8c95399fb09c16751caf83c86.
+- 870js 9d4111319aabd8f9825c1ecefbd851501a1c25b4:
+  preserve assertion-enabled C semantic fixture compilation.
+- 870jt 01bf9332e8dd5fe34b8680a62fb1aa3156af0aa6:
+  installed seed supports all four original durable boundaries, final C
+  semantic fixture blob 0eea7cb52552cf806fafd5bd7f1f92c6ee99dbc3.
+- 870ju 38a843976dd3e4d33a4686974c75e02354be4737:
+  full-owner checkpoint defaults to all four boundaries, final driver
+  blob 303fbe62fa1d33198194d80e4ca24292dabf4cbe.
+- 870jv b982b03e4bb857717fe23076f6c65818892499c3:
+  require 32 initialized-native cases before reporting pass, full
+  driver blob 09275683dbd95794deb5453470649bd7e93aea71.
+- 870jw 09e85a87bbf6ecae18bbd0c7868abb44b3de3756:
+  Phase G evaluation ledger update.
+
+Verification: actual Git tree names checked (100 runtime C entries,
+38 registered driver files; sorted newline FNV-1a 2542a703 and
+b29bbfa2); 53 direct void main signatures verified from source, other
+contracts explicitly registered. Exact reconstructed planner and runner
+on inventory/signature placeholders resolve 101 jobs and 101 C
+dependencies; this does not compile the other source files. Exact
+registered native probe/owner header/receipt/test were run through
+actual runner in ordinary and sanitizer modes: ten existing methods
+passed each time. New plan registration regression source committed;
+full plan regression module not executed here.
+
+Exact installed append function extracted from original C fixture
+(1497 characters, FNV-1a a69b49a4), scalar reader and native generation
+read/ensure functions extracted from actual owner headers; strict C
+build and ASan/UBSan build passed. Eight distinct append/readback cases
+against original Log.c and SensoryJournal.c schema extracts with
+retained archived/pending rows and unrelated fixture table, repeated
+under sanitizers (16 total executions). Existing and absent generation
+identities, DELETE/WAL, ordinary and >32-bit allocation high-water;
+source bytes unchanged, original rows preserved, exact appended
+payloads and sequences verified by final Git-blob-matched Python
+reader, modified earlier row rejected. Uninvoked prepared seal import
+stubbed locally; no full installed seal/semantic fixture claim.
+Auxiliary quota parser compiled as an extracted snippet only.
+New full wrapper and modified checkpoint source inspected, not
+executed as full modules or with the original semantic fixture.
+
+Next required acceptance runs on complete source and dependencies:
+  python3 tests/run_cognitive_runtime.py --list
+  python3 tests/run_cognitive_runtime.py --only cognitive_prepared_set_checkpoint_runtime
+  python3 tests/r2_cognitive_full_native_checkpoint.py --candidate HEAD
+  original V38/V39 exact executable matrix and V40 matched workloads.
+
+Actual full checkout DNS and libpulse metadata remain unavailable.
+G07 missing full initialized-native source path implemented, execution
+still open (32 synthetic-owner plus 32 initialized-owner cases
+unexecuted here). No new final acceptance gate claimed. Fixed ledger:
+three scoped passes, five partial, three open, one deferred. No live
+robot, topology choice, production owner change, deployment or main
+merge. Historical 7/8 milestone is not a readiness percentage.
