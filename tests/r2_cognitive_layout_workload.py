@@ -26,7 +26,7 @@ from r2_cognitive_split_index_experiment import assemble_index, enroll_index, op
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_prepared_cut_verification import CURSORS
 from r2_cognitive_layout_measurement import measured
-from r2_cognitive_layout_outcome import original, outcome
+from r2_cognitive_layout_outcome import original, outcome, verify_initial
 
 REPO = Path(__file__).resolve().parents[1]
 DRIVER = Path("tests/r2_cognitive_layout_workload.py")
@@ -48,7 +48,10 @@ def sealed_seed(seed, binary, boundary, timeout):
     seed.mkdir()
     subprocess.run([binary, "--seed-compatibility", str(seed), str(boundary)],
                    check=True, timeout=timeout)
-    images = {name: sha256(seed / name) for name in ("work", "queue", "index", "native.db")}
+    names = ("work", "queue", "index", "native.db")
+    if any(Path(str(seed / name) + suffix).exists() for name in names for suffix in ("-wal", "-shm", "-journal")):
+        raise ValueError("original seed retained SQLite sidecars")
+    images = {name: sha256(seed / name) for name in names}
     snapshot = seed.parent / (seed.name + "-sealed")
     paths = {f"Cognitive/{role}.db": seed / ("work" if role == "workspace" else role)
              for role in ROLES}
@@ -105,6 +108,8 @@ def prepare(root, seed, snapshot, layout, binaries, operation, boundary):
 
 
 def journal_mode(path, journal):
+    if journal not in ("DELETE", "WAL"):
+        raise ValueError("unsupported matched journal mode")
     with closing(sqlite3.connect(path)) as db:
         if db.execute(f"PRAGMA journal_mode={journal}").fetchone() != (journal.lower(),):
             raise ValueError(f"requested journal mode not available: {path.name}")
@@ -186,6 +191,7 @@ def execute(base, revision, args):
             for filename in paths.values():
                 journal_mode(root / filename, journal)
             journal_mode(native, journal)
+            entry["initial_outcome"] = verify_initial(work, index, operation, boundary, combined=layout == "one")
             native_hash = sha256(native)
             entry["measurement"] = measured(argv, root, paths, timeout=args.timeout)
             retain()
