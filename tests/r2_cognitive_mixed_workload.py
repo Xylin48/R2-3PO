@@ -10,6 +10,7 @@ import argparse
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
+import hashlib
 import json
 import math
 import os
@@ -23,6 +24,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_workload_receipts import corpus_receipt, foreground_request, comparison_evidence
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
@@ -55,14 +57,14 @@ def latency(values: list[float]) -> dict:
             "p95_ms": sorted(values)[math.ceil(len(values) * .95) - 1], "max_ms": max(values)}
 
 
-def foreground_trace(marker: str) -> int:
+def foreground_trace(marker: str) -> dict:
     with fixture.LocalOllama.lock:
         requests = tuple(fixture.LocalOllama.requests)
     matches = [p for p in requests if p["messages"] and
                p["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
                next((m["content"] for m in reversed(p["messages"]) if m["role"] == "user"), None) == marker]
     assert len(matches) == 1, (marker, len(matches))
-    return sum(len(m["content"].encode("utf-8")) for m in matches[0]["messages"])
+    return foreground_request(matches[0], marker)
 
 
 MODEL_TIMING = re.compile(
@@ -203,6 +205,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
     samples, prompt_bytes, checkpoints = [], [], []
     foreground_observations = []
+    foreground_requests = []
     appended_original = {}
     native_turns = {}
     topic_samples = []
@@ -247,7 +250,9 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     "reply_observed_ms": (answered - process_started) * 1000,
                     "archive_ms": native_turns[marker][1]})
                 topic_samples.append(measured_topic(turn_log, enabled))
-                prompt_bytes.append(foreground_trace(marker))
+                receipt = foreground_trace(marker)
+                foreground_requests.append(receipt)
+                prompt_bytes.append(receipt["input_bytes"])
                 if (i + 1) % args.batch == 0 or i + 1 == args.turns:
                     if args.concurrent_writes:
                         new_ids = collect_appends(writes, cohorts, write_windows)
@@ -363,9 +368,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     log_text = log_path.read_text(errors="replace")
     assert "[R2-3PO shut down.]" in log_text
     assert ("Recurrent storage coordinator attached" in log_text) == enabled
-    rows, _ = native_snapshot(workspace)
+    rows, generation = native_snapshot(workspace)
     assert all(rows.get(k) == v for k, v in (original | appended_original).items())
     assert all(rows.get(k) == v for k, v in actual)
+    corpus = corpus_receipt(rows, cohorts, generation)
+    with binary.open("rb") as stream:
+        binary_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
     with closing(ro(workspace / "R2" / "r2_memory.db")) as native:
         assert native.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert not native.execute("PRAGMA foreign_key_check").fetchall()
@@ -375,6 +383,9 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     overlapping = sum(any(start < reply and finish > sent for sent, reply in foreground_windows)
                       for start, finish in write_windows)
     return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
+            "physical_layout": "three-file" if enabled else "disabled",
+            "binary_sha256": binary_sha256, "corpus": corpus,
+            "foreground_requests": foreground_requests,
             "startup_ms": startup_ms, "latency": latency(samples),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
             "scheduler": scheduler_metrics(log_text, enabled),
@@ -445,8 +456,10 @@ def main() -> int:
                     binary = fixture.compile_core(base, accelerate_reflection=False)
                     result = trial(base, binary, url, enabled, args, observer_mode)
                     results.append({"trial": repetition, **result})
+            comparison = comparison_evidence(results)
             print(json.dumps({"scope": "partial V40, scripted model, polling latency",
-                              "configuration": vars(args), "results": results}, indent=2))
+                              "configuration": vars(args), "results": results,
+                              "comparison": comparison}, indent=2, allow_nan=False))
         finally:
             server.shutdown()
             server.server_close()
@@ -454,6 +467,8 @@ def main() -> int:
     # A bounded observation period without full drain is explicitly incomplete.
     if args.concurrent_writes and any(not result["native_writer"]["transactions_overlapping_foreground"]
                                       for result in results):
+        return 2
+    if not comparison["matched_corpus_and_foreground_controls"]:
         return 2
     # Completion observed only after shutdown is not live-drain acceptance.
     return 0 if all(result["drained"] and result["drained_at_last_live_sample"]
