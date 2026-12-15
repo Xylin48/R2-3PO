@@ -15,8 +15,7 @@ import tempfile
 
 from r2_cognitive_prepared_classification_runtime import clone
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role, MANIFEST
-from r2_cognitive_prepared_role_runtime import CURSORS
-from r2_cognitive_prepared_cut_runtime import rows_hash, schema_hash, E, G, O, R, RECEIPT, digest
+from r2_cognitive_prepared_cut_verification import rows_hash, schema_hash, check_cut
 
 
 def invoke(args):
@@ -25,27 +24,6 @@ def invoke(args):
     return p.stdout.strip()
 
 
-def check_cut(source, target, schema, base):
-    head, n = source.execute(f"SELECT COALESCE(max(sequence),0),count(*) FROM {E}").fetchone()
-    assert head == n and source.execute(f"SELECT count(*) FROM {O}").fetchone() == (0,)
-    seals = {0: base}
-    tail = 0
-    for first, last, seal in source.execute(f"SELECT first,last,digest FROM {G} ORDER BY first"):
-        assert first == tail + 1
-        events = source.execute(f"SELECT sequence,entity,operation,before_row,after_row FROM {E} WHERE sequence BETWEEN ? AND ? ORDER BY sequence", (first, last)).fetchall()
-        spans = source.execute(f"SELECT first,last FROM {R} WHERE first BETWEEN ? AND ? ORDER BY first", (first, last)).fetchall()
-        assert seal == digest(events, spans)
-        tail = last
-        seals[last] = seal
-    assert tail == head
-    for i, db in enumerate((source, target)):
-        assert db.execute(f"SELECT after_id,digest FROM {CURSORS[i]}").fetchone() == (head, seals[head])
-    assert rows_hash(source, schema) == rows_hash(target, schema)
-    tail = 0
-    for first, last, prior, seal in target.execute(f"SELECT first,last,prior,digest FROM {RECEIPT} ORDER BY first"):
-        assert (first, prior, seal) == (tail + 1, seals[tail], seals[last])
-        tail = last
-    assert tail == head
 
 
 def exercise(binary, seed, receipt, kind, journal, stale, replay_binary=None):
@@ -122,7 +100,7 @@ def exercise(binary, seed, receipt, kind, journal, stale, replay_binary=None):
                     assert v[6] == expected_reads, (kind, journal, mode, v)
                 if expected_commits is not None:
                     assert v[7] == expected_commits, (kind, journal, mode, v)
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 for db in dbs:
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
@@ -146,7 +124,7 @@ def exercise(binary, seed, receipt, kind, journal, stale, replay_binary=None):
                 if result:
                     saved = stored_result()
                     assert result == (saved[0], saved[1] or 0)
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 for db in dbs:
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
