@@ -75,7 +75,7 @@ def exercise(binary, seed, journal, mirrors):
                 assert snap(target, "ci_candidate") == canonical
                 assert not snap(work, "ci_concept_reasoning")
                 assert not snap(work, "ci_extended_assessment")
-                check_cut(source, target, schema, base)
+                check_cut(source, target, schema, base, delivery.identity())
                 for db in dbs:
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
