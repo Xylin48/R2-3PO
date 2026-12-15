@@ -218,6 +218,9 @@ static inline int r2_ci_job_enqueue_using_tx(sqlite3 *db,R2CIQueueIdentityReader
     R2CIJob j={0};if (ok) ok=r2_ci_job_read_using_tx(db,id,identity,context,&j)==1 &&
         !memcmp(j.queue.bytes,token.bytes,16) && !memcmp(j.target.bytes,target.bytes,16) &&
         r2_ci_revision_matches(input,&j.input) &&
+        /* Preserve the first admitted observation. A replay may be
+           equal or later, but not precede the durable job's receipt. */
+        j.input.observation<=input->observation &&
         (!inserted || (j.input.observation==input->observation && j.state==R2_CI_JOB_PENDING && !j.attempt && !j.episode));
     if (!ok) return -1;
     *out=id;return 0;
