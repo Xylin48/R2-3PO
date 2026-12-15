@@ -6,6 +6,8 @@ synthetic data for a missing result.
 """
 import json
 import os
+from pathlib import Path
+import tempfile
 import time
 import traceback
 
@@ -13,11 +15,15 @@ from r2_cognitive_workload_receipts import comparison_evidence
 
 
 def trial_plan(repetition: int, observer_mode: str):
-    """Alternate order to reduce systematic warmup and host-load bias."""
-    assert repetition > 0 and observer_mode in ("poll", "endpoints", "paired")
+    """Rotate each mode through every position before reversing the cycle."""
+    if type(repetition) is not int or repetition <= 0 or observer_mode not in ("poll", "endpoints", "paired"):
+        raise ValueError("invalid workload repetition or observer mode")
     modes = ((False, "poll"), (True, "poll"), (True, "endpoints")) if observer_mode == "paired" else (
         (False, "poll"), (True, observer_mode))
-    return modes if repetition % 2 else tuple(reversed(modes))
+    cycle, shift = divmod(repetition - 1, len(modes))
+    if cycle % 2:
+        modes = tuple(reversed(modes))
+    return modes[shift:] + modes[:shift]
 
 
 def failure(stage, error):
@@ -35,13 +41,49 @@ def validate_result(result, enabled, observer):
     json.dumps(result, allow_nan=False)
 
 
-def execute_workload(root, args, serve, compile_core, run_trial):
+def retain_report(root, report):
+    """Publish a complete progress image, never overwrite it with partial JSON."""
+    target = root / "workload-progress.json"
+    fd, name = tempfile.mkstemp(prefix=".workload-progress-", dir=root)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(report, stream, indent=2, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, target)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False):
     """Stop at the first failed trial; retain every earlier completed result."""
+    if not __debug__:
+        raise RuntimeError("mixed workload acceptance requires Python assertions")
+    if type(args.repeat) is not int or args.repeat <= 0:
+        raise ValueError("positive trial repetition count required")
+    root = Path(root).absolute()
+    if retain and (not root.is_dir() or any(p.is_symlink() for p in (root, *root.parents))
+                   or any(root.iterdir())):
+        raise ValueError("retained workload requires an empty regular directory")
     plan = [{"trial": repetition, "enabled": enabled, "observer": observer,
              "status": "not_started"}
             for repetition in range(1, args.repeat + 1)
             for enabled, observer in trial_plan(repetition, args.drain_observer)]
     results, failures = [], []
+    comparison = None
+    report = {"scope": "partial V40, scripted model, polling latency",
+              "configuration": vars(args).copy(), "results": results, "comparison": None,
+              "status": "running",
+              "execution": {"planned": plan, "all_planned_trials_completed": False,
+                            "failures": failures, "incomplete_reasons": ["execution in progress"]}}
+
+    def persist():
+        if retain:
+            retain_report(root, report)
+
+    persist()
     server = thread = None
     previous = os.environ.get("R2_TEST_COGNITIVE")
     try:
@@ -55,23 +97,40 @@ def execute_workload(root, args, serve, compile_core, run_trial):
                 started = time.monotonic()
                 repetition, enabled, observer = entry["trial"], entry["enabled"], entry["observer"]
                 stage = "trial-directory"
+                entry.update(status="started", stage=stage)
+                persist()
                 try:
                     base = root / str(repetition) / (("enabled-" + observer) if enabled else "disabled")
                     base.mkdir(parents=True)
                     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
                     stage = "compile"
+                    entry["stage"] = stage
+                    persist()
                     binary = compile_core(base, accelerate_reflection=False)
                     stage = "trial"
+                    entry["stage"] = stage
+                    persist()
                     result = run_trial(base, binary, url, enabled, args, observer)
                     stage = "result-validation"
+                    entry["stage"] = stage
+                    persist()
                     validate_result(result, enabled, observer)
-                    entry.update(status="completed", result_index=len(results))
+                    entry.update(status="completed", stage="completed", result_index=len(results))
                     results.append({"trial": repetition, **result})
                 except Exception as error:
                     entry.update(status="failed", failure=failure(stage, error))
                     break
+                except BaseException as error:
+                    entry.update(status="interrupted", failure=failure(stage, error))
+                    raise
                 finally:
                     entry["elapsed_ms"] = (time.monotonic() - started) * 1000
+                    persist()
+    except BaseException as error:
+        report["status"] = "interrupted"
+        report["execution"]["incomplete_reasons"] = ["execution interrupted"]
+        failures.append(failure("execution-interrupted", error))
+        raise
     finally:
         # Preserve the original fixture environment even if a build, trial,
         # or model-server cleanup failed. No failed trial is rerun here.
@@ -93,6 +152,7 @@ def execute_workload(root, args, serve, compile_core, run_trial):
                     raise RuntimeError("model fixture thread did not terminate")
             except Exception as error:
                 failures.append(failure("model-server-join", error))
+        persist()
 
     complete = bool(plan) and all(entry["status"] == "completed" for entry in plan)
     comparison = None
@@ -116,8 +176,7 @@ def execute_workload(root, args, serve, compile_core, run_trial):
         except Exception as error:
             failures.append(failure("comparison", error))
             reasons.append("comparison evidence invalid")
-    report = {"scope": "partial V40, scripted model, polling latency",
-              "configuration": vars(args), "results": results, "comparison": comparison,
-              "execution": {"planned": plan, "all_planned_trials_completed": complete,
-                            "failures": failures, "incomplete_reasons": reasons}}
+    report.update(status="failed" if reasons else "passed", comparison=comparison)
+    report["execution"].update(all_planned_trials_completed=complete, incomplete_reasons=reasons)
+    persist()
     return report, 2 if reasons else 0
