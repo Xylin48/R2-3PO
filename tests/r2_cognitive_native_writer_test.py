@@ -99,5 +99,20 @@ class NativeWriterTests(unittest.TestCase):
             summarize_writes([write], [], 3)
 
 
+    def test_zero_duration_is_not_overlap_and_nonfinite_windows_refused(self):
+        write = NativeWrite(frozenset({1}), 2, 3, 3)
+        self.assertEqual(summarize_writes([write], [(2.5, 3.5)], 1)
+                         ["transactions_overlapping_foreground"], 0)
+        write = NativeWrite(frozenset({1}), 2, 3, 4)
+        self.assertEqual(summarize_writes([write], [(3.5, 3.5)], 1)
+                         ["transactions_overlapping_foreground"], 0)
+        for windows in ([(4, 3)], [(2, float("inf"))], [(0, 2)]):
+            with self.assertRaisesRegex(ValueError, "foreground observation"):
+                summarize_writes([write], windows, 1)
+        with self.assertRaises(ValueError):
+            summarize_writes([NativeWrite(frozenset({1}), 2, 3, float("inf"))], [], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
