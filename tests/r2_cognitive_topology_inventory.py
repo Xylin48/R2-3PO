@@ -49,7 +49,10 @@ def schema_catalog_tx(db):
     if (not db.in_transaction or db.execute("PRAGMA query_only").fetchone() != (1,) or
             db.execute("PRAGMA foreign_keys").fetchone() != (1,)):
         raise ValueError("catalog requires an owned query-only snapshot with foreign keys enabled")
-    objects = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_schema "
+    if (db.execute("SELECT count(*) FROM pragma_database_list WHERE name NOT IN ('main','temp')").fetchone() != (0,) or
+            db.execute("SELECT count(*) FROM temp.sqlite_schema").fetchone() != (0,)):
+        raise ValueError("catalog requires only the persistent main schema")
+    objects = db.execute("SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
                          "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").fetchall()
     tables = {name for kind, name, _, _ in objects if kind == "table"}
     triggers = {name: owner for kind, name, owner, _ in objects if kind == "trigger"}
