@@ -1164,3 +1164,33 @@ was executed in this workload. G07 remains open; the evidence counts
 remain three scoped passes, five partial, three open, one deferred.
 No installed five-native-store restore, topology selection, live R2
 activation, physical deployment or main merge.
+
+#### Continuation extension — Audits 870gr–870gt
+
+The preceding 28-case driver scope is superseded by 32 planned cases:
+24 coordinated checkpoint/restore/refusal cases and eight matched
+continuation cases across all four original boundaries and both journal
+modes. The original accepted-decision and partial-frame boundaries now
+execute the actual prepared C stage-transfer owner through independent
+verification before entering the existing native freshness path. No
+direct table writes substitute for stage transfer. The fixture's new
+resume mode bounds the transfer loop by the original sealed extent,
+checks released role transactions and native connection ownership at
+every step, and reports transfer visits separately from freshness
+visits. Existing mode outputs remain unchanged.
+
+The Python driver independently checks the retained empty or two-frame
+prefix, original stage header/extent/frame payloads, completed verified
+stage, exact operation receipt, result/proof and canonical acknowledged
+cut. Compare the complete resumed outcome and transfer/read counts on
+the retained and restored copies; repeat without another stage or
+native read. Expected transfer-visit counts are derived from the
+existing one-unit stage-transfer contract (begin, frame appends,
+verification units, final ready recognition). All remain unexecuted
+against the original C binary in this environment.
+
+Final Python driver blob b1857fdca8ca858af1b4f23d2f440cb7067d3572
+was matched locally and passed syntax compilation. C fixture blob
+310e320bdc36d12d7786942eca0bb3648aeff0ed was inspected but not compiled
+against the complete include graph. Scope remains detached; no
+production owner logic modified. G07 remains open.
