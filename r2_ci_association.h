@@ -161,12 +161,21 @@ static inline R2CIAssocResult r2_ci_assoc_recall(sqlite3 *db,int64_t id,R2CIRela
 static inline int r2_ci_assoc_note_use(sqlite3 *db,const R2CIAssociation *receipt)
 {
     if (!db || !receipt || receipt->edge<=0 || receipt->revision<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    R2CIAssociation current={0};int ok=r2_ci_assoc_read_tx(db,receipt->edge,&current)==1 && r2_ci_assoc_same(receipt,&current) && current.uses<INT64_MAX;
+    R2CIAssociation current={0};R2CIRelation mapping={0};
+    int ok=r2_ci_assoc_read_tx(db,receipt->edge,&current)==1 && r2_ci_assoc_same(receipt,&current) &&
+        current.uses<INT64_MAX && r2_ci_relation_read_tx(db,receipt->edge,&mapping)==1;
     sqlite3_stmt *st=NULL;int rc=ok?sqlite3_prepare_v2(db,"UPDATE main.ci_association SET uses=uses+1 WHERE edge_ref=?1;",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,receipt->edge);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
-    R2CIAssociation after={0};if (ok) ok=r2_ci_assoc_read_tx(db,receipt->edge,&after)==1 && r2_ci_assoc_same(&after,&current) && after.uses==current.uses+1;
+    /* Telemetry changes only the use counter of the recalled revision.
+     * Preserve the current mapping even when its native receipt awaits
+     * refresh; this is not a new source observation or remap operation. */
+    R2CIAssociation after={0};R2CIRelation saved={0};
+    if(ok) ok=r2_ci_assoc_read_tx(db,receipt->edge,&after)==1 && r2_ci_assoc_same(&after,&current) &&
+        after.uses==current.uses+1 && r2_ci_relation_read_tx(db,receipt->edge,&saved)==1 &&
+        r2_evidence_key_equal(&mapping.edge,&saved.edge) &&
+        r2_evidence_key_equal(&mapping.from,&saved.from) && r2_evidence_key_equal(&mapping.to,&saved.to);
     return r2_ci_finish(db,ok);
 }
 
