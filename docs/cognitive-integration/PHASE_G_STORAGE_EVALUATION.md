@@ -1072,3 +1072,55 @@ workload, alternate-layout executable equivalence, current C fixture build
 or installed-set restore was executed in this audit. G05/G06/G10 evidence
 is stronger, but the fixed ledger counts remain three scoped passes,
 five partial, three open, one deferred; G07/G11 remain open.
+
+### Executable acceptance routing — Audits 870fw–870gh
+
+The existing native fixture runner previously treated prepared C entry
+points as standalone executables even when they required prepared files,
+external placement manifests, or a semantic seed. The new explicit plan
+registers every prepared driver and C argument contract, compiles shared
+dependencies once, and separately records compilation failure, blocked
+jobs, execution failure and pass. Unknown argument contracts or missing
+drivers refuse the plan. The original single-file assembly/semantic
+driver is now invoked as an isolated child. The original C-generated
+coordinated restore driver and direct knowledge receipt replay are
+registered; the latter adds 48 planned replay checks using bounded and
+cumulative original-intent seeds. These C-dependent checks were not run.
+
+Current tree inventory: 99 C runtime entry points, one preparation helper,
+36 prepared Python drivers, 99 execution jobs (one replay entry point is
+covered within its knowledge-lane job and one checkpoint job reuses
+existing binaries). Inventory/dispatch verified against the exact filename
+list and inspected main/driver signatures. Eleven runner regression
+methods passed using actual compiler/child processes and synthetic
+fixtures; the existing exact rollback C fixture was compiled and its 64
+SQLite cases passed again through the runner. These are not 99 completed
+execution jobs. Inherited Python optimization and C NDEBUG settings no
+longer silently disable assertions in this runner. The pinned V40
+wrapper also clears PYTHONOPTIMIZE; its three existing tests passed again.
+
+An independent cut verifier corrects a second test defect: full
+enrollment uses independently allocated projection tokens, whereas
+previous fixture digest checks used fixed synthetic tokens. Eight
+original-enrollment drivers now verify the external identity and complete
+acknowledged group chain using their own manifest binding. Synthetic
+fixtures retain the existing fixed-token digest wrapper. Two new
+journal-mode regressions passed using actual Python enrolled group,
+reference replacement, receipt and acknowledgment logic, rejecting
+foreign bindings and an altered target cursor. The prior fixed tokens
+do not match the real enrolled group digest. No original C full-graph
+driver acceptance is inferred.
+
+For a complete checkout, inspect and execute detached jobs explicitly:
+
+    python3 tests/run_cognitive_runtime.py --list
+    python3 tests/run_cognitive_runtime.py --compile-only
+    python3 tests/run_cognitive_runtime.py --only cognitive_prepared_set_checkpoint_runtime
+    python3 tests/run_cognitive_runtime.py --only cognitive_single_file_binding_runtime
+    python3 tests/run_cognitive_runtime.py
+
+These commands address fixture execution and preserve the live R2
+installation. Actual installed-set migration, current complete schema
+inventory, native C integration and matched executable resource
+comparison remain open. Ledger counts remain three scoped passes,
+five partial, three open, one deferred.
