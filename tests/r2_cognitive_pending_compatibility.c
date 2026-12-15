@@ -57,7 +57,9 @@ int main(int argc,char **argv)
         assert(n>0 && (size_t)n<sizeof(work));
     }
     Reader reader={.forbid=!strcmp(mode,"ack") || !strcmp(mode,"read")};
-    assert(sqlite3_open_v2(native,&reader.native,(measure?SQLITE_OPEN_READONLY:SQLITE_OPEN_READWRITE)|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK);
+    /* Both revisions use the same read-only evidence contract. No native
+     * source modification is part of copying, verifying or acknowledging. */
+    assert(sqlite3_open_v2(native,&reader.native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK);
     size_t quotas[5]={2,2,2,2,2};
     R2CISchedulerRuntime s={0};
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
