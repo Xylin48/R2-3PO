@@ -9,6 +9,8 @@ not a different native source or accepted decision.
 from contextlib import closing
 import hashlib
 import json
+import os
+import shutil
 import sqlite3
 import stat
 
@@ -23,8 +25,10 @@ def native_input_receipt(path, journal, previous=None):
     the original main file identity and bytes; reject a nonempty WAL,
     rollback journal, aliased/symlinked file or unexpected sidecar mode.
     The caller owns the stopped disposable fixture, not a live store.
+    None is permitted only when first sealing a stopped original seed;
+    its exact header selects the journal mode for subsequent readback.
     """
-    if journal not in ("DELETE", "WAL"):
+    if journal not in (None, "DELETE", "WAL") or (journal is None and previous is not None):
         raise ValueError("unknown native input journal mode")
 
     def file_info(file):
@@ -36,9 +40,11 @@ def native_input_receipt(path, journal, previous=None):
     info = file_info(path)
     with path.open("rb") as stream:
         header = stream.read(100)
+        mode = {b"\x01\x01": "DELETE", b"\x02\x02": "WAL"}.get(header[18:20])
         if (len(header) != 100 or header[:16] != b"SQLite format 3\0" or
-                header[18:20] != (b"\x02\x02" if journal == "WAL" else b"\x01\x01")):
+                mode is None or (journal is not None and mode != journal)):
             raise ValueError("native input is not the requested SQLite journal mode")
+        journal = mode
         stream.seek(0)
         seal = hashlib.file_digest(stream, "sha256").hexdigest()
     main = {"identity": [info.st_dev, info.st_ino], "bytes": info.st_size, "sha256": seal}
@@ -62,6 +68,33 @@ def native_input_receipt(path, journal, previous=None):
             info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns):
         raise ValueError("native input changed during readback")
     return {"journal": journal, "main": main, "sidecars": sidecars}
+
+
+def copy_native_input(source, target, sealed):
+    """Clone the exact stopped native file, not an independently re-backed image.
+
+    The caller owns both private directories and has stopped all writers.
+    No source SQLite connection is opened and no target path is overwritten.
+    A sidecar on the original native seed invalidates this precondition.
+    """
+    journal = sealed["journal"]
+    before = native_input_receipt(source, journal, sealed)
+    if before["sidecars"]:
+        raise ValueError("original native seed is not sidecar-free")
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        if os.path.lexists(target.with_name(target.name + suffix)):
+            raise FileExistsError("native clone path already exists")
+    with source.open("rb") as incoming:
+        fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as outgoing:
+            shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+    copied = native_input_receipt(target, journal)
+    if (copied["main"]["identity"] == before["main"]["identity"] or
+            any(copied["main"][key] != before["main"][key] for key in ("bytes", "sha256"))):
+        raise ValueError("native clone differs from stopped original seed")
+    if native_input_receipt(source, journal, sealed) != before:
+        raise ValueError("original native seed changed during cloning")
+    return copied
 
 
 def typed(value):
