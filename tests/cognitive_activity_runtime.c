@@ -30,6 +30,11 @@ int main(void)
     get(source,R2_EVIDENCE_ACTIVITY,2,&other);get(source,R2_EVIDENCE_LIFE_LOG,3,&b);
     int64_t id=0,id2=0,retry=0;int writes=sqlite3_total_changes(source);
     assert(r2_ci_ingest_activity(index,&a,&b,NULL,&retry)==-1 && !retry);
+    sql(index,"CREATE TEMP TRIGGER distort_activity_insert AFTER INSERT ON main.ci_activity "
+        "BEGIN UPDATE ci_activity SET revision=7 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_activity(index,&a,&start,NULL,&id)==-1 && !id && sqlite3_get_autocommit(index));
+    assert(!scalar(index,"SELECT count(*) FROM ci_ref;") && !scalar(index,"SELECT count(*) FROM ci_activity;"));
+    sql(index,"DROP TRIGGER temp.distort_activity_insert;");
     assert(r2_ci_ingest_activity(index,&a,&start,NULL,&id)==0 && id>0);
     int changes=sqlite3_total_changes(index);
     assert(r2_ci_ingest_activity(index,&a,&start,NULL,&retry)==0 && retry==id && sqlite3_total_changes(index)==changes);
@@ -45,8 +50,33 @@ int main(void)
     assert(r2_ci_ingest_activity(index,&closed,&start,&end,&retry)==-1 && !retry);
     assert(scalar(index,"SELECT count(*) FROM ci_ref;")==2);
     sql(index,"DROP TRIGGER stop_close;");
+    R2CIActivity stored={0};
+    sql(index,"CREATE TEMP TRIGGER distort_activity_close AFTER UPDATE OF end_ref ON main.ci_activity "
+        "BEGIN UPDATE ci_activity SET revision=revision+1 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_activity(index,&closed,&start,&end,&retry)==-1 && !retry && sqlite3_get_autocommit(index));
+    assert(scalar(index,"SELECT count(*) FROM ci_ref;")==2 && r2_ci_read_activity(index,id,&stored)==1 && !stored.ended && stored.revision==1);
+    sql(index,"DROP TRIGGER temp.distort_activity_close;");
+    sql(index,"CREATE TEMP TRIGGER replace_activity_id AFTER UPDATE OF end_ref ON main.ci_activity "
+        "BEGIN UPDATE ci_activity SET id=id+100 WHERE id=NEW.id; END;");
+    assert(r2_ci_ingest_activity(index,&closed,&start,&end,&retry)==-1 && !retry && sqlite3_get_autocommit(index));
+    assert(scalar(index,"SELECT count(*) FROM ci_ref;")==2 && r2_ci_read_activity(index,id,&stored)==1 && !stored.ended && stored.revision==1);
+    sql(index,"DROP TRIGGER temp.replace_activity_id;");
+    sql(index,"UPDATE ci_activity SET revision=9223372036854775807 WHERE session_id=1;");
+    changes=sqlite3_total_changes(index);
+    assert(r2_ci_ingest_activity(index,&a,&start,NULL,&retry)==0 && retry==id && sqlite3_total_changes(index)==changes);
+    assert(r2_ci_ingest_activity(index,&closed,&start,&end,&retry)==-1 && !retry && sqlite3_get_autocommit(index));
+    assert(scalar(index,"SELECT count(*) FROM ci_ref;")==2 && r2_ci_read_activity(index,id,&stored)==1 && !stored.ended && stored.revision==INT64_MAX);
+    sql(index,"UPDATE ci_activity SET revision=1 WHERE session_id=1;");
+    /* A session first observed after closure starts at revision one. */
+    sqlite3 *late=NULL;int64_t late_id=0;
+    assert(sqlite3_open(":memory:",&late)==SQLITE_OK && r2_ci_init(late)==0 && r2_ci_activity_init(late)==0);
+    assert(r2_ci_ingest_activity(late,&closed,&start,&end,&late_id)==0 && late_id>0);
+    assert(r2_ci_read_activity(late,late_id,&stored)==1 && stored.ended && stored.revision==1);
+    changes=sqlite3_total_changes(late);
+    assert(r2_ci_ingest_activity(late,&closed,&start,&end,&retry)==0 && retry==late_id && sqlite3_total_changes(late)==changes);
+    assert(sqlite3_close(late)==SQLITE_OK);
     assert(r2_ci_ingest_activity(index,&closed,&start,&end,&retry)==0 && retry==id);
-    R2CIActivity stored={0};assert(r2_ci_read_activity(index,id,&stored)==1 && stored.ended && stored.revision==2 && stored.end.id==2);
+    assert(r2_ci_read_activity(index,id,&stored)==1 && stored.ended && stored.revision==2 && stored.end.id==2);
     assert(r2_ci_ingest_activity(index,&a,&start,NULL,&retry)==-1 && !retry);
     changes=sqlite3_total_changes(index);
     assert(r2_ci_ingest_activity(index,&closed,&start,&end,&retry)==0 && retry==id && sqlite3_total_changes(index)==changes);
