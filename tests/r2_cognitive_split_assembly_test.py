@@ -207,5 +207,40 @@ class SplitAssemblyTests(unittest.TestCase):
         self.unchanged(original)
 
 
+    def test_second_assembly_cannot_invalidate_first_role_readback(self):
+        original = self.index.read_bytes()
+        assemble = split.assemble_role
+        def change(source, target, catalog, tables, application):
+            seal = assemble(source, target, catalog, tables, application)
+            if application == split.KNOWLEDGE_APPLICATION_ID:
+                path = Path(target.execute("PRAGMA database_list").fetchone()[2]).parent / "episodic.db"
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("UPDATE ci_episode SET payload='unexpected'")
+            return seal
+        with patch.object(split, "assemble_role", change):
+            with self.assertRaisesRegex(ValueError, "copied rows differ"):
+                split.assemble_index(self.index, self.output)
+        self.assertFalse(self.output.exists())
+        self.unchanged(original)
+
+    def test_builder_cannot_reseal_reordered_source_triggers(self):
+        original = self.index.read_bytes()
+        assemble = split.assemble_role
+        def reorder(source, target, catalog, tables, application):
+            seal = assemble(source, target, catalog, tables, application)
+            if application == split.KNOWLEDGE_APPLICATION_ID:
+                with target:
+                    sql, = target.execute("SELECT sql FROM sqlite_schema WHERE name='mirror_00'").fetchone()
+                    target.execute("DROP TRIGGER mirror_00")
+                    target.execute(sql)
+                return split.split_catalog_digest(target)
+            return seal
+        with patch.object(split, "assemble_role", reorder):
+            with self.assertRaisesRegex(ValueError, "trigger order differs"):
+                split.assemble_index(self.index, self.output)
+        self.assertFalse(self.output.exists())
+        self.unchanged(original)
+
+
 if __name__ == "__main__":
     unittest.main()
