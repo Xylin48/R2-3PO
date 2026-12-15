@@ -23,6 +23,38 @@ static sqlite3 *clone(sqlite3 *source)
     assert(backup && sqlite3_backup_step(backup,-1)==SQLITE_DONE && sqlite3_backup_finish(backup)==SQLITE_OK);
     return copy;
 }
+/* Two legitimate branches can reach the same workspace generation
+ * with different selections. A later checkpoint from either branch
+ * must compare its exact loaded base, not just that generation. */
+static void checkpoint_fork(sqlite3 *db,int64_t one,int64_t two)
+{
+    sqlite3 *left=clone(db),*right=clone(db);
+    R2CIWorkspace a={0},b={0},before={0},actual={0};
+    assert(!r2_ci_workspace_load(left,&a) && !r2_ci_workspace_load(right,&b));
+    assert(r2_ci_workspace_equal(&a,&b));
+    assert(!r2_ci_workspace_deactivate(&a,one,0) && !r2_ci_workspace_checkpoint(left,&a));
+    assert(!r2_ci_workspace_deactivate(&b,two,0) && !r2_ci_workspace_checkpoint(right,&b));
+    assert(a.generation==b.generation && !r2_ci_workspace_equal(&a,&b));
+    before=b;
+    assert(!r2_ci_workspace_deactivate(&a,one,1));
+    /* The old writer accepted this and replaced the right branch,
+       despite both branches having independently committed. */
+    int64_t checkpoint=a.checkpoint;
+    assert(r2_ci_workspace_checkpoint(right,&a)==-1 && a.checkpoint==checkpoint &&
+        sqlite3_get_autocommit(right) && !r2_ci_workspace_load(right,&actual) &&
+        r2_ci_workspace_equal(&actual,&before));
+    /* The same local transition still commits against its real base. */
+    assert(!r2_ci_workspace_checkpoint(left,&a) && !r2_ci_workspace_load(left,&actual) &&
+        r2_ci_workspace_equal(&actual,&a));
+    /* The fingerprint is RAM-only; an exact stopped clone remains
+       interchangeable, with no schema or application ID change. */
+    sqlite3 *identical=clone(left);
+    assert(!r2_ci_workspace_checkpoint(identical,&a));
+    assert(!r2_ci_workspace_deactivate(&a,two,1) &&
+        !r2_ci_workspace_checkpoint(identical,&a) && !r2_ci_workspace_load(identical,&actual) &&
+        r2_ci_workspace_equal(&actual,&a));
+    assert(sqlite3_close(identical)==SQLITE_OK && sqlite3_close(right)==SQLITE_OK && sqlite3_close(left)==SQLITE_OK);
+}
 int main(void)
 {
     sqlite3 *source=NULL,*idx=NULL,*db=NULL;
@@ -48,6 +80,7 @@ int main(void)
     int64_t gen=w.generation;
     assert(r2_ci_workspace_activate(&w,idx,&a,R2_CI_FOCUS_BACKGROUND,&again)==0 && again==one && w.generation==gen);
     assert(r2_ci_workspace_checkpoint(db,&w)==0 && w.checkpoint==gen);
+    checkpoint_fork(db,one,two);
     assert(r2_ci_workspace_activate(&stale,idx,&c,R2_CI_FOCUS_TASK,&again)==0);
     assert(r2_ci_workspace_checkpoint(db,&stale)==-1);
     assert(r2_ci_workspace_deactivate(&w,one,0)==0);
