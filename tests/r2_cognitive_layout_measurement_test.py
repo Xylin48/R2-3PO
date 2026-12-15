@@ -12,10 +12,12 @@ import subprocess
 import signal
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 from r2_cognitive_layout_measurement import measured
+from r2_cognitive_resource_observation import storage_snapshot
 from r2_cognitive_layout_outcome import original, outcome, verify_initial, digest, native_input_receipt
 
 
@@ -85,6 +87,52 @@ print('completed')
         self.assertEqual(child.returncode, -signal.SIGKILL)
         with self.assertRaises(ChildProcessError):
             os.waitpid(child.pid, os.WNOHANG)
+
+
+    def test_slow_storage_sample_cannot_accept_late_child(self):
+        real_thread = threading.Thread
+        real_popen = subprocess.Popen
+        for name, sleep, timeout, late in (("on-time", .05, 5, False),
+                                            ("late", 1.5, .5, True)):
+            with self.subTest(name=name):
+                directory = self.root / name
+                directory.mkdir()
+                children, waiters = [], []
+
+                def capture_child(*args, **kwargs):
+                    child = real_popen(*args, **kwargs)
+                    children.append(child)
+                    return child
+
+                def capture_waiter(*args, **kwargs):
+                    waiter = real_thread(*args, **kwargs)
+                    waiters.append(waiter)
+                    return waiter
+
+                def delayed_sample(*args, **kwargs):
+                    # Force the storage observation to span the real child
+                    # exit. The reaper owns wait4; no competing waitpid.
+                    if waiters:
+                        waiters[0].join(15)
+                        self.assertFalse(waiters[0].is_alive())
+                    return storage_snapshot(*args, **kwargs)
+
+                with patch("r2_cognitive_layout_measurement.subprocess.Popen", side_effect=capture_child), \
+                     patch("r2_cognitive_layout_measurement.threading.Thread", side_effect=capture_waiter), \
+                     patch("r2_cognitive_layout_measurement.storage_snapshot", side_effect=delayed_sample):
+                    argv = ["/bin/sleep", str(sleep)]
+                    paths = {"combined": "one.db"}
+                    if late:
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            measured(argv, directory, paths, timeout=timeout)
+                    else:
+                        result = measured(argv, directory, paths, timeout=timeout)
+                        self.assertEqual(result["exit_code"], 0)
+                        self.assertLess(result["elapsed_seconds"], timeout)
+                child, = children
+                self.assertEqual(child.returncode, 0)
+                with self.assertRaises(ChildProcessError):
+                    os.waitpid(child.pid, os.WNOHANG)
 
 
 class NativeInputTests(unittest.TestCase):
