@@ -27,13 +27,18 @@ FILES = ("native.db", "work", "queue", "index")
 JOURNALS = ("DELETE", "WAL")
 
 
-def compile_fixture(source: Path, headers: Path, output: Path, sanitize: bool) -> None:
+def compile_fixture(source: Path, headers: Path, output: Path, sanitize: bool, *,
+                    log: Path | None = None) -> None:
     flags = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-I", str(headers)]
     if sanitize:
         flags += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-no-pie"]
     compiler = shlex.split(os.environ.get("CC", "cc"))
-    subprocess.run(compiler + flags + ["-UNDEBUG", str(source), "-o", str(output),
-                   "-lsqlite3", "-lcrypto", "-ljson-c"], check=True, timeout=180)
+    # Retain compiler diagnostics before reporting a failed build. Existing
+    # callers without a retained output directory still use the terminal.
+    with (nullcontext(None) if log is None else log.open("w", encoding="utf-8")) as stream:
+        subprocess.run(compiler + flags + ["-UNDEBUG", str(source), "-o", str(output),
+                       "-lsqlite3", "-lcrypto", "-ljson-c"], check=True, timeout=180,
+                       stdout=stream, stderr=subprocess.STDOUT if stream is not None else None)
 
 
 def snapshot(directory: Path) -> tuple[dict[str, set[tuple]], int, int]:
@@ -239,10 +244,12 @@ def main() -> int:
                     (new / "tests/cognitive_extended_semantic_runtime.c", new, seed),
                     (driver, old, old_bin), (driver, new, new_bin)):
                 stage = "build-" + binary.name
-                compile_fixture(source, headers, binary, args.sanitize)
+                log = base / (binary.name + ".build.log")
+                compile_fixture(source, headers, binary, args.sanitize, log=log)
                 with binary.open("rb") as stream:
                     seal = hashlib.file_digest(stream, "sha256").hexdigest()
-                append_receipt(evidence, {"status": "built", "binary": binary.name, "sha256": seal})
+                append_receipt(evidence, {"status": "built", "binary": binary.name, "sha256": seal,
+                                          "log": log.name})
             env = os.environ.copy()
             if args.sanitize:
                 env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
