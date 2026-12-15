@@ -28,7 +28,7 @@ from r2_cognitive_split_index_experiment import assemble_index, enroll_index, op
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_prepared_cut_verification import CURSORS
 from r2_cognitive_layout_measurement import measured
-from r2_cognitive_layout_outcome import native_input_receipt, original, outcome, verify_initial
+from r2_cognitive_layout_outcome import copy_native_input, native_input_receipt, original, outcome, verify_initial
 
 REPO = Path(__file__).resolve().parents[1]
 DRIVER = Path("tests/r2_cognitive_layout_workload.py")
@@ -51,9 +51,7 @@ def sealed_seed(seed, binary, boundary, timeout):
     subprocess.run([binary, "--seed-compatibility", str(seed), str(boundary)],
                    check=True, timeout=timeout)
     names = ("work", "queue", "index", "native.db")
-    if any(Path(str(seed / name) + suffix).exists() for name in names for suffix in ("-wal", "-shm", "-journal")):
-        raise ValueError("original seed retained SQLite sidecars")
-    images = {name: sha256(seed / name) for name in names}
+    receipts = {name: native_input_receipt(seed / name, None) for name in names}
     snapshot = seed.parent / (seed.name + "-sealed")
     paths = {f"Cognitive/{role}.db": seed / ("work" if role == "workspace" else role)
              for role in ROLES}
@@ -61,14 +59,22 @@ def sealed_seed(seed, binary, boundary, timeout):
     seal = audit.verify_snapshot_manifest(snapshot)
     if seal["status"] != "verified" or not all(name in seal["present"] for name in paths):
         raise ValueError("original cognitive seed did not seal")
-    return snapshot, seal, images, original(seed / "work")
+    operation = original(seed / "work")
+    verify_seed(seed, receipts)
+    return snapshot, seal, receipts, operation
 
 
-def prepare(root, seed, snapshot, layout, binaries, operation, boundary):
+def verify_seed(seed, receipts):
+    """All four original stopped inputs retain their original inode and bytes."""
+    for name, receipt in receipts.items():
+        native_input_receipt(seed / name, receipt["journal"], receipt)
+
+
+def prepare(root, seed, snapshot, layout, binaries, operation, boundary, native_receipt):
     root.mkdir()
     native = root / ("native/native.db" if layout == "four" else "native.db")
     native.parent.mkdir(exist_ok=True)
-    audit.snapshot_database(seed / "native.db", native)
+    copied = copy_native_input(seed / "native.db", native, native_receipt)
     source = lambda role: snapshot / f"Cognitive/{role}.db"
     extra = None
     if layout == "one":
@@ -106,7 +112,7 @@ def prepare(root, seed, snapshot, layout, binaries, operation, boundary):
         extra = split, delivery
     else:
         raise ValueError("unknown layout")
-    return paths, argv, work, index, native, extra
+    return paths, argv, work, index, native, extra, copied
 
 
 def journal_mode(path, journal):
@@ -211,23 +217,38 @@ def execute(base, revision, args):
             retain()
         seeds = {}
         references = {}
+        native_references = {}
         for entry in report["trials"]:
             boundary, journal, repetition, layout = (entry[key] for key in ("boundary", "journal", "trial", "layout"))
             entry["status"] = "started"
             retain()
             if boundary not in seeds:
                 seed = base / f"seed-{boundary}"
-                snapshot, seal, images, operation = sealed_seed(seed, binaries["seed"], boundary, args.timeout)
-                seeds[boundary] = seed, snapshot, seal, images, operation
-                report["seeds"][str(boundary)] = {"seal": seal, "original_file_sha256": images}
-            seed, snapshot, seal, images, operation = seeds[boundary]
+                snapshot, seal, receipts, operation = sealed_seed(seed, binaries["seed"], boundary, args.timeout)
+                seeds[boundary] = seed, snapshot, seal, receipts, operation
+                report["seeds"][str(boundary)] = {"seal": seal, "original_file_sha256": {
+                    name: receipt["main"]["sha256"] for name, receipt in receipts.items()},
+                    "original_file_receipts": receipts}
+            seed, snapshot, seal, receipts, operation = seeds[boundary]
+            verify_seed(seed, receipts)
             root = base / f"boundary-{boundary}-{journal.lower()}-{repetition}-{layout}"
-            paths, argv, work, index, native, extra = prepare(root, seed, snapshot, layout, binaries, operation, boundary)
+            paths, argv, work, index, native, extra, copied = prepare(
+                root, seed, snapshot, layout, binaries, operation, boundary, receipts["native.db"])
+            entry["native_clone"] = copied
             for filename in paths.values():
                 journal_mode(root / filename, journal)
             journal_mode(native, journal)
             entry["initial_outcome"] = verify_initial(work, index, operation, boundary, combined=layout == "one")
             entry["native_before"] = native_input_receipt(native, journal)
+            if entry["native_before"]["main"]["identity"] != copied["main"]["identity"]:
+                raise ValueError("native clone was replaced before measurement")
+            # Every trial in a boundary/journal group must read identical
+            # native input bytes, even after switching its journal mode.
+            native_key = boundary, journal
+            native_main = entry["native_before"]["main"]
+            native_value = (native_main["bytes"], native_main["sha256"])
+            if native_references.setdefault(native_key, native_value) != native_value:
+                raise ValueError("matched native input differs before measurement")
             entry["measurement"] = measured(argv, root, paths, timeout=args.timeout)
             retain()
             if entry["measurement"]["exit_code"] != 0:
@@ -240,9 +261,9 @@ def execute(base, revision, args):
             if boundary in references and observed["semantic"] != references[boundary]:
                 raise ValueError("matched layout operation semantics differ")
             references.setdefault(boundary, observed["semantic"])
-            if audit.verify_snapshot_manifest(snapshot) != seal or any(
-                    sha256(seed / name) != value for name, value in images.items()):
-                raise ValueError("original seed or cognitive seal changed")
+            verify_seed(seed, receipts)
+            if audit.verify_snapshot_manifest(snapshot) != seal:
+                raise ValueError("original cognitive seal changed")
             entry["status"] = "completed"
             retain()
             print(f"PASS {root.name}: matched original operation", flush=True)
