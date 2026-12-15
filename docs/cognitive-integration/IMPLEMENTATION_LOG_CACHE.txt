@@ -11181,3 +11181,95 @@ Next execute complete-checkout native checkpoint and single-file binding,
 installed compatibility and matched executable trials. Fixed ledger:
 three scoped passes, five partial, three open, one deferred.
 No topology selection, live robot execution, deployment or main merge.
+
+
+2026-12-15 — Audits 870ib–870ip: single-file publication integrity and
+native continuation readback.
+
+Starting HEAD d31f80503a0a1c19c7d73cb351500cb64426409f.
+Reviewed actual single-file role assembly, schema inventory/authorizer,
+publication, original C semantic seed boundary, stage transfer, and
+coordinated restore continuation contracts. Full historical workbook and
+log reread still outstanding.
+
+- 870ib c3b6a48d0ee8312c97ccec2d052637d7af37bb23:
+  refuse stale destination SQLite sidecars and hold cooperating destination
+  parent directory lock for entire assembly.
+- 870ic f9c1461cbd74439b9601130aa27a424a54525d72:
+  preserve original existing-main/symlink ValueError contract while
+  refusing additional sidecar conflicts.
+- 870id 50cf9bb65d6a57af253299f2a7e3a0569514422d:
+  six publication regression methods.
+- 870ie 7ca8001a403adc078340dc661579eec5e33cba22:
+  private staging uses held parent inode, identity revalidation,
+  descriptor-relative no-replacement publication and anchored cleanup.
+  On parent replacement, preserve unrelated new parent/stage; refuse
+  cleanup when the original stage identity is not identifiable.
+- 870if b526231570fe90e8cb34d60c706b4a6e6f9fa84b:
+  two replacement-parent/stage tests.
+- 870ig a792fc819a2154813021fb230b6a157ae9719d4a:
+  require original and merged SQLite-resolved dependencies before
+  publication, not merely in later runtime fixture.
+- 870ih 5e2a4e6e64bd221730120dac48c0f9241d90f6fd:
+  runtime fixture imports shared comparator; driver blob
+  37dcc271f9c73841a0afb7d1e81836fb0ef1f568.
+- 870ii 9e5f7070c4c95485a6881436ebb12e29403ccc21:
+  early rejection of unverified source programs and ASCII case-aware
+  explicit role renaming.
+- 870ij 6dc6bfc911f80d6aefdef342f5a5e74569f240cb:
+  three further actual assembly publication methods (unresolved source
+  trigger, unexpected merged dependency, case-insensitive FK rename).
+- 870ik 811e591df62b0536ff5e31756b219c3a2bb7db95:
+  original C continuation driver now checks exact independently verified
+  cursor/checksum, all logical role images across resumed original and
+  restored paths, and no role-image change after receipt replay.
+  Driver blob 83e6448aa401abd39c3eaf7610467cb4d0e58c79. Source-inspected;
+  native execution remains unverified, same 32 planned cases.
+- 870il fc9e2e6259ac2734a75940330806934b5feb864b:
+  closed candidate read-only identity/schema/catalog/integrity readback.
+- 870im db969f92beaab8f187a46afb900ebd14b575bf97:
+  two readback/report-authority methods, including isolated schema
+  addition, changed role metadata/lineage, and removed payload row.
+- 870in 5635572b847e3663a334167553e61df3ebaefa11:
+  shared typed-row comparator verifies original role and renamed table
+  shapes, all values including generated values and rowids, and exact
+  allocation sequences after candidate closes. Original source metadata,
+  not assembly report, remains authoritative. Source seal rechecked
+  after final readback. Offline scan cost not measured at scale.
+- 870io 28a803aacd6f6e2bb632abd41ec1500620bd797d:
+  extend readback cases to same-count payload mutation, sequence drift
+  and incomplete reported row inventory.
+- 870ip 20d267af4e9101505c3ccdc28595de1b52a989b6:
+  Phase G ledger records exact scope and evidence limits.
+
+Verification: final single-file module 6eef966692c19ea43d0dc6967846c79baf422e7a
+(28542 bytes), publication test d37feb3ff7efab618352c4862a18b774e657a839
+(13537 bytes), prior assembly test 595bf8950d64aa37732c1ec7a73d4dcb2fc0fce0
+(10964 bytes) all reconstructed and Git SHA-1 blob matched locally.
+Ran python -m unittest -v r2_cognitive_single_file_test
+r2_cognitive_single_file_publication_test in the reconstructed harness:
+17/17 methods passed (13 new, four prior reruns). Earlier extract-only
+checks (6/6, 8/8, 11/11) and interim module runs are not additive.
+Actual schema_catalog extract from 93077d583e9dd1dd9c12aa71ed048516d2187d7d
+(8645 chars; FNV-1a a636b632) matched; actual cooperating directory-lock
+and path helpers from audit dcc63762c0aa9b706f55f18e733c22b9150abdf5 were
+reconstructed. Remaining native snapshot creation/seal verification was
+explicitly substituted with small synthetic backup/digest adapter in the
+local harness. Repository tests call actual audit owner, but full audit
+dependency chain not executed. Synthetic role payloads, actual complete
+single-file build and published-file readback. Old exact assembly blob
+3266cde6a020bf7fd14167ba3080ded120722cd2 reconstructed and SHA-1 matched;
+both old negative controls reproduced (publication beside stale WAL,
+publication of same-count changed payload). Corrected module refused
+both. Existing split assembly caller of shared copy_table not rerun.
+
+Current direct git ls-remote failed "Could not resolve host: github.com";
+pkg-config reports missing libpulse metadata. Original C seed/single-file
+binding, coordinated restore, full native suite, legacy/installed
+compatibility, complete native schema inventory, real V40 resource and
+accuracy evaluation remain open. G03 partial strengthened; fixed ledger
+remains three scoped passes, five partial, three open, one deferred.
+No production C owner change, main merge, topology decision, live robot
+execution or physical deployment. Next execute original C single-file
+binding and coordinated restore with complete source dependencies, rerun
+split assembly, installed migration/rollback and matched workloads.
