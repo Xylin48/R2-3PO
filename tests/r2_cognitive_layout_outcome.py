@@ -17,7 +17,7 @@ import stat
 STAGES = ("ci_extended_manifest_v1", "ci_extended_frame_v1", "ci_extended_verify_v1")
 
 
-def native_input_receipt(path, journal, previous=None):
+def native_input_receipt(path, journal, previous=None, *, allow_read_sidecars=False):
     """Verify the private native payload without opening SQLite.
 
     A stopped WAL-mode read-only connection can create an empty WAL and
@@ -27,6 +27,9 @@ def native_input_receipt(path, journal, previous=None):
     The caller owns the stopped disposable fixture, not a live store.
     None is permitted only when first sealing a stopped original seed;
     its exact header selects the journal mode for subsequent readback.
+    A continuation baseline taken after read-only verification may opt in
+    to the same empty-WAL/SHM allowance. Original seed sealing and cloning
+    remain strict unless that explicit option is supplied.
     """
     if journal not in (None, "DELETE", "WAL") or (journal is None and previous is not None):
         raise ValueError("unknown native input journal mode")
@@ -57,7 +60,7 @@ def native_input_receipt(path, journal, previous=None):
             sidecar = file_info(file)
         except FileNotFoundError:
             continue
-        if previous is None or journal != "WAL" or suffix == "-journal" or (
+        if (previous is None and not allow_read_sidecars) or journal != "WAL" or suffix == "-journal" or (
                 suffix == "-wal" and sidecar.st_size != 0):
             raise ValueError("unexpected native input sidecar: " + file.name)
         sidecars[suffix] = sidecar.st_size
