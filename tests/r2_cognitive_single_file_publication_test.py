@@ -1,6 +1,7 @@
 """Real single-file assembly publication on private synthetic role schemas."""
 from contextlib import closing
 import os
+import shutil
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -130,6 +131,56 @@ class SingleFilePublicationTests(unittest.TestCase):
         self.assertTrue(self.output.is_file())
         with closing(sqlite3.connect(self.output.as_uri() + "?mode=ro", uri=True)) as db:
             single.check_integrity(db)
+        self.unchanged()
+
+
+    def test_replaced_parent_never_redirects_publication_or_cleanup(self):
+        original = single.build
+        moved = self.root / "moved-parent"
+        replacements = []
+
+        def build(*args):
+            result = original(*args)
+            stage, = self.destination.glob(".r2-layout-*")
+            self.destination.rename(moved)
+            self.destination.mkdir()
+            replacement = self.destination / stage.name
+            replacement.mkdir()
+            (replacement / "keep").write_bytes(b"unrelated replacement")
+            replacements.append(replacement)
+            return result
+
+        with patch.object(single, "build", build):
+            with self.assertRaisesRegex(OSError, "directory identity changed"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(moved.iterdir()), [])
+        self.assertEqual((replacements[0] / "keep").read_bytes(), b"unrelated replacement")
+        shutil.rmtree(replacements[0])
+        self.unchanged()
+
+    def test_replaced_stage_is_not_removed_by_cleanup(self):
+        original = single.build
+        moved = self.destination / "moved-stage"
+        replacements = []
+
+        def build(*args):
+            result = original(*args)
+            stage, = self.destination.glob(".r2-layout-*")
+            stage.rename(moved)
+            stage.mkdir()
+            (stage / "keep").write_bytes(b"unrelated stage")
+            replacements.append(stage)
+            return result
+
+        with patch.object(single, "build", build):
+            with self.assertRaisesRegex(ValueError, "cleanup refused"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertTrue((moved / "prototype.db").is_file())
+        self.assertEqual((replacements[0] / "keep").read_bytes(), b"unrelated stage")
+        shutil.rmtree(replacements[0])
+        shutil.rmtree(moved)
         self.unchanged()
 
 
