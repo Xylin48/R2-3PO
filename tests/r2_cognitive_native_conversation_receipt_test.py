@@ -128,8 +128,8 @@ class ConversationReceiptTests(unittest.TestCase):
             preserve(before, receipt(self.root), "rollback")
         self.sql("UPDATE r2_log_events SET memory_saved=1 WHERE id=1")
         self.sql("DELETE FROM r2_log_pending_conversations WHERE event_id=2")
-        with self.assertRaisesRegex(ValueError, "evidence lost or changed"):
-            preserve(before, receipt(self.root), "rollback")
+        with self.assertRaisesRegex(ValueError, "event lacks pending or archived evidence"):
+            receipt(self.root)
 
     def test_allocation_high_water_and_reuse_refused(self):
         self.sql("UPDATE sqlite_sequence SET seq=20 WHERE name='r2_log_events'")
@@ -155,6 +155,18 @@ class ConversationReceiptTests(unittest.TestCase):
         self.sql("DELETE FROM r2_log_pending_conversations")
         self.sql("INSERT INTO r2_log_pending_conversations VALUES(999,'user','assistant')")
         with self.assertRaisesRegex(ValueError, "invalid native conversation row"):
+            receipt(self.root)
+
+    def test_exact_already_published_pending_replay_and_missing_both_payloads(self):
+        self.sql("INSERT INTO r2_log_pending_conversations "
+                 "SELECT event_id,user_text,assistant_text FROM r2_log_conversations WHERE event_id=1")
+        before = receipt(self.root)
+        self.assertTrue(before["records"][0]["pending"])
+        self.assertEqual(before["records"][0]["archive_id"], 1)
+        self.sql("DELETE FROM r2_log_pending_conversations WHERE event_id=1")
+        preserve(before, receipt(self.root), "acknowledge")
+        self.sql("DELETE FROM r2_log_conversations WHERE event_id=1")
+        with self.assertRaisesRegex(ValueError, "event lacks pending or archived evidence"):
             receipt(self.root)
 
     def test_missing_owner_and_sequence_below_actual_id_refused(self):
