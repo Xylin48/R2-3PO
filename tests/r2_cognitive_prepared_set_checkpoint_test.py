@@ -80,6 +80,10 @@ def run_journal(journal):
             stack.enter_context(patch.multiple(module, load_manifest=binding,
                                                require_current_source=require_source,
                                                require_current_target=require_target))
+        # The explicit toy schema does not contain a retained event stream.
+        # Real enrolled projection history is tested without this substitute.
+        stack.enter_context(patch.object(split, "verify_history_cut",
+            lambda source, target, delivery: require_target(source, target, delivery, require_source(source, delivery))))
 
         def verify(root, cut):
             assert cut == CUT and binding(root) == DELIVERY
