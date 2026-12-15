@@ -45,11 +45,12 @@ def checked(argv, cwd, env, timeout):
 
 def run_job(job, binaries, isolated, env, timeout, root=ROOT):
     if job.mode == "single-file":
-        from r2_cognitive_single_file_runtime import run_extended_delivery, run_prepared
-        run_prepared(isolated, binaries[PREPARE], binaries[SINGLE], env=env, timeout=timeout)
-        run_extended_delivery(isolated, binaries[SEED], binaries[SINGLE], env=env, timeout=timeout)
-        return
-    if job.mode == "classification":
+        driver = root / "tests" / "r2_cognitive_single_file_runtime.py"
+        print(f"DRIVER {driver.relative_to(root)} {blob(driver)}", flush=True)
+        argv = [sys.executable, "-B", driver, "--prepare", binaries[PREPARE],
+                "--probe", binaries[SINGLE], "--seed-builder", binaries[SEED],
+                "--output-dir", isolated, "--timeout", str(timeout)]
+    elif job.mode == "classification":
         seed = isolated / "seed"
         seed.mkdir()
         checked([binaries[SEED], "--seed-compatibility", seed, "1"], isolated, env, timeout)
