@@ -2,8 +2,10 @@
 
 Requires the compiled cognitive_extended_semantic_runtime,
 cognitive_prepared_aux_binding_runtime and cognitive_prepared_extended_lane_runtime
-fixtures. No production R2 process or original native store is opened. This uses the seed's one native
-fixture database, not a complete installed five-native-database set.
+fixtures. Default mode retains the seed's one synthetic native database.
+The optional native template is a sealed detached five-owner installation
+created by the exact executable fixture. Only independent copies are
+seeded and resumed; no installed user store or live R2 is opened.
 """
 import argparse
 from contextlib import closing, ExitStack
@@ -18,6 +20,9 @@ from r2_cognitive_split_index_experiment import assemble_index, enroll_index, op
 from r2_cognitive_prepared_cut_verification import check_cut, CURSORS
 from r2_cognitive_split_restore_publication_test import fail, no_stage
 from r2_cognitive_split_restore_experiment import verify_cut
+from r2_cognitive_installed_native_seed import (
+    INSTALLED_NATIVE, MEMORY, template_receipt, verify_installed_seed,
+)
 
 NATIVE = ("native.db",)
 
@@ -54,10 +59,10 @@ def stage_state(path, manifest):
     )
 
 
-def resume_extended(binary, root, cut, delivery, boundary):
+def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, native_memory="native.db", initialized=False):
     """Execute the original detached C lane after publication, never on the sealed snapshot."""
     work = root / "workspace.db"
-    native = root / "native/native.db"
+    native = root / "native" / native_memory
     [(receipt, manifest, operation)] = read_rows(work,
         "SELECT receipt,manifest,operation FROM ci_extended_decision_v1 WHERE state=1")
     [quota] = read_rows(work, "SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta")
@@ -78,8 +83,13 @@ def resume_extended(binary, root, cut, delivery, boundary):
         assert len(initial_stage[1]) == 1 and initial_stage[1][0][0] == total and initial_stage[1][0][3] == 1
     assert before[0] == [(operation, 1)]
     assert bool(before[1]) == (boundary == 4) and bool(before[2]) == (boundary == 4)
-    native_rows = logical_image(native)
-    markers = tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
+    def native_images():
+        return tuple((name, logical_image(root / "native" / name)) for name in native_names)
+    native_rows = native_images()
+    marker_paths = [root / prepared.MANIFEST, root / "native" / prepared.WITNESS]
+    if initialized:
+        marker_paths.append(root / "native" / prepared.INITIALIZED)
+    markers = tuple(p.read_bytes() for p in marker_paths)
     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
             ]
@@ -100,8 +110,8 @@ def resume_extended(binary, root, cut, delivery, boundary):
             current, = source.execute(f"SELECT after_id,digest FROM {CURSORS[0]}").fetchall()
         verify_cut(root, current, delivery)
         assert current[0] >= cut[0]
-        assert native_rows == logical_image(native)
-        assert markers == tuple(p.read_bytes() for p in (root / prepared.MANIFEST, root / "native" / prepared.WITNESS))
+        assert native_rows == native_images()
+        assert markers == tuple(p.read_bytes() for p in marker_paths)
         return result, current, transfer
     first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
     assert transfer == ({1: 2 * total + 2, 2: 2 * total - 1}.get(boundary, 0)), (boundary, total, transfer)
@@ -125,14 +135,29 @@ def resume_extended(binary, root, cut, delivery, boundary):
     return first, final_cut, transfer, after, finished_stage, final_roles
 
 
-def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
+def run(binary, seed_builder, extended_binary, boundaries=None, native_template=None):
+    if not __debug__:
+        raise RuntimeError("checkpoint acceptance requires Python assertions")
+    template = None if native_template is None else Path(native_template).absolute()
+    initialized = template is not None
+    native_names = INSTALLED_NATIVE if initialized else NATIVE
+    native_memory = MEMORY if initialized else "native.db"
+    boundaries = tuple(boundaries or ((3, 4) if initialized else (1, 2, 3, 4)))
+    if len(set(boundaries)) != len(boundaries) or not set(boundaries) <= set((3, 4) if initialized else (1, 2, 3, 4)):
+        raise ValueError("invalid seed boundaries for selected native fixture")
+    original_template = template_receipt(template) if initialized else None
     checks = 0
     for boundary in boundaries:
         with tempfile.TemporaryDirectory(prefix="r2-prepared-set-runtime-") as directory:
             seed = Path(directory) / "seed"
             seed.mkdir()
-            subprocess.run([seed_builder, "--seed-compatibility", str(seed), str(boundary)],
-                           check=True, timeout=300)
+            if initialized:
+                prepared.audit._copy_marker(template / MEMORY, seed / "native.db")
+            subprocess.run([seed_builder, "--seed-installed" if initialized else "--seed-compatibility",
+                            str(seed), str(boundary)], check=True, timeout=300)
+            if initialized:
+                verify_installed_seed(template / MEMORY, seed / "native.db")
+                assert template_receipt(template) == original_template
             seed_names = ("index", "work", "queue", "native.db")
             seed_bytes = {name: (seed / name).read_bytes() for name in seed_names}
             for journal in ("DELETE", "WAL"):
@@ -142,11 +167,16 @@ def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
                 delivery = enroll_index(live, assemble_index(seed / "index", live))
                 (live / "native").mkdir()
                 for original, destination in (("work", "workspace.db"), ("queue", "queue.db"),
-                                              ("native.db", "native/native.db")):
+                                              ("native.db", "native/" + native_memory)):
                     clone(seed / original, live / destination)
+                if initialized:
+                    for name in native_names:
+                        if name != native_memory:
+                            prepared.audit._copy_marker(template / name, live / "native" / name)
+                    prepared.audit._copy_marker(template / prepared.INITIALIZED, live / "native" / prepared.INITIALIZED)
                 marker = live / "native" / prepared.WITNESS
                 marker.write_bytes(b"R2CISET1" + b"".join(delivery.identity()[:4]))
-                db_names = [*(f"{role}.db" for role in prepared.ROLES), "native/native.db"]
+                db_names = [*(f"{role}.db" for role in prepared.ROLES), *(f"native/{name}" for name in native_names)]
 
                 def dump(root):
                     result = {}
@@ -158,7 +188,7 @@ def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
 
                 def probe(root, mode="normal", job=0):
                     argv = [binary, str(root / prepared.MANIFEST), str(root / "native"),
-                            *(str(root / f"{role}.db") for role in prepared.ROLES), mode, str(job)]
+                            *(str(root / f"{role}.db") for role in prepared.ROLES), mode, str(job), *map(str, quota)]
                     p = subprocess.run(argv, capture_output=True, text=True, timeout=90)
                     assert p.returncode == 0, (journal, mode, job, p.returncode, p.stdout, p.stderr)
                     values = tuple(map(int, p.stdout.strip().split(":")))
@@ -173,6 +203,7 @@ def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
                     assert dbs["workspace.db"].execute(
                         "SELECT count(*) FROM ci_extended_decision_v1 WHERE state=1"
                     ).fetchone() == (1,)
+                    [quota] = dbs["workspace.db"].execute("SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta").fetchall()
                     jobs = dbs["queue.db"].execute("SELECT id,state,episode FROM ci_job ORDER BY id").fetchall()
                     original = dump(live)
                     normal = probe(live)
@@ -195,13 +226,13 @@ def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
                         calls.append(cut)
                         return True
 
-                    selected = prepared.checkpoint_set(live, snapshot, NATIVE, initialized=False,
+                    selected = prepared.checkpoint_set(live, snapshot, native_names, initialized=initialized,
                                                        verifier=verify)
                     cut, _, _ = prepared.checked_record(snapshot, selected)
                     assert calls == [cut] and dump(live) == original
                     assert prepared.restore_set(snapshot, restored, selected, verifier=verify) == delivery
                     assert calls == [cut, cut]
-                    assert prepared.record(restored, cut, NATIVE, False) == selected
+                    assert prepared.record(restored, cut, native_names, initialized) == selected
                     assert verify(restored, cut) and dump(live) == original
                     checks += 1
 
@@ -223,13 +254,17 @@ def run(binary, seed_builder, extended_binary, boundaries=(1, 2, 3, 4)):
                 # The sealed source remains immutable. Compare resumed restored state
                 # with the independently retained uninterrupted fixture, after the
                 # negative restore cases have finished and all Python handles close.
-                expected = resume_extended(extended_binary, live, cut, delivery, boundary)
-                actual = resume_extended(extended_binary, restored, cut, delivery, boundary)
+                expected = resume_extended(extended_binary, live, cut, delivery, boundary, native_names, native_memory, initialized)
+                actual = resume_extended(extended_binary, restored, cut, delivery, boundary, native_names, native_memory, initialized)
                 assert actual == expected, (boundary, journal, actual, expected)
                 assert prepared.checked_record(snapshot, selected)[0] == cut
                 checks += 1
                 assert all((seed / name).read_bytes() == image for name, image in seed_bytes.items())
-    print(f"original C prepared-set checkpoint and continuation: {checks}/{checks} cases passed")
+    if initialized:
+        assert template_receipt(template) == original_template
+    scope = "five initialized native owners" if initialized else "one synthetic native owner"
+    print(f"original C prepared-set checkpoint and continuation ({scope}): {checks}/{checks} cases passed")
+    return checks
 
 
 if __name__ == "__main__":
@@ -238,6 +273,8 @@ if __name__ == "__main__":
     parser.add_argument("--seed-builder", required=True, type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--extended-binary", required=True, type=lambda name: str(Path(name).resolve()))
     parser.add_argument("--boundary", action="append", type=int, choices=(1, 2, 3, 4),
-                        help="Select seed boundary; default: all four")
+                        help="Select seed boundary; default: all four, or installed boundaries 3 and 4")
+    parser.add_argument("--native-template", type=Path,
+                        help="Sealed detached native-only fixture produced by exact executable initialization")
     args = parser.parse_args()
-    run(args.binary, args.seed_builder, args.extended_binary, args.boundary or (1, 2, 3, 4))
+    run(args.binary, args.seed_builder, args.extended_binary, args.boundary, args.native_template)
