@@ -10937,3 +10937,40 @@ three open, one deferred). No production C changes, topology decision,
 main merge, live R2 execution or deployment. Next execute the exact
 checkpoint and single-file jobs with full native dependencies, then
 the remaining acceptance suite and matched resource workloads.
+
+### 2026-12-14 — Audits 870gr–870gu: complete four-boundary continuation fixture
+
+Starting tip e050bac09e48763195f21f4531b5bdd74f3e8e12.
+Reviewed the actual prepared stage transfer owner, original C fixture
+argument and output contract, bounded frame and independent verification
+sequence, and retained original decision/result replay readers.
+
+- 870gr e0b1c3b31cd8ec4acab3966ae28f6b09dc3986cc:
+  add opt-in resume mode to the original C prepared extended lane fixture.
+  Complete the actual bounded stage transfer and verification before
+  entering the unchanged native freshness path. Existing mode outputs
+  remain unchanged.
+- 870gs 43e29156084eca8aa996baa5734a7a066f768df4:
+  extend matched post-restore continuation comparisons to all four
+  original seed boundaries in both journal modes. Check exact retained
+  frame prefix, completed frame payloads, verified extent and independent
+  transfer counts, fresh observations, result, proof, and projection cut;
+  repeat with zero native reads and no changed stage or result.
+- 870gt 66c6d30bb05eff086b8ab05ab2177a178132e75f:
+  bound the stage loop before increment and require clean native and
+  prepared connections after each original transfer step.
+- 870gu 60239ee38910f4cec552372f7eeac272fe747148:
+  Phase G ledger records the superseding 32-case planned scope.
+
+Final exact Python driver blob b1857fdca8ca858af1b4f23d2f440cb7067d3572
+matched locally and syntax compilation passed. C fixture blob
+310e320bdc36d12d7786942eca0bb3648aeff0ed inspected but not compiled
+against complete source. Original C seed and lane tests remain unrun:
+32 planned coordinated cases versus original six (26 additional planned,
+not passed), including eight matched continuation comparisons. Full
+native build, five-native-store restore, resource measurements and
+workbook reread remain open. No production C owner changes or topology
+selection, deployment, live R2 execution, or main merge. G07/G11 remain
+open; acceptance ledger unchanged. Next obtain complete checkout and
+run the actual native checkpoint fixture, single-file binding fixture,
+and remaining acceptance suite, then matched resource evaluation.
