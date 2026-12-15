@@ -10974,3 +10974,97 @@ selection, deployment, live R2 execution, or main merge. G07/G11 remain
 open; acceptance ledger unchanged. Next obtain complete checkout and
 run the actual native checkpoint fixture, single-file binding fixture,
 and remaining acceptance suite, then matched resource evaluation.
+
+
+### 2026-12-15 — Audits 870gw–870hag: authenticated paired projection and full V40 conversation coverage
+
+Starting tip 62c9c0fbcb2529913aba43a6b0892b44b117341f.
+Reviewed current grouped projection, role enrollment/manifest, source
+capture, target receipt and ACK, independent readback, native C role/group/
+cut owners, runtime plan and workload receipt/driver contracts.
+
+- 870gw 396aee8cc8050cab9ecfa45276df53d13b801bd1:
+  Python paired-cut owner requires exact source group first/last/digest
+  for each target receipt. Source BEGIN IMMEDIATE spans target commit;
+  target snapshot spans independently committed source ACK. Validate
+  seed and complete final canonical rows at relevant boundaries. Keep
+  target-only structural inspection distinct from paired acceptance.
+  Blob d50f965b2f5924868706a942b68d43a7007230ca.
+- 870gx 665cdb657395b4d6e4f9295f4fec3ed53ddd9f21 and
+  870gy 3a5bef1df2186b769a2ab7698cdbf068a5536942:
+  independent checker verifies exact ordered receipts, canonical row
+  types/values, exact event images, replacement spans and stream
+  high-water; correct embedded NUL check. Blob
+  ba5220ecc258e971e421ec22265a973f725bd9a2.
+- 870gz 8422f1a2462f75494b36aeb64975e02f6d1d9015:
+  actual detached enrolled SQLite regression; five unit methods passed
+  in DELETE/WAL (ten journal subtests). Real separate connection
+  competing write refused during publication; target read transaction
+  retained through source ACK commit. Old exact owner and checker blobs
+  56ff15c524a5e6a8ab087f1b2e321b2f26d13c75,
+  9aa750263b882de354b0b33a796da8d3ff4f9172 both accepted merged receipts
+  in both journals; corrected versions refuse. Test blob
+  2612c173d9daf0717e16b5beb2f32e4aa58cf64f.
+- 870haa 6769943b19d72622e3159f5346f5784e1237c3ea:
+  cross-language regression against native prepared-cut C component.
+  Exact local C fixture 3fc907de43c3aea20fe48f9bd315b55f0b58a5fc
+  and complete three-header graph
+  c8661aa3f42001ee1c0f3a0a06be69ebeb11d138,
+  7dd8a5becfeb732e2b06164b5dda8ed25f0781b9,
+  5b00765f0baa09b4df516888c5108a1349fedf0e matched repository blobs.
+  Compiled strict C11; 20/20 actual C checks passed on Python-enrolled
+  detached files, then reran 20/20 ASan/UBSan. Driver blob
+  1226d8716bc915475a3b0da0e9a0944639d3c951.
+- 870hab e0c2d75f6ad9f22fb67048fabbc6e72bd62883a8 and
+  870hac b5f36d7e050e162d73f272cc3edbca6c063308e4:
+  register cross-language job with shared existing C cut dependency,
+  retain independent prepared-cut job, reject missing driver. Exact
+  local planner 1add705f2ccea35774f6f7d13656f44a94d5632b
+  and runner 7d1c2e59d2c060dde7b1f649b203a3d5aff28d32 verified
+  against synthetic inventory; actual selected new job compiled and
+  passed 20/20 C checks again. Full updated planner-test suite not run.
+  Test blob 5a381c199677a5b5e5ef0258396c0dba8b62f07a.
+- 870had 91581d1dd0ca70c556e328ea3eb1254f3d3b9ce8:
+  retain complete archived conversation snapshot count and separate
+  unassigned content/identity receipt; reject incomplete coverage even
+  when both trials have identical unexpected rows. Old receipt blob
+  7de657179f42c150c0cea44656bfcc43ac09a92a falsely matched an extra
+  conversation; corrected blob 04bd5516b0ef19f1f9c90bc6c5c3998c581d2796
+  refuses the same input.
+- 870hae c4726ea6c2308b9f14a416cab8d6d6fa98ffb302:
+  preserve initial native conversation cohort before historical append,
+  independently include it in final receipt; original drain accounting
+  unchanged. Mixed driver blob 5c059effac2ed8ece45d192e6a5a404dc4207be8,
+  inspected but not executed.
+- 870haf e19d908be7beee979ad55b7b6ab9396a8e1d2faa:
+  three new receipt methods plus six existing passed, test blob
+  25715b5cf75a02b4557be8cc788768a7838279e5. Exact receipt and test modules
+  verified; combined rerun of all nine receipt and five group methods
+  passed 14/14.
+- 870hag 7156cae9bf304eaf63e481798cfa43c2278287d9:
+  Phase G ledger records scoped evidence and remaining gates.
+
+Python projection dependencies matched complete blobs:
+capture 0f01a63044c32e621fc8abeacead18bcd55a6621,
+delivery 2953bbbfe98917bf4c763cc4b890ca75be85e302,
+group 0a9c2dda81fcdc8f272d7c7f2c353f8bf1c6fb54,
+role 5984e8afd27e8ad5095787b2aacdbf51e4ed7a38.
+Only physical_catalog_digest extracted from the separately inspected
+single-file module blob 3266cde6a020bf7fd14167ba3080ded120722cd2.
+Payload schemas synthetic; actual projection owner and C cut code
+executed. New native cases 20, new group unittest methods five, new
+receipt methods three; sanitizer/runner and existing unit reruns are
+not additive distinct cases. Native toolchain SQLite 3.46.1, libcrypto
+3.5.7, json-c 0.18, Python 3.13. No original C-generated coordinated
+restore or actual V40 executable comparison claimed.
+
+Full checkout remains DNS-blocked and libpulse development metadata
+unavailable, so full native graph, original-C checkpoint/resume,
+installed-set migration/rollback, complete current schema inventory and
+matched executable resource/accuracy workloads remain open. Full
+five-volume/log reread not completed this workload. Fixed gate ledger
+unchanged: three scoped passes, five partial, three open, one deferred.
+No production C owner change, topology selection, main merge, deployment
+or live R2 execution. Next run exact complete-checkout native checkpoint
+and single-file binding jobs, remaining native suite and matched
+executable workload; retain receipt boundary and corpus coverage fixes.
