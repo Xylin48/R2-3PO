@@ -25,6 +25,23 @@ static inline int r2_ci_job_input_valid(const R2CIRevision *r)
         r->revision>0 && r->observation>=r->revision;
 }
 
+/* A resolved or absent record may dispose of a previously queued
+ * turn only if its observed content history can follow that receipt.
+ * Temporary unavailability and generation changes keep their original
+ * disposition semantics; they are not resolved content continuations. */
+static inline int r2_ci_job_observation_compatible(const R2CIRevision *input,const R2CIRevision *current)
+{
+    if(!r2_ci_job_input_valid(input) || !current ||
+        !r2_evidence_key_equal(&input->key,&current->key) ||
+        current->observation<input->observation) return 0;
+    if(current->status==R2_CI_RESOLVED)
+        return r2_ci_revision_continues(input,current);
+    if(current->status==R2_CI_MISSING)
+        return current->known==R2_CI_REV_MISSING && current->revision>input->revision &&
+            current->revision-input->revision<=current->observation-input->observation;
+    return 1;
+}
+
 /* Bind exact operation identity, including method version. A digest is
  * used for change detection, never for merging different native IDs. */
 static inline int r2_ci_job_bind(sqlite3_stmt *st,const R2CIRevision *r)
@@ -347,7 +364,7 @@ static inline int r2_ci_job_transition_using_tx(sqlite3 *db,R2CIQueueIdentityRea
     if (!db || !identity || !job || (state!=R2_CI_JOB_DEFERRED && state!=R2_CI_JOB_SUPERSEDED && state!=R2_CI_JOB_ACKED) ||
         (state==R2_CI_JOB_ACKED?episode<=0:episode!=0) ||
         (replacement && (state!=R2_CI_JOB_SUPERSEDED || !r2_ci_job_input_valid(replacement) ||
-            !r2_evidence_key_equal(&job->input.key,&replacement->key) ||
+            !r2_ci_revision_continues(&job->input,replacement) ||
             replacement->revision<=job->input.revision)) ||
         sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIJob old={0};int ok=r2_ci_job_read_using_tx(db,job->id,identity,context,&old)==1 && r2_ci_job_same_claim(job,&old);
@@ -382,7 +399,7 @@ static inline int r2_ci_job_transition_owned(sqlite3 *db,const R2CIJob *job,R2CI
     if(!db || !job || (state!=R2_CI_JOB_DEFERRED && state!=R2_CI_JOB_SUPERSEDED && state!=R2_CI_JOB_ACKED) ||
         (state==R2_CI_JOB_ACKED?episode<=0:episode!=0) ||
         (replacement && (state!=R2_CI_JOB_SUPERSEDED || !r2_ci_job_input_valid(replacement) ||
-            !r2_evidence_key_equal(&job->input.key,&replacement->key) ||
+            !r2_ci_revision_continues(&job->input,replacement) ||
             replacement->revision<=job->input.revision)) ||
         !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
@@ -550,9 +567,9 @@ static inline R2CIBindResult r2_ci_bind_turn_result_using(sqlite3 *db,const R2Ev
     rc=r2_ci_revision_refresh_using(db,&input->key,read,context,layout,layout_expected,
         (layout || target || additional)?r2_ci_consolidation_layout_bound:NULL,&b,&current,&p);
     if (rc) return rc==1?R2_CI_BIND_DEFER:R2_CI_BIND_ERROR;
-    /* A queued observation cannot be newer than the refreshed index
-       observation. Do not publish against a regressed registry. */
-    if (current.observation<input->observation) {
+    /* Refuse a regressed or conflicting content history before deciding
+       whether the exact queued work can be superseded. Keep the claim. */
+    if (!r2_ci_job_observation_compatible(input,&current)) {
         r2_evidence_scoped_release(&p);return R2_CI_BIND_ERROR;
     }
     int resolved=current.status==R2_CI_RESOLVED && p.page.count==1;
