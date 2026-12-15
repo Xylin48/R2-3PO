@@ -27,6 +27,15 @@ static inline int r2_ci_activity_scan_init(sqlite3 *db)
     return r2_ci_finish(db,ok);
 }
 
+static inline int r2_ci_activity_scan_read_tx(sqlite3 *db,int64_t id,R2CIActivityScan *out);
+
+static inline int r2_ci_activity_scan_same(const R2CIActivityScan *a,const R2CIActivityScan *b)
+{
+    return a->id==b->id && a->through==b->through && a->after==b->after &&
+        a->excluded_nonpositive==b->excluded_nonpositive && a->done==b->done &&
+        !memcmp(a->generation.bytes,b->generation.bytes,R2_EVIDENCE_GENERATION_BYTES);
+}
+
 /* A new scan is deliberate: later rescans can examine corrected source rows. */
 static inline int r2_ci_activity_scan_begin(sqlite3 *db,const R2EvidenceBounds *bounds,
     int64_t *out)
@@ -45,16 +54,20 @@ static inline int r2_ci_activity_scan_begin(sqlite3 *db,const R2EvidenceBounds *
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t id=sqlite3_last_insert_rowid(db);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1 && id>0;
+    R2CIActivityScan expected={.id=id,.through=bounds->through,.excluded_nonpositive=bounds->excluded_nonpositive,
+        .generation=bounds->generation,.done=bounds->through==0},actual={0};
+    if(ok) ok=r2_ci_activity_scan_read_tx(db,id,&actual)==1 && r2_ci_activity_scan_same(&expected,&actual);
     if (r2_ci_finish(db,ok)) return -1;
     *out=id;
     return 0;
 }
 
-static inline int r2_ci_activity_scan_read(sqlite3 *db,int64_t id,R2CIActivityScan *out)
+/* Read the actual stored state, including inside the owning write. */
+static inline int r2_ci_activity_scan_read_tx(sqlite3 *db,int64_t id,R2CIActivityScan *out)
 {
     if (!out) return -1;
     *out=(R2CIActivityScan){0};
-    if (!db || id<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    if (!db || id<=0) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT generation,through_id,after_id,done,excluded_nonpositive FROM main.ci_activity_scan WHERE id=?1;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
@@ -79,22 +92,34 @@ static inline int r2_ci_activity_scan_read(sqlite3 *db,int64_t id,R2CIActivitySc
     return found;
 }
 
+static inline int r2_ci_activity_scan_read(sqlite3 *db,int64_t id,R2CIActivityScan *out)
+{
+    if (!out) return -1;
+    *out=(R2CIActivityScan){0};
+    if (!db || id<=0 || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db)) return -1;
+    return r2_ci_activity_scan_read_tx(db,id,out);
+}
+
 /* Atomically record the examined position and any invalid-activity gap.
  * A stale scan reader cannot overwrite a newer checkpoint. */
 static inline int r2_ci_activity_scan_checkpoint(sqlite3 *db,const R2CIActivityScan *s,
     int64_t next,int done,int64_t gap)
 {
-    if (next<s->after || next>s->through || (done && next!=s->through) ||
+    if (!db || !s || s->id<=0 || s->done || s->after<0 || s->after>s->through ||
+        s->excluded_nonpositive<0 || !r2_evidence_generation_valid(&s->generation) || (done!=0 && done!=1) ||
+        next<s->after || next>s->through || (done && next!=s->through) ||
         (!done && next==s->after) || (gap && (gap<=s->after || gap>next)) ||
-        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"UPDATE main.ci_activity_scan SET after_id=?1,done=?2 WHERE id=?3 AND after_id=?4 AND done=0 AND generation=?5 AND through_id=?6;",-1,&st,NULL);
+    int rc=sqlite3_prepare_v2(db,"UPDATE main.ci_activity_scan SET after_id=?1,done=?2 WHERE id=?3 AND after_id=?4 AND done=0 AND generation=?5 AND through_id=?6 AND excluded_nonpositive=?7;",-1,&st,NULL);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int(st,2,done);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,s->id);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,s->after);
     if (rc==SQLITE_OK) rc=sqlite3_bind_blob(st,5,s->generation.bytes,R2_EVIDENCE_GENERATION_BYTES,SQLITE_TRANSIENT);
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,s->through);
+    if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,s->excluded_nonpositive);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     if (ok && gap) {
@@ -104,6 +129,19 @@ static inline int r2_ci_activity_scan_checkpoint(sqlite3 *db,const R2CIActivityS
         if (rc==SQLITE_OK) rc=sqlite3_step(st);
         ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(db)==1;
     }
+    /* The new gap and cursor are one receipt. A successful statement
+     * count does not prove that either survived the transaction. */
+    if(ok && gap) {
+        st=NULL;rc=sqlite3_prepare_v2(db,"SELECT reason FROM main.ci_activity_scan_gap WHERE scan_id=?1 AND native_id=?2;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->id);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,gap);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int64(st,0)==1;
+        if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
+        if(sqlite3_finalize(st)!=SQLITE_OK) ok=0;
+    }
+    R2CIActivityScan expected=*s,actual={0};expected.after=next;expected.done=done;
+    if(ok) ok=r2_ci_activity_scan_read_tx(db,s->id,&actual)==1 && r2_ci_activity_scan_same(&expected,&actual);
     return r2_ci_finish(db,ok);
 }
 
