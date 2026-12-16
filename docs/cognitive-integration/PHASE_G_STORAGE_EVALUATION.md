@@ -3460,3 +3460,96 @@ acceptance, measured resource superiority, or real-model quality is
 established here. The current environment lacks the complete native
 checkout and libpulse build metadata. Gate ledger unchanged: G01/G07/G11
 open, G02/G03/G04/G08/G09 partial, G05/G06/G10 scoped passes, G12 deferred.
+
+
+## 870rt–870ru — G01 derived-store compatibility and independent G02 catalog
+
+G01 source implementation f99c9242e2f02a2020871c331555ce5078fd705a:
+extend the existing explicit migration-closure fixture, not the production
+scheduler. The original r2_ci_scheduler_open_native_bound reads the native
+identity witness and r2_ci_scheduler_path_preflight checks original bindings
+before writable opens. An absent role is represented only by an in-memory
+preflight handle. The original core reports stage 2 (R2_CI_PREPARE_PREFLIGHT)
+and retains native operation without cognitive attachment. The new acceptance
+case requires that exact diagnostic only for enabled refusal; compile-disabled
+and runtime-disabled cases must not report a failed preparation.
+
+The fixed 24-case plan covers all seven nonempty missing-role subsets in
+each of the three startup configurations, plus three empty replacement
+cases in enabled mode. From the same sealed initialized native/derived
+installation, each private clone captures original identity, native rows,
+actions/diaries and derived durable history; retains original role files
+(including any existing sidecars) away from the active fixture path; requires
+native conversation, original write action and linked diary; rejects any
+recreated/mutated derived main, changed witness, new pending witness or
+nonempty derived journal/WAL payload. Missing roles may not acquire
+sidecars. After normal shutdown, reinstall the same original main/sidecar
+files (inode and digest checked), retain the native changes, run attached
+candidate again, and require exact current revision/digest anchored receipts
+for all intervening conversations, distinct episode identities, original
+durable history/tokens, and preserved action/diary/native installation.
+Retain each private workspace and evidence, including failed cases. The
+original workspace and selected seal remain unchanged. Existing native
+refusal/rollback cases and production code are unchanged.
+
+G01 scoped verification: three committed derived orchestration regression
+methods passed with real SQLite native shell writes and controlled startup
+and reconciliation callbacks. The positive matrix exercised all 24 planned
+cases; negative controls refused recreation, witness change, durable WAL
+and pending-witness publication, retaining failed private artifacts.
+Exact local source extract length/FNV-1a: new orchestration 5641/8b5070b1,
+existing helpers 3682/1f2d65b7, append_receipt 274/4dd87b3a; test setup
+3102/83c60ea5 and new methods 3899/6ae8f16d. Committed blobs
+ada7447171d162a3b64034d4c7ccf960546dde7f (closure),
+238f4ab678a875faaa1eb207889aa77ebc183345 (compatibility integration),
+df0eb5ba645428a921d6e81497cc7ee8f1740fc9 (tests).
+The full 24 refusal/24 recovery executable launches remain unexecuted.
+The retained original eight compatibility transitions, 30 native startup
+refusal/two recovery cases and ten cross-revision pending cases remain
+required; no gate promotion.
+
+G02 source implementation 7cf6620e0edacdf2b36b338dd104b56304caf817:
+the sealed catalog report can now independently inspect an existing exact
+candidate artifact, with explicit --source-root and --include-native.
+This avoids rerunning G01 merely to collect G02. Preserve all actual
+schema hashes and per-native-owner unresolved FK targets, EXPLAIN
+compilation failures, unresolved accesses and unobserved schema programs.
+Native catalog completeness is separate from the original derived
+declaration match; incomplete requested scope returns status 2, not a
+successful complete-catalog claim. The combined G01/G02 closure preserves
+both statuses and requires both for a successful combined exit.
+The catalog is read-only and the existing seal/lease checks are retained.
+Independent tree comparison found all 41 reviewed initializer header
+blob IDs match the actual candidate. This verifies source provenance,
+not actual database initialization.
+
+G02 verification: two committed new test methods passed against real
+SQLite shell catalogs and a controlled CLI collection callback: all five
+owners with complete observed dependencies; then missing FK target and
+invalid view correctly reported as incomplete in the affected owner,
+without contaminating the other four. Explicit source root/native scope
+forwarding and exit 2 verified. Exact source extracts: schema catalog
+9532/622ac8a9, completeness/exit helper 1672/211ba41c, CLI
+1668/03ee3710, new test methods 3117/9957c7c5. Blobs
+49a540d305dc7a52146dbf4710faeba3e674cf7a (inventory),
+36d089b125cfeb5aa5a6468802333b4f058a594f (report),
+8df0aa0239c285bdb8f9f6e460c7cd3732b63ca9 (tests).
+The original sealed-catalog integration and actual initializer catalog
+remain unexecuted here. Reproduce in a complete pinned checkout:
+
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_migration_closure_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_topology_inventory_test.py -v
+python3 tests/r2_cognitive_compatibility.py --candidate "$candidate" --native-owners --migration-closure --output-dir "$out/compat"
+python3 tests/r2_cognitive_topology_report.py --snapshot "$out/compat/initialized-catalog-sealed" --compare-original-runtime --source-root "$out/compat/new" --include-native > "$out/original-catalog.json"
+```
+
+Local git ls-remote returned DNS resolution failure; pkg-config found no
+libpulse entry (SQLite and C compiler are available). GitHub connector
+reads and non-forced commits are functional. Component verification used
+exact source extracts and controlled callbacks, not full builds. Fixed
+acceptance ledger unchanged: G05/G06/G10 scoped passes (3/11); G02/G03/
+G04/G08/G09 partial (5/11); G01/G07/G11 open (3/11); G12 deferred.
+Do not repeat G01/G02 source work without a material gap; next independent
+closure dependencies G03/G04 and G07. No main merge, deployment, storage
+selection or deferred subsystem integration.

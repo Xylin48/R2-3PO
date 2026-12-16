@@ -13501,3 +13501,28 @@ before drain; retained phase-bound transcripts and pinned acceptance.
 methods passed locally (41 scoped executions); native matrix remains
 unexecuted. Exact source identities, limitations and reproduce command
 in PHASE_G_STORAGE_EVALUATION.md 870rf–870rr. Gate ledger unchanged.
+
+
+=======================================================================
+16 DECEMBER 2026 — 870rt–870ru: G01/G02 IMPLEMENTATION CLOSURE
+=======================================================================
+f99c9242e2f02a2020871c331555ce5078fd705a — extend G01 actual executable
+compatibility fixture with 24 derived loss/empty-replacement cases, native
+conversation/action/diary during absence, exact same-file reinstatement
+and current anchored receipt reconciliation. Three scoped methods pass
+with actual SQLite shells and controlled callbacks (24 matrix cases and
+negative controls); no actual core refusal/restart launches.
+
+7cf6620e0edacdf2b36b338dd104b56304caf817 — independent exact-candidate
+sealed catalog CLI plus five-owner native dependency completeness; report
+derived declaration match separately from native completeness. Two scoped
+methods pass against real SQLite schema shells and controlled CLI
+collection. All 41 reviewed initializer blob IDs match the candidate
+tree. Source receipts, precise scope and commands in
+PHASE_G_STORAGE_EVALUATION.md 870rt–870ru. Local checkout DNS and libpulse
+pkg-config unavailable, connector source commits work. No full original
+build, catalog, native startup, migration or topology equivalence claim.
+
+Fixed ledger: 3 scoped passes, 5 partial, 3 open (G01/G07/G11), G12 deferred.
+Continue G03/G04 and G07 in workbook dependency order; preserve source and
+acceptance distinction. No main merge, deployment or topology selection.
