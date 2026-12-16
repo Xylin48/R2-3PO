@@ -44,6 +44,16 @@ for key in ("units", "slices", "fast_slices", "foreground_skips", "work_ms",
 
 
 
+# Model requests are actual fixture traffic, not estimates of inference calls
+# completed or token counts. Keep distinct process intervals.
+for phase in ("initial_process", "restart_process"):
+    for key in ("requests", "responses_observed", "responses_not_observed",
+                "request_text_bytes", "observed_response_text_bytes"):
+        METRICS[phase + "_model_" + key] = ("model_observation", "phases", phase, key)
+    for key in ("foreground_answer", "retrieval_planner", "formation", "concept_reasoning", "other"):
+        METRICS[phase + "_model_" + key] = ("model_observation", "phases", phase, "by_stage", key)
+
+
 def get_path(value, path):
     for key in path:
         if not isinstance(value, dict):
