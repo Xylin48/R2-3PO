@@ -13360,3 +13360,48 @@ mixed native measurement and real-model acceptance remain required.
 Do not merge, deploy, select a topology, or promote a gate based on
 these scoped tests. Fixed ledger: 3 scoped passes, 5 partial, 3 open,
 G12 deferred. Whole-phase source percentage remains unestablished.
+
+
+=======================================================================
+16 DECEMBER 2026 — 870pp–870px: WORKBOOK DEPENDENCY ORDER CORRECTION
+=======================================================================
+Resume Phase G from 84915852eda487a1349eed758cfb0624c08507b1 or newer
+verified HEAD. Do not reset. Creator directed that the existing workbook
+and closure criteria determine the workload; audits document implementation
+rather than replace the assigned objectives.
+
+G01: original eight-transition matrix retained, opt-in exact legacy
+duplicate dialogue and disabled-history backlog recovery added. Every
+current revision/digest requires its own distinct anchored episode.
+G02: 41 original initializer source blobs, 102 tables, 35 explicit
+indexes, 174 triggers, 106 grouped FKs mapped per original role.
+Strict sealed catalog checks now compare object ownership, role-local
+namespaces and composite FK declarations to the archived source. Five
+native owner catalogs retained under the same seal. Principal original
+C transaction/handoff trace recorded in PHASE_G_STORAGE_EVALUATION.md.
+G03/G04: matched original-host driver now requires two independent
+original three-role saved-cut rollback cases after alternate placement
+execution. Preserve current native owners and ordered dialogue, original
+derived cut, exact action and diary ownership; recover original pending
+and added native conversations; retain alternate bytes unchanged. No
+live rollback, topology selection or preservation claim for newer
+alternate-only derived decisions in the older cut.
+
+Three scoped local checks passed using committed source extracts
+(ownership 4358 bytes / FNV e7a68f0f; migration 2735 / 4c82ed63).
+SQLite schema/FK observations with controlled declarations; migration
+receipt checks with controlled callbacks. New committed regression entry
+point: tests/r2_cognitive_migration_inventory_test.py. Its full original
+header/source receipt and catalog integration were not executed locally.
+The original archived executable rollback driver is source-reviewed,
+not executed. Full checkout/native build remains unavailable here.
+Exact evidence, source commits and acceptance commands: corresponding
+870pp–870px sections of PHASE_G_STORAGE_EVALUATION.md.
+
+Fixed gate ledger unchanged: 3 scoped passes (G05/G06/G10), 5 partial
+(G02/G03/G04/G08/G09), 3 open (G01/G07/G11), G12 deferred. Actual full
+original compatibility and initialized catalog, host parity and
+projection/invalidation, restore, semantic/interruption, resource and
+real-model acceptance remain required. No invented total implementation
+percentage; do not treat a source change or scoped check as gate closure.
+No main merge, physical deployment, or deferred integration.
