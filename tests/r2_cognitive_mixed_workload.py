@@ -24,6 +24,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress, recent_priority_witness
+from r2_cognitive_model_observation import ModelObservation
 from r2_cognitive_native_writer import NativeWrite, append_native, summarize_writes
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
@@ -184,6 +185,35 @@ def stop_trial(process: subprocess.Popen) -> None:
 
 def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll",
           *, layout=None, template=None) -> dict:
+    # One observer per private trial. Late responses retain the original
+    # observer; a failed trial also keeps its available transcript.
+    observer = ModelObservation(fixture.CONVERSATION_OPENING)
+    with fixture.LocalOllama.lock:
+        if fixture.LocalOllama.request_observer is not None:
+            raise RuntimeError("model observation already attached")
+        fixture.LocalOllama.request_observer = observer
+    failure = None
+    try:
+        result = _trial(base, binary, url, enabled, args, observer_mode,
+                        layout=layout, template=template, model_observer=observer)
+    except BaseException as error:
+        failure = error
+        raise
+    finally:
+        with fixture.LocalOllama.lock:
+            fixture.LocalOllama.request_observer = None
+        try:
+            receipt = observer.retain(base / "model-transcript.json")
+        except Exception as error:
+            if failure is None:
+                raise
+            failure.add_note("Model transcript retention failed: " + str(error))
+    result["model_observation"] = receipt
+    return result
+
+
+def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode,
+           *, layout, template, model_observer) -> dict:
     assert observer_mode in ("poll", "endpoints")
     layout = layout or ("three-file" if enabled else "disabled")
     assert enabled == (layout != "disabled")
@@ -263,6 +293,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     restart = None
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
+    model_observer.set_phase("initial_process")
     log_path = base / "trial.log"
     with log_path.open("w") as log, ThreadPoolExecutor(max_workers=1) as writer:
         process_started = time.monotonic()
@@ -355,6 +386,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 old_stores = observed_stores()
                 old_history = observed_history()
                 old_rows, old_generation = native_snapshot(workspace)
+                model_observer.set_phase("restart_process")
                 log_path = base / "restart.log"
                 started = time.monotonic()
                 with log_path.open("w") as restart_log:
