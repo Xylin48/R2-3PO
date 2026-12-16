@@ -242,7 +242,8 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
                         for row in comparison["recent_priority_by_layout"].values())
             if getattr(args, "scenario_mix", False):
                 comparison["scenario_context_coverage"] = all(
-                    scenario_coverage(result["foreground_requests"], args.turns) for result in results)
+                    scenario_coverage(result["foreground_requests"], args.turns,
+                                      restart=getattr(args, "restart_foreground", False)) for result in results)
                 if not comparison["scenario_context_coverage"]:
                     reasons.append("one or more scripted scenario contexts incomplete")
             if args.concurrent_writes and any(not result["native_writer"]["transactions_overlapping_foreground"]
