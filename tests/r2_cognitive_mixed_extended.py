@@ -29,6 +29,7 @@ from r2_cognitive_mixed_workload import append_corpus, measured_topic, progress,
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_layout_fixture import layout_flags, activate_environment, projection_receipt, projection_quiet, physical_paths
+from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 
 PENDING, APPLIED, OBSOLETE = 1, 2, 3
 
@@ -70,7 +71,7 @@ def file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def seed(base: Path, binary: Path, url: str, boundary: int, *, installed_native=False) -> Path:
+def seed(base: Path, binary: Path, url: str, boundary: int, *, installed_native=False, sanitize=False) -> Path:
     workspace = base / "workspace"
     native = workspace / "R2" / "r2_memory.db"
     os.environ["R2_TEST_COGNITIVE"] = "0"
@@ -105,7 +106,7 @@ def seed(base: Path, binary: Path, url: str, boundary: int, *, installed_native=
             target.commit()
     seeder = base / "seed-semantic"
     compile_fixture(fixture.REPO / "tests/cognitive_extended_semantic_runtime.c",
-                    fixture.REPO, seeder, sanitize=False)
+                    fixture.REPO, seeder, sanitize=sanitize)
     subprocess.run([str(seeder), "--seed-installed" if installed_native else "--seed-executable",
                     str(seeded), str(boundary)], check=True, timeout=240)
     if installed_native:
@@ -465,7 +466,7 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
     return None
 
 
-def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", common=None) -> dict:
+def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", common=None, observer=None) -> dict:
     flags = layout_flags(layout)
     if layout == "disabled" or (layout != "three-file" and common is None):
         raise ValueError("alternate semantic host requires the common installed seed")
@@ -476,9 +477,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         if getattr(args, "installed_native", False):
             installed = json.loads((base / "installed-seed.json").read_text(encoding="utf-8"))
     else:
-        from r2_cognitive_mixed_adoption_matrix import install_common
         workspace = base / "workspace"
-        installed = install_common(base, common, layout)
+        installed = common["installed"]
         template_path = common["bootstrap_template"]
     def observed_history():
         return durable_history(workspace, **flags)
@@ -515,6 +515,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         assert not (historical & pressure)
         historical.update(pressure)
     original, _ = native_snapshot(workspace)
+    initial_corpus = corpus_receipt(original, {"seed": set(initial_rows), "historical": historical}, generation)
     assert all(original.get(key) == value for key, value in initial_rows.items()
                if expected == APPLIED or key != first_root)
     if expected == OBSOLETE:
@@ -526,11 +527,15 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     feedback_receipt = None
     disputed_followup = None
     scheduler_reports = []
+    with fixture.LocalOllama.lock:
+        model_request_start = len(fixture.LocalOllama.requests)
     os.environ["R2_TEST_COGNITIVE"] = "1"
     env = fixture.runtime_environment(workspace, url, 8192)
     activate_environment(env, layout)
     env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     for phase, turns in enumerate((2, args.turns)):
+        if observer is not None:
+            observer.set_phase("restart_process" if phase else "initial_process")
         log_path = base / f"phase-{phase}.log"
         with log_path.open("w") as output:
             process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
@@ -614,6 +619,14 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                         assert not drain["process_exited"] and drain["complete_at_last_sample"], disputed_followup
                         stage = drain["event_stages"][final_event]
                         assert stage["available_at_last_sample"] and stage["last_stages"]["acknowledged"], stage
+                    else:
+                        # The recall itself is an actual foreground experience.
+                        # An already-drained earlier cohort cannot certify it.
+                        markers.add(query or (PRESSURE_QUERY if args.crowd_recall else RECALL_QUERY))
+                        refresh_foreground(workspace, markers, cohorts)
+                        await_condition(process, log_path,
+                            lambda: not observed_progress(cohorts)["cohorts"]["foreground"]["remaining"],
+                            timeout=args.wait_seconds, poll_interval=.5)
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: status()[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -636,9 +649,17 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         preserve_history(accepted, observed_history(), f"mixed-adoption/phase-{phase}")
         if not phase:
             at_restart = status()
-            assert at_restart[0] == PENDING, "Operation must be pending at the restart boundary"
-            if args.boundary == 3 and expected == APPLIED:
-                assert at_restart[1] == 0 and at_restart[2] > 0
+            if common is None:
+                assert at_restart[0] == PENDING, "Operation must be pending at the restart boundary"
+                if args.boundary == 3 and expected == APPLIED:
+                    assert at_restart[1] == 0 and at_restart[2] > 0
+            else:
+                # The common sealed seed already witnesses the selected
+                # interrupted boundary. Faster layouts may finish before
+                # the second process; do not mislabel that as pending.
+                assert at_restart[0] in (PENDING, expected)
+                if at_restart[0] == APPLIED:
+                    assert at_restart == (APPLIED, 1, 53)
             before_restart, _ = native_snapshot(workspace)
     rows, current_generation = native_snapshot(workspace)
     assert current_generation == generation
@@ -664,7 +685,16 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         preserve_native_installation(installed["native_installation_after"],
                                      native_installation_receipt(workspace), "mixed-adoption/final")
     projection = projection_receipt(workspace, require_current=True) if flags["prepared_layout"] else None
+    final_corpus = corpus_receipt(rows, cohorts, generation)
+    assert final_corpus["unassigned"]["count"] == 0, "unexpected native conversation outside matched workload"
+    with fixture.LocalOllama.lock:
+        requests = list(fixture.LocalOllama.requests[model_request_start:])
+    controls = [foreground_request(payload, payload["messages"][-1]["content"])
+                for payload in requests if payload.get("messages") and
+                payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES)]
+    assert len(controls) == len(markers) and {item["marker"] for item in controls} == markers
     return {"physical_layout": layout, "initial": initial, "pending_at_restart": at_restart, "terminal": final,
+            "initial_corpus": initial_corpus, "corpus": final_corpus, "foreground_requests": controls,
             "installed_native_seed": installed,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
             "foreground_recall_receipt": recall_receipt,
