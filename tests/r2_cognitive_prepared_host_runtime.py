@@ -22,7 +22,7 @@ import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (
     archive, build, durable_history, native_owner_case, native_owner_history,
     native_snapshot, owner_model_trace, preserve_history, ro, run_case,
-    store_bytes, store_snapshot,
+    store_bytes, store_snapshot, migrated_history_receipt,
 )
 from r2_cognitive_native_installation_receipt import (
     append_receipt, native_installation_receipt, preserve_native_installation,
@@ -42,6 +42,7 @@ DRIVER = Path("tests/r2_cognitive_prepared_host_runtime.py")
 DISABLED = "The original native record survives the disabled host."
 FIRST = "The cedar cabinet contains the green compass."
 FOLLOWUP = "What color was the compass in the cedar cabinet?"
+ROLLBACK = "What color was the compass in the original cabinet record after rollback?"
 
 
 def write_json(path, record):
@@ -195,6 +196,96 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
             "projection": projection_receipt(workspace) if prepared else None}
 
 
+def rollback_original(base, candidate, current, detached, manifest, original, pending, url, sanitize, timeout):
+    """Independent original-placement rollback from one retained derived cut.
+
+    Native authority is the stopped experimental host's current native set.
+    The original three derived roles come together from the verified saved
+    cut, never a mixture of old index and newer workspace/queue. This fixture
+    does not publish a live rollback or claim preservation of newer alternate
+    derived-only decisions in the old cut. The experimental owner remains
+    available unchanged.
+    """
+    if audit.verify_snapshot_manifest(detached) != manifest:
+        raise ValueError("original rollback cut changed")
+    initial_rows, generation, _, _, _, initial_stores, initial_history = original
+    rows, current_generation = native_snapshot(current)
+    assert generation == current_generation
+    assert all(rows.get(key) == row for key, row in initial_rows.items())
+    added = set(rows) - set(initial_rows)
+    assert added
+    installation = native_installation_receipt(current)
+    conversations = native_conversation_receipt(current)
+    owners = native_owner_history(current)
+    current_derived = derived_bytes(current)
+    original_action = native_owner_case("detached-restore")[1]
+    matched_action = native_owner_case("matched-layout")[1]
+    action_digests = {name: digest(current / name) for name in (original_action, matched_action)}
+    base.mkdir()
+    binary = build(candidate, base, "original-rollback", True, sanitize)
+    sealed, restored = base / "sealed", base / "restored"
+    audit.create_snapshot_set(current / "R2", sealed,
+        gameboy_root=current / "Devices/GameBoyAdvance",
+        cognitive_paths={name: detached / name for name in audit.COGNITIVE_DATABASES})
+    rollback_seal = audit.verify_snapshot_manifest(sealed)
+    assert rollback_seal["status"] == "verified" and rollback_seal["cognitive_configured"]
+    receipt = audit.restore_snapshot_set(sealed, restored)
+    assert receipt["status"] == "restored" and not receipt["activated"]
+    assert receipt["cognitive_handoffs"]["status"] == "checked"
+    assert audit.verify_snapshot_manifest(restored) == rollback_seal
+    workspace = base / "workspace"
+    install_layout(restored, workspace, rollback_seal, "three-file", base)
+    for name in action_digests:
+        copy_original_action(current, workspace, name)
+    assert native_snapshot(workspace) == (rows, generation)
+    assert native_conversation_receipt(workspace) == conversations
+    assert native_owner_history(workspace) == owners
+    relocated = native_installation_receipt(workspace)
+    assert relocated["initialized"]["sha256"] == installation["initialized"]["sha256"]
+    for name, owner in installation["owners"].items():
+        other = relocated["owners"][name]
+        assert other["identity"] != owner["identity"]
+        for field in ("required_table", "generation", "schema_sha256", "application_id", "user_version"):
+            assert other[field] == owner[field], (name, field)
+    assert store_snapshot(workspace) == initial_stores
+    assert durable_history(workspace) == initial_history
+    with fixture.LocalOllama.lock:
+        fixture.LocalOllama.requests.clear()
+    run_case(binary, workspace, url, ROLLBACK, True, True, base / "rollback.log", timeout,
+             pending_ids=pending | added)
+    with fixture.LocalOllama.lock:
+        requests = list(fixture.LocalOllama.requests)
+    write_json(base / "rollback-model-requests.json", requests)
+    model = {"retrieval": matched_request(requests, ROLLBACK,
+             "internal associative-memory retrieval planner", prior=FOLLOWUP),
+             "answer": matched_request(requests, ROLLBACK, fixture.CONVERSATION_OPENING, prior=FOLLOWUP)}
+    final, final_installation, final_conversations = preserved_native(
+        workspace, rows, generation, relocated, conversations, owners, "original rollback")
+    new = set(final) - set(rows)
+    assert len(new) == 1 and final[next(iter(new))][-2:] == (ROLLBACK, fixture.REPLY)
+    history = durable_history(workspace)
+    preserve_history(initial_history, history, "original rollback")
+    assert store_snapshot(workspace) == initial_stores
+    recovered = migrated_history_receipt(workspace, added, pending, generation, history)
+    assert all(digest(workspace / name) == value for name, value in action_digests.items())
+    assert native_snapshot(current) == (rows, generation)
+    assert native_installation_receipt(current) == installation
+    assert native_conversation_receipt(current) == conversations
+    assert native_owner_history(current) == owners
+    assert derived_bytes(current) == current_derived
+    assert all(digest(current / name) == value for name, value in action_digests.items())
+    assert audit.verify_snapshot_manifest(detached) == manifest
+    assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(restored) == rollback_seal
+    result = {"scope": "independent original-placement rollback from retained derived cut and current native authority",
+              "original_cut": manifest["manifest_sha256"], "rollback_seal": rollback_seal,
+              "restore_receipt": receipt, "binary_sha256": digest(binary),
+              "native_installation": final_installation, "native_conversations": final_conversations,
+              "recovered_history": recovered, "model_receipts": model,
+              "experimental_source_unchanged": True}
+    write_json(base / "acceptance.json", result)
+    return result
+
+
 def exercise(base, candidate, url, sanitize, timeout):
     source_base = base / "source"
     source_base.mkdir()
@@ -228,6 +319,10 @@ def exercise(base, candidate, url, sanitize, timeout):
         install_layout(detached, target, manifest, layout, trial)
         copy_original_action(workspace, target, native_owner_case("detached-restore")[1])
         outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared, single)
+        if prepared or single:
+            outputs[name]["original_rollback"] = rollback_original(
+                trial / "original-rollback", candidate, target, detached, manifest,
+                original, pending, url, sanitize, timeout)
         write_json(trial / "acceptance.json", outputs[name])
         assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
         assert sealed_source_digests(workspace) == original_bytes
@@ -244,6 +339,8 @@ def exercise(base, candidate, url, sanitize, timeout):
             name, "common native revision/digest or delivery stages differ")
         assert comparable_model_controls(current["model_receipts"]) == comparable_model_controls(
             reference["model_receipts"]), (name, "model or request controls differ")
+    assert comparable_model_controls(outputs["four-role"]["original_rollback"]["model_receipts"]) == comparable_model_controls(
+        outputs["one-file"]["original_rollback"]["model_receipts"])
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
             "source_native_installation": original[2], "source_native_conversations": original[3],
             "matched": outputs, "source_and_seals_unchanged": True}
