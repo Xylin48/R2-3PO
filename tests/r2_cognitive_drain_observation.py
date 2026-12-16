@@ -26,6 +26,7 @@ class DrainObservation:
         self.resource_last = None
         self.events = None
         self.previous_sample_started_ms = None
+        self.recent_priority_witness = None
 
     def _record_events(self, elapsed_ms, observer_ms, events):
         if events is None:
@@ -135,6 +136,12 @@ class DrainObservation:
             state['last_remaining'] = remaining
             state['peak_historical_only'] = max(state['peak_historical_only'], historical)
         self._record_events(elapsed_ms, observer_ms, progress.get("event_stages"))
+        if self.recent_priority_witness is None and progress.get("recent_priority_witness") is not None:
+            self.recent_priority_witness = {
+                **progress["recent_priority_witness"],
+                "sample_started_ms": elapsed_ms - observer_ms,
+                "sample_completed_ms": elapsed_ms,
+            }
         self.previous_sample_started_ms = elapsed_ms - observer_ms
         for key, value in resources.items():
             if key not in RESOURCE_IDENTITY_FIELDS and key != "io_counters_available":
@@ -158,6 +165,7 @@ class DrainObservation:
             'observer_max_ms': self.observer_max_ms,
             'event_stage_scope': 'first sampled visibility of exact revision; not actual commit timestamps',
             'event_stages': self.events,
+            'recent_priority_witness': self.recent_priority_witness,
             'resource_peaks': dict(self.resource_peaks),
             'resource_first': dict(self.resource_first),
             'resource_last': dict(self.resource_last),
