@@ -13405,3 +13405,42 @@ projection/invalidation, restore, semantic/interruption, resource and
 real-model acceptance remain required. No invented total implementation
 percentage; do not treat a source change or scoped check as gate closure.
 No main merge, physical deployment, or deferred integration.
+
+
+=======================================================================
+16 DECEMBER 2026 — 870pz–870ql: G04 AND G09 WORKBOOK IMPLEMENTATION
+=======================================================================
+Resume from be87968bb862dbdba31c1115bd8b55556e5a191c or newer verified
+branch HEAD. Reconcile before editing. Existing 870py independent
+original saved-cut rollback source is retained, not duplicated.
+
+G04: strict stopped projection acceptance now checks acknowledged source
+and destination cursor/head plus exact typed row digests. Live readiness
+is only a hint. Added two separate private restored-cut cases in original
+prepared-host runner: source committed / destination absent; destination
+committed / source ACK absent. Stage legitimate native pending reference
+IDs, preserve exact bytes and seal, require actual compiled host to recover,
+anchor both original episodes, accept foreground turn and finish current.
+No live host interruption claim; no production migration implementation.
+Four scoped Python regression methods passed with SQLite and controlled
+protocol callbacks. Full prepared-host ordinary/sanitized driver unrun.
+
+G09: original knowledge/classification native observation bound to target
+and journal; coordinator rechecked before terminal publication/ACK.
+Extended delivery rechecks stage epoch and owner, and reports no terminal
+receipt when independent ACK fails. Six source/test commits through
+a41f2e7c11ccb509f05fdb8a1cfbfa2072a519f0; full C integration fixtures for
+native callback owner replacement and failed ACK assertions added.
+Exact committed knowledge and extended range-step extracts compiled with
+strict C11 warnings and real SQLite/controlled callbacks. Nine distinct
+scenarios passed ordinary and ASan/UBSan (18 executions); not full native
+reader/freshness/host tests. Classification integration source unrun.
+Evidence, scope, and G04 reproduce commands: PHASE_G_STORAGE_EVALUATION.md,
+870pz–870qd and 870qf–870qk. Complete checkout and native dependency
+environment remain unavailable here.
+
+Fixed gate ledger unchanged: G05/G06/G10 scoped passes; G02/G03/G04/G08/G09
+partial; G01/G07/G11 open; G12 deferred. No whole-phase implementation
+percentage established; no main merge, deployment, physical topology
+selection, or deferred integration. Continue actual unmet workbook
+requirements, not speculative audit lanes.
