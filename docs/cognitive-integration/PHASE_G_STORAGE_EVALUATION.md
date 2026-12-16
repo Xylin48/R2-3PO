@@ -3844,3 +3844,107 @@ authorization or physical deployment. Fixed G01–G11 gate ledger remains
 3 scoped passes, 5 partial, 3 open (27.27% scoped passes); G12 deferred.
 No source-completion percentage inferred. Continue actual remaining
 native acceptance prerequisites without additional speculative audit scope.
+
+### 870s7–870s9 — original provisioning execution and retained acceptance evidence
+
+870s7: Executed the exact candidate's original detached native provisioning
+owner and fault fixtures, without the full core or a production installation.
+Local complete-file Git blob checks:
+- r2_native_provision.h: 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c
+- native_provision_runtime.c: 8a8ab31cc0bea0d0a02407ef372e46d301a1cf4f
+- native_provision_fault_runtime.c: 21e8ab97948e66ef59e4f950c52d6b0b9b2ed122
+
+GCC 14.2.0, C11, -Wall -Wextra -Werror -O1; fault fixture linked
+with --wrap=openat,--wrap=fsync,--wrap=unlinkat. Ordinary and
+address/undefined-behavior-sanitized builds both passed both fixtures
+(4 executable runs). Sanitized builds additionally used
+-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie,
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 and UBSAN_OPTIONS=halt_on_error=1.
+Each mode verified 27 fresh reservation, 23 legacy reservation, 9 fresh
+finalization and 9 legacy finalization injected syscall failure boundaries,
+68 per mode (136 total boundary executions). Witness refusal and original
+inode/payload retention passed. Binary SHA-256:
+  provision ordinary 3978c29f1f797d68071ba4cfbdd8eb9e63f17c13c9d4b043eb9628aefb13cd72
+  provision sanitized 3d5efdd13254e2028252c29b59296fc853479e6bc60ca0bec05d82052af3aa63
+  fault ordinary 89b03675a005cf94181d09e5c2f3be94492eb4ca3f8d5479ab5015a1867566e8
+  fault sanitized cc6f11370515fc1b3b66303ab772447325044b78af877b419f0bb68bebf72145
+The payloads in these original C fixtures are file bytes, not actual
+core-initialized SQLite schemas. This is component verification.
+
+870s8: a8e713dec7273cfd40b4d4d5c31a5d1e88fb10f5 corrects V40
+archive output retention and G01 combined migration evidence. The shared
+argument parser now validates an existing empty non-symlink output
+directory and normalizes it in the caller's cwd. The archive launcher
+retains the original requested arguments and forwards the absolute
+destination explicitly, so the child cannot interpret a relative
+destination inside the disposable source archive. The mixed driver uses
+the same parser instead of referring to an undefined local parser.
+The migration closure receives completed first-installation and legacy
+duplicate evidence before serializing its report, rather than appending
+that evidence only to the in-memory return value after writing JSON.
+Existing native-only callers retain their earlier behavior.
+
+All eight committed pinned-workload regression methods passed against
+five complete exact Git blob-matched modules, with real local Git archive
+and child-process execution using scripted reports, not R2 inference.
+  workload_args f41bb137e5d2cd90cef624461fba33c5671bb115
+  reproducible_workload cc989029200ff275f94f3591aed3a13e06dac3fa
+  reproducible_workload_test 099037a6d10c917f9087109ec8d0f4b40ee440e9
+  workload_receipts 8dc956cc798997c863622deeebe2842013ce6c56
+  workload_scenarios 6063d2d9ec8869a8397b7b85b65e40efdc162663
+The new relative output regression proves the retained report survives
+archive cleanup in the requested directory. Missing, nonempty and
+symlink destinations are rejected before running the archived child.
+
+870s9: b966b4082291c0e9984262a92e55a9a62ed99e01 adds the two
+migration receipt regressions. Both passed using exact committed
+run_closure extract (3813 chars/FNV-1a 66278686 from
+291b469fc81eded34f7c709cbba39fac97a059e4), exact new methods
+(2505 chars/FNV-1a 0b93fd0c), earlier local helper extracts and
+controlled catalog/refusal callbacks. The complete report matches its
+retained JSON and incomplete first-install/legacy duplicate inputs
+are refused before snapshot collection. Actual native refusal,
+catalog and startup execution remain separate requirements.
+
+Also ran the existing complete native installation receipt suite using
+the exact original C provisioning binary and real SQLite with synthetic
+five-owner payload tables. All ten methods passed independently in
+ordinary and sanitized C builds (20 method executions); this includes
+fresh/legacy/complete reservation in DELETE and WAL journal modes,
+schema evolution, enrolled generation continuity, missing reserved
+owner refusal, unchanged original file bytes and owner/marker/sidecar
+identity rejection. Local complete-file Git blob matches:
+  native_provision_receipt_runtime.c 48b98d5f5a0caf893eb646f4fe2ebabd0c6187d5
+  native_installation_receipt d1e6b4d8c7209a3f2f12c54e3407a51a586be579
+  native_installation_receipt_test 3d680c5d3ab2226ea7fe56d822bea78030975a98
+Receipt binary SHA-256:
+  ordinary 7e67ee1b4829be5bbb8e50e588fef5b91fa3b732d00653ef279dfa1adf11bcef
+  sanitized 48a3cb4ca18255d4f51df2b639054c477147bb3b5c69d00507b6f6991224df73
+Only C code was sanitizer-instrumented; SQLite and Python used the
+local installed libraries. The test suite does not run actual R2 or
+the full legacy/candidate startup matrix.
+
+Reproduce on the complete candidate checkout using an isolated build
+directory; no production stores:
+```sh
+cc -std=c11 -Wall -Wextra -Werror -O1 -I. tests/native_provision_runtime.c -o "$out/provision"
+cc -std=c11 -Wall -Wextra -Werror -O1 -I. tests/native_provision_fault_runtime.c -Wl,--wrap=openat,--wrap=fsync,--wrap=unlinkat -o "$out/provision-fault"
+cc -std=c11 -Wall -Wextra -Werror -O1 -I. tests/native_provision_receipt_runtime.c -o "$out/provision-receipt"
+"$out/provision"
+"$out/provision-fault"
+python3 -B tests/r2_cognitive_native_installation_receipt_test.py --binary "$out/provision-receipt" -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_reproducible_workload_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_migration_closure_test.py -v
+```
+Repeat the three C builds with the sanitizer flags above and separate
+output binaries. 4 direct C fixture runs, 20 native receipt methods,
+8 full pinned-workload methods and 2 controlled migration receipt
+methods passed in this continuation. Subcases and sanitized repetitions
+are not new workbook gates. No claim of a passing actual core, native
+startup matrix, initialized catalog, host restore, resource comparison
+or model quality. Complete Git checkout DNS and libpulse development
+metadata remain unavailable locally; real-model execution is not available.
+Fixed ledger unchanged: 3 scoped passes, 5 partial, 3 open (27.27%
+scoped passes), G12 deferred. No source-completion percentage inferred.
+Continue the actual remaining native and host acceptance prerequisites.
+No main merge, deployment, storage selection or deferred integration.

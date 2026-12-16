@@ -13578,3 +13578,17 @@ model unavailable; native/host/workload acceptance outstanding.
 Fixed ledger unchanged: 3 scoped passes, 5 partial, 3 open, G12 deferred.
 No main merge, physical deployment, layout authorization or deferred
 subsystem integration.
+
+870s7–870s9: original native provision/fault C fixtures passed in
+ordinary and ASan/UBSan builds (4 runs, 68 fault boundaries each);
+original provision C and complete native receipt Python suite passed
+10 methods per build with real SQLite/synthetic payload tables.
+a8e713d fixes caller-relative archived workload output retention and
+persisted combined G01 migration report. Full exact five-module
+pinned-workload suite passed 8 methods. b966b40 adds combined report
+and incomplete initialization regressions; 2 scoped extract/callback
+methods passed. Source/binary identities, reproduction commands and
+limits in PHASE_G_STORAGE_EVALUATION.md 870s7–870s9. No actual full
+core startup, native migration, host workload or real-model gate
+credited. Fixed ledger remains 3 scoped passes, 5 partial, 3 open,
+G12 deferred. Preserve branch-only work and existing restrictions.
