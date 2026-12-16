@@ -427,12 +427,45 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
     return result
 
 
+def native_capacity_case(base, candidate, sanitize):
+    """Run the original Life Log against its own actual SQLite page ceiling."""
+    base.mkdir()
+    home = base / "R2"
+    home.mkdir()
+    binary = base / "capacity"
+    macros = [f'-DR2_ROOT="{base}"', f'-DR2_HOME="{home}"',
+              f'-DR2_WORKSPACE="{base}"',
+              f'-DR2_DIARY_DATABASE="{home / "r2_memory.db"}"',
+              f'-DR2_DIARY_DIR="{base / "R2_Diary"}"']
+    flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-no-pie"] if sanitize else []
+    command = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1",
+               "-ffunction-sections", "-fdata-sections", *flags, "-I", str(candidate), *macros,
+               str(candidate / "tests/log_conversation_capacity_runtime.c"), str(candidate / "Log.c"),
+               "-Wl,--gc-sections", "-Wl,--wrap=sqlite3_open_v2",
+               "-Wl,--wrap=sqlite3_step", "-Wl,--wrap=sqlite3_exec",
+               "-o", str(binary), "-lsqlite3", "-lcrypto", "-lm", "-pthread"]
+    write_json(base / "compile-command.json", command)
+    with (base / "compile.log").open("x", encoding="utf-8") as log:
+        subprocess.run(command, cwd=candidate, check=True, timeout=180, stdout=log, stderr=subprocess.STDOUT)
+    with (base / "capacity.log").open("x", encoding="utf-8") as log:
+        subprocess.run([str(binary)], cwd=base, check=True, timeout=60, stdout=log, stderr=subprocess.STDOUT)
+    lines = (base / "capacity.log").read_text(encoding="utf-8").splitlines()
+    matches = [line for line in lines if line.startswith("NATIVE CAPACITY ")]
+    assert len(matches) == 1, lines
+    fields = dict(word.split("=", 1) for word in matches[0].split()[2:])
+    receipt = {key: int(value) for key, value in fields.items()}
+    assert receipt["sqlite_full"] > 0 and receipt["before"] > 0 and receipt["after"] > receipt["before"]
+    return {"binary_sha256": digest(binary), "receipt": receipt,
+            "scope": "original Life Log owner, real connection-local SQLITE_FULL from page ceiling; no host disk filling"}
+
+
 def failed_archive_and_interrupted_host(base, candidate, detached, manifest, original,
                                        source_workspace, url, sanitize, timeout, layout):
     """G09 original host: actual native write refusal and forced restart.
 
-    A private trigger rejects exactly one native conversation insert, not
-    arbitrary SQL or another owner's transaction. The next independent
+    A private trigger rejects the original pending-conversation insert
+    inside the native acceptance transaction. An archive-only failure
+    would instead retain an authoritative pending conversation. The next independent
     process is interrupted after a durable native turn while a cooperating
     test connection holds the derived queue write lock. No live robot,
     host disk filling, fabricated source row or direct derived ACK.
@@ -494,18 +527,18 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
         assert "Recurrent storage coordinator attached" in log_text(log)
         assert "Derived store preparation failed" not in log_text(log)
 
-    failed = "Phase G fixture archive transaction refusal"
+    failed = "Phase G fixture native acceptance transaction refusal"
     interrupted = "Phase G fixture durable native turn before interrupted delivery"
     recovered = "Phase G fixture successful native turn after forced restart"
-    trigger = "r2_phase_g_fixture_archive_refusal"
+    trigger = "r2_phase_g_fixture_acceptance_refusal"
     with closing(sqlite3.connect(memory)) as db, db:
         before_events = db.execute(
             "SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall()
         literal = db.execute("SELECT quote(?)", (failed,)).fetchone()[0]
-        db.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON r2_log_conversations "
+        db.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON r2_log_pending_conversations "
                    "WHEN NEW.user_text=" + literal +
-                   " BEGIN SELECT RAISE(ABORT,'Phase G private archive refusal'); END")
-    failure_log = base / "native-archive-refusal.log"
+                   " BEGIN SELECT RAISE(ABORT,'Phase G private native acceptance refusal'); END")
+    failure_log = base / "native-acceptance-refusal.log"
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
     process = None
@@ -532,6 +565,8 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     assert native_snapshot(workspace) == (rows, generation)
     with closing(ro(memory)) as db:
         assert db.execute("SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall() == before_events
+        assert db.execute("SELECT count(*) FROM r2_log_pending_conversations WHERE user_text=?",
+                          (failed,)).fetchone() == (0,)
     _, installed, conversations = preserved_native(
         workspace, rows, generation, installed, conversations, owners, "native-archive-refusal")
     assert store_snapshot(workspace, **flags) == stores
@@ -619,7 +654,7 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
               "native_installation": installation, "native_conversations": final_conversations,
               "projection": projection_receipt(workspace, require_current=True, verify_current_rows=True)
                             if flags["prepared_layout"] else None,
-              "scope": "private actual SQLite insert refusal and queue lock/forced process exit; not a physical power-loss or ENOSPC test"}
+              "scope": "private actual SQLite native acceptance refusal and queue lock/forced process exit; not physical power-loss or ENOSPC"}
     write_json(base / "acceptance.json", result)
     return result
 
@@ -690,6 +725,7 @@ def exercise(base, candidate, url, sanitize, timeout):
         projection_restarts[cut] = projection_restart(
             base / ("projection-" + cut), candidate, detached, manifest, original, pending,
             workspace, url, sanitize, timeout, cut, recall_ids=recall_ids)
+    capacity = native_capacity_case(base / "native-capacity", candidate, sanitize)
     host_failures = {}
     for layout in ("three-file", "four-file", "one-file"):
         host_failures[layout] = failed_archive_and_interrupted_host(
@@ -700,7 +736,7 @@ def exercise(base, candidate, url, sanitize, timeout):
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     assert sealed_source_digests(workspace) == original_bytes
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
-            "host_failures": host_failures,
+            "host_failures": host_failures, "native_capacity": capacity,
             "source_native_installation": original[2], "source_native_conversations": original[3],
             "matched": outputs, "projection_restarts": projection_restarts,
             "archive_sources": sources, "source_and_seals_unchanged": True}
