@@ -34,6 +34,15 @@ METRICS = {
     "disabled_idle_cpu_seconds": ("disabled_idle_window", "counter_delta", "cpu_seconds"),
 }
 
+# A restart resets the worker's counters. Keep each process interval
+# separate; without restart the final interval includes foreground and drain.
+for key in ("units", "slices", "fast_slices", "foreground_skips", "work_ms",
+            "optional", "blocked", "yielded", "recent", "recent_offers",
+            "model_attempts"):
+    METRICS["final_process_scheduler_" + key] = ("scheduler", key)
+    METRICS["pre_restart_scheduler_" + key] = ("restart", "previous_scheduler", key)
+
+
 
 def get_path(value, path):
     for key in path:
