@@ -186,6 +186,8 @@ def run_trial(base, common, layout, url, args, sanitize):
 
 
 def compare_trials(results, corrected, *, full_review=False):
+    if full_review and corrected:
+        raise ValueError("full review and pre-publication correction are distinct scenarios")
     if [r["physical_layout"] for r in results] != list(LAYOUTS):
         raise ValueError("complete ordered semantic layout inventory required")
     compared = comparison_evidence(results)
@@ -213,7 +215,8 @@ def compare_trials(results, corrected, *, full_review=False):
             review = trial.get("full_host_review")
             reference = baseline.get("full_host_review")
             if (not review or not reference or review["assessments"] != 53 or
-                    review["synthesis_pages"] != 27 or review["roots"] != reference["roots"] or
+                    review["synthesis_pages"] != 27 or len(review["roots"]) != 53 or
+                    len(review["synthesis_ranges"]) != 27 or review["roots"] != reference["roots"] or
                     review["synthesis_ranges"] != reference["synthesis_ranges"] or
                     review["candidate"] != recall["candidate"]):
                 raise ValueError("complete actual-host review evidence differs")
