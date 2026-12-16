@@ -52,7 +52,7 @@ def activate_environment(env, layout):
     return env
 
 
-def projection_receipt(workspace, *, require_current=False):
+def projection_receipt(workspace, *, require_current=False, verify_current_rows=False):
     split = workspace / "cognitive-prepared"
     delivery = load_manifest(split)
     with closing(projection_ro(split / "episodic.db")) as source, closing(projection_ro(split / "knowledge.db")) as target:
@@ -69,14 +69,18 @@ def projection_receipt(workspace, *, require_current=False):
             group = read_group_tx(source, delivery.binding, ack[0])
             assert group is not None and (group.last, group.digest) == applied
         current = ack == applied and ack[0] == head
-        if require_current:
-            if not current:
-                raise ValueError("stopped split projection is not fully acknowledged")
+        if require_current and not current:
+            raise ValueError("stopped split projection is not fully acknowledged")
+        verify = current and (require_current or verify_current_rows)
+        if verify:
             # Matching cursor digests alone do not prove the actual three
             # projected tables have the same canonical typed row images.
             require_current_target(source, target, delivery, ack)
-        return {"acknowledged": ack[0], "applied": applied[0], "head": head,
-                "ack_digest": ack[1].hex(), "applied_digest": applied[1].hex()}
+        receipt = {"acknowledged": ack[0], "applied": applied[0], "head": head,
+                   "ack_digest": ack[1].hex(), "applied_digest": applied[1].hex()}
+        if verify_current_rows:
+            receipt["current_rows_verified"] = verify
+        return receipt
 
 
 def projection_quiet(workspace):
