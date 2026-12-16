@@ -156,6 +156,7 @@ class LocalOllama(BaseHTTPRequestHandler):
     # None leaves the ordinary offline model fixture unchanged.
     compatibility_reasoning = None
     requests: list[dict] = []
+    request_observer = None  # opt-in private V40 transcript, no default behavior change
     post_action_attempts: dict[str, int] = {}
     lock = threading.Lock()
     stalled_learning_started = threading.Event()
@@ -178,6 +179,8 @@ class LocalOllama(BaseHTTPRequestHandler):
             return
         with self.lock:
             self.requests.append(payload)
+            observer = type(self).request_observer
+            ordinal = observer.begin(payload) if observer is not None else None
         user_messages = [item["content"] for item in payload.get("messages", [])
                          if item.get("role") == "user" and isinstance(item.get("content"), str)]
         result_prefix = "[R2_INTERNAL_TOOL_RESULT]\n"
@@ -409,15 +412,18 @@ class LocalOllama(BaseHTTPRequestHandler):
             else:
                 done_reason = "length"
                 message["content"] = "knowledge | The user said they keep"
-        body = json.dumps({
+        response = {
             "model": "llama3.1:8b", "done": True, "done_reason": done_reason,
             "message": message,
-        }).encode("utf-8")
+        }
+        body = json.dumps(response).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+        if observer is not None:
+            observer.finish(ordinal, response)
 
     def log_message(self, *_args: object) -> None:
         pass
