@@ -13,7 +13,8 @@ from r2_cognitive_compatibility_common import projection_ro
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest
 from r2_cognitive_single_file import from_snapshot as assemble_single
 from r2_cognitive_projection_group_delivery_experiment import (
-    group_head_tx, read_group_tx, source_cursor, target_cursor,
+    group_head_tx, read_group_tx, source_cursor, target_cursor, require_current_target,
+    SOURCE, GROUP,
 )
 
 LAYOUTS = ("three-file", "four-file", "one-file")
@@ -51,7 +52,7 @@ def activate_environment(env, layout):
     return env
 
 
-def projection_receipt(workspace):
+def projection_receipt(workspace, *, require_current=False):
     split = workspace / "cognitive-prepared"
     delivery = load_manifest(split)
     with closing(projection_ro(split / "episodic.db")) as source, closing(projection_ro(split / "knowledge.db")) as target:
@@ -67,9 +68,31 @@ def projection_receipt(workspace):
         if ack != applied:
             group = read_group_tx(source, delivery.binding, ack[0])
             assert group is not None and (group.last, group.digest) == applied
+        current = ack == applied and ack[0] == head
+        if require_current:
+            if not current:
+                raise ValueError("stopped split projection is not fully acknowledged")
+            # Matching cursor digests alone do not prove the actual three
+            # projected tables have the same canonical typed row images.
+            require_current_target(source, target, delivery, ack)
         return {"acknowledged": ack[0], "applied": applied[0], "head": head,
                 "ack_digest": ack[1].hex(), "applied_digest": applied[1].hex()}
 
+
+def projection_quiet(workspace):
+    """Cheap live readiness hint only; final stopped cut is validated separately.
+
+    Read the source acknowledgment and group head in ONE snapshot. Never
+    require equality between independently sampled live role snapshots.
+    """
+    split = workspace / "cognitive-prepared"
+    with closing(projection_ro(split / "episodic.db")) as source:
+        source.execute("BEGIN")
+        ack = source.execute(f"SELECT after_id FROM main.{SOURCE} WHERE id=1").fetchall()
+        head = source.execute(f"SELECT coalesce(max(last),0) FROM main.{GROUP}").fetchone()
+        if len(ack) != 1 or type(ack[0][0]) is not int or type(head[0]) is not int:
+            raise ValueError("invalid live projection readiness observation")
+        return ack[0][0] == head[0]
 
 
 def install_layout(detached, workspace, manifest, layout, evidence_dir):
