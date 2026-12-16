@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""G08/G09 matched original installed host adoption and later experience.
+
+The existing 53-root/27-page semantic C seeder supplies one stopped
+accepted decision per boundary. Every placement restores the exact same
+sealed native/derived cut. The actual core owns subsequent publication,
+ACK, formation, reasoning, foreground retrieval and native turn storage.
+The loopback model is scripted; this is not real-model accuracy evidence.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager, redirect_stdout
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import r2_offline_conversation_integration as fixture
+from r2_cognitive_compatibility import archive, native_snapshot, native_owner_history, store_snapshot, durable_history
+from r2_cognitive_native_installation_receipt import append_receipt, native_installation_receipt
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt
+from r2_cognitive_restore_runtime import audit, canonical_paths, sealed_source_digests
+from r2_cognitive_restore_layout import digest
+from r2_cognitive_installed_native_seed import template_receipt
+from r2_cognitive_layout_fixture import LAYOUTS, install_layout, layout_flags, projection_receipt
+from r2_cognitive_pending_compatibility import compile_fixture
+from r2_cognitive_mixed_extended import (
+    PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
+    PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
+)
+from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_workload_receipts import comparison_evidence
+
+DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
+SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True)}
+
+
+def write_json(path, value):
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(value, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+
+
+def prepare_common(base, url, boundary, sanitize):
+    base.mkdir()
+    os.environ["R2_TEST_COGNITIVE"] = "1"
+    os.environ["R2_TEST_SANITIZERS"] = str(int(sanitize))
+    core = fixture.compile_core(base, accelerate_reflection=False)
+    workspace = seed(base, core, url, boundary, installed_native=True, sanitize=sanitize)
+    installed = json.loads((base / "installed-seed.json").read_text(encoding="utf-8"))
+    native = native_installation_receipt(workspace)
+    rows, generation = native_snapshot(workspace)
+    history, stores = durable_history(workspace), store_snapshot(workspace)
+    assert generation and set(stores) == {"workspace", "queue", "index"}
+    assert extended_status(workspace) == (PENDING, int(boundary == 4), 53 if boundary == 4 else 0)
+    main_paths = {**canonical_paths(workspace), **{
+        name: workspace / "R2" / name for name in native["owners"]}}
+    main_bytes = {name: digest(path) for name, path in main_paths.items()}
+    publisher = base / "publish-host-witness"
+    compile_fixture(fixture.REPO / "tests/cognitive_mixed_seed_witness_runtime.c",
+                    fixture.REPO, publisher, sanitize, log=base / "witness-build.log")
+    subprocess.run([publisher, workspace], check=True, timeout=60,
+                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert {name: digest(path) for name, path in main_paths.items()} == main_bytes
+    assert native_installation_receipt(workspace)["initialized"] == native["initialized"]
+    assert native_snapshot(workspace) == (rows, generation)
+    assert durable_history(workspace) == history and store_snapshot(workspace) == stores
+    source_bytes = sealed_source_digests(workspace)
+    sealed, detached = base / "sealed", base / "detached"
+    audit.create_snapshot_set(workspace / "R2", sealed,
+                              gameboy_root=workspace / "Devices/GameBoyAdvance",
+                              cognitive_paths=canonical_paths(workspace))
+    manifest = audit.verify_snapshot_manifest(sealed)
+    assert manifest["status"] == "verified"
+    restored = audit.restore_snapshot_set(sealed, detached)
+    assert restored["status"] == "restored" and not restored["activated"]
+    assert restored["cognitive_handoffs"]["status"] == "checked"
+    common = {"workspace": workspace, "sealed": sealed, "detached": detached,
+              "manifest": manifest, "source_bytes": source_bytes,
+              "rows": rows, "generation": generation, "history": history,
+              "stores": stores, "owners": native_owner_history(workspace),
+              "native": native_installation_receipt(workspace),
+              "conversations": native_conversation_receipt(workspace),
+              "installed": installed, "bootstrap_template": base / "native-sealed",
+              "boundary": boundary}
+    verify_common(common)
+    write_json(base / "common.json", {"boundary": boundary, "manifest": manifest,
+               "source_sha256": source_bytes, "original_native_events": len(rows),
+               "original_generation": generation.hex(), "native_installation": common["native"],
+               "bootstrap": installed, "witness_publisher_sha256": digest(publisher)})
+    return common
+
+
+def verify_common(common):
+    assert audit.verify_snapshot_manifest(common["sealed"]) == common["manifest"]
+    assert audit.verify_snapshot_manifest(common["detached"]) == common["manifest"]
+    assert sealed_source_digests(common["workspace"]) == common["source_bytes"]
+    assert template_receipt(common["bootstrap_template"]) == common["installed"]["template"]
+
+
+def install_common(base, common, layout):
+    workspace = base / "workspace"
+    workspace.rmdir()
+    verify_common(common)
+    flags = install_layout(common["detached"], workspace, common["manifest"], layout, base)
+    assert flags == layout_flags(layout)
+    assert native_snapshot(workspace) == (common["rows"], common["generation"])
+    assert native_conversation_receipt(workspace) == common["conversations"]
+    assert native_owner_history(workspace) == common["owners"]
+    current = native_installation_receipt(workspace)
+    assert current["initialized"]["sha256"] == common["native"]["initialized"]["sha256"]
+    for name, old in common["native"]["owners"].items():
+        new = current["owners"][name]
+        assert new["identity"] != old["identity"]
+        for field in ("required_table", "generation", "schema_sha256", "application_id", "user_version"):
+            assert new[field] == old[field], (name, field)
+    assert store_snapshot(workspace, **flags) == common["stores"]
+    assert durable_history(workspace, **flags) == common["history"]
+    assert extended_status(workspace, layout) == (PENDING, int(common["boundary"] == 4),
+                                                  53 if common["boundary"] == 4 else 0)
+    if flags["prepared_layout"]:
+        assert projection_receipt(workspace, require_current=True)["head"] == 0
+    installed = {**common["installed"], "native_installation_after": current}
+    verify_common(common)
+    return {"installed": installed, "bootstrap_template": common["bootstrap_template"]}
+
+
+@contextmanager
+def model_controls(args):
+    with fixture.LocalOllama.lock:
+        fixture.LocalOllama.requests.clear()
+        fixture.LocalOllama.compatibility_retrieval_plans = (
+            {PRESSURE_QUERY: PRESSURE_PLAN, FEEDBACK_QUERY: "reported\npreference",
+             CROWDED_FEEDBACK_QUERY: PRESSURE_PLAN, DISPUTED_QUERY: "reported\npreference"}
+            if args.feedback_revision else {})
+        fixture.LocalOllama.reflection_no_action = args.feedback_revision
+    try:
+        yield
+    finally:
+        with fixture.LocalOllama.lock:
+            fixture.LocalOllama.compatibility_retrieval_plans = {}
+            fixture.LocalOllama.compatibility_reasoning = None
+            fixture.LocalOllama.reflection_no_action = False
+
+
+def run_trial(base, common, layout, url, args, sanitize):
+    base.mkdir()
+    os.environ["R2_TEST_COGNITIVE"] = "1"
+    os.environ["R2_TEST_SANITIZERS"] = str(int(sanitize))
+    core = fixture.compile_core(base, accelerate_reflection=args.feedback_revision,
+                                **layout_flags(layout))
+    installed = install_common(base, common, layout)
+    observer = ModelObservation(fixture.CONVERSATION_OPENING)
+    failure = None
+    with model_controls(args):
+        with fixture.LocalOllama.lock:
+            if fixture.LocalOllama.request_observer is not None:
+                raise RuntimeError("model observer already attached")
+            fixture.LocalOllama.request_observer = observer
+        try:
+            result = mixed_run(base, core, url, args, layout=layout, common=installed, observer=observer)
+        except BaseException as error:
+            failure = error
+            raise
+        finally:
+            with fixture.LocalOllama.lock:
+                fixture.LocalOllama.request_observer = None
+            try:
+                receipt = observer.retain(base / "model-transcript.json")
+                verify_common(common)
+            except Exception as error:
+                if failure is None:
+                    raise
+                failure.add_note("Model/common evidence retention failed: " + str(error))
+    result.update(binary_sha256=digest(core), model_observation=receipt,
+                  common_manifest_sha256=common["manifest"]["manifest_sha256"],
+                  trial=base.name, enabled=True, drain_observer="poll")
+    write_json(base / "result.json", result)
+    return result
+
+
+def compare_trials(results, corrected):
+    if [r["physical_layout"] for r in results] != list(LAYOUTS):
+        raise ValueError("complete ordered semantic layout inventory required")
+    compared = comparison_evidence(results)
+    if not compared["matched_corpus_and_foreground_controls"]:
+        raise ValueError("matched semantic corpus/model controls differ: " + str(compared["mismatches"]))
+    baseline = results[0]
+    for trial in results:
+        if trial["common_manifest_sha256"] != baseline["common_manifest_sha256"] or trial["initial_corpus"] != baseline["initial_corpus"]:
+            raise ValueError("common source corpus/identity differs")
+        if corrected:
+            if tuple(trial["terminal"][:2]) != (OBSOLETE, 0) or trial["feedback_revision_receipt"] is not None:
+                raise ValueError("changed native basis incorrectly authorized adoption")
+        else:
+            if tuple(trial["terminal"]) != (APPLIED, 1, 53):
+                raise ValueError("original adoption did not complete")
+            recall, feedback, disputed = (trial[k] for k in ("foreground_recall_receipt", "feedback_revision_receipt", "disputed_followup"))
+            if not recall or not feedback or not disputed or (
+                    (recall["candidate"], recall["result"]) != (disputed["candidate"], disputed["result"]) or
+                    feedback["event"] != recall["event"] or disputed["event"] == recall["event"]):
+                raise ValueError("actual foreground feedback/dispute chain incomplete")
+            if (recall["candidate"], recall["result"]) != (
+                    baseline["foreground_recall_receipt"]["candidate"], baseline["foreground_recall_receipt"]["result"]):
+                raise ValueError("common adopted candidate/result identity differs")
+        if trial["progress"]["cohorts"]["foreground"]["remaining"]:
+            raise ValueError("final actual foreground archive not acknowledged")
+        if trial["physical_layout"] == "four-file":
+            cut = trial["closed_projection"]
+            if not cut or not cut["acknowledged"] == cut["applied"] == cut["head"] or cut["ack_digest"] != cut["applied_digest"]:
+                raise ValueError("four-file semantic projection not current")
+    return compared
+
+
+def execute(base, revision, args):
+    evidence = base / "matrix.jsonl"
+    scenarios = args.scenario or list(SCENARIOS)
+    append_receipt(evidence, {"status": "started", "revision": revision,
+                   "sanitize": args.sanitize, "scenarios": scenarios, "layouts": LAYOUTS})
+    server, thread = fixture.serve()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}"
+        common = {}
+        outputs = {}
+        for name in scenarios:
+            boundary, corrected = SCENARIOS[name]
+            if boundary not in common:
+                common[boundary] = prepare_common(base / f"common-{boundary}", url, boundary, args.sanitize)
+            current = common[boundary]
+            scenario = base / name
+            scenario.mkdir()
+            run_args = SimpleNamespace(boundary=boundary, installed_native=True,
+                        correct_before_publication=corrected, feedback_revision=not corrected,
+                        crowd_recall=not corrected, history=args.history, turns=args.turns,
+                        interval=args.interval, wait_seconds=args.wait_seconds)
+            results = []
+            for layout in LAYOUTS:
+                append_receipt(evidence, {"status": "started", "scenario": name, "layout": layout})
+                try:
+                    result = run_trial(scenario / layout, current, layout, url, run_args, args.sanitize)
+                except BaseException as error:
+                    append_receipt(evidence, {"status": "failed", "scenario": name, "layout": layout,
+                                   "type": type(error).__name__, "message": str(error)})
+                    raise
+                results.append(result)
+                append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
+            compared = compare_trials(results, corrected)
+            outputs[name] = {"comparison": compared, "trials": results}
+            write_json(scenario / "comparison.json", compared)
+            verify_common(current)
+        write_json(base / "matrix-result.json", {"revision": revision, "sanitize": args.sanitize,
+                   "scenarios": outputs, "scope": "actual original host, scripted semantic model, common installed source"})
+        append_receipt(evidence, {"status": "passed", "revision": revision, "scenarios": scenarios})
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "type": type(error).__name__, "message": str(error)})
+        raise
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        if thread.is_alive():
+            raise RuntimeError("fixture model server did not terminate")
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("semantic matrix requires Python assertions")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", default="HEAD")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--scenario", action="append", choices=SCENARIOS)
+    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--history", type=int, default=4096)
+    parser.add_argument("--turns", type=int, default=32)
+    parser.add_argument("--interval", type=float, default=.5)
+    parser.add_argument("--wait-seconds", type=int, default=900)
+    parser.add_argument("--execute-archive", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    output = args.output_dir.absolute()
+    if (not output.is_dir() or any(output.iterdir()) or
+            any(path.is_symlink() for path in (output, *output.parents))):
+        parser.error("output must be an existing empty private regular directory")
+    if min(args.history, args.turns, args.wait_seconds) <= 0 or args.interval < 0:
+        parser.error("positive sizes/timeout and nonnegative interval required")
+    if args.scenario and len(args.scenario) != len(set(args.scenario)):
+        parser.error("duplicate scenario")
+    if args.execute_archive:
+        if fixture.REPO.parent != output.parent:
+            parser.error("archive execution requires a sibling run directory")
+        execute(output, args.candidate, args)
+        return 0
+    candidate = output / "candidate"
+    revision = archive(args.candidate, candidate)
+    run = output / "run"
+    run.mkdir()
+    env = os.environ.copy()
+    if args.sanitize:
+        env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
+    argv = [sys.executable, "-E", "-s", "-B", str(candidate / DRIVER),
+            "--execute-archive", "--candidate", revision, "--output-dir", str(run),
+            "--history", str(args.history), "--turns", str(args.turns),
+            "--interval", str(args.interval), "--wait-seconds", str(args.wait_seconds)]
+    for name in args.scenario or ():
+        argv += ["--scenario", name]
+    if args.sanitize:
+        argv.append("--sanitize")
+    subprocess.run(argv, cwd=candidate, env=env, check=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
