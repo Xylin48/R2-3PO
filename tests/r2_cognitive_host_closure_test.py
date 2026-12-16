@@ -62,9 +62,9 @@ static int oldreason(R2CISchedulerRuntime *h,uint64_t now,uint64_t *last,int *at
 { (void)last;(void)attempted;return reason(h,now); }
 """ + original
         for mode, block in blocks.items():
-            code += ("\\n#define r2_" + mode + "_host_formation_tick form\\n#define r2_" +
-                     mode + "_host_reasoning_tick reason\\nstatic void " + mode +
-                     "(R2CISchedulerRuntime *h,uint64_t now) {\\n" + block + "}\\n")
+            code += ("\n#define r2_" + mode + "_host_formation_tick form\n#define r2_" +
+                     mode + "_host_reasoning_tick reason\nstatic void " + mode +
+                     "(R2CISchedulerRuntime *h,uint64_t now) {\n" + block + "}\n")
         code += r"""
 int main(void) {
     for(int first=0;first<2;first++) for(int f=0;f<2;f++) for(int r=0;r<2;r++) {
@@ -111,7 +111,7 @@ int main(void) {
                 self.assertEqual("R2_TEST_SINGLE_LAYOUT" in env, single)
                 self.assertEqual("R2_COGNITIVE_QUEUE" in env, not (prepared or single))
                 def emit(line):
-                    output.write(line + "\\n")
+                    output.write(line + "\n")
                     output.flush()
                 emit("R2-3PO ONLINE")
                 emit("Recurrent storage coordinator attached")
@@ -124,9 +124,9 @@ int main(void) {
                     commands.append(command.strip())
                     if command.startswith("talk "):
                         emit("R2-3PO: " + fixture.REPLY)
-                    elif command == "diary\\n":
+                    elif command == "diary\n":
                         emit("Diary operation completed.")
-                    elif command == "exit\\n":
+                    elif command == "exit\n":
                         emit("[R2-3PO shut down.]")
                         proc.code = 0
                 proc.stdin = SimpleNamespace(write=write, flush=lambda: None, close=lambda: None)
