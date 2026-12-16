@@ -815,7 +815,8 @@ def main() -> int:
         print("PASS: original legacy diary plus eight explicit linked diaries and exact native writes survived all transitions.")
     if closure_result is not None:
         print(json.dumps(closure_result, sort_keys=True, allow_nan=False), flush=True)
-        return 0 if closure_result["catalog_status"] == "matched" else 2
+        return 0 if (closure_result["catalog_status"] == "matched" and
+                     closure_result["native_catalog_status"] == "complete") else 2
     return 0
 
 

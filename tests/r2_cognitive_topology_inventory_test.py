@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 from r2_cognitive_topology_inventory import schema_catalog, topology_catalog, index_partition
-from r2_cognitive_topology_report import verified_topology_catalog, audit
+from r2_cognitive_topology_report import (verified_topology_catalog, audit,
+    native_catalog_completeness, catalog_exit_status, main as report_main)
 
 
 class TopologyTest(unittest.TestCase):
@@ -216,6 +217,50 @@ class TopologyTest(unittest.TestCase):
             self.assertTrue(any(x["object"] == "a" and x["operation"] == "insert"
                                 for x in catalog["compile_failures"]))
             self.assertFalse(index_partition(catalog, {"b"})["production_equivalence_proven"])
+
+    def test_native_catalog_completeness_reports_actual_missing_dependency(self):
+        from r2_cognitive_native_installation_receipt import OWNERS
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, table in OWNERS.items():
+                self.create(root / name, f"CREATE TABLE {table}(id INTEGER PRIMARY KEY);")
+            def observe():
+                return native_catalog_completeness({name: schema_catalog(root / name) for name in OWNERS}, OWNERS)
+            complete = observe()
+            self.assertEqual(complete["status"], "complete")
+            self.assertEqual(set(complete["roles"]), set(OWNERS))
+            with closing(sqlite3.connect(root / "r2_memory.db")) as db, db:
+                db.executescript("CREATE TABLE broken(id INTEGER REFERENCES missing(id));"
+                                 "CREATE VIEW invalid AS SELECT * FROM nonexistent;")
+            incomplete = observe()
+            self.assertEqual(incomplete["status"], "incomplete")
+            self.assertEqual(incomplete["roles"]["r2_memory.db"]["status"], "incomplete")
+            self.assertTrue(incomplete["roles"]["r2_memory.db"]["unresolved_foreign_keys"])
+            self.assertTrue(incomplete["roles"]["r2_memory.db"]["compile_failures"])
+            self.assertTrue(all(r["status"] == "complete" for n, r in incomplete["roles"].items()
+                                if n != "r2_memory.db"))
+            report = {"original_runtime_source_comparison": {"status": "matched"},
+                      "native_catalog_completeness": incomplete}
+            self.assertEqual(catalog_exit_status(report, compare_original=True), 0)
+            self.assertEqual(catalog_exit_status(report, compare_original=True, include_native=True), 2)
+            self.assertEqual(catalog_exit_status({"native_catalog_completeness": complete}, include_native=True), 0)
+            with self.assertRaises(ValueError):
+                native_catalog_completeness({}, OWNERS)
+
+    def test_independent_catalog_cli_uses_explicit_candidate_and_native_scope(self):
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+        report = {"original_runtime_source_comparison": {"status": "matched"},
+                  "native_catalog_completeness": {"status": "incomplete"}}
+        with patch("r2_cognitive_topology_report.verified_topology_catalog", return_value=report) as catalog:
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(report_main(["--snapshot", "/fixture/seal", "--compare-original-runtime",
+                    "--source-root", "/fixture/candidate", "--include-native"]), 2)
+            catalog.assert_called_once_with(Path("/fixture/seal"), [], compare_original=True,
+                                            source_root=Path("/fixture/candidate"), include_native=True)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            report_main(["--snapshot", "/fixture/seal", "--source-root", "/fixture/candidate"])
+        self.assertEqual(error.exception.code, 2)
 
 
 if __name__ == "__main__":

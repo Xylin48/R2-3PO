@@ -316,10 +316,12 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
                 derived_callbacks=None):
     snapshot, seal = seal_initialized(base, workspace)
     catalog_status = "unverified"
+    native_catalog_status = "unverified"
     catalog_error = None
     try:
         catalog = capture_initialized_catalog(base, snapshot, seal, source_root=source_root)
         catalog_status = catalog["original_runtime_source_comparison"]["status"]
+        native_catalog_status = catalog["native_catalog_completeness"]["status"]
     except Exception as error:
         # A failed catalog inspection is not a reason to skip independent
         # native refusal trials on an independently verified source seal.
@@ -345,7 +347,8 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
     from r2_cognitive_topology_report import audit
     if audit.verify_snapshot_manifest(snapshot) != seal:
         raise ValueError("refusal trials changed the original seal")
-    result = {"catalog_status": catalog_status, "catalog_error": catalog_error,
+    result = {"catalog_status": catalog_status, "native_catalog_status": native_catalog_status,
+            "catalog_error": catalog_error,
             "native_refusal_cases": count, "expected_refusal_cases": len(fault_plan()),
             "recovery_cases": len(MODES) if recover is not None else 0,
             "derived_refusal_cases": derived_count,
