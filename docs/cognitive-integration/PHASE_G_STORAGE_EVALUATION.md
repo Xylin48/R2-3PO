@@ -3763,3 +3763,84 @@ replay/review also requires a real model and real workload outputs.
 Continue remaining existing gate prerequisites without inferring a
 whole-phase source completion percentage. No main merge, physical
 deployment, topology authorization or deferred subsystem integration.
+
+### 870s3–870s6 — fresh installation and exact historical/candidate workload evidence
+
+* 870s3 (1013e4c4d79cf61ddd17fbf61bcab579ad3fedd2): G01 fresh
+  installation matrix adds five independent empty-directory configurations
+  (historical compile-off/on, candidate compile-off, candidate compile-on
+  runtime-off/on), two starts each. Check native owner writes/diary,
+  conversation identity, restart persistence, enabled cognitive receipts
+  and native witness where applicable. Preserve the existing legacy matrix,
+  its original installation and failure artifacts. Two controlled local
+  filesystem regression methods passed with exact helper/test extracts
+  (2622 chars/FNV 1b0000dc and 2169 chars/FNV 633f5717), local dependency
+  extracts and controlled installation receipt module; not actual native
+  starts. Helper blob 709f142efd12a8f9ad7d14f2747621d85a3dca66;
+  test ba094ec126ae2f2f1e07e8e7c2189a2ef34d779e;
+  compatibility integration 55a7031b2a43981722874ac3abdc3d0296dd70bb.
+* 870s4 (d18db3ed4aeccfde4fe6cdfa508519c152de7542): G11 exact
+  cross-revision workload driver with historical baseline
+  d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc, independently archived
+  candidate, source-specific native build identity, common sealed initialized
+  candidate input, and rotating matched execution order. Historical
+  disabled/three-file and candidate disabled/one-/three-/four-file
+  define ten modes per paired repetition (six for one observer mode).
+  Preserve independent failure results; stop on source seal violation.
+  This compares revisions against common initialized input (rollback
+  compatibility), not a clean historical installation comparison.
+  Historical source lacks current topic and scheduler timing instrumentation;
+  those observations are unavailable, not zero or inferred. No native
+  cross-revision trial executed locally.
+* 870s5 (72fd8703bfd8bbdb6252d88badc9c765520aaaa5): Retain source
+  role/revision/binary identity through request transcript, replay,
+  in-flight receipt and answer quality review. Recheck actual retained
+  executable digest. Reject substitution of source identity, binary
+  content or matched inventory. Preserve prior candidate-only replay.
+  Complete matched transcript inventories from failed resource/context
+  runs may be replayed for diagnosis; failure remains recorded and does
+  not constitute acceptance. Separate source/layout/observer answer
+  quality groups; no actual model inference or answer score claimed.
+* 870s6 (db3b844013b5464723cf550e56ad435ef0368b41): Reuse full existing
+  per-layout summary by source revision, preserving writer lock wait,
+  drain/cohort measurements and failure statuses with original global
+  plan indices. Add host environment and compiler-fixture digest receipts.
+  Full 22-method suite rerun passed (four cross-revision plan tests,
+  fourteen replay tests, four quality review tests), including 54
+  controlled cross-revision HTTP replay requests. Exact complete local
+  module bytes checked against Git blob IDs at candidate:
+  cross_revision_plan b19d81c5fe8e9c73d4be26b13c5faca6861425fd;
+  cross_revision_plan_test bc5b2b1c21fd32147263bcf60fef1b69ca7c0767;
+  model_replay 58884da4f9c4e30a31ecd4410f9ea452c76a1670;
+  model_observation 8db23fec29520419519bb5275d8f7aee745b747e;
+  model_quality c1a2606f285e1d00e145d03dcf60fcbd045784b2;
+  model_replay_test ee75a377f0eb6c5efa148c4ab22741d77c07d63e;
+  model_quality_test 3705a0c38028e07a294315da5efffeb5c714741d;
+  compatibility_common 80a31bfc6ef7f4a8c1886804cb8c4e70fe705422;
+  workload_receipts 8dc956cc798997c863622deeebe2842013ce6c56;
+  workload_scenarios 6063d2d9ec8869a8397b7b85b65e40efdc162663;
+  layout_matrix_summary 438fc2fda3b744828fed0276d8ac54ebd8ddec81.
+  Controlled Python/HTTP fixtures are not actual R2 execution.
+  Count 24 distinct scoped regression methods this continuation (2 + 22);
+  earlier four-test subset and reruns are not additional methods.
+
+Reproduce complete committed regression and cross-revision driver on
+an exact complete checkout with native dependencies:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_cross_revision_plan_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_model_replay_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_model_quality_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_migration_closure_test.py -v
+mkdir -p "$out/cross-revision"
+python3 tests/r2_cognitive_cross_revision_workload.py --candidate "$candidate" --output-dir "$out/cross-revision" -- --layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --repeat 2 --drain-observer paired --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180
+```
+The example 180-second drain is a requested trial budget, not an
+accepted performance target. Retain failures if that budget is exceeded.
+Full fresh installation, historical/candidate native build, host and
+workload execution, real-model review and measured resource acceptance
+remain outstanding. Local complete Git checkout blocked by DNS;
+libpulse pkg-config unavailable; real model unavailable. No topology
+authorization or physical deployment. Fixed G01–G11 gate ledger remains
+3 scoped passes, 5 partial, 3 open (27.27% scoped passes); G12 deferred.
+No source-completion percentage inferred. Continue actual remaining
+native acceptance prerequisites without additional speculative audit scope.

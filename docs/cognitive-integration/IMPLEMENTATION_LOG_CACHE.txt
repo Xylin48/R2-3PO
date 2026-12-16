@@ -13561,3 +13561,20 @@ controlled callback test methods pass (six negative subtests).
 14 scoped methods total for 870ry–870s2. Actual C/initialized restore,
 all host and model/resource gates unexecuted here. See Phase G evaluation
 870s1–870s2 for exact test identities, reproduction and unchanged ledger.
+
+870s3–870s6: G01 independent fresh-install/restart matrix (1013e4c),
+G11 matched exact historical/candidate workload (d18db3e),
+source/binary-bound replay and answer review (72fd870), full per-source
+resource/drain summaries (db3b844). Five fresh configurations/two starts
+each; ten paired workload modes per repetition defined, not executed.
+Two scoped fresh filesystem methods and 22 complete committed
+Python/HTTP methods passed (24 distinct; subsets/reruns not extra).
+54 controlled cross-revision replay requests; no real-model inference.
+Exact blob identities, limits and reproduction commands in Phase G
+evaluation 870s3–870s6. Common candidate initialized source compares
+rollback compatibility, not clean historical install. Missing historical
+telemetry remains unavailable. Local checkout DNS/libpulse and actual
+model unavailable; native/host/workload acceptance outstanding.
+Fixed ledger unchanged: 3 scoped passes, 5 partial, 3 open, G12 deferred.
+No main merge, physical deployment, layout authorization or deferred
+subsystem integration.
