@@ -14,10 +14,16 @@ import time
 from r2_cognitive_resource_observation import storage_snapshot
 
 
-def measured(argv, root, paths, timeout=900, interval=.05):
+def measured(argv, root, paths, timeout=900, interval=.05, *, log=None):
     if timeout <= 0 or interval <= 0:
         raise ValueError("positive measurement timeout and interval required")
     root = Path(root).absolute()
+    # The original one-operation API keeps its existing output names.
+    # A multi-operation fixture uses exclusive, case-local phase logs.
+    log = root / "operation" if log is None else Path(log).absolute()
+    if (not log.is_relative_to(root) or log == root or log.suffix or not log.parent.is_dir() or
+            any(part.is_symlink() for part in (log, *log.parents))):
+        raise ValueError("measurement log must be a case-local extensionless path")
     before = storage_snapshot(root, cognitive_paths=paths)
     peaks = {key: value for key, value in before.items()
              if key.startswith("cognitive_") and key.endswith("_bytes")}
@@ -33,7 +39,7 @@ def measured(argv, root, paths, timeout=900, interval=.05):
         samples += 1
         return observed
 
-    with (root / "operation.stdout").open("xb") as output, (root / "operation.stderr").open("xb") as errors:
+    with log.with_suffix(".stdout").open("xb") as output, log.with_suffix(".stderr").open("xb") as errors:
         start = time.monotonic()
         child = subprocess.Popen(argv, cwd=root, stdout=output, stderr=errors,
                                  start_new_session=True)

@@ -60,6 +60,22 @@ print('completed')
                                         result["storage_after"]["cognitive_sqlite_bytes"])
                 self.assertEqual((directory / "operation.stdout").read_text(), "completed\n")
 
+    def test_multiple_measured_phases_have_independent_exclusive_logs(self):
+        logs = self.root / "logs"
+        logs.mkdir()
+        paths = {"combined": "one.db"}
+        for name in ("first", "second"):
+            result = measured([sys.executable, "-c", f"print('{name}')"], self.root, paths,
+                              timeout=10, log=logs / name)
+            self.assertEqual(result["exit_code"], 0)
+            self.assertEqual((logs / (name + ".stdout")).read_text(), name + "\n")
+        with self.assertRaises(FileExistsError):
+            measured([sys.executable, "-c", "raise AssertionError"], self.root, paths,
+                     timeout=10, log=logs / "first")
+        with self.assertRaises(ValueError):
+            measured([sys.executable, "-c", "raise AssertionError"], self.root, paths,
+                     timeout=10, log=self.root.parent / "outside")
+
     def test_short_child_does_not_wait_for_sampling_interval(self):
         result = measured([sys.executable, "-c", "print('short')"], self.root,
                           {"combined": "one.db"}, interval=5, timeout=10)

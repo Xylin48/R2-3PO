@@ -10,7 +10,9 @@ import argparse
 from contextlib import closing
 import copy
 import json
+from itertools import product
 import os
+import statistics
 import sqlite3
 from pathlib import Path
 import subprocess
@@ -22,7 +24,8 @@ from r2_cognitive_layout_workload import SOURCES as DELIVERY_SOURCES, journal_mo
 from r2_cognitive_layout_outcome import (
     copy_native_input, native_input_receipt, ro, digest, decision, stage, validate_stage, verify_initial,
 )
-from r2_cognitive_layout_receipts import sha256
+from r2_cognitive_layout_receipts import sha256, number
+from r2_cognitive_layout_measurement import measured
 from r2_cognitive_single_file import audit, from_snapshot, ROLES
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, MANIFEST
 from r2_cognitive_topology_report import verified_topology_catalog
@@ -140,10 +143,14 @@ def assemble(root, seed, snapshot, layout, journal, receipt, quota, template):
             "companions": companions}
 
 
-def invoke(argv, log, timeout):
+def invoke(argv, log, timeout, case):
     argv = [str(arg) for arg in argv]
-    with log.with_suffix(".stdout").open("wb") as out, log.with_suffix(".stderr").open("wb") as err:
-        subprocess.run(argv, check=True, stdout=out, stderr=err, timeout=timeout)
+    result = measured(argv, case["root"], case["paths"], timeout=timeout, log=log)
+    case["measurements"].append({"operation": log.name, "root": case["root"].name, "measurement": result,
+                                 "stdout_sha256": sha256(log.with_suffix(".stdout")),
+                                 "stderr_sha256": sha256(log.with_suffix(".stderr"))})
+    if result["exit_code"] != 0:
+        raise subprocess.CalledProcessError(result["exit_code"], argv)
     return log.with_suffix(".stdout").read_text(encoding="utf-8")
 
 
@@ -277,7 +284,7 @@ def publish(case, binaries, timeout):
     argv = [binaries[case["layout"]], *case["delivery"]]
     if case["layout"] == "four":
         argv.extend((d[1], *case["quota"]))
-    invoke(argv, case["logs"] / "delivery", timeout)
+    invoke(argv, case["logs"] / "delivery", timeout, case)
     final = verify_final(case["root"], case["paths"], case["journal"], case["work"], case["index"], operation, case["extra"])
     require(final["source_count"] == ROOTS, "delivered evidence inventory differs")
     with closing(ro(case["index"])) as i, closing(ro(case["work"])) as w:
@@ -345,7 +352,7 @@ def recall_after_delivery(case, binaries, texts, installed, timeout):
                if root not in (subject, object_))
     def query(phase):
         argv = [binaries["reasoning"], case["layout"], cue, phase, *case["args"]]
-        value = json.loads(invoke(argv, case["logs"] / phase, timeout))
+        value = json.loads(invoke(argv, case["logs"] / phase, timeout, case))
         require(value["phase"] == phase and value["cue"] == cue and value["native_reads"] > 0,
                 "foreground context did not resolve original cue")
         return value
@@ -429,7 +436,7 @@ def feedback_after_delivery(case, binaries, texts, installed, thread, prior, tim
             appended["main"]["sha256"] != native_before["main"]["sha256"], "append failed to preserve native identity")
     def query(phase, identity):
         value = json.loads(invoke([binaries["reasoning"], case["layout"], identity, phase, *case["args"]],
-                                  case["logs"] / phase, timeout))
+                                  case["logs"] / phase, timeout, case))
         require(value["phase"] == phase, "wrong feedback phase receipt")
         native_input_receipt(case["native"], case["journal"], appended)
         companions_unchanged(case)
@@ -492,10 +499,58 @@ def feedback_after_delivery(case, binaries, texts, installed, thread, prior, tim
             "source": {"native_id": new_id, "revision": source["revision"], "digest": source["digest"]}}
 
 
+def resource_summaries(cases, journals, repeat):
+    """Summarize complete matched trials only. Every phase is a fresh
+    process; OS page cache is uncontrolled and no LLM runs here."""
+    expected = [(trial, journal, layout) for trial, journal, layout in
+                product(range(1, repeat + 1), journals, LAYOUTS)]
+    require([(c["trial"], c["journal"], c["layout"]) for c in cases] == expected,
+            "resource trial identity/order differs from requested matrix")
+    phase_names = [f"{n:03d}-{phase}" for n, (phase, _) in enumerate(PHASES)]
+    operations = [*phase_names, "delivery", "recall", "recall-revised", "feedback-offer",
+                  "recall-pending", "feedback-save", "feedback-deliver", "recall-disputed"]
+    groups = {}
+    for case in cases:
+        require(case["status"] == "completed" and
+                [m["operation"] for m in case["measurements"]] == operations,
+                "matched resource workload is incomplete")
+        grouped = {}
+        for item in case["measurements"]:
+            op, m = item["operation"], item["measurement"]
+            phase = op.split("-", 1)[1] if op in phase_names else op
+            require(type(m["exit_code"]) is int and m["exit_code"] == 0,
+                    "unsuccessful process included in resource summary")
+            grouped.setdefault(phase, []).append(m)
+        for phase, values in grouped.items():
+            metrics = {
+                "process_count": len(values),
+                "elapsed_seconds_total": sum(number(m["elapsed_seconds"]) for m in values),
+                "cpu_seconds_total": sum(number(m["cpu_user_seconds"]) + number(m["cpu_system_seconds"]) for m in values),
+                "max_child_rss_KiB": max(number(m["max_rss_KiB"]) for m in values),
+                "minor_faults_total": sum(number(m["minor_faults"]) for m in values),
+                "major_faults_total": sum(number(m["major_faults"]) for m in values),
+                "block_input_operations_total": sum(number(m["block_input_operations"]) for m in values),
+                "block_output_operations_total": sum(number(m["block_output_operations"]) for m in values),
+                "sampled_peak_cognitive_bytes": max(number(m["sampled_cognitive_file_peaks"]["cognitive_sqlite_bytes"]) for m in values),
+                "sampled_peak_cognitive_allocated_bytes": max(number(m["sampled_cognitive_file_peaks"]["cognitive_sqlite_allocated_bytes"]) for m in values),
+            }
+            groups.setdefault((case["journal"], case["layout"], phase), []).append(metrics)
+    result = []
+    for (journal, layout, phase), trials in sorted(groups.items()):
+        require(len(trials) == repeat, "resource summary lacks repeated matched trials")
+        fields = {}
+        for field in trials[0]:
+            values = [m[field] for m in trials]
+            fields[field] = {"min": min(values), "median": statistics.median(values), "max": max(values),
+                             "sample_stddev": statistics.stdev(values) if repeat > 1 else None}
+        result.append({"journal": journal, "layout": layout, "phase": phase, "trials": repeat, "resources": fields})
+    return result
+
+
 def execute(base, revision, args):
     report = {"revision": revision, "sanitize": args.sanitize, "journals": args.journal or list(JOURNALS),
               "scope": "scripted matched native model-boundary, delivery and foreground recall fixture; not real model accuracy",
-              "status": "incomplete", "binaries": {}, "cases": [], "matched_phases": [],
+              "status": "incomplete", "repeat": args.repeat, "binaries": {}, "cases": [], "matched_phases": [],
               "installed_native": args.native_template is not None}
     result_path = base / "matched-reasoning.json"
     def retain():
@@ -518,18 +573,20 @@ def execute(base, revision, args):
         retain()
         require(catalog["original_runtime_source_comparison"]["status"] == "matched", "original runtime catalog differs")
         reference_ledger = reference_result = reference_recall = reference_feedback = None
-        for journal in report["journals"]:
+        for repetition, journal in product(range(1, args.repeat + 1), report["journals"]):
             cases = []
             native_value = None
             for layout in LAYOUTS:
-                case = assemble(base / f"{journal.lower()}-{layout}", seed, snapshot, layout, journal, receipts["native.db"], quota, template)
+                case = assemble(base / f"trial-{repetition:02d}-{journal.lower()}-{layout}", seed, snapshot, layout, journal, receipts["native.db"], quota, template)
                 case["quota"] = quota
                 main = case["baseline"]["main"]
                 identity = main["bytes"], main["sha256"]
                 require(native_value is None or native_value == identity, "matched native clone bytes differ")
                 native_value = identity
-                case["record"] = {"layout": layout, "journal": journal, "native_before": case["baseline"],
-                                  "status": "started", "steps": [], "native_companions": case["companions"]}
+                case["measurements"] = []
+                case["record"] = {"trial": repetition, "layout": layout, "journal": journal, "native_before": case["baseline"],
+                                  "status": "started", "steps": [], "native_companions": case["companions"],
+                                  "measurements": case["measurements"]}
                 report["cases"].append(case["record"])
                 cases.append(case)
                 retain()
@@ -537,11 +594,11 @@ def execute(base, revision, args):
             for number, (phase, ordinal) in enumerate(PHASES):
                 expected = accepted + int(phase not in ("reject", "build"))
                 common = None
-                shift = number % len(cases)
+                shift = (number + repetition - 1 + report["journals"].index(journal)) % len(cases)
                 for case in cases[shift:] + cases[:shift]:
                     log = case["logs"] / f"{number:03d}-{phase}"
                     argv = [binaries["reasoning"], case["layout"], thread, phase, *case["args"]]
-                    raw = invoke(argv, log, args.timeout)
+                    raw = invoke(argv, log, args.timeout, case)
                     record = json.loads(raw)
                     require(record["before"] == version + accepted, "owner resumed different saved version")
                     normalized = comparable(record, phase, ordinal, texts)
@@ -553,7 +610,7 @@ def execute(base, revision, args):
                     require(common is None or common == normalized, f"matched model semantics differ: {journal} {phase} {ordinal}")
                     common = normalized
                 accepted = expected
-                report["matched_phases"].append({"journal": journal, "number": number, "phase": phase, "ordinal": ordinal})
+                report["matched_phases"].append({"trial": repetition, "journal": journal, "number": number, "phase": phase, "ordinal": ordinal})
                 retain()
             require(accepted == ACCEPTED, "complete assessment/synthesis/adoption plan required")
             for case in cases:
@@ -585,7 +642,8 @@ def execute(base, revision, args):
             require(audit.verify_snapshot_manifest(snapshot) == seal, "original seed seal changed")
             if template is not None:
                 require(template_receipt(template) == template_seal, "initialized native template changed during workload")
-            print(f"PASS {journal}: three layouts, {ACCEPTED} accepted responses each, original delivery", flush=True)
+            print(f"PASS trial {repetition} {journal}: three layouts, {ACCEPTED} original accepted responses each and later experience", flush=True)
+        report["resource_summaries"] = resource_summaries(report["cases"], report["journals"], args.repeat)
         report["status"] = "passed"
     except BaseException as error:
         report["status"] = "failed"
@@ -603,11 +661,12 @@ def main():
                         help="Sealed five-owner native-only fixture from the original full-native checkpoint run")
     parser.add_argument("--journal", action="append", choices=JOURNALS)
     parser.add_argument("--timeout", type=int, default=900)
+    parser.add_argument("--repeat", type=int, default=1, help="Independent complete matched trials per journal")
     parser.add_argument("--sanitize", action="store_true")
     parser.add_argument("--execute-archive", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     base = args.output_dir.absolute()
-    if (not __debug__ or args.timeout <= 0 or not base.is_dir() or any(base.iterdir()) or
+    if (not __debug__ or args.timeout <= 0 or args.repeat <= 0 or not base.is_dir() or any(base.iterdir()) or
             any(p.is_symlink() for p in (base, *base.parents)) or
             (args.journal and len(args.journal) != len(set(args.journal)))):
         parser.error("assertions, distinct journals, positive timeout and empty regular output required")
@@ -620,7 +679,7 @@ def main():
     run = base / "run"
     run.mkdir()
     argv = [sys.executable, "-E", "-s", "-B", str(candidate / DRIVER), "--execute-archive",
-            "--candidate", revision, "--output-dir", str(run), "--timeout", str(args.timeout)]
+            "--candidate", revision, "--output-dir", str(run), "--timeout", str(args.timeout), "--repeat", str(args.repeat)]
     for journal in args.journal or ():
         argv.extend(("--journal", journal))
     if args.native_template is not None:
@@ -634,11 +693,33 @@ def main():
     journals = args.journal or list(JOURNALS)
     require(result["status"] == "passed" and result["revision"] == revision and result["journals"] == journals and
             result["sanitize"] is args.sanitize and result["installed_native"] is (args.native_template is not None) and
-            len(result["cases"]) == len(journals) * len(LAYOUTS) and
-            len(result["matched_phases"]) == len(journals) * len(PHASES) and
+            result["repeat"] == args.repeat and
+            len(result["cases"]) == args.repeat * len(journals) * len(LAYOUTS) and
+            len(result["matched_phases"]) == args.repeat * len(journals) * len(PHASES) and
             all(c["status"] == "completed" and len(c["steps"]) == len(PHASES) and
                 c.get("later_experience", {}).get("delivery", {}).get("applied") is True for c in result["cases"]),
             "archived matched reasoning workload incomplete")
+    require(resource_summaries(result["cases"], journals, args.repeat) == result["resource_summaries"],
+            "archived resource summaries do not match actual retained phase receipts")
+    require([(p["trial"], p["journal"], p["number"], p["phase"], p["ordinal"])
+             for p in result["matched_phases"]] ==
+            [(trial, journal, n, phase, ordinal) for trial, journal in product(range(1, args.repeat + 1), journals)
+             for n, (phase, ordinal) in enumerate(PHASES)], "archived model phase identity/order differs")
+    require(set(result["binaries"]) == set(SOURCES), "archived build inventory differs")
+    for name, source in SOURCES.items():
+        require(result["binaries"][name] == {"source_sha256": sha256(candidate / "tests" / source),
+                "binary_sha256": sha256(run / (name + "-owner"))}, "archived build bytes differ")
+    for case in result["cases"]:
+        root = f"trial-{case['trial']:02d}-{case['journal'].lower()}-{case['layout']}"
+        for item in case["measurements"]:
+            op = item["operation"]
+            expected_root = root + "-correction" if op in ("recall", "recall-revised") else root
+            binary = case["layout"] if op == "delivery" else "reasoning"
+            log = run / expected_root / "logs" / op
+            require(item["root"] == expected_root and item["measurement"]["argv"][0] == str(run / (binary + "-owner")) and
+                    item["stdout_sha256"] == sha256(log.with_suffix(".stdout")) and
+                    item["stderr_sha256"] == sha256(log.with_suffix(".stderr")),
+                    "archived phase process or retained log differs")
     return 0
 
 
