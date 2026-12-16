@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import audit_r2_databases as audit
 
 
-def verified_topology_catalog(snapshot: Path, knowledge_tables=(), *, compare_original=False) -> dict:
+def verified_topology_catalog(snapshot: Path, knowledge_tables=(), *, compare_original=False, source_root=None) -> dict:
     """Hold the same cooperating locks as detached restoration."""
     snapshot = snapshot.absolute()
     paths = {name: snapshot / f"Cognitive/{name}.db" for name in ROLES}
@@ -25,7 +25,9 @@ def verified_topology_catalog(snapshot: Path, knowledge_tables=(), *, compare_or
             raise ValueError("all three derived roles must be present")
         report = topology_catalog(paths)
         if compare_original:
-            report["original_runtime_source_comparison"] = compare_runtime_inventory(report)
+            root = Path(source_root) if source_root is not None else Path(__file__).resolve().parents[1]
+            report["original_runtime_source_comparison"] = compare_runtime_inventory(
+                report, source_root=root, complete_objects=True)
         if knowledge_tables:
             report["proposed_index_partition"] = index_partition(report["roles"]["index"], knowledge_tables)
         validate()
