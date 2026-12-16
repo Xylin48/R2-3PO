@@ -3326,3 +3326,68 @@ Nine ordinary and nine sanitizer host trials are defined, not credited
 as completed. G08/G09 remain partial pending actual executable results.
 The existing matched full assessment/synthesis C driver, original
 compatibility, native restore and V40 acceptance still apply separately.
+
+## 870qu–870rc — Actual row proof and full host learning sequence
+
+G04/G11: stopped V40 projection observations now opt into canonical typed
+row-image validation within the same source/target transactions. Current
+cursor equality without actual row verification is missing acceptance
+evidence, even when the native queue is fully drained. Valid pending cuts
+remain reportable, and a pending cut cannot claim current row verification.
+The existing strict projection receipt mode and ordinary runtime are
+unchanged. Workload completion and pinned matrix acceptance now require
+this evidence. Earlier cursor-only receipts cannot be promoted.
+
+G08: extend the installed host matrix with the original C seed boundary 6
+(initial unassessed concept, no accepted decision). Use the existing host
+reasoning request callback and only offer a scripted choice when the actual
+serialized native root, utterance, revision and slot match, or the actual
+synthesis page and prior interpretation are present, or a complete synthesis
+advertises a valid layout-local adoption seal. No SQL inserts advance the
+learning state. The host must persist 53 distinct native assessment receipts,
+27 ordered synthesis ranges, and one explicit applied adoption matching the
+observed request/response records before subsequent contradictory foreground
+experience. The receipt validator joins actual persisted source/assessment
+rows and checks the reasoning receipt, exact source revision, digest equality,
+synthesis page input receipts, and final adoption seal. Each placement starts
+from the same independently restored native and derived seed. Compare native
+root/revision sequences and synthesis ranges, not layout-local seal bytes.
+The initial no-decision state is permitted only for this fixture boundary;
+existing pending-operation tests retain their checks. The second process may
+resume unstarted, pending, or already applied work without a false claim of
+an interrupted pending decision.
+
+The installed host matrix now defines four scenarios across three layouts:
+adopt, ack-replay, corrected, full-review. Twelve ordinary and twelve
+sanitized host trials are defined, not executed. The full-review scenario is
+scripted transport/ownership acceptance, not Llama semantic quality.
+
+Verification: local scoped Python checks: 14 projection completion/matrix/
+restart methods, 5 host review methods, and 5 final semantic matrix methods
+passed (24 distinct methods; the previous four semantic methods were rerun).
+Actual committed workload receipt blob 8dc956cc798997c863622deeebe2842013ce6c56;
+completion test 8c814bcbfc04497e17ab531308ffa0db14f5c46e; layout matrix test
+821f887fcc1aa059425a2915f020bbef703b5c59; restart test
+f18272a8839af9254f72824f35bf29871cee89fb; host-review helper
+7a701e78d4effe46d67721d87341e7a3f839fe30; host-review test
+8d0b067c369a21ed464c1997c4936713f4998d20; final semantic matrix test
+f549327577b744dc9268475435367bfbd8ce6ea4. Local helper extracts matched
+source length/FNV-1a: projection_receipt 1680/65d112f6; semantic role/status
+1525/86fa5732; compare_trials 3046/455059c2. The pinned workload acceptance
+checks and stopped-store restart tests use controlled callbacks and SQLite;
+review tests use controlled model traffic and persisted fixture rows. They
+are not full original host execution or full native dependency compilation.
+
+Reproduce added full review specifically with a complete candidate checkout:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_host_review_test.py -v
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --scenario full-review --output-dir "$out/full-review"
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --scenario full-review --sanitize --output-dir "$out/full-review-san"
+```
+Full matrix commands in 870qn–870qs remain valid (now include full-review).
+Actual core checkout and libpulse build metadata remain absent in the local
+execution environment; full mixed drivers and C witness not executed here.
+Gate ledger remains 3 scoped passes, 5 partial, 3 open; G12 deferred. Do not
+claim full executable acceptance from the scoped test results. Continue
+existing required native compatibility/catalog/restore/parity/measurement
+runs in a suitable environment; no new speculative component-audit lanes.
