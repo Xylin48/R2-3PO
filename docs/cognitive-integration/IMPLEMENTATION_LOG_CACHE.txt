@@ -12953,3 +12953,34 @@ Source review and syntax only; environment blockers remain full
 checkout and missing libpulse/libpulse-simple development metadata.
 No main merge, live R2, deployment, model/startup change, production
 layout choice or deferred world/subsystem integration.
+
+
+2026-12-16 UTC — P5 Phase G, audits 870oh–870ok
+870oh 2bb2ee23024784d42c50be262c94253cc72bbdfe: genuine later native
+experience, null formation/actual comparison and explicit negative
+classification through one/three/four original owners. Correction now
+separate stopped accepted fork; strict seed clone behavior unchanged,
+explicit continuation clone tolerates only verified read artifacts.
+Earlier native rows, original adoption/proof and prior reasoning preserved.
+Actual scoped WAL/fork test passed; exact Python blob syntax passed.
+870oi 644f81d0b990b9ba74a9aaa46bd9c0e07282d9dd: actual owner measurement
+for every matched phase, independent repeats/rotation, per-phase trial
+dispersion and parent source/binary/log/plan verification. Exact Python
+source syntax passed; original measurement owner tested with two real
+SQLite children; synthetic accounting separate.
+870oj 17a41b112889ddca17d014c9b6f2aaa39402a4bb: exact receipt ACK commit
+denial after destination publication, reopen and zero-native-read replay,
+no duplicated classification. Strict C11 and ASan/UBSan minimal SQLite
+hook primitive passed; not full R2 C owner graph. Final driver exact
+088dcc4166b2a161c035adf9bc9172bdf880180e syntax passed; synthetic
+18x93 summary / 90 phase groups and missing case/phase refusal passed.
+870ok records dependency-order actual execution commands and new source
+work. Three repeats plan 18 layout/journal cases, 1512 scripted model
+exchanges, 1674 measured owner invocations, all still unexecuted as
+R2 workloads. No gate upgrade. 3/11 scoped passes; 5 partial; 3 open;
+G12 deferred. Preserve original architecture, no live host deployment,
+no production layout selection. Full checkout / native build access
+still blocks actual remaining acceptance. Do not rerun DNS diagnosis or
+expand unrelated component audits; next evidence must be original
+executable transitions, original initialized restore and actual matched
+owners, then V40 full mixed model/workload measurements.

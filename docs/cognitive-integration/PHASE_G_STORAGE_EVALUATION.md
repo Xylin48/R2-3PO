@@ -2373,3 +2373,123 @@ original test entry points in a complete build environment. The new
 driver accepts --native-template from the full-native run's
 run/native-sealed directory and otherwise uses the original synthetic
 seed only. It is not a real Llama response test.
+
+
+### Matched later-experience, interruption and measured-owner workload (870oh–870oj)
+
+870oh `2bb2ee23024784d42c50be262c94253cc72bbdfe`: the matched
+V37 fixture now forks the accepted cognitive/native case before deliberately
+correcting an existing endpoint. The separate original accepted case receives
+a new native conversation event instead, with all previous event and turn
+rows preserved. The actual older-root foreground feedback anchor is carried
+into the original formation owner. A parsed null proposal creates a
+comparison cue, not a manufactured vote. The original reconciliation and
+reasoning input selects the exact new native source and persists an explicit
+negative classification response. Separate executable invocations reopen
+the pending operation; the original classification owner delivers it and
+the original foreground consumer must report the prior adoption as disputed.
+The existing adoption decision, manifest stage, result, delivery proof and
+all earlier reasoning and classification rows are checked for equality.
+Native source identity remains stable, new classification is checked
+against the exact later native revision/digest, and unrelated initialized
+native owners remain byte-identical. No derived reasoning/classification
+rows are directly inserted by the driver.
+
+The strict original native seed clone contract is unchanged by default.
+A stopped continuation fork may explicitly permit the verified empty WAL
+and read-only SHM, copying only the sealed main file. A real SQLite scoped
+check exercised strict rejection, explicit fork equality and separate inode,
+unchanged original content and refusal of a nonempty WAL. The exact
+870oh Python driver blob 42ac5f4277563d30a552250f227fe626333878b9
+was transferred and py_compile passed.
+
+870oi `644f81d0b990b9ba74a9aaa46bd9c0e07282d9dd`: reuse the actual
+Linux wait4/resource and named physical-file observer for every complete
+matched reasoning, build, delivery, recall and later-experience operation.
+Exclusive case-local phase logs are added without changing the existing
+one-operation default filenames. Each phase records actual child exit,
+elapsed time, CPU user/system, max child RSS, faults, block operations,
+sampled cognitive apparent and allocated bytes, exact log hashes and
+executable identity. Optional --repeat creates independently assembled
+cases for each repetition and both journals, rotates the layout order
+by phase/trial, and reports phase-specific totals/peak values with
+min/median/max/sample standard deviation across complete repeated cases.
+The parent independently rechecks the exact trial and phase matrix,
+summary arithmetic, original archived source and executable hashes and
+retained stdout/stderr. Host cache temperature is uncontrolled; these
+fresh-process scripted measurements are not real LLM inference timing,
+full host/device/GPU resource accounting or demonstrated speedups.
+Exact Python driver blob 182c6b4315202b4492438393f59e038867624685
+and measurement blob 45c228d05b41562158f8e444b75d4d58ffa9857a
+verified; syntax passed. Actual two independent SQLite child runs
+validated exclusive phase logs and external-path refusal. Resource
+aggregation exercised synthetic receipts only, not measured R2 trials.
+
+870oj `17a41b112889ddca17d014c9b6f2aaa39402a4bb`: the matched V37
+sequence now denies the exact workspace classification ACK commit after
+the separate destination commit, without changing a layout-bound schema.
+A receipt-specific SQLite update/commit hook arms only the selected
+pending reasoning row. The original destination classification must be
+durable and unique while the original workspace receipt remains pending.
+Foreground must already show disputed adoption. A fresh executable reopens
+and replays the committed classification with a native reader that
+returns unavailable if called, requiring zero native callbacks, exactly
+one applied receipt and no duplicate evidence. Original result/proof
+remains immutable. The hook primitive passed strict C11 and ASan/UBSan
+against actual SQLite with a minimal fixture: unrelated commit succeeds,
+selected ACK fails, prior committed evidence survives, retry succeeds.
+This is not an execution of the full three layout owner paths. Final
+exact Python blob 088dcc4166b2a161c035adf9bc9172bdf880180e matched Git
+and passed py_compile. The exact final summary function was exercised
+with 18 synthetic cases x 93 phase receipts (1,674 reused test receipts),
+90 phase-summary groups and incomplete case/phase rejection; not 1,674
+actual R2 executions.
+
+One default repeat is six layout/journal cases, 84 scripted model
+exchanges per case (82 original plus formation and contradictory
+comparison), 93 measured owner invocations per case. Three repeats
+request 18 independently assembled cases, 1,512 model exchanges and
+1,674 owner invocations. All of these are planned executable workloads,
+not passed counts. No original C build or actual layout timing trial
+was completed in this block. G03/G04/G08/G09 gain source coverage;
+G11 gains full matched scripted-owner measurement source, not actual
+real-model/executable acceptance. Full original include graph and the
+native application build are still blocked by unavailable checkout and
+development dependencies in this environment. The current eligible
+ledger remains 3 scoped passes / 5 partial / 3 open (27.3% scoped-pass
+coverage), G12 deferred. Full alternate-layout host dispatch and mixed
+real-model quality/resource acceptance remain outstanding; do not
+choose a production topology or deploy.
+
+#### Existing exact-candidate execution order when build access is available
+
+Use the branch HEAD as the candidate, an actual complete Git checkout,
+the existing pinned compatibility baseline and empty private output
+directories outside the checkout. Preserve all artifacts. From repository
+root, with output root set to an absolute new private directory:
+
+```sh
+candidate=$(git rev-parse HEAD)
+mkdir -p "$out/compat" "$out/pending" "$out/native" "$out/native-san" \
+         "$out/layout" "$out/matched"
+python3 tests/r2_cognitive_compatibility.py --candidate "$candidate" \
+    --native-owners --output-dir "$out/compat"
+python3 tests/r2_cognitive_pending_compatibility.py --candidate "$candidate" \
+    --output-dir "$out/pending"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" \
+    --output-dir "$out/native"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" \
+    --sanitize --output-dir "$out/native-san"
+python3 tests/r2_cognitive_layout_workload.py --candidate "$candidate" \
+    --repeat 3 --output-dir "$out/layout"
+python3 tests/r2_cognitive_matched_reasoning.py --candidate "$candidate" \
+    --native-template "$out/native/run/native-sealed" --repeat 3 \
+    --output-dir "$out/matched"
+```
+
+Require actual 8 transition / 10 pending / 32+32 restore / 36 layout
+trial receipts as appropriate, actual catalog and complete matched
+reasoning/foreground/V37 evidence, not merely process exit or planned
+counts. Existing mixed disabled/current executable driver still must run
+with the workload and model settings prescribed by workbook V40.
+No production machine operations are authorized by these detached tests.
