@@ -222,6 +222,21 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
                         for result in results))
                 if not comparison["matched_initialized_seed"]:
                     reasons.append("initialized native seed differs across placements")
+                if args.concurrent_writes:
+                    # Report evidence separately from workload completion:
+                    # sparse endpoint sampling can miss a valid admission.
+                    comparison["recent_priority_by_layout"] = {
+                        layout: {
+                            "observed_trials": sum(
+                                trial.get("recent_priority", {}).get("status") == "observed"
+                                for trial in results if trial["physical_layout"] == layout),
+                            "completed_trials": sum(trial["physical_layout"] == layout
+                                                    for trial in results)}
+                        for layout in ("three-file", "four-file", "one-file")
+                    }
+                    comparison["recent_priority_observed_all_layouts"] = all(
+                        row["observed_trials"] > 0
+                        for row in comparison["recent_priority_by_layout"].values())
             if getattr(args, "scenario_mix", False):
                 comparison["scenario_context_coverage"] = all(
                     scenario_coverage(result["foreground_requests"], args.turns) for result in results)
