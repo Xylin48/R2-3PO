@@ -16,6 +16,8 @@ import sys
 import tarfile
 import tempfile
 
+from r2_cognitive_workload_receipts import projection_completion
+
 DRIVER = Path("tests/r2_cognitive_mixed_workload.py")
 
 
@@ -97,6 +99,14 @@ def acceptance_errors(result):
                     not sha256(seed) or (seeded_digest is not None and seed != seeded_digest)):
                 return errors + ["trial initialized source identity differs"]
             seeded_digest = seed
+    if matrix:
+        try:
+            projection = projection_completion(results)
+            if (type(comparison) is not dict or comparison.get("closed_projection") != projection or
+                    not projection["all_four_file_cuts_current"]):
+                errors.append("four-file projection completion not established")
+        except (KeyError, TypeError, ValueError):
+            errors.append("invalid four-file projection completion evidence")
     return errors
 
 
