@@ -2201,3 +2201,19 @@ The probe uses a narrow workspace-token adapter and synthetic dependency
 receipts, not the complete original native fixture. The full fixture and
 dependent runtime closures remain to execute. G08/G09 evidence strengthened;
 the acceptance ledger and topology decision are unchanged.
+
+### Revision-pinned workload completion receipt (870ns)
+
+The outer V40 archive runner no longer equates a nominal zero child exit
+and arbitrary JSON dictionary with a successful workload. It checks the
+inner completion status, configuration and trial cardinality, unique
+repetition/mode identities, corresponding completed result and binary
+receipt, matched controls and absence of incomplete or failed stages.
+Negative structured evidence and original exit code remain visible;
+non-finite JSON constants are rejected. This is a receipt-consistency
+check for the reported disabled/three-file workload configuration, not
+evidence that a requested larger matrix or any alternate layout ran.
+Five runner test methods passed on exact source and real Git archives,
+using synthetic child report producers, including six old-wrapper false
+success controls. No actual V40 workload result or acceptance gate
+upgrade is counted. G11 remains open and the fixed ledger is unchanged.

@@ -12637,3 +12637,39 @@ V40 runners were located rather than duplicated. Fixed gate ledger unchanged:
 3 scoped passes, 5 partial, 3 open, 1 deferred. G08/G09 source strength
 improved, but no native acceptance gate upgraded. No live R2 execution,
 deployment, topology selection, main merge or deferred integration.
+
+2026-12-15 — P5 Phase G, Audit 870ns
+Revision-pinned V40 source/fixture commit 2835b5c7ee77486ebbd825c41f64c5e70941f0fb.
+The outer archive runner previously treated any dictionary as sufficient
+success evidence when the archived process returned zero. It now checks
+the supplied configuration, complete planned/results cardinality, unique
+repetition/mode identities, exact result-index mapping and physical layout,
+binary SHA256 receipt shape, passing inner status and matched controls,
+and absence of incomplete reasons/infrastructure failures. Non-finite
+JSON constants are refused. The original child exit code, structured
+negative report (or unparsed stdout) and stderr remain retained; an
+incomplete receipt cannot turn nominal child exit zero into wrapper success.
+This validates completion receipt consistency, not measured performance,
+the intended larger V40 matrix, or alternate-layout semantic equivalence.
+Exact original runner/test Git blobs materialized and independently matched:
+  b02bf9bd7a0a6e42789bf2bfda31473df4c4da56
+  3b0e22d6aacec6b4d0b9252531e679a53fbe9457
+Original three runner test methods passed before modification.
+Updated regression against original runner: six subcases incorrectly
+returned status zero (failed inner status, empty inventory, duplicate
+identity, wrong physical layout, missing binary receipt, unmatched corpus).
+All six old-owner refusals intentionally failed (unittest exit 1).
+Corrected five test methods passed in real disposable local Git archives
+and child Python processes, including these six subcases and NaN refusal.
+The children are synthetic completion-report producers, not R2 processes.
+Exact tested files match the new committed Git blobs:
+  d0bb6beb57354e90c9a2c1131cf2fea55a277f2d
+  ebab2e38dbeae1fbc8c680c780e571b695609a53
+Local source/tests /tmp/r2-870ns; no original V40 trials counted.
+Full source checkout remains blocked: direct git DNS failure reproduced;
+public codeload archive also inaccessible through available download path.
+Missing libpulse development headers/pkg-config still prevent full core
+build; installed runtime libraries alone do not establish build readiness.
+G11 remains open. Fixed ledger unchanged (3 scoped passes, 5 partial,
+3 open, 1 deferred). No R2 execution, topology selection, deployment,
+main merge or deferred subsystem integration.
