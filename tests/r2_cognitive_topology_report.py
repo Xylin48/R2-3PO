@@ -6,12 +6,13 @@ from pathlib import Path
 import sys
 
 from r2_cognitive_topology_inventory import ROLES, topology_catalog, index_partition
+from r2_cognitive_runtime_schema import compare_runtime_inventory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import audit_r2_databases as audit
 
 
-def verified_topology_catalog(snapshot: Path, knowledge_tables=()) -> dict:
+def verified_topology_catalog(snapshot: Path, knowledge_tables=(), *, compare_original=False) -> dict:
     """Hold the same cooperating locks as detached restoration."""
     snapshot = snapshot.absolute()
     paths = {name: snapshot / f"Cognitive/{name}.db" for name in ROLES}
@@ -23,6 +24,8 @@ def verified_topology_catalog(snapshot: Path, knowledge_tables=()) -> dict:
         if not all(f"Cognitive/{name}.db" in manifest["present"] for name in ROLES):
             raise ValueError("all three derived roles must be present")
         report = topology_catalog(paths)
+        if compare_original:
+            report["original_runtime_source_comparison"] = compare_runtime_inventory(report)
         if knowledge_tables:
             report["proposed_index_partition"] = index_partition(report["roles"]["index"], knowledge_tables)
         validate()
@@ -37,13 +40,17 @@ def main() -> int:
     parser.add_argument("--snapshot", type=Path, required=True)
     parser.add_argument("--knowledge-table", action="append", default=[],
                         help="explicit proposed knowledge-layer table; repeat for the entire partition")
+    parser.add_argument("--compare-original-runtime", action="store_true",
+                        help="Compare actual catalog with current original runtime source declarations")
     args = parser.parse_args()
     try:
-        report = verified_topology_catalog(args.snapshot, args.knowledge_table)
+        report = verified_topology_catalog(args.snapshot, args.knowledge_table,
+                                           compare_original=args.compare_original_runtime)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    return (2 if args.compare_original_runtime and
+            report["original_runtime_source_comparison"]["status"] != "matched" else 0)
 
 
 if __name__ == "__main__":

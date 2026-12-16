@@ -21,7 +21,9 @@ import tempfile
 from r2_cognitive_compatibility_common import archive
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_single_file import audit, from_snapshot, ROLES
-from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role, MANIFEST
+from r2_cognitive_split_index_experiment import assemble_index, enroll_index, open_role, MANIFEST, EPISODIC
+from r2_cognitive_topology_report import verified_topology_catalog
+from r2_cognitive_topology_inventory import index_partition
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_prepared_cut_verification import CURSORS
 from r2_cognitive_layout_measurement import measured
@@ -174,6 +176,17 @@ def execute(base, revision, args):
                 report["seeds"][str(boundary)] = {"seal": seal, "original_file_sha256": {
                     name: receipt["main"]["sha256"] for name, receipt in receipts.items()},
                     "original_file_receipts": receipts}
+                # G02: inspect the actual original C-generated schema on
+                # the sealed copy, outside every measured operation.
+                schema = verified_topology_catalog(snapshot, compare_original=True)
+                report["seeds"][str(boundary)]["schema_inventory"] = schema
+                retain()
+                if schema["snapshot_manifest_sha256"] != seal["manifest_sha256"] or (
+                        schema["original_runtime_source_comparison"]["status"] != "matched"):
+                    raise ValueError("original runtime schema inventory differs; inspect retained catalog")
+                schema["proposed_index_partition"] = index_partition(schema["roles"]["index"],
+                    set(schema["roles"]["index"]["tables"]) - EPISODIC)
+                retain()
             seed, snapshot, seal, receipts, operation = seeds[boundary]
             verify_seed(seed, receipts)
             root = base / f"boundary-{boundary}-{journal.lower()}-{repetition}-{layout}"
