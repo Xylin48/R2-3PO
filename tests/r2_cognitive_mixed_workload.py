@@ -492,13 +492,13 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             template_evidence["closed_projection"] = {**cut, "current": cut["acknowledged"] == cut["applied"] == cut["head"]}
     if template is not None and enabled:
         # Never credit the stopped final snapshot as live priority evidence.
-        samples = [(f"foreground-{item['turn']}", item["progress"]) for item in checkpoints]
-        samples.append(("before-drain", before_drain))
+        witness_samples = [(f"foreground-{item['turn']}", item["progress"]) for item in checkpoints]
+        witness_samples.append(("before-drain", before_drain))
         if restart:
-            samples.append(("restart", restart["progress"]))
-        samples.append(("live-drain", live_drain))
+            witness_samples.append(("restart", restart["progress"]))
+        witness_samples.append(("live-drain", live_drain))
         witnesses = [{"phase": phase, "witness": observation["recent_priority_witness"]}
-                     for phase, observation in samples
+                     for phase, observation in witness_samples
                      if observation and observation.get("recent_priority_witness") is not None]
         template_evidence["recent_priority"] = {
             "status": "observed" if witnesses else "not_observed",
