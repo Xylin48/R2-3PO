@@ -13157,3 +13157,98 @@ in this environment. No production routing change or gate pass credited.
 - Added per-layout/per-observer descriptive measurement summaries, keeping the seven paired modes distinct. Preserve completed and failed/not-started trial inventory, median/range/sample standard deviation of measured foreground, archival, lookup, writer wait, resource, restart, shutdown, and live-drain observations. Report per-cohort sampled pending duration, progress/complete visibility and acknowledgement regression. Missing measurements remain null, not zero; no cross-restart counter subtraction, pooled percentiles, cold-cache assertion, or topology recommendation.
 - Executed seven scoped Python unittest methods successfully: four receipt/planner cases and three descriptive summary cases. The two exact committed planner/validator function extracts were Git-blob verified (df7026334914179e75a289cb0d1dd74d22a032b9 and 078a766670c9b3c7427c6848038dfad2f27869cf), with exact receipt test blob 004509e6a1b1b114c424640c36d5f4c558319c03; the complete summary module and test matched e6bd9f21ebff08dc19d6f3df089614966d98c4d1 and 926dd465c960b87464de41db86ef054e45a493bd. The extracted-function run does not verify the full executor or compiled original host. The summary tests use constructed measurement receipts and are not real performance measurements.
 - G11 has the matched workload implementation and report aggregation; exact native workload execution, baseline/current measurements, real-model quality and full acceptance still outstanding. No gate upgrade; no deployment or physical selection.
+
+### Audits 870ow–870pf — original-host closure and sampled recent-priority evidence
+
+Source checkpoint: `502ad038977931a4aa42e586826d98d297697679`, 16 commits ahead of
+`5e0977f11a39619f976a5fe1f671e362bbcc7cfb`, zero behind. No production
+topology, native ownership, deployment or deferred integration changes.
+
+- G03: propagate the actual single-file placement through pending-progress
+  acceptance; remove inherited legacy storage path overrides only for the
+  alternate experimental hosts.
+- G03/G04: rotate optional-lane priority after the actual used lane (including
+  fallback), matching the original scheduler. Count slices, fast slices and
+  foreground skips in both experimental hosts. Keep process-specific cadence
+  summaries distinct across restart; missing observations remain null.
+- G08/G09: perform the owner action/diary before the final conversation marker
+  in the matched restart fixture (legacy default order unchanged). Require the
+  actual new reply, exact prior dialogue at retrieval and answer request
+  boundaries, preserved owner rows after restart, equivalent model controls,
+  and exact current native revision/digest and receipt stages for common
+  pending events. Do not require equal dynamic context hashes.
+- G11: in the matched V40 matrix, trace the independently appended cohort
+  alongside foreground turns. An observed witness requires an unfinished
+  selected historical scan containing remaining historical IDs and an admitted
+  current revision of an independent append beyond both the scan bound and
+  original historical cohort. Queue/index snapshots remain ordered and
+  conservative. Retain the first live-drain witness with sample bounds and
+  retain foreground/restart witnesses; do not use stopped observations.
+  Report witnessed trial counts by physical layout. A missing witness is
+  inconclusive, not evidence of starvation or a passing priority check.
+  No extra polls are inserted into paired observer modes.
+
+Scoped component evidence: nine methods passed locally (four original-host
+closure and five recent-priority interpretation). The former includes a
+strict C11 -Wall -Wextra -Werror dispatch comparison of the original helper
+and both experimental branches with stub callbacks; Python tests exercise
+selected functions with mocks. The latter uses constructed observations,
+not actual runtime activity. Both committed test file blobs and the tested
+source extracts were matched by Git object hash. Test blobs:
+`9e870699301ef1c5df005e886373a9995937de3c` (host closure),
+`48f70acec974d277f5d8b87b76360402133bc4db` (recent priority).
+Recent-priority function extract:
+`9f8ad567ad37173aef878b05d46ef60833bb7d28`.
+Full host-closure source extract receipts: original dispatch
+`b7ddd89be40fc43d5f61db03a06aaa772e3c4f3d`, single dispatch
+`53ae11dd01ed7152169521adf27d865db212b031`, prepared dispatch
+`1b139ab7869e494afa2fc0c82c0f561ecb675bb4`, run_case
+`13aaf9d3dc602d1494c08921581670001d8774d8`, matched request/controls
+`014c18ee461f429134041caae949a0373da4fbfe`, workload receipts
+`d4930ec007c630b6b31cb01b03927ac93cb08ac4`, cadence parser
+`320f190da3e8c51a07eacaaf18a6a12cfb913d31`.
+
+Re-run these scoped tests from a complete exact candidate checkout:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_host_closure_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_recent_priority_test.py -v
+```
+
+The full checkout/native build environment remains unavailable (no local
+complete checkout or libpulse development metadata/header). No original
+native executable run, actual priority observation, actual latency/resource
+measurement, or sanitizer pass is claimed here. The V40 integration changes
+were source-reviewed; their full execution remains pending. Do not promote
+any workbook gate based on these component passes.
+
+Reproducible remaining acceptance sequence, from an exact complete checkout
+with development dependencies and a fresh output root outside the repository:
+
+```sh
+candidate=$(git rev-parse HEAD)
+mkdir -p "$out"/{compat,pending,native,native-san,relocated,relocated-san,prepared-host,prepared-host-san,layout,matched,v40}
+python3 tests/r2_cognitive_compatibility.py --candidate "$candidate" --native-owners --migration-closure --output-dir "$out/compat"
+python3 tests/r2_cognitive_pending_compatibility.py --candidate "$candidate" --output-dir "$out/pending"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --output-dir "$out/native"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --sanitize --output-dir "$out/native-san"
+python3 tests/r2_cognitive_restore_runtime.py --candidate "$candidate" --output-dir "$out/relocated"
+python3 tests/r2_cognitive_restore_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/relocated-san"
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/prepared-host"
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/prepared-host-san"
+python3 tests/r2_cognitive_layout_workload.py --candidate "$candidate" --repeat 3 --output-dir "$out/layout"
+python3 tests/r2_cognitive_matched_reasoning.py --candidate "$candidate" --native-template "$out/native/run/native-sealed" --repeat 3 --output-dir "$out/matched"
+python3 tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- --layout-matrix --scenario-mix --history 4096 --turns 32 --batch 4 --context 8192 --concurrent-writes --restart-before-drain --drain-seconds 180 --drain-observer paired --resource-baseline-window --repeat 2 --output-dir "$out/v40" > "$out/v40-pinned.json"
+```
+
+Keep existing real-model, mixed adoption, ordinary/sanitized, failure and
+rollback criteria; scripted V40 alone does not satisfy real-model accuracy or
+all durable interruption coverage. Review the sampled priority comparison
+separately from execution completion. Use absolute output paths for pinned
+archive runs. Preserve every retained failure receipt.
+
+Ledger unchanged: G05/G06/G10 scoped passes (3/11, 27.3%); G02/G03/G04/G08/G09
+partial (5/11, 45.5%); G01/G07/G11 open (3/11, 27.3%); G12 deferred.
+These are documented gate categories, not weighted source-completion
+percentages. The four source-change groups above are implemented, and all
+nine scoped test methods passed, but a whole-phase source percentage cannot
+be established by simply counting audits or substituting component passes.
