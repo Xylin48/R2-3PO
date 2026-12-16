@@ -13481,3 +13481,23 @@ build metadata. G01/G07/G11 open, G02/G03/G04/G08/G09 partial,
 G05/G06/G10 scoped passes, G12 deferred. Do not inflate percentage or count
 unexecuted trials as passed. Continue actual remaining acceptance in a
 suitable environment instead of proliferating speculative audit lanes.
+
+870rf–870rr: Restored the detached C runtime runner's exact fixture ownership inventory.
+The newly introduced matched reasoning and mixed seed witness helpers are
+archive-owned, not no-argument component executables. The prepared host
+driver is explicitly archive-owned as well. Unknown files or missing
+owner references still fail closed. The runner reports archive-only
+helpers separately and does not claim their execution. Verified current
+repository inventory: 102 runtime C fixture sources, 100 assigned to
+101 detached jobs and two separately owned archive helpers.
+
+Corrected an enabled-layout V40 report failure: recent-priority witness
+
+V40 enabled-layout latency sample shadowing fixed; initial and restart
+shutdown validation unified. Opt-in --restart-foreground requires actual
+historical recall, unique pre-restart experience recall and follow-up
+before drain; retained phase-bound transcripts and pinned acceptance.
+15 planner + 24 receipt/scenario/replay + 2 controlled driver probe
+methods passed locally (41 scoped executions); native matrix remains
+unexecuted. Exact source identities, limitations and reproduce command
+in PHASE_G_STORAGE_EVALUATION.md 870rf–870rr. Gate ledger unchanged.
