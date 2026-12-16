@@ -413,7 +413,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
 
 
 def migration_closure(base, workspace, binaries, url, progress_timeout, *, source_root=None,
-                      fresh_installations=None, legacy_duplicates=()):
+                      fresh_installations=None, partial_initializations=None, legacy_duplicates=()):
     """Continue actual G01/G02 acceptance from the successful candidate installation."""
     from r2_cognitive_migration_closure import run_closure
 
@@ -527,7 +527,8 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
 
     return run_closure(base, workspace, binaries, environment, recover, source_root=source_root,
                        derived_callbacks=(capture_derived, exercise_derived, reconcile_derived),
-                       fresh_installations=fresh_installations, legacy_duplicates=legacy_duplicates)
+                       fresh_installations=fresh_installations, partial_initializations=partial_initializations,
+                       legacy_duplicates=legacy_duplicates)
 
 
 def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
@@ -673,8 +674,115 @@ def fresh_installation_matrix(base, workspace, binaries, url, progress_timeout):
             "scope": "independent empty-directory first install and same-file restart"}
 
 
+def partial_initialization_matrix(base, workspace, binaries, url, progress_timeout, source_root, sanitize):
+    from r2_cognitive_migration_closure import (run_partial_initializations,
+        partial_initialization_plan, derived_images, WITNESS)
+
+    # Build the seed with the candidate's actual initializer headers. Keep
+    # this separate from the original core executable and its receipt.
+    source_root = Path(source_root)
+    seed = base.parent / "partial-initialization-seed"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
+    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *flags,
+                    "-I", str(source_root), str(source_root / "tests/cognitive_partial_install_runtime.c"),
+                    "-o", str(seed), "-lsqlite3", "-lcrypto"], check=True, timeout=120)
+
+    def exercise(roles, directory, case):
+        label = "-".join(roles)
+        before = "Compatibility fixture pre-enrollment " + label
+        run_case(binaries["new-off"], directory, url, before, True, False,
+                 case / "native.log", progress_timeout)
+        assert not derived_images(directory)
+        installation = native_installation_receipt(directory)
+        conversations = native_conversation_receipt(directory)
+        rows, generation = native_snapshot(directory)
+        assert len(rows) == 1 and next(iter(rows.values()))[-2:] == (before, fixture.REPLY)
+        owners = native_owner_history(directory)
+        paths = [directory / f"cognitive-{role}.db" for role in ("workspace", "queue", "index")]
+        seeded = subprocess.run([str(seed), str(len(roles)), *(str(path) for path in paths)],
+                                text=True, capture_output=True, timeout=90)
+        (case / "seed.stdout").write_text(seeded.stdout, encoding="utf-8")
+        (case / "seed.stderr").write_text(seeded.stderr, encoding="utf-8")
+        seeded.check_returncode()
+        assert seeded.stdout.strip() == f"prepared unpublished persistent roles={len(roles)}"
+        originals = derived_images(directory)
+        assert set(originals) == {f"Cognitive/{role}.db" for role in roles}
+        stores = store_snapshot(directory)
+        assert set(stores) == set(roles)
+        def preserved_seed():
+            current = derived_images(directory)
+            for name, record in originals.items():
+                assert (current[name]["device"], current[name]["inode"]) == (record["device"], record["inode"])
+            observed = store_snapshot(directory)
+            assert all(observed[role] == identity for role, identity in stores.items())
+        markers = []
+        receipts = []
+        for phase in ("attach", "restart"):
+            marker = "Compatibility fixture partial " + label + " " + phase
+            markers.append(marker)
+            owner = native_owner_case("partial-" + label + "-" + phase)
+            request, filename, content, entry = owner
+            with fixture.LocalOllama.lock:
+                fixture.LocalOllama.compatibility_writes = {request: (filename, content)}
+                fixture.LocalOllama.compatibility_diary_entry = entry
+            try:
+                run_case(binaries["new-on"], directory, url, marker, True, True,
+                         case / (phase + ".log"), progress_timeout, owner_case=owner,
+                         owner_before_marker=True, pending_ids=set(rows),
+                         completion_predicate=lambda: turn_processed(directory, request))
+            finally:
+                with fixture.LocalOllama.lock:
+                    fixture.LocalOllama.compatibility_writes = {}
+                    fixture.LocalOllama.compatibility_diary_entry = None
+            preserved_seed()
+            attached = store_snapshot(directory)
+            assert set(attached) == set(OWNERS)
+            assert attached["queue"][2] == attached["index"][1]
+            current_witness = (directory / "R2" / WITNESS).read_bytes()
+            assert len(current_witness) == 72 and current_witness[:8] == b"R2CISET1"
+            assert current_witness[8:24] == attached["workspace"][1]
+            assert current_witness[24:40] == attached["queue"][1]
+            assert current_witness[40:56] == attached["index"][1]
+            with closing(ro(directory / "cognitive-index.db")) as db:
+                assert db.execute("SELECT token FROM ci_change_meta WHERE id=1").fetchall() == [(current_witness[56:72],)]
+            current_installation = native_installation_receipt(directory)
+            preserve_native_installation(installation, current_installation, label + "/" + phase)
+            current_conversations = native_conversation_receipt(directory)
+            preserve_conversation_receipt(conversations, current_conversations, label + "/" + phase)
+            current_rows, current_generation = native_snapshot(directory)
+            assert current_generation is not None and (generation is None or current_generation == generation)
+            assert all(current_rows.get(key) == row for key, row in rows.items())
+            new = set(current_rows) - set(rows)
+            assert len(new) == 2 and {current_rows[key][-2:] for key in new} == {
+                (request, fixture.REPLY), (marker, fixture.REPLY)}
+            current_owners = native_owner_history(directory)
+            preserve_history(owners, current_owners, label + "/" + phase)
+            owner_model_trace(owner)
+            assert owner_write_processed(directory, owner) and owner_diary_processed(directory, owner)
+            history = durable_history(directory)
+            if receipts:
+                assert receipts[-1]["witness"] == current_witness.hex()
+                assert receipts[-1]["stores"] == {role: [v if type(v) is int else v.hex() for v in values]
+                                                  for role, values in attached.items()}
+                preserve_history(previous_history, history, label + "/" + phase)
+            receipt = migrated_history_receipt(directory, set(current_rows), set(), current_generation, history)
+            receipts.append({"phase": phase, "witness": current_witness.hex(),
+                "stores": {role: [v if type(v) is int else v.hex() for v in values] for role, values in attached.items()},
+                "new_events": sorted(new), "native_installation": current_installation,
+                "native_conversations": current_conversations, "migration_history": receipt})
+            installation, conversations, rows, generation, owners, previous_history = (
+                current_installation, current_conversations, current_rows, current_generation, current_owners, history)
+        return {"initial_roles": list(roles), "seeded_files": originals, "phases": receipts}
+
+    count = run_partial_initializations(base, workspace, exercise)
+    assert count == len(partial_initialization_plan())
+    return {"installations": count, "executable_starts": count * 3,
+            "seed_binary_sha256": hashlib.sha256(seed.read_bytes()).hexdigest(),
+            "scope": "actual original initializer output before publication, original native host attach and restart"}
+
+
 def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
-           native_owners: bool = False, *, close_migration=False, source_root=None) -> dict | None:
+           native_owners: bool = False, *, close_migration=False, source_root=None, sanitize=False) -> dict | None:
     if not __debug__:
         raise RuntimeError("compatibility matrix requires Python assertions")
     workspace = base / "workspace"
@@ -818,8 +926,11 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             assert len(legacy_duplicates) == 2 and not pending_disabled
             fresh_result = fresh_installation_matrix(base / "fresh-installations", workspace,
                                                     binaries, url, progress_timeout)
+            partial_result = partial_initialization_matrix(base / "partial-initializations", workspace,
+                                                            binaries, url, progress_timeout, source_root, sanitize)
             closure_result = migration_closure(base, workspace, binaries, url, progress_timeout,
                                                source_root=source_root, fresh_installations=fresh_result,
+                                               partial_initializations=partial_result,
                                                legacy_duplicates=legacy_duplicates)
             append_receipt(evidence, {"stage": stage, "status": "completed",
                                       "migration_history": {"legacy_duplicates": sorted(legacy_duplicates),
@@ -904,7 +1015,7 @@ def main() -> int:
             "binaries": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in binaries.items()},
         }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         closure_result = matrix(base, binaries, args.progress_timeout, args.native_owners,
-                                close_migration=args.migration_closure, source_root=new)
+                                close_migration=args.migration_closure, source_root=new, sanitize=args.sanitize)
     print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
           "every enabled transition consolidated its new turn.")
     if args.native_owners:

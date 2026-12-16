@@ -159,6 +159,47 @@ def run_fresh_installations(base, workspace, exercise):
     return completed
 
 
+def partial_initialization_plan():
+    # The original initializer commits index, then queue, then workspace.
+    # None of these states has published an established set witness yet.
+    return (("index",), ("index", "queue"), ("index", "queue", "workspace"))
+
+
+def run_partial_initializations(base, workspace, exercise):
+    """Preserve every independent partially initialized original-host case."""
+    base.mkdir()
+    evidence = base / "partial-initialization.jsonl"
+    plan = partial_initialization_plan()
+    original = main_images(workspace)
+    append_receipt(evidence, {"status": "started", "planned": plan})
+    completed = 0
+    try:
+        with isolated_workspace(workspace, base / "original-workspace"):
+            for roles in plan:
+                label = "-".join(roles)
+                case = base / label
+                case.mkdir()
+                workspace.mkdir()
+                append_receipt(evidence, {"status": "case-started", "case": label})
+                result = exercise(roles, workspace, case)
+                expected = set(snapshot_mapping())
+                actual = main_images(workspace)
+                if set(actual) != expected:
+                    raise ValueError("partial initialization did not establish the complete set")
+                require_no_derived_writes(workspace)
+                workspace.rename(case / "workspace")
+                append_receipt(evidence, {"status": "case-passed", "case": label, "receipt": result})
+                completed += 1
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "completed": completed,
+                                  "type": type(error).__name__, "message": str(error)})
+        raise
+    finally:
+        assert main_images(workspace) == original, "partial trials changed original installation"
+    append_receipt(evidence, {"status": "passed", "completed": completed, "expected": len(plan)})
+    return completed
+
+
 def run_refusals(base, snapshot, workspace, launch, recover=None):
     base.mkdir()
     evidence = base / "native-refusal.jsonl"
@@ -369,7 +410,7 @@ def capture_initialized_catalog(base, snapshot, seal, *, source_root=None):
 
 
 def run_closure(base, workspace, binaries, runtime_environment, recover=None, *, source_root=None,
-                derived_callbacks=None, fresh_installations=None, legacy_duplicates=()):
+                derived_callbacks=None, fresh_installations=None, partial_initializations=None, legacy_duplicates=()):
     initialization = {}
     if fresh_installations is not None:
         duplicates = sorted(legacy_duplicates)
@@ -378,7 +419,14 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
                 len(duplicates) != 2 or len(set(duplicates)) != 2 or
                 any(type(event) is not int or event <= 0 for event in duplicates)):
             raise ValueError("incomplete first-install or legacy migration evidence")
+        if partial_initializations is not None and (
+                type(partial_initializations.get("installations")) is not int or
+                partial_initializations["installations"] != len(partial_initialization_plan()) or
+                partial_initializations.get("executable_starts") != 3 * len(partial_initialization_plan())):
+            raise ValueError("incomplete partial-initialization evidence")
         initialization = {"fresh_installations": fresh_installations,
+                          **({"partial_initializations": partial_initializations}
+                             if partial_initializations is not None else {}),
                           "legacy_duplicate_events": duplicates,
                           "disabled_history_reconciled": True}
     elif legacy_duplicates:

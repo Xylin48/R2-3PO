@@ -41,6 +41,7 @@ OPTIONAL_ARGUMENTS = frozenset((SEED, BOUNDED, CUMULATIVE, "cognitive_consolidat
 # empty directory or one prepared SQLite role. Do not execute them with the
 # no-argument component runner or silently count them as covered by it.
 ARCHIVED_COMPONENTS = {
+    "cognitive_partial_install_runtime": "r2_cognitive_compatibility.py",
     "cognitive_matched_reasoning_runtime": "r2_cognitive_matched_reasoning.py",
     "cognitive_mixed_seed_witness_runtime": "r2_cognitive_mixed_adoption_matrix.py",
 }
