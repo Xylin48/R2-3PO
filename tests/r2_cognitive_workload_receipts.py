@@ -144,7 +144,13 @@ def projection_completion(results):
                     any(c not in "0123456789abcdef" for c in value) for value in (a, b)) or
                 (ack == applied and a != b) or cut.get("current") is not (ack == applied == head)):
             raise ValueError("inconsistent closed projection receipt")
-        (current if cut["current"] else pending).append(index)
+        proof = cut.get("current_rows_verified")
+        if proof is not None and (type(proof) is not bool or (proof and not cut["current"])):
+            raise ValueError("inconsistent closed projection row verification")
+        if cut["current"] and proof is not True:
+            missing.append(index)
+        else:
+            (current if cut["current"] else pending).append(index)
     return {"current_result_indices": current, "pending_result_indices": pending,
             "missing_result_indices": missing,
             "all_four_file_cuts_current": bool(current) and not pending and not missing}
