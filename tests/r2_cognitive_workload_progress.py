@@ -129,3 +129,31 @@ def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=(),
             for event in sorted(traced)
         }
     return result
+
+
+def recent_priority_witness(result, historical, appended):
+    """Conservative evidence of admission beyond an unfinished historical scan.
+
+    Only independently appended native turns qualify, not direct foreground
+    admissions. The queue snapshot preceded the index snapshot. This is
+    sampled evidence, not a claim about the scheduler's exact execution order.
+    """
+    cursor = result["feed"]
+    if not cursor or not historical or not appended:
+        return None
+    after, through = cursor
+    if not after < through or not any(after < event <= through for event in historical):
+        return None
+    if not result["cohorts"]["historical"]["remaining"]:
+        return None
+    stages = result.get("event_stages", {})
+    for event in sorted(appended):
+        if event <= max(through, max(historical)):
+            continue
+        stage = stages.get(event)
+        if stage is not None and stage["admitted"]:
+            return {"event": event, "revision": stage["revision"], "digest": stage["digest"],
+                    "feed_after": after, "feed_through": through,
+                    "historical_remaining": result["cohorts"]["historical"]["remaining"],
+                    "published": stage["published"], "acknowledged": stage["acknowledged"]}
+    return None
