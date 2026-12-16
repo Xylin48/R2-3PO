@@ -19,6 +19,8 @@ REPLY = "scripted reply"
 
 
 class ReplayTests(unittest.TestCase):
+    restart = False
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -27,18 +29,23 @@ class ReplayTests(unittest.TestCase):
         self.output = self.root.parent / "output"
         self.output.mkdir()
         self.payloads = []
-        self.plan = scenario_plan(6, True)
+        self.plan = scenario_plan(6, True, restart=self.restart)
         report = {"status": "failed", "configuration": {"repeat": 1, "drain_observer": "poll",
-                  "layout_matrix": True, "scenario_mix": True, "turns": 6},
+                  "layout_matrix": True, "scenario_mix": True, "turns": 6,
+                  "restart_before_drain": self.restart, "restart_foreground": self.restart},
                   "execution": {"planned": []}, "results": [],
                   "common_template": {"manifest_sha256": "b" * 64}}
         sources = {i: {"event": i + 1, "user": pair[0], "reply": pair[1]} for i, pair in HISTORICAL.items()}
+        if self.restart:
+            sources[2] = {"event": 4, "user": self.plan[1][1], "reply": REPLY}
         for n, layout in enumerate(LAYOUTS):
             enabled = layout != "disabled"
             observer = ModelObservation("original policy")
             observer.set_phase("initial_process")
             receipts = []
             for i, (kind, marker) in enumerate(self.plan):
+                if i == 6:
+                    observer.set_phase("restart_process")
                 payload = {"model": MODEL, "stream": False, "options": {"num_ctx": 8192},
                            "messages": [{"role": "system", "content": "original policy " + layout},
                                         {"role": "user", "content": marker}]}
@@ -48,6 +55,8 @@ class ReplayTests(unittest.TestCase):
                                            "message": {"role": "assistant", "content": REPLY}})
                 receipt = foreground_request(payload, marker)
                 receipt["scenario"] = scenario_receipt(payload["messages"], self.plan, i, sources, REPLY)
+                if i >= 6:
+                    receipt["phase"] = "restart_process"
                 receipts.append(receipt)
             folder = self.root / "1" / (layout + "-poll" if enabled else "disabled")
             folder.mkdir(parents=True)
@@ -102,12 +111,12 @@ class ReplayTests(unittest.TestCase):
         port, captured = self.server()
         result = replay(self.root, self.output, MODEL, DIGEST, port, 5)
         self.assertEqual(captured, self.payloads)
-        self.assertEqual(result["completed_requests"], 24)
+        self.assertEqual(result["completed_requests"], 4 * len(self.plan))
         self.assertEqual(result["workload_status"], "failed")  # resource failure doesn't erase contexts
         self.assertEqual(result["quality_status"], "not_assessed")
         self.assertEqual(result["status"], "recorded")
         rows = [json.loads(line) for line in (self.output / "model-replies.jsonl").read_text().splitlines()]
-        self.assertEqual(len(rows), 24)
+        self.assertEqual(len(rows), 4 * len(self.plan))
         self.assertTrue(all(row["measurements"]["tokens_measured"] for row in rows))
         self.assertEqual(rows[0]["measurements"]["prompt_eval_count"], 123)
         self.assertIsNone(rows[0]["measurements"]["load_duration"])
@@ -154,6 +163,22 @@ class ReplayTests(unittest.TestCase):
         row = json.loads((self.output / "model-replies.jsonl").read_text())
         self.assertEqual(row["response"]["model"], "foreign")
         self.assertIn("measurement_error", row)
+
+
+class RestartReplayTests(ReplayTests):
+    restart = True
+
+    def test_refuses_wrong_restart_phase(self):
+        self.report["results"][0]["foreground_requests"][-1]["phase"] = "initial_process"
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "phase differs"):
+            load_matrix(self.root)
+
+    def test_refuses_missing_restart_configuration(self):
+        self.report["configuration"]["restart_before_drain"] = False
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "requires a restarted process"):
+            load_matrix(self.root)
 
 
 if __name__ == "__main__":
