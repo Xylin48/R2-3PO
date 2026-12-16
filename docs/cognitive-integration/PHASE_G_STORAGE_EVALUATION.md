@@ -3140,3 +3140,63 @@ projection/invalidation semantics, G07 original restore, G08/G09 semantic
 and durable interruption gates, G11 actual trials and G12 authorization
 remain distinct. No gate status or whole-phase percentage is promoted by
 these source changes. No deployment or topology selection.
+
+
+## 870pz–870qd — G04 actual-host projection restart acceptance source
+
+The 870py checkpoint already contains both independent original-placement
+saved-cut rollback paths; do not reimplement them. The remaining G04
+projection prerequisite is distinguished from native-turn delivery. A
+stopped current projection must have equal source ACK, destination receipt
+and source group head AND identical typed canonical/projected row digests.
+Live polling uses only a single source snapshot as a readiness hint, not
+an assertion about an independently sampled target. Existing optional
+receipt readers continue to report legitimate pending cuts.
+
+The matched prepared-host runner now includes two independent additional
+restore cases: source group committed / destination absent, and destination
+committed / source ACK absent. Each starts from the common original sealed
+input, selects the two actual distinct pending native conversation IDs and
+stages their canonical reference allocations using the existing private
+group writer. No native record, revision, episode, model result or queue
+ACK is fabricated. The independent destination commit is made only in the
+second case. All four derived databases, five native owners, native
+witnesses, projection manifest and original action file are copied as
+standalone exact bytes into a new private fixture path. No live installation
+or production restore feature is introduced.
+
+The original prepared-layout compiled host must recover the selected
+group, retain the exact immutable group seal and one destination receipt,
+preserve both original reference IDs as their actual native episode
+anchors, consolidate the pending conversations, retain earlier durable
+history and original native owners, accept a subsequent foreground turn,
+and shut down with a current exact projection. The saved source cut and
+original seal must remain unchanged. This is a protocol-staged interruption
+fixture, not a claim to have interrupted an executing C host at the commit
+instruction. No changes to production routing, runtime cadence or schemas.
+
+Scoped verification: four new committed regression tests executed locally
+with real SQLite files, controlled group writer/cursor callbacks and
+actual restoration and receipt-check helpers. All four passed, including
+pending source-only restoration, destination commit without ACK rejection,
+corrupted destination receipt / equal cursor but different row rejection,
+and nonstandalone/existing destination refusal. Exact module Git blob:
+b68f3be092957461587aceeff141a3cb1b68bdaf; exact regression test:
+857c509dd7a50f4e9ff99a18dae62375c1ba5761. Extracted layout functions:
+3732 ASCII bytes, FNV-1a f73ef4e7, source blob
+2a4e7da6096325a3d84140f046d5848d6ea5f2b2. The full Python projection
+protocol and native C executable were not executed by these controlled
+component tests. Source changes through bc27adb4116b7bf5762e86d61d4a4c64c2a1b9d9.
+
+Reproduce in a complete archived candidate checkout:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_projection_restart_test.py -v
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/prepared-host"
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/prepared-host-san"
+```
+Both executable suites remain unexecuted locally. A live readiness hint
+may be superseded by a later recurrent source write before shutdown;
+only the final stopped row/receipt check credits current acceptance.
+G04 remains partial. Neither the existing rollback paths nor the new
+protocol-staged restart path substitutes for G07 ordinary/sanitized full
+native restore or G09 original-owner failure/restart acceptance.
