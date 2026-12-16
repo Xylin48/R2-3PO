@@ -443,7 +443,7 @@ def cognitive_fixture_enabled() -> bool:
 
 
 def compile_core(base: Path, *, source_root: Path = REPO,
-                 accelerate_reflection: bool = True) -> Path:
+                 accelerate_reflection: bool = True, prepared_layout: bool = False) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
     binary = base / "r2-offline-conversation"
@@ -464,6 +464,10 @@ def compile_core(base: Path, *, source_root: Path = REPO,
         if os.environ.get("R2_TEST_SANITIZERS") == "1" else []
     )
     cognitive_flags = ["-DR2_ENABLE_COGNITIVE_INTEGRATION"] if cognitive_fixture_enabled() else []
+    if prepared_layout:
+        if not cognitive_flags:
+            raise ValueError("prepared layout requires cognitive integration")
+        cognitive_flags.append("-DR2_TEST_PREPARED_LAYOUT")
     cognitive_libs = ["-lcrypto"] if cognitive_flags else []
     subprocess.run(
         ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *cognitive_flags,
@@ -478,6 +482,7 @@ def compile_core(base: Path, *, source_root: Path = REPO,
 def runtime_environment(workspace: Path, url: str, context: int) -> dict[str, str]:
     env = os.environ.copy()
     env.pop("R2_SERVICE_MODE", None)
+    env.pop("R2_TEST_PREPARED_LAYOUT", None)
     env["R2_OLLAMA_BASE_URL"] = url
     env["R2_OLLAMA_NUM_CTX"] = str(context)
     env["R2_OLLAMA_TIMEOUT_SECONDS"] = "30"

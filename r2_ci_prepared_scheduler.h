@@ -285,9 +285,12 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_scheduler_formation_acc
     return r2_ci_prepared_formation_accept(p,input,decision,read,native,out);
 }
 
-static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2CIPreparedConnections *p,
+/* Host policy is opt-in: preserve original idle cadence, including bounded
+ * audit/stage progress before the model interval, and do not reconsider a
+ * stable waiting thread. Existing detached direct callers retain their policy. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mode(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
-    R2CIReasoningInput *out)
+    int host_policy,int model_due,R2CIReasoningInput *out)
 {
     if(!out) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIReasoningInput){0};
@@ -313,7 +316,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2
         if(metadata.extended_synthesis.last.through==metadata.extended.progress.session.total) {
             R2CIExtendedOffer offer={0};
             R2CIPreparedExtendedBuildStatus b=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
-            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) return R2_CI_PREPARED_TICK_PROGRESS;
+            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) {
+                if(host_policy) r2_ci_recurrent_release_concept(&s->core.recurrent);
+                return R2_CI_PREPARED_TICK_PROGRESS;
+            }
             if(b==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
             if(b==R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             if(b==R2_CI_PREPARED_EXT_BUILD_STALE || b==R2_CI_PREPARED_EXT_BUILD_ERROR) {
@@ -321,6 +327,23 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2
             }
         }
     }
+    if(host_policy) {
+        R2CIReasoningInput metadata={0};
+        R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
+        R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_plan(&plan);
+        if(checked!=R2_CI_PREPARED_REASON_INPUT_READY) {
+            if(checked==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+            if(checked==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
+            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_BLOCKED;
+        }
+        if(plan.thread.stage>0 && plan.thread.state!=R2_CI_THREAD_SUSPENDED &&
+            v->base.checkpoint.version==plan.thread.version &&
+            r2_ci_concept_checkpoint_matches(&v->base.checkpoint,&metadata.review)) {
+            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_IDLE;
+        }
+    }
+    if(!model_due) return R2_CI_PREPARED_TICK_IDLE;
+    if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedReasonInputStatus n=r2_ci_prepared_reasoning_input(p,s->core.quota,v,read,native,yield,yield_ctx,out);
     if(n==R2_CI_PREPARED_REASON_INPUT_READY) return R2_CI_PREPARED_TICK_INPUT;
     if(n==R2_CI_PREPARED_REASON_INPUT_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
@@ -330,6 +353,11 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2
     return n==R2_CI_PREPARED_REASON_INPUT_GAP_COMMITTED?R2_CI_PREPARED_TICK_PROGRESS:
         n==R2_CI_PREPARED_REASON_INPUT_EMPTY?R2_CI_PREPARED_TICK_IDLE:R2_CI_PREPARED_TICK_BLOCKED;
 }
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIReasoningInput *out)
+{return r2_ci_prepared_scheduler_reasoning_input_mode(p,s,read,native,yield,yield_ctx,0,1,out);}
+
 static inline R2CIPreparedReasonSaveStatus r2_ci_prepared_scheduler_reasoning_accept(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,const R2CIReasoningInput *in,struct json_object *response,
     R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,R2CIThread *out)

@@ -31,7 +31,8 @@ from r2_cognitive_native_installation_receipt import (
 
 CONTEXT = 8192
 LEGACY_DIARY = (1, "Compatibility fixture original diary evidence.", "2024-01-01 15:00:00")
-def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool) -> Path:
+def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool,
+          *, prepared_layout: bool = False) -> Path:
     # Use the same fixture compiler for both exact source revisions.
     # Retain production reflection cadence so waiting for the old
     # one-unit scheduler does not continually add accelerated diary work.
@@ -41,8 +42,8 @@ def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool) ->
                     "import sys; from pathlib import Path; "
                     "import r2_offline_conversation_integration as f; "
                     "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
-                    "accelerate_reflection=False)",
-                    str(base), str(source)], cwd=Path(fixture.__file__).parent, env=env,
+                    "accelerate_reflection=False, prepared_layout=bool(int(sys.argv[3])))",
+                    str(base), str(source), str(int(prepared_layout))], cwd=Path(fixture.__file__).parent, env=env,
                    check=True, timeout=180)
     binary = base / name
     (base / "r2-offline-conversation").rename(binary)
@@ -146,12 +147,12 @@ def await_condition(process, log: Path, predicate, timeout: int = 45, *, poll_in
                          + log.read_text(errors="replace")[-12000:])
 
 
-def turn_processed(workspace: Path, marker: str) -> bool:
+def turn_processed(workspace: Path, marker: str, *, prepared_layout: bool = False) -> bool:
     """Require the new native turn, its own feed watermark, and exact
     queue/destination receipts. An old feed row is not progress."""
     native = workspace / "R2" / "r2_memory.db"
     queue = workspace / "cognitive-queue.db"
-    index = workspace / "cognitive-index.db"
+    index = workspace / ("cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
     if not all(path.is_file() for path in (native, queue, index)):
         return False
     try:
@@ -302,7 +303,10 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
 
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
              expect_attached: bool, log: Path, progress_timeout: int,
-             owner_case: tuple[str, str, str, str] | None = None) -> None:
+             owner_case: tuple[str, str, str, str] | None = None,
+             *, prepared_layout: bool = False) -> None:
+    if prepared_layout and not (opted_in and expect_attached):
+        raise ValueError("prepared fixture requires explicitly enabled attachment")
     previous = os.environ.get("R2_TEST_COGNITIVE")
     try:
         os.environ["R2_TEST_COGNITIVE"] = str(int(opted_in))
@@ -312,6 +316,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             os.environ.pop("R2_TEST_COGNITIVE", None)
         else:
             os.environ["R2_TEST_COGNITIVE"] = previous
+    if prepared_layout:
+        env["R2_TEST_PREPARED_LAYOUT"] = "1"
     with log.open("w", encoding="utf-8") as output:
         process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                    stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -322,7 +328,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             process.stdin.flush()
             await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
             if expect_attached:
-                await_condition(process, log, lambda: turn_processed(workspace, marker), progress_timeout)
+                await_condition(process, log, lambda: turn_processed(workspace, marker, prepared_layout=prepared_layout), progress_timeout)
             if owner_case:
                 process.stdin.write("talk " + owner_case[0] + "\n")
                 process.stdin.flush()
@@ -346,6 +352,9 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
     assert ("Recurrent storage coordinator attached" in text) == expect_attached
     assert "Reasoning activation failed" not in text
     assert "Derived store preparation failed" not in text
+    if prepared_layout:
+        assert "[R2 Prepared Scheduler]" in text
+        assert "Prepared fixture close failed" not in text
 
 
 def migration_closure(base, workspace, binaries, url, progress_timeout):

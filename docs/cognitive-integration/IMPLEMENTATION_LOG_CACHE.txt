@@ -13066,3 +13066,22 @@ Exact original/sealed shell bytes and inodes preserved. Local import
 shim only original owner constants and append_receipt. No full native
 core startup/foreground, actual G02 catalog or G07 full native restore.
 No gate upgrade. No production changes or topology selection.
+
+
+2026-12-16 UTC — P5 Phase G 870oq (G04 host integration source)
+Original host was still restricted to three-file recurrent, context and
+formation paths. Added explicit compile-only R2_TEST_PREPARED_LAYOUT
+fixture adapter with existing-only four-owner startup, exact manifest and
+native witness, original worker and yield/cadence budget, actual native
+reader and shared model gate, formation/reasoning acceptance, original
+foreground context formatting and queue admission, four-owner profiling
+and shutdown. Shared original model prompt literals without text change.
+Default production routes remain legacy; no layout selection, migration,
+new worker, or production execution. Host-policy reasoning honors stable
+waiting and model cadence; concept-disabled routing skips concept lane.
+Offline compiler and compatibility driver opt in explicitly and validate
+actual episodic destination receipts and prepared attachment/close logs.
+Source reviewed against owner signatures, full-core compilation and
+matched host execution outstanding. This closes a host routing source
+prerequisite, not G04 acceptance. G03 single-file host, G08 matched
+semantic and G11 resource acceptance remain outstanding. Ledger unchanged.
