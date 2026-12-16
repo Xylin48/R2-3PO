@@ -2987,3 +2987,102 @@ mixed native measurement and real-model acceptance remain required.
 Do not merge, deploy, select a topology, or promote a gate based on
 these scoped tests. Fixed ledger: 3 scoped passes, 5 partial, 3 open,
 G12 deferred. Whole-phase source percentage remains unestablished.
+
+
+## 870pp–870pt — return to G01/G02 dependency-order closure
+
+G01 (CI21, V38–V39): preserve the original eight-transition matrix.
+Explicit migration closure now adds two equal-text conversations through
+the actual legacy disabled executable, retains their separate native IDs,
+and tracks all disabled-transition conversations until the next attached
+transition has drained their exact current revision/digest receipts. A
+distinct current episode and original anchored receipt are required for each
+event; text equality is not an identity rule. All prior native file/generation,
+conversation, action/diary, derived token and immutable-history checks remain.
+The closure also still performs its 30 detached native startup refusals and
+two independent recoveries. The ten old/new pending compatibility cases are
+separate existing requirements, not replaced by this change.
+
+G02 (CI22): the former table-only declaration comparison did not establish
+explicit index, trigger and foreign-key ownership. The original initializer
+inventory is expanded using the actual 41 owning source headers, including
+generated trigger families, role-local stage/manifest/audit names and grouped
+composite FK column order/actions. The expected role-local instance counts
+are:
+
+| Role | Tables | Explicit indexes | Triggers | Grouped FKs |
+|---|---:|---:|---:|---:|
+| Workspace | 45 | 13 | 101 | 54 |
+| Queue | 4 | 2 | 0 | 1 |
+| Index | 53 | 20 | 73 | 51 |
+| Total | 102 | 35 | 174 | 106 |
+
+The strict comparison is used by the original topology report. It binds
+the declaration inventory to the actual archived candidate's source blobs,
+checks missing/extra objects and owning tables, checks actual grouped foreign
+keys, and retains observed schema hashes and role namespace collisions.
+It does not infer matching SQL bodies solely from matching names. The G01
+closure also collects all five native owner catalogs under the same verified
+seal; these actual native observations are separate from the derived source
+declaration match. Unresolved native trigger/view compilation is retained,
+not silently equated with runtime parity. The old table-only comparator
+remains available for existing scoped fixture callers.
+
+### G02 original application boundary trace (source review)
+
+Reviewed original physical role dependencies, not SQL ATTACH assumptions.
+N = original native owners; W = workspace; Q = queue; I = index. The
+following are original-runtime durable handoffs feeding the G03/G04
+equivalence and G09 interruption requirements. A cross-role arrow is
+not a claim of an atomic transaction across independent files.
+
+| Boundary | Source function / header | Read/write and commit order |
+|---|---|---|
+| Runtime enrollment | r2_ci_runtime_prepare, r2_ci_runtime_set_publish / r2_ci_runtime.h; scheduler open / r2_ci_scheduler_runtime.h | Preflight distinct physical owners. Initialize I, Q bound to I target, W bound to target/journal; recurrent binding checked; scheduler publishes runtime-set identity. |
+| Original historical source admission | r2_ci_turn_publish_checked / r2_ci_turn_bridge.h; r2_ci_turn_queue_scan_step_readers / r2_ci_turn_queue_scan.h | Native scoped reader resolves N; I refresh commits exact revision; Q admits revision receipt after binding check. I scan checkpoint follows successful visit in r2_ci_turn_scan_step_mode. |
+| Deferred historical repair | r2_ci_turn_gap_repair / r2_ci_turn_feed.h | I selected scan and generation checked against native bounds; N resolved; same I revision then Q admission; I gap repair saved only after successful admission. |
+| Consolidation and ACK | r2_ci_coordinator_tick / r2_ci_coordinator.h; r2_ci_job_process_revised_checked, r2_ci_job_replay_ack_checked / r2_ci_consolidation.h | Q exact claim commits; N verified outside I writer; I commits anchored episode/member/receipt; exact I receipt re-read before Q ACK. On failure, no false ACK; defer/supersede or replay retained claim. |
+| Change journal delivery | r2_ci_delivery_step_using / r2_ci_delivery.h | W cursor and I target/journal validated; I exact event read; W dependent thread reconciled against I; W cursor compare-and-checkpoint after successful reconcile, not before. |
+| Foreground read and formation admission | r2_cognitive_turn_metadata, r2_cognitive_formation_publish / r2.c | Existing native retrieval provides selected IDs and exact cue; read-only bound I supplies metadata; N authoritative conversation commit precedes optional Q offer. Failure cannot undo original native turn. |
+| Formation result and ACK | r2_ci_scheduler_formation_next_mode, r2_ci_scheduler_formation_accept / r2_ci_scheduler_runtime.h | Q exact pending offer; I result replay or model input preparation; checked native source and I candidate/result commit; Q finish only after success and binding recheck. |
+| Concept checkpoint / reasoning acceptance | r2_cognitive_reasoning_tick / r2.c; r2_ci_concept_thread.h | W current thread/checkpoint and I source review; Q/I binding; exact model input prepared through native reader and shared model gate. Selected checkpoint transition commits W after exact review. |
+| Classification delivery | r2_ci_reasoning_pending_step_range / r2_ci_reasoning_pending.h | W receipt read; I exact replay check; otherwise all considered N revisions refreshed, I classification transaction finishes or rolls back capacity refusal, then W terminal ACK after binding recheck. |
+| Knowledge delivery | r2_ci_knowledge_pending_step_sweep_range / r2_ci_knowledge_pending.h | W intent read; I existing result check; native-source freshness checked; I result commits before W terminal acknowledgment. Changed input obsolete; unavailable input remains pending. |
+| Extended staged delivery | r2_ci_extended_transfer_step_range / r2_ci_extended_transfer.h | W pending decision + sealed source; I replay or header/frame commits, durable verify and native freshness; I publication transaction finishes before W terminal finish. Separate frame and publication cuts must be tested. |
+
+This trace covers the principal original cross-file commit/ack boundaries
+and foreground owner callbacks. It is not an exhaustive SQL call graph,
+proof of all same-role writes, or proof that the alternate host adapters
+preserve every source behavior. Remaining actual complete initializer
+catalog and executable boundary acceptance are not waived.
+
+### Verification and remaining gates
+
+- Source commits: 3479e8a8f405e28eed6b0e6e94b1444b95bf891e through
+  ba3eb04124051c889ddb04904b849797b4c9cbe7 (nine commits).
+- Reviewed table/index/trigger and FK declarations were checked for role
+  assignment, duplicate role-local object names and FK target/column
+  arity using the committed declaration text; no inconsistency in that
+  scoped static check. Counts above are expected declarations, not actual
+  initialized database observations.
+- Three scoped local checks passed. Actual committed function extracts
+  were compared by exact ASCII length and FNV-1a: ownership comparator
+  and grouped FK helpers 4358 bytes / e7a68f0f (source blob
+  2827c4f081d26c1ad1377857d294ca62d63748f5); migration helpers
+  2735 bytes / 4c82ed63 (source blob
+  3f3433be6abb6169b4908464b840f7e4bf38ed4c). The local ownership check
+  used real SQLite schema rows and PRAGMA foreign_key_list with controlled
+  expected declarations; migration checks used controlled native and
+  progress callbacks, including stale revision, collapsed episode identity
+  and missing ACK rejection. No full candidate import/build or original
+  initializer execution was performed by these scoped tests.
+- Retained repeatable regression entry point for a complete checkout:
+  `python3 -B -m unittest discover -s tests -p r2_cognitive_migration_inventory_test.py -v`.
+  The complete committed entry point, including the actual full-header
+  source receipts and catalog integration, remains unexecuted here.
+- G01/G02 executable acceptance remains outstanding. Do not promote
+  either from scoped source checks. The existing ordered gates remain:
+  G01 open; G02/G03/G04/G08/G09 partial; G05/G06/G10 scoped passes;
+  G07/G11 open; G12 deferred. Continue independent source gaps in
+  workbook dependency order, with G03/G04 native layout parity next,
+  not an expansion of G11.
