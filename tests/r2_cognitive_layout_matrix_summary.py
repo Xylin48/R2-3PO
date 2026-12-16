@@ -26,6 +26,9 @@ METRICS = {
     "native_selection_p95_ms": ("topic_timing", "native_selection", "p95_ms"),
     "relation_lookup_p95_ms": ("topic_timing", "relation_lookup", "p95_ms"),
     "rendered_relations": ("topic_timing", "rendered_relations"),
+    "native_rows_total": ("topic_timing", "native_rows_total"),
+    "verified_cues_total": ("topic_timing", "verified_cues_total"),
+    "relation_rendered_turn_fraction": ("topic_timing", "relation_rendered_turn_fraction"),
     "input_bytes_median": ("input_bytes", "median"),
     "foreground_cpu_seconds": ("foreground_resource_delta", "counter_delta", "cpu_seconds"),
     "foreground_read_bytes": ("foreground_resource_delta", "counter_delta", "io_read_bytes"),
@@ -67,6 +70,16 @@ for phase in ("initial_process", "restart_process"):
         METRICS[phase + "_model_" + key] = ("model_observation", "phases", phase, key)
     for key in ("foreground_answer", "retrieval_planner", "formation", "concept_reasoning", "other"):
         METRICS[phase + "_model_" + key] = ("model_observation", "phases", phase, "by_stage", key)
+
+
+for phase, prefix in (("final", ("sqlite_profiles",)), ("pre_restart", ("restart", "previous_sqlite_profiles"))):
+    for role in ("native-memory", "native-memory-retrieval", "foreground-index", "foreground-queue",
+                 "derived-workspace", "derived-queue", "derived-index", "derived-single",
+                 "derived-episodic", "derived-knowledge"):
+        for key in ("statements", "readonly", "elapsed_ns", "vm_steps", "fullscan_steps"):
+            METRICS[f"{phase}_{role}_{key}"] = (*prefix, role, "profile_totals", key)
+        for key in ("readonly_result_rows", "page_cache_hit_fraction", "max_connection_end_cache_bytes"):
+            METRICS[f"{phase}_{role}_{key}"] = (*prefix, role, key)
 
 
 def get_path(value, path):

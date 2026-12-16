@@ -11,9 +11,10 @@
  * and leaves no live statements at finish. No payload or SQL is logged.
  * PROFILE durations are approximate elapsed statement time, not lock wait.
  * FULLSCAN_STEP is a SQLite scan counter, not a count of all source rows.
+ * Readonly ROW events count actual emitted result rows, not physical rows visited.
  * We reset only statement diagnostic counters, not database state. */
 typedef struct {
-    uint64_t statements,readonly_statements,elapsed_ns,vm_steps,fullscan_steps,sorts;
+    uint64_t statements,readonly_statements,elapsed_ns,vm_steps,fullscan_steps,sorts,readonly_rows;
     int valid,cache_valid;
     int64_t cache[4],cache_bytes;
 } R2SQLiteProfileReport;
@@ -41,6 +42,10 @@ static inline int r2_sqlite_profile_cache(sqlite3 *db,int values[4])
 static inline int r2_sqlite_profile_callback(unsigned event,void *context,void *statement,void *elapsed)
 {
     R2SQLiteProfile *p=context;
+    if(event==SQLITE_TRACE_ROW && statement) {
+        if(sqlite3_stmt_readonly(statement)) p->report.readonly_rows++;
+        return 0;
+    }
     if(event!=SQLITE_TRACE_PROFILE || !statement || !elapsed) return 0;
     sqlite3_stmt *st=statement;
     R2SQLiteProfileReport *v=&p->report;
@@ -64,7 +69,7 @@ static inline void r2_sqlite_profile_begin(R2SQLiteProfile *p,sqlite3 *db,int en
     p->requested=1;p->db=db;
     if(!db) return;
     p->report.cache_valid=!r2_sqlite_profile_cache(db,p->cache_start);
-    p->attached=sqlite3_trace_v2(db,SQLITE_TRACE_PROFILE,r2_sqlite_profile_callback,p)==SQLITE_OK;
+    p->attached=sqlite3_trace_v2(db,SQLITE_TRACE_PROFILE|SQLITE_TRACE_ROW,r2_sqlite_profile_callback,p)==SQLITE_OK;
     p->report.valid=p->attached;
 }
 static inline int r2_sqlite_profile_finish(R2SQLiteProfile *p,R2SQLiteProfileReport *out)
@@ -87,10 +92,10 @@ static inline void r2_sqlite_profile_emit(R2SQLiteProfile *p,const char *role)
     if(!r2_sqlite_profile_finish(p,&v)) return;
     fprintf(stderr,"[R2 SQLite Profile] role=%s valid=%d cache_valid=%d statements=%" PRIu64
         " readonly=%" PRIu64 " elapsed_ns=%" PRIu64 " vm_steps=%" PRIu64
-        " fullscan_steps=%" PRIu64 " sorts=%" PRIu64 " cache_hits=%" PRId64
+        " fullscan_steps=%" PRIu64 " sorts=%" PRIu64 " readonly_rows=%" PRIu64 " cache_hits=%" PRId64
         " cache_misses=%" PRId64 " cache_writes=%" PRId64 " cache_spills=%" PRId64
         " cache_bytes=%" PRId64 "\n",role,v.valid,v.cache_valid,v.statements,
-        v.readonly_statements,v.elapsed_ns,v.vm_steps,v.fullscan_steps,v.sorts,
+        v.readonly_statements,v.elapsed_ns,v.vm_steps,v.fullscan_steps,v.sorts,v.readonly_rows,
         v.cache[0],v.cache[1],v.cache[2],v.cache[3],v.cache_bytes);
 }
 #endif

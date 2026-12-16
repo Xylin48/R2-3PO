@@ -175,6 +175,10 @@ def summarize_topic(samples: list[dict]) -> dict:
         "late_observations": {"turns": sum(sample["late"] > 0 for sample in samples),
                               "max": max(sample["late"] for sample in samples)},
         "rendered_relations": sum(sample["rendered"] for sample in samples),
+        "native_rows_total": sum(sample["rows"] for sample in samples),
+        "verified_cues_total": sum(sample["observed"] for sample in samples),
+        "relation_rendered_turn_fraction": sum(sample["rendered"] for sample in samples)/len(samples),
+        "scope": "native selected rows and valid source cue observations, not every physical row scanned; rendered fraction is not a page-cache hit rate",
     }
 
 

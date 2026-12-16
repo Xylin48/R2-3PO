@@ -21,12 +21,12 @@ int main(void)
     assert(sqlite3_exec(db,"UPDATE evidence SET value='d' WHERE id=3;",NULL,NULL,NULL)==SQLITE_OK);
     assert(r2_sqlite_profile_finish(&p,&v)==1 && v.valid && v.cache_valid);
     assert(v.statements==3 && v.readonly_statements==2 && v.vm_steps>0 && v.sorts==2);
-    assert(v.fullscan_steps>=4 && v.cache_bytes>0);
+    assert(v.fullscan_steps>=4 && v.cache_bytes>0 && v.readonly_rows==6);
     for(size_t i=0;i<4;i++) assert(v.cache[i]>=0);
     assert(!p.requested && !p.attached);
     r2_sqlite_profile_begin(&p,db,1);
     assert(sqlite3_exec(db,"SELECT 1;",NULL,NULL,NULL)==SQLITE_OK);
-    assert(r2_sqlite_profile_finish(&p,&v)==1 && v.valid && v.statements==1 && v.readonly_statements==1);
+    assert(r2_sqlite_profile_finish(&p,&v)==1 && v.valid && v.statements==1 && v.readonly_statements==1 && v.readonly_rows==1);
     assert(sqlite3_close(db)==SQLITE_OK);
     puts("SQLite profile: disabled, repeated statement, cache deltas and independent interval passed.");
     return 0;

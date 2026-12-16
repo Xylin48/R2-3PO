@@ -150,7 +150,16 @@ def established_cache(receipt, state):
             type(row.get("pages")) is not int or type(row.get("resident_pages")) is not int or
             not 0 <= row["resident_pages"] <= row["pages"] for row in files):
         return False
-    if len({row.get("path") for row in files}) != len(files):
+    page_size = receipt.get("page_size")
+    if type(page_size) is not int or page_size <= 0:
+        return False
+    if any(type(row.get("path")) is not str or not row["path"] or Path(row["path"]).is_absolute() or
+           ".." in Path(row["path"]).parts or type(row.get("bytes")) is not int or row["bytes"] < 0 or
+           type(row.get("device")) is not int or type(row.get("inode")) is not int or
+           row["pages"] != (row["bytes"]+page_size-1)//page_size for row in files):
+        return False
+    if (len({row["path"] for row in files}) != len(files) or
+            len({(row["device"],row["inode"]) for row in files}) != len(files)):
         return False
     pages, resident = sum(row["pages"] for row in files), sum(row["resident_pages"] for row in files)
     return (receipt["pages"] == pages and receipt["resident_pages"] == resident and

@@ -93,7 +93,9 @@ def observe_query_plans(workspace, layout, source_root):
     native, generation = native_snapshot(workspace)
     if not native:
         raise ValueError("query plan needs actual native conversation evidence")
-    event = min(native)
+    from r2_cognitive_workload_scenarios import HISTORICAL
+    matches = [event for event, row in native.items() if tuple(row[-2:]) == HISTORICAL[0]]
+    event = matches[0] if len(matches) == 1 else min(native)
     key = (generation, 2, event)
     if layout != "disabled":
         index = owner_path(workspace, layout, "episodic")

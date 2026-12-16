@@ -4,7 +4,7 @@ from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
 def line(role="native-memory",valid=1,cache_valid=1):
     cache=2 if cache_valid else -1
     return (f"[R2 SQLite Profile] role={role} valid={valid} cache_valid={cache_valid} "
-            "statements=3 readonly=2 elapsed_ns=8 vm_steps=9 fullscan_steps=4 sorts=1 "
+            "statements=3 readonly=2 elapsed_ns=8 vm_steps=9 fullscan_steps=4 sorts=1 readonly_rows=5 "
             f"cache_hits={cache} cache_misses={cache} cache_writes={cache} cache_spills={cache} cache_bytes={cache}\n")
 
 class ProfileTest(unittest.TestCase):
@@ -12,6 +12,10 @@ class ProfileTest(unittest.TestCase):
         report=summarize_sqlite_profiles(line()+line("foreground-index")+line("foreground-index"),True)
         self.assertEqual(report["foreground-index"]["profile_totals"]["statements"],6)
         self.assertEqual(report["foreground-index"]["max_connection_end_cache_bytes"],2)
+        self.assertEqual(report["foreground-index"]["readonly_result_rows"],10)
+        self.assertEqual(report["foreground-index"]["page_cache_hit_fraction"],0.5)
+        old=summarize_sqlite_profiles(line().replace(" readonly_rows=5",""),True)
+        self.assertIsNone(old["native-memory"]["readonly_result_rows"])
     def test_unavailable_not_zero(self):
         report=summarize_sqlite_profiles(line(valid=0,cache_valid=0),True)
         self.assertIsNone(report["native-memory"]["profile_totals"])
