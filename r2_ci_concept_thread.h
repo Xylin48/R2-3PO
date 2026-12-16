@@ -70,6 +70,19 @@ static inline int r2_ci_concept_checkpoint_matches(const R2CIConceptCheckpoint *
         !memcmp(a->journal.bytes,b->journal.bytes,16) && !memcmp(a->digest,b->digest,32);
 }
 
+/* A review receipt and its thread are one checkpoint publication.
+ * Verify both after every insertion and after optional metadata append. */
+static inline int r2_ci_concept_checkpoint_saved_tx(sqlite3 *work,const R2CIThread *next,
+    const R2CIConceptReview *current)
+{
+    if(!work || sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
+        !r2_ci_thread_valid(next) || next->id<=0 || !current || current->candidate<=0) return -1;
+    R2CIThread saved={0};R2CIConceptCheckpoint receipt={0};
+    return r2_ci_thread_load_tx(work,next->id,&saved)==1 && r2_ci_thread_equal(&saved,next) &&
+        r2_ci_concept_checkpoint_latest_tx(work,next->id,&receipt)==1 &&
+        receipt.version==next->version && r2_ci_concept_checkpoint_matches(&receipt,current)?0:-1;
+}
+
 /* Insert one review receipt in the caller-owned workspace transaction. */
 static inline int r2_ci_concept_checkpoint_insert_tx(sqlite3 *work,const R2CIThread *next,
     const R2CIConceptReview *current)
@@ -86,10 +99,7 @@ static inline int r2_ci_concept_checkpoint_insert_tx(sqlite3 *work,const R2CIThr
     if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,6,current->digest,32,SQLITE_TRANSIENT);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && sqlite3_changes(work)==1;
-    R2CIConceptCheckpoint saved={0};
-    if(ok) ok=r2_ci_concept_checkpoint_latest_tx(work,next->id,&saved)==1 &&
-        saved.version==next->version && r2_ci_concept_checkpoint_matches(&saved,current);
-    return ok?0:-1;
+    return ok?r2_ci_concept_checkpoint_saved_tx(work,next,current):-1;
 }
 
 /* Optional additional continuation metadata shares the checkpoint
@@ -138,7 +148,8 @@ static inline R2CIConceptResult r2_ci_concept_checkpoint_save_with(const R2CICoo
     rc=r2_ci_thread_save_tx(work,&next);
     if(rc) {result=rc==1?R2_CI_CONCEPT_RETRY:R2_CI_CONCEPT_ERROR;goto finish;}
     int ok=!r2_ci_concept_checkpoint_insert_tx(work,&next,&current);
-    if(ok && append) ok=append(work,&next,&current,append_context)==0;
+    if(ok && append) ok=append(work,&next,&current,append_context)==0 &&
+        !r2_ci_concept_checkpoint_saved_tx(work,&next,&current);
     if(ok) result=R2_CI_CONCEPT_OK;
 finish:
     if(result!=R2_CI_CONCEPT_OK) {
@@ -203,11 +214,8 @@ static inline R2CIConceptResult r2_ci_concept_checkpoint_save_owned_tx(
     if(n) return n==1?R2_CI_CONCEPT_RETRY:R2_CI_CONCEPT_ERROR;
     if(r2_ci_concept_checkpoint_insert_tx(work,&next,&current) ||
         (append && append(work,&next,&current,append_context))) return R2_CI_CONCEPT_ERROR;
-    R2CIThread saved={0};R2CIConceptCheckpoint receipt={0};
     R2CIConceptReview verified={0};
-    if(r2_ci_thread_load_tx(work,next.id,&saved)!=1 || !r2_ci_thread_equal(&saved,&next) ||
-        r2_ci_concept_checkpoint_latest_tx(work,next.id,&receipt)!=1 ||
-        receipt.version!=next.version || !r2_ci_concept_checkpoint_matches(&receipt,&current) ||
+    if(r2_ci_concept_checkpoint_saved_tx(work,&next,&current) ||
         r2_ci_concept_review_owned_tx(index,current.candidate,&verified,layout,layout_expected,projected)!=1 ||
         !r2_ci_concept_same(&current,&verified) || !layout(index,layout_expected)) return R2_CI_CONCEPT_ERROR;
     *out=next;return R2_CI_CONCEPT_OK;

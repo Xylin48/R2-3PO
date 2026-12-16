@@ -51,6 +51,11 @@ static R2CIRevision refresh(sqlite3 *idx,sqlite3 *src,R2EvidenceKey key)
     assert(!r2_ci_revision_refresh(idx,&key,reader,src,&r,&p));
     r2_evidence_scoped_release(&p);return r;
 }
+static int distort_concept_append(sqlite3 *work,const R2CIThread *thread,
+    const R2CIConceptReview *review,void *context)
+{
+    (void)thread;(void)review;sql(work,context);return 0;
+}
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
@@ -108,6 +113,35 @@ int main(void)
     R2CIThread persisted={0};assert(r2_ci_thread_equal(&t,&old) && r2_ci_thread_load(work,t.id,&persisted)==1 && r2_ci_thread_equal(&persisted,&old));
     assert(!scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;"));
     sql(work,"DROP TRIGGER block_concept;");
+
+    /* The review INSERT can leave its own row intact while distorting
+       the continuation thread. Both initial and existing checkpoint
+       publication must refuse and roll back the entire transaction. */
+    sql(work,"CREATE TEMP TRIGGER distort_concept_thread AFTER INSERT ON main.ci_concept_checkpoint "
+        "BEGIN UPDATE ci_thread SET stage=stage+1 WHERE id=new.thread; END;");
+    R2CIThread rejected={0};
+    int64_t threads=scalar(work,"SELECT count(*) FROM ci_thread;");
+    assert(r2_ci_concept_thread_begin(&r.maintenance,work,queue,idx,&first,&rejected)==R2_CI_CONCEPT_ERROR &&
+        !rejected.id && sqlite3_get_autocommit(work) &&
+        scalar(work,"SELECT count(*) FROM ci_thread;")==threads &&
+        !scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;"));
+    assert(r2_ci_concept_checkpoint_save(&r.maintenance,work,queue,idx,&first,&t)==R2_CI_CONCEPT_ERROR &&
+        r2_ci_thread_equal(&t,&old) && r2_ci_thread_load(work,t.id,&persisted)==1 &&
+        r2_ci_thread_equal(&persisted,&old) && !scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;"));
+    sql(work,"DROP TRIGGER temp.distort_concept_thread;");
+    /* An optional metadata append follows initial exact readback.
+       Its side effects must not invalidate the committed thread or review. */
+    const char *append_faults[]={
+        "UPDATE ci_concept_checkpoint SET candidate=candidate+1;",
+        "UPDATE ci_thread SET stage=stage+1;"
+    };
+    for(size_t i=0;i<sizeof(append_faults)/sizeof(append_faults[0]);i++) {
+        assert(r2_ci_concept_checkpoint_save_with(&r.maintenance,work,queue,idx,&first,&t,
+            distort_concept_append,(void *)append_faults[i])==R2_CI_CONCEPT_ERROR &&
+            sqlite3_get_autocommit(work) && r2_ci_thread_equal(&t,&old) &&
+            r2_ci_thread_load(work,t.id,&persisted)==1 && r2_ci_thread_equal(&persisted,&old) &&
+            !scalar(work,"SELECT count(*) FROM ci_concept_checkpoint;"));
+    }
     assert(r2_ci_concept_checkpoint_save(&r.maintenance,work,queue,idx,&first,&t)==R2_CI_CONCEPT_OK && t.version==old.version+1);
     assert(r2_ci_concept_checkpoint_save(&r.maintenance,work,queue,idx,&first,&old)==R2_CI_CONCEPT_RETRY);
     assert(r2_ci_concept_continuation(&r.maintenance,work,queue,idx,t.id,&continuation)==R2_CI_CONCEPT_OK &&
