@@ -74,7 +74,7 @@ def condition_payloads(root, paths, state, *, scope=None):
     try:
         for path in paths:
             path = Path(path).absolute()
-            if (not path.is_relative_to(root) or path == root or
+            if (not path.is_relative_to(root) or path == root or ".." in path.parts or
                     any(p.is_symlink() for p in (path, *path.parents))):
                 raise ValueError("cache payload outside private fixture")
             fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)

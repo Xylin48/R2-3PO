@@ -97,6 +97,37 @@ def summarize_native_timing(turns: dict) -> dict:
     }
 
 
+RETRIEVAL_TIMING = re.compile(
+    r"^\[R2 Context\] Turn retrieval profile=(\S+) memory_limit=(\d+) memory_chars=(\d+) history_search_limit=(\d+) history_chars=(\d+) plan_ms=(\d+) memory_ms=(\d+) history_ms=(\d+)\.$",
+    re.MULTILINE,
+)
+ASSEMBLY_TIMING = re.compile(
+    r"^\[R2 Context Assembly Timing\] assembly_ms=(\d+) messages=(\d+)$",
+    re.MULTILINE,
+)
+
+
+def measured_retrieval(log, legacy_telemetry):
+    rows = RETRIEVAL_TIMING.findall(log)
+    assembly = ASSEMBLY_TIMING.findall(log)
+    assert len(rows) == 1, rows
+    assert len(assembly) == (0 if legacy_telemetry else 1), assembly
+    profile, *values = rows[0]
+    keys = ("memory_limit", "memory_chars", "history_search_limit", "history_chars",
+            "plan_ms", "memory_ms", "history_ms")
+    result = {"profile": profile, **dict(zip(keys, map(int, values)))}
+    result["assembly_ms"] = int(assembly[0][0]) if assembly else None
+    result["assembled_messages"] = int(assembly[0][1]) if assembly else None
+    return result
+
+
+def summarize_retrieval(rows):
+    return {"samples": rows, **{
+        field: latency([row[field] for row in rows]) if all(row[field] is not None for row in rows) else None
+        for field in ("plan_ms", "memory_ms", "history_ms", "assembly_ms")
+    }, "scope": "original retrieval timers and final context assembly before answer call; excludes downstream model request packing"}
+
+
 TOPIC_TIMING = re.compile(
     r"^\[R2 Topic Timing\] rows=(\d+) observed=(\d+) late=(\d+) native_ms=(\d+) relation_ms=(\d+) rendered=([01])$",
     re.MULTILINE,
@@ -216,6 +247,7 @@ def restart_foreground_probe(process, log_path, workspace, plan, offset, sources
     """
     samples, observations, topics, requests, rows = [], [], [], [], []
     timings = {}
+    retrieval = []
     assert process.stdin is not None
     for index in range(offset, len(plan)):
         marker = plan[index][1]
@@ -233,6 +265,7 @@ def restart_foreground_probe(process, log_path, workspace, plan, offset, sources
         event, archive_ms, model = measured_turn(turn_log)
         timings[marker] = (event, archive_ms, model)
         topics.append(workload_topic(turn_log, enabled, legacy_telemetry))
+        retrieval.append(measured_retrieval(turn_log, legacy_telemetry))
         def recorded():
             current, current_generation = native_snapshot(workspace)
             assert current_generation == generation
@@ -257,6 +290,7 @@ def restart_foreground_probe(process, log_path, workspace, plan, offset, sources
     return {"latency": latency(samples), "first_reply_ms": samples[0],
             "subsequent_latency": latency(samples[1:]),
             "native_timing": summarize_native_timing(timings),
+            "retrieval_timing": summarize_retrieval(retrieval),
             "topic_timing": None if legacy_telemetry else summarize_topic(topics),
             "observations": observations}, requests, rows
 
@@ -375,6 +409,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     appended_original = {}
     native_turns = {}
     topic_samples = []
+    retrieval_samples = []
     foreground_windows, write_windows = [], []
     writes: deque[Future[NativeWrite]] = deque()
     restart = None
@@ -428,6 +463,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                     "reply_observed_ms": (answered - process_started) * 1000,
                     "archive_ms": native_turns[marker][1]})
                 topic_samples.append(workload_topic(turn_log, enabled, legacy_telemetry))
+                retrieval_samples.append(measured_retrieval(turn_log, legacy_telemetry))
                 receipt = foreground_trace(marker, plan, i, sources) if scenario_mix else foreground_trace(marker)
                 foreground_requests.append(receipt)
                 prompt_bytes.append(receipt["input_bytes"])
@@ -631,6 +667,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             "subsequent_foreground_latency": latency(samples[1:]) if len(samples) > 1 else None,
             **({"cache_state": cache_state, "cache_start": cache_start} if cache_state is not None else {}),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
+            "retrieval_timing": summarize_retrieval(retrieval_samples),
             "scheduler": workload_scheduler(log_text, enabled, layout, legacy_telemetry),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
             "topic_timing": None if legacy_telemetry else summarize_topic(topic_samples),

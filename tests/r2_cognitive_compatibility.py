@@ -682,10 +682,9 @@ def partial_initialization_matrix(base, workspace, binaries, url, progress_timeo
     # this separate from the original core executable and its receipt.
     source_root = Path(source_root)
     seed = base.parent / "partial-initialization-seed"
-    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
-    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *flags,
-                    "-I", str(source_root), str(source_root / "tests/cognitive_partial_install_runtime.c"),
-                    "-o", str(seed), "-lsqlite3", "-lcrypto"], check=True, timeout=120)
+    from r2_cognitive_pending_compatibility import compile_fixture
+    compile_fixture(source_root / "tests/cognitive_partial_install_runtime.c", source_root,
+                    seed, sanitize, log=base.parent / "partial-initialization-build.log")
 
     def exercise(roles, directory, case):
         label = "-".join(roles)

@@ -12,7 +12,7 @@ import re
 
 # Exact reviewed candidate source blobs, verified against branch 08d869a.
 SOURCE_BLOBS = {
-    "r2.c": "b2e08559ee6605b54570214d5a2a2de872274b45",
+    "r2.c": "ca00d4d23a338aa4794c55719f2016392bf57fd4",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_scheduler_runtime.h": "d08a0224efddd9a6bb5a00c49fa652cb4d93a5f5",
     "r2_ci_turn_bridge.h": "d179984de1fd2d8e66d8e7969884f72fafc8af29",

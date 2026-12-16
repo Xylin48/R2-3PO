@@ -13,8 +13,6 @@ import sqlite3
 import time
 
 from r2_cognitive_cache_protocol import condition_payloads, established_cache, PAYLOAD_SUFFIXES
-from r2_cognitive_layout_fixture import physical_paths
-from r2_cognitive_compatibility import native_snapshot
 
 SPECS = (
     ("native_keyword_scan", "r2.c", "native", (
@@ -54,6 +52,7 @@ def source_statement(root, path, parts):
 def owner_path(workspace, layout, role):
     if role == "native":
         return workspace / "R2/r2_memory.db"
+    from r2_cognitive_layout_fixture import physical_paths
     paths = physical_paths(layout)
     if layout == "one-file":
         return workspace / paths["combined"]
@@ -90,6 +89,7 @@ def query_observation(workspace, path, sql, parameters, state):
 
 def observe_query_plans(workspace, layout, source_root):
     workspace = Path(workspace).absolute()
+    from r2_cognitive_compatibility import native_snapshot
     native, generation = native_snapshot(workspace)
     if not native:
         raise ValueError("query plan needs actual native conversation evidence")

@@ -9196,6 +9196,7 @@ static char *chat_with_relevant_memories(
         late_observed_cues, native_topic_ms, relation_lookup_ms, bound_cue_section != NULL);
     r2_history_release(&life_history);
 
+    uint64_t assembly_started_ms = r2_log_elapsed_ms();
     char retrieval_status[512];
     const char *status = NULL;
     if (memory_unavailable || history_unavailable || diary_unavailable ||
@@ -9389,6 +9390,10 @@ static char *chat_with_relevant_memories(
     };
     const R2LearnedRelationBinding *previous_relation_binding = ollama_relation_binding;
     ollama_relation_binding = bound_cue_section && *relation_binding.relation ? &relation_binding : NULL;
+    uint64_t assembly_ended_ms = r2_log_elapsed_ms();
+    fprintf(stderr, "[R2 Context Assembly Timing] assembly_ms=%" PRIu64 " messages=%zu\n",
+            assembly_ended_ms >= assembly_started_ms ? assembly_ended_ms - assembly_started_ms : 0,
+            base_count);
     char *reply =
         r2_chat_with_input_source(
             copy,

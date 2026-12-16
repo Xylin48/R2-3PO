@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 /* Materialize the actual original initializer's output before publication.
@@ -20,7 +21,7 @@ static void open_role(sqlite3 **db,const char *path,int persist)
 
 int main(int argc,char **argv)
 {
-    if(argc!=5 || argv[1][1] || argv[1][0]<'1' || argv[1][0]>'3') return 2;
+    if(argc!=5 || strlen(argv[1])!=1 || argv[1][0]<'1' || argv[1][0]>'3') return 2;
     int count=argv[1][0]-'0';
     sqlite3 *work=NULL,*queue=NULL,*index=NULL;
     open_role(&index,argv[4],1);

@@ -584,7 +584,7 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     assert native_snapshot(workspace) == (interrupted_rows, generation)
     stopped_rows, installed, conversations = preserved_native(
         workspace, interrupted_rows, generation, installed, conversations,
-        native_owner_history(workspace), "forced-shutdown")
+        owners, "forced-shutdown")
     before_history = durable_history(workspace, **flags)
     preserve_history(history, before_history, "forced-shutdown")
     stopped_progress = progress(workspace, {"interrupted": {event}}, trace_cohorts=("interrupted",), **flags)
