@@ -2183,3 +2183,21 @@ historical workbook/log reread remain outstanding. No production
 topology selection, schema migration, live R2 execution, deployment,
 main merge, startup/model routing change or deferred subsystem
 integration.
+
+### Exact durable thread checkpoint base (870nq)
+
+The continuation thread owner now distinguishes an exact loaded checkpoint
+from its numeric version. Independently restored copies may commit different
+notes, stages or dependency receipts at the same version. A canonical
+RAM-only SHA-256 base is captured on load/readback and compared within the
+existing checkpoint write transaction. Creation, prior terminal-state rules,
+caller-owned rollback, exact saved-row validation and successful-commit
+publication are preserved. No persisted field or database version changes.
+The original thread fixture includes independent SQLite backup copies and
+commit-denial/retry coverage. A focused original-owner SQLite probe
+reproduced the former overwrite (one expected old-code failure) and passed
+ordinary plus sanitizer builds with the corrected exact source slices.
+The probe uses a narrow workspace-token adapter and synthetic dependency
+receipts, not the complete original native fixture. The full fixture and
+dependent runtime closures remain to execute. G08/G09 evidence strengthened;
+the acceptance ledger and topology decision are unchanged.

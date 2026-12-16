@@ -12586,3 +12586,54 @@ libpulse development metadata still unavailable. Fixed ledger
 Complete historical workbook/log reread remains outstanding.
 No topology authorization, schema change, live robot execution,
 deployment, main merge, startup/model change or deferred integration.
+
+2026-12-15 — P5 Phase G, Audit 870nq
+Source + original fixture commit a562602d97ecea2da1e7f97598a3ec1601941e6f.
+Root cause: r2_ci_thread_save_tx accepted the same thread ID/version and
+target after independent stopped copies had committed different checkpoint
+contents. This could overwrite the other branch's note, progress or exact
+dependencies. The shared owner now binds an existing write to the SHA-256
+fingerprint of its last loaded checkpoint, inside the existing write
+transaction. Hash store/target, thread ID/version, stage/state, bounded note
+and ordered dependency keys/revision/observation/digests; resolved/present
+state is implicit. RAM-only 32 bytes, no schema or physical layout change.
+Fresh creation is unchanged. The saved local copy gets its next base from
+exact readback; public and concept wrappers publish after successful commit,
+and transaction-owned callers retain their existing rollback obligation.
+Reconciliation, owned admission, concept continuation, prepared workspace
+delivery and selected single-file delegation were source-reviewed.
+Original native thread fixture extended for actual SQLite backup forks,
+identical-copy retry, commit denial and same-version dependency divergence.
+That full fixture and all adapter include closures have NOT been executed.
+
+Independent local evidence this session: GCC 14.2.0, SQLite 3.46.1,
+OpenSSL 3.5.7; focused extracted original thread types/validation,
+load/equality and save transaction, using actual SQLite tables and backup,
+synthetic workspace-token support and synthetic dependency receipts.
+Exact original Git slices (git hash-object):
+  types/valid 64d923e5078aa0f45867208956bbbbcf9b2801c3
+  load/equal 00d6348316bea784402ac19c57eed7b6ef156a5f
+  save_tx d90aab23129d6653d28a67adeb7ade6d14fb35c3
+Exact committed candidate slices matched independently:
+  types/valid 6626577a9344e26648411eff7004f60e625ba7ec
+  digest b758e290888ad9e7ce8f9d5d8f4a89f3aba7af9e
+  load/equal 340ca1734ee419579e6a325b32ba8681cc165985
+  save_tx 109ade7e26be8d3add79bb5a2796251fdb1e4fea
+Old-owner ordinary control accepted divergent save (rc=0 instead of 1),
+then assertion failure exit 134. Fixed ordinary and separate ASan/UBSan
+executions passed: reject conflicting fork, exact copy commit, commit hook
+rollback preserves caller base, retry, and dependency-only divergence.
+Strict C11 -Wall -Wextra -Werror -pedantic; sanitizer -g -O1
+-fsanitize=address,undefined -fno-sanitize-recover=all
+-fno-omit-frame-pointer -no-pie, ASAN_OPTIONS=detect_leaks=1.
+One focused probe family, two successful executions, one negative control.
+Local /tmp/r2-870nq/probe.c SHA256
+6ada40818fe1e419e247241ce9772e5ecd2c492baca9dd51e82f230eaf73d6b4.
+Not an original native fixture pass. The prior audit's local binaries were
+not present in this container, so its recorded results were not independently
+rerun. Direct checkout DNS failure and missing libpulse headers/pkg-config
+metadata reproduced here. Existing full native, pending and revision-pinned
+V40 runners were located rather than duplicated. Fixed gate ledger unchanged:
+3 scoped passes, 5 partial, 3 open, 1 deferred. G08/G09 source strength
+improved, but no native acceptance gate upgraded. No live R2 execution,
+deployment, topology selection, main merge or deferred integration.
