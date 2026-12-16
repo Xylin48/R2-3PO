@@ -2647,3 +2647,49 @@ python3 tests/r2_cognitive_restore_runtime.py --candidate "$candidate" \
 The same runner supports an independent sanitizer trial. Keep the G07
 full-native checkpoint ordinary/sanitizer commands and ten pending
 component compatibility cases as separate required evidence.
+
+
+### 870op — G01 original native preflight component execution
+
+Isolate the actual shared C startup preflight from the unavailable
+full-core/audio build. New standalone fixture extracts the exact native
+owner mapping and check_existing_store/verify_initialized_database_set
+from r2.c and compiles against the unchanged full provisioning header.
+The wrapper supplies the disposable native directory, ordinary exclusive
+flock, and central failure diagnostic; it does not launch the R2 core.
+It reuses the 870on refusal/recovery fixture orchestration and real SQLite
+shells. The compile-mode labels are repeats of the same original shared
+preflight, not separately built original core modes.
+
+Exact local Git identities:
+  mapping af3c8313439d5fd569f9963626422efec2c477be
+  preflight 66c9f3991f8f5c8ca27e0a2efbf00f4bae7d694a
+  r2_native_provision.h 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c
+  new standalone driver f5c542496aa59c4e0067b89191af30d9e3e5792c
+
+Strict C11 -Wall -Wextra -Werror -O2 and separate ASan/UBSan builds
+passed the complete shared preflight matrix: 15 distinct refusal paths
+(two repeats per build, 30 actual executions per build), two restored
+preflight acceptances per build, exact original and seed bytes/inodes
+preserved. 60 refusal executions and four restored preflight acceptances
+in final standalone runs; earlier equivalent direct wrapper executions
+overlap these and are not added. Local source reconstructed from exact
+Git-verified slices/full header and minimal original owner constants/
+append_receipt import shim. Actual SQLite validation rejects non-database
+and wrong-table files. No full candidate startup, foreground, production
+catalog, or full-core sanitizer result credited.
+
+Reproduce in full source checkout or with the exact extracted source:
+```sh
+mkdir -p "$out/preflight" "$out/preflight-san"
+python3 tests/r2_cognitive_native_preflight_runtime.py --output-dir "$out/preflight"
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+python3 tests/r2_cognitive_native_preflight_runtime.py --sanitize --output-dir "$out/preflight-san"
+```
+
+G01 source and original-owner component evidence strengthened; actual
+8 transitions, 30 original-core refusals + 2 recoveries, ten pending
+cases and full original initialized catalog remain unexecuted. G07
+ordinary/sanitizer and mixed-layout acceptance still depend on complete
+build access. Fixed ledger remains three scoped passes, five partial,
+three open; G12 deferred.

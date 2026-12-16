@@ -13049,3 +13049,20 @@ across independent relocation and disabled/enabled continuation.
 Original three-role host acceptance separate from G07 prepared 32+32
 native restore. Updated driver 6dceb11b719b950a037f95758ce780c5a703ce94
 source reviewed, not executed. No gate upgrade or production change.
+
+
+2026-12-16 UTC — P5 Phase G 870op (G01 original owner verification)
+Exact r2.c native mapping af3c8313439d5fd569f9963626422efec2c477be,
+preflight slice 66c9f3991f8f5c8ca27e0a2efbf00f4bae7d694a and full
+provisioning header 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c locally
+verified against Git. Standalone source f5c542496aa59c4e0067b89191af30d9e3e5792c
+reuses actual preflight functions with real SQLite fixture shells,
+private directory flock and minimal central-diagnostic wrapper; final
+strict C11 and ASan/UBSan runs pass 15 distinct fault paths, 30 refusal
+executions per build (two repeats of shared function), 2 restored
+preflight acceptances per build. 60 refusal + 4 restored component
+executions total; earlier direct wrapper runs overlap and not added.
+Exact original/sealed shell bytes and inodes preserved. Local import
+shim only original owner constants and append_receipt. No full native
+core startup/foreground, actual G02 catalog or G07 full native restore.
+No gate upgrade. No production changes or topology selection.
