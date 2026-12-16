@@ -71,10 +71,18 @@ CREATOR-APPROVED DEVELOPMENT WORKFLOW — 14 December 2026
   After a substantial workload, show a visual architecture/progress
   panel, exact commit/file statistics, separate verified and unverified
   results, Phase G milestone checklist and overall workbook status.
-  Preserve progress-estimate definitions; do not change a rough estimate
-  into measured acceptance or inflate counts. Record decisions, flaws,
-  blockers and next dependencies in the implementation log. Continue
-  useful work rather than stopping solely to write a return handoff.
+  The creator's 15 December correction takes precedence: finish the
+  remaining workbook requirements in dependency order, not an expanding
+  component audit. Fix additional defects only when material to correct
+  behavior, compatibility or closure. Retire the historical 7/8 source
+  estimate as the active percentage. Use the fixed G01–G11 eligible
+  acceptance ledger and distinguish scoped passes from full executable
+  acceptance; G12 requires separate authorization. Report source work,
+  component evidence and executable evidence separately. Isolate real
+  environmental blockers, continue independent implementation, and
+  immediately resume after substantial progress panels. Record decisions,
+  flaws, blockers and next dependencies. Do not stop merely to write
+  a return handoff.
 
   No merge to main, physical deployment, storage topology selection,
   Living Colors or Alternate Self Lab integration without separate

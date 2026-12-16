@@ -12900,3 +12900,56 @@ an acceptance upgrade; G02/G11 prior work remains as logged.
 Fixed ledger three scoped passes, five partial, three open, one deferred.
 No production code or schema modified by this verification, no live R2,
 main merge, topology selection, deployment or deferred integration.
+
+
+2026-12-15 — P5 Phase G, Audits 870od–870og
+Creator correction: retire historical 87.5% progress estimate and
+prioritize actual workbook closure, not additional component-audit
+expansion. Reviewed current HEAD, READ_FIRST, volume III sections 09,
+10, 11 (CI21–23), 12–14 and volume V sections 09–10 (V36–40), current
+evidence ledger and relevant source/implementation log tails. Retrieved
+all five workbook files for targeted reconciliation; not a complete
+historical reread. Fixed eligible denominator G01–G11, 3/11 scoped
+passes=27.3%, 5 partial, 3 open, G12 deferred. No full exact-candidate
+executable acceptance newly established. Actual criteria and dependency
+order recorded in PHASE_G_STORAGE_EVALUATION.md; READ_FIRST updated.
+
+870od c5fab5ccf19095b32c5f4e585167e26f5ac6142c: matched native
+reasoning acceptance source connects actual original one-file,
+three-file and prepared four-file input/parse/save/build/delivery
+owners; one independent process per operation, 53 assessments and
+27 synthesis pages, one invalid response and one explicit adoption,
+same initial saved concept and native corpus. Six layout/journal
+cases; 492 total model exchanges planned, 486 accepted and six
+refused, six stage builds and six original delivery operations.
+No fabricated receipt rows or result insertion. Exact inputs,
+responses, source identities/digests, persisted outcomes retained.
+
+870oe 44678be44cd29e50115bf6ac925553fa757c38f6: original C
+--seed-installed mode now accepts boundary 6 without changing
+existing 1–4 behavior. Actual native high-water offset, exact prior
+history, all five native owners and initialized marker retained;
+explicit detached three-file measure-installed path uses actual native
+filename and quotas. Existing synthetic seed retained. The installed
+native companion witness is allowed to be empty (original marker
+publication semantics); all database companions must remain nonempty.
+
+870of d51bb000fc7daa5a21c0b2779a1aaa291f831031: explicit shared
+foreground namespace/projected-token entry point plus prepared
+foreground adapter, using actual prepared current-cut fence before
+and after original foreground source checks. Existing legacy and
+single-file signatures preserved. Matched driver now reads the adopted
+relation and tests changed endpoint on a private clone; original
+source, other owners and adoption remain preserved. 12 additional
+foreground invocations planned. This is not genuine contradictory
+new-experience V37 and is not production runtime enrollment. Full
+projection verification may cost too much for foreground; actual
+V40 equivalence/measurements must establish bounded behavior.
+Python exact local Git hashes 92dc4276c14ba037aa341ed768c42ac74b5f5044,
+fa8fea45848d01bd940433a7c8b5c7a8693d44a4,
+266d084963c6b9cf3c5532ee67bb22cd47020acf all passed py_compile.
+No full C build, no original test cases or measurements credited.
+Source review and syntax only; environment blockers remain full
+checkout and missing libpulse/libpulse-simple development metadata.
+No main merge, live R2, deployment, model/startup change, production
+layout choice or deferred world/subsystem integration.

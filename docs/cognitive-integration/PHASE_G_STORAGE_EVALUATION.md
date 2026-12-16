@@ -2294,3 +2294,82 @@ delivery proof/link constraints were exercised. This is not a full
 original include-graph build, codec test, production enrollment or
 measured native owner trial. G03/G04/G08/G09 evidence is strengthened;
 the acceptance ledger and topology authorization remain unchanged.
+
+
+### Requirement-directed closure reset — 2026-12-15 (870od–870of)
+
+The creator explicitly corrected priorities: no further indefinite
+component-audit expansion; close documented workbook requirements in
+dependency order, isolate validation blockers, and continue independent
+implementation. The historical 7/8 (87.5%) rough source milestone is
+retired as the active completion measure, not erased from history.
+The twelve-row evidence ledger above remains fixed.
+
+**Accounting:** G01–G11 are currently eligible. G05/G06/G10 have their
+documented detached scoped passes (3/11 = 27.3%); G02/G03/G04/G08/G09
+have partial evidence (5/11 = 45.5%); G01/G07/G11 are open
+(3/11 = 27.3%). G12 is separately deferred. No full exact-candidate
+executable acceptance is newly established here. These percentages
+describe requirement evidence status, not the fraction of source code
+written, not release readiness, and not a weighted estimate of effort.
+
+| Gate | Source / scoped evidence at 870of | Actual completion criteria / next dependency |
+| --- | --- | --- |
+| G01 (CI-21, V38/V39) | Eight-transition exact executable compatibility driver; cross-revision pending fixture; open. | Run original disabled/enabled and legacy first-install/upgrade/supported rollback matrix on pinned baseline and candidate, preserve exact native IDs/text/order, all five domain owners, existing actions and linked diaries, ordinary shutdown and pending operations; run ten original C pending cases; retain actual binaries/rows/logs. Exercise supported version pairs and malformed/unavailable native data without deleting or resetting originals. |
+| G02 (CI-22) | 102 original role/table instances mapped across 41 owning headers, synthetic catalog and original C-seed collection path; partial. | Collect actual complete original initializer catalog on exact candidate; reconcile all table/index/trigger/FK owners, role-local duplicate namespaces, source identity and C-level cross-boundary SQL/transaction dependencies. Retain real schema hashes and declared/actual differences before timing. |
+| G03 (CI-22) | Detached one-file namespace/receipt/foreground/recurrent/formation/reasoning/delivery owners, scoped stage tests; partial. | Execute full original owner graph in one-file experiment, preserve logical identities/epochs, independent rollback and disabled behavior; compare foreground recall, source revisions, model inputs/returns, action/diary behavior and workload with equivalent executable baseline. Detached test integration is not host routing. |
+| G04 (CI-22) | Detached four-file projection/cut/ACK, prepared scheduler and model owners; new explicit foreground consumer; partial. | Execute exact original initialized four-role placement, verify source projection/cut, revision invalidation, lossless original row attribution, destination commit/ACK retry, pending and restore behavior, and equivalent executable/foreground semantics. No automatic selection or live enrollment. |
+| G05 | 32/32 scoped actual SQLite paired-index checkpoint cases plus actual projection validators. | Preserve the scoped pass; integrate original semantic owner/verifier with full native restore under G07, rather than repeating the same synthetic component matrix. |
+| G06 | 26/26 scoped actual SQLite declared four-role/native-set checkpoint cases plus actual projection/cut validators. | Preserve scoped pass; verify real initialized five-owner source set and original pending-operation semantics in G07. Do not infer whole R2 from synthetic native schemas. |
+| G07 (CI-21/22, V39) | Exact executable-created native-template driver and original C restore harness; open. | Complete 32 ordinary and 32 ASan/UBSan original restore cases with actual five initialized native owners, exact sealed bytes, selected cut, original pending state, readback, failed publication and restart continuation. Retain source seal and all outputs. |
+| G08 (CI-01–20/22, V01–37) | Original single/split semantic adapters; new matched 53-root reasoning and recall source; partial. | Same exact corpus (including repeated text/distinct IDs, malformed/missing/changed evidence), original model request/response semantics, 53 assessments + 27 synthesis pages + explicit adoption, native attribution and result consumption; V37 genuinely new contradictory turn through formation/comparison/classification and durable revision, no original mutation; match actual one/three/four layout outcomes, then full offline host path and real-model quality separately. |
+| G09 (CI-13/14, V39) | Existing six projection interruption cases, scoped publication/restart cases, new per-response reopen fixture; partial. | Exercise every actual durable source/queue/episode/workspace/formation/classification/knowledge/projection handoff and separate destination commit/ACK cut, including failed commit, changed input, interruption, reopen, idempotent replay and terminal state; preserve original rows, no duplicate outcome or fabricated acknowledgment; actual shutdown/restart and storage failure evidence. |
+| G10 | Scoped resource observer and storage map passes. | Retain existing instrumentation; use it for G11 actual workloads, record scope/units and exact physical files. Observer tests do not establish resource improvement. |
+| G11 (III section 12, V40) | 36 matched original delivery trial driver, pinned disabled/current mixed V40 driver, scripted matched reasoning/recall; open. | Complete equivalent repeated warm/cold and restart workloads with fixed corpus/model IDs/quantization/context/hardware; ordinary greetings/follow-ups, exact archive recall, ambiguous cues, live state, ongoing foreground/backfill/consolidation; measure latency distribution and inference phases, model request/token counts, source lookup/verified recall and attribution, CPU/RSS/WAL/disk/lock/queue/coverage/fairness/shutdown, report variability and failures. Run actual 36 native trials plus mixed original baseline/current and equivalent one/four executable workloads; retain actual measurements and accuracy. Do not fabricate target thresholds or speedups. |
+| G12 (CI-23) | Deferred. | Only after G01–G11 evidence and separate creator authorization: compare supported topology rationale, then actual host/model, consecutive messages, reflection persistence, device I/O, GPU routing, ordinary shutdown/restart, safe backup and rollback. No physical deployment or selection now. |
+
+Dependency order: preserve exact candidate and source contracts;
+G01 legacy/disabled/pending compatibility and G02 original catalog;
+G03/G04 detached owners in parallel with G07 original restore using
+G05/G06; G08 semantic parity and G09 durable interruption with restored
+original sources; G10 instrumentation supports G11 matched executable
+measurements. G12 remains unauthorized. Source implementation may
+continue while earlier executable tests are environment-blocked, but no
+dependent acceptance pass is inferred from that work.
+
+870od c5fab5ccf19095b32c5f4e585167e26f5ac6142c adds the original-owner
+matched reasoning fixture/driver. 870oe 44678be44cd29e50115bf6ac925553fa757c38f6
+connects seed boundary 6 to the actual installed-native template and
+supports the original three-file delivery owner with explicit installed
+quota/native path. 870of d51bb000fc7daa5a21c0b2779a1aaa291f831031
+adds a prepared foreground consumer. The shared original context
+algorithm accepts explicit names and projected target/journal tokens;
+old signatures/defaults preserved. Prepared foreground pins a verified
+projection cut before/after, checks that cut in both knowledge snapshots,
+and releases all DB transactions before native I/O. This currently uses
+the existing full projection verification, not a measured low-cost
+foreground fast path. No production scheduler routing changes.
+
+The matched workload now uses the same original unassessed 53-root
+concept seed for one/three/four files, each DELETE/WAL, 82 model exchanges
+per case (81 accepted, one rejected), audit/build, actual delivery and
+two foreground reads. It records exact original request/response,
+source generation/ID/revision/digest, checkpoint/ledger, delivery and
+formatted adopted relation. A deliberate correction of one private
+native endpoint must suppress stale synthesis without altering the
+persisted adoption or unrelated native owners; this is a correction
+fixture, not a new contradictory experience (V37 remains outstanding).
+The old source seal remains unchanged. All three exact Python driver
+versions matched Git blob and passed py_compile; complete native C
+compilation/execution remains unverified. No new gate pass, no timing
+claim. Source-level gaps remain: full alternate-layout host routing,
+V37 new-experience parity and equivalent resource/accuracy measurements.
+
+Current environment: full Git checkout/raw transfer and required
+PulseAudio development pkg-config metadata unavailable, as documented
+in earlier audits; no live machine permission. Do not repeatedly
+diagnose DNS or simulate a successful whole build. Execute the existing
+original test entry points in a complete build environment. The new
+driver accepts --native-template from the full-native run's
+run/native-sealed directory and otherwise uses the original synthetic
+seed only. It is not a real Llama response test.
