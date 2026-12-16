@@ -3553,3 +3553,82 @@ G04/G08/G09 partial (5/11); G01/G07/G11 open (3/11); G12 deferred.
 Do not repeat G01/G02 source work without a material gap; next independent
 closure dependencies G03/G04 and G07. No main merge, deployment, storage
 selection or deferred subsystem integration.
+
+
+## 870rv–870rx — G03/G04 archive parity and G07 native restore publication
+
+G03/G04 implementation 099ed3ff1a7f293fbb5f2baa24bce745f1a5b371:
+the matched prepared-host driver now seeds two known original historical
+rows through the existing native writer before sealing the shared
+installation. Specific and ambiguous archive recall follow the existing
+immediate follow-up. All three physical layouts must supply the exact
+source text pairs in the actual system context of the answer request;
+retain original source event IDs and compare model controls, without
+treating context presence as model-quality or semantic attribution proof.
+Drain the new historical and foreground rows with the original duplicate
+pending identities. Rollback reconciliation includes those rows and the
+actual final recall prompt; projection interruption retains its original
+duplicate pair and includes the common historical pending IDs.
+
+Two focused methods passed locally using exact source/test extracts,
+constructed model messages and controlled native append. Reject absent
+second source, evidence outside the system context, duplicate answer
+and mutated prior row. Committed helper blob
+51a19d16f0ee9646777de232cdcfc4b3aa5d64f6; test blob
+e52abe607a23f5805d4dae6fb7c925b01b85905f. Extracts length/FNV-1a:
+matched_request, matched_archive_request and seed_archive_sources
+2230/05ba8a14; two test methods 3640/7d4d2bd1; original historical
+constants 259/223168d7, historical_sources 380/b80de90a,
+scenario_receipt 1509/9e003d5e, digest 257/53a46f51,
+foreground_request 1220/9b6ff297. Full host runs and model quality unverified.
+
+G07 implementation 748ccd904aa70c0c989af540fbefbb36718f04be:
+before creating the detached native template, the actual compile-disabled
+candidate must execute the original write action and linked diary using
+the existing compatibility owner case. Require the original tool-result
+model trace, write event and reflection link. Retain action-file SHA256,
+all five native main-file hashes and native installation evidence.
+After the matrix, require unchanged original native rows, generation,
+durable owner identity/catalog, owner history, action bytes and the seal;
+transient read-only SQLite sidecar observations are diagnostic, not durable
+identity. The existing installed-seed additive row checks, restored row
+image comparison and continuation native invariants remain in force.
+
+Each of the four original C boundaries in both DELETE and WAL modes
+now also attempts actual prepared-set restoration with a late destination
+inserted at the original atomic rename boundary. Require that boundary
+was reached once, real no-replace refusal, preserved destination sentinel,
+removed private stage, unchanged original cut and live rows; retain a
+separate publication receipt. This is eight additional publication probes
+within the existing 32-case plan per build, not eight extra credited
+acceptance cases. No change to the production backup protocol or storage
+layout. It tests publication collision, not physical power loss.
+
+Two scoped local regression methods passed with real filesystem operations,
+actual extracted staged_split and Linux renameat2 no-replace helper,
+and a controlled restore callback: late arrival preserves sentinel and
+source, removes stage; unrelated early FileExistsError cannot pass.
+Helper extract 995/50cf51bc, atomic rename 756/7bc47697,
+sync_directory 190/6cb21b1e, fail 246/3425035c. Source native driver
+and actual prepared restore with all original C owners remain unexecuted.
+No native matrix cases are credited.
+
+Reproduce in complete pinned checkout, separate new output directories:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_host_closure_test.py -v
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --output-dir "$out/full-native"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --sanitize --output-dir "$out/full-native-san"
+```
+G03/G04 use existing prepared host pinned acceptance commands, including
+ordinary and sanitized runs. G07 still requires all 32 ordinary and 32
+sanitized original restore cases, plus relocated executable acceptance.
+G01/G02 previous full compatibility/catalog gates remain required.
+Current tool environment can edit GitHub source and execute isolated
+components but cannot obtain the complete local Git checkout (DNS) or
+libpulse development metadata. Nine new scoped methods passed across
+870rt–870rx; 41 initializer blob identities checked, not a native catalog.
+Ledger unchanged: G05/G06/G10 scoped pass, G02/G03/G04/G08/G09 partial,
+G01/G07/G11 open, G12 deferred. No whole-workbook percentage is inferred
+from source modifications. Continue existing acceptance dependencies;
+no main merge, physical deployment, layout authorization or deferred
+subsystem integration.

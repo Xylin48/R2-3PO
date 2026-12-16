@@ -134,7 +134,15 @@ def _execute_archive(base, revision, sanitize):
         assert count == 32
         assert template_receipt(template) == seal
         assert {name: sha256(workspace / "R2" / name) for name in installation["owners"]} == native_original
-        assert native_installation_receipt(workspace) == installation
+        current_installation = native_installation_receipt(workspace)
+        assert current_installation["initialized"] == installation["initialized"]
+        assert set(current_installation["owners"]) == set(installation["owners"])
+        # Read-only SQLite access may create transient sidecars. Compare
+        # durable owner identity/catalog and separately checked main bytes.
+        for name, expected in installation["owners"].items():
+            observed = current_installation["owners"][name]
+            assert {k: v for k, v in observed.items() if not k.startswith("sidecars_")} == {
+                k: v for k, v in expected.items() if not k.startswith("sidecars_")}, name
         assert native_snapshot(workspace) == (rows, generation)
         assert native_owner_history(workspace) == owner_history
         assert sha256(workspace / filename) == action_sha256

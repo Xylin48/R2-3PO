@@ -13526,3 +13526,16 @@ build, catalog, native startup, migration or topology equivalence claim.
 Fixed ledger: 3 scoped passes, 5 partial, 3 open (G01/G07/G11), G12 deferred.
 Continue G03/G04 and G07 in workbook dependency order; preserve source and
 acceptance distinction. No main merge, deployment or topology selection.
+
+
+870rv–870rx: G03/G04 matched original archive evidence across all three
+physical layouts (099ed3f), extend native pending and rollback identities;
+G07 actual original write/diary seed and no-replace late destination
+probe at each original C checkpoint boundary/journal (748ccd9). Separate
+durable native receipt from transient read-only sidecar observations.
+Two scoped matched-host methods and two scoped publication methods passed;
+nine new scoped methods total since 870rt. Complete original native
+executables, full restore/host matrices, real-model quality and resource
+acceptance remain unexecuted locally. See PHASE_G_STORAGE_EVALUATION.md
+870rv–870rx for evidence, limits, reproduction commands and unchanged
+fixed gate ledger. No production dispatch/storage selection or main merge.
