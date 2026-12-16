@@ -1,0 +1,160 @@
+"""Private retained fixtures and real loopback HTTP; no R2 or real model."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+
+from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_model_replay import (LAYOUTS, load_matrix, model_identity, replay,
+                                      response_measurement, select_requests)
+from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_workload_scenarios import HISTORICAL, scenario_plan, scenario_receipt
+
+MODEL = "llama3.1:8b"
+DIGEST = "a" * 64
+TAGS = {"models": [{"name": MODEL, "digest": DIGEST, "details": {"quantization_level": "Q4_K_M"}}]}
+REPLY = "scripted reply"
+
+
+class ReplayTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "workload"
+        self.root.mkdir()
+        self.output = self.root.parent / "output"
+        self.output.mkdir()
+        self.payloads = []
+        self.plan = scenario_plan(6, True)
+        report = {"status": "failed", "configuration": {"repeat": 1, "drain_observer": "poll",
+                  "layout_matrix": True, "scenario_mix": True, "turns": 6},
+                  "execution": {"planned": []}, "results": [],
+                  "common_template": {"manifest_sha256": "b" * 64}}
+        sources = {i: {"event": i + 1, "user": pair[0], "reply": pair[1]} for i, pair in HISTORICAL.items()}
+        for n, layout in enumerate(LAYOUTS):
+            enabled = layout != "disabled"
+            observer = ModelObservation("original policy")
+            observer.set_phase("initial_process")
+            receipts = []
+            for i, (kind, marker) in enumerate(self.plan):
+                payload = {"model": MODEL, "stream": False, "options": {"num_ctx": 8192},
+                           "messages": [{"role": "system", "content": "original policy " + layout},
+                                        {"role": "user", "content": marker}]}
+                self.payloads.append(payload)
+                ordinal = observer.begin(payload)
+                observer.finish(ordinal, {"model": MODEL, "done": True,
+                                           "message": {"role": "assistant", "content": REPLY}})
+                receipt = foreground_request(payload, marker)
+                receipt["scenario"] = scenario_receipt(payload["messages"], self.plan, i, sources, REPLY)
+                receipts.append(receipt)
+            folder = self.root / "1" / (layout + "-poll" if enabled else "disabled")
+            folder.mkdir(parents=True)
+            model_receipt = observer.retain(folder / "model-transcript.json")
+            rows = {i + 1: ("conversation", "conversation_turn", "fixture", marker, REPLY)
+                    for i, (_, marker) in enumerate(self.plan)}
+            report["execution"]["planned"].append({"trial": 1, "physical_layout": layout, "observer": "poll",
+                                                    "enabled": enabled, "status": "completed", "result_index": n})
+            report["results"].append({"trial": 1, "physical_layout": layout, "enabled": enabled,
+                                       "drain_observer": "poll" if enabled else "none",
+                                       "seeded_native_identity": "c" * 64, "template_manifest_sha256": "b" * 64,
+                                       "model_observation": model_receipt, "foreground_requests": receipts,
+                                       "corpus": corpus_receipt(rows, {"foreground": set(rows)}, None)})
+        self.report = report
+        self.save_report()
+
+    def save_report(self):
+        (self.root / "workload-progress.json").write_text(json.dumps(self.report), encoding="utf-8")
+
+    def server(self, *, foreign=False):
+        captured = []
+        class Handler(BaseHTTPRequestHandler):
+            def send_json(self, value):
+                data = json.dumps(value).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                self.send_json(TAGS if self.path == "/api/tags" else {"version": "fixture"})
+
+            def do_POST(self):
+                captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_json({"model": "foreign" if foreign else MODEL, "done": True, "done_reason": "stop",
+                                "message": {"role": "assistant", "content": "reply from test server"},
+                                "prompt_eval_count": 123, "eval_count": 7, "eval_duration": 1000})
+
+            def log_message(self, *args):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        def close():
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=5)
+        self.addCleanup(close)
+        return server.server_port, captured
+
+    def test_complete_exact_context_replay_and_measured_tokens(self):
+        port, captured = self.server()
+        result = replay(self.root, self.output, MODEL, DIGEST, port, 5)
+        self.assertEqual(captured, self.payloads)
+        self.assertEqual(result["completed_requests"], 24)
+        self.assertEqual(result["workload_status"], "failed")  # resource failure doesn't erase contexts
+        self.assertEqual(result["quality_status"], "not_assessed")
+        self.assertEqual(result["status"], "recorded")
+        rows = [json.loads(line) for line in (self.output / "model-replies.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 24)
+        self.assertTrue(all(row["measurements"]["tokens_measured"] for row in rows))
+        self.assertEqual(rows[0]["measurements"]["prompt_eval_count"], 123)
+        self.assertIsNone(rows[0]["measurements"]["load_duration"])
+
+    def test_refuses_modified_transcript_and_context_receipt(self):
+        transcript = self.root / "1" / "disabled" / "model-transcript.json"
+        trial = self.report["results"][0]
+        trial["foreground_requests"][0]["context_sha256"] = "f" * 64
+        with self.assertRaisesRegex(ValueError, "receipt differs"):
+            select_requests(transcript, trial)
+        transcript.write_bytes(transcript.read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "digest differs"):
+            select_requests(transcript, trial)
+
+    def test_refuses_incomplete_or_mismatched_matrix(self):
+        self.report["results"][1]["seeded_native_identity"] = "d" * 64
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "identity differs"):
+            load_matrix(self.root)
+        self.report["results"].pop()
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            load_matrix(self.root)
+
+    def test_wrong_model_or_missing_measurements_never_invented(self):
+        with self.assertRaisesRegex(ValueError, "tag/digest"):
+            model_identity(TAGS, MODEL, "f" * 64)
+        response = {"model": MODEL, "done": True, "message": {"role": "assistant", "content": "x"}}
+        self.assertFalse(response_measurement(response, MODEL)["tokens_measured"])
+        self.assertIsNone(response_measurement(response, MODEL)["eval_count"])
+        response["eval_count"] = True
+        with self.assertRaisesRegex(ValueError, "measurement"):
+            response_measurement(response, MODEL)
+
+    def test_failed_reply_retained_with_actual_inflight_identity(self):
+        port, captured = self.server(foreign=True)
+        with self.assertRaisesRegex(ValueError, "foreign model"):
+            replay(self.root, self.output, MODEL, DIGEST, port, 5)
+        self.assertEqual(captured, self.payloads[:1])
+        report = json.loads((self.output / "replay-summary.json").read_text())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["completed_requests"], 0)
+        self.assertEqual(report["in_flight"]["marker"], self.plan[0][1])
+        row = json.loads((self.output / "model-replies.jsonl").read_text())
+        self.assertEqual(row["response"]["model"], "foreign")
+        self.assertIn("measurement_error", row)
+
+
+if __name__ == "__main__":
+    unittest.main()
