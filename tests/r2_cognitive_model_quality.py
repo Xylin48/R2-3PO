@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from r2_cognitive_model_replay import (EXPECTATIONS, load_matrix, read_json,
-                                      response_measurement, sha256)
+                                      response_measurement, sha256, source_identity)
 
 RATINGS = ("pass", "fail", "uncertain")
 ATTRIBUTION = {"archive_recall", "ambiguous_recall", "modeled_state",
@@ -59,11 +59,17 @@ def assemble_packet(workload_source, jobs, summary, replies, summary_sha256, rep
     for job, row in zip(jobs, replies):
         trial, layout, observer, receipt, scenario, payload = job
         kind = scenario["kind"]
+        source = source_identity(receipt)
+        revisions = workload_source.get("revisions")
+        if (bool(source) != (revisions is not None) or
+                (source and revisions.get(source["source"]) != source["source_revision"])):
+            raise ValueError("reply review source revision differs from workload")
         expected = {
             "trial": trial, "layout": layout, "observer": observer,
             "request_receipt": receipt, "scenario": kind,
             "review_expectation": EXPECTATIONS[kind],
             "context_checks": scenario["checks"], "native_sources": scenario["native_sources"],
+            **source,
         }
         if (type(row) is not dict or any(row.get(k) != v for k, v in expected.items()) or
                 payload["model"] != model or "measurement_error" in row):
@@ -106,6 +112,7 @@ def summarize_review(expected, reviewed):
     if type(entries) is not list or len(entries) != len(originals):
         raise ValueError("review inventory differs")
     overall, layouts, scenarios = {}, {}, {}
+    cross = "revisions" in expected["workload"]
     counts = Counter()
     for original, item in zip(originals, entries):
         if type(item) is not dict or (
@@ -123,8 +130,9 @@ def summarize_review(expected, reviewed):
             raise ValueError("explain failed or uncertain assessment")
         evidence = original["evidence"]
         layout, kind = evidence["layout"], evidence["scenario"]
-        groups = (overall, layouts.setdefault(layout, {}),
-                  scenarios.setdefault(layout, {}).setdefault(kind, {}))
+        key = (evidence["source"], layout, evidence["observer"]) if cross else layout
+        groups = (overall, layouts.setdefault(key, {}),
+                  scenarios.setdefault(key, {}).setdefault(kind, {}))
         for axis, rating in ratings.items():
             value = rating or "unreviewed"
             counts[value] += 1
@@ -142,14 +150,24 @@ def summarize_review(expected, reviewed):
 
     status = ("incomplete" if counts["unreviewed"] else
               "reviewed_with_uncertainty" if counts["uncertain"] else "reviewed")
+    if cross:
+        grouped, grouped_scenarios = {}, {}
+        for (source, layout, observer), group in layouts.items():
+            grouped.setdefault(source, {}).setdefault(layout, {})[observer] = summarize_group(group)
+            grouped_scenarios.setdefault(source, {}).setdefault(layout, {})[observer] = {
+                kind: summarize_group(row) for kind, row in scenarios[(source, layout, observer)].items()}
+        breakdown = {"by_source_layout_observer": grouped,
+                     "by_source_layout_observer_and_scenario": grouped_scenarios}
+    else:
+        breakdown = {"by_layout": {name: summarize_group(group) for name, group in layouts.items()},
+                     "by_layout_and_scenario": {layout: {kind: summarize_group(group) for kind, group in rows.items()}
+                                                for layout, rows in scenarios.items()}}
     return {"status": status, "reviewed_responses": sum(
                 all(value is not None for value in item["ratings"].values()) for item in entries),
             "total_responses": len(entries), "workload": expected["workload"],
             "model": expected["model"], "replies_sha256": expected["replies_sha256"],
             "overall": summarize_group(overall),
-            "by_layout": {name: summarize_group(group) for name, group in layouts.items()},
-            "by_layout_and_scenario": {layout: {kind: summarize_group(group) for kind, group in rows.items()}
-                                       for layout, rows in scenarios.items()},
+            **breakdown,
             "scope": expected["scope"], "topology_authorized": False}
 
 

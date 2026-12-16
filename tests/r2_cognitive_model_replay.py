@@ -14,6 +14,8 @@ import time
 from r2_cognitive_model_observation import summarize
 from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
+from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary
+from r2_cognitive_compatibility_common import BASELINE
 
 LAYOUTS = ("disabled", "three-file", "four-file", "one-file")
 COUNTERS = ("prompt_eval_count", "eval_count", "prompt_eval_duration", "eval_duration",
@@ -81,19 +83,43 @@ def select_requests(transcript, trial):
     return selected
 
 
+def source_identity(receipt):
+    if "source" not in receipt and "source_revision" not in receipt:
+        return {}
+    source, revision = receipt.get("source"), receipt.get("source_revision")
+    if (source not in ("baseline", "candidate") or type(revision) is not str or len(revision) != 40 or
+            any(c not in "0123456789abcdef" for c in revision)):
+        raise ValueError("invalid cross-revision request identity")
+    return {"source": source, "source_revision": revision}
+
+
 def load_matrix(root):
     root = Path(root).resolve(strict=True)
     source = (root / "workload-progress.json").read_bytes()
     report = read_json(source)
     config = report["configuration"]
-    plan, trials = report["execution"]["planned"], report["results"]
+    cross = "revisions" in report
+    plan, trials = (report["planned"] if cross else report["execution"]["planned"]), report["results"]
     repeat, mode = config["repeat"], config["drain_observer"]
     if (config.get("layout_matrix") is not True or config.get("scenario_mix") is not True or
             type(repeat) is not int or repeat <= 0 or mode not in ("poll", "endpoints", "paired")):
         raise ValueError("complete scenario layout matrix required")
     modes = ("poll", "endpoints") if mode == "paired" else (mode,)
-    inventory = {(n, layout, observer) for n in range(1, repeat + 1)
-                 for layout in LAYOUTS for observer in (("poll",) if layout == "disabled" else modes)}
+    revisions = report.get("revisions")
+    if cross:
+        if (type(revisions) is not dict or set(revisions) != {"baseline", "candidate"} or
+                revisions["baseline"] != BASELINE or revisions["candidate"] == BASELINE):
+            raise ValueError("cross-revision workload source identities differ")
+        source_identity({"source": "candidate", "source_revision": revisions["candidate"]})
+        expected_trials = cross_revision_plan(repeat, mode)
+        if len(plan) != len(expected_trials) or any(
+                any(type(entry.get(k)) is not type(v) or entry[k] != v for k, v in wanted.items())
+                for entry, wanted in zip(plan, expected_trials)):
+            raise ValueError("incomplete or mismatched cross-revision trial plan")
+        inventory = {(e["trial"], e["source"], e["physical_layout"], e["observer"]) for e in expected_trials}
+    else:
+        inventory = {(n, layout, observer) for n in range(1, repeat + 1)
+                     for layout in LAYOUTS for observer in (("poll",) if layout == "disabled" else modes)}
     if len(plan) != len(inventory) or len(trials) != len(plan):
         raise ValueError("incomplete matched trial inventory")
     if not comparison_evidence(trials)["matched_corpus_and_foreground_controls"]:
@@ -109,7 +135,7 @@ def load_matrix(root):
     jobs = []
     for i, (entry, trial) in enumerate(zip(plan, trials)):
         n, layout, observer = entry["trial"], entry["physical_layout"], entry["observer"]
-        key = (n, layout, observer)
+        key = (n, entry["source"], layout, observer) if cross else (n, layout, observer)
         enabled = layout != "disabled"
         if (key not in inventory or entry["status"] != "completed" or entry["result_index"] != i or
                 entry["enabled"] is not enabled or trial["trial"] != n or trial["physical_layout"] != layout or
@@ -117,18 +143,29 @@ def load_matrix(root):
                 trial["seeded_native_identity"] != seed or trial["template_manifest_sha256"] != common):
             raise ValueError("matched trial identity differs")
         inventory.remove(key)
-        name = layout + "-" + observer if enabled else "disabled"
-        transcript = root / str(n) / name / "model-transcript.json"
+        identity = {}
+        if cross:
+            source_role = entry["source"]
+            identity = source_identity({"source": source_role, "source_revision": revisions[source_role]})
+            if (source_identity(trial) != identity or trial.get("common_source_preserved") is not True or
+                    trial.get("binary_sha256") != retained_cross_binary(root, entry)):
+                raise ValueError("cross-revision trial source or binary identity differs")
+            transcript = root / str(n) / source_role / (layout + "-" + observer) / "model-transcript.json"
+        else:
+            name = layout + "-" + observer if enabled else "disabled"
+            transcript = root / str(n) / name / "model-transcript.json"
         if not transcript.resolve(strict=True).is_relative_to(root):
             raise ValueError("transcript outside private workload")
         requests = select_requests(transcript, trial)
         if [(scenario["kind"], receipt["marker"]) for receipt, scenario, _ in requests] != expected_plan:
             raise ValueError("foreground scenario inventory differs")
-        jobs.extend((n, layout, observer, *request) for request in requests)
+        jobs.extend((n, layout, observer, {**receipt, **identity}, scenario, payload)
+                    for receipt, scenario, payload in requests)
     if inventory:
         raise ValueError("missing matched trial")
     return {"workload_sha256": sha256(source), "workload_status": report["status"],
-            "template_manifest_sha256": common, "seeded_native_identity": seed}, jobs
+            "template_manifest_sha256": common, "seeded_native_identity": seed,
+            **({"revisions": revisions} if cross else {})}, jobs
 
 
 def local_json(port, timeout, path, payload=None):
@@ -196,7 +233,7 @@ def replay(root, output, model, digest, port, timeout):
         with (output / "model-replies.jsonl").open("x", encoding="utf-8") as stream:
             for n, layout, observer, receipt, scenario, payload in jobs:
                 report["in_flight"] = {"trial": n, "layout": layout, "observer": observer,
-                                       "marker": receipt["marker"]}
+                                       "marker": receipt["marker"], **source_identity(receipt)}
                 retain()
                 started = time.monotonic_ns()
                 response = local_json(port, timeout, "/api/chat", payload)
@@ -204,7 +241,7 @@ def replay(root, output, model, digest, port, timeout):
                 item = {"trial": n, "layout": layout, "observer": observer, "request_receipt": receipt,
                         "scenario": scenario["kind"], "review_expectation": EXPECTATIONS[scenario["kind"]],
                         "context_checks": scenario["checks"], "native_sources": scenario["native_sources"],
-                        "elapsed_ns": elapsed, "response": response}
+                        "elapsed_ns": elapsed, "response": response, **source_identity(receipt)}
                 try:
                     item["measurements"] = response_measurement(response, model)
                 except Exception as error:

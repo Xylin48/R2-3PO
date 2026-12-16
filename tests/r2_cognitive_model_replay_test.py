@@ -1,5 +1,8 @@
 """Private retained fixtures and real loopback HTTP; no R2 or real model."""
+from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
+import shutil
 import json
 from pathlib import Path
 import tempfile
@@ -7,6 +10,9 @@ import threading
 import unittest
 
 from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_compatibility_common import BASELINE
+from r2_cognitive_cross_revision_plan import cross_revision_plan
+from r2_cognitive_model_quality import prepare, summarize_review
 from r2_cognitive_model_replay import (LAYOUTS, load_matrix, model_identity, replay,
                                       response_measurement, select_requests)
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
@@ -178,6 +184,87 @@ class RestartReplayTests(ReplayTests):
         self.report["configuration"]["restart_before_drain"] = False
         self.save_report()
         with self.assertRaisesRegex(ValueError, "requires a restarted process"):
+            load_matrix(self.root)
+
+
+class CrossRevisionReplayTests(unittest.TestCase):
+    restart = True
+    save_report = ReplayTests.save_report
+    server = ReplayTests.server
+
+    def setUp(self):
+        # Reuse the real retained-transcript and loopback fixture, then
+        # construct two distinct source roles from its controlled payloads.
+        ReplayTests.setUp(self)
+        prior = self.report
+        original = self.payloads
+        self.payloads = []
+        self.report = {k: v for k, v in prior.items() if k not in ("execution", "results")}
+        self.report["revisions"] = {"baseline": BASELINE, "candidate": "b"*40}
+        self.report["planned"] = cross_revision_plan(1, "poll")
+        self.report["results"] = []
+        for entry in self.report["planned"]:
+            source, layout, mode = (entry[k] for k in ("source", "physical_layout", "observer"))
+            index = LAYOUTS.index(layout)
+            trial = deepcopy(prior["results"][index])
+            old = self.root / "1" / (layout + "-poll" if entry["enabled"] else "disabled")
+            new = self.root / "1" / source / (layout + "-" + mode)
+            new.mkdir(parents=True)
+            shutil.copyfile(old / "model-transcript.json", new / "model-transcript.json")
+            binary = new / "r2-offline-conversation"
+            binary.write_bytes((source + "/" + layout).encode("ascii"))
+            digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            entry.update(status="completed", result_index=len(self.report["results"]), binary_sha256=digest)
+            trial.update(source=source, source_revision=self.report["revisions"][source],
+                         common_source_preserved=True, binary_sha256=digest)
+            self.report["results"].append(trial)
+            self.payloads.extend(original[index*len(self.plan):(index+1)*len(self.plan)])
+        self.save_report()
+
+    def test_cross_revision_replay_and_review_keep_source_roles_separate(self):
+        port, captured = self.server()
+        summary = replay(self.root, self.output, MODEL, DIGEST, port, 5)
+        self.assertEqual(captured, self.payloads)
+        self.assertEqual(summary["completed_requests"], 6 * len(self.plan))
+        self.assertEqual(summary["revisions"], self.report["revisions"])
+        packet = prepare(self.root, self.output)
+        self.assertEqual(len(packet["records"]), 6 * len(self.plan))
+        reviewed = deepcopy(packet)
+        for item in reviewed["records"]:
+            evidence = item["evidence"]
+            baseline = evidence["source"] == "baseline"
+            self.assertEqual(evidence["source_revision"], self.report["revisions"][evidence["source"]])
+            for axis in item["ratings"]:
+                item["ratings"][axis] = "fail" if baseline else "pass"
+            if baseline:
+                item["notes"] = "Controlled reviewer failure, not measured model quality."
+        review = summarize_review(packet, reviewed)
+        groups = review["by_source_layout_observer"]
+        self.assertEqual(groups["baseline"]["three-file"]["poll"]["task"]["pass_fraction_assessed"], 0)
+        self.assertEqual(groups["candidate"]["three-file"]["poll"]["task"]["pass_fraction_assessed"], 1)
+        self.assertNotIn("by_layout", review)
+        self.assertFalse(review["topology_authorized"])
+        reviewed["records"][0]["evidence"]["source_revision"] = "c"*40
+        with self.assertRaises(ValueError):
+            summarize_review(packet, reviewed)
+
+    def test_cross_revision_source_or_retained_binary_cannot_be_substituted(self):
+        original = deepcopy(self.report)
+        for change in (
+            lambda report: report["results"][0].update(source_revision="c"*40),
+            lambda report: report["planned"][0].update(source="candidate"),
+            lambda report: report["revisions"].update(baseline="c"*40),
+        ):
+            self.report = deepcopy(original)
+            change(self.report)
+            self.save_report()
+            with self.assertRaises(ValueError):
+                load_matrix(self.root)
+        self.report = original
+        self.save_report()
+        binary = self.root / "1/baseline/disabled-poll/r2-offline-conversation"
+        binary.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "binary digest differs"):
             load_matrix(self.root)
 
 

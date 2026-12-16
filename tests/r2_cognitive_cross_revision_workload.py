@@ -20,7 +20,7 @@ import sys
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility_common import BASELINE, archive, REPO
 from r2_cognitive_cross_revision_plan import (
-    cross_revision_plan, cross_revision_summary, evaluate_cross_revision,
+    cross_revision_plan, cross_revision_summary, evaluate_cross_revision, retained_cross_binary,
 )
 from r2_cognitive_layout_fixture import layout_flags
 from r2_cognitive_mixed_layout import prepare_template, verify_template
@@ -184,6 +184,8 @@ def main():
     errors = evaluate_cross_revision(report, vars(workload), {"baseline": old, "candidate": new})
     if report.get("status") != "passed" or report.get("acceptance_errors") != [] or errors:
         raise ValueError("archived cross-revision acceptance incomplete: " + repr(errors))
+    for entry in report["planned"]:
+        retained_cross_binary(run, entry)
     print(json.dumps(report["summary"], indent=2, allow_nan=False))
     return 0
 

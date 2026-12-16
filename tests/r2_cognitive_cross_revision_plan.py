@@ -4,6 +4,9 @@ Comparison includes the historical baseline and candidate, with common
 original installed input. Missing historical instrumentation is explicit.
 No acceptance credit or timing claim is derived from the plan alone.
 """
+import hashlib
+from pathlib import Path
+
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
 from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_layout_matrix_summary import describe, get_path, METRICS
@@ -31,6 +34,24 @@ def cross_revision_plan(repeat, observer):
 def sha256(value):
     return (type(value) is str and len(value) == 64 and
             all(c in "0123456789abcdef" for c in value))
+
+
+def retained_cross_binary(root, entry):
+    """Check the actual retained executable, not just two agreeing strings."""
+    n, source, layout, observer = (entry[k] for k in ("trial", "source", "physical_layout", "observer"))
+    if (type(n) is not int or n <= 0 or source not in ("baseline", "candidate") or
+            layout not in ("disabled", "three-file", "one-file", "four-file") or
+            observer not in ("poll", "endpoints")):
+        raise ValueError("invalid cross-revision binary path identity")
+    root = Path(root).resolve(strict=True)
+    path = root / str(n) / source / (layout + "-" + observer) / "r2-offline-conversation"
+    if not path.is_file() or any(p.is_symlink() for p in (path, *path.parents)):
+        raise ValueError("missing or aliased retained cross-revision binary")
+    with path.open("rb") as stream:
+        observed = hashlib.file_digest(stream, "sha256").hexdigest()
+    if observed != entry.get("binary_sha256"):
+        raise ValueError("retained cross-revision binary digest differs")
+    return observed
 
 
 def evaluate_cross_revision(report, expected_config, revisions):
