@@ -11,7 +11,7 @@ import tempfile
 import time
 import traceback
 
-from r2_cognitive_workload_receipts import comparison_evidence
+from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
 from r2_cognitive_workload_scenarios import scenario_coverage
 
 
@@ -222,6 +222,9 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
                         for result in results))
                 if not comparison["matched_initialized_seed"]:
                     reasons.append("initialized native seed differs across placements")
+                comparison["closed_projection"] = projection_completion(results)
+                if not comparison["closed_projection"]["all_four_file_cuts_current"]:
+                    reasons.append("four-file projection incomplete at closed observation")
                 if args.concurrent_writes:
                     # Report evidence separately from workload completion:
                     # sparse endpoint sampling can miss a valid admission.
