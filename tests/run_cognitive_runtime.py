@@ -10,7 +10,9 @@ import subprocess
 import sys
 import tempfile
 
-from r2_cognitive_runtime_plan import fixture_plan, select_jobs, PREPARE, SEED, SINGLE
+from r2_cognitive_runtime_plan import (
+    fixture_plan, select_jobs, PREPARE, SEED, SINGLE, ARCHIVED_COMPONENTS, ARCHIVED_HOST_DRIVERS,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -150,7 +152,12 @@ def main():
         for job in jobs:
             print(f"{job.name}: {job.mode}; {' '.join(job.sources)}"
                   + (f"; {job.driver} {' '.join(job.arguments)}" if job.driver else ""))
-        print(f"{len(jobs)} execution jobs")
+        print(f"{len(jobs)} detached execution jobs")
+        if not args.only:
+            for name, driver in sorted(ARCHIVED_COMPONENTS.items()):
+                print(f"ARCHIVE ONLY {name}: {driver}")
+            for driver in sorted(ARCHIVED_HOST_DRIVERS):
+                print(f"ARCHIVE ONLY host: {driver}")
         return 0
     compiler = shlex.split(os.environ.get("CC", "cc"))
     if not compiler:
@@ -165,6 +172,9 @@ def main():
             ROOT / "r2_input.h", ROOT / "r2_native_provision.h", ROOT / "r2_sqlite_profile.h"]:
         print(f"INPUT {header.relative_to(ROOT)} {blob(header)}", flush=True)
     print(f"Selected {len(jobs)} detached execution jobs", flush=True)
+    if not args.only:
+        print("Separate revision-pinned acceptance drivers are not included in this result: "
+              + ", ".join(sorted(set(ARCHIVED_COMPONENTS.values()) | ARCHIVED_HOST_DRIVERS)), flush=True)
     with tempfile.TemporaryDirectory(prefix="r2-cognitive-runtime-") as directory:
         return execute(jobs, ROOT, Path(directory), compiler, flags, env,
                        args.timeout, args.driver_timeout, args.compile_only)
