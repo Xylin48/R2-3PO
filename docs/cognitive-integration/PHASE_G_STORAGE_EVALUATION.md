@@ -2280,3 +2280,17 @@ Six tests pass against actual SQLite synthetic schema shells using the
 original catalog code, not the full native DDL. Full original schema
 collection remains unexecuted. G02 remains partial and G11 remains open.
 No acceptance status or topology choice changes.
+
+### Original stage topology and link schema scoped execution (870oc)
+
+The full original stage-topology test body and four original schema/query
+headers were transferred and matched to their Git blob identities.
+With a reduced dependency header containing exact original scalar,
+transaction finish and evidence-generation definitions, the complete
+test body passed ordinary strict C11 and ASan/UBSan builds against
+SQLite. Atomic initialization, explicit stage ownership, named-role
+isolation, reopen/catalog validation, write contention and downstream
+delivery proof/link constraints were exercised. This is not a full
+original include-graph build, codec test, production enrollment or
+measured native owner trial. G03/G04/G08/G09 evidence is strengthened;
+the acceptance ledger and topology authorization remain unchanged.

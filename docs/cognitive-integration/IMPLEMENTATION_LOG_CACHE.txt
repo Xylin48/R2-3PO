@@ -12860,3 +12860,43 @@ transitions, 36 matched native layout trials, mixed/model resource and
 accuracy measurements and full historical workbook/log reread outstanding.
 No live R2, deployment, startup/model routing change, production topology,
 main merge or deferred subsystem integration.
+
+2026-12-15 — P5 Phase G, Audit 870oc
+Original stage-topology fixture scoped execution against 40b0373d776bd8842dd127926682b29ae8e87774.
+The complete original tests/cognitive_stage_topology_runtime.c was
+reconstructed from individually verified source slices, then its full
+Git blob hash verified: f2a0794cee87fcb78abbec49ab1db593bbaf4152.
+Four complete original headers were also verified against Git blobs:
+ r2_ci_stage_sql.h 8fce5c3b28ea2d219dce04191a245577133895fe
+ r2_ci_extended_stage_schema.h a3c23fbcbe4bf0073bc0563a5d1c2bf0e69c722d
+ tests/r2_ci_stage_pair_experiment.h 8cf5de375d56da4f48e63e7d4a4b3ce90429cdec
+ r2_ci_extended_link_schema.h a9ae3aec182740c41d2d026ee527ec8aeabbb9e9
+Local dependency header deliberately reduced to exact required source
+definitions, not full original include graph:
+ episode scalar/schema-ready/finish slice
+  69c16fd050757483c9e83dc1ab8205b7474da355
+ evidence generation type 2ee79da860bd67d37b10a9587929c2952229e692
+ evidence generation validation c54775581d60c7a1130d4ef014f7f614684f4242.
+The final complete original fixture body passed strict C11 -Wall -Wextra
+-Werror -O2 against actual SQLite, and -g -O1
+-fsanitize=address,undefined -fno-omit-frame-pointer. Intermediate runs
+covered atomic initialization and stage isolation, then the named pair;
+they overlap the final run and are not counted as separate new fixtures.
+Final two executions pass. Original test covers late initializer denial
+rollback on empty and established DB, role-local names and FK ownership,
+failed cross-role frame links, independent verification epochs,
+read-only reopen, wrong identity and missing trigger refusal,
+same-file writer contention, distinction between separate files and
+two handles on one file, downstream decision/result/observation
+constraints and frozen delivery proof. Original synthetic BLOB fixtures
+do not execute the complete manifest codec or production enrollment.
+Local work /tmp/r2-870oc. Individual transfer decoding was successful
+for stage headers; truncated and mismatching transfers were refused
+before compiling, corrected copies verified by Git hash. This does not
+solve whole repository checkout or missing PulseAudio development
+dependencies. No complete native build or measured owner trial credited.
+G03/G04/G08/G09 scoped schema/transaction evidence strengthened without
+an acceptance upgrade; G02/G11 prior work remains as logged.
+Fixed ledger three scoped passes, five partial, three open, one deferred.
+No production code or schema modified by this verification, no live R2,
+main merge, topology selection, deployment or deferred integration.
