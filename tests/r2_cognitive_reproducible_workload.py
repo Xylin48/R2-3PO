@@ -24,6 +24,65 @@ def file_sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def acceptance_errors(result):
+    """Check the archived driver's completion receipt, not its performance claims.
+
+    A complete reported run remains scoped to the supplied configuration and
+    the driver's own measurements. This is not alternate-layout acceptance.
+    """
+    if type(result) is not dict:
+        return ["driver did not emit a structured workload report"]
+    errors = []
+    if result.get("status") != "passed":
+        errors.append("driver did not report a passing workload")
+    execution = result.get("execution")
+    config = result.get("configuration")
+    comparison = result.get("comparison")
+    if (type(comparison) is not dict or comparison.get("matched_corpus_and_foreground_controls") is not True or
+            comparison.get("mismatches") != []):
+        errors.append("matched corpus and foreground controls not established")
+    if type(execution) is not dict or type(config) is not dict:
+        return errors + ["missing workload configuration or execution receipt"]
+    if (execution.get("all_planned_trials_completed") is not True or execution.get("failures") != [] or
+            execution.get("incomplete_reasons") != []):
+        errors.append("driver execution receipt is incomplete")
+    plan, results = execution.get("planned"), result.get("results")
+    repeat, observer = config.get("repeat"), config.get("drain_observer")
+    if type(repeat) is not int or repeat <= 0 or observer not in ("poll", "endpoints", "paired"):
+        return errors + ["invalid planned workload configuration"]
+    modes = {(False, "poll"), (True, "poll"), (True, "endpoints")} if observer == "paired" else {
+        (False, "poll"), (True, observer)}
+    if (type(plan) is not list or type(results) is not list or
+            len(plan) != repeat * len(modes) or len(results) != len(plan)):
+        return errors + ["planned and completed trial inventories differ"]
+    seen = set()
+    for position, (entry, trial) in enumerate(zip(plan, results)):
+        if type(entry) is not dict or type(trial) is not dict:
+            return errors + ["invalid trial receipt"]
+        repetition, enabled, mode = entry.get("trial"), entry.get("enabled"), entry.get("observer")
+        if (type(repetition) is not int or not 1 <= repetition <= repeat or type(enabled) is not bool or
+                type(mode) is not str or (enabled, mode) not in modes):
+            return errors + ["unexpected planned trial identity"]
+        identity = (repetition, enabled, mode)
+        if identity in seen:
+            return errors + ["duplicate planned trial identity"]
+        seen.add(identity)
+        digest = trial.get("binary_sha256")
+        if (entry.get("status") != "completed" or entry.get("stage") != "completed" or
+                type(entry.get("result_index")) is not int or entry["result_index"] != position or
+                type(trial.get("trial")) is not int or trial["trial"] != repetition or
+                trial.get("enabled") is not enabled or
+                trial.get("drain_observer") != (mode if enabled else "none") or
+                trial.get("physical_layout") != ("three-file" if enabled else "disabled") or
+                type(digest) is not str or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+            return errors + ["completed trial does not match its planned identity or binary receipt"]
+    return errors
+
+
+def reject_json_constant(value):
+    raise ValueError("non-finite JSON constant: " + value)
+
+
 def run_revision(repository, revision, driver_args):
     repository = Path(repository).resolve(strict=True)
     commit = subprocess.check_output(
@@ -52,7 +111,7 @@ def run_revision(repository, revision, driver_args):
                                cwd=checkout, env=env, capture_output=True, text=True,
                                encoding="utf-8", errors="replace")
         try:
-            result = json.loads(child.stdout)
+            result = json.loads(child.stdout, parse_constant=reject_json_constant)
         except (ValueError, TypeError):
             result = None
         if not isinstance(result, dict):
@@ -64,12 +123,13 @@ def run_revision(repository, revision, driver_args):
                            "machine": platform.machine(), "cpu_count": os.cpu_count(),
                            "python": platform.python_version(), "sqlite": sqlite3.sqlite_version},
                   "driver_exit_code": child.returncode, "result": result,
+                  "acceptance_errors": acceptance_errors(result),
                   "stderr": child.stderr}
         if result is None:
             report["unparsed_stdout"] = child.stdout
         status = child.returncode if child.returncode >= 0 else 128 - child.returncode
-        # Do not accept a nominal zero exit without its structured evidence.
-        return report, status or (0 if result is not None else 2)
+        # Do not accept a nominal zero exit without a complete matching receipt.
+        return report, status or (2 if report["acceptance_errors"] else 0)
 
 
 def main():
