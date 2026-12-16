@@ -9,7 +9,7 @@ from pathlib import Path
 
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
 from r2_cognitive_workload_scenarios import scenario_coverage
-from r2_cognitive_layout_matrix_summary import describe, get_path, METRICS
+from r2_cognitive_layout_matrix_summary import get_path, summarize_matrix
 
 
 def cross_revision_plan(repeat, observer):
@@ -131,17 +131,26 @@ def evaluate_cross_revision(report, expected_config, revisions):
 
 
 def cross_revision_summary(results, planned):
-    """Summarize observations separately by revision, layout and observer."""
-    groups = {}
-    for entry in planned:
-        key = (entry["source"], entry["physical_layout"], entry["observer"])
-        group = groups.setdefault(key, {"planned": 0, "trials": []})
-        group["planned"] += 1
-        if entry["status"] == "completed":
-            group["trials"].append(results[entry["result_index"]])
-    return {"scope": "descriptive per-trial measures; no pooled percentiles, speedup or cold-cache claim",
-            "groups": [{"source": key[0], "physical_layout": key[1], "observer": key[2],
-                        "planned": group["planned"], "completed": len(group["trials"]),
-                        "metrics": {name: describe([get_path(trial, path) for trial in group["trials"]])
-                                    for name, path in METRICS.items()}}
-                       for key, group in sorted(groups.items())]}
+    """Reuse full per-layout measurements without pooling source revisions."""
+    groups = []
+    for source in ("baseline", "candidate"):
+        local_results, local_plan, global_indices = [], [], []
+        for index, entry in enumerate(planned):
+            if entry["source"] != source:
+                continue
+            item = dict(entry)
+            if item["status"] == "completed":
+                original = results[item["result_index"]]
+                if original["source"] != source:
+                    raise ValueError("cross-revision summary source differs")
+                item["result_index"] = len(local_results)
+                local_results.append(original)
+            local_plan.append(item)
+            global_indices.append(index)
+        summary = summarize_matrix(local_results, local_plan)
+        for row in summary["groups"]:
+            for status in row["statuses"]:
+                status["plan_index"] = global_indices[status["plan_index"]]
+            groups.append({"source": source, **row})
+    return {"scope": "descriptive per-trial measures by source revision; no pooled percentiles, speedup or cold-cache claim",
+            "groups": groups}

@@ -37,7 +37,10 @@ def report_fixture(repeat=2, observer="paired", scenario=False):
                  "topic_timing": None if legacy else {"native_selection": {"p95_ms": 3}},
                  "restart": {"previous_scheduler": None, "foreground": {"topic_timing": None}} if scenario else None,
                  "drained": True if enabled else None, "drained_at_last_live_sample": True if enabled else None,
-                 "native_writer": {"transactions_overlapping_foreground": 1},
+                 "native_writer": {"transactions_overlapping_foreground": 1,
+                                   "windows": [{"offer_to_acquire_ms": 8 if legacy else 4}]},
+                 "live_drain": {"cohorts": {"historical": {"initial_remaining": 3,
+                     "last_remaining": 0, "first_complete_ms": 15 if legacy else 5}}} if enabled else None,
                  "corpus": deepcopy(corpus), "foreground_requests": deepcopy(requests),
                  "latency": {"p95_ms": 20 if legacy else 10}}
         if layout == "four-file":
@@ -70,6 +73,12 @@ class CrossRevisionPlanTests(unittest.TestCase):
                 self.assertEqual(group["completed"], 2)
                 self.assertEqual(group["metrics"]["foreground_p95_ms"]["median"], 20 if legacy else 10)
                 self.assertEqual(group["metrics"]["native_selection_p95_ms"]["observed"], 0 if legacy else 2)
+                self.assertEqual(group["metrics"]["writer_max_offer_to_acquire_ms"]["median"], 8 if legacy else 4)
+                if group["physical_layout"] != "disabled":
+                    self.assertEqual(group["drain_cohorts"]["historical"]["first_complete_ms"]["median"],
+                                     15 if legacy else 5)
+                for status in group["statuses"]:
+                    self.assertEqual(report["planned"][status["plan_index"]]["source"], group["source"])
 
     def test_requested_inventory_and_revision_identity_cannot_be_reduced(self):
         report = report_fixture()

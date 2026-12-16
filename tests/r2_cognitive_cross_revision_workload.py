@@ -14,6 +14,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
+import sqlite3
 import subprocess
 import sys
 
@@ -49,6 +51,10 @@ def execute(output, revisions, args, sources):
     plan = [dict(entry, status="not_started")
             for entry in cross_revision_plan(args.repeat, args.drain_observer)]
     report = {"scope": __doc__, "revisions": revisions, "configuration": expected,
+              "host": {"system": platform.system(), "release": platform.release(),
+                       "machine": platform.machine(), "cpu_count": os.cpu_count(),
+                       "python": platform.python_version(), "sqlite": sqlite3.sqlite_version},
+              "compiler_fixture_sha256": digest(Path(fixture.__file__)),
               "common_template": None, "status": "running", "planned": plan,
               "results": [], "failures": [], "acceptance_errors": ["execution in progress"]}
     retain_report(output, report)
