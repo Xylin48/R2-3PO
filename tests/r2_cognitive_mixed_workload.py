@@ -115,6 +115,23 @@ def measured_topic(log: str, enabled: bool) -> dict:
             "native_ms": native_ms, "relation_ms": relation_ms, "rendered": rendered}
 
 
+def workload_topic(log, enabled, legacy_telemetry=False):
+    # The exact historical compatibility baseline has no Topic Timing
+    # instrumentation. Preserve missing data rather than inventing zero.
+    if legacy_telemetry:
+        assert "[R2 Topic Timing]" not in log
+        return None
+    return measured_topic(log, enabled)
+
+
+def workload_scheduler(log, enabled, layout, legacy_telemetry=False):
+    if legacy_telemetry:
+        assert layout in ("disabled", "three-file")
+        assert "[R2 Cognitive Scheduler]" not in log
+        return None
+    return scheduler_metrics(log, enabled, layout)
+
+
 def summarize_topic(samples: list[dict]) -> dict:
     assert samples
     return {
@@ -191,7 +208,7 @@ def validate_shutdown_log(log_text, enabled):
 
 
 def restart_foreground_probe(process, log_path, workspace, plan, offset, sources,
-                             prior_rows, generation, enabled, process_started):
+                             prior_rows, generation, enabled, process_started, *, legacy_telemetry=False):
     """Observe actual post-restart messages, native archival and model inputs.
 
     The first process-cold turn and subsequent warm turns remain separate
@@ -215,7 +232,7 @@ def restart_foreground_probe(process, log_path, workspace, plan, offset, sources
         turn_log = log_path.read_text(errors="replace")[len(prior_log):].split(visible_reply, 1)[0]
         event, archive_ms, model = measured_turn(turn_log)
         timings[marker] = (event, archive_ms, model)
-        topics.append(measured_topic(turn_log, enabled))
+        topics.append(workload_topic(turn_log, enabled, legacy_telemetry))
         def recorded():
             current, current_generation = native_snapshot(workspace)
             assert current_generation == generation
@@ -240,11 +257,12 @@ def restart_foreground_probe(process, log_path, workspace, plan, offset, sources
     return {"latency": latency(samples), "first_reply_ms": samples[0],
             "subsequent_latency": latency(samples[1:]),
             "native_timing": summarize_native_timing(timings),
-            "topic_timing": summarize_topic(topics), "observations": observations}, requests, rows
+            "topic_timing": None if legacy_telemetry else summarize_topic(topics),
+            "observations": observations}, requests, rows
 
 
 def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll",
-          *, layout=None, template=None) -> dict:
+          *, layout=None, template=None, legacy_telemetry=False) -> dict:
     # One observer per private trial. Late responses retain the original
     # observer; a failed trial also keeps its available transcript.
     observer = ModelObservation(fixture.CONVERSATION_OPENING)
@@ -255,7 +273,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     failure = None
     try:
         result = _trial(base, binary, url, enabled, args, observer_mode,
-                        layout=layout, template=template, model_observer=observer)
+                        layout=layout, template=template, model_observer=observer,
+                        legacy_telemetry=legacy_telemetry)
     except BaseException as error:
         failure = error
         raise
@@ -273,10 +292,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
 
 
 def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode,
-           *, layout, template, model_observer) -> dict:
+           *, layout, template, model_observer, legacy_telemetry=False) -> dict:
     assert observer_mode in ("poll", "endpoints")
     layout = layout or ("three-file" if enabled else "disabled")
     assert enabled == (layout != "disabled")
+    if legacy_telemetry and layout not in ("disabled", "three-file"):
+        raise ValueError("historical baseline has no experimental physical layouts")
     workspace = base / "workspace"
     flags = {"prepared_layout": False, "single_layout": False}
     paths = None
@@ -392,7 +413,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                     "sent_ms": (sent - process_started) * 1000,
                     "reply_observed_ms": (answered - process_started) * 1000,
                     "archive_ms": native_turns[marker][1]})
-                topic_samples.append(measured_topic(turn_log, enabled))
+                topic_samples.append(workload_topic(turn_log, enabled, legacy_telemetry))
                 receipt = foreground_trace(marker, plan, i, sources) if scenario_mix else foreground_trace(marker)
                 foreground_requests.append(receipt)
                 prompt_bytes.append(receipt["input_bytes"])
@@ -445,7 +466,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 restart_closed_storage = sample_storage()
                 previous_log = log_path.read_text(errors="replace")
                 validate_shutdown_log(previous_log, enabled)
-                previous_scheduler = scheduler_metrics(previous_log, enabled, layout)
+                previous_scheduler = workload_scheduler(previous_log, enabled, layout, legacy_telemetry)
                 old_stores = observed_stores()
                 old_history = observed_history()
                 old_rows, old_generation = native_snapshot(workspace)
@@ -479,7 +500,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                     probe_started = time.monotonic()
                     probe, requests, post_rows = restart_foreground_probe(
                         process, log_path, workspace, plan, args.turns, sources,
-                        new_rows, new_generation, enabled, started)
+                        new_rows, new_generation, enabled, started, legacy_telemetry=legacy_telemetry)
                     probe_resources = sample_resources(process.pid)
                     probe.update(resource_elapsed_ms=(time.monotonic() - probe_started) * 1000,
                                  resources=probe_resources,
@@ -591,9 +612,10 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             "foreground_requests": foreground_requests,
             "startup_ms": startup_ms, "latency": latency(samples),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
-            "scheduler": scheduler_metrics(log_text, enabled, layout),
+            "scheduler": workload_scheduler(log_text, enabled, layout, legacy_telemetry),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
-            "topic_timing": summarize_topic(topic_samples),
+            "topic_timing": None if legacy_telemetry else summarize_topic(topic_samples),
+            "telemetry": "historical-baseline" if legacy_telemetry else "candidate",
             "native_writer": writer,
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
             "checkpoints": checkpoints, "before_drain": before_drain,

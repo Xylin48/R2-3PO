@@ -1,0 +1,103 @@
+"""Receipt-level cross-revision workload tests; not actual R2 measurement."""
+from copy import deepcopy
+import unittest
+
+from r2_cognitive_cross_revision_plan import (
+    cross_revision_plan, cross_revision_summary, evaluate_cross_revision,
+)
+from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
+
+REVISIONS = {"baseline": "a"*40, "candidate": "b"*40}
+
+
+def report_fixture(repeat=2, observer="paired", scenario=False):
+    config = {"repeat": repeat, "drain_observer": observer, "layout_matrix": True,
+              "concurrent_writes": True, "scenario_mix": scenario,
+              "turns": 6, "restart_before_drain": scenario, "restart_foreground": scenario}
+    plan, results = cross_revision_plan(repeat, observer), []
+    requests = []
+    for kind, marker in scenario_plan(6, scenario, restart=scenario):
+        request = foreground_request({"model": "fixture", "options": {"num_ctx": 8192},
+            "messages": [{"role": "user", "content": marker}]}, marker)
+        request.update(phase=scenario_phase(kind), scenario={"kind": kind, "passed": True})
+        requests.append(request)
+    corpus = corpus_receipt({1: ("conversation", "conversation_turn", "r2_talk", "original", "reply")},
+                            {"initial": {1}}, b"g"*16)
+    for entry in plan:
+        source, enabled, layout, mode = (entry[k] for k in ("source", "enabled", "physical_layout", "observer"))
+        legacy = source == "baseline"
+        entry.update(status="completed", result_index=len(results), binary_sha256="d"*64)
+        trial = {"trial": entry["trial"], "source": source, "source_revision": REVISIONS[source],
+                 "enabled": enabled, "physical_layout": layout, "drain_observer": mode if enabled else "none",
+                 "binary_sha256": entry["binary_sha256"], "template_manifest_sha256": "e"*64,
+                 "seeded_native_identity": "f"*64, "common_source_preserved": True,
+                 "telemetry": "historical-baseline" if legacy else "candidate",
+                 "scheduler": None if legacy or not enabled else {"units": 3},
+                 "topic_timing": None if legacy else {"native_selection": {"p95_ms": 3}},
+                 "restart": {"previous_scheduler": None, "foreground": {"topic_timing": None}} if scenario else None,
+                 "drained": True if enabled else None, "drained_at_last_live_sample": True if enabled else None,
+                 "native_writer": {"transactions_overlapping_foreground": 1},
+                 "corpus": deepcopy(corpus), "foreground_requests": deepcopy(requests),
+                 "latency": {"p95_ms": 20 if legacy else 10}}
+        if layout == "four-file":
+            trial["closed_projection"] = {"acknowledged": 1, "applied": 1, "head": 1,
+                "ack_digest": "c"*64, "applied_digest": "c"*64, "current": True, "current_rows_verified": True}
+        results.append(trial)
+    return {"configuration": config, "revisions": REVISIONS.copy(), "planned": plan,
+            "results": results, "failures": [], "common_template": {"manifest_sha256": "e"*64}}
+
+
+class CrossRevisionPlanTests(unittest.TestCase):
+    def test_requested_plan_rotates_and_never_builds_historical_experiments(self):
+        self.assertEqual(len(cross_revision_plan(1, "paired")), 10)
+        plan = cross_revision_plan(10, "paired")
+        first = {(x["source"], x["physical_layout"], x["observer"]) for x in plan[:10]}
+        for position in range(10):
+            self.assertEqual({(x["source"], x["physical_layout"], x["observer"])
+                              for x in plan[position::10]}, first)
+        self.assertFalse(any(x["source"] == "baseline" and x["physical_layout"] in ("one-file", "four-file")
+                             for x in plan))
+        self.assertEqual(len(cross_revision_plan(1, "endpoints")), 6)
+
+    def test_complete_matching_receipt_and_separate_measurement_groups(self):
+        for observer in ("poll", "endpoints", "paired"):
+            report = report_fixture(observer=observer, scenario=True)
+            self.assertEqual(evaluate_cross_revision(report, report["configuration"], REVISIONS), [])
+            groups = cross_revision_summary(report["results"], report["planned"])["groups"]
+            for group in groups:
+                legacy = group["source"] == "baseline"
+                self.assertEqual(group["completed"], 2)
+                self.assertEqual(group["metrics"]["foreground_p95_ms"]["median"], 20 if legacy else 10)
+                self.assertEqual(group["metrics"]["native_selection_p95_ms"]["observed"], 0 if legacy else 2)
+
+    def test_requested_inventory_and_revision_identity_cannot_be_reduced(self):
+        report = report_fixture()
+        config = report["configuration"].copy()
+        for mutate in (lambda r: r["configuration"].update(repeat=1),
+                       lambda r: r["planned"].pop(),
+                       lambda r: r["results"].pop(),
+                       lambda r: r["results"][0].update(source_revision="c"*40),
+                       lambda r: r["results"][1].update(seeded_native_identity="a"*64),
+                       lambda r: r["planned"][0].update(binary_sha256="b"*64)):
+            altered = deepcopy(report)
+            mutate(altered)
+            self.assertTrue(evaluate_cross_revision(altered, config, REVISIONS))
+
+    def test_failure_missing_telemetry_and_incomplete_drain_never_pass(self):
+        report = report_fixture(scenario=True)
+        for mutate in (
+            lambda r: r["results"][0].update(topic_timing={"native_selection": {"p95_ms": 0}}),
+            lambda r: r["results"][1].update(drained_at_last_live_sample=False),
+            lambda r: r["results"][2]["foreground_requests"][-1]["scenario"].update(passed=False),
+            lambda r: r["results"][3].update(common_source_preserved=False),
+            lambda r: r["results"][4].update(native_writer={"transactions_overlapping_foreground": 0}),
+            lambda r: r["failures"].append({"type": "fixture failure"}),
+        ):
+            altered = deepcopy(report)
+            mutate(altered)
+            self.assertTrue(evaluate_cross_revision(altered, report["configuration"], REVISIONS))
+
+
+if __name__ == "__main__":
+    unittest.main()
