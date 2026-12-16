@@ -19,7 +19,8 @@ import tempfile
 
 from r2_cognitive_compatibility import (
     LEGACY_DIARY, archive, build, native_owner_history, native_snapshot,
-    run_case, seed_legacy_diary, store_bytes,
+    run_case, seed_legacy_diary, store_bytes, native_owner_case,
+    owner_model_trace, owner_write_processed, owner_diary_processed,
 )
 from r2_cognitive_native_installation_receipt import native_installation_receipt, regular_identity, append_receipt
 from r2_cognitive_pending_compatibility import compile_fixture
@@ -64,12 +65,25 @@ def _execute_archive(base, revision, sanitize):
     workspace.mkdir()
     seed_legacy_diary(workspace)
     legacy = regular_identity(workspace / "R2/r2_memory.db", nonempty=True)
+    owner_case = native_owner_case("full-native-checkpoint")
+    request, filename, content, entry = owner_case
+    with fixture.LocalOllama.lock:
+        fixture.LocalOllama.requests.clear()
+        fixture.LocalOllama.compatibility_writes = {request: (filename, content)}
+        fixture.LocalOllama.compatibility_diary_entry = entry
     server, thread = fixture.serve()
     try:
         marker = "Original installed native checkpoint fixture turn."
         run_case(core, workspace, f"http://127.0.0.1:{server.server_port}",
-                 marker, False, False, native_base / "native.log", 600)
+                 marker, False, False, native_base / "native.log", 600,
+                 owner_case=owner_case, owner_before_marker=True)
+        owner_model_trace(owner_case)
+        assert owner_write_processed(workspace, owner_case)
+        assert owner_diary_processed(workspace, owner_case)
     finally:
+        with fixture.LocalOllama.lock:
+            fixture.LocalOllama.compatibility_writes = {}
+            fixture.LocalOllama.compatibility_diary_entry = None
         try:
             server.shutdown()
         finally:
@@ -79,7 +93,9 @@ def _execute_archive(base, revision, sanitize):
                 raise RuntimeError("native fixture model server did not terminate")
     installation = native_installation_receipt(workspace)
     assert installation["owners"]["r2_memory.db"]["identity"] == legacy
-    assert LEGACY_DIARY in native_owner_history(workspace)["native_diaries"]
+    owner_history = native_owner_history(workspace)
+    assert LEGACY_DIARY in owner_history["native_diaries"]
+    action_sha256 = sha256(workspace / filename)
     rows, generation = native_snapshot(workspace)
     assert len([row for row in rows.values() if row[-2:] == (marker, fixture.REPLY)]) == 1
     assert not store_bytes(workspace)
@@ -100,6 +116,8 @@ def _execute_archive(base, revision, sanitize):
         "native_installation": installation, "original_native_turns": len(rows),
         "original_memory_generation": generation.hex() if generation else None,
         "native_template": seal,
+        "original_native_main_sha256": native_original,
+        "original_native_action": {"filename": filename, "sha256": action_sha256},
         "core_sha256": sha256(core),
         "fixture_binaries": {name: sha256(binary) for name, binary in binaries.items()},
         "status": "incomplete",
@@ -116,7 +134,13 @@ def _execute_archive(base, revision, sanitize):
         assert count == 32
         assert template_receipt(template) == seal
         assert {name: sha256(workspace / "R2" / name) for name in installation["owners"]} == native_original
-        evidence.update(status="passed", cases=count)
+        assert native_installation_receipt(workspace) == installation
+        assert native_snapshot(workspace) == (rows, generation)
+        assert native_owner_history(workspace) == owner_history
+        assert sha256(workspace / filename) == action_sha256
+        assert owner_write_processed(workspace, owner_case)
+        assert owner_diary_processed(workspace, owner_case)
+        evidence.update(status="passed", cases=count, original_native_action_preserved=True)
     except Exception as error:
         evidence.update(status="failed", failure={"type": type(error).__name__, "message": str(error)})
         raise

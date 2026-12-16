@@ -12,6 +12,7 @@ from contextlib import closing, ExitStack
 from pathlib import Path
 import sqlite3
 import subprocess
+from unittest.mock import patch
 from r2_cognitive_checkpoint_evidence import CheckpointEvidence
 
 import r2_cognitive_prepared_set_checkpoint as prepared
@@ -159,6 +160,26 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
     return first, final_cut, transfer, after, finished_stage, final_roles
 
 
+def late_publication_refusal(snapshot, output, selected, verifier):
+    """Race a new destination into place at the actual no-replace publication boundary."""
+    original_rename = prepared.audit._rename_new_directory
+    attempts = []
+
+    def late_destination(source, destination):
+        assert destination == output and source.parent == output.parent
+        attempts.append(source)
+        destination.mkdir()
+        (destination / "keep").write_bytes(b"late arrival")
+        original_rename(source, destination)
+
+    with patch.object(prepared.audit, "_rename_new_directory", late_destination):
+        fail(lambda: prepared.restore_set(snapshot, output, selected, verifier=verifier), FileExistsError)
+    assert len(attempts) == 1, "restore did not reach the publication boundary"
+    assert {p.name for p in output.iterdir()} == {"keep"}
+    assert (output / "keep").read_bytes() == b"late arrival"
+    assert not attempts[0].exists() and not list(output.parent.glob(".r2-split-*"))
+
+
 def run(binary, seed_builder, extended_binary, boundaries=None, native_template=None, *, output_dir=None):
     if not __debug__:
         raise RuntimeError("checkpoint acceptance requires Python assertions")
@@ -272,6 +293,14 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                     no_stage(base, output)
                     assert prepared.checked_record(snapshot, selected)[0] == cut
                     assert dump(live) == original
+                    late_publication_refusal(snapshot, base / "late-destination", selected, verify)
+                    assert prepared.checked_record(snapshot, selected)[0] == cut
+                    assert dump(live) == original
+                    append_receipt(base / "publication-receipts.jsonl", {
+                        "status": "late-destination-refused", "boundary": boundary,
+                        "journal": journal, "destination_preserved": True,
+                        "sealed_source_preserved": True, "staging_removed": True,
+                    })
                     evidence.passed(boundary, journal, "verifier_refused")
 
                 # The sealed source remains immutable. Compare resumed restored state
