@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI-22/V30–V36: matched original model-boundary and delivery owners.
+"""CI-22/V30–V37: matched original model-boundary and delivery owners.
 
 One original C seed, independent clones, all three physical layouts and
 DELETE/WAL. Scripted choices, not Llama accuracy or production activation.
@@ -147,11 +147,15 @@ def invoke(argv, log, timeout):
     return log.with_suffix(".stdout").read_text(encoding="utf-8")
 
 
-def native_unchanged(case):
+def companions_unchanged(case):
     for name, expected in case["companions"].items():
         path = case["native"].parent / name
         require({"identity": regular_identity(path, nonempty=name != INITIALIZED), "sha256": sha256(path)} == expected,
                 "unmodified native companion differs: " + name)
+
+
+def native_unchanged(case):
+    companions_unchanged(case)
     return native_input_receipt(case["native"], case["journal"], case["baseline"])
 
 
@@ -291,6 +295,42 @@ def publish(case, binaries, timeout):
     return {"initial": initial, "final": final, "common_semantics": semantic}
 
 
+def correction_fork(case):
+    """Fork the complete stopped accepted case, not the sealed source or the
+    independent later-experience case. Keep physical layout and lineage."""
+    root = case["root"]
+    target = root.with_name(root.name + "-correction")
+    target.mkdir()
+    def remap(path):
+        return target / path.relative_to(root)
+    for name in case["paths"].values():
+        source = root / name
+        dest = remap(source)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        audit.snapshot_database(source, dest)
+        journal_mode(dest, case["journal"])
+    native = remap(case["native"])
+    native.parent.mkdir(parents=True, exist_ok=True)
+    baseline = copy_native_input(case["native"], native, native_unchanged(case), allow_read_sidecars=True)
+    companions = {}
+    for name, old in case["companions"].items():
+        dest = native.parent / name
+        audit._copy_marker(case["native"].parent / name, dest)
+        require(sha256(dest) == old["sha256"], "correction fork companion bytes differ")
+        companions[name] = {"identity": regular_identity(dest, nonempty=name != INITIALIZED), "sha256": sha256(dest)}
+    if case["layout"] == "four":
+        for source in (case["native"].parent / ".r2-cognitive-set-v1", root / "split" / MANIFEST):
+            audit._copy_marker(source, remap(source))
+    logs = target / "logs"
+    logs.mkdir()
+    fork = {**case, "root": target, "native": native, "work": remap(case["work"]), "index": remap(case["index"]),
+            "baseline": baseline, "companions": companions, "logs": logs,
+            "args": [remap(x) if isinstance(x, Path) and x.is_relative_to(root) else x for x in case["args"]]}
+    require(ledger(fork) == ledger(case), "correction fork differs from accepted reasoning ledger")
+    native_unchanged(case)
+    return fork
+
+
 def recall_after_delivery(case, binaries, texts, installed, timeout):
     """Read through the actual foreground consumer, then correct one endpoint
     in this private native clone. No change is made to the sealed seed."""
@@ -317,7 +357,7 @@ def recall_after_delivery(case, binaries, texts, installed, timeout):
     original = native_unchanged(case)
     # Keep a byte-exact independent pre-correction artifact. The mutable
     # target is always this fixture's private clone, not an installed R2.
-    copy_native_input(case["native"], case["root"] / "native-before-correction.db", original)
+    copy_native_input(case["native"], case["root"] / "native-before-correction.db", original, allow_read_sidecars=True)
     table = "r2_log_conversations" if installed else "r2_log_pending_conversations"
     with closing(sqlite3.connect(case["native"])) as db:
         with db:
@@ -326,7 +366,7 @@ def recall_after_delivery(case, binaries, texts, installed, timeout):
             cursor = db.execute(f"UPDATE main.{table} SET user_text=? WHERE event_id=?",
                                 (texts[subject] + " [corrected native endpoint]", subject))
             require(cursor.rowcount == 1, "correction did not affect exactly one endpoint")
-    corrected = native_input_receipt(case["native"], case["journal"])
+    corrected = native_input_receipt(case["native"], case["journal"], allow_read_sidecars=True)
     require(corrected["main"]["identity"] == original["main"]["identity"] and
             corrected["main"]["sha256"] != original["main"]["sha256"],
             "native correction did not preserve identity and change bytes")
@@ -334,8 +374,7 @@ def recall_after_delivery(case, binaries, texts, installed, timeout):
     require(not after["current"] and not after["historical_roots"] and after["verified"] < after["sources"] and
             not after["feedback_anchor"] and "Prior integrated interpretation is not current evidence" in after["context"],
             "changed native endpoint did not suppress stale synthesis")
-    require(native_input_receipt(case["native"], case["journal"], corrected) == corrected,
-            "foreground consumer modified corrected native source")
+    native_input_receipt(case["native"], case["journal"], corrected)
     for name, expected in case["companions"].items():
         path = case["native"].parent / name
         require({"identity": regular_identity(path, nonempty=name != INITIALIZED), "sha256": sha256(path)} == expected,
@@ -347,6 +386,110 @@ def recall_after_delivery(case, binaries, texts, installed, timeout):
                 "foreground context changed persisted adoption")
     return {"current": before, "revised": after, "native_before": original,
             "native_corrected": corrected, "corrected_endpoint": subject}
+
+
+def feedback_after_delivery(case, binaries, texts, installed, thread, prior, timeout):
+    """V37 is append-only: an actual new native turn, a null formation
+    response, a pending model decision across reopen, and classification
+    through the original delivery owner. The old adoption is immutable."""
+    cue, anchor = prior["cue"], prior["feedback_anchor"]
+    with closing(ro(case["work"])) as w, closing(ro(case["index"])) as i:
+        w.execute("BEGIN")
+        i.execute("BEGIN")
+        old_decision = decision(w)
+        old_stage = stage(w, "r2w_" if case["layout"] == "one" else "")
+        old_result = i.execute("SELECT * FROM main.ci_extended_result_v1 ORDER BY id").fetchall()
+        old_proof = i.execute("SELECT * FROM main.ci_extended_delivery_proof_v1 ORDER BY manifest").fetchall()
+        old_rows = w.execute("SELECT * FROM main.ci_concept_reasoning ORDER BY id").fetchall()
+        old_evidence = i.execute("SELECT * FROM main.ci_candidate_evidence ORDER BY id").fetchall()
+        initial_version, = w.execute("SELECT version FROM main.ci_thread WHERE id=?", (thread,)).fetchone()
+    native_before = native_unchanged(case)
+    table = "r2_log_conversations" if installed else "r2_log_pending_conversations"
+    with closing(sqlite3.connect(case["native"])) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        with db:
+            old_events = db.execute("SELECT * FROM r2_log_events ORDER BY id").fetchall()
+            old_turns = db.execute(f"SELECT * FROM {table} ORDER BY event_id").fetchall()
+            new_id = max(texts) + 1
+            require(db.execute("SELECT max(id) FROM r2_log_events").fetchone() == (new_id - 1,),
+                    "later native experience did not follow original corpus")
+            if installed:
+                db.execute("INSERT INTO r2_log_events(id,utc_time,local_time,monotonic_ms,category,event_type,summary,source) "
+                           "VALUES(?, '2026-12-12 00:00:01','2026-12-12 00:00:01',54,'conversation','conversation_turn','test turn','r2_talk')", (new_id,))
+                db.execute("INSERT INTO r2_log_conversations(id,event_id,user_text,assistant_text) VALUES(?,?,?,?)",
+                           (new_id, new_id, "I changed my preference", "acknowledged"))
+            else:
+                db.execute("INSERT INTO r2_log_events VALUES(?,'b','b',54,1,'conversation','conversation_turn','turn',NULL,'r2_talk',NULL,0)", (new_id,))
+                db.execute("INSERT INTO r2_log_pending_conversations VALUES(?,?,?)", (new_id, "I changed my preference", "acknowledged"))
+            require(db.execute("SELECT * FROM r2_log_events WHERE id<? ORDER BY id", (new_id,)).fetchall() == old_events and
+                    db.execute(f"SELECT * FROM {table} WHERE event_id<? ORDER BY event_id", (new_id,)).fetchall() == old_turns,
+                    "later experience changed an earlier native row")
+    appended = native_input_receipt(case["native"], case["journal"], allow_read_sidecars=True)
+    require(appended["main"]["identity"] == native_before["main"]["identity"] and
+            appended["main"]["sha256"] != native_before["main"]["sha256"], "append failed to preserve native identity")
+    def query(phase, identity):
+        value = json.loads(invoke([binaries["reasoning"], case["layout"], identity, phase, *case["args"]],
+                                  case["logs"] / phase, timeout))
+        require(value["phase"] == phase, "wrong feedback phase receipt")
+        native_input_receipt(case["native"], case["journal"], appended)
+        companions_unchanged(case)
+        return value
+    formation = query("feedback-offer", cue)
+    require(formation["turn"] == new_id and formation["prior"] == anchor and
+            formation["prior_text"] == texts[anchor] and formation["current_text"] == "I changed my preference" and
+            formation["response"] == {"proposal": None}, "formation did not preserve the exact later experience")
+    with closing(ro(case["index"])) as i:
+        require(i.execute("SELECT * FROM main.ci_candidate_evidence ORDER BY id").fetchall() == old_evidence,
+                "null formation response manufactured a classification")
+        require(i.execute("SELECT count(*) FROM main.ci_candidate_cue q JOIN main.ci_ref r ON r.id=q.source "
+                          "JOIN main.ci_ref a ON a.id=q.anchor WHERE q.offer=? AND r.native_id=? AND a.native_id=?",
+                          (formation["offer"], new_id, anchor)).fetchone() == (1,),
+                "later experience did not enter the original comparison cue")
+    pending_context = query("recall-pending", cue)
+    require(not pending_context["current"] and pending_context["receipt"] == prior["receipt"],
+            "new comparison did not withhold current interpretation")
+    saved = query("feedback-save", thread)
+    require(saved["accepted"] and saved["before"] == initial_version and saved["after"] == initial_version + 1 and
+            saved["root"] == new_id, "explicit comparison decision did not advance the thread")
+    # Reuse the exact original model boundary comparison, including source digest and text.
+    normalized = comparable(saved, "feedback-save", 0, {**texts, new_id: "I changed my preference"})
+    with closing(ro(case["work"])) as w, closing(ro(case["index"])) as i:
+        receipt, = w.execute("SELECT id FROM main.ci_concept_reasoning WHERE thread=? AND version=? AND polarity=-1 AND native_id=? AND status=1",
+                             (thread, saved["after"], new_id)).fetchone()
+        require(w.execute("SELECT * FROM main.ci_concept_reasoning WHERE id<? ORDER BY id", (receipt,)).fetchall() == old_rows and
+                i.execute("SELECT * FROM main.ci_candidate_evidence ORDER BY id").fetchall() == old_evidence,
+                "pending response rewrote history or reached destination before delivery")
+    # Every query starts a new executable; delivery necessarily reopens
+    # the exact pending operation from disk rather than retaining a model decision.
+    delivered = query("feedback-deliver", receipt)
+    require(delivered["receipt"] == receipt and delivered["applied"], "original classification delivery did not acknowledge")
+    disputed = query("recall-disputed", cue)
+    require(not disputed["current"] and not disputed["historical_roots"] and not disputed["feedback_anchor"] and
+            disputed["receipt"] == prior["receipt"], "later contradiction did not revise the original interpretation")
+    with closing(ro(case["work"])) as w, closing(ro(case["index"])) as i:
+        require(decision(w) == old_decision and stage(w, "r2w_" if case["layout"] == "one" else "") == old_stage and
+                i.execute("SELECT * FROM main.ci_extended_result_v1 ORDER BY id").fetchall() == old_result and
+                i.execute("SELECT * FROM main.ci_extended_delivery_proof_v1 ORDER BY manifest").fetchall() == old_proof,
+                "later contradiction rewrote the original adoption or proof")
+        require(w.execute("SELECT * FROM main.ci_concept_reasoning WHERE id<? ORDER BY id", (receipt,)).fetchall() == old_rows and
+                w.execute("SELECT status FROM main.ci_concept_reasoning WHERE id=?", (receipt,)).fetchone() == (2,),
+                "original reasoning history or new acknowledgment differs")
+        observed = i.execute("SELECT * FROM main.ci_candidate_evidence ORDER BY id").fetchall()
+        require(observed[:-1] == old_evidence and len(observed) == len(old_evidence) + 1,
+                "contradiction lost or duplicated earlier classification evidence")
+        evidence = i.execute("SELECT e.polarity,r.native_id,e.root_rev,e.root_digest FROM main.ci_candidate_evidence e "
+                             "JOIN main.ci_ref r ON r.id=e.root WHERE e.id=(SELECT max(id) FROM main.ci_candidate_evidence)").fetchone()
+        source = saved["sources"][saved["response"]["classification"]["slot"] - 1]
+        require(evidence == (-1, new_id, source["revision"], bytes.fromhex(source["digest"])),
+                "classification is not attributable to the exact new native revision")
+    with closing(ro(case["native"])) as db:
+        require(db.execute("SELECT * FROM r2_log_events WHERE id<? ORDER BY id", (new_id,)).fetchall() == old_events and
+                db.execute(f"SELECT * FROM {table} WHERE event_id<? ORDER BY event_id", (new_id,)).fetchall() == old_turns and
+                db.execute(f"SELECT user_text FROM {table} WHERE event_id=?", (new_id,)).fetchone() == ("I changed my preference",),
+                "later experience or earlier native rows changed during classification")
+    return {"formation": formation, "pending": pending_context, "decision": normalized,
+            "delivery": delivered, "disputed": disputed, "native_appended": appended,
+            "source": {"native_id": new_id, "revision": source["revision"], "digest": source["digest"]}}
 
 
 def execute(base, revision, args):
@@ -374,7 +517,7 @@ def execute(base, revision, args):
                           "installed_template": template_seal}
         retain()
         require(catalog["original_runtime_source_comparison"]["status"] == "matched", "original runtime catalog differs")
-        reference_ledger = reference_result = reference_recall = None
+        reference_ledger = reference_result = reference_recall = reference_feedback = None
         for journal in report["journals"]:
             cases = []
             native_value = None
@@ -423,13 +566,19 @@ def execute(base, revision, args):
                 reference_result = delivery["common_semantics"]
                 case["record"]["delivery"] = delivery
                 case["record"]["native_after"] = native_unchanged(case)
-                recall = recall_after_delivery(case, binaries, texts, template is not None, args.timeout)
+                recall = recall_after_delivery(correction_fork(case), binaries, texts, template is not None, args.timeout)
                 semantic = {phase: {k: v for k, v in recall[phase].items() if k != "native_reads"}
                             for phase in ("current", "revised")}
                 require(reference_recall is None or reference_recall == semantic,
                         "matched foreground interpretation/reconsideration differs")
                 reference_recall = semantic
                 case["record"]["foreground"] = recall
+                feedback = feedback_after_delivery(case, binaries, texts, template is not None, thread, recall["current"], args.timeout)
+                semantic = {k: ({n: v for n, v in feedback[k].items() if n != "native_reads"})
+                            for k in ("formation", "pending", "decision", "delivery", "disputed", "source")}
+                require(reference_feedback is None or reference_feedback == semantic, "matched later-experience revision differs")
+                reference_feedback = semantic
+                case["record"]["later_experience"] = feedback
                 case["record"]["status"] = "completed"
                 retain()
             verify_seed(seed, receipts)
@@ -487,7 +636,8 @@ def main():
             result["sanitize"] is args.sanitize and result["installed_native"] is (args.native_template is not None) and
             len(result["cases"]) == len(journals) * len(LAYOUTS) and
             len(result["matched_phases"]) == len(journals) * len(PHASES) and
-            all(c["status"] == "completed" and len(c["steps"]) == len(PHASES) for c in result["cases"]),
+            all(c["status"] == "completed" and len(c["steps"]) == len(PHASES) and
+                c.get("later_experience", {}).get("delivery", {}).get("applied") is True for c in result["cases"]),
             "archived matched reasoning workload incomplete")
     return 0
 

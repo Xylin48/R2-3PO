@@ -5,13 +5,18 @@
 #include "r2_ci_prepared_turn_context.h"
 #include "r2_ci_prepared_reasoning_save.h"
 #include "r2_ci_prepared_extended_build.h"
+#include "r2_ci_prepared_formation.h"
+#include "r2_ci_prepared_turn_admission.h"
+#include "r2_ci_prepared_cue_reconcile.h"
+#include "r2_ci_prepared_classification.h"
+#include "r2_ci_single_file_formation_experiment.h"
 #include "r2_evidence_identity_sqlite.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* CI-22 / V30–V36 matched model-boundary experiment. All layouts
+/* CI-22 / V30–V37 matched model-boundary experiment. All layouts
  * start from the same original C-generated initial concept (seed 6).
  * Each process handles one accepted or rejected model response, or the
  * pre-decision audit/stage sequence. No fixture inserts a reasoning row,
@@ -215,7 +220,7 @@ static struct json_object *source_receipts(const R2CIReasoningInput *in)
 /* Consume the accepted result through the original foreground formatter.
  * The caller selects a non-endpoint native cue. A later correction to a
  * private native endpoint must invalidate its present-tense synthesis. */
-static void recall(Fixture *f,int64_t id,int revised,struct json_object *report)
+static R2CITurnConceptContext read_context(Fixture *f,int64_t id)
 {
     R2EvidenceScopedPage p={0};
     assert(!reader(f,R2_EVIDENCE_LIFE_LOG,id-1,id,1,&p) && p.page.count==1);
@@ -235,12 +240,23 @@ static void recall(Fixture *f,int64_t id,int revised,struct json_object *report)
             &observed.key.generation,&id,1,&observed,reader,f,&v);
     }
     assert(n==1 && v.adoption.extended && v.adoption.id>0 && v.cue.id==id);
-    if(revised)
-        assert(v.adoption.state==R2_CI_ADOPTION_RECONSIDER && v.verified<v.sources &&
-            !v.historical_roots && !v.synthesis[0] && !v.feedback_anchor.key.id);
-    else
+    return v;
+}
+static void recall(Fixture *f,int64_t id,const char *phase,struct json_object *report)
+{
+    R2CITurnConceptContext v=read_context(f,id);
+    int current=!strcmp(phase,"recall");
+    if(current)
         assert(v.adoption.state==R2_CI_ADOPTION_CURRENT && v.sources==v.verified &&
             v.historical_roots==53 && v.synthesis[0] && v.feedback_anchor.key.id>0);
+    else {
+        assert(!v.historical_roots && !v.synthesis[0] && !v.feedback_anchor.key.id);
+        if(!strcmp(phase,"recall-disputed")) assert(v.adoption.state==R2_CI_ADOPTION_DISPUTED);
+        else {
+            assert(v.adoption.state==R2_CI_ADOPTION_RECONSIDER);
+            if(!strcmp(phase,"recall-revised")) assert(v.verified<v.sources);
+        }
+    }
     int64_t cue=0;R2CITurnCueReceipt feedback={0};
     char *context=r2_ci_turn_context_text(&v,&cue,&feedback);
     assert(context && cue==id);
@@ -252,8 +268,93 @@ static void recall(Fixture *f,int64_t id,int revised,struct json_object *report)
     add(report,"verified",json_object_new_int64((int64_t)v.verified));
     add(report,"sources",json_object_new_int64((int64_t)v.sources));
     add(report,"feedback_anchor",json_object_new_int64(feedback.key.id));
-    add(report,"current",json_object_new_boolean(!revised));
+    add(report,"current",json_object_new_boolean(current));
+    add(report,"state",json_object_new_int(v.adoption.state));
     free(context);
+}
+
+/* V37: carry an actual foreground feedback anchor into the existing
+ * formation queue. A null proposal only creates a comparison opportunity;
+ * the later explicit model response owns the contradictory classification. */
+static void feedback_offer(Fixture *f,int64_t cue,struct json_object *report)
+{
+    R2CITurnConceptContext v=read_context(f,cue);
+    R2CITurnCueReceipt anchor=v.feedback_anchor;
+    assert(v.adoption.state==R2_CI_ADOPTION_CURRENT && r2_evidence_key_valid(&anchor.key));
+    int64_t turn=0,offer=0;
+    assert(!r2_ci_scalar(f->native,"SELECT max(id) FROM r2_log_events;",&turn) && turn>anchor.key.id);
+    R2EvidenceScopedPage page={0};
+    assert(!reader(f,R2_EVIDENCE_LIFE_LOG,turn-1,turn,1,&page) && page.page.count==1 &&
+        !memcmp(page.generation.bytes,anchor.key.generation.bytes,16));
+    r2_evidence_scoped_release(&page);
+    R2CIFormationInput in={0};R2CIFormationResult result={0};
+    if(f->layout==ONE) {
+        R2CIFormationOffer o={0};
+        assert(!r2_ci_single_file_formation_add(f->combined,&f->expected,&anchor.key.generation,anchor.key.id,turn,&offer));
+        assert(r2_ci_single_file_formation_read(f->combined,&f->expected,offer,&o)==1);
+        assert(r2_ci_single_file_formation_prepare(f->combined,&f->expected,&o,reader,f,NULL,NULL,&in)==R2_CI_FORMATION_READY);
+    } else if(f->layout==FOUR) {
+        R2CIPreparedConnections *p=&f->prepared;
+        R2EvidenceGeneration q={0},t={0};
+        memcpy(q.bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16);
+        memcpy(t.bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16);
+        assert(r2_ci_prepared_turn_queue_check(p)==1 &&
+            !r2_ci_formation_offer_add(p->queue,&q,&t,&anchor.key.generation,anchor.key.id,turn,&offer));
+        assert(r2_ci_prepared_formation_visit(p,offer,reader,f,NULL,NULL,&in,&result)==R2_CI_PREPARED_FORM_INPUT);
+    } else {
+        R2CISchedulerRuntime *s=&f->legacy;const R2CICoordinator *b=&s->recurrent.maintenance;
+        assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&anchor.key.generation,anchor.key.id,turn,&offer));
+        R2CIFormationNext next=R2_CI_FORM_NEXT_IDLE;
+        for(int i=0;i<8 && next!=R2_CI_FORM_NEXT_INPUT;i++) {
+            next=r2_ci_scheduler_formation_next(s,reader,f,&in);
+            assert(next!=R2_CI_FORM_NEXT_ERROR);
+        }
+        assert(next==R2_CI_FORM_NEXT_INPUT);
+    }
+    assert(offer>0 && in.offer.id==offer && in.offer.prior==anchor.key.id && in.offer.turn==turn &&
+        !memcmp(in.receipts[0].digest,anchor.digest,R2_CI_DIGEST_BYTES) &&
+        !strcmp(in.user[1],"I changed my preference"));
+    struct json_object *reply=json_tokener_parse("{\"proposal\":null}");assert(reply);
+    R2CIFormationDecision d={0};assert(!r2_ci_formation_parse(&in,reply,&d) && !d.propose);
+    if(f->layout==ONE)
+        assert(!r2_ci_single_file_formation_accept(f->combined,&f->expected,&in,&d,reader,f,&result));
+    else if(f->layout==FOUR)
+        assert(r2_ci_prepared_formation_accept(&f->prepared,&in,&d,reader,f,&result)==R2_CI_PREPARED_FORM_ACKED);
+    else assert(!r2_ci_scheduler_formation_accept(&f->legacy,&in,&d,reader,f,&result));
+    assert(!result.candidate);
+    for(int i=0;i<32;i++) {
+        R2CICueReconcile r={0};
+        if(f->layout==ONE)
+            assert(r2_ci_cue_reconcile_step_using(f->combined,r2_ci_single_file_index_layout,&f->expected,&r)>=0);
+        else if(f->layout==FOUR) {
+            R2CIPreparedCueReport p={0};
+            R2CIPreparedCueStatus n=r2_ci_prepared_cue_reconcile(&f->prepared,NULL,NULL,&p);
+            assert(n==R2_CI_PREPARED_CUE_PROGRESS || n==R2_CI_PREPARED_CUE_IDLE);
+        } else assert(r2_ci_cue_reconcile_step(f->legacy.index,&r)>=0);
+        v=read_context(f,cue);
+        if(!v.review.comparison_pending) break;
+    }
+    assert(!v.review.comparison_pending && v.review.comparisons==1 &&
+        v.adoption.state==R2_CI_ADOPTION_RECONSIDER && !v.synthesis[0]);
+    add(report,"offer",json_object_new_int64(offer));add(report,"prior",json_object_new_int64(anchor.key.id));
+    add(report,"turn",json_object_new_int64(turn));add(report,"prior_text",json_object_new_string(in.user[0]));
+    add(report,"current_text",json_object_new_string(in.user[1]));add(report,"response",reply);
+}
+static void feedback_deliver(Fixture *f,int64_t receipt,struct json_object *report)
+{
+    if(f->layout==FOUR) {
+        R2CIPreparedClassificationReport r={0};
+        assert(r2_ci_prepared_classification_process(&f->prepared,f->quota,receipt,reader,f,NULL,NULL,&r)==R2_CI_PREPARED_CLASS_PROGRESS &&
+            r.receipt==receipt && r.state==R2_CI_REASON_APPLIED);
+    } else {
+        R2CIReasoningReceipt r={0};
+        int n=f->layout==ONE?r2_ci_single_file_reasoning_step(f->combined,&f->expected,receipt-1,receipt,reader,f,&r):
+            r2_ci_reasoning_pending_step_range(&f->legacy.recurrent.maintenance,f->legacy.work,f->legacy.queue,f->legacy.index,
+                receipt-1,receipt,reader,f,&r);
+        assert(n==1 && r.id==receipt && r.state==R2_CI_REASON_APPLIED && r.decision.polarity==-1);
+    }
+    add(report,"receipt",json_object_new_int64(receipt));
+    add(report,"applied",json_object_new_boolean(1));
 }
 
 int main(int argc,char **argv)
@@ -264,8 +365,10 @@ int main(int argc,char **argv)
     const char *phase=argv[3];
     struct json_object *report=json_object_new_object();assert(report);
     add(report,"phase",json_object_new_string(phase));
-    if(!strcmp(phase,"recall") || !strcmp(phase,"recall-revised")) {
-        recall(f,id,!strcmp(phase,"recall-revised"),report);
+    if(!strncmp(phase,"recall",6) || !strcmp(phase,"feedback-offer") || !strcmp(phase,"feedback-deliver")) {
+        if(!strcmp(phase,"feedback-offer")) feedback_offer(f,id,report);
+        else if(!strcmp(phase,"feedback-deliver")) feedback_deliver(f,id,report);
+        else recall(f,id,phase,report);
         add(report,"native_reads",json_object_new_int(f->reads));
         close_fixture(f);free(f);
         puts(json_object_to_json_string_ext(report,JSON_C_TO_STRING_PLAIN));json_object_put(report);
@@ -296,6 +399,22 @@ int main(int argc,char **argv)
             assert(in.extended_synthesis_available && in.extended_synthesis.count && !in.extended.next.ref && !in.extended_adopt_allowed);
             choice="{\"wait\":false,\"note\":\"Integrate this page.\",\"classification\":null,\"extended_synthesis\":"
                 "{\"note\":\"A revisable scoped pattern across the supplied preferences.\"}}";
+        } else if(!strcmp(phase,"feedback-save")) {
+            int64_t turn=0;size_t slot=0;
+            assert(!r2_ci_scalar(f->native,"SELECT max(id) FROM r2_log_events;",&turn) && !in.comparison_gap);
+            const R2CIConceptSelection *chosen=f->layout==ONE?&single->selection:sel;
+            assert(chosen->refresh.sources.comparison_selected.id>0 &&
+                chosen->refresh.sources.comparison_selected.key.id==turn);
+            for(size_t i=0;i<in.count;i++) {
+                if(r2_evidence_key_equal(&in.items[i].receipt.key,&chosen->refresh.sources.comparison_selected.key)) {
+                    assert(!slot && !strcmp(in.items[i].text,"I changed my preference"));slot=i+1;
+                }
+            }
+            assert(slot);
+            int n=snprintf(response,sizeof(response),"{\"wait\":true,\"note\":\"The new report contradicts the prior interpretation.\","
+                "\"classification\":{\"slot\":%zu,\"polarity\":-1,\"quote\":\"I changed my preference\"}}",slot);
+            assert(n>0 && (size_t)n<sizeof(response));choice=response;
+            add(report,"root",json_object_new_int64(turn));
         } else {
             assert(!strcmp(phase,"adopt") && in.extended_adopt_allowed && !in.adopt_allowed &&
                 !in.cumulative_adopt_allowed && in.extended_synthesis.last.through==53);

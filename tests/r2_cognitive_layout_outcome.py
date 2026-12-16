@@ -73,16 +73,18 @@ def native_input_receipt(path, journal, previous=None, *, allow_read_sidecars=Fa
     return {"journal": journal, "main": main, "sidecars": sidecars}
 
 
-def copy_native_input(source, target, sealed):
+def copy_native_input(source, target, sealed, *, allow_read_sidecars=False):
     """Clone the exact stopped native file, not an independently re-backed image.
 
     The caller owns both private directories and has stopped all writers.
     No source SQLite connection is opened and no target path is overwritten.
     A sidecar on the original native seed invalidates this precondition.
+    An explicitly requested stopped continuation fork may retain only the
+    empty WAL/read SHM verified by native_input_receipt; copy main bytes only.
     """
     journal = sealed["journal"]
     before = native_input_receipt(source, journal, sealed)
-    if before["sidecars"]:
+    if before["sidecars"] and not allow_read_sidecars:
         raise ValueError("original native seed is not sidecar-free")
     for suffix in ("", "-wal", "-shm", "-journal"):
         if os.path.lexists(target.with_name(target.name + suffix)):
