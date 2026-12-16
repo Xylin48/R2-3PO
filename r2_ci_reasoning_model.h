@@ -597,7 +597,8 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read ||
         r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
     R2CIThread t={0};
-    if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version) return -1;
+    if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version ||
+        !r2_ci_concept_selection_thread_same(&s->base,&t)) return -1;
     R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,
         .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
     /* Reserve the first opportunity for a newly linked, unclassified
@@ -645,7 +646,8 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
         if(n<0) goto fail;
         v.extended_adopt_allowed=n;
     }
-    if(r2_ci_reasoning_input_json(&v,s,&t)) goto fail;
+    if(r2_ci_concept_selection_current(binding,work,queue,index,s)!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
+        r2_ci_reasoning_input_json(&v,s,&t)) goto fail;
     *out=v;return 1;
 fail:
     r2_ci_reasoning_input_release(&v);return -1;

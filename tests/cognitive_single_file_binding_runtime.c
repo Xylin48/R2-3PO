@@ -115,6 +115,16 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
             R2_CI_CONCEPT_REFRESH_PROGRESS ||
         selected.selection.refresh.sources.count!=2 || reader->calls!=reads ||
         !sqlite3_get_autocommit(db)) return -1;
+    /* A mismatched exact selected base must be refused before native I/O. */
+    selected.selection.base.thread_digest[0]^=1;
+    if(r2_ci_single_file_selection_current(&selected)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        reader->calls!=reads) return -1;
+    selected.selection.base.thread_digest[0]^=1;
+    selected.selection.base.checkpoint.digest[0]^=1;
+    if(r2_ci_single_file_selection_current(&selected)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        reader->calls!=reads) return -1;
+    selected.selection.base.checkpoint.digest[0]^=1;
+    if(r2_ci_single_file_selection_current(&selected)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
     for(size_t i=0;i<selected.selection.refresh.sources.count;i++) {
         R2CIConceptRefreshResult status=r2_ci_single_file_selection_step(&selected,exercise_reader,reader);
         if(status!=(i+1==selected.selection.refresh.sources.count?

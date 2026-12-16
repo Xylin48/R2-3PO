@@ -146,6 +146,20 @@ int main(void)
     assert(r2_ci_concept_checkpoint_save(&r.maintenance,work,queue,idx,&first,&old)==R2_CI_CONCEPT_RETRY);
     assert(r2_ci_concept_continuation(&r.maintenance,work,queue,idx,t.id,&continuation)==R2_CI_CONCEPT_OK &&
         !continuation.review_changed && !continuation.checkpoint_changed);
+    /* Same-version restored content is not the selected continuation.
+       Restore the exact contents and the disposable selection is usable again. */
+    R2CIConceptSelection selected_base={0};
+    assert(r2_ci_concept_selection_begin(&r.maintenance,work,queue,idx,t.id,t.version,&selected_base)==
+        R2_CI_CONCEPT_REFRESH_PROGRESS);
+    sql(work,"UPDATE ci_thread SET note='different restored checkpoint';");
+    assert(r2_ci_concept_selection_current(&r.maintenance,work,queue,idx,&selected_base)==R2_CI_CONCEPT_REFRESH_RETRY);
+    sql(work,"UPDATE ci_thread SET note='unfinished comparison';"
+        "CREATE TEMP TABLE saved_concept_digest AS SELECT digest FROM ci_concept_checkpoint;"
+        "UPDATE ci_concept_checkpoint SET digest=randomblob(32);");
+    assert(r2_ci_concept_selection_current(&r.maintenance,work,queue,idx,&selected_base)==R2_CI_CONCEPT_REFRESH_RETRY);
+    sql(work,"UPDATE ci_concept_checkpoint SET digest=(SELECT digest FROM temp.saved_concept_digest);"
+        "DROP TABLE temp.saved_concept_digest;");
+    assert(r2_ci_concept_selection_current(&r.maintenance,work,queue,idx,&selected_base)==R2_CI_CONCEPT_REFRESH_PROGRESS);
     /* A corrected endpoint is not itself a classification root. Counts stay
        identical, but the review receipt must nevertheless change. */
     sql(src,"UPDATE r2_log_pending_conversations SET assistant_text='corrected endpoint' WHERE event_id=1;");

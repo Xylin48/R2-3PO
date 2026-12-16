@@ -44,6 +44,7 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_begin(sqlite3
         result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;
     }
     v.checkpoint=continuation.saved;
+    s->base=r2_ci_concept_selection_base(&continuation.thread,&continuation.saved);
     int64_t after[R2_CI_HISTORY_FOCUS_MAX]={0},comparison=0;
     if(r2_ci_concept_rotation_traversal_read_tx(db,thread,version,after) ||
         r2_ci_concept_comparison_cursor_read_tx(db,thread,version,v.checkpoint.candidate,0,&comparison) ||
@@ -82,6 +83,7 @@ finish:
         R2CIConceptContinuation pinned={0};int64_t epoch=0;
         n=r2_ci_concept_continuation_work_tx(&expected->lineage,db,thread,&pinned);
         if(n!=1 || pinned.thread.version!=version || pinned.thread.state>=R2_CI_THREAD_COMPLETED ||
+            !r2_ci_concept_selection_base_same(&s->base,&pinned.thread,&pinned.saved) ||
             !r2_ci_single_file_checkpoint_same(&v.checkpoint,&pinned.saved) ||
             r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&epoch) ||
             epoch!=v.workspace_epoch) result=R2_CI_CONCEPT_REFRESH_ERROR;
@@ -110,6 +112,7 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_tx(sq
     if(found<0) return R2_CI_CONCEPT_REFRESH_ERROR;
     if(!found) return R2_CI_CONCEPT_REFRESH_ABSENT;
     if(c.thread.version!=s->version || c.thread.state>=R2_CI_THREAD_COMPLETED ||
+        !r2_ci_concept_selection_base_same(&s->base,&c.thread,&c.saved) ||
         !r2_ci_single_file_checkpoint_same(&v->checkpoint,&c.saved)) return R2_CI_CONCEPT_REFRESH_RETRY;
     int64_t epoch=0,after[R2_CI_HISTORY_FOCUS_MAX]={0},comparison=0;
     if(r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,s->thread,&epoch) ||
@@ -229,6 +232,7 @@ static inline int r2_ci_single_file_selection_record_gap(const R2CISingleSelecti
         int64_t after=0;
         ok=r2_ci_concept_continuation_work_tx(&v->expected.lineage,db,s->thread,&pinned)==1 &&
             pinned.thread.version==s->version && pinned.thread.state<R2_CI_THREAD_COMPLETED &&
+            r2_ci_concept_selection_base_same(&s->base,&pinned.thread,&pinned.saved) &&
             r2_ci_single_file_checkpoint_same(&v->checkpoint,&pinned.saved) &&
             r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_index_layout,&v->expected,&saved)==
                 R2_CI_CONCEPT_REFRESH_COMPLETE && r2_ci_concept_same(&current,&saved) &&

@@ -24,6 +24,43 @@ typedef struct {
     int checkpoint_changed,review_changed,candidate_missing;
 } R2CIConceptContinuation;
 
+/* A continuation selection owns the exact persisted thread and review
+ * receipt observed at its start, not just their progress counters. */
+typedef struct {
+    unsigned char thread_digest[R2_CI_DIGEST_BYTES];
+    R2CIConceptCheckpoint checkpoint;
+} R2CIConceptSelectionBase;
+
+static inline int r2_ci_concept_checkpoint_same(const R2CIConceptCheckpoint *a,
+    const R2CIConceptCheckpoint *b)
+{
+    return a && b && a->thread==b->thread && a->version==b->version && a->candidate==b->candidate &&
+        !memcmp(a->target.bytes,b->target.bytes,16) && !memcmp(a->journal.bytes,b->journal.bytes,16) &&
+        !memcmp(a->digest,b->digest,R2_CI_DIGEST_BYTES);
+}
+
+static inline R2CIConceptSelectionBase r2_ci_concept_selection_base(const R2CIThread *thread,
+    const R2CIConceptCheckpoint *checkpoint)
+{
+    R2CIConceptSelectionBase base={.checkpoint=*checkpoint};
+    memcpy(base.thread_digest,thread->checkpoint_digest,sizeof(base.thread_digest));
+    return base;
+}
+
+static inline int r2_ci_concept_selection_thread_same(const R2CIConceptSelectionBase *base,
+    const R2CIThread *thread)
+{
+    return base && thread && base->checkpoint.thread>0 && thread->id==base->checkpoint.thread &&
+        !memcmp(base->thread_digest,thread->checkpoint_digest,sizeof(base->thread_digest));
+}
+
+static inline int r2_ci_concept_selection_base_same(const R2CIConceptSelectionBase *base,
+    const R2CIThread *thread,const R2CIConceptCheckpoint *checkpoint)
+{
+    return r2_ci_concept_selection_thread_same(base,thread) &&
+        r2_ci_concept_checkpoint_same(&base->checkpoint,checkpoint);
+}
+
 static inline int r2_ci_concept_thread_init(sqlite3 *work)
 {
     if(!r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
@@ -118,9 +155,9 @@ typedef int (*R2CIConceptAppend)(sqlite3 *work,const R2CIThread *thread,
  * the observed snapshot, not a cross-database atomic source assertion.
  * New thread creation stays with r2_ci_thread_save; this API cannot
  * duplicate a thread after an interrupted response. */
-static inline R2CIConceptResult r2_ci_concept_checkpoint_save_with(const R2CICoordinator *binding,
+static inline R2CIConceptResult r2_ci_concept_checkpoint_save_using(const R2CICoordinator *binding,
     sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptReview *expected,
-    R2CIThread *thread,R2CIConceptAppend append,void *append_context)
+    const R2CIConceptSelectionBase *base,R2CIThread *thread,R2CIConceptAppend append,void *append_context)
 {
     R2CICoordinator actual={0};
     if(!binding || !expected || !r2_ci_thread_valid(thread) || thread->id<=0 ||
@@ -140,7 +177,9 @@ static inline R2CIConceptResult r2_ci_concept_checkpoint_save_with(const R2CICoo
     int rc=found<0?-1:r2_ci_thread_load_tx(work,thread->id,&stored);
     R2CIConceptResult result=R2_CI_CONCEPT_ERROR;
     if(rc<0) goto finish;
-    if(rc!=1 || stored.version!=thread->version) {result=R2_CI_CONCEPT_RETRY;goto finish;}
+    if(rc!=1 || stored.version!=thread->version ||
+        (base && (!found || !r2_ci_concept_selection_base_same(base,&stored,&old) ||
+                  !r2_ci_concept_selection_thread_same(base,thread)))) {result=R2_CI_CONCEPT_RETRY;goto finish;}
     if(found && (old.candidate!=expected->candidate || old.version>stored.version ||
         memcmp(old.target.bytes,binding->target.bytes,16) || memcmp(old.journal.bytes,binding->journal.bytes,16))) {
         result=R2_CI_CONCEPT_CONFLICT;goto finish;
@@ -157,6 +196,14 @@ finish:
     }
     if(r2_ci_finish(work,1)) return R2_CI_CONCEPT_ERROR;
     *thread=next;return R2_CI_CONCEPT_OK;
+}
+
+/* The existing explicit checkpoint API does not require prior selection. */
+static inline R2CIConceptResult r2_ci_concept_checkpoint_save_with(const R2CICoordinator *binding,
+    sqlite3 *work,sqlite3 *queue,sqlite3 *index,const R2CIConceptReview *expected,
+    R2CIThread *thread,R2CIConceptAppend append,void *append_context)
+{
+    return r2_ci_concept_checkpoint_save_using(binding,work,queue,index,expected,NULL,thread,append,append_context);
 }
 
 /* Shared layout: the exact selected review, thread CAS, immutable

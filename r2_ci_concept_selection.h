@@ -7,17 +7,41 @@
 
 /* One caller-selected continuation from the existing concept page.
  * Disposable preparation state, not a second cognitive thread or a
- * reservation to run inference. The durable thread version fences this
- * selection; a changed checkpoint requires explicit reconsideration. */
+ * reservation to run inference. Exact thread and saved review receipts
+ * fence this selection; changed checkpoints require explicit reconsideration. */
 typedef struct {
     R2EvidenceGeneration workspace;
     int64_t thread,version;
+    R2CIConceptSelectionBase base;
     R2CIConceptRefresh refresh;
     R2CIConceptReview review;
     R2CIExtendedAttention extended;
     R2CIExtendedGapCursor gap_cursor,root_cursor[2];
     R2CIConceptRefreshResult result;
 } R2CIConceptSelection;
+
+/* The legacy work snapshot is independent of the index snapshot. Pin
+ * both persisted halves in that snapshot, including same-version forks. */
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_work_current_tx(
+    const R2CICoordinator *binding,sqlite3 *work,const R2CIConceptSelection *s)
+{
+    R2CIConceptContinuation v={0};
+    int n=r2_ci_concept_continuation_work_tx(binding,work,s->thread,&v);
+    if(n<0) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(!n) return R2_CI_CONCEPT_REFRESH_ABSENT;
+    return v.thread.version==s->version && v.thread.state<R2_CI_THREAD_COMPLETED &&
+        r2_ci_concept_selection_base_same(&s->base,&v.thread,&v.saved)?
+        R2_CI_CONCEPT_REFRESH_PROGRESS:R2_CI_CONCEPT_REFRESH_RETRY;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_concept_selection_work_current(
+    const R2CICoordinator *binding,sqlite3 *work,const R2CIConceptSelection *s)
+{
+    if(!work || !sqlite3_get_autocommit(work) || sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult rc=r2_ci_concept_selection_work_current_tx(binding,work,s);
+    return r2_ci_finish(work,rc!=R2_CI_CONCEPT_REFRESH_ERROR)?R2_CI_CONCEPT_REFRESH_ERROR:rc;
+}
 
 static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
     const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
@@ -38,8 +62,8 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
     if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptContinuation pinned={0};
     int found=r2_ci_concept_continuation_work_tx(binding,work,thread,&pinned);
-    int same=found==1 && pinned.thread.version==version && pinned.thread.state<R2_CI_THREAD_COMPLETED &&
-        pinned.saved.version==v.saved.version && pinned.saved.candidate==v.saved.candidate;
+    int same=found==1 && r2_ci_thread_equal(&pinned.thread,&v.thread) &&
+        r2_ci_concept_checkpoint_same(&pinned.saved,&v.saved);
     int64_t after[R2_CI_HISTORY_FOCUS_MAX]={0},comparison_after=0;
     int ok=found>=0 && (!same ||
         (!r2_ci_concept_rotation_traversal_read_tx(work,thread,version,after) &&
@@ -102,6 +126,9 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_begin(
         *out=(R2CIConceptSelection){0};return R2_CI_CONCEPT_REFRESH_ERROR;
     }
     out->workspace=v.thread.store;out->thread=thread;out->version=version;
+    out->base=r2_ci_concept_selection_base(&v.thread,&v.saved);
+    result=r2_ci_concept_selection_work_current(binding,work,out);
+    if(result!=R2_CI_CONCEPT_REFRESH_PROGRESS) {*out=(R2CIConceptSelection){0};return result;}
     out->result=result;return result;
 }
 
@@ -109,7 +136,7 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
     const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,sqlite3 *index,
     const R2CIConceptSelection *s)
 {
-    R2CICoordinator actual={0};R2CIThread t={0};
+    R2CICoordinator actual={0};
     if(!binding || !s || s->thread<=0 || s->version<=0 ||
         r2_ci_coordinator_binding(work,queue,index,&actual) ||
         !r2_ci_coordinator_same(binding,&actual) ||
@@ -117,13 +144,8 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_current(
         memcmp(binding->target.bytes,s->refresh.sources.target.bytes,16) ||
         memcmp(binding->journal.bytes,s->refresh.sources.journal.bytes,16))
         return R2_CI_CONCEPT_REFRESH_ERROR;
-    int found=r2_ci_thread_load(work,s->thread,&t);
-    if(found<0) return R2_CI_CONCEPT_REFRESH_ERROR;
-    if(!found) return R2_CI_CONCEPT_REFRESH_ABSENT;
-    if(t.version!=s->version || t.state>=R2_CI_THREAD_COMPLETED)
-        return R2_CI_CONCEPT_REFRESH_RETRY;
-    if(memcmp(t.store.bytes,s->workspace.bytes,16) || memcmp(t.target.bytes,binding->target.bytes,16))
-        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult current=r2_ci_concept_selection_work_current(binding,work,s);
+    if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) return current;
     if(s->extended.progress.session.start) {
         unsigned char scope[32];
         int fresh=r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor);
@@ -155,6 +177,10 @@ static inline R2CIConceptRefreshResult r2_ci_concept_selection_step_mode(
     if(rc==R2_CI_CONCEPT_REFRESH_PROGRESS) {
         rc=r2_ci_concept_refresh_step_mode(index,&s->refresh,
             queue_feedback?queue:NULL,queue_feedback?&binding->queue:NULL,read,source);
+        if(rc==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+            R2CIConceptRefreshResult current=r2_ci_concept_selection_current(binding,work,queue,index,s);
+            if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) rc=current;
+        }
         if(rc==R2_CI_CONCEPT_REFRESH_COMPLETE) {
             rc=r2_ci_concept_refresh_finish(index,&s->refresh,&s->review);
             if(rc==R2_CI_CONCEPT_REFRESH_COMPLETE) {
@@ -273,13 +299,12 @@ static inline int r2_ci_concept_selection_record_gap(
         !r2_ci_concept_same(&s->review,&current) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedProgress p={0};
-    R2CIThread t={0};
     int64_t epoch=0;
     int ok=!r2_ci_audit_epoch(work,s->thread,&epoch) &&
         r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor)==1 &&
         r2_ci_extended_root_work_current(work,s->thread,R2_CI_ROOT_DEFERRED,&s->root_cursor[0],0)==1 &&
         r2_ci_extended_root_work_current(work,s->thread,R2_CI_ROOT_ASSESSED,&s->root_cursor[1],0)==1 &&
-        r2_ci_thread_load_tx(work,s->thread,&t)==1 && t.version==s->version &&
+        r2_ci_concept_selection_work_current_tx(binding,work,s)==R2_CI_CONCEPT_REFRESH_PROGRESS &&
         r2_ci_extended_progress_tx(work,s->thread,s->version,&current,&p)==1 &&
         r2_ci_extended_progress_same(&p,&s->extended.progress) &&
         s->extended.next.ref>p.traversed_after && p.gaps<p.session.total-p.done-p.deferred;
@@ -288,6 +313,7 @@ static inline int r2_ci_concept_selection_record_gap(
     if(ok) ok=!r2_ci_concept_gap_insert_tx(work,s,&p,observed,fence,reason);
     if(ok) ok=!r2_ci_extended_gap_advance_tx(work,s->version,&current,&p,
         &s->extended.next,fence,epoch);
+    if(ok) ok=r2_ci_concept_selection_work_current_tx(binding,work,s)==R2_CI_CONCEPT_REFRESH_PROGRESS;
     return r2_ci_finish(work,ok)?-1:0;
 }
 
@@ -311,6 +337,6 @@ static inline R2CIConceptResult r2_ci_concept_selection_save(
     rc=r2_ci_concept_refresh_finish(index,&s->refresh,&current);
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&s->review,&current))
         return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
-    return r2_ci_concept_checkpoint_save(binding,work,queue,index,&current,updated);
+    return r2_ci_concept_checkpoint_save_using(binding,work,queue,index,&current,&s->base,updated,NULL,NULL);
 }
 #endif

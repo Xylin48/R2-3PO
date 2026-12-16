@@ -607,7 +607,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     }
     R2CIThread t={0};
     if(r2_ci_thread_load(work,selection->thread,&t)!=1) return R2_CI_CONCEPT_ERROR;
-    if(t.version!=selection->version || t.state>=R2_CI_THREAD_COMPLETED || t.stage==INT64_MAX) return R2_CI_CONCEPT_RETRY;
+    if(t.version!=selection->version || t.state>=R2_CI_THREAD_COMPLETED || t.stage==INT64_MAX ||
+        !r2_ci_concept_selection_thread_same(&selection->base,&t)) return R2_CI_CONCEPT_RETRY;
     t.stage++;t.state=d->wait?R2_CI_THREAD_WAITING:R2_CI_THREAD_SUSPENDED;
     memcpy(t.note,d->note,strlen(d->note)+1);
     /* Keep old dependencies; add all actually considered sources where
@@ -621,7 +622,8 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     }
     R2CIReasoningAppendContext append={.decision=d,.sources=&selection->refresh.sources,
         .selection=selection,.cumulative=&cumulative,.extended_epoch=extended_epoch};
-    R2CIConceptResult result=r2_ci_concept_checkpoint_save_with(binding,work,queue,index,&current,&t,r2_ci_reasoning_append_scoped,&append);
+    R2CIConceptResult result=r2_ci_concept_checkpoint_save_using(binding,work,queue,index,&current,
+        &selection->base,&t,r2_ci_reasoning_append_scoped,&append);
     if(result==R2_CI_CONCEPT_OK) *out=t;
     return result;
 }

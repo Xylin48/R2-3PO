@@ -72,6 +72,14 @@ int main(int argc,char **argv)
         status=R2_CI_PREPARED_REASON_SAVE_YIELDED;goto done;
     }
     if(select!=R2_CI_PREPARED_CONCEPT_PROGRESS) return 2;
+    sel.base.thread_digest[0]^=1;
+    if(r2_ci_prepared_selection_check(&p,quota,&sel,0,NULL)!=R2_CI_PREPARED_CONCEPT_RETRY || f.reads)
+        return 2;
+    sel.base.thread_digest[0]^=1;
+    sel.base.checkpoint.digest[0]^=1;
+    if(r2_ci_prepared_selection_check(&p,quota,&sel,0,NULL)!=R2_CI_PREPARED_CONCEPT_RETRY || f.reads)
+        return 2;
+    sel.base.checkpoint.digest[0]^=1;
     do {
         int prior=f.reads;
         select=r2_ci_prepared_selection_step(&p,quota,&sel,reader,&f,0,NULL,NULL);

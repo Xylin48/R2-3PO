@@ -68,6 +68,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_begin_tx(R2CIPr
                 s.extended.progress.traversed_after,&s.extended.next))) return R2_CI_PREPARED_CONCEPT_ERROR;
     }
     s.workspace=b.workspace;s.thread=thread;s.version=version;s.result=R2_CI_CONCEPT_REFRESH_PROGRESS;
+    s.base=r2_ci_concept_selection_base(&v.thread,&v.saved);
     *out=s;return R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
 
@@ -141,7 +142,8 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CI
     int n=r2_ci_concept_continuation_work_tx(&b,work,s->thread,&v);
     if(n!=1) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_ABSENT;
     if(v.thread.version!=s->version || v.thread.state>=R2_CI_THREAD_COMPLETED ||
-        v.saved.candidate!=s->refresh.sources.candidate) return R2_CI_PREPARED_CONCEPT_RETRY;
+        v.saved.candidate!=s->refresh.sources.candidate ||
+        !r2_ci_concept_selection_base_same(&s->base,&v.thread,&v.saved)) return R2_CI_PREPARED_CONCEPT_RETRY;
     n=r2_ci_decision_thread_pending_query(work,s->thread);
     if(n) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_RETRY;
     int64_t rotation[R2_CI_HISTORY_FOCUS_MAX]={0},comparison=0;
