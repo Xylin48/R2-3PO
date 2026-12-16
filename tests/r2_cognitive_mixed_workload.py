@@ -318,7 +318,6 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     sample_started = time.monotonic()
                     checkpoint = {"turn": i + 1, "resources": sample_resources(process.pid),
                                   "progress": observed_progress(cohorts) if enabled else None}
-                assert process.poll() is None, "Process exited during restart checkpoint"
                     checkpoint.update(sample_started_ms=(sample_started - process_started) * 1000,
                                       sample_completed_ms=(time.monotonic() - process_started) * 1000)
                     assert process.poll() is None, "Process exited during foreground checkpoint"
@@ -378,6 +377,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                            "previous_scheduler": previous_scheduler,
                            "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
                            "progress": observed_progress(cohorts) if enabled else None}
+                assert process.poll() is None, "Process exited during restart checkpoint"
             # Keep all foreground checkpoints and the corpus identical.
             # Only the live drain observation policy differs between the
             # paired trials; endpoints performs no intervening SQL polls.
