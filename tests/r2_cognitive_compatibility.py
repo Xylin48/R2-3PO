@@ -323,7 +323,10 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None,
-             *, prepared_layout: bool = False, single_layout: bool = False, pending_ids=()) -> None:
+             *, prepared_layout: bool = False, single_layout: bool = False, pending_ids=(),
+             owner_before_marker: bool = False) -> None:
+    if owner_before_marker and owner_case is None:
+        raise ValueError("owner-first run requires an owner case")
     if pending_ids and not expect_attached:
         raise ValueError("pending receipt check requires an attached owner")
     if prepared_layout and single_layout:
@@ -339,6 +342,9 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             os.environ.pop("R2_TEST_COGNITIVE", None)
         else:
             os.environ["R2_TEST_COGNITIVE"] = previous
+    if prepared_layout or single_layout:
+        for key in ("WORKSPACE", "QUEUE", "INDEX"):
+            env.pop("R2_COGNITIVE_" + key, None)
     if prepared_layout:
         env["R2_TEST_PREPARED_LAYOUT"] = "1"
     if single_layout:
@@ -349,12 +355,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
         try:
             assert process.stdin is not None
             await_condition(process, log, lambda: "R2-3PO ONLINE" in log.read_text(errors="replace"))
-            process.stdin.write("talk " + marker + "\n")
-            process.stdin.flush()
-            await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
-            if expect_attached:
-                await_condition(process, log, lambda: turn_processed(workspace, marker, prepared_layout=prepared_layout, single_layout=single_layout), progress_timeout)
-            if owner_case:
+            def run_owner():
                 process.stdin.write("talk " + owner_case[0] + "\n")
                 process.stdin.flush()
                 await_condition(process, log, lambda: owner_write_processed(workspace, owner_case), progress_timeout)
@@ -363,6 +364,17 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
                 await_condition(process, log, lambda: owner_diary_processed(workspace, owner_case)
                                 and "Diary operation completed." in log.read_text(errors="replace"),
                                 progress_timeout)
+            if owner_before_marker:
+                run_owner()
+            visible_reply = "R2-3PO: " + fixture.REPLY
+            previous_replies = log.read_text(errors="replace").count(visible_reply)
+            process.stdin.write("talk " + marker + "\n")
+            process.stdin.flush()
+            await_condition(process, log, lambda: log.read_text(errors="replace").count(visible_reply) > previous_replies)
+            if expect_attached:
+                await_condition(process, log, lambda: turn_processed(workspace, marker, prepared_layout=prepared_layout, single_layout=single_layout), progress_timeout)
+            if owner_case and not owner_before_marker:
+                run_owner()
             if pending_ids:
                 from r2_cognitive_workload_progress import progress
                 await_condition(process, log, lambda: not progress(
