@@ -218,6 +218,9 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     conversations = native_conversation_receipt(current)
     owners = native_owner_history(current)
     current_derived = derived_bytes(current)
+    native_paths = {name: (current / name if name.startswith("Devices/") else current / "R2" / name)
+                    for name in manifest["present"] if name not in audit.COGNITIVE_DATABASES}
+    current_native_bytes = {name: digest(path) for name, path in native_paths.items()}
     original_action = native_owner_case("detached-restore")[1]
     matched_action = native_owner_case("matched-layout")[1]
     action_digests = {name: digest(current / name) for name in (original_action, matched_action)}
@@ -269,7 +272,14 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     recovered = migrated_history_receipt(workspace, added, pending, generation, history)
     assert all(digest(workspace / name) == value for name, value in action_digests.items())
     assert native_snapshot(current) == (rows, generation)
-    assert native_installation_receipt(current) == installation
+    # Diagnostic sidecar observations are not durable installation identity.
+    current_installation = native_installation_receipt(current)
+    preserve_native_installation(installation, current_installation, "rollback source")
+    assert current_installation["initialized"] == installation["initialized"]
+    for name, owner in installation["owners"].items():
+        assert all(current_installation["owners"][name][field] == value
+                   for field, value in owner.items() if not field.startswith("sidecars_"))
+    assert {name: digest(path) for name, path in native_paths.items()} == current_native_bytes
     assert native_conversation_receipt(current) == conversations
     assert native_owner_history(current) == owners
     assert derived_bytes(current) == current_derived
