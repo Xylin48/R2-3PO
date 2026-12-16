@@ -12984,3 +12984,29 @@ still blocks actual remaining acceptance. Do not rerun DNS diagnosis or
 expand unrelated component audits; next evidence must be original
 executable transitions, original initialized restore and actual matched
 owners, then V40 full mixed model/workload measurements.
+
+
+2026-12-16 UTC — P5 Phase G, requirement closure block 870ol
+Source blob 4fddd423be03edc1652bd6096ddf509f9d20d1d3: repaired the existing mixed-adoption
+foreground/native writer API mismatch (old tuple unpack raises TypeError).
+Reuse actual NativeWrite and summarize_writes acquisition/commit windows;
+do not credit offered-only overlap. Added opt-in initialized-native seed
+path through existing native foreground owner, five-owner snapshot seal,
+original C --seed-installed boundary 3/4 and verify_installed_seed. Preserve
+memory inode by stopped-private SQLite backup, other native owner bytes,
+prior original turn, native generation, and offset actual first root.
+Retained success/failure output directory option; original schema-only
+mode remains default. Source reviewed against the actual C seeder.
+Exact local tested writer blob 715ee681af50483d2f3874d23adb39ecc71ca03b;
+exact new talk slice 168df2e3f2e66c01d30286ba0f0608573cf529d6;
+regression source 94de515b4b58242d8fb10eb0210dae45b9e55cb2.
+Two regression methods pass using exact slice and minimal import shim:
+actual two SQLite writes, scripted foreground observation; offered-only
+receipt refusal. Old tuple unpack TypeError reproduced. Separate real
+SQLite DELETE and WAL backup primitive checks preserve inode, prior rows
+and sealed bytes. Full changed module, installed-native C path and host
+execution unverified; no full executable trial or gate pass credited.
+G08/G09/G11 source coverage strengthened; ledger remains 3 scoped passes,
+5 partial, 3 open, 1 deferred. Current sandbox has no full checkout or
+libpulse development metadata. No live deployment, production layout
+selection, model/startup change, main merge or deferred integration.

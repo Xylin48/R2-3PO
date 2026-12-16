@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,13 @@ import tempfile
 import time
 
 import r2_offline_conversation_integration as fixture
-from r2_cognitive_compatibility import await_condition, durable_history, native_snapshot, preserve_history, ro
+from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
+                                       preserve_history, ro, run_case)
+from r2_cognitive_installed_native_seed import template_receipt, verify_installed_seed
+from r2_cognitive_native_installation_receipt import (INITIALIZED, OWNERS, native_installation_receipt,
+                                                      preserve_native_installation)
+from r2_cognitive_native_writer import summarize_writes
+from r2_cognitive_single_file import audit
 from r2_cognitive_mixed_workload import append_corpus, measured_topic, progress, scheduler_metrics, stop_trial, timed_append
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
@@ -40,29 +47,74 @@ def extended_status(workspace: Path) -> tuple[int, int, int]:
     return state, published, observations
 
 
-def seed(base: Path, binary: Path, url: str, boundary: int) -> Path:
+INSTALLED_MARKER = "Original mixed adoption native installation fixture turn."
+
+
+def file_sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def seed(base: Path, binary: Path, url: str, boundary: int, *, installed_native=False) -> Path:
     workspace = base / "workspace"
     native = workspace / "R2" / "r2_memory.db"
     os.environ["R2_TEST_COGNITIVE"] = "0"
-    with (base / "bootstrap.log").open("w") as log:
-        subprocess.run([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, 8192),
-                       input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT,
-                       check=True, timeout=45)
+    if installed_native:
+        # Exercise the actual native foreground owner before any derived seed.
+        run_case(binary, workspace, url, INSTALLED_MARKER, False, False,
+                 base / "bootstrap.log", 600)
+    else:
+        with (base / "bootstrap.log").open("w") as log:
+            subprocess.run([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, 8192),
+                           input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT,
+                           check=True, timeout=45)
     seeded = base / "seeded"
     seeded.mkdir()
     cloned_native = seeded / "native.db"
-    # Clone the schema produced by this executable; do not seed a
-    # second approximation of the Life Log tables.
-    with closing(ro(native)) as source, closing(sqlite3.connect(cloned_native)) as target:
-        for (sql,) in source.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL "
-                                     "AND name NOT LIKE 'sqlite_%' ORDER BY rowid"):
-            target.execute(sql)
-        target.commit()
+    if installed_native:
+        before = native_installation_receipt(workspace)
+        rows, _ = native_snapshot(workspace)
+        assert len([row for row in rows.values() if row[-2:] == (INSTALLED_MARKER, fixture.REPLY)]) == 1
+        companions = {name: file_sha256(native.parent / name)
+                      for name in (*OWNERS, INITIALIZED) if name != native.name}
+        template = base / "native-sealed"
+        audit.create_snapshot_set(native.parent, template)
+        seal = template_receipt(template)
+        shutil.copy2(template / native.name, cloned_native)
+    else:
+        # Retain the existing schema-only experimental fixture as the default.
+        with closing(ro(native)) as source, closing(sqlite3.connect(cloned_native)) as target:
+            for (sql,) in source.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL "
+                                         "AND name NOT LIKE 'sqlite_%' ORDER BY rowid"):
+                target.execute(sql)
+            target.commit()
     seeder = base / "seed-semantic"
     compile_fixture(fixture.REPO / "tests/cognitive_extended_semantic_runtime.c",
                     fixture.REPO, seeder, sanitize=False)
-    subprocess.run([str(seeder), "--seed-executable", str(seeded), str(boundary)], check=True, timeout=240)
-    cloned_native.replace(native)
+    subprocess.run([str(seeder), "--seed-installed" if installed_native else "--seed-executable",
+                    str(seeded), str(boundary)], check=True, timeout=240)
+    if installed_native:
+        native_base = verify_installed_seed(template / native.name, cloned_native)
+        # Populate the stopped private owner through SQLite rather than replacing
+        # its inode. No live installation is involved. The detached seal remains
+        # an independent pre-seed witness and is never opened for writing.
+        with closing(ro(cloned_native)) as source, closing(sqlite3.connect(
+                native.absolute().as_uri() + "?mode=rw", uri=True, timeout=10)) as target:
+            source.backup(target)
+        assert verify_installed_seed(template / native.name, native) == native_base
+        after = native_installation_receipt(workspace)
+        preserve_native_installation(before, after, "mixed-adoption/installed-seed")
+        assert companions == {name: file_sha256(native.parent / name) for name in companions}
+        assert template_receipt(template) == seal
+        with (base / "installed-seed.json").open("x", encoding="utf-8") as stream:
+            json.dump({"native_base": native_base, "template": seal,
+                       "native_installation_before": before, "native_installation_after": after,
+                       "unchanged_companion_sha256": companions,
+                       "seeder_sha256": file_sha256(seeder), "core_sha256": file_sha256(binary)},
+                      stream, indent=2, allow_nan=False)
+            stream.write("\n")
+    else:
+        cloned_native.replace(native)
     for filename, owner in (("work", "workspace"), ("queue", "queue"), ("index", "index")):
         (seeded / filename).replace(workspace / f"cognitive-{owner}.db")
     return workspace
@@ -71,7 +123,8 @@ def seed(base: Path, binary: Path, url: str, boundary: int) -> Path:
 def talk_while_appending(process, log_path: Path, workspace: Path,
                          cohorts: dict[str, set[int]], markers: set[str], phase: int,
                          turns: int, interval: float) -> int:
-    overlaps = 0
+    origin = time.monotonic()
+    writes, foreground = [], []
     assert process.stdin is not None
     with ThreadPoolExecutor(max_workers=1) as writer:
         for turn in range(turns):
@@ -86,11 +139,15 @@ def talk_while_appending(process, log_path: Path, workspace: Path,
             await_condition(process, log_path, lambda: log_path.read_text(errors="replace").count(
                 "R2-3PO: " + fixture.REPLY) > turn)
             answered = time.monotonic()
-            ids, started, finished = native_write.result()
-            assert not (ids & cohorts["appended"])
-            cohorts["appended"].update(ids)
-            overlaps += started < answered and finished > sent
-    assert overlaps
+            write = native_write.result()
+            assert not (write.ids & cohorts["appended"])
+            cohorts["appended"].update(write.ids)
+            writes.append(write)
+            foreground.append((sent, answered))
+    summary = summarize_writes(writes, foreground, origin)
+    assert summary["transactions"] == turns and summary["rows"] == turns
+    overlaps = summary["transactions_overlapping_foreground"]
+    assert overlaps, "No acquired native write transaction overlapped a foreground reply"
     return overlaps
 
 
@@ -394,19 +451,33 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
 
 
 def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
-    workspace = seed(base, binary, url, args.boundary)
+    workspace = seed(base, binary, url, args.boundary, installed_native=getattr(args, "installed_native", False))
+    installed = None
+    if getattr(args, "installed_native", False):
+        installed = json.loads((base / "installed-seed.json").read_text(encoding="utf-8"))
+    seed_base = installed["native_base"] if installed is not None else 0
+    first_root = seed_base + 1
     initial = extended_status(workspace)
     assert initial == (PENDING, int(args.boundary == 4), 53 if args.boundary == 4 else 0)
     accepted = durable_history(workspace)
     assert len(accepted["extended_decisions"]) == 1 and accepted["workspace_accepted_frames"]
     native = workspace / "R2" / "r2_memory.db"
     initial_rows, generation = native_snapshot(workspace)
-    assert len(initial_rows) == 53 and generation
+    assert generation
+    roots = {event: row for event, row in initial_rows.items() if seed_base < event <= seed_base + 53}
+    assert len(roots) == 53
+    assert all(roots[seed_base + i][-2:] == (f"reported preference {i}", "assistant interpretation")
+               for i in range(1, 54))
+    if installed is None:
+        assert len(initial_rows) == 53
+    else:
+        assert any(event <= seed_base and row[-2:] == (INSTALLED_MARKER, fixture.REPLY)
+                   for event, row in initial_rows.items())
     expected = OBSOLETE if args.correct_before_publication else APPLIED
     if expected == OBSOLETE:
         with closing(sqlite3.connect(native)) as db, db:
-            assert db.execute("UPDATE r2_log_conversations SET assistant_text=? WHERE event_id=1",
-                              ("Corrected historical interpretation.",)).rowcount == 1
+            assert db.execute("UPDATE r2_log_conversations SET assistant_text=? WHERE event_id=?",
+                              ("Corrected historical interpretation.", first_root)).rowcount == 1
     historical = append_corpus(workspace, "historical", 0, args.history)
     if args.crowd_recall:
         pressure = seed_recall_pressure(workspace)
@@ -414,9 +485,9 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
         historical.update(pressure)
     original, _ = native_snapshot(workspace)
     assert all(original.get(key) == value for key, value in initial_rows.items()
-               if expected == APPLIED or key != 1)
+               if expected == APPLIED or key != first_root)
     if expected == OBSOLETE:
-        assert original[1] == (*initial_rows[1][:-1], "Corrected historical interpretation.")
+        assert original[first_root] == (*initial_rows[first_root][:-1], "Corrected historical interpretation.")
     cohorts = {"historical": historical | set(initial_rows), "appended": set(), "foreground": set()}
     markers: set[str] = set()
     overlaps = 0
@@ -553,7 +624,12 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
         assert final == (APPLIED, 1, 53)
     else:
         assert final[0:2] == (OBSOLETE, 0)
+    if installed is not None:
+        assert template_receipt(base / "native-sealed") == installed["template"]
+        preserve_native_installation(installed["native_installation_after"],
+                                     native_installation_receipt(workspace), "mixed-adoption/final")
     return {"initial": initial, "pending_at_restart": at_restart, "terminal": final,
+            "installed_native_seed": installed,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
             "foreground_recall_receipt": recall_receipt,
             "feedback_revision_receipt": feedback_receipt,
@@ -566,14 +642,20 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
 def mixed_fixture_directory(args):
     """Keep only this disposable fixture when explicitly requested.
     Never retain a live installation or copy arbitrary host directories."""
-    base = Path(tempfile.mkdtemp(prefix="r2-mixed-extended-"))
+    retained = args.output_dir is not None
+    if retained:
+        base = args.output_dir.absolute()
+        if (not base.is_dir() or any(path.is_symlink() for path in (base, *base.parents)) or
+                any(base.iterdir())):
+            raise ValueError("mixed adoption output requires an empty private regular directory")
+    else:
+        base = Path(tempfile.mkdtemp(prefix="r2-mixed-extended-"))
     with fixture.LocalOllama.lock:
         start = len(fixture.LocalOllama.requests)
-    retained = False
     try:
         yield base
     except BaseException as error:
-        if args.keep_failure:
+        if args.keep_failure or retained:
             retained = True
             print(f"Retained failed synthetic fixture: {base}", file=sys.stderr, flush=True)
             try:
@@ -590,7 +672,7 @@ def mixed_fixture_directory(args):
                              (REASONING_PREFIX, "Consider whether these two historical utterances"))))
                     ]
                 report = {
-                    "configuration": vars(args),
+                    "configuration": {**vars(args), "output_dir": str(args.output_dir) if args.output_dir else None},
                     "error_type": type(error).__name__,
                     "error": str(error),
                     "recall_requests": requests,
@@ -611,6 +693,8 @@ def mixed_fixture_directory(args):
 
 
 def main() -> int:
+    if not __debug__:
+        raise RuntimeError("mixed adoption acceptance requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--boundary", type=int, choices=(3, 4), default=3,
                         help="3: verified before publication. 4: published before acknowledgment.")
@@ -619,6 +703,10 @@ def main() -> int:
                         help="Exercise real feedback delivery with a scripted reasoning decision and accelerated test cadence")
     parser.add_argument("--crowd-recall", action="store_true",
                         help="Require exact current adoption from beyond 12 earlier native topic matches")
+    parser.add_argument("--installed-native", action="store_true",
+                        help="Seed the original initialized five-owner fixture without replacing native identities")
+    parser.add_argument("--output-dir", type=Path,
+                        help="Existing empty private directory for successful or failed detached evidence")
     parser.add_argument("--keep-failure", action="store_true",
                         help="Retain failed disposable stores, logs and exact synthetic recall requests")
     parser.add_argument("--history", type=int, default=1024)
@@ -654,7 +742,13 @@ def main() -> int:
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
-    print(json.dumps({"configuration": vars(args), **result}, indent=2))
+        report = {"configuration": {**vars(args), "output_dir": str(args.output_dir) if args.output_dir else None},
+                  **result}
+        if args.output_dir is not None:
+            with (base / "mixed-adoption.json").open("x", encoding="utf-8") as stream:
+                json.dump(report, stream, indent=2, allow_nan=False)
+                stream.write("\n")
+    print(json.dumps(report, indent=2, allow_nan=False))
     return 0
 
 

@@ -2493,3 +2493,60 @@ reasoning/foreground/V37 evidence, not merely process exit or planned
 counts. Existing mixed disabled/current executable driver still must run
 with the workload and model settings prescribed by workbook V40.
 No production machine operations are authorized by these detached tests.
+
+
+### G08/G09/G11 closure block 870ol: original mixed host workload
+
+The existing mixed-adoption executable driver called the original native
+writer but unpacked its obsolete three-tuple return. The writer now returns
+NativeWrite (IDs and offered/acquired/committed times); the old call raises
+TypeError before the first mixed phase can finish. The existing driver
+now consumes that receipt and the shared actual transaction-window
+summarizer, counting only acquired write intervals overlapping observed
+foreground send/reply windows. No new production scheduler path is added.
+
+The driver also has an opt-in --installed-native source path. The detached
+candidate core first runs an ordinary native foreground turn with cognitive
+enrollment disabled. All five initialized owners and the prior turn are
+read back; the existing snapshot tool seals the native-only installation.
+The original C --seed-installed boundary 3/4 appends the 53-root semantic
+fixture on a clone, with the existing installed-seed verifier checking all
+earlier rows, schema and allocation high-water. SQLite backup copies the
+verified seed into the stopped private memory owner without replacing its
+inode. Other native owners and the marker must be byte-identical during
+seeding; original generation, owner identities and seal are checked.
+The prior native conversation survives the subsequent mixed run; the
+correction case targets the first actual seeded root (base+1), not event
+ID 1. The original schema-only mode remains the default. --output-dir
+retains successful or failed private evidence, including the source seal,
+seed receipt, binary hashes, logs, stores and final result. The accelerated
+feedback experiment is separate from normal-cadence V40 measurement.
+
+Focused local evidence: exact updated talk_while_appending slice
+168df2e3f2e66c01d30286ba0f0608573cf529d6 and exact original writer blob
+715ee681af50483d2f3874d23adb39ecc71ca03b. Two regression methods from
+94de515b4b58242d8fb10eb0210dae45b9e55cb2 passed against the slice in a
+minimal import shim: actual two SQLite native writes with scripted
+foreground observations; deterministic offered-only interval refused.
+Old tuple unpacking reproduced TypeError. Separate real SQLite DELETE/WAL
+backup primitive checks preserved destination inode, original rows/IDs and
+independent sealed bytes. These are scoped tests, not execution of the full
+installed-native driver, C seeder, real model or host workload. The new
+installed-native source path was source-reviewed against the existing C
+seed/verification contracts; full module/native execution remains unverified.
+
+When the complete detached build is available, add the existing mixed
+adoption driver to the G08/G09/G11 executable matrix, for example:
+
+```sh
+mkdir -p "$out/mixed-adoption"
+python3 tests/r2_cognitive_mixed_extended.py --installed-native \
+    --boundary 3 --crowd-recall --feedback-revision --history 4096 \
+    --turns 32 --output-dir "$out/mixed-adoption"
+```
+
+Use independent private directories for boundary 4 and correction trials.
+The existing normal-cadence V40 driver and equivalent alternate-layout
+host workloads still require actual measurements. No full gate upgraded:
+3/11 scoped passes, five partial, three open, G12 deferred. No topology
+selection, live R2 run, main merge, or deferred subsystem integration.
