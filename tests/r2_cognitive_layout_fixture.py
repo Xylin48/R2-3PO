@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 
 from r2_cognitive_restore_layout import digest, fixture_layout
-from r2_cognitive_compatibility import ro
+from r2_cognitive_compatibility_common import projection_ro
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, load_manifest
 from r2_cognitive_single_file import from_snapshot as assemble_single
 from r2_cognitive_projection_group_delivery_experiment import (
@@ -54,7 +54,7 @@ def activate_environment(env, layout):
 def projection_receipt(workspace):
     split = workspace / "cognitive-prepared"
     delivery = load_manifest(split)
-    with closing(ro(split / "episodic.db")) as source, closing(ro(split / "knowledge.db")) as target:
+    with closing(projection_ro(split / "episodic.db")) as source, closing(projection_ro(split / "knowledge.db")) as target:
         source.execute("BEGIN")
         target.execute("BEGIN")
         for db in (source, target):
