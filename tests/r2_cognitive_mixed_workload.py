@@ -23,7 +23,7 @@ import tempfile
 import time
 
 import r2_offline_conversation_integration as fixture
-from r2_cognitive_workload_progress import progress
+from r2_cognitive_workload_progress import progress, recent_priority_witness
 from r2_cognitive_native_writer import NativeWrite, append_native, summarize_writes
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
@@ -212,7 +212,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     def sample_storage():
         return storage_snapshot(workspace, cognitive_paths=paths)
     def observed_progress(cohorts):
-        return progress(workspace, cohorts, trace_cohorts=("foreground",), **flags)
+        trace = ("foreground", "appended") if template is not None else ("foreground",)
+        result = progress(workspace, cohorts, trace_cohorts=trace, **flags)
+        if template is not None:
+            result["recent_priority_witness"] = recent_priority_witness(
+                result, cohorts["historical"], cohorts["appended"])
+        return result
     def observed_stores():
         return store_snapshot(workspace, **flags)
     def observed_history():
@@ -313,8 +318,10 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     sample_started = time.monotonic()
                     checkpoint = {"turn": i + 1, "resources": sample_resources(process.pid),
                                   "progress": observed_progress(cohorts) if enabled else None}
+                assert process.poll() is None, "Process exited during restart checkpoint"
                     checkpoint.update(sample_started_ms=(sample_started - process_started) * 1000,
                                       sample_completed_ms=(time.monotonic() - process_started) * 1000)
+                    assert process.poll() is None, "Process exited during foreground checkpoint"
                     checkpoints.append(checkpoint)
             if args.concurrent_writes:
                 new_ids = collect_appends(writes, cohorts, write_windows, wait=True)
@@ -333,6 +340,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             assert all(native_turns[row[-2]][0] == key for key, row in actual)
             native_timing = summarize_native_timing(native_turns)
             before_drain = observed_progress(cohorts) if enabled else None
+            assert process.poll() is None, "Process exited before drain"
             foreground_resources = sample_resources(process.pid)
             foreground_resource_elapsed_ms = (time.monotonic() - foreground_started) * 1000
             foreground_resource_delta = resource_delta(ready_resources, foreground_resources)
@@ -450,6 +458,20 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
         if layout == "four-file":
             cut = projection_receipt(workspace)
             template_evidence["closed_projection"] = {**cut, "current": cut["acknowledged"] == cut["applied"] == cut["head"]}
+    if template is not None and enabled:
+        # Never credit the stopped final snapshot as live priority evidence.
+        samples = [(f"foreground-{item['turn']}", item["progress"]) for item in checkpoints]
+        samples.append(("before-drain", before_drain))
+        if restart:
+            samples.append(("restart", restart["progress"]))
+        samples.append(("live-drain", live_drain))
+        witnesses = [{"phase": phase, "witness": observation["recent_priority_witness"]}
+                     for phase, observation in samples
+                     if observation and observation.get("recent_priority_witness") is not None]
+        template_evidence["recent_priority"] = {
+            "status": "observed" if witnesses else "not_observed",
+            "witnesses": witnesses,
+            "scope": "sampled independently appended admission beyond unfinished historical scan; not continuous fairness"}
     final = observed_progress(cohorts) if enabled else None
     writer = summarize_writes(write_windows, foreground_windows, process_started)
     assert writer["rows"] == len(cohorts["appended"])
