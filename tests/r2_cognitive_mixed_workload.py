@@ -26,6 +26,8 @@ import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_native_writer import NativeWrite, append_native, summarize_writes
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
+    scenario_plan, scenario_receipt)
 from r2_cognitive_workload_execution import trial_plan, execute_workload
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
@@ -43,14 +45,18 @@ def latency(values: list[float]) -> dict:
             "p95_ms": sorted(values)[math.ceil(len(values) * .95) - 1], "max_ms": max(values)}
 
 
-def foreground_trace(marker: str) -> dict:
+def foreground_trace(marker: str, plan=None, index=None, sources=None) -> dict:
     with fixture.LocalOllama.lock:
         requests = tuple(fixture.LocalOllama.requests)
     matches = [p for p in requests if p["messages"] and
                p["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
                next((m["content"] for m in reversed(p["messages"]) if m["role"] == "user"), None) == marker]
     assert len(matches) == 1, (marker, len(matches))
-    return foreground_request(matches[0], marker)
+    receipt = foreground_request(matches[0], marker)
+    if plan is not None:
+        receipt["scenario"] = scenario_receipt(matches[0]["messages"], plan, index,
+                                               sources, fixture.REPLY)
+    return receipt
 
 
 MODEL_TIMING = re.compile(
@@ -176,8 +182,13 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
         subprocess.run([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, args.context),
                        input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
     initial_rows, _ = native_snapshot(workspace)
-    historical = append_corpus(workspace, "historical", 0, args.history)
+    scenario_mix = getattr(args, "scenario_mix", False)
+    plan = scenario_plan(args.turns, scenario_mix)
+    expected = {marker for _, marker in plan}
+    historical = set(append_native(workspace, "historical", 0, args.history,
+                                   overrides=HISTORICAL if scenario_mix else None).ids)
     original, _ = native_snapshot(workspace)
+    sources = historical_sources(original, historical) if scenario_mix else None
     assert all(original.get(k) == v for k, v in initial_rows.items())
     assert not set(initial_rows).intersection(historical)
     initial_storage = storage_snapshot(workspace)
@@ -212,7 +223,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             ready_resources = resources(process.pid, workspace)
             foreground_started = time.monotonic()
             for i in range(args.turns):
-                marker = f"Mixed foreground turn {i:08d}."
+                marker = plan[i][1]
                 assert process.stdin is not None
                 visible_reply = "R2-3PO: " + fixture.REPLY
                 prior_log = log_path.read_text(errors="replace")
@@ -237,7 +248,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     "reply_observed_ms": (answered - process_started) * 1000,
                     "archive_ms": native_turns[marker][1]})
                 topic_samples.append(measured_topic(turn_log, enabled))
-                receipt = foreground_trace(marker)
+                receipt = foreground_trace(marker, plan, i, sources) if scenario_mix else foreground_trace(marker)
                 foreground_requests.append(receipt)
                 prompt_bytes.append(receipt["input_bytes"])
                 if (i + 1) % args.batch == 0 or i + 1 == args.turns:
@@ -252,7 +263,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                         write_windows.append(write)
                     current, _ = native_snapshot(workspace)
                     appended_original.update({k: current[k] for k in new_ids})
-                    cohorts["foreground"] = {k for k, v in current.items() if v[-2].startswith("Mixed foreground turn ")}
+                    cohorts["foreground"] = {k for k, v in current.items() if v[-2] in expected}
                     sample_started = time.monotonic()
                     checkpoint = {"turn": i + 1, "resources": resources(process.pid, workspace),
                                   "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
@@ -264,7 +275,6 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 current, _ = native_snapshot(workspace)
                 appended_original.update({key: current[key] for key in new_ids})
                 assert len(cohorts["appended"]) == args.turns * args.batch
-            expected = {f"Mixed foreground turn {i:08d}." for i in range(args.turns)}
             def recorded():
                 current, _ = native_snapshot(workspace)
                 actual = [(k, v) for k, v in current.items() if v[-2] in expected]
@@ -420,9 +430,13 @@ def main() -> int:
                         help="observe disabled idle process over the same requested drain duration; use paired fixed windows for comparison")
     parser.add_argument("--restart-before-drain", action="store_true",
                         help="Restart the executable between the foreground workload and backlog drain")
+    parser.add_argument("--scenario-mix", action="store_true",
+                        help="Exercise six kinds of conversation and retain actual model-input evidence")
     parser.add_argument("--output-dir",
                         help="Existing empty private directory for exact trials, logs, stores and progress evidence")
     args = parser.parse_args()
+    if args.scenario_mix and (args.history < len(HISTORICAL) or args.turns < 6):
+        parser.error("scenario mix requires at least two historical rows and six foreground turns")
     if args.resource_baseline_window and args.drain_observer not in ("paired", "endpoints"):
         parser.error("--resource-baseline-window requires a fixed-window observer")
     if (min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or

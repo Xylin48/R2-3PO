@@ -13010,3 +13010,5 @@ G08/G09/G11 source coverage strengthened; ledger remains 3 scoped passes,
 5 partial, 3 open, 1 deferred. Current sandbox has no full checkout or
 libpulse development metadata. No live deployment, production layout
 selection, model/startup change, main merge or deferred integration.
+
+870om | G11 source closure: opt-in six-scenario mixed workload, distinct historical source pairs, exact prior turn and observed model-input checks, failure propagation into paired comparison; default behavior unchanged. Four exact-blob scenario unit tests passed; exact updated writer verified with real SQLite override, no-write invalid override and default append. Mixed executable driver integration not executed; no full native build or gate upgrade. G11 open; 3/11 scoped passes, 5 partial, 3 open, G12 separately deferred.

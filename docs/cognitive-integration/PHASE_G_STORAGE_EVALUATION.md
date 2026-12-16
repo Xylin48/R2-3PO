@@ -2550,3 +2550,10 @@ The existing normal-cadence V40 driver and equivalent alternate-layout
 host workloads still require actual measurements. No full gate upgraded:
 3/11 scoped passes, five partial, three open, G12 deferred. No topology
 selection, live R2 run, main merge, or deferred subsystem integration.
+
+
+### 870om — G11 mixed-scenario input coverage (source and scoped component evidence)
+
+The existing V40 normal-cadence mixed workload now accepts opt-in `--scenario-mix`. It cycles greeting, new experience, exact consecutive follow-up, historical recall, ambiguous historical cue and modeled pocket state; two distinct historical text pairs replace two generic rows inside the same native historical cohort. All planned turns, exact native IDs and content, actual model messages, context checks, resource measurements and failures remain part of the original paired disabled/enabled comparison. Missing context makes the scenario comparison fail after trials, rather than being reported as successful coverage. The generic workload remains the default. Native fixture IDs do not establish model-bound attribution; this is scripted request-context evidence, not real-model answer accuracy or physical-device verification.
+
+Scoped verification: exact scenario module and regression file passed four local unittest cases; exact updated writer passed real SQLite fixture override, invalid-override/no-write and original default append checks. Driver/execution integration was source reviewed; no full core build or executable trial ran. G11 remains open and no eligible gate changes status. Full mixed executable, real-model and alternate-layout acceptance remain required.

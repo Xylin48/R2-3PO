@@ -20,10 +20,16 @@ class NativeWrite:
     committed: float
 
 
-def append_native(workspace, cohort, first, count):
+def append_native(workspace, cohort, first, count, *, overrides=None):
     if (type(first) is not int or first < 0 or type(count) is not int or count <= 0
             or cohort not in ("historical", "appended")):
         raise ValueError("invalid detached native cohort append")
+    overrides = dict(overrides or {})
+    if any(type(i) is not int or not first <= i < first + count or
+           type(pair) is not tuple or len(pair) != 2 or
+           any(type(item) is not str or not item for item in pair)
+           for i, pair in overrides.items()):
+        raise ValueError("invalid native fixture override")
     path = workspace / "R2" / "r2_memory.db"
     offered = time.monotonic()
     ids = set()
@@ -35,6 +41,7 @@ def append_native(workspace, cohort, first, count):
         for i in range(first, first + count):
             user = f"Mixed workload {cohort} observation {i:08d}."
             reply = "Recorded observation."
+            user, reply = overrides.get(i, (user, reply))
             details = f"USER SAID:\n{user}\nR2 REPLIED:\n{reply}"
             event = db.execute(
                 "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,details,source) "

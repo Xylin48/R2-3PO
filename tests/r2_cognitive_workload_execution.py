@@ -12,6 +12,7 @@ import time
 import traceback
 
 from r2_cognitive_workload_receipts import comparison_evidence
+from r2_cognitive_workload_scenarios import scenario_coverage
 
 
 def trial_plan(repetition: int, observer_mode: str):
@@ -166,6 +167,11 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
             comparison = comparison_evidence(results)
             if not comparison["matched_corpus_and_foreground_controls"]:
                 reasons.append("corpus or foreground controls differ")
+            if getattr(args, "scenario_mix", False):
+                comparison["scenario_context_coverage"] = all(
+                    scenario_coverage(result["foreground_requests"], args.turns) for result in results)
+                if not comparison["scenario_context_coverage"]:
+                    reasons.append("one or more scripted scenario contexts incomplete")
             if args.concurrent_writes and any(not result["native_writer"]["transactions_overlapping_foreground"]
                                               for result in results):
                 reasons.append("concurrent writer did not overlap foreground")
