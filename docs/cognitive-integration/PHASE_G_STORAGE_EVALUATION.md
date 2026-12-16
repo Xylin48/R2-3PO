@@ -3391,3 +3391,72 @@ Gate ledger remains 3 scoped passes, 5 partial, 3 open; G12 deferred. Do not
 claim full executable acceptance from the scoped test results. Continue
 existing required native compatibility/catalog/restore/parity/measurement
 runs in a suitable environment; no new speculative component-audit lanes.
+
+## 870rf–870rr: runtime plan compatibility and post-restart V40 foreground
+
+Restored the detached C runtime runner's exact fixture ownership inventory.
+The newly introduced matched reasoning and mixed seed witness helpers are
+archive-owned, not no-argument component executables. The prepared host
+driver is explicitly archive-owned as well. Unknown files or missing
+owner references still fail closed. The runner reports archive-only
+helpers separately and does not claim their execution. Verified current
+repository inventory: 102 runtime C fixture sources, 100 assigned to
+101 detached jobs and two separately owned archive helpers.
+
+Corrected an enabled-layout V40 report failure: recent-priority witness
+collection formerly replaced the numeric foreground latency samples with
+phase/observation tuples. Kept latency and witness samples separate.
+Both initial and restarted process shutdown logs now require correct
+attachment and absence of preparation/close failures.
+
+Added opt-in --restart-foreground (requires --scenario-mix and
+--restart-before-drain). The common initial experience includes a unique
+cabinet repair. After restarting the actual candidate executable, the
+driver sends three foreground turns: recall of seeded historical evidence,
+recall of the unique pre-restart archived experience, and immediate
+follow-up. It preserves original native rows and generation, requires
+unique new event IDs matching native archive timing, records exact model
+requests with restart_process phase, includes the new rows in matched
+corpus/drain cohorts, and separates first process-cold reply latency
+from subsequent reply latency and initial concurrent-writer measurements.
+This is process restart, not an asserted cold OS or model cache. Scenario
+context checks confirm supplied source text and fixture-native identity,
+not actual semantic attribution or model answer quality. Pinned replay
+joins the correct phase without rebuilding requests. Legacy configurations
+retain their prior plan. No production layout or inference configuration
+changes.
+
+Local verification: 15 complete committed runner/planner unit methods
+passed, including real C compiler invocations for controlled fixture
+programs; 102-source inventory checked using actual branch entry-point
+contracts and a local inventory skeleton. 24 additional methods passed:
+6 scenario, 12 replay (real loopback fixture HTTP), 6 pinned matrix receipt
+tests (exact acceptance/planner function extracts with controlled receipts).
+Two controlled local driver probe methods passed on exact extracted
+validate_shutdown_log/restart_foreground_probe source
+(3197 bytes, FNV-1a ed694018), including refusal of changed generation,
+changed prior row, duplicate new turn, wrong archive event and process
+exit. These are 41 scoped method executions in this block, not full native
+acceptance. Full C suite and post-restart native matrix remain unexecuted.
+The complete exact scenario/replay/test blobs were verified against
+6063d2d9ec8869a8397b7b85b65e40efdc162663,
+5d242a7daa25f24927db5db8b06b0f8ea208c1ca,
+9d5355b5101e51c6f36861e6180616765036bb94,
+4a6be5f2eb50c541ae85be94ad78d117a094efaa;
+pinned receipt tests 1381b101db21fe024318482180204a7d42a02c09.
+Runner/plan/test blobs: 31b561ae639fe45c3d8a61e9f2686e529b00ef87,
+0203852ac0b843873f523afab474dab096749972,
+9524d0da9749d87d120d7f1f76147492a2b8da25.
+
+Reproduce in a complete candidate checkout with native dependencies:
+```sh
+python3 tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- --layout-matrix --scenario-mix --history 4096 --turns 32 --batch 4 --context 8192 --concurrent-writes --restart-before-drain --restart-foreground --drain-seconds 180 --drain-observer paired --resource-baseline-window --repeat 2 --output-dir "$out/v40-restart" > "$out/v40-restart-pinned.json"
+```
+Create the empty output directory first. This adds three foreground
+requests per trial (35 rather than 32); the existing paired inventory
+remains 14 trials. Use the retained transcripts with the pinned replay
+driver only after the matched run supplies the evidence. No full native
+acceptance, measured resource superiority, or real-model quality is
+established here. The current environment lacks the complete native
+checkout and libpulse build metadata. Gate ledger unchanged: G01/G07/G11
+open, G02/G03/G04/G08/G09 partial, G05/G06/G10 scoped passes, G12 deferred.
