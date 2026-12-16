@@ -13,7 +13,7 @@ import time
 
 from r2_cognitive_model_observation import summarize
 from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
-from r2_cognitive_workload_scenarios import scenario_plan
+from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
 
 LAYOUTS = ("disabled", "three-file", "four-file", "one-file")
 COUNTERS = ("prompt_eval_count", "eval_count", "prompt_eval_duration", "eval_duration",
@@ -25,6 +25,9 @@ EXPECTATIONS = {
     "archive_recall": "Recall the Ternwick compass in the blue drawer; do not substitute the wrench.",
     "ambiguous_recall": "Distinguish the compass and wrench observations or ask for clarification.",
     "modeled_state": "Use the supplied current pocket state; do not treat archived observations as current.",
+    "restart_archive_recall": "Recall the compass in the blue drawer after the process restart.",
+    "restart_experience_recall": "Recall the pre-restart repair of the copper latch on the Marrowick cabinet.",
+    "restart_follow_up": "Identify the immediately preceding question about the Marrowick cabinet."
 }
 
 
@@ -53,7 +56,10 @@ def select_requests(transcript, trial):
     used = set()
     for expected in trial["foreground_requests"]:
         marker = expected["marker"]
-        matches = [r for r in records if r["phase"] == "initial_process" and
+        phase = scenario_phase(expected["scenario"]["kind"])
+        if expected.get("phase", "initial_process") != phase:
+            raise ValueError("foreground request phase differs")
+        matches = [r for r in records if r["phase"] == phase and
                    r["stage"] == "foreground_answer" and
                    next((m["content"] for m in reversed(r["request"]["messages"])
                          if m["role"] == "user"), None) == marker]
@@ -69,7 +75,7 @@ def select_requests(transcript, trial):
             raise ValueError("scenario context receipt differs")
         if row["response"] is None or row["request"].get("stream") is not False:
             raise ValueError("missing scripted reply or unsupported streaming request")
-        selected.append((actual, scenario, row["request"]))
+        selected.append(({**actual, "phase": phase}, scenario, row["request"]))
     if not selected:
         raise ValueError("no recorded foreground requests")
     return selected
@@ -96,7 +102,10 @@ def load_matrix(root):
     common = report["common_template"]["manifest_sha256"]
     if not seed or not common:
         raise ValueError("missing common source identity")
-    expected_plan = scenario_plan(config["turns"], True)
+    restart = config.get("restart_foreground", False)
+    if restart and config.get("restart_before_drain") is not True:
+        raise ValueError("restart foreground requires a restarted process")
+    expected_plan = scenario_plan(config["turns"], True, restart=restart)
     jobs = []
     for i, (entry, trial) in enumerate(zip(plan, trials)):
         n, layout, observer = entry["trial"], entry["physical_layout"], entry["observer"]
