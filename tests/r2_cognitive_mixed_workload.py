@@ -262,7 +262,7 @@ def restart_foreground_probe(process, log_path, workspace, plan, offset, sources
 
 
 def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll",
-          *, layout=None, template=None, legacy_telemetry=False) -> dict:
+          *, layout=None, template=None, legacy_telemetry=False, cache_state=None) -> dict:
     # One observer per private trial. Late responses retain the original
     # observer; a failed trial also keeps its available transcript.
     observer = ModelObservation(fixture.CONVERSATION_OPENING)
@@ -274,7 +274,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     try:
         result = _trial(base, binary, url, enabled, args, observer_mode,
                         layout=layout, template=template, model_observer=observer,
-                        legacy_telemetry=legacy_telemetry)
+                        legacy_telemetry=legacy_telemetry, cache_state=cache_state)
     except BaseException as error:
         failure = error
         raise
@@ -292,12 +292,14 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
 
 
 def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode,
-           *, layout, template, model_observer, legacy_telemetry=False) -> dict:
+           *, layout, template, model_observer, legacy_telemetry=False, cache_state=None) -> dict:
     assert observer_mode in ("poll", "endpoints")
     layout = layout or ("three-file" if enabled else "disabled")
     assert enabled == (layout != "disabled")
     if legacy_telemetry and layout not in ("disabled", "three-file"):
         raise ValueError("historical baseline has no experimental physical layouts")
+    if cache_state is not None and (template is None or cache_state not in ("cold", "warm")):
+        raise ValueError("controlled cache conditioning requires an independently installed template")
     workspace = base / "workspace"
     flags = {"prepared_layout": False, "single_layout": False}
     paths = None
@@ -354,7 +356,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     runtime_env = fixture.runtime_environment(workspace, url, args.context)
     if template is not None:
         activate_environment(runtime_env, layout)
-    sqlite_profile = getattr(args,"sqlite_profile",False)
+    # Historical baseline predates the current SQLite profile instrumentation.
+    sqlite_profile = getattr(args,"sqlite_profile",False) and not legacy_telemetry
     runtime_env.pop("R2_SQLITE_PROFILE",None)
     if sqlite_profile:
         runtime_env["R2_SQLITE_PROFILE"]="1"
@@ -378,8 +381,19 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
     model_observer.set_phase("initial_process")
+    def prepare_cache(phase):
+        if cache_state is None:
+            return None
+        from r2_cognitive_cache_protocol import condition_workload
+        receipt = condition_workload(workspace, paths, cache_state)
+        with (base / (phase + "-cache.json")).open("x", encoding="utf-8") as stream:
+            json.dump(receipt, stream, indent=2, allow_nan=False)
+            stream.write("\n")
+        return receipt
+
     log_path = base / "trial.log"
     with log_path.open("w") as log, ThreadPoolExecutor(max_workers=1) as writer:
+        cache_start = prepare_cache("initial")
         process_started = time.monotonic()
         process = subprocess.Popen([str(binary)], cwd=workspace, env=runtime_env,
                                    stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True)
@@ -472,8 +486,9 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 old_rows, old_generation = native_snapshot(workspace)
                 model_observer.set_phase("restart_process")
                 log_path = base / "restart.log"
-                started = time.monotonic()
                 with log_path.open("w") as restart_log:
+                    restart_cache = prepare_cache("restart")
+                    started = time.monotonic()
                     process = subprocess.Popen(
                         [str(binary)], cwd=workspace,
                         env=runtime_env,
@@ -487,6 +502,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 assert observed_stores() == old_stores
                 preserve_history(old_history, observed_history(), "mixed-workload/restart")
                 restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
+                           **({"cache_start": restart_cache} if cache_state is not None else {}),
                            "previous_shutdown_ms": restart_shutdown_ms,
                            "previous_closed_storage": restart_closed_storage,
                            "ready_resources": restart_ready_resources,
@@ -611,6 +627,9 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             "binary_sha256": binary_sha256, "corpus": corpus,
             "foreground_requests": foreground_requests,
             "startup_ms": startup_ms, "latency": latency(samples),
+            "first_foreground_ms": samples[0],
+            "subsequent_foreground_latency": latency(samples[1:]) if len(samples) > 1 else None,
+            **({"cache_state": cache_state, "cache_start": cache_start} if cache_state is not None else {}),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
             "scheduler": workload_scheduler(log_text, enabled, layout, legacy_telemetry),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),

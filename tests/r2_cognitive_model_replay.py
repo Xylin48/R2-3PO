@@ -14,7 +14,7 @@ import time
 from r2_cognitive_model_observation import summarize
 from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
-from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary
+from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary, cross_trial_directory
 from r2_cognitive_compatibility_common import BASELINE
 
 LAYOUTS = ("disabled", "three-file", "four-file", "one-file")
@@ -90,7 +90,11 @@ def source_identity(receipt):
     if (source not in ("baseline", "candidate") or type(revision) is not str or len(revision) != 40 or
             any(c not in "0123456789abcdef" for c in revision)):
         raise ValueError("invalid cross-revision request identity")
-    return {"source": source, "source_revision": revision}
+    cache = receipt.get("cache_state")
+    if cache not in (None, "cold", "warm"):
+        raise ValueError("invalid cross-revision cache request identity")
+    return {"source": source, "source_revision": revision,
+            **({"cache_state": cache} if cache is not None else {})}
 
 
 def load_matrix(root):
@@ -111,12 +115,13 @@ def load_matrix(root):
                 revisions["baseline"] != BASELINE or revisions["candidate"] == BASELINE):
             raise ValueError("cross-revision workload source identities differ")
         source_identity({"source": "candidate", "source_revision": revisions["candidate"]})
-        expected_trials = cross_revision_plan(repeat, mode)
+        expected_trials = cross_revision_plan(repeat, mode, config.get("cache_protocol", "uncontrolled"))
         if len(plan) != len(expected_trials) or any(
                 any(type(entry.get(k)) is not type(v) or entry[k] != v for k, v in wanted.items())
                 for entry, wanted in zip(plan, expected_trials)):
             raise ValueError("incomplete or mismatched cross-revision trial plan")
-        inventory = {(e["trial"], e["source"], e["physical_layout"], e["observer"]) for e in expected_trials}
+        inventory = {(e["trial"], e["source"], e["physical_layout"], e["observer"], e.get("cache_state"))
+                     for e in expected_trials}
     else:
         inventory = {(n, layout, observer) for n in range(1, repeat + 1)
                      for layout in LAYOUTS for observer in (("poll",) if layout == "disabled" else modes)}
@@ -135,7 +140,7 @@ def load_matrix(root):
     jobs = []
     for i, (entry, trial) in enumerate(zip(plan, trials)):
         n, layout, observer = entry["trial"], entry["physical_layout"], entry["observer"]
-        key = (n, entry["source"], layout, observer) if cross else (n, layout, observer)
+        key = (n, entry["source"], layout, observer, entry.get("cache_state")) if cross else (n, layout, observer)
         enabled = layout != "disabled"
         if (key not in inventory or entry["status"] != "completed" or entry["result_index"] != i or
                 entry["enabled"] is not enabled or trial["trial"] != n or trial["physical_layout"] != layout or
@@ -146,11 +151,12 @@ def load_matrix(root):
         identity = {}
         if cross:
             source_role = entry["source"]
-            identity = source_identity({"source": source_role, "source_revision": revisions[source_role]})
+            identity = source_identity({"source": source_role, "source_revision": revisions[source_role],
+                                        "cache_state": entry.get("cache_state")})
             if (source_identity(trial) != identity or trial.get("common_source_preserved") is not True or
                     trial.get("binary_sha256") != retained_cross_binary(root, entry)):
                 raise ValueError("cross-revision trial source or binary identity differs")
-            transcript = root / str(n) / source_role / (layout + "-" + observer) / "model-transcript.json"
+            transcript = cross_trial_directory(root, entry) / "model-transcript.json"
         else:
             name = layout + "-" + observer if enabled else "disabled"
             transcript = root / str(n) / name / "model-transcript.json"
@@ -165,7 +171,8 @@ def load_matrix(root):
         raise ValueError("missing matched trial")
     return {"workload_sha256": sha256(source), "workload_status": report["status"],
             "template_manifest_sha256": common, "seeded_native_identity": seed,
-            **({"revisions": revisions} if cross else {})}, jobs
+            **({"revisions": revisions, **({"cache_protocol": config["cache_protocol"]}
+                                          if "cache_protocol" in config else {})} if cross else {})}, jobs
 
 
 def local_json(port, timeout, path, payload=None):

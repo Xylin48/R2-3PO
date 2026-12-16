@@ -12,22 +12,29 @@ from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_layout_matrix_summary import get_path, summarize_matrix
 
 
-def cross_revision_plan(repeat, observer):
+def cross_revision_plan(repeat, observer, cache_protocol="uncontrolled"):
     if type(repeat) is not int or repeat <= 0 or observer not in ("poll", "endpoints", "paired"):
         raise ValueError("invalid cross-revision workload plan")
+    if cache_protocol not in ("uncontrolled", "cold", "warm", "paired"):
+        raise ValueError("invalid cache protocol")
+    cache_states = ("cold", "warm") if cache_protocol == "paired" else (cache_protocol,)
     observers = ("poll", "endpoints") if observer == "paired" else (observer,)
-    modes = tuple((source, layout, mode)
+    modes = tuple((source, layout, mode, cache_state)
                   for source in ("baseline", "candidate")
                   for layout in (("disabled", "three-file") if source == "baseline" else
                                  ("disabled", "three-file", "four-file", "one-file"))
-                  for mode in (("poll",) if layout == "disabled" else observers))
+                  for mode in (("poll",) if layout == "disabled" else observers)
+                  for cache_state in cache_states)
     plan = []
     for n in range(1, repeat + 1):
         cycle, shift = divmod(n - 1, len(modes))
         ordered = modes if cycle % 2 == 0 else tuple(reversed(modes))
-        for source, layout, mode in ordered[shift:] + ordered[:shift]:
-            plan.append({"trial": n, "source": source, "physical_layout": layout,
-                         "observer": mode, "enabled": layout != "disabled"})
+        for source, layout, mode, cache_state in ordered[shift:] + ordered[:shift]:
+            entry = {"trial": n, "source": source, "physical_layout": layout,
+                     "observer": mode, "enabled": layout != "disabled"}
+            if cache_state != "uncontrolled":
+                entry["cache_state"] = cache_state
+            plan.append(entry)
     return plan
 
 
@@ -36,15 +43,23 @@ def sha256(value):
             all(c in "0123456789abcdef" for c in value))
 
 
-def retained_cross_binary(root, entry):
-    """Check the actual retained executable, not just two agreeing strings."""
+def cross_trial_directory(root, entry):
     n, source, layout, observer = (entry[k] for k in ("trial", "source", "physical_layout", "observer"))
     if (type(n) is not int or n <= 0 or source not in ("baseline", "candidate") or
             layout not in ("disabled", "three-file", "one-file", "four-file") or
             observer not in ("poll", "endpoints")):
         raise ValueError("invalid cross-revision binary path identity")
+    cache_state = entry.get("cache_state")
+    if cache_state not in (None, "cold", "warm"):
+        raise ValueError("invalid cross-revision cache path identity")
+    suffix = "-" + cache_state if cache_state is not None else ""
+    return Path(root) / str(n) / source / (layout + "-" + observer + suffix)
+
+
+def retained_cross_binary(root, entry):
+    """Check the actual retained executable, not just two agreeing strings."""
     root = Path(root).resolve(strict=True)
-    path = root / str(n) / source / (layout + "-" + observer) / "r2-offline-conversation"
+    path = cross_trial_directory(root, entry) / "r2-offline-conversation"
     if not path.is_file() or any(p.is_symlink() for p in (path, *path.parents)):
         raise ValueError("missing or aliased retained cross-revision binary")
     with path.open("rb") as stream:
@@ -62,7 +77,8 @@ def evaluate_cross_revision(report, expected_config, revisions):
     if type(actual) is not dict or set(actual) != set(expected_config) or any(
             type(actual[k]) is not type(v) or actual[k] != v for k, v in expected_config.items()):
         return ["requested cross-revision workload configuration differs"]
-    expected = cross_revision_plan(expected_config["repeat"], expected_config["drain_observer"])
+    expected = cross_revision_plan(expected_config["repeat"], expected_config["drain_observer"],
+                                   expected_config.get("cache_protocol", "uncontrolled"))
     planned, results = report.get("planned"), report.get("results")
     if type(planned) is not list or len(planned) != len(expected) or type(results) is not list:
         return ["cross-revision planned inventory differs"]
@@ -98,6 +114,18 @@ def evaluate_cross_revision(report, expected_config, revisions):
                 trial.get("common_source_preserved") is not True):
             return errors + ["cross-revision initialized source differs"]
         seed = identity
+        cache_state = wanted.get("cache_state")
+        if entry.get("cache_state") != cache_state or trial.get("cache_state") != cache_state:
+            return errors + ["completed trial cache identity differs"]
+        if cache_state is not None:
+            from r2_cognitive_cache_protocol import established_cache
+            from r2_cognitive_query_plan_workload import query_plan_errors
+            if not established_cache(trial.get("cache_start"), cache_state):
+                errors.append("initial database cache not established: " + str(wanted))
+            if expected_config["restart_before_drain"] and not established_cache(
+                    get_path(trial, ("restart", "cache_start")), cache_state):
+                errors.append("restart database cache not established: " + str(wanted))
+            errors.extend(query_plan_errors(trial.get("query_plans"), layout))
         legacy = source == "baseline"
         if trial.get("telemetry") != ("historical-baseline" if legacy else "candidate"):
             return errors + ["cross-revision telemetry scope differs"]
@@ -133,16 +161,17 @@ def evaluate_cross_revision(report, expected_config, revisions):
 def cross_revision_summary(results, planned):
     """Reuse full per-layout measurements without pooling source revisions."""
     groups = []
-    for source in ("baseline", "candidate"):
+    modes = {(entry["source"], entry.get("cache_state")) for entry in planned}
+    for source, cache_state in sorted(modes, key=lambda mode: (mode[0], mode[1] or "")):
         local_results, local_plan, global_indices = [], [], []
         for index, entry in enumerate(planned):
-            if entry["source"] != source:
+            if entry["source"] != source or entry.get("cache_state") != cache_state:
                 continue
             item = dict(entry)
             if item["status"] == "completed":
                 original = results[item["result_index"]]
-                if original["source"] != source:
-                    raise ValueError("cross-revision summary source differs")
+                if original["source"] != source or original.get("cache_state") != cache_state:
+                    raise ValueError("cross-revision summary source/cache differs")
                 item["result_index"] = len(local_results)
                 local_results.append(original)
             local_plan.append(item)
@@ -151,6 +180,6 @@ def cross_revision_summary(results, planned):
         for row in summary["groups"]:
             for status in row["statuses"]:
                 status["plan_index"] = global_indices[status["plan_index"]]
-            groups.append({"source": source, **row})
-    return {"scope": "descriptive per-trial measures by source revision; no pooled percentiles, speedup or cold-cache claim",
+            groups.append({"source": source, **({"cache_state": cache_state} if cache_state is not None else {}), **row})
+    return {"scope": "descriptive per-trial measures by source revision and observed/requested database cache state; no pooled percentiles or speedup",
             "groups": groups}

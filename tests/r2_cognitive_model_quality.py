@@ -113,6 +113,7 @@ def summarize_review(expected, reviewed):
         raise ValueError("review inventory differs")
     overall, layouts, scenarios = {}, {}, {}
     cross = "revisions" in expected["workload"]
+    controlled_cache = cross and expected["workload"].get("cache_protocol", "uncontrolled") != "uncontrolled"
     counts = Counter()
     for original, item in zip(originals, entries):
         if type(item) is not dict or (
@@ -130,7 +131,10 @@ def summarize_review(expected, reviewed):
             raise ValueError("explain failed or uncertain assessment")
         evidence = original["evidence"]
         layout, kind = evidence["layout"], evidence["scenario"]
-        key = (evidence["source"], layout, evidence["observer"]) if cross else layout
+        if controlled_cache:
+            key = (evidence["source"], evidence["cache_state"], layout, evidence["observer"])
+        else:
+            key = (evidence["source"], layout, evidence["observer"]) if cross else layout
         groups = (overall, layouts.setdefault(key, {}),
                   scenarios.setdefault(key, {}).setdefault(kind, {}))
         for axis, rating in ratings.items():
@@ -150,7 +154,15 @@ def summarize_review(expected, reviewed):
 
     status = ("incomplete" if counts["unreviewed"] else
               "reviewed_with_uncertainty" if counts["uncertain"] else "reviewed")
-    if cross:
+    if controlled_cache:
+        grouped, grouped_scenarios = {}, {}
+        for (source, cache, layout, observer), group in layouts.items():
+            grouped.setdefault(source, {}).setdefault(cache, {}).setdefault(layout, {})[observer] = summarize_group(group)
+            grouped_scenarios.setdefault(source, {}).setdefault(cache, {}).setdefault(layout, {})[observer] = {
+                kind: summarize_group(row) for kind, row in scenarios[(source, cache, layout, observer)].items()}
+        breakdown = {"by_source_cache_layout_observer": grouped,
+                     "by_source_cache_layout_observer_and_scenario": grouped_scenarios}
+    elif cross:
         grouped, grouped_scenarios = {}, {}
         for (source, layout, observer), group in layouts.items():
             grouped.setdefault(source, {}).setdefault(layout, {})[observer] = summarize_group(group)

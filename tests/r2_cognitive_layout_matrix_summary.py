@@ -7,6 +7,9 @@ import statistics
 # counters across restart: each delta is from its own observed interval.
 METRICS = {
     "startup_ms": ("startup_ms",),
+    "initial_first_foreground_ms": ("first_foreground_ms",),
+    "initial_subsequent_foreground_p50_ms": ("subsequent_foreground_latency", "p50_ms"),
+    "initial_subsequent_foreground_p95_ms": ("subsequent_foreground_latency", "p95_ms"),
     "foreground_elapsed_ms": ("foreground_resource_elapsed_ms",),
     "foreground_p50_ms": ("latency", "p50_ms"),
     "foreground_p95_ms": ("latency", "p95_ms"),

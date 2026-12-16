@@ -23,6 +23,7 @@ import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility_common import BASELINE, archive, REPO
 from r2_cognitive_cross_revision_plan import (
     cross_revision_plan, cross_revision_summary, evaluate_cross_revision, retained_cross_binary,
+    cross_trial_directory,
 )
 from r2_cognitive_layout_fixture import layout_flags
 from r2_cognitive_mixed_layout import prepare_template, verify_template
@@ -49,7 +50,8 @@ def execute(output, revisions, args, sources):
         raise RuntimeError("cross-revision acceptance requires assertions")
     expected = vars(args).copy()
     plan = [dict(entry, status="not_started")
-            for entry in cross_revision_plan(args.repeat, args.drain_observer)]
+            for entry in cross_revision_plan(args.repeat, args.drain_observer,
+                                             getattr(args, "cache_protocol", "uncontrolled"))]
     report = {"scope": __doc__, "revisions": revisions, "configuration": expected,
               "host": {"system": platform.system(), "release": platform.release(),
                        "machine": platform.machine(), "cpu_count": os.cpu_count(),
@@ -72,7 +74,8 @@ def execute(output, revisions, args, sources):
         for entry in plan:
             source, layout, observer = (entry[k] for k in ("source", "physical_layout", "observer"))
             enabled = entry["enabled"]
-            root = output / str(entry["trial"]) / source / (layout + "-" + observer)
+            root = cross_trial_directory(output, entry)
+            cache_state = entry.get("cache_state")
             stage = "compile"
             entry.update(status="started", stage=stage)
             retain_report(output, report)
@@ -87,7 +90,14 @@ def execute(output, revisions, args, sources):
                 entry["stage"] = stage
                 retain_report(output, report)
                 result = trial(root, binary, url, enabled, args, observer,
-                               layout=layout, template=common, legacy_telemetry=source == "baseline")
+                               layout=layout, template=common, legacy_telemetry=source == "baseline",
+                               cache_state=cache_state)
+                if cache_state is not None:
+                    stage = "query-plans"
+                    entry["stage"] = stage
+                    retain_report(output, report)
+                    from r2_cognitive_query_plan_workload import observe_query_plans
+                    result["query_plans"] = observe_query_plans(root / "workspace", layout, sources[source])
                 stage = "result-validation"
                 if result["binary_sha256"] != entry["binary_sha256"] or digest(binary) != entry["binary_sha256"]:
                     raise ValueError("executed binary identity changed")
@@ -100,6 +110,7 @@ def execute(output, revisions, args, sources):
                 entry.update(status="failed", stage=stage, failure=failure(stage, error))
                 report["failures"].append({"trial": entry["trial"], "source": source,
                                            "physical_layout": layout, "observer": observer,
+                                           **({"cache_state": cache_state} if cache_state is not None else {}),
                                            **entry["failure"]})
             finally:
                 # A failed private trial does not prevent independent
@@ -153,11 +164,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--cache-protocol", choices=("uncontrolled", "cold", "warm", "paired"),
+                        default="uncontrolled",
+                        help="Establish and measure per-file database page residency before each original host start; paired doubles the matched trial matrix.")
     parser.add_argument("--execute-archive", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("workload_args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     forwarded = args.workload_args[1:] if args.workload_args[:1] == ["--"] else args.workload_args
     workload = parse_workload_args(forwarded)
+    if args.cache_protocol != "uncontrolled":
+        workload.cache_protocol = args.cache_protocol
     output = args.output_dir.absolute()
     if (not __debug__ or not private_directory(output) or not workload.layout_matrix or
             workload.output_dir is not None):
@@ -179,7 +195,8 @@ def main():
     run = output / "run"
     run.mkdir()
     argv = [sys.executable, "-E", "-s", "-B", str(candidate / DRIVER),
-            "--execute-archive", "--candidate", new, "--output-dir", str(run), "--", *forwarded]
+            "--execute-archive", "--candidate", new, "--output-dir", str(run),
+            "--cache-protocol", args.cache_protocol, "--", *forwarded]
     env = os.environ.copy()
     env.pop("PYTHONOPTIMIZE", None)
     child = subprocess.run(argv, cwd=candidate, env=env)
