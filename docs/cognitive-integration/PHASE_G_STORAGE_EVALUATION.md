@@ -3632,3 +3632,85 @@ G01/G07/G11 open, G12 deferred. No whole-workbook percentage is inferred
 from source modifications. Continue existing acceptance dependencies;
 no main merge, physical deployment, layout authorization or deferred
 subsystem integration.
+
+### 870ry–870s0: G11 pinned configuration, G08/G09 native source faults, G11 quality review
+
+16 December 2026. Candidate continuation from f01fac4; three source commits:
+- a78203905bc544517609ec7748daa1682b703925: extract the actual V40
+  argument parser into r2_cognitive_workload_args.py and independently
+  parse the requested workload before launching the archived driver.
+  The returned configuration must match the requested values and types
+  for all 16 controls; a reduced workload cannot qualify as the original
+  request. Retain requested_configuration separately. Preserve the
+  original parser defaults, validation and direct-driver entry point.
+- 64b4edfb1aec899782a2aeaad81c347c66907d07: extend the installed native
+  adoption matrix with missing and malformed source cases at boundary 3.
+  In each independently restored private layout, remove the exact first
+  root or inject an embedded NUL into its utterance; preserve all
+  unrelated native rows and the common source. The deletion uses one
+  transaction, exact counts and foreign-key checking; unintended
+  cascades cause rollback. Read canonical source revision from the
+  appropriate layout owner. A missing source must acquire missing
+  status/known state, null digest and no current receipt; a malformed
+  source must acquire a changed digest and must not leak the sentinel
+  into answer system context. Stale adoption must not publish. Compare
+  fault evidence across layouts. Existing corrected source case uses
+  the same source fault machinery. Six scenarios x three layouts x
+  two build modes define 36 host cases (12 additional), not executions.
+- b95ba7be8aed73af5e1e2a714fa90b3af137093c: evidence-bound real-model
+  quality review module and regression suite. Prepare immutable evidence
+  identities from the actual replay summary, replies and workload;
+  explicitly review task correctness, grounding, native attribution and
+  continuity. Separate pass/fail/uncertain/unassessed, require notes for
+  failure/uncertainty, and calculate rates only on assessed answers.
+  Review cannot alter evidence, fabricate missing responses or authorize
+  topology selection. Explicit review is an implementation choice,
+  not a claim of an already completed human assessment.
+
+Local execution evidence (11 scoped unittest methods, all passed):
+* G11 controls: four methods using exact argument module blob
+  0d3b4885412cee99376071c26e498df9374f52ff and configuration guard
+  extract 535/71f49e1a. Cover defaults/explicit values and JSON round
+  trip, reduced matrix, missing/changed controls/type mismatch and
+  invalid CLI. Pinned runner blob fa11dcbfbeee568b28c17961ecde54bfcff14d38;
+  committed suite ea873a22423b9fb909e56b74d5b022f1cd59e270 is not
+  independently executed in its full archived-driver integration here.
+* Native source fault: three methods using real SQLite shell schemas
+  and exact helper extracts 5242/7ecb6e9c (fault helpers),
+  921/07f2449d (native snapshot), 976/4fc75490 (layout).
+  Covers three mutations, rollback for unintended cascade and canonical
+  role revision reads. Mixed source blob
+  60a69e27c63b6a2af817e5576df89888ea2fedd2, test blob
+  831a03cbe45f0939e1b75fd85b1206e6e529749b. Comparator extract
+  4230/a76156b9 inspected, not executed. Actual original C scheduler,
+  host binaries and full matrix remain unexecuted.
+* Quality review: four committed unittest methods with exact module
+  4b99c506bd4d34118f2c8b3bd2cb2e41b82402a5 and test
+  3705a0c38028e07a294315da5efffeb5c714741d, replay helper extract
+  1989/9078ad27 from 5d242a7daa25f24927db5db8b06b0f8ea208c1ca.
+  Covers no automatic score, uncertainty denominator, tampering and
+  unmatched replay identity. Full matrix loader was not invoked; a
+  fail-on-call stub was supplied for it. No actual model inference or
+  reviewed answer quality has been measured.
+
+Reproduce committed suites in exact complete candidate:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_reproducible_workload_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_mixed_adoption_matrix_test.py -v
+python3 -B -m unittest discover -s tests -p r2_cognitive_model_quality_test.py -v
+```
+After real matched workload and real replay outputs exist:
+```sh
+python3 tests/r2_cognitive_model_quality.py --workload-root "$out/v40-restart" --replay-root "$out/replay" --output "$out/review.json"
+# Review exact evidence and save assessed ratings to review-edited.json.
+python3 tests/r2_cognitive_model_quality.py --workload-root "$out/v40-restart" --replay-root "$out/replay" --review "$out/review-edited.json" --output "$out/quality.json"
+```
+Local Git DNS and libpulse pkg-config checks remain blocked; GitHub
+source commits and isolated Python/SQLite tests work. All acceptance
+gates remain unchanged: 3 scoped passes (G05/G06/G10), 5 partial
+(G02/G03/G04/G08/G09), 3 open (G01/G07/G11), G12 deferred. No
+whole-phase implementation percentage, actual native acceptance or
+topology selection inferred. Continue the existing G07/G09 initialized
+native checkpoint integration of durable publication/ACK failure cuts
+and the remaining exact native, V40 and actual model acceptance.
+No main merge, deployment or deferred subsystem integration.

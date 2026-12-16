@@ -13539,3 +13539,15 @@ executables, full restore/host matrices, real-model quality and resource
 acceptance remain unexecuted locally. See PHASE_G_STORAGE_EVALUATION.md
 870rv–870rx for evidence, limits, reproduction commands and unchanged
 fixed gate ledger. No production dispatch/storage selection or main merge.
+
+870ry–870s0: G11 independent pinned requested configuration (a782039),
+G08/G09 matched installed source missing/malformed faults (64b4edf),
+G11 evidence-bound real-model answer quality review (b95ba7b).
+Four control, three SQLite fault-helper and four committed review
+methods passed locally (11 scoped tests); full archived/host integration,
+actual inference and native/resource acceptance unexecuted. Six semantic
+scenarios x three layouts x ordinary/sanitized builds defined, not
+credited. Exact sources, execution scope and commands in
+PHASE_G_STORAGE_EVALUATION.md 870ry–870s0. Fixed gate ledger unchanged:
+3 scoped passes, 5 partial, 3 open, G12 deferred. Local DNS/libpulse
+unavailable. Continue initialized native G07/G09 fault-chain integration.
