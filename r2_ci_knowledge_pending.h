@@ -169,12 +169,14 @@ static inline int r2_ci_knowledge_pending_ack(sqlite3 *work,const R2CIKnowledgeO
 
 /* 1 unchanged admissible utterance, 0 changed, 2 temporarily unavailable,
  * -1 source/registry error. Source reads never span a write transaction. */
-static inline int r2_ci_knowledge_source_current_using(sqlite3 *index,const R2CIKnowledgeOperation *o,
-    size_t i,R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected)
+static inline int r2_ci_knowledge_source_current_checked_using(sqlite3 *index,const R2CIKnowledgeOperation *o,
+    size_t i,R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,
+    const R2CITurnIndexBinding *binding)
 {
-    if(!index || !o || i>=o->count || !read || (layout && !sqlite3_get_autocommit(index))) return -1;
+    if(!index || !o || i>=o->count || !read || (layout && !sqlite3_get_autocommit(index)) ||
+        (layout && binding)) return -1;
     const R2CIRevision *expected=&o->sources[i];
-    R2CIRevision current={0};R2CITurnResult rc=r2_ci_turn_refresh_using(index,NULL,&expected->key,read,source,layout,layout_expected,&current);
+    R2CIRevision current={0};R2CITurnResult rc=r2_ci_turn_refresh_using(index,binding,&expected->key,read,source,layout,layout_expected,&current);
     if(rc==R2_CI_TURN_ERROR) return -1;
     if(rc==R2_CI_TURN_STALE || rc==R2_CI_TURN_INCOMPLETE) return 0;
     if(rc!=R2_CI_TURN_OK) return 2;
@@ -189,12 +191,17 @@ static inline int r2_ci_knowledge_source_current_using(sqlite3 *index,const R2CI
         for(size_t j=0;j<2;j++) if(o->decision.slot[j]==i+1)
             valid=o->decision.offset[j]<=f->length && o->decision.length[j]<=f->length-o->decision.offset[j];
     r2_evidence_scoped_release(&p);
-    if(layout) {
+    if(layout || binding) {
         if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-        if(r2_ci_finish(index,layout(index,layout_expected))) return -1;
+        int owned=layout?layout(index,layout_expected):r2_ci_turn_index_bound(index,binding);
+        if(r2_ci_finish(index,owned)) return -1;
     }
     return !same?2:valid?1:0;
 }
+
+static inline int r2_ci_knowledge_source_current_using(sqlite3 *index,const R2CIKnowledgeOperation *o,
+    size_t i,R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected)
+{return r2_ci_knowledge_source_current_checked_using(index,o,i,read,source,layout,layout_expected,NULL);}
 
 static inline int r2_ci_knowledge_source_current(sqlite3 *index,const R2CIKnowledgeOperation *o,
     size_t i,R2CISourceReader read,void *source)
@@ -211,17 +218,20 @@ typedef struct {
 
 /* Refresh a real native dependency, including the sensory-index mirror.
  * A resolved mirror is not read as a second user utterance. */
-static inline int r2_ci_knowledge_manifest_source_observe_using(sqlite3 *index,const R2CIRevision *expected,
-    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,R2CIRevision *receipt)
+static inline int r2_ci_knowledge_manifest_source_observe_checked_using(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,
+    const R2CITurnIndexBinding *binding,R2CIRevision *receipt)
 {
-    if(!expected) return -1;
+    if(!expected || (binding && (layout || !r2_ci_turn_index_bound(index,binding)))) return -1;
     R2CIRegistryOwner owner={0};
-    int n=r2_ci_registry_probe_using(index,expected->key.owner,read,source,layout,layout_expected,NULL,NULL,&owner);
+    int n=r2_ci_registry_probe_using(index,expected->key.owner,read,source,layout,layout_expected,
+        binding?r2_ci_turn_index_bound:NULL,binding,&owner);
     if(n<0) return -1;
     if(n || owner.status!=R2_CI_RESOLVED) return 2;
     if(memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return 0;
     R2CIRevision now={0};R2EvidenceScopedPage p={0};
-    n=r2_ci_revision_refresh_using(index,&expected->key,read,source,layout,layout_expected,NULL,NULL,&now,&p);
+    n=r2_ci_revision_refresh_using(index,&expected->key,read,source,layout,layout_expected,
+        binding?r2_ci_turn_index_bound:NULL,binding,&now,&p);
     int result=2;
     if(n<0) result=-1;
     else if(!n) {
@@ -241,8 +251,13 @@ static inline int r2_ci_knowledge_manifest_source_observe_using(sqlite3 *index,c
         if(observed!=R2_CI_RESOLVED) return 2;
         if(receipt) *receipt=now;
     }
+    if(binding && !r2_ci_turn_index_bound(index,binding)) return -1;
     return result;
 }
+
+static inline int r2_ci_knowledge_manifest_source_observe_using(sqlite3 *index,const R2CIRevision *expected,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,R2CIRevision *receipt)
+{return r2_ci_knowledge_manifest_source_observe_checked_using(index,expected,read,source,layout,layout_expected,NULL,receipt);}
 
 static inline int r2_ci_knowledge_manifest_source_observe(sqlite3 *index,const R2CIRevision *expected,
     R2CISourceReader read,void *source,R2CIRevision *receipt)
@@ -282,6 +297,11 @@ static inline int r2_ci_knowledge_pending_step_sweep_range(const R2CICoordinator
     found=r2_ci_knowledge_result_read_tx(index,&o,&result);
     if(r2_ci_finish(index,found>=0)) return -1;
     R2CIKnowledgeIntentState next=found?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_PENDING;
+    /* Bind both the target and change journal inside each original
+       native observation commit, not only the later result transaction.
+       The layout callback has different namespace semantics; keep the
+       original three-role path on its existing unprefixed names. */
+    R2CITurnIndexBinding owner={.target=&binding->target,.journal=&binding->journal};
     if(!found) {
         int ready=1;
         if(o.expanded.receipt) {
@@ -296,7 +316,8 @@ static inline int r2_ci_knowledge_pending_step_sweep_range(const R2CICoordinator
                API may synchronously finish a bounded operation. */
             size_t limit=sweep?cursor->next+1:m->count;
             for(;cursor->next<limit;cursor->next++) {
-                int n=r2_ci_knowledge_manifest_source_current(index,&m->sources[cursor->next].source,read,source);
+                int n=r2_ci_knowledge_manifest_source_observe_checked_using(index,
+                    &m->sources[cursor->next].source,read,source,NULL,NULL,&owner,NULL);
                 if(n<0) {*cursor=(R2CIKnowledgeSweep){0};return -1;}
                 if(n!=1) {
                     if(!n) next=R2_CI_KINTENT_OBSOLETE;
@@ -310,14 +331,15 @@ static inline int r2_ci_knowledge_pending_step_sweep_range(const R2CICoordinator
         } else {
             if(sweep) *sweep=(R2CIKnowledgeSweep){0};
             for(size_t i=0;i<o.count;i++) {
-                int n=r2_ci_knowledge_source_current(index,&o,i,read,source);
+                int n=r2_ci_knowledge_source_current_checked_using(index,&o,i,read,source,NULL,NULL,&owner);
                 if(n<0) return -1;
                 if(!n) {next=R2_CI_KINTENT_OBSOLETE;ready=0;break;}
                 if(n!=1) ready=0;
             }
         }
         if(ready) {
-            if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+            if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
+                sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
             int n=r2_ci_knowledge_result_commit_tx(index,&o,&result);
             if(n==0) {
                 if(r2_ci_finish(index,1)) return -1;
@@ -329,7 +351,9 @@ static inline int r2_ci_knowledge_pending_step_sweep_range(const R2CICoordinator
         }
     }
     if(sweep) *sweep=(R2CIKnowledgeSweep){0};
-    if(next!=R2_CI_KINTENT_PENDING && r2_ci_knowledge_pending_ack(work,&o,next)) return -1;
+    if(next!=R2_CI_KINTENT_PENDING &&
+        (r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
+         r2_ci_knowledge_pending_ack(work,&o,next))) return -1;
     *receipt=o.receipt;*state=next;return 1;
 }
 static inline int r2_ci_knowledge_pending_step_sweep(const R2CICoordinator *binding,
