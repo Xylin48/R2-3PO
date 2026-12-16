@@ -59,9 +59,44 @@ def stage_state(path, manifest):
     )
 
 
+def delivery_fault_chain(call, read_state, operation, total, positions):
+    """Verify existing C failure modes at one independently restored boundary 3."""
+    positions = tuple(positions)
+    assert positions and positions[0] == 1 and len(set(positions)) == len(positions)
+    assert read_state() == ([(operation, 1)], [], [], [])
+
+    def step(mode, status, visits, position, reads):
+        result, cut, transfer = call(mode, expected_status=status)
+        assert (result, transfer) == ((status, visits, position, reads), 0), (mode, result)
+        return cut, read_state()
+
+    _, unavailable = step("unavailable", 0, 1, 0, 1)
+    assert unavailable == ([(operation, 1)], [], [], [])
+    _, prefix = step("prefix", 1, 1, 1, 2)
+    assert prefix[:3] == ([(operation, 1)], [], [])
+    assert [row[0] for row in prefix[3]] == [positions[0]]
+    _, denied = step("publish-deny", -1, total + 1, total, 2 * len(positions))
+    assert denied[:3] == ([(operation, 1)], [], [])
+    assert tuple(row[0] for row in denied[3]) == positions
+    assert denied[3][0][1] > prefix[3][0][1]
+    assert denied[3][0][2:] == prefix[3][0][2:]
+    committed_cut, committed = step("ack-deny", 6, total + 1, total, 2 * len(positions))
+    assert committed[0] == [(operation, 1)]
+    assert len(committed[1]) == len(committed[2]) == 1
+    assert tuple(row[0] for row in committed[3]) == positions
+    for prior, current in zip(denied[3], committed[3]):
+        assert current[1] > prior[1] and current[2:] == prior[2:]
+    final_cut, acknowledged = step("normal", 4, 1, 0, 0)
+    assert final_cut == committed_cut
+    assert acknowledged == ([(operation, 2)], *committed[1:])
+    return (4, 1, 0, 0), final_cut, 0
+
+
 def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, native_memory="native.db",
-                    initialized=False, *, journal, evidence_path=None):
+                    initialized=False, *, journal, evidence_path=None, fault_chain=False):
     """Execute the original detached C lane after publication, never on the sealed snapshot."""
+    if fault_chain and (boundary != 3 or not initialized):
+        raise ValueError("fault chain requires restored initialized boundary 3")
     roles = tuple(f"{role}.db" for role in prepared.ROLES)
     natives = tuple(f"native/{name}" for name in native_names)
     markers = (prepared.MANIFEST, f"native/{prepared.WITNESS}")
@@ -104,7 +139,7 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
             *(str(root / f"{role}.db") for role in prepared.ROLES), str(native),
             ]
     ordinal = 0
-    def call(mode="normal"):
+    def call(mode="normal", *, expected_status=4):
         nonlocal ordinal
         ordinal += 1
         observed = continuation_receipt(root, roles, natives, markers, journal, initial)
@@ -127,7 +162,7 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
             assert len(result) == 5, (boundary, result)
             transfer, *result = result
             result = tuple(result)
-        assert len(result) == 4 and result[0] == 4, (boundary, result)
+        assert len(result) == 4 and result[0] == expected_status, (boundary, mode, result)
         with (closing(open_role(root, "episodic")) as source,
               closing(open_role(root, "knowledge")) as target):
             check_cut(source, target, *delivery.identity()[-2:], delivery.identity())
@@ -138,7 +173,37 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
         observed = continuation_receipt(root, roles, natives, markers, journal, initial)
         retain("child-verified", ordinal=ordinal, mode=mode, receipt=observed)
         return result, current, transfer
-    first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
+    if fault_chain:
+        source_frames = {row[0]: row for row in original_stage[2] if row[1] == 1}
+
+        def fault_state():
+            state = operation_state(root, receipt, manifest)
+            assert stage_state(work, manifest) == original_stage
+            assert stage_state(root / "knowledge.db", manifest) == original_stage
+            # Delivery observations must still bind the canonical source
+            # revision and digest, not merely have the expected count.
+            observations = read_rows(root / "knowledge.db",
+                "SELECT position,observation,revision,digest FROM ci_extended_delivery_source_v1 "
+                "WHERE manifest=? ORDER BY position", (manifest,))
+            for position, observation, revision, digest in observations:
+                frame = source_frames[position]
+                current = read_rows(root / "episodic.db",
+                    "SELECT observation,revision,digest FROM ci_source_revision "
+                    "WHERE generation=? AND owner=? AND native_id=?", frame[3:6])
+                assert len(current) == 1 and current[0][0] >= observation
+                assert current[0][1:] == (revision, digest)
+            if state[1]:
+                assert read_rows(root / "knowledge.db",
+                    "SELECT operation FROM ci_extended_result_v1 WHERE manifest=?", (manifest,)) == [(operation,)]
+                assert read_rows(root / "knowledge.db",
+                    "SELECT sources FROM ci_extended_delivery_proof_v1 WHERE manifest=?", (manifest,)) == [(len(source_frames),)]
+            return (*state[:3], observations)
+
+        first, final_cut, transfer = delivery_fault_chain(
+            call, fault_state, operation, total, source_frames)
+        retain("fault-chain-acknowledged", source_frames=len(source_frames))
+    else:
+        first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
     assert transfer == ({1: 2 * total + 2, 2: 2 * total - 1}.get(boundary, 0)), (boundary, total, transfer)
     finished_stage = stage_state(root / "knowledge.db", manifest)
     # Match the complete independently verified cursor and its checksum,
@@ -148,7 +213,7 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
     assert after[0] == [(operation, 2)] and len(after[1]) == len(after[2]) == 1 and after[3]
     if boundary == 4:
         assert first == (4, 1, 0, 0) and final_cut == cut and after[1:] == before[1:]
-    else:
+    elif not fault_chain:
         assert first[1] > 1 and first[2] > 0 and first[3] > 0
     # Exact receipt replay is not allowed to mutate any other cognitive
     # row (workspace generation, queue, source journal or learned state).
@@ -321,6 +386,19 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                 actual = resume_extended(extended_binary, restored, cut, delivery, boundary, native_names,
                                          native_memory, initialized, journal=journal, evidence_path=continuation_log)
                 assert actual == expected, (boundary, journal, actual, expected)
+                if initialized and boundary == 3:
+                    # Keep the ordinary live/restored comparison intact.
+                    # Faults deliberately advance observations, so exercise
+                    # them on another exact restoration of the same seal.
+                    faulted = base / "faulted"
+                    assert prepared.restore_set(snapshot, faulted, selected, verifier=verify) == delivery
+                    assert prepared.record(faulted, cut, native_names, initialized) == selected
+                    configure_journal(faulted, db_names, journal)
+                    assert dump(faulted) == original
+                    resume_extended(extended_binary, faulted, cut, delivery, boundary, native_names,
+                                    native_memory, initialized, journal=journal,
+                                    evidence_path=base / "fault-receipts.jsonl", fault_chain=True)
+                    assert prepared.checked_record(snapshot, selected)[0] == cut
                 assert prepared.checked_record(snapshot, selected)[0] == cut
                 for name, receipt in seed_receipts.items():
                     native_input_receipt(seed / name, receipt["journal"], receipt)
