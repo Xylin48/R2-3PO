@@ -251,7 +251,8 @@ static void recall(Fixture *f,int64_t id,const char *phase,struct json_object *r
             v.historical_roots==53 && v.synthesis[0] && v.feedback_anchor.key.id>0);
     else {
         assert(!v.historical_roots && !v.synthesis[0] && !v.feedback_anchor.key.id);
-        if(!strcmp(phase,"recall-disputed")) assert(v.adoption.state==R2_CI_ADOPTION_DISPUTED);
+        if(!strcmp(phase,"recall-disputed") || !strcmp(phase,"recall-committed"))
+            assert(v.adoption.state==R2_CI_ADOPTION_DISPUTED);
         else {
             assert(v.adoption.state==R2_CI_ADOPTION_RECONSIDER);
             if(!strcmp(phase,"recall-revised")) assert(v.verified<v.sources);
@@ -340,21 +341,62 @@ static void feedback_offer(Fixture *f,int64_t cue,struct json_object *report)
     add(report,"turn",json_object_new_int64(turn));add(report,"prior_text",json_object_new_string(in.user[0]));
     add(report,"current_text",json_object_new_string(in.user[1]));add(report,"response",reply);
 }
-static void feedback_deliver(Fixture *f,int64_t receipt,struct json_object *report)
+/* The real destination transaction must finish before the independent
+ * workspace ACK. Do not add a TEMP trigger to a layout-bound catalog:
+ * a commit hook scoped to the exact updated receipt denies only that ACK.
+ * SQLite performs the rollback; the already committed evidence remains. */
+typedef struct {int64_t receipt;int armed,updates,denied;} FeedbackFault;
+static void feedback_ack_updated(void *ctx,int action,const char *db,const char *table,sqlite3_int64 row)
 {
+    FeedbackFault *f=ctx;
+    if(action==SQLITE_UPDATE && db && table && !strcmp(db,"main") &&
+        !strcmp(table,"ci_concept_reasoning") && row==f->receipt) {
+        f->armed=1;f->updates++;
+    }
+}
+static int feedback_ack_commit(void *ctx)
+{
+    FeedbackFault *f=ctx;
+    if(!f->armed) return 0;
+    f->armed=0;f->denied++;return 1;
+}
+static int feedback_unavailable(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    Fixture *f=ctx;
+    (void)owner;(void)after;(void)through;(void)limit;
+    f->reads++;*out=(R2EvidenceScopedPage){0};return -1;
+}
+static void feedback_deliver(Fixture *f,int64_t receipt,const char *phase,struct json_object *report)
+{
+    int fail=!strcmp(phase,"feedback-deliver-fail");
+    FeedbackFault fault={.receipt=receipt};
+    if(fail) {
+        sqlite3_update_hook(f->work,feedback_ack_updated,&fault);
+        sqlite3_commit_hook(f->work,feedback_ack_commit,&fault);
+    }
+    R2CISourceReader read=fail?reader:feedback_unavailable;
     if(f->layout==FOUR) {
         R2CIPreparedClassificationReport r={0};
-        assert(r2_ci_prepared_classification_process(&f->prepared,f->quota,receipt,reader,f,NULL,NULL,&r)==R2_CI_PREPARED_CLASS_PROGRESS &&
-            r.receipt==receipt && r.state==R2_CI_REASON_APPLIED);
+        R2CIPreparedClassificationStatus n=r2_ci_prepared_classification_process(&f->prepared,f->quota,receipt,read,f,NULL,NULL,&r);
+        if(fail) assert(n==R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED && r.receipt==receipt);
+        else assert(n==R2_CI_PREPARED_CLASS_PROGRESS && r.receipt==receipt && r.state==R2_CI_REASON_APPLIED);
     } else {
         R2CIReasoningReceipt r={0};
-        int n=f->layout==ONE?r2_ci_single_file_reasoning_step(f->combined,&f->expected,receipt-1,receipt,reader,f,&r):
+        int n=f->layout==ONE?r2_ci_single_file_reasoning_step(f->combined,&f->expected,receipt-1,receipt,read,f,&r):
             r2_ci_reasoning_pending_step_range(&f->legacy.recurrent.maintenance,f->legacy.work,f->legacy.queue,f->legacy.index,
-                receipt-1,receipt,reader,f,&r);
-        assert(n==1 && r.id==receipt && r.state==R2_CI_REASON_APPLIED && r.decision.polarity==-1);
+                receipt-1,receipt,read,f,&r);
+        if(fail) assert(n==-1);
+        else assert(n==1 && r.id==receipt && r.state==R2_CI_REASON_APPLIED && r.decision.polarity==-1);
     }
+    if(fail) {
+        sqlite3_update_hook(f->work,NULL,NULL);
+        sqlite3_commit_hook(f->work,NULL,NULL);
+        assert(fault.updates==1 && fault.denied==1 && !fault.armed && f->reads>0 && derived_idle(f));
+    } else assert(!f->reads);
     add(report,"receipt",json_object_new_int64(receipt));
-    add(report,"applied",json_object_new_boolean(1));
+    add(report,"applied",json_object_new_boolean(!fail));
+    add(report,"ack_commit_denied",json_object_new_boolean(fail));
 }
 
 int main(int argc,char **argv)
@@ -365,9 +407,9 @@ int main(int argc,char **argv)
     const char *phase=argv[3];
     struct json_object *report=json_object_new_object();assert(report);
     add(report,"phase",json_object_new_string(phase));
-    if(!strncmp(phase,"recall",6) || !strcmp(phase,"feedback-offer") || !strcmp(phase,"feedback-deliver")) {
+    if(!strncmp(phase,"recall",6) || !strcmp(phase,"feedback-offer") || (!strcmp(phase,"feedback-deliver") || !strcmp(phase,"feedback-deliver-fail"))) {
         if(!strcmp(phase,"feedback-offer")) feedback_offer(f,id,report);
-        else if(!strcmp(phase,"feedback-deliver")) feedback_deliver(f,id,report);
+        else if(!strcmp(phase,"feedback-deliver") || !strcmp(phase,"feedback-deliver-fail")) feedback_deliver(f,id,phase,report);
         else recall(f,id,phase,report);
         add(report,"native_reads",json_object_new_int(f->reads));
         close_fixture(f);free(f);

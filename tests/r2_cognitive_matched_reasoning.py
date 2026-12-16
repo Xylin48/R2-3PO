@@ -468,8 +468,21 @@ def feedback_after_delivery(case, binaries, texts, installed, thread, prior, tim
                 "pending response rewrote history or reached destination before delivery")
     # Every query starts a new executable; delivery necessarily reopens
     # the exact pending operation from disk rather than retaining a model decision.
+    failed = query("feedback-deliver-fail", receipt)
+    require(failed["receipt"] == receipt and failed["ack_commit_denied"] and not failed["applied"],
+            "workspace acknowledgment did not fail at the exact commit boundary")
+    with closing(ro(case["work"])) as w, closing(ro(case["index"])) as i:
+        require(w.execute("SELECT status FROM main.ci_concept_reasoning WHERE id=?", (receipt,)).fetchone() == (1,),
+                "failed acknowledgment did not retain the pending operation")
+        committed = i.execute("SELECT * FROM main.ci_candidate_evidence ORDER BY id").fetchall()
+        require(committed[:-1] == old_evidence and len(committed) == len(old_evidence) + 1,
+                "destination did not retain exactly one committed contradiction before acknowledgment")
+    committed_context = query("recall-committed", cue)
+    require(not committed_context["current"] and committed_context["receipt"] == prior["receipt"],
+            "committed contradiction was not visible before independent acknowledgment")
     delivered = query("feedback-deliver", receipt)
-    require(delivered["receipt"] == receipt and delivered["applied"], "original classification delivery did not acknowledge")
+    require(delivered["receipt"] == receipt and delivered["applied"] and delivered["native_reads"] == 0 and
+            not delivered["ack_commit_denied"], "original classification delivery did not replay the committed result without native reads")
     disputed = query("recall-disputed", cue)
     require(not disputed["current"] and not disputed["historical_roots"] and not disputed["feedback_anchor"] and
             disputed["receipt"] == prior["receipt"], "later contradiction did not revise the original interpretation")
@@ -482,7 +495,7 @@ def feedback_after_delivery(case, binaries, texts, installed, thread, prior, tim
                 w.execute("SELECT status FROM main.ci_concept_reasoning WHERE id=?", (receipt,)).fetchone() == (2,),
                 "original reasoning history or new acknowledgment differs")
         observed = i.execute("SELECT * FROM main.ci_candidate_evidence ORDER BY id").fetchall()
-        require(observed[:-1] == old_evidence and len(observed) == len(old_evidence) + 1,
+        require(observed == committed and observed[:-1] == old_evidence and len(observed) == len(old_evidence) + 1,
                 "contradiction lost or duplicated earlier classification evidence")
         evidence = i.execute("SELECT e.polarity,r.native_id,e.root_rev,e.root_digest FROM main.ci_candidate_evidence e "
                              "JOIN main.ci_ref r ON r.id=e.root WHERE e.id=(SELECT max(id) FROM main.ci_candidate_evidence)").fetchone()
@@ -495,7 +508,7 @@ def feedback_after_delivery(case, binaries, texts, installed, thread, prior, tim
                 db.execute(f"SELECT user_text FROM {table} WHERE event_id=?", (new_id,)).fetchone() == ("I changed my preference",),
                 "later experience or earlier native rows changed during classification")
     return {"formation": formation, "pending": pending_context, "decision": normalized,
-            "delivery": delivered, "disputed": disputed, "native_appended": appended,
+            "ack_failure": failed, "committed": committed_context, "delivery": delivered, "disputed": disputed, "native_appended": appended,
             "source": {"native_id": new_id, "revision": source["revision"], "digest": source["digest"]}}
 
 
@@ -508,7 +521,7 @@ def resource_summaries(cases, journals, repeat):
             "resource trial identity/order differs from requested matrix")
     phase_names = [f"{n:03d}-{phase}" for n, (phase, _) in enumerate(PHASES)]
     operations = [*phase_names, "delivery", "recall", "recall-revised", "feedback-offer",
-                  "recall-pending", "feedback-save", "feedback-deliver", "recall-disputed"]
+                  "recall-pending", "feedback-save", "feedback-deliver-fail", "recall-committed", "feedback-deliver", "recall-disputed"]
     groups = {}
     for case in cases:
         require(case["status"] == "completed" and
@@ -632,7 +645,7 @@ def execute(base, revision, args):
                 case["record"]["foreground"] = recall
                 feedback = feedback_after_delivery(case, binaries, texts, template is not None, thread, recall["current"], args.timeout)
                 semantic = {k: ({n: v for n, v in feedback[k].items() if n != "native_reads"})
-                            for k in ("formation", "pending", "decision", "delivery", "disputed", "source")}
+                            for k in ("formation", "pending", "decision", "ack_failure", "committed", "delivery", "disputed", "source")}
                 require(reference_feedback is None or reference_feedback == semantic, "matched later-experience revision differs")
                 reference_feedback = semantic
                 case["record"]["later_experience"] = feedback
