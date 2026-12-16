@@ -92,7 +92,7 @@ def declared_tables():
     return result
 
 
-def compare_runtime_inventory(catalog):
+def compare_runtime_inventory(catalog, *, source_root=None, complete_objects=False):
     """Retain exact table differences and unresolved actual catalog evidence.
 
     This is an acceptance-fixture comparison, not a runtime initializer or
@@ -124,6 +124,19 @@ def compare_runtime_inventory(catalog):
     observed_shared = {name: sorted(owners) for name, owners in catalog["table_name_collisions"].items()}
     if shared != observed_shared:
         errors.append("original role-local table collisions differ")
-    return {"status": "matched" if not errors else "different", "errors": errors, "roles": roles,
-            "source_table_name_collisions": shared,
-            "scope": "source table ownership and actual catalog completeness; not native application equivalence"}
+    report = {"errors": errors, "roles": roles, "source_table_name_collisions": shared,
+              "scope": "source table ownership and actual catalog completeness; not native application equivalence"}
+    if complete_objects:
+        from r2_cognitive_runtime_objects import compare_schema_ownership, source_receipt
+        ownership = compare_schema_ownership(catalog, expected)
+        report["explicit_schema_ownership"] = ownership
+        errors.extend(ownership["errors"])
+        if source_root is None:
+            raise ValueError("complete original catalog comparison requires exact initializer source root")
+        source = source_receipt(source_root)
+        report["initializer_source"] = source
+        if source["status"] != "matched":
+            errors.append("original reviewed initializer sources differ")
+        report["scope"] = "original explicit schema object/FK ownership and source binding; not native executable equivalence"
+    report["status"] = "matched" if not errors else "different"
+    return report
