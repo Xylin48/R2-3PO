@@ -438,6 +438,9 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
     try:
         catalog = capture_initialized_catalog(base, snapshot, seal, source_root=source_root)
         catalog_status = catalog["original_runtime_source_comparison"]["status"]
+        boundary_status = catalog.get("original_application_boundaries", {}).get("status", "unverified")
+        if boundary_status != "matched":
+            catalog_status = "incomplete-application-boundaries"
         native_catalog_status = catalog["native_catalog_completeness"]["status"]
     except Exception as error:
         # A failed catalog inspection is not a reason to skip independent

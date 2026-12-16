@@ -1,0 +1,138 @@
+"""G02 source-bound original application ownership and commit-order ledger.
+
+This is the explicit application boundary trace, not a static SQL parser
+or a claim about every intra-role statement. A checked schema establishes
+the referenced role-local objects; only native execution establishes the
+transaction/failure semantics. Do not treat an arrow as a distributed
+atomic transaction.
+"""
+import hashlib
+from pathlib import Path
+import re
+
+# Exact reviewed candidate source blobs, verified against branch 08d869a.
+SOURCE_BLOBS = {
+    "r2.c": "b2e08559ee6605b54570214d5a2a2de872274b45",
+    "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
+    "r2_ci_scheduler_runtime.h": "d08a0224efddd9a6bb5a00c49fa652cb4d93a5f5",
+    "r2_ci_turn_bridge.h": "d179984de1fd2d8e66d8e7969884f72fafc8af29",
+    "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
+    "r2_ci_turn_feed.h": "83265f321763232c5c1a0ee0f1ad49226c1fb47a",
+    "r2_ci_coordinator.h": "8e9d04a8e950419ac4cbe0a6f38d7eedd1ea7eac",
+    "r2_ci_consolidation.h": "a2c488656c9b5029a2dc0b455e47fb384eacea0f",
+    "r2_ci_delivery.h": "f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94",
+    "r2_ci_concept_thread.h": "dab381abd13a58894b3fa81737e1abb9b356df8d",
+    "r2_ci_reasoning_pending.h": "4bbf15a2a8b32b3b2f68683e9572fd1a58bd363e",
+    "r2_ci_knowledge_pending.h": "27bcdf8a4053bde7563f2766b207b470079bba14",
+    "r2_ci_extended_transfer.h": "20b54b6a206fb310de02885499f1778fcff4d42c",
+}
+
+# These are the owning objects relevant to the cross-role contract, not a
+# replacement for the complete table/index/trigger/FK declaration inventory.
+NATIVE = ("r2_memory.db", "r2_log_events r2_log_conversations")
+BOUNDARIES = (
+    ("enrollment",
+     (("r2_ci_runtime.h", "r2_ci_runtime_prepare"), ("r2_ci_runtime.h", "r2_ci_runtime_set_publish"),
+      ("r2_ci_scheduler_runtime.h", "r2_ci_scheduler_open_native_bound")),
+     (("index", "ci_consolidation_meta ci_change_meta ci_runtime_set_v1"),
+      ("queue", "ci_queue_meta"), ("workspace", "ci_workspace_meta ci_delivery")),
+     "Preflight paths and existing bindings; initialize index, queue, workspace; bind recurrent owners; publish index identity then native witness."),
+    ("historical_admission",
+     (("r2_ci_turn_bridge.h", "r2_ci_turn_publish_checked"),
+      ("r2_ci_turn_queue_scan.h", "r2_ci_turn_queue_scan_step_readers")),
+     (NATIVE, ("index", "ci_source_revision ci_turn_scan ci_turn_feed"), ("queue", "ci_job")),
+     "Resolve authoritative native turn; commit checked index revision; enqueue exact input in queue; advance selected scan only after visit."),
+    ("deferred_gap_repair",
+     (("r2_ci_turn_feed.h", "r2_ci_turn_gap_repair"),),
+     (NATIVE, ("index", "ci_turn_feed ci_turn_scan ci_turn_gap_progress ci_source_revision"), ("queue", "ci_job")),
+     "Check generation, bounds and selected feed; resolve original source; refresh revision and admit job before saving repaired gap."),
+    ("consolidation",
+     (("r2_ci_coordinator.h", "r2_ci_coordinator_tick"),
+      ("r2_ci_consolidation.h", "r2_ci_job_process_revised_checked"),
+      ("r2_ci_consolidation.h", "r2_ci_job_replay_ack_checked")),
+     (NATIVE, ("queue", "ci_job ci_job_claim_owner"),
+      ("index", "ci_source_revision ci_ref ci_episode ci_member ci_turn_receipt")),
+     "Claim queue input; verify native source; commit destination episode/member/receipt; re-read exact destination receipt before ACK; defer or supersede unresolved input."),
+    ("change_journal_delivery",
+     (("r2_ci_delivery.h", "r2_ci_delivery_step_using"),),
+     (("index", "ci_change_meta ci_change"), ("workspace", "ci_delivery ci_thread ci_thread_dep")),
+     "Read bound index change and workspace cursor; reconcile selected dependent threads; compare and save cursor only after successful reconciliation."),
+    ("foreground_read_and_offer",
+     (("r2.c", "r2_cognitive_turn_metadata"), ("r2.c", "r2_cognitive_formation_publish")),
+     (NATIVE, ("index", "ci_source_revision ci_ref ci_episode ci_relation"), ("queue", "ci_formation_offer")),
+     "Native retrieval selects exact source IDs; read bound derived metadata; authoritative conversation commit precedes optional formation offer; failure cannot undo native commit."),
+    ("formation_commit_ack",
+     (("r2_ci_scheduler_runtime.h", "r2_ci_scheduler_formation_next_mode"),
+      ("r2_ci_scheduler_runtime.h", "r2_ci_scheduler_formation_accept")),
+     (NATIVE, ("queue", "ci_formation_offer"), ("index", "ci_formation_result ci_candidate ci_candidate_evidence ci_candidate_cue")),
+     "Read exact pending offer, replay existing result or prepare actual model input; commit checked formation result; recheck binding before queue finish."),
+    ("concept_checkpoint",
+     (("r2.c", "r2_cognitive_reasoning_tick"), ("r2_ci_concept_thread.h", "r2_ci_concept_checkpoint_save_using")),
+     (NATIVE, ("queue", "ci_queue_meta"), ("index", "ci_source_revision ci_candidate ci_candidate_evidence"),
+      ("workspace", "ci_thread ci_concept_checkpoint ci_concept_reasoning ci_concept_reasoning_source")),
+     "Select bound workspace thread and observed index/native review; prepare exact model input; commit checked checkpoint/accepted reasoning in workspace."),
+    ("classification_commit_ack",
+     (("r2_ci_reasoning_pending.h", "r2_ci_reasoning_pending_step_range"),),
+     (NATIVE, ("queue", "ci_queue_meta"), ("workspace", "ci_concept_reasoning ci_concept_reasoning_source"),
+      ("index", "ci_source_revision ci_candidate ci_candidate_evidence ci_basis_reaffirmation")),
+     "Read accepted workspace receipt and exact index replay; otherwise refresh considered native sources; commit destination classification; ACK workspace only after checked binding."),
+    ("knowledge_commit_ack",
+     (("r2_ci_knowledge_pending.h", "r2_ci_knowledge_pending_step_sweep_range"),),
+     (NATIVE, ("queue", "ci_queue_meta"), ("workspace", "ci_concept_knowledge_intent ci_concept_reasoning"),
+      ("index", "ci_source_revision ci_knowledge_result ci_knowledge_result_source")),
+     "Read workspace intent; re-read exact destination or verify fresh native source(s); commit result; finish workspace intent only after checked destination."),
+    ("extended_stage_and_publish_ack",
+     (("r2_ci_extended_transfer.h", "r2_ci_extended_transfer_step_range"),),
+     (NATIVE, ("queue", "ci_queue_meta"),
+      ("workspace", "ci_extended_decision_v1 ci_extended_manifest_v1 ci_extended_frame_v1 ci_extended_verify_v1"),
+      ("index", "ci_extended_manifest_v1 ci_extended_frame_v1 ci_extended_verify_v1 ci_extended_result_v1 ci_extended_delivery_source_v1 ci_extended_delivery_proof_v1")),
+     "Read accepted sealed source; exact result replay or staged destination header/frames; verify durable manifest and native freshness; commit result/proof before workspace finish."),
+)
+
+
+def boundary_catalog(source_root, derived_catalogs, native_catalogs=None):
+    root = Path(source_root).resolve(strict=True)
+    sources, texts, errors = {}, {}, []
+    for name, expected in SOURCE_BLOBS.items():
+        path = root / name
+        if not path.is_file() or path.is_symlink():
+            errors.append("missing reviewed boundary source: " + name)
+            continue
+        data = path.read_bytes()
+        actual = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+        sources[name] = {"expected_blob": expected, "actual_blob": actual}
+        texts[name] = data.decode("utf-8")
+        if actual != expected:
+            errors.append("boundary source review differs: " + name)
+    catalogs = dict(derived_catalogs)
+    if native_catalogs is not None:
+        catalogs.update(native_catalogs)
+    rows = []
+    for label, symbols, references, order in BOUNDARIES:
+        locations, checked, unobserved, missing = [], [], [], []
+        for name, symbol in symbols:
+            matches = list(re.finditer(r"\b" + re.escape(symbol) + r"\s*\(", texts.get(name, "")))
+            if not matches:
+                errors.append(label + ": missing source symbol " + symbol)
+            else:
+                locations.append({"path": name, "symbol": symbol,
+                                  "first_reference_line": texts[name].count("\n", 0, matches[0].start()) + 1})
+        for role, names in references:
+            for name in names.split():
+                item = {"role": role, "table": name}
+                if role not in catalogs:
+                    unobserved.append(item)
+                elif name not in catalogs[role]["tables"]:
+                    missing.append(item)
+                else:
+                    checked.append(item)
+        if missing:
+            errors.append(label + ": missing role-local boundary object")
+        rows.append({"boundary": label, "source_locations": locations, "transaction_order": order,
+                     "observed_tables": checked, "unobserved_tables": unobserved, "missing_tables": missing})
+    if any(row["unobserved_tables"] for row in rows) and native_catalogs is not None:
+        errors.append("incomplete boundary owner catalog")
+    return {"status": "different" if errors else "matched",
+            "scope": "reviewed original cross-owner boundaries and role-local catalog references; not exhaustive intra-owner SQL or executed transaction proof",
+            "native_catalog_observed": native_catalogs is not None,
+            "source_receipts": sources, "boundaries": rows, "errors": errors}

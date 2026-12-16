@@ -7,6 +7,7 @@ import sys
 
 from r2_cognitive_topology_inventory import ROLES, topology_catalog, index_partition, schema_catalog, name_key
 from r2_cognitive_runtime_schema import compare_runtime_inventory
+from r2_cognitive_boundary_catalog import boundary_catalog
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import audit_r2_databases as audit
@@ -36,7 +37,8 @@ def native_catalog_completeness(catalogs, owners):
 
 
 def catalog_exit_status(report, *, compare_original=False, include_native=False):
-    if compare_original and report["original_runtime_source_comparison"]["status"] != "matched":
+    if compare_original and (report["original_runtime_source_comparison"]["status"] != "matched" or
+            report.get("original_application_boundaries", {}).get("status", "matched") != "matched"):
         return 2
     if include_native and report["native_catalog_completeness"]["status"] != "complete":
         return 2
@@ -70,6 +72,9 @@ def verified_topology_catalog(snapshot: Path, knowledge_tables=(), *, compare_or
             report["native_catalog_scope"] = (
                 "actual sealed native schemas and compiled dependencies; "
                 "not a source-declaration or executable-equivalence pass")
+        if compare_original:
+            report["original_application_boundaries"] = boundary_catalog(
+                root, report["roles"], report.get("native_owners"))
         if knowledge_tables:
             report["proposed_index_partition"] = index_partition(report["roles"]["index"], knowledge_tables)
         validate()
