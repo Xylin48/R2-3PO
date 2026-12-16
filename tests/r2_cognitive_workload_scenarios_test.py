@@ -1,6 +1,6 @@
 import unittest
 from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
-    scenario_plan, scenario_receipt, scenario_coverage)
+    scenario_plan, scenario_receipt, scenario_coverage, restart_source, scenario_phase)
 
 
 class Scenarios(unittest.TestCase):
@@ -46,6 +46,40 @@ class Scenarios(unittest.TestCase):
         requests[4]["scenario"]["passed"] = False
         self.assertFalse(scenario_coverage(requests, 6))
         self.assertFalse(scenario_coverage(requests[:-1], 6))
+
+
+class RestartScenarioTests(unittest.TestCase):
+    def test_restart_receipts_bind_pre_restart_experience(self):
+        plan = scenario_plan(6, True, restart=True)
+        self.assertEqual(len(plan), 9)
+        self.assertEqual(len(set(marker for _, marker in plan)), 9)
+        prior = plan[1][1]
+        source = restart_source({13: ("conversation", prior, "reply")}, prior, "reply")
+        self.assertEqual(source["event"], 13)
+        with self.assertRaises(ValueError):
+            restart_source({13: (prior, "reply"), 14: (prior, "reply")}, prior, "reply")
+        messages = [{"role": "system", "content": prior + "\nreply"},
+                    {"role": "user", "content": plan[7][1]}]
+        receipt = scenario_receipt(messages, plan, 7, {2: source}, "reply")
+        self.assertTrue(receipt["passed"])
+        self.assertEqual(receipt["native_sources"][0]["event"], 13)
+        messages[0]["content"] = "unrelated cabinet"
+        self.assertFalse(scenario_receipt(messages, plan, 7, {2: source}, "reply")["passed"])
+        dialogue = [{"role": "user", "content": plan[7][1]},
+                    {"role": "assistant", "content": "reply"},
+                    {"role": "user", "content": plan[8][1]}]
+        self.assertTrue(scenario_receipt(dialogue, plan, 8, {}, "reply")["passed"])
+
+    def test_restart_coverage_requires_exact_phase_and_inventory(self):
+        plan = scenario_plan(6, True, restart=True)
+        requests = [{"marker": marker, "phase": scenario_phase(kind),
+                     "scenario": {"kind": kind, "passed": True}} for kind, marker in plan]
+        self.assertTrue(scenario_coverage(requests, 6, restart=True))
+        self.assertFalse(scenario_coverage(requests[:-1], 6, restart=True))
+        requests[-1]["phase"] = "initial_process"
+        self.assertFalse(scenario_coverage(requests, 6, restart=True))
+        with self.assertRaises(ValueError):
+            scenario_plan(6, False, restart=True)
 
 
 if __name__ == "__main__":
