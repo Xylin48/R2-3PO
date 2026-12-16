@@ -678,6 +678,37 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     sql(s->index,"ROLLBACK;");
     fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
 
+    /* A native callback that changes the journal or queue must not
+       authorize a different owner's delivery witness or terminal ACK. */
+    const char *delivery_binding_updates[]={
+        "UPDATE main.ci_change_meta SET token=?1 WHERE id=1;",
+        "UPDATE main.ci_queue_meta SET token=?1 WHERE id=1;"
+    };
+    const R2EvidenceGeneration *delivery_tokens[]={&b->journal,&b->queue};
+    for(size_t k=0;k<2;k++) {
+        TurnBindingRace race={.source=src,.writer=k?s->queue:s->index,
+            .statement=delivery_binding_updates[k],.replacement=*delivery_tokens[k]};
+        race.replacement.bytes[0]^=0xff;
+        if(!r2_evidence_generation_valid(&race.replacement)) race.replacement.bytes[1]=1;
+        int64_t before_owner=scalar(s->index,"SELECT observation FROM ci_owner_probe WHERE owner=2;");
+        int64_t before_revision=scalar(s->index,"SELECT coalesce(sum(observation),0) FROM ci_source_revision;");
+        int64_t before_delivery=scalar(s->index,"SELECT coalesce(sum(serial),0) FROM ci_extended_delivery_epoch_v1;");
+        int64_t race_after=0,race_receipt=0;int race_status=0;
+        fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+        for(int64_t unit=0;unit<destination.position+5 && race_status>=0;unit++)
+            race_status=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,
+                &race_after,&race_receipt,&fresh,turn_binding_reader,&race,&state);
+        assert(race_status==-1 && race.fired && !race_receipt && state==R2_CI_KINTENT_PENDING &&
+            scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
+            !scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;") &&
+            before_delivery==scalar(s->index,"SELECT coalesce(sum(serial),0) FROM ci_extended_delivery_epoch_v1;") &&
+            sqlite3_get_autocommit(s->work) && sqlite3_get_autocommit(s->queue) && sqlite3_get_autocommit(s->index));
+        if(!k) assert(before_owner==scalar(s->index,"SELECT observation FROM ci_owner_probe WHERE owner=2;") &&
+            before_revision==scalar(s->index,"SELECT coalesce(sum(observation),0) FROM ci_source_revision;"));
+        set_turn_binding(race.writer,race.statement,delivery_tokens[k]);
+    }
+    fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
+
     /* Terminal proof substitution or a post-write epoch change must
        roll back the entire destination result publication. */
     sql(s->index,"CREATE TEMP TRIGGER distort_delivery_epoch AFTER INSERT ON main.ci_extended_delivery_proof_v1 "
@@ -708,7 +739,8 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
     int64_t after=0,receipt=0;int last=0;
     for(int i=0;i<staged.position+5 && last>=0;i++)
         last=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,src,&state);
-    assert(last==-1 && scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
+    assert(last==-1 && !receipt && state==R2_CI_KINTENT_PENDING &&
+        scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
     assert(r2_ci_scheduler_thread_pending(s,t.id)==1);
     /* A corrupt destination version or text storage class cannot
@@ -743,6 +775,7 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         "BEGIN UPDATE ci_extended_decision_v1 SET note='substituted note' WHERE receipt=new.receipt; END;");
     after=0;fresh=(R2CIExtendedFreshness){0};state=R2_CI_KINTENT_PENDING;
     assert(r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&fresh,reader,NULL,&state)==-1 &&
+        !receipt && state==R2_CI_KINTENT_PENDING &&
         scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1 &&
         !scalar(s->work,"SELECT count(*) FROM ci_extended_decision_v1 WHERE note='substituted note';") &&
         scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1);
