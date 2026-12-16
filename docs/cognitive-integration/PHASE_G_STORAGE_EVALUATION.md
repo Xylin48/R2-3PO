@@ -3200,3 +3200,58 @@ only the final stopped row/receipt check credits current acceptance.
 G04 remains partial. Neither the existing rollback paths nor the new
 protocol-staged restart path substitutes for G07 ordinary/sanitized full
 native restore or G09 original-owner failure/restart acceptance.
+
+
+## 870qf–870qk — G09 original-owner delivery identity fencing
+
+The original three-role delayed knowledge and classification paths must not
+authorize a terminal decision against a different coordinator after native
+owner I/O. The original extended-transfer path must not report a terminal
+receipt until the independent workspace ACK has actually succeeded.
+
+Implemented target and journal binding through the legacy native observation
+callbacks, coordinator revalidation before destination publication and before
+terminal knowledge ACK, and original extended freshness/publication/replay
+binding checks. Extended delivery starts with zero receipt and PENDING output;
+only successful independent ACK publishes terminal output. A rejected ACK
+leaves the committed destination available for exact replay without repeating
+native evidence I/O. Extended source observation append additionally checks
+the same stage epoch and index binding inside its transaction. Existing named
+and layout-specific entry points remain compatible; no new namespace,
+schema, model, production routing, or topology selection.
+
+Source commits:
+- 0a2de0b0d57c12c64c93c5b3bc8414f6cda02b70 (knowledge)
+- dbf18e81898c8237c06058d9477be77eedd5e86e (classification)
+- 7a1de1cf956dd5baa891b89e36bb833a89f8d606 (extended delivery)
+- b15d8bc73bf65d9c88c777a596cbf6cb6752d58a (knowledge regression)
+- 4dd4e4567ad5fe0dbc89396654cd4a56afc7a9f6 (classification regression)
+- a41f2e7c11ccb509f05fdb8a1cfbfa2072a519f0 (extended regression)
+
+Native integration fixtures now contain target/journal/queue replacement
+during actual native callback and independent failed-ACK output assertions.
+Files: tests/cognitive_knowledge_learning_runtime.c,
+tests/cognitive_reasoning_runtime.c, tests/cognitive_extended_semantic_runtime.c.
+Their full original-header compile and execution remain required.
+
+Local scoped verification: exact committed knowledge and extended range-step
+function extracts (4272 bytes FNV-1a 1c3dc82a, and 3717 bytes FNV-1a 6d7946d1)
+compiled with C11 -Wall -Wextra -Werror -pedantic against real SQLite and
+controlled dependency callbacks. Source header blobs respectively
+27bcdf8a4053bde7563f2766b207b470079bba14 and
+20b54b6a206fb310de02885499f1778fcff4d42c. Nine distinct orchestration scenarios
+passed both ordinary and address/undefined sanitizer builds (18 executions):
+normal knowledge completion; queue replacement before result and before obsolete
+ACK; journal replacement through controlled bound callback; rejected knowledge
+ACK and exact no-read replay; bounded cumulative sweep; extended queue
+replacement before publication; journal replacement inside publication
+transaction (rollback); rejected extended ACK and no-read replay. These were
+controlled component probes with SQLite tables and triggers, not the full
+original native readers, schemas, lower-level freshness functions or C host.
+The classification change is source-reviewed and integration test source
+added, not locally executed. No additional complete gate is claimed.
+
+G09 remains partial; G04 stopped-current host recovery also remains unexecuted.
+A complete candidate checkout, native dependencies, and archived acceptance
+runs are still required. Continue the existing workbook rather than opening
+additional speculative audit lanes.
