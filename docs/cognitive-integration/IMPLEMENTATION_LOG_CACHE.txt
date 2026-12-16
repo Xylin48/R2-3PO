@@ -13624,3 +13624,19 @@ Candidate revisions lacking the new archived entry point fail closed.
 G09 remains partial. Source-route 11/11; scoped acceptance 3/11 unchanged.
 Continue exact original compatibility and pending matrices on a suitable
 checkout, then the outstanding dependent gates. No main merge/deployment.
+
+870sk — G01/G02 exact candidate original-core compatibility harness.
+Original compatibility likewise compiled from archives using the invoking
+checkout's Python compiler/model/observation code. Archive child now runs
+the selected candidate's original compiler, matrix and dependencies.
+Retain archive request, harness/fixture seals, original build evidence,
+explicit child verdict and launcher status. Missing requested migration
+verdict now fails; a legitimate partial catalog keeps return code 2.
+Twelve distinct controlled local tests passed (helper block 7306 chars,
+FNV-1a 0de9af98; parent main 3140 chars, FNV-1a 78368a54); real toy
+Git archives/GCC ordinary and sanitizer builds, controlled matrix, not
+original R2. Initial combined test command timed out, remaining cases
+completed in smaller invocations; targeted parent tests passed cleanly.
+Actual repository regression suite and full original acceptance unrun.
+Candidate predating archive protocol must use matching runner.
+G01 open, G02 partial, 3/11 scoped acceptance unchanged, 11/11 routes.

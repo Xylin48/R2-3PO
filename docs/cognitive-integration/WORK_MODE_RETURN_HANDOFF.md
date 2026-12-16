@@ -289,3 +289,16 @@ full-core gates remain unexecuted. No change in the 3/11 scoped ledger
 or 11/11 identified source-route coverage. Do not treat a new component
 test as workbook closure. Resume the existing exact baseline/candidate
 acceptance dependency sequence and fix demonstrated source defects.
+
+### 870sk continuation checkpoint
+
+Current branch also runs the G01/G02 original compatibility compiler,
+model and matrix from the exact candidate archive, retains archive
+request/build/child/launcher verdict evidence, rejects absent requested
+migration result, and preserves legitimate partial catalog exit 2.
+Twelve distinct controlled local tests passed; original core and complete
+repository regressions not executed. See 870sk evaluation/cache log.
+No change to 3/11 scoped acceptance or 11/11 identified source-route
+coverage. Reconcile actual remote tip, then continue actual original
+compatibility/native owner/pending acceptance and dependent requirements
+on a complete suitable checkout; do not credit orchestration as closure.

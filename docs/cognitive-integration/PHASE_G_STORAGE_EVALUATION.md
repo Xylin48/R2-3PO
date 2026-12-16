@@ -4060,3 +4060,52 @@ G07's 64 restoration cases and G11's 36 matched trials. G09 partial,
 3/11 scoped acceptance, 5 partial, 3 open, G12 deferred; source-route
 coverage 11/11 is not verified source correctness. No production stores,
 main merge, deployment, topology selection or deferred integration.
+
+### 870sk — G01/G02 original compatibility acceptance-harness provenance
+
+The original G01 compatibility main also used the invoking checkout's
+Python fixture compiler, model fixture and transition/observation code
+even when --candidate identified a different archive. The new launcher
+archives old/new exactly as before, retains archive-evidence.json with
+the resolved request (or failed archive stage), and executes the candidate
+compatibility module using isolated Python (-I -B). The child checks its
+own path and the offline conversation fixture path in the new archive,
+distinct commit identities, directory and request validity, and the
+retained request. Original four build commands, eight runtime transitions,
+legacy diary and migration paths and sanitizer options are unchanged.
+The original build receipt adds the harness SHA-256; existing binary and
+compiler-log receipts remain intact.
+
+A requested migration closure returning no result previously fell through
+to success; this is now rejected before any overall verdict. A legitimate
+incomplete catalog remains exit 2. Both 0 and 2 must have an exact matching
+child compatibility-verdict.json, with separate compatibility-launch.json
+retaining launcher completion or failure. Nonzero compiler failure and
+matrix exceptions retain prior build evidence. Older candidate revisions
+without this protocol must be run using their matching historical driver,
+rather than combining their C sources with the current Python verdict code.
+
+Verification: twelve distinct controlled local tests passed on the exact
+new helper block (7306 characters, FNV-1a 0de9af98) and parent main (3140
+characters, FNV-1a 78368a54, excluding trailing newline). Real Git archives
+and actual GCC builds of four small independent C probes exercised the
+existing build wrapper and archived launch, including ordinary and
+nonrecoverable sanitizer flags, dirty worktree/PYTHONPATH isolation,
+missing closure result, partial closure exit 2, compiler failure retaining
+two previous binaries, matrix failure retaining four, missing child
+protocol, zero/2 exit without verdict, no requested migration, parent
+archive request and failed archive retention. Initial combined run timed
+out after three completed tests; remaining tests ran in smaller groups.
+The parent-only run completed two tests in 2.680 seconds. These are
+controlled orchestration tests with synthetic compiler input and matrix
+outcomes, not original R2, migration, owner or model acceptance. Updated
+existing repository regression callbacks and added parent archive controls;
+the full repository test suite was not run here.
+
+The dependency sequence remains original G01/G02 compatibility and
+native-owner migration, G09 pending operations, G07 restoration and
+dependent layout/host/workload acceptance. No original gate credited:
+G01 open, G02 partial, G09 partial, 3/11 scoped passes, 5 partial, 3 open;
+G12 deferred; 11/11 identified source-route coverage only. Preserve
+complete baseline/candidate checkout requirement, actual 64 restoration
+cases, ten pending cases, 36 matched deliveries, and all restrictions.

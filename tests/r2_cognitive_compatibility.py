@@ -969,6 +969,136 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     return closure_result
 
 
+def write_compatibility_record(path: Path, record: dict) -> None:
+    path.write_text(json.dumps(record, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def run_archived_matrix(base: Path, request: dict) -> int:
+    old, new = base / "old", base / "new"
+    old_sha, new_sha = request["baseline"], request["candidate"]
+    sanitize = request["sanitize"]
+    print(f"V38/V39 baseline={old_sha} candidate={new_sha}", flush=True)
+    print(f"LOOPBACK fixture={hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest()}",
+          flush=True)
+    binaries = {}
+    build_evidence = {
+        "baseline": old_sha, "candidate": new_sha, "sanitize": sanitize,
+        "fixture_sha256": hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest(),
+        "harness_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "binaries": {}, "status": "building",
+    }
+    def retain_builds():
+        write_compatibility_record(base / "build-evidence.json", build_evidence)
+    retain_builds()
+    for label, source in (("old", old), ("new", new)):
+        for mode, enabled in (("off", False), ("on", True)):
+            name = label + "-" + mode
+            build_evidence["stage"] = name
+            retain_builds()
+            try:
+                binaries[name] = build(source, base, name, enabled, sanitize)
+                build_evidence["binaries"][name] = hashlib.sha256(binaries[name].read_bytes()).hexdigest()
+            except BaseException as error:
+                build_evidence.update(status="failed", failure={
+                    "type": type(error).__name__, "message": str(error),
+                    "log": name + ".build.log",
+                })
+                retain_builds()
+                raise
+            retain_builds()
+    build_evidence.update(status="built", stage="complete")
+    retain_builds()
+    # Match the existing sanitized restoration runners; do not inherit
+    # settings that suppress leak checks or allow sanitizer recovery.
+    settings = ({"ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
+                 "UBSAN_OPTIONS": "halt_on_error=1"} if sanitize else {})
+    previous = {key: os.environ.get(key) for key in settings}
+    try:
+        os.environ.update(settings)
+        closure_result = matrix(base, binaries, request["progress_timeout"], request["native_owners"],
+                                close_migration=request["migration_closure"], source_root=new, sanitize=sanitize)
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    if request["migration_closure"] and closure_result is None:
+        raise ValueError("requested migration closure produced no verdict")
+    print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
+          "every enabled transition consolidated its new turn.")
+    if request["native_owners"]:
+        print("PASS: original legacy diary plus eight explicit linked diaries and exact native writes survived all transitions.")
+    if closure_result is not None:
+        print(json.dumps(closure_result, sort_keys=True, allow_nan=False), flush=True)
+        return 0 if (closure_result["catalog_status"] == "matched" and
+                     closure_result["native_catalog_status"] == "complete") else 2
+    return 0
+
+
+def execute_archived(base: Path, request: dict) -> int:
+    """Only the selected candidate's compiler, model and matrix may issue a verdict."""
+    if not __debug__:
+        raise RuntimeError("compatibility matrix requires Python assertions")
+    old, new = base / "old", base / "new"
+    verdict = base / "compatibility-verdict.json"
+    try:
+        if (not base.is_absolute() or Path(__file__).resolve() != new / "tests/r2_cognitive_compatibility.py" or
+                Path(fixture.__file__).resolve() != new / "tests/r2_offline_conversation_integration.py" or
+                any(p.is_symlink() for p in (base, *base.parents, old, new, new / "tests")) or
+                not old.is_dir() or not new.is_dir() or
+                set(request) != {"baseline", "candidate", "sanitize", "native_owners", "migration_closure", "progress_timeout"} or
+                any(not isinstance(sha, str) or len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha)
+                    for sha in (request["baseline"], request["candidate"])) or
+                request["baseline"] == request["candidate"] or
+                any(type(request[key]) is not bool for key in ("sanitize", "native_owners", "migration_closure")) or
+                type(request["progress_timeout"]) is not int or request["progress_timeout"] <= 0 or
+                (request["migration_closure"] and not request["native_owners"]) or
+                json.loads((base / "archive-evidence.json").read_text(encoding="utf-8")) !=
+                {"status": "archived", "request": request}):
+            raise ValueError("compatibility requires the retained exact candidate archive and request")
+        result = run_archived_matrix(base, request)
+        if result not in (0, 2):
+            raise ValueError("invalid original compatibility verdict")
+        write_compatibility_record(verdict, {"request": request,
+            "status": "passed" if result == 0 else "partial", "returncode": result})
+        return result
+    except BaseException as error:
+        write_compatibility_record(verdict, {"request": request, "status": "failed",
+            "type": type(error).__name__, "message": str(error)})
+        raise
+
+
+def launch_archived(base: Path, request: dict) -> int:
+    scripts = base / "new" / "tests"
+    launch = base / "compatibility-launch.json"
+    bootstrap = (
+        "import json, subprocess, sys; from pathlib import Path; "
+        "sys.path.insert(0, sys.argv[1]); import r2_cognitive_compatibility as driver\n"
+        "try:\n"
+        "    result = driver.execute_archived(Path(sys.argv[2]), json.loads(sys.argv[3]))\n"
+        "except subprocess.CalledProcessError as error:\n"
+        "    raise SystemExit(error.returncode if error.returncode > 0 else 128 - error.returncode)\n"
+        "raise SystemExit(result)\n"
+    )
+    try:
+        child = subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, str(scripts), str(base),
+                                json.dumps(request, sort_keys=True)], cwd=scripts)
+        if child.returncode not in (0, 2):
+            child.check_returncode()
+        expected = {"request": request, "status": "passed" if child.returncode == 0 else "partial",
+                    "returncode": child.returncode}
+        if (not (base / "compatibility-verdict.json").is_file() or
+                json.loads((base / "compatibility-verdict.json").read_text(encoding="utf-8")) != expected):
+            raise ValueError("archived original compatibility verdict missing or incomplete")
+        write_compatibility_record(launch, {"request": request, "status": "complete", "returncode": child.returncode})
+        return child.returncode
+    except BaseException as error:
+        write_compatibility_record(launch, {"request": request, "status": "failed",
+            "type": type(error).__name__, "message": str(error)})
+        raise
+
+
 def main() -> int:
     if not __debug__:
         raise RuntimeError("compatibility matrix requires Python assertions")
@@ -1001,64 +1131,24 @@ def main() -> int:
           else nullcontext(str(output))) as tmp:
         base = Path(tmp)
         old, new = base / "old", base / "new"
-        old_sha, new_sha = archive(args.baseline, old), archive(args.candidate, new)
-        if old_sha == new_sha:
-            parser.error("baseline and candidate must differ")
-        print(f"V38/V39 baseline={old_sha} candidate={new_sha}", flush=True)
-        print(f"LOOPBACK fixture={hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest()}",
-              flush=True)
-        binaries = {}
-        build_evidence = {
-            "baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
-            "fixture_sha256": hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest(),
-            "binaries": {}, "status": "building",
-        }
-        def retain_builds():
-            (base / "build-evidence.json").write_text(json.dumps(
-                build_evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        retain_builds()
-        for label, source in (("old", old), ("new", new)):
-            for mode, enabled in (("off", False), ("on", True)):
-                name = label + "-" + mode
-                build_evidence["stage"] = name
-                retain_builds()
-                try:
-                    binaries[name] = build(source, base, name, enabled, args.sanitize)
-                    build_evidence["binaries"][name] = hashlib.sha256(binaries[name].read_bytes()).hexdigest()
-                except BaseException as error:
-                    build_evidence.update(status="failed", failure={
-                        "type": type(error).__name__, "message": str(error),
-                        "log": name + ".build.log",
-                    })
-                    retain_builds()
-                    raise
-                retain_builds()
-        build_evidence.update(status="built", stage="complete")
-        retain_builds()
-        # Match the existing sanitized restoration runners; do not inherit
-        # settings that suppress leak checks or allow sanitizer recovery.
-        settings = ({"ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
-                     "UBSAN_OPTIONS": "halt_on_error=1"} if args.sanitize else {})
-        previous = {key: os.environ.get(key) for key in settings}
+        archive_evidence = base / "archive-evidence.json"
+        stage = "archive-baseline"
         try:
-            os.environ.update(settings)
-            closure_result = matrix(base, binaries, args.progress_timeout, args.native_owners,
-                                    close_migration=args.migration_closure, source_root=new, sanitize=args.sanitize)
-        finally:
-            for key, value in previous.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
-    print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
-          "every enabled transition consolidated its new turn.")
-    if args.native_owners:
-        print("PASS: original legacy diary plus eight explicit linked diaries and exact native writes survived all transitions.")
-    if closure_result is not None:
-        print(json.dumps(closure_result, sort_keys=True, allow_nan=False), flush=True)
-        return 0 if (closure_result["catalog_status"] == "matched" and
-                     closure_result["native_catalog_status"] == "complete") else 2
-    return 0
+            old_sha = archive(args.baseline, old)
+            stage = "archive-candidate"
+            new_sha = archive(args.candidate, new)
+            if old_sha == new_sha:
+                parser.error("baseline and candidate must differ")
+        except BaseException as error:
+            write_compatibility_record(archive_evidence, {"status": "failed", "stage": stage,
+                "baseline_ref": args.baseline, "candidate_ref": args.candidate,
+                "type": type(error).__name__, "message": str(error)})
+            raise
+        request = {"baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
+                   "native_owners": args.native_owners, "migration_closure": args.migration_closure,
+                   "progress_timeout": args.progress_timeout}
+        write_compatibility_record(archive_evidence, {"status": "archived", "request": request})
+        return launch_archived(base, request)
 
 
 if __name__ == "__main__":

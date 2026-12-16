@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import r2_cognitive_compatibility as compat
+import r2_cognitive_compatibility_common as common
 from r2_cognitive_native_installation_receipt import INITIALIZED, OWNERS
 
 TOKENS = tuple(bytes([i]) * 16 for i in range(1, 6))
@@ -186,10 +187,15 @@ class CompatibilityEvidenceTests(unittest.TestCase):
             self.assertEqual("-fno-sanitize-recover=all" in argv, sanitize == "1")
             self.assertEqual("-fsanitize=address,undefined" in argv, sanitize == "1")
 
+    def build_request(self, *, migration_closure=False):
+        (self.base / "old").mkdir()
+        (self.base / "new").mkdir()
+        return {"baseline": "baseline-synthetic-sha", "candidate": "HEAD-synthetic-sha",
+                "sanitize": False, "native_owners": migration_closure,
+                "migration_closure": migration_closure, "progress_timeout": 30}
+
     def test_failed_build_preserves_completed_binary_and_failure_stage(self):
-        def archive(revision, dest):
-            dest.mkdir()
-            return revision + "-synthetic-sha"
+        request = self.build_request()
         def build(source, base, name, enabled, sanitize):
             path = base / name
             (base / (name + ".build.log")).write_text("compiler output for " + name)
@@ -197,12 +203,10 @@ class CompatibilityEvidenceTests(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, ["cc"])
             path.write_bytes(name.encode())
             return path
-        with (patch.object(sys, "argv", ["compatibility", "--output-dir", str(self.base)]),
-              patch.object(compat, "archive", side_effect=archive),
-              patch.object(compat, "build", side_effect=build),
+        with (patch.object(compat, "build", side_effect=build),
               patch.object(compat, "matrix") as matrix, redirect_stdout(io.StringIO())):
             with self.assertRaises(subprocess.CalledProcessError):
-                compat.main()
+                compat.run_archived_matrix(self.base, request)
             matrix.assert_not_called()
         record = json.loads((self.base / "build-evidence.json").read_text())
         self.assertEqual(record["status"], "failed")
@@ -212,23 +216,33 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         self.assertEqual((self.base / "old-on.build.log").read_text(), "compiler output for old-on")
 
     def test_explicit_output_retains_build_evidence_after_later_failure(self):
-        def archive(revision, dest):
-            dest.mkdir()
-            return revision + "-synthetic-sha"
+        request = self.build_request()
         def build(source, base, name, enabled, sanitize):
             path = base / name
             path.write_bytes(name.encode())
             return path
-        with (patch.object(sys, "argv", ["compatibility", "--output-dir", str(self.base)]),
-              patch.object(compat, "archive", side_effect=archive), patch.object(compat, "build", side_effect=build),
+        with (patch.object(compat, "build", side_effect=build),
               patch.object(compat, "matrix", side_effect=ValueError("injected matrix failure")),
               redirect_stdout(io.StringIO())):
             with self.assertRaisesRegex(ValueError, "injected matrix failure"):
-                compat.main()
+                compat.run_archived_matrix(self.base, request)
         record = json.loads((self.base / "build-evidence.json").read_text())
         self.assertEqual(set(record["binaries"]), set(self.binaries))
         self.assertEqual(record["candidate"], "HEAD-synthetic-sha")
         self.assertTrue(all(path.is_file() for path in self.binaries.values()))
+
+    def test_requested_migration_cannot_pass_without_closure_verdict(self):
+        request = self.build_request(migration_closure=True)
+        def build(source, base, name, enabled, sanitize):
+            path = base / name
+            path.write_bytes(name.encode())
+            return path
+        with (patch.object(compat, "build", side_effect=build),
+              patch.object(compat, "matrix", return_value=None),
+              redirect_stdout(io.StringIO())):
+            with self.assertRaisesRegex(ValueError, "migration closure produced no verdict"):
+                compat.run_archived_matrix(self.base, request)
+        self.assertEqual(json.loads((self.base / "build-evidence.json").read_text())["status"], "built")
 
     def test_optimized_parent_refuses_acceptance(self):
         result = subprocess.run([sys.executable, "-O", str(Path(compat.__file__).resolve()), "--help"],
@@ -260,6 +274,92 @@ class CompatibilityEvidenceTests(unittest.TestCase):
                           ("model-server-shutdown", "shutdown failed")])
         self.server.server_close.assert_called_once()
         self.thread.join.assert_called_once_with(timeout=3)
+
+
+
+class ArchivedCompatibilityLaunchTests(unittest.TestCase):
+    """Real Git archive/child controls with a synthetic verdict writer, not R2."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="r2-original-compatibility-launch-")
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        (self.repo / "baseline").write_text("baseline")
+        self.old = self.commit("baseline")
+        self.scripts = self.repo / "tests"
+        self.scripts.mkdir()
+        self.driver = self.scripts / "r2_cognitive_compatibility.py"
+        self.probe = self.scripts / "archive_probe.py"
+        self.probe.write_text('MARKER = "exact candidate"\n')
+        self.driver.write_text(
+            'import json\nfrom pathlib import Path\nfrom archive_probe import MARKER\n'
+            'def execute_archived(base, request):\n'
+            '    assert __debug__ and Path(__file__).parent == base / "new/tests"\n'
+            '    assert request["native_owners"] and request["migration_closure"] and request["sanitize"]\n'
+            '    assert request["progress_timeout"] == 30\n'
+            '    (base / "archive-probe").write_text(MARKER)\n'
+            '    (base / "compatibility-verdict.json").write_text(json.dumps('
+            '{"request": request, "status": "partial", "returncode": 2}))\n'
+            '    return 2\n')
+        self.new = self.commit("candidate")
+        self.output = self.base / "output"
+        self.output.mkdir()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.repo), *args], text=True).strip()
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("-c", "user.name=R2 fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def run_main(self, *, baseline=None, candidate=None):
+        argv = ["compatibility", "--baseline", baseline or self.old,
+                "--candidate", candidate or self.new, "--native-owners", "--migration-closure",
+                "--sanitize", "--progress-timeout", "30", "--output-dir", str(self.output)]
+        with patch.object(common, "REPO", self.repo), patch.object(sys, "argv", argv):
+            return compat.main()
+
+    def record(self, name):
+        return json.loads((self.output / name).read_text())
+
+    def test_archived_candidate_and_partial_verdict_preserved(self):
+        self.probe.write_text('raise RuntimeError("dirty worktree imported")\n')
+        dirty = self.git("status", "--porcelain")
+        poison = self.base / "poison"
+        poison.mkdir()
+        (poison / "archive_probe.py").write_text('raise RuntimeError("PYTHONPATH imported")\n')
+        with patch.dict(os.environ, {"PYTHONPATH": str(poison), "PYTHONOPTIMIZE": "2"}):
+            self.assertEqual(self.run_main(), 2)
+        request = self.record("archive-evidence.json")["request"]
+        self.assertEqual((request["baseline"], request["candidate"]), (self.old, self.new))
+        self.assertEqual((self.output / "archive-probe").read_text(), "exact candidate")
+        self.assertEqual(self.record("compatibility-verdict.json")["status"], "partial")
+        self.assertEqual(self.record("compatibility-launch.json")["returncode"], 2)
+        self.assertEqual(self.git("status", "--porcelain"), dirty)
+
+    def test_archive_failure_retained(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_main(baseline="refs/heads/missing")
+        self.assertEqual(self.record("archive-evidence.json")["stage"], "archive-baseline")
+        self.assertFalse((self.output / "compatibility-verdict.json").exists())
+
+    def test_successful_child_without_verdict_refused(self):
+        self.driver.write_text("def execute_archived(*args): return 0\n")
+        new = self.commit("missing verdict")
+        with self.assertRaisesRegex(ValueError, "verdict missing or incomplete"):
+            self.run_main(candidate=new)
+        self.assertEqual(self.record("compatibility-launch.json")["status"], "failed")
+
+    def test_partial_exit_without_verdict_refused(self):
+        self.driver.write_text("def execute_archived(*args): return 2\n")
+        new = self.commit("missing partial verdict")
+        with self.assertRaisesRegex(ValueError, "verdict missing or incomplete"):
+            self.run_main(candidate=new)
+        self.assertEqual(self.record("compatibility-launch.json")["status"], "failed")
 
 
 if __name__ == "__main__":
