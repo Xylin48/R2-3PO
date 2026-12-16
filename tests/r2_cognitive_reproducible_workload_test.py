@@ -6,15 +6,24 @@ import tempfile
 import unittest
 
 from r2_cognitive_reproducible_workload import DRIVER, run_revision
+from r2_cognitive_workload_args import parse_workload_args
 
-SCRIPT = '''import json, sys
+SCRIPT = '''import argparse, json, sys
 from pathlib import Path
 assert Path.cwd() == Path(__file__).resolve().parents[1]
-if "--invalid" in sys.argv:
+parser = argparse.ArgumentParser()
+parser.add_argument("--history", type=int, default=4096)
+args, rest = parser.parse_known_args()
+if args.history == 100:
     print("unstructured result")
 else:
     report = {"version": "committed", "args": sys.argv[1:], "status": "passed",
-              "configuration": {"repeat": 1, "drain_observer": "poll"},
+              "configuration": {"history": args.history, "turns": 32, "batch": 4, "context": 8192,
+                "drain_seconds": 60, "drain_observer": "poll", "drain_interval": .25,
+                "concurrent_writes": False, "repeat": 1, "sqlite_profile": False,
+                "resource_baseline_window": False, "restart_before_drain": False,
+                "restart_foreground": False, "scenario_mix": False,
+                "layout_matrix": False, "output_dir": None},
               "execution": {"all_planned_trials_completed": True, "failures": [],
                             "incomplete_reasons": [], "planned": []},
               "results": [], "comparison": {"matched_corpus_and_foreground_controls": True,
@@ -27,25 +36,31 @@ else:
                                   "drain_observer": "poll" if enabled else "none",
                                   "physical_layout": "three-file" if enabled else "disabled",
                                   "binary_sha256": "a" * 64})
-    if "--fail" in sys.argv or "--false-success" in sys.argv:
+    if args.history == 101 or args.history == 102:
         report["status"] = "failed"
         report["execution"]["all_planned_trials_completed"] = False
-    if "--empty-plan" in sys.argv:
+    if args.history == 103:
         report["execution"]["planned"].clear()
         report["results"].clear()
-    if "--duplicate" in sys.argv:
+    if args.history == 104:
         report["execution"]["planned"][1] = dict(report["execution"]["planned"][0], result_index=1)
         report["results"][1] = report["results"][0]
-    if "--wrong-result" in sys.argv:
+    if args.history == 105:
         report["results"][1]["physical_layout"] = "four-file"
-    if "--missing-binary" in sys.argv:
+    if args.history == 106:
         del report["results"][1]["binary_sha256"]
-    if "--unmatched" in sys.argv:
+    if args.history == 107:
         report["comparison"]["matched_corpus_and_foreground_controls"] = False
-    if "--nan" in sys.argv:
+    if args.history == 108:
         report["extra"] = float("nan")
+    if args.history == 109:
+        report["configuration"]["history"] = 2
+    if args.history == 110:
+        report["configuration"]["history"] = True
+    if args.history == 111:
+        del report["configuration"]["context"]
     print(json.dumps(report))
-if "--fail" in sys.argv:
+if args.history == 101:
     print("incomplete trial", file=sys.stderr)
     sys.exit(2)
 '''
@@ -82,34 +97,51 @@ class PinnedWorkloadTests(unittest.TestCase):
         self.assertEqual(self.path.read_text(), 'raise RuntimeError("dirty")\n')
 
     def test_preserves_incomplete_and_unparsed_results(self):
-        report, status = run_revision(self.repo, "HEAD", ["--fail"])
+        report, status = run_revision(self.repo, "HEAD", ["--history", "101"])
         self.assertEqual(status, 2)
         self.assertEqual(report["driver_exit_code"], 2)
         self.assertIn("incomplete trial", report["stderr"])
         self.assertEqual(report["result"]["version"], "committed")
-        report, status = run_revision(self.repo, "HEAD", ["--invalid"])
+        report, status = run_revision(self.repo, "HEAD", ["--history", "100"])
         self.assertEqual(status, 2)
         self.assertEqual(report["driver_exit_code"], 0)
         self.assertIsNone(report["result"])
         self.assertEqual(report["unparsed_stdout"], "unstructured result\n")
 
     def test_zero_exit_cannot_accept_incomplete_or_mismatched_report(self):
-        for arg in ("--false-success", "--empty-plan", "--duplicate", "--wrong-result",
-                    "--missing-binary", "--unmatched"):
+        for arg in (102, 103, 104, 105, 106, 107):
             with self.subTest(arg=arg):
-                report, status = run_revision(self.repo, self.commit, [arg])
+                report, status = run_revision(self.repo, self.commit, ["--history", str(arg)])
                 self.assertEqual(report["driver_exit_code"], 0)
                 self.assertEqual(status, 2)
                 self.assertIsNotNone(report["result"])
                 self.assertTrue(report["acceptance_errors"])
 
     def test_nonfinite_report_is_retained_as_unparsed(self):
-        report, status = run_revision(self.repo, self.commit, ["--nan"])
+        report, status = run_revision(self.repo, self.commit, ["--history", "108"])
         self.assertEqual(report["driver_exit_code"], 0)
         self.assertEqual(status, 2)
         self.assertIsNone(report["result"])
         self.assertIn("NaN", report["unparsed_stdout"])
         self.assertTrue(report["acceptance_errors"])
+
+    def test_requested_configuration_cannot_be_reduced_or_changed(self):
+        for history, field in ((109, "history"), (110, "history"), (111, "context")):
+            with self.subTest(history=history):
+                report, status = run_revision(self.repo, self.commit, ["--history", str(history)])
+                self.assertEqual(status, 2)
+                self.assertEqual(report["driver_exit_code"], 0)
+                self.assertIn("requested workload configuration differs: " + field, report["acceptance_errors"])
+        requested = ["--repeat", "2", "--layout-matrix", "--drain-observer", "paired",
+                     "--scenario-mix", "--restart-before-drain", "--restart-foreground",
+                     "--concurrent-writes", "--resource-baseline-window", "--drain-seconds", "180"]
+        report, status = run_revision(self.repo, self.commit, requested)
+        self.assertEqual(status, 2)
+        self.assertEqual(report["requested_configuration"], vars(parse_workload_args(requested)))
+        for field in ("repeat", "layout_matrix", "drain_observer", "scenario_mix",
+                      "restart_before_drain", "restart_foreground", "concurrent_writes",
+                      "resource_baseline_window", "drain_seconds"):
+            self.assertIn("requested workload configuration differs: " + field, report["acceptance_errors"])
 
     def test_invalid_revision_fails_without_running_driver(self):
         with self.assertRaises(subprocess.CalledProcessError):

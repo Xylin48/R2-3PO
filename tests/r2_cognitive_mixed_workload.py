@@ -6,7 +6,6 @@ All writes target disposable workspaces. No live R2 installation is used.
 """
 from __future__ import annotations
 
-import argparse
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
@@ -30,6 +29,7 @@ from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
     scenario_plan, scenario_receipt, restart_source)
 from r2_cognitive_workload_execution import trial_plan, execute_workload
+from r2_cognitive_workload_args import parse_workload_args
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
@@ -612,44 +612,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
 def main() -> int:
     if not __debug__:
         raise RuntimeError("mixed workload acceptance requires Python assertions")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--history", type=int, default=4096)
-    parser.add_argument("--turns", type=int, default=32)
-    parser.add_argument("--batch", type=int, default=4)
-    parser.add_argument("--context", type=int, default=8192)
-    parser.add_argument("--drain-seconds", type=float, default=60)
-    parser.add_argument("--drain-observer", choices=("poll", "endpoints", "paired"), default="poll",
-                        help="Paired: compare frequent vs endpoint-only reads in equal fixed drain windows")
-    parser.add_argument("--drain-interval", type=float, default=.25,
-                        help="Seconds between frequent drain samples; endpoints performs only boundary reads")
-    parser.add_argument("--concurrent-writes", action="store_true",
-                        help="Offer a separate native write transaction during each foreground turn")
-    parser.add_argument("--repeat", type=int, default=1, help="Number of isolated trials per mode")
-    parser.add_argument("--sqlite-profile", action="store_true",
-                        help="instrument selected SQLite connections in both builds; measure separately from uninstrumented latency trials")
-    parser.add_argument("--resource-baseline-window", action="store_true",
-                        help="observe disabled idle process over the same requested drain duration; use paired fixed windows for comparison")
-    parser.add_argument("--restart-before-drain", action="store_true",
-                        help="Restart the executable between the foreground workload and backlog drain")
-    parser.add_argument("--restart-foreground", action="store_true",
-                        help="Exercise three matched foreground probes after restart, before drain")
-    parser.add_argument("--scenario-mix", action="store_true",
-                        help="Exercise six kinds of conversation and retain actual model-input evidence")
-    parser.add_argument("--layout-matrix", action="store_true",
-                        help="compare disabled, one-, three- and four-file hosts from a common initialized snapshot")
-    parser.add_argument("--output-dir",
-                        help="Existing empty private directory for exact trials, logs, stores and progress evidence")
-    args = parser.parse_args()
-    if args.restart_foreground and not (args.restart_before_drain and args.scenario_mix):
-        parser.error("--restart-foreground requires --restart-before-drain and --scenario-mix")
-    if args.scenario_mix and (args.history < len(HISTORICAL) or args.turns < 6):
-        parser.error("scenario mix requires at least two historical rows and six foreground turns")
-    if args.resource_baseline_window and args.drain_observer not in ("paired", "endpoints"):
-        parser.error("--resource-baseline-window requires a fixed-window observer")
-    if (min(args.history, args.turns, args.batch, args.context, args.repeat) <= 0 or
-            not math.isfinite(args.drain_seconds) or args.drain_seconds < 0 or
-            not math.isfinite(args.drain_interval) or args.drain_interval <= 0):
-        parser.error("positive workload sizes/observer interval and nonnegative drain time required")
+    args = parse_workload_args(description=__doc__)
     prepare_template = None
     if args.layout_matrix:
         from r2_cognitive_mixed_layout import prepare_template

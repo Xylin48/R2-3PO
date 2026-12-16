@@ -18,6 +18,7 @@ import tempfile
 
 from r2_cognitive_workload_receipts import projection_completion
 from r2_cognitive_workload_scenarios import scenario_coverage
+from r2_cognitive_workload_args import parse_workload_args
 
 DRIVER = Path("tests/r2_cognitive_mixed_workload.py")
 
@@ -27,7 +28,7 @@ def file_sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def acceptance_errors(result):
+def acceptance_errors(result, expected_configuration=None):
     """Check the archived driver's completion receipt, not its performance claims.
 
     A complete reported run remains scoped to the supplied configuration and
@@ -49,6 +50,14 @@ def acceptance_errors(result):
     if (execution.get("all_planned_trials_completed") is not True or execution.get("failures") != [] or
             execution.get("incomplete_reasons") != []):
         errors.append("driver execution receipt is incomplete")
+    if expected_configuration is not None:
+        # Compare JSON types as well as values: True is not an integer
+        # workload count. The caller's request, not the child's report,
+        # defines the required repetition, placement and runtime controls.
+        for key, expected in expected_configuration.items():
+            actual = config.get(key)
+            if key not in config or type(actual) is not type(expected) or actual != expected:
+                errors.append("requested workload configuration differs: " + key)
     plan, results = execution.get("planned"), result.get("results")
     repeat, observer = config.get("repeat"), config.get("drain_observer")
     if type(repeat) is not int or repeat <= 0 or observer not in ("poll", "endpoints", "paired"):
@@ -134,6 +143,7 @@ def reject_json_constant(value):
 
 
 def run_revision(repository, revision, driver_args):
+    expected_configuration = vars(parse_workload_args(driver_args)).copy()
     repository = Path(repository).resolve(strict=True)
     commit = subprocess.check_output(
         ["git", "-C", str(repository), "rev-parse", "--verify", "--end-of-options",
@@ -173,7 +183,8 @@ def run_revision(repository, revision, driver_args):
                            "machine": platform.machine(), "cpu_count": os.cpu_count(),
                            "python": platform.python_version(), "sqlite": sqlite3.sqlite_version},
                   "driver_exit_code": child.returncode, "result": result,
-                  "acceptance_errors": acceptance_errors(result),
+                  "requested_configuration": expected_configuration,
+                  "acceptance_errors": acceptance_errors(result, expected_configuration),
                   "stderr": child.stderr}
         if result is None:
             report["unparsed_stdout"] = child.stdout
