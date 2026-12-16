@@ -35,7 +35,8 @@ from r2_cognitive_model_observation import ModelObservation
 from r2_cognitive_workload_receipts import comparison_evidence
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
-SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True)}
+SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True),
+             "full-review": (6, False)}
 
 
 def write_json(path, value):
@@ -55,7 +56,8 @@ def prepare_common(base, url, boundary, sanitize):
     rows, generation = native_snapshot(workspace)
     history, stores = durable_history(workspace), store_snapshot(workspace)
     assert generation and set(stores) == {"workspace", "queue", "index"}
-    assert extended_status(workspace) == (PENDING, int(boundary == 4), 53 if boundary == 4 else 0)
+    assert extended_status(workspace, allow_unstarted=boundary == 6) == (
+        0 if boundary == 6 else PENDING, int(boundary == 4), 53 if boundary == 4 else 0)
     main_paths = {**canonical_paths(workspace), **{
         name: workspace / "R2" / name for name in native["owners"]}}
     main_bytes = {name: digest(path) for name, path in main_paths.items()}
@@ -119,8 +121,9 @@ def install_common(base, common, layout):
             assert new[field] == old[field], (name, field)
     assert store_snapshot(workspace, **flags) == common["stores"]
     assert durable_history(workspace, **flags) == common["history"]
-    assert extended_status(workspace, layout) == (PENDING, int(common["boundary"] == 4),
-                                                  53 if common["boundary"] == 4 else 0)
+    boundary = common["boundary"]
+    assert extended_status(workspace, layout, allow_unstarted=boundary == 6) == (
+        0 if boundary == 6 else PENDING, int(boundary == 4), 53 if boundary == 4 else 0)
     if flags["prepared_layout"]:
         assert projection_receipt(workspace, require_current=True)["head"] == 0
     installed = {**common["installed"], "native_installation_after": current}
@@ -182,7 +185,7 @@ def run_trial(base, common, layout, url, args, sanitize):
     return result
 
 
-def compare_trials(results, corrected):
+def compare_trials(results, corrected, *, full_review=False):
     if [r["physical_layout"] for r in results] != list(LAYOUTS):
         raise ValueError("complete ordered semantic layout inventory required")
     compared = comparison_evidence(results)
@@ -206,6 +209,14 @@ def compare_trials(results, corrected):
             if (recall["candidate"], recall["result"]) != (
                     baseline["foreground_recall_receipt"]["candidate"], baseline["foreground_recall_receipt"]["result"]):
                 raise ValueError("common adopted candidate/result identity differs")
+        if full_review:
+            review = trial.get("full_host_review")
+            reference = baseline.get("full_host_review")
+            if (not review or not reference or review["assessments"] != 53 or
+                    review["synthesis_pages"] != 27 or review["roots"] != reference["roots"] or
+                    review["synthesis_ranges"] != reference["synthesis_ranges"] or
+                    review["candidate"] != recall["candidate"]):
+                raise ValueError("complete actual-host review evidence differs")
         if trial["progress"]["cohorts"]["foreground"]["remaining"]:
             raise ValueError("final actual foreground archive not acknowledged")
         if trial["physical_layout"] == "four-file":
@@ -247,7 +258,7 @@ def execute(base, revision, args):
                     raise
                 results.append(result)
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
-            compared = compare_trials(results, corrected)
+            compared = compare_trials(results, corrected, full_review=boundary == 6)
             outputs[name] = {"comparison": compared, "trials": results}
             write_json(scenario / "comparison.json", compared)
             verify_common(current)
