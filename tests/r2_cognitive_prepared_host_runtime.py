@@ -40,11 +40,15 @@ from r2_cognitive_projection_restart import (
     CUTS, stage_native_references, check_restart_group, restore_stopped_cut, stopped_cut_files,
 )
 from r2_cognitive_workload_receipts import foreground_request
+from r2_cognitive_native_writer import append_native
+from r2_cognitive_workload_scenarios import HISTORICAL, historical_sources, scenario_receipt
 
 DRIVER = Path("tests/r2_cognitive_prepared_host_runtime.py")
 DISABLED = "The original native record survives the disabled host."
 FIRST = "The cedar cabinet contains the green compass."
 FOLLOWUP = "What color was the compass in the cedar cabinet?"
+ARCHIVE_RECALL = "Where was the Ternwick compass stored?"
+AMBIGUOUS_RECALL = "What did I tell you about Ternwick?"
 ROLLBACK = "What color was the compass in the original cabinet record after rollback?"
 
 
@@ -92,6 +96,30 @@ def matched_request(requests, marker, policy, *, prior=None):
     return foreground_request(payload, marker)
 
 
+def matched_archive_request(requests, marker, kind, sources):
+    """Require the actual answer input to contain the selected original evidence."""
+    receipt = matched_request(requests, marker, fixture.CONVERSATION_OPENING)
+    answers = [payload for payload in requests if payload.get("messages")
+               and fixture.CONVERSATION_OPENING in payload["messages"][0]["content"]
+               and payload["messages"][-1] == {"role": "user", "content": marker}]
+    scenario = scenario_receipt(answers[0]["messages"], [(kind, marker)], 0, sources, fixture.REPLY)
+    if not scenario["passed"]:
+        raise AssertionError((marker, "original archive evidence absent", scenario["checks"]))
+    # Source IDs identify the actual fixture rows; context text alone does
+    # not establish that a model attributed or understood them correctly.
+    return {**receipt, "scenario": scenario}
+
+
+def seed_archive_sources(workspace):
+    before, generation = native_snapshot(workspace)
+    ids = set(append_native(workspace, "historical", 0, len(HISTORICAL), overrides=HISTORICAL).ids)
+    after, current_generation = native_snapshot(workspace)
+    assert generation is not None and generation == current_generation
+    assert all(after.get(event) == row for event, row in before.items())
+    assert ids == set(after) - set(before) and len(ids) == len(HISTORICAL)
+    return historical_sources(after, ids)
+
+
 def comparable_model_controls(receipts):
     # Context hashes are retained separately; dynamic context is not an
     # input control. The same actual model and settings must be supplied.
@@ -99,7 +127,10 @@ def comparable_model_controls(receipts):
             for name, item in receipts.items()}
 
 
-def matched_foreground(base, on, off, url, timeout, pending, original, prepared, single=False):
+def matched_foreground(base, on, off, url, timeout, pending, original, prepared, single=False, *, sources):
+    recall_ids = {source["event"] for source in sources.values()}
+    assert recall_ids and not (recall_ids & pending)
+    common_pending = pending | recall_ids
     workspace = base / "workspace"
     rows, generation, initial_installation, conversations, owners, stores, history = original
     relocated = native_installation_receipt(workspace)
@@ -134,7 +165,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
         fixture.LocalOllama.compatibility_diary_entry = diary
     try:
         run_case(on, workspace, url, FIRST, True, True, base / "enabled.log", timeout, case,
-                 prepared_layout=prepared, single_layout=single, pending_ids=pending | new,
+                 prepared_layout=prepared, single_layout=single, pending_ids=common_pending | new,
                  owner_before_marker=True,
                  completion_predicate=(lambda: projection_quiet(workspace)) if prepared else None)
         owner_model_trace(case)
@@ -155,7 +186,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     # action and diary. Both the retrieval planner and the answer must
     # receive that exact prior dialogue when the same placement restarts.
     run_case(on, workspace, url, FOLLOWUP, True, True, base / "restart.log", timeout,
-             prepared_layout=prepared, single_layout=single, pending_ids=pending | new,
+             prepared_layout=prepared, single_layout=single, pending_ids=common_pending | new,
              completion_predicate=(lambda: projection_quiet(workspace)) if prepared else None)
     with fixture.LocalOllama.lock:
         requests = list(fixture.LocalOllama.requests)
@@ -166,15 +197,35 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
         fixture.CONVERSATION_OPENING, prior=FIRST)
     final, final_installation, final_conversations = preserved_native(
         workspace, interim, generation, relocated, interim_conversations, interim_owners, "restart")
+    archive_receipts = {}
+    for kind, marker in (("archive_recall", ARCHIVE_RECALL), ("ambiguous_recall", AMBIGUOUS_RECALL)):
+        prior = final
+        prior_owners = native_owner_history(workspace)
+        with fixture.LocalOllama.lock:
+            fixture.LocalOllama.requests.clear()
+        run_case(on, workspace, url, marker, True, True, base / (kind + ".log"), timeout,
+                 prepared_layout=prepared, single_layout=single,
+                 pending_ids=common_pending | (set(prior) - set(rows)),
+                 completion_predicate=(lambda: projection_quiet(workspace)) if prepared else None)
+        with fixture.LocalOllama.lock:
+            requests = list(fixture.LocalOllama.requests)
+        write_json(base / (kind + "-model-requests.json"), requests)
+        archive_receipts[kind] = matched_archive_request(requests, marker, kind, sources)
+        model_receipts[kind] = archive_receipts[kind]
+        final, final_installation, final_conversations = preserved_native(
+            workspace, prior, generation, relocated, final_conversations, prior_owners, kind)
+        events = set(final) - set(prior)
+        assert len(events) == 1 and final[next(iter(events))][-2:] == (marker, fixture.REPLY)
     assert store_snapshot(workspace, prepared_layout=prepared, single_layout=single) == stores
     preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "restart")
     actual = [final[key][-2:] for key in sorted(set(final) - set(rows))]
-    expected = [(text, fixture.REPLY) for text in (DISABLED, request, FIRST, FOLLOWUP)]
+    expected = [(text, fixture.REPLY) for text in (DISABLED, request, FIRST, FOLLOWUP, ARCHIVE_RECALL, AMBIGUOUS_RECALL)]
     assert actual == expected, actual
     assert (workspace / filename).read_bytes() == content.encode("utf-8")
-    obs = progress(workspace, {"pending": pending | new}, trace_cohorts=("pending",),
+    cohorts = {"pending": common_pending | new, "new_foreground": (set(final) - set(rows)) - new}
+    obs = progress(workspace, cohorts, trace_cohorts=tuple(cohorts),
                    prepared_layout=prepared, single_layout=single)
-    assert not obs["cohorts"]["pending"]["remaining"]
+    assert all(not cohort["remaining"] for cohort in obs["cohorts"].values())
     index = workspace / ("cognitive-single/roles.db" if single else "cognitive-prepared/episodic.db" if prepared else "cognitive-index.db")
     with closing(ro(index)) as db:
         distinct = db.execute(
@@ -185,7 +236,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     prepared_metrics = []
     if prepared or single:
         metric_label = "[R2 Single Scheduler]" if single else "[R2 Prepared Scheduler]"
-        for name in ("enabled.log", "restart.log"):
+        for name in ("enabled.log", "restart.log", "archive_recall.log", "ambiguous_recall.log"):
             lines = [line for line in (base / name).read_text(errors="replace").splitlines()
                      if metric_label in line]
             assert len(lines) == 1, (name, lines)
@@ -196,12 +247,13 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     return {"native_installation": final_installation, "native_conversations": final_conversations,
             "ordered_new_turns": actual, "pending_receipts": obs, "distinct_duplicate_episodes": distinct,
             "model_receipts": model_receipts,
-            "common_pending_stages": {event: obs["event_stages"][event] for event in sorted(pending)},
+            "common_pending_stages": {event: obs["event_stages"][event] for event in sorted(common_pending)},
+            "archive_source_receipts": {kind: item["scenario"]["native_sources"] for kind, item in archive_receipts.items()},
             "disabled_preserved_derived_bytes": True, "prepared_metrics": prepared_metrics,
             "projection": projection_receipt(workspace, require_current=True) if prepared else None}
 
 
-def rollback_original(base, candidate, current, detached, manifest, original, pending, url, sanitize, timeout):
+def rollback_original(base, candidate, current, detached, manifest, original, pending, url, sanitize, timeout, *, recall_ids):
     """Independent original-placement rollback from one retained derived cut.
 
     Native authority is the stopped experimental host's current native set.
@@ -260,13 +312,13 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
     run_case(binary, workspace, url, ROLLBACK, True, True, base / "rollback.log", timeout,
-             pending_ids=pending | added)
+             pending_ids=pending | added | recall_ids)
     with fixture.LocalOllama.lock:
         requests = list(fixture.LocalOllama.requests)
     write_json(base / "rollback-model-requests.json", requests)
     model = {"retrieval": matched_request(requests, ROLLBACK,
-             "internal associative-memory retrieval planner", prior=FOLLOWUP),
-             "answer": matched_request(requests, ROLLBACK, fixture.CONVERSATION_OPENING, prior=FOLLOWUP)}
+             "internal associative-memory retrieval planner", prior=AMBIGUOUS_RECALL),
+             "answer": matched_request(requests, ROLLBACK, fixture.CONVERSATION_OPENING, prior=AMBIGUOUS_RECALL)}
     final, final_installation, final_conversations = preserved_native(
         workspace, rows, generation, relocated, conversations, owners, "original rollback")
     new = set(final) - set(rows)
@@ -274,7 +326,7 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     history = durable_history(workspace)
     preserve_history(initial_history, history, "original rollback")
     assert store_snapshot(workspace) == initial_stores
-    recovered = migrated_history_receipt(workspace, added, pending, generation, history)
+    recovered = migrated_history_receipt(workspace, added | recall_ids, pending, generation, history)
     assert all(digest(workspace / name) == value for name, value in action_digests.items())
     assert native_snapshot(current) == (rows, generation)
     # Diagnostic sidecar observations are not durable installation identity.
@@ -302,7 +354,7 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
 
 
 def projection_restart(base, candidate, detached, manifest, original, pending, source_workspace,
-                       url, sanitize, timeout, cut):
+                       url, sanitize, timeout, cut, *, recall_ids):
     """Exercise a restored incomplete projection through the actual prepared host."""
     base.mkdir()
     staging = base / "staging"
@@ -340,7 +392,7 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
     before = check_restart_group(target, expected, recovered=False)
     marker = "Native conversation following restored projection " + cut
     run_case(on, target, url, marker, True, True, base / "restart.log", timeout,
-             prepared_layout=True, pending_ids=pending,
+             prepared_layout=True, pending_ids=pending | recall_ids,
              completion_predicate=lambda: projection_quiet(target))
     final, final_installation, final_conversations = preserved_native(
         target, rows, generation, relocated, conversations, owners, cut)
@@ -350,7 +402,7 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
     actual_history = durable_history(target, prepared_layout=True)
     preserve_history(history, actual_history, cut)
     assert store_snapshot(target, prepared_layout=True) == stores
-    obs = progress(target, {"pending": pending}, trace_cohorts=("pending",), prepared_layout=True)
+    obs = progress(target, {"pending": pending | recall_ids}, trace_cohorts=("pending",), prepared_layout=True)
     assert not obs["cohorts"]["pending"]["remaining"]
     # Require the restored canonical references to remain the anchors of
     # their exact independently acknowledged native conversation episodes.
@@ -378,6 +430,9 @@ def exercise(base, candidate, url, sanitize, timeout):
     source_binary = build(candidate, source_base, "source-on", True, sanitize)
     pending = source_case(source_binary, source_base, url, timeout)
     workspace = source_base / "workspace"
+    sources = seed_archive_sources(workspace)
+    recall_ids = {source["event"] for source in sources.values()}
+    assert not (recall_ids & pending)
     rows, generation = native_snapshot(workspace)
     original = (rows, generation, native_installation_receipt(workspace),
                 native_conversation_receipt(workspace), native_owner_history(workspace),
@@ -404,11 +459,12 @@ def exercise(base, candidate, url, sanitize, timeout):
         layout = "four-file" if prepared else "one-file" if single else "three-file"
         install_layout(detached, target, manifest, layout, trial)
         copy_original_action(workspace, target, native_owner_case("detached-restore")[1])
-        outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared, single)
+        outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared, single,
+                                           sources=sources)
         if prepared or single:
             outputs[name]["original_rollback"] = rollback_original(
                 trial / "original-rollback", candidate, target, detached, manifest,
-                original, pending, url, sanitize, timeout)
+                original, pending, url, sanitize, timeout, recall_ids=recall_ids)
         write_json(trial / "acceptance.json", outputs[name])
         assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
         assert sealed_source_digests(workspace) == original_bytes
@@ -423,6 +479,8 @@ def exercise(base, candidate, url, sanitize, timeout):
         current = outputs[name]
         assert current["common_pending_stages"] == reference["common_pending_stages"], (
             name, "common native revision/digest or delivery stages differ")
+        assert current["archive_source_receipts"] == reference["archive_source_receipts"], (
+            name, "actual historical source coverage differs")
         assert comparable_model_controls(current["model_receipts"]) == comparable_model_controls(
             reference["model_receipts"]), (name, "model or request controls differ")
     assert comparable_model_controls(outputs["four-role"]["original_rollback"]["model_receipts"]) == comparable_model_controls(
@@ -431,12 +489,13 @@ def exercise(base, candidate, url, sanitize, timeout):
     for cut in CUTS:
         projection_restarts[cut] = projection_restart(
             base / ("projection-" + cut), candidate, detached, manifest, original, pending,
-            workspace, url, sanitize, timeout, cut)
+            workspace, url, sanitize, timeout, cut, recall_ids=recall_ids)
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     assert sealed_source_digests(workspace) == original_bytes
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
             "source_native_installation": original[2], "source_native_conversations": original[3],
-            "matched": outputs, "projection_restarts": projection_restarts, "source_and_seals_unchanged": True}
+            "matched": outputs, "projection_restarts": projection_restarts,
+            "archive_sources": sources, "source_and_seals_unchanged": True}
 
 
 def execute_archive(base, revision, sanitize, timeout):

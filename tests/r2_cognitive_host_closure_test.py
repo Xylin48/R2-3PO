@@ -189,6 +189,61 @@ int main(void) {
             with self.assertRaises(AssertionError):
                 ns["scheduler_metrics"](log(), True, layout)
 
+    def test_matched_host_archive_requires_exact_source_pairs_in_answer(self):
+        receipts = functions(TESTS / "r2_cognitive_workload_receipts.py", {"digest", "foreground_request"},
+                             {"json": json, "hashlib": hashlib})
+        scenarios = functions(TESTS / "r2_cognitive_workload_scenarios.py",
+                              {"HISTORICAL", "historical_sources", "scenario_receipt"}, {})
+        fixture = SimpleNamespace(REPLY="answer", CONVERSATION_OPENING="answer policy")
+        ns = functions(TESTS / "r2_cognitive_prepared_host_runtime.py",
+                       {"matched_request", "matched_archive_request"},
+                       {"fixture": fixture, "foreground_request": receipts["foreground_request"],
+                        "scenario_receipt": scenarios["scenario_receipt"]})
+        rows = {3: ("conversation", "conversation_turn", "r2_talk", *scenarios["HISTORICAL"][0]),
+                4: ("conversation", "conversation_turn", "r2_talk", *scenarios["HISTORICAL"][1])}
+        sources = scenarios["historical_sources"](rows, {3, 4})
+        marker = "What did I tell you about Ternwick?"
+        def payload(text, role="system"):
+            return {"model": "fixture", "options": {"num_ctx": 8192}, "messages": [
+                {"role": "system", "content": fixture.CONVERSATION_OPENING},
+                {"role": role, "content": text}, {"role": "user", "content": marker}]}
+        pairs = ["\n".join(pair) for pair in scenarios["HISTORICAL"].values()]
+        match = ns["matched_archive_request"]
+        both = payload("\n".join(pairs))
+        good = match([both], marker, "ambiguous_recall", sources)
+        self.assertEqual([s["event"] for s in good["scenario"]["native_sources"]], [3, 4])
+        self.assertTrue(match([payload(pairs[0])], marker, "archive_recall", sources)["scenario"]["passed"])
+        for requests in ([payload(pairs[0])], [payload("\n".join(pairs), "assistant")], [both, both]):
+            with self.assertRaises(AssertionError):
+                match(requests, marker, "ambiguous_recall", sources)
+
+    def test_archive_seed_preserves_native_identity_and_prior_rows(self):
+        scenarios = functions(TESTS / "r2_cognitive_workload_scenarios.py",
+                              {"HISTORICAL", "historical_sources"}, {})
+        original = {1: ("conversation", "conversation_turn", "r2_talk", "old", "reply")}
+        rows = dict(original)
+        generation = b"g" * 16
+        def append(workspace, cohort, first, count, *, overrides):
+            self.assertEqual((cohort, first, count), ("historical", 0, 2))
+            self.assertEqual(overrides, scenarios["HISTORICAL"])
+            rows.update({3+i: ("conversation", "conversation_turn", "r2_talk", *pair)
+                         for i, pair in overrides.items()})
+            return SimpleNamespace(ids=(3, 4))
+        ns = functions(TESTS / "r2_cognitive_prepared_host_runtime.py", {"seed_archive_sources"},
+                       {**scenarios, "append_native": append,
+                        "native_snapshot": lambda workspace: (dict(rows), generation)})
+        self.assertEqual({item["event"] for item in ns["seed_archive_sources"](None).values()}, {3, 4})
+        self.assertEqual(rows[1], original[1])
+        rows.clear()
+        rows.update(original)
+        def changed(*args, **kwargs):
+            result = append(*args, **kwargs)
+            rows[1] = ("conversation", "conversation_turn", "r2_talk", "changed", "reply")
+            return result
+        ns["append_native"] = changed
+        with self.assertRaises(AssertionError):
+            ns["seed_archive_sources"](None)
+
 
 if __name__ == "__main__":
     unittest.main()
