@@ -13608,3 +13608,19 @@ evaluation. No actual R2 core, pending matrix, migration, restoration or
 workload acceptance executed. G01–G11 acceptance unchanged, 3/11 scoped;
 11/11 identified source routes remain present. Continue the existing
 acceptance dependency sequence; no new source-route reconciliation.
+
+870sj — G09 pending-operation exact-candidate Python execution boundary.
+The launcher previously archived C sources/headers but executed the
+invoking checkout's Python compiler, case plan and observation helpers.
+Run those helpers in an isolated Python child from the selected candidate
+archive; retain the harness SHA-256 with the C driver seal, preserve
+nonzero compiler/seed exits and reject missing or incomplete verdicts.
+Preserve the ten original case/journal combinations and output paths.
+Seven local controlled launch/compile tests passed (exact new helper block,
+5145 characters, FNV-1a 1a071228; toy Git archives and C programs, not R2
+semantic acceptance). Added actual suite regression coverage; complete
+repository test suite and original pending matrix were not executed.
+Candidate revisions lacking the new archived entry point fail closed.
+G09 remains partial. Source-route 11/11; scoped acceptance 3/11 unchanged.
+Continue exact original compatibility and pending matrices on a suitable
+checkout, then the outstanding dependent gates. No main merge/deployment.

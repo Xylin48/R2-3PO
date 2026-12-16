@@ -9,6 +9,7 @@ from contextlib import closing, redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -176,6 +177,17 @@ class PendingBuildControl(unittest.TestCase):
             '#include "version.h"\nint main(void){return TOY_VERSION;}\n')
         self.seed_source = self.repo / "tests" / "cognitive_extended_semantic_runtime.c"
         self.seed_source.write_text('#include <stdio.h>\nint main(void){fputs("toy seed failure\\n", stderr);return 17;}\n')
+        # The production launcher now executes the selected archive's Python
+        # harness as well as its C fixtures. Retain the actual dependency set.
+        for name in (
+                "r2_cognitive_pending_compatibility.py",
+                "r2_cognitive_compatibility_common.py",
+                "r2_cognitive_classification_history.py",
+                "r2_cognitive_layout_outcome.py",
+                "r2_cognitive_table_image.py",
+                "r2_cognitive_topology_inventory.py",
+                "r2_cognitive_native_installation_receipt.py"):
+            shutil.copy2(Path(driver.__file__).parent / name, self.repo / "tests" / name)
         self.new = self.commit("candidate")
 
     def git(self, *args):
@@ -228,6 +240,8 @@ class PendingBuildControl(unittest.TestCase):
                          ["started", "archived", "built", "built", "built", "ready", "failed"])
         self.assertEqual((rows[1]["baseline"], rows[1]["candidate"]), (self.old, self.new))
         self.assertEqual(rows[-1]["stage"], "cases")
+        self.assertEqual(rows[-2]["harness"], hashlib.sha256(
+            (self.output / "new/tests/r2_cognitive_pending_compatibility.py").read_bytes()).hexdigest())
         self.assertEqual((self.output / "old" / "version.h").read_text(), "#define TOY_VERSION 1\n")
         self.assertEqual((self.output / "new" / "version.h").read_text(), "#define TOY_VERSION 2\n")
         for receipt in rows[2:5]:
@@ -243,6 +257,45 @@ class PendingBuildControl(unittest.TestCase):
         self.assertEqual(case_rows[-1]["completed"], 0)
         self.assertIn("toy seed failure", (self.output / "delete" / "accepted" / "seed.log").read_text())
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+
+    def test_archived_python_isolated_from_worktree_and_pythonpath(self):
+        scripts = self.repo / "tests"
+        probe = scripts / "archived_probe.py"
+        probe.write_text('MARKER = "exact candidate"\n')
+        with (scripts / "r2_cognitive_pending_compatibility.py").open("a") as stream:
+            stream.write('\nfrom archived_probe import MARKER\n'
+                         '(Path(__file__).resolve().parents[2] / "archive-probe").write_text(MARKER)\n')
+        new = self.commit("candidate Python import probe")
+        probe.write_text('raise RuntimeError("dirty worktree imported")\n')
+        dirty = self.git("status", "--porcelain")
+        poison = self.base / "poison"
+        poison.mkdir()
+        (poison / "archived_probe.py").write_text('raise RuntimeError("PYTHONPATH imported")\n')
+        with patch.dict(os.environ, {"PYTHONPATH": str(poison), "PYTHONOPTIMIZE": "2"}):
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                self.run_main(new=new)
+        self.assertEqual(error.exception.returncode, 17)
+        self.assertEqual((self.output / "archive-probe").read_text(), "exact candidate")
+        self.assertEqual(self.build_receipts()[-1]["stage"], "cases")
+        self.assertEqual(self.git("status", "--porcelain"), dirty)
+
+    def test_missing_candidate_archive_protocol_refused(self):
+        (self.repo / "tests/r2_cognitive_pending_compatibility.py").write_text("pass\n")
+        new = self.commit("candidate missing archive protocol")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_main(new=new)
+        self.assertEqual(self.build_receipts()[-1]["stage"], "execute-archive")
+        self.assertFalse((self.output / "pending-compatibility.jsonl").exists())
+
+    def test_zero_exit_without_archived_verdict_refused(self):
+        (self.repo / "tests/r2_cognitive_pending_compatibility.py").write_text(
+            "def execute_archived(*args): return 0\n")
+        new = self.commit("candidate omitted verdict")
+        with self.assertRaisesRegex(ValueError, "acceptance incomplete"):
+            self.run_main(new=new)
+        self.assertEqual(self.build_receipts()[-1]["stage"], "execute-archive")
+        self.assertFalse((self.output / "pending-compatibility.jsonl").exists())
 
 
 if __name__ == "__main__":

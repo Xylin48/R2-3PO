@@ -276,3 +276,16 @@ python3 tests/r2_cognitive_projection_group_experiment_test.py --prepared-index 
 ```
 
 At session end replace this handoff, append the implementation log, commit both on this branch, independently verify remote HEAD, and report exact source/test evidence and remaining gates. Never merge main, deploy, launch the complete R2 executable, integrate Alternate Self Lab/Living Colors or select production topology before equivalent workloads are measured.
+
+### 870sj continuation checkpoint
+
+Reconcile the actual latest phase-g/migration-resource-evaluation-2026-12-13
+HEAD before edits. G09 pending compatibility now executes the exact
+candidate archive's Python harness as well as its C driver; isolated
+child, retained harness digest and fail-closed verdict/count. See the
+870sj evaluation and cache log. Seven controlled local tests passed;
+the actual repository regression suite, original ten pending cases and
+full-core gates remain unexecuted. No change in the 3/11 scoped ledger
+or 11/11 identified source-route coverage. Do not treat a new component
+test as workbook closure. Resume the existing exact baseline/candidate
+acceptance dependency sequence and fix demonstrated source defects.

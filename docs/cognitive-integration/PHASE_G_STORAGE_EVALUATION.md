@@ -4013,3 +4013,50 @@ all native refusal and recovery requirements. No acceptance gate closed;
 3/11 scoped passes, 5 partial, 3 open; G12 deferred. Source-route coverage
 11/11 remains coverage, not proven correctness. No main merge, physical
 deployment, production stores, topology selection or deferred integration.
+
+### 870sj — G09 immutable candidate acceptance-harness execution
+
+The prior pending compatibility main archived the requested old and new
+C sources, but imported compile_fixture, cases, durable history readers,
+logical-image readers and other Python helpers from the invoking checkout.
+A dirty or different launcher checkout could therefore produce a mixed
+revision verdict. This correction does not alter any original owner,
+schema, migration data, pending scenario or expected semantic transition.
+
+The launcher still creates the two immutable Git archives and retains
+their resolved commit identities in pending-compatibility-build.jsonl.
+It now runs the selected candidate's execute_archived entry point in an
+isolated Python child (-I -B), explicitly placing only the archived tests
+directory ahead of the normal isolated import paths. The child checks
+the archive location, directory safety, distinct resolved commit IDs and
+the preceding archive receipt. It retains the C driver and Python harness
+SHA-256, exact binary receipts and existing case evidence. Compiler and
+seed subprocess failures preserve their nonzero exit status and first
+failed stage; missing child entry points and a zero exit without the
+expected final case-count receipt fail the outer launcher. Candidates
+predating this entry point must use their matching historical runner;
+the new runner refuses to silently mix historical and current helpers.
+The five pending scenarios across DELETE and WAL remain ten cases.
+
+Verification: seven local controlled tests passed in 12.304 seconds on
+the exact added last_build_receipt/execute_archived/launch_archived block
+(5145 characters, FNV-1a 1a071228), using real Git archives and GCC builds
+of small independent C programs. Both ordinary and sanitizer builds
+ran. Tested candidate import isolation with dirty worktree/PYTHONPATH
+and PYTHONOPTIMIZE, actual compiler failure and log, actual seed exit 17
+and single retained failure, incomplete count, missing entry point,
+and zero exit without verdict. The local semantic case callback was a
+controlled test double; no original R2 owner or model was exercised.
+The repository regression fixture is updated to archive the real Python
+dependency set and test the import and failure boundary. The complete
+repository regression suite and ten-case original C pending matrix have
+not run here. No acceptance gate credited.
+
+Continue the existing G01/G02/G09 dependency sequence with the complete
+candidate/baseline checkout; pending component compilation itself does
+not require PulseAudio. Full native core acceptance still requires the
+missing development dependencies and original source checkout. Preserve
+G07's 64 restoration cases and G11's 36 matched trials. G09 partial,
+3/11 scoped acceptance, 5 partial, 3 open, G12 deferred; source-route
+coverage 11/11 is not verified source correctness. No production stores,
+main merge, deployment, topology selection or deferred integration.

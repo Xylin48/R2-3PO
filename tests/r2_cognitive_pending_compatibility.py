@@ -11,10 +11,12 @@ from __future__ import annotations
 import argparse
 from contextlib import closing, nullcontext
 import hashlib
+import json
 import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 
 from r2_cognitive_compatibility_common import BASELINE, OWNERS, archive, extended_history, preserve_history, ro
@@ -202,6 +204,98 @@ def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str],
     return completed
 
 
+def last_build_receipt(evidence: Path) -> dict:
+    with evidence.open(encoding="utf-8") as stream:
+        rows = [json.loads(line) for line in stream]
+    if not rows or not isinstance(rows[-1], dict):
+        raise ValueError("missing pending compatibility build receipt")
+    return rows[-1]
+
+
+def execute_archived(base: Path, old_sha: str, new_sha: str,
+                     sanitize: bool, journals: tuple[str, ...]) -> int:
+    """Run the compiler and verdict code from the exact candidate archive."""
+    if not __debug__:
+        raise RuntimeError("pending compatibility requires Python assertions")
+    old, new = base / "old", base / "new"
+    evidence = base / "pending-compatibility-build.jsonl"
+    stage = "validate-archive"
+    try:
+        if (not base.is_absolute() or Path(__file__).resolve().parent != new / "tests" or
+                any(p.is_symlink() for p in (base, *base.parents, old, new, new / "tests")) or
+                not old.is_dir() or not new.is_dir() or
+                any(len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha)
+                    for sha in (old_sha, new_sha)) or old_sha == new_sha or
+                last_build_receipt(evidence) != {"status": "archived", "baseline": old_sha,
+                                                  "candidate": new_sha}):
+            raise ValueError("pending compatibility requires the retained exact candidate archive")
+        journals = tuple(journals)
+        if not journals or len(set(journals)) != len(journals) or not set(journals) <= set(JOURNALS):
+            raise ValueError("invalid pending compatibility journal selection")
+        driver = new / "tests/r2_cognitive_pending_compatibility.c"
+        seed = base / "seed"
+        old_bin, new_bin = base / "old-component", base / "new-component"
+        for source, headers, binary in (
+                (new / "tests/cognitive_extended_semantic_runtime.c", new, seed),
+                (driver, old, old_bin), (driver, new, new_bin)):
+            stage = "build-" + binary.name
+            log = base / (binary.name + ".build.log")
+            compile_fixture(source, headers, binary, sanitize, log=log)
+            with binary.open("rb") as stream:
+                seal = hashlib.file_digest(stream, "sha256").hexdigest()
+            append_receipt(evidence, {"status": "built", "binary": binary.name, "sha256": seal,
+                                      "log": log.name})
+        env = os.environ.copy()
+        if sanitize:
+            env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
+        with driver.open("rb") as stream:
+            seal = hashlib.file_digest(stream, "sha256").hexdigest()
+        with Path(__file__).open("rb") as stream:
+            harness = hashlib.file_digest(stream, "sha256").hexdigest()
+        append_receipt(evidence, {"status": "ready", "driver": seal, "harness": harness,
+                                  "baseline": old_sha, "candidate": new_sha})
+        stage = "cases"
+        count = cases(base, seed, old_bin, new_bin, env, journals)
+        if count != 5 * len(journals):
+            raise ValueError("pending compatibility case count incomplete")
+        append_receipt(evidence, {"status": "passed", "completed": count})
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "stage": stage,
+                                  "type": type(error).__name__, "message": str(error)})
+        raise
+    print(f"PASS {count} cross-revision native component scenarios (synthetic owner; not whole R2)")
+    return 0
+
+
+def launch_archived(base: Path, old_sha: str, new_sha: str,
+                    sanitize: bool, journals: tuple[str, ...]) -> int:
+    """Isolate Python imports as well as the already isolated C sources."""
+    evidence = base / "pending-compatibility-build.jsonl"
+    scripts = base / "new" / "tests"
+    bootstrap = (
+        "import subprocess, sys; from pathlib import Path; "
+        "sys.path.insert(0, sys.argv[1]); "
+        "import r2_cognitive_pending_compatibility as driver\n"
+        "try:\n"
+        "    result = driver.execute_archived(Path(sys.argv[2]), sys.argv[3], sys.argv[4], "
+        "bool(int(sys.argv[5])), tuple(sys.argv[6:]))\n"
+        "except subprocess.CalledProcessError as error:\n"
+        "    raise SystemExit(error.returncode if error.returncode > 0 else 128 - error.returncode)\n"
+        "raise SystemExit(result)\n"
+    )
+    try:
+        subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, str(scripts), str(base),
+                        old_sha, new_sha, str(int(sanitize)), *journals], cwd=scripts, check=True)
+        if last_build_receipt(evidence) != {"status": "passed", "completed": 5 * len(journals)}:
+            raise ValueError("archived pending compatibility acceptance incomplete")
+    except BaseException as error:
+        if last_build_receipt(evidence).get("status") != "failed":
+            append_receipt(evidence, {"status": "failed", "stage": "execute-archive",
+                                      "type": type(error).__name__, "message": str(error)})
+        raise
+    return 0
+
+
 def main() -> int:
     if not __debug__:
         raise RuntimeError("pending compatibility requires Python assertions")
@@ -237,35 +331,11 @@ def main() -> int:
                 parser.error("baseline and candidate must differ")
             print(f"Native component compatibility baseline={old_sha} candidate={new_sha}", flush=True)
             append_receipt(evidence, {"status": "archived", "baseline": old_sha, "candidate": new_sha})
-            driver = new / "tests/r2_cognitive_pending_compatibility.c"
-            seed = base / "seed"
-            old_bin, new_bin = base / "old-component", base / "new-component"
-            for source, headers, binary in (
-                    (new / "tests/cognitive_extended_semantic_runtime.c", new, seed),
-                    (driver, old, old_bin), (driver, new, new_bin)):
-                stage = "build-" + binary.name
-                log = base / (binary.name + ".build.log")
-                compile_fixture(source, headers, binary, args.sanitize, log=log)
-                with binary.open("rb") as stream:
-                    seal = hashlib.file_digest(stream, "sha256").hexdigest()
-                append_receipt(evidence, {"status": "built", "binary": binary.name, "sha256": seal,
-                                          "log": log.name})
-            env = os.environ.copy()
-            if args.sanitize:
-                env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
-            with driver.open("rb") as stream:
-                seal = hashlib.file_digest(stream, "sha256").hexdigest()
-            append_receipt(evidence, {"status": "ready", "driver": seal,
-                                      "baseline": old_sha, "candidate": new_sha})
-            stage = "cases"
-            count = cases(base, seed, old_bin, new_bin, env, args.journal or JOURNALS)
-            append_receipt(evidence, {"status": "passed", "completed": count})
         except BaseException as error:
             append_receipt(evidence, {"status": "failed", "stage": stage,
                                       "type": type(error).__name__, "message": str(error)})
             raise
-    print(f"PASS {count} cross-revision native component scenarios (synthetic owner; not whole R2)")
-    return 0
+        return launch_archived(base, old_sha, new_sha, args.sanitize, tuple(args.journal or JOURNALS))
 
 
 if __name__ == "__main__":
