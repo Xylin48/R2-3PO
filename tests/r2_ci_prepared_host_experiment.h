@@ -232,9 +232,15 @@ static unsigned r2_layout_host_tick(uint64_t now)
     if(!atomic_load(&cognitive_context_ready) || r2_cognitive_scheduler_yield(NULL)) return R2_CI_IDLE_PAUSE_MS;
     uint64_t started=r2_log_elapsed_ms();
     if(!h->maintenance_due) {
-        int used=h->formation_first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
-        if(!used) used=h->formation_first?r2_prepared_host_reasoning_tick(h,now):r2_prepared_host_formation_tick(h,now);
-        if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!h->formation_first;}
+        int first=h->formation_first;
+        int used=first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
+        if(!used) {
+            first=!first;
+            used=first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
+        }
+        /* Rotate after the lane that actually consumed the opportunity,
+         * including a successful fallback, as in the original scheduler. */
+        if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}
     }
     if(r2_cognitive_scheduler_yield(NULL)) return R2_CI_IDLE_PAUSE_MS;
     const time_t wall=time(NULL);
