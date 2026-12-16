@@ -36,6 +36,9 @@ from r2_cognitive_restore_runtime import (
 from r2_cognitive_restore_layout import digest
 from r2_cognitive_layout_fixture import install_layout, copy_original_action, projection_receipt, projection_quiet
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_projection_restart import (
+    CUTS, stage_native_references, check_restart_group, restore_stopped_cut, stopped_cut_files,
+)
 from r2_cognitive_workload_receipts import foreground_request
 
 DRIVER = Path("tests/r2_cognitive_prepared_host_runtime.py")
@@ -298,6 +301,77 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     return result
 
 
+def projection_restart(base, candidate, detached, manifest, original, pending, source_workspace,
+                       url, sanitize, timeout, cut):
+    """Exercise a restored incomplete projection through the actual prepared host."""
+    base.mkdir()
+    staging = base / "staging"
+    staging.mkdir()
+    saved = staging / "workspace"
+    install_layout(detached, saved, manifest, "four-file", staging)
+    action = native_owner_case("detached-restore")[1]
+    copy_original_action(source_workspace, saved, action)
+    rows, generation, installation, conversations, owners, stores, history = original
+    assert native_snapshot(saved) == (rows, generation)
+    assert native_conversation_receipt(saved) == conversations
+    assert native_owner_history(saved) == owners
+    assert pending <= set(rows) and len(pending) == 2
+    assert len({rows[event][-2:] for event in pending}) == 1
+    saved_installation = native_installation_receipt(saved)
+    expected = stage_native_references(saved, generation, pending, cut)
+    write_json(base / "interrupted-group.json", expected)
+    # Compile before restoration; the original fixture compiler owns its
+    # private workspace path, which must still be absent here.
+    on = build(candidate, base, "prepared-restart", True, sanitize, prepared_layout=True)
+    target = base / "workspace"
+    saved_bytes = restore_stopped_cut(saved, target, manifest["present"], action)
+    relocated = native_installation_receipt(target)
+    assert relocated["initialized"]["sha256"] == saved_installation["initialized"]["sha256"]
+    for name, owner in saved_installation["owners"].items():
+        other = relocated["owners"][name]
+        assert other["identity"] != owner["identity"]
+        for field in ("required_table", "generation", "schema_sha256", "application_id", "user_version"):
+            assert other[field] == owner[field]
+    assert native_snapshot(target) == (rows, generation)
+    assert native_conversation_receipt(target) == conversations
+    assert native_owner_history(target) == owners
+    assert durable_history(target, prepared_layout=True) == history
+    assert store_snapshot(target, prepared_layout=True) == stores
+    before = check_restart_group(target, expected, recovered=False)
+    marker = "Native conversation following restored projection " + cut
+    run_case(on, target, url, marker, True, True, base / "restart.log", timeout,
+             prepared_layout=True, pending_ids=pending,
+             completion_predicate=lambda: projection_quiet(target))
+    final, final_installation, final_conversations = preserved_native(
+        target, rows, generation, relocated, conversations, owners, cut)
+    new = set(final) - set(rows)
+    assert len(new) == 1 and final[next(iter(new))][-2:] == (marker, fixture.REPLY)
+    after = check_restart_group(target, expected, recovered=True)
+    actual_history = durable_history(target, prepared_layout=True)
+    preserve_history(history, actual_history, cut)
+    assert store_snapshot(target, prepared_layout=True) == stores
+    obs = progress(target, {"pending": pending}, trace_cohorts=("pending",), prepared_layout=True)
+    assert not obs["cohorts"]["pending"]["remaining"]
+    # Require the restored canonical references to remain the anchors of
+    # their exact independently acknowledged native conversation episodes.
+    for event, ref in expected["references"].items():
+        stage = obs["event_stages"][event]
+        assert stage and stage["admitted"] and stage["published"] and stage["acknowledged"]
+        key = (generation, 2, event, stage["revision"], bytes.fromhex(stage["digest"]), 1)
+        receipts = [row for row in actual_history["turn_anchors"] if row[:6] == key]
+        assert len(receipts) == 1 and receipts[0][7] == ref
+    assert digest(target / action) == saved_bytes[action]
+    assert stopped_cut_files(saved, manifest["present"], action) == saved_bytes
+    assert audit.verify_snapshot_manifest(detached) == manifest
+    result = {"scope": "actual prepared-host recovery of private protocol-staged cut",
+              "group": expected, "initial_projection": before, "final_projection": after,
+              "saved_cut_sha256": saved_bytes, "binary_sha256": digest(on),
+              "native_installation": final_installation, "native_conversations": final_conversations,
+              "pending_receipts": obs, "saved_source_unchanged": True}
+    write_json(base / "acceptance.json", result)
+    return result
+
+
 def exercise(base, candidate, url, sanitize, timeout):
     source_base = base / "source"
     source_base.mkdir()
@@ -353,9 +427,16 @@ def exercise(base, candidate, url, sanitize, timeout):
             reference["model_receipts"]), (name, "model or request controls differ")
     assert comparable_model_controls(outputs["four-role"]["original_rollback"]["model_receipts"]) == comparable_model_controls(
         outputs["one-file"]["original_rollback"]["model_receipts"])
+    projection_restarts = {}
+    for cut in CUTS:
+        projection_restarts[cut] = projection_restart(
+            base / ("projection-" + cut), candidate, detached, manifest, original, pending,
+            workspace, url, sanitize, timeout, cut)
+    assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
+    assert sealed_source_digests(workspace) == original_bytes
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
             "source_native_installation": original[2], "source_native_conversations": original[3],
-            "matched": outputs, "source_and_seals_unchanged": True}
+            "matched": outputs, "projection_restarts": projection_restarts, "source_and_seals_unchanged": True}
 
 
 def execute_archive(base, revision, sanitize, timeout):
