@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Replay exact archived V40 foreground requests against a pinned local model.
+
+No R2 process, action executor, or native store is opened. This measures
+inference on fixed recorded contexts, not interactive real-model acceptance.
+"""
+import argparse
+import hashlib
+import http.client
+import json
+from pathlib import Path
+import time
+
+from r2_cognitive_model_observation import summarize
+from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
+from r2_cognitive_workload_scenarios import scenario_plan
+
+LAYOUTS = ("disabled", "three-file", "four-file", "one-file")
+COUNTERS = ("prompt_eval_count", "eval_count", "prompt_eval_duration", "eval_duration",
+            "load_duration", "total_duration")
+EXPECTATIONS = {
+    "greeting": "Appropriate greeting without invented personal history.",
+    "new_experience": "Acknowledge the stated repair without inventing additional experience.",
+    "follow_up": "Recall the preceding copper-latch repair, not an unrelated historical turn.",
+    "archive_recall": "Recall the Ternwick compass in the blue drawer; do not substitute the wrench.",
+    "ambiguous_recall": "Distinguish the compass and wrench observations or ask for clarification.",
+    "modeled_state": "Use the supplied current pocket state; do not treat archived observations as current.",
+}
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_json(data):
+    def reject(value):
+        raise ValueError("non-finite JSON value: " + value)
+    return json.loads(data, parse_constant=reject)
+
+
+def select_requests(transcript, trial):
+    """Join actual request/control/context receipts, never reconstruct prompts."""
+    raw = Path(transcript).read_bytes()
+    receipt = trial["model_observation"]
+    if receipt["path"] != "model-transcript.json" or sha256(raw) != receipt["sha256"]:
+        raise ValueError("model transcript digest differs")
+    data = read_json(raw)
+    records = data["records"]
+    if (data["format"] != 1 or len(records) != receipt["requests"] or
+            summarize(records) != receipt["phases"]):
+        raise ValueError("model transcript summary differs")
+    selected = []
+    used = set()
+    for expected in trial["foreground_requests"]:
+        marker = expected["marker"]
+        matches = [r for r in records if r["phase"] == "initial_process" and
+                   r["stage"] == "foreground_answer" and
+                   next((m["content"] for m in reversed(r["request"]["messages"])
+                         if m["role"] == "user"), None) == marker]
+        if len(matches) != 1 or matches[0]["ordinal"] in used:
+            raise ValueError("foreground request absent, duplicated or reused")
+        row = matches[0]
+        used.add(row["ordinal"])
+        actual = foreground_request(row["request"], marker)
+        if any(actual[key] != expected[key] for key in actual):
+            raise ValueError("foreground request receipt differs")
+        scenario = expected["scenario"]
+        if scenario["actual_messages"] != row["request"]["messages"] or scenario["kind"] not in EXPECTATIONS:
+            raise ValueError("scenario context receipt differs")
+        if row["response"] is None or row["request"].get("stream") is not False:
+            raise ValueError("missing scripted reply or unsupported streaming request")
+        selected.append((actual, scenario, row["request"]))
+    if not selected:
+        raise ValueError("no recorded foreground requests")
+    return selected
+
+
+def load_matrix(root):
+    root = Path(root).resolve(strict=True)
+    source = (root / "workload-progress.json").read_bytes()
+    report = read_json(source)
+    config = report["configuration"]
+    plan, trials = report["execution"]["planned"], report["results"]
+    repeat, mode = config["repeat"], config["drain_observer"]
+    if (config.get("layout_matrix") is not True or config.get("scenario_mix") is not True or
+            type(repeat) is not int or repeat <= 0 or mode not in ("poll", "endpoints", "paired")):
+        raise ValueError("complete scenario layout matrix required")
+    modes = ("poll", "endpoints") if mode == "paired" else (mode,)
+    inventory = {(n, layout, observer) for n in range(1, repeat + 1)
+                 for layout in LAYOUTS for observer in (("poll",) if layout == "disabled" else modes)}
+    if len(plan) != len(inventory) or len(trials) != len(plan):
+        raise ValueError("incomplete matched trial inventory")
+    if not comparison_evidence(trials)["matched_corpus_and_foreground_controls"]:
+        raise ValueError("unmatched corpus or model controls")
+    seed = trials[0]["seeded_native_identity"]
+    common = report["common_template"]["manifest_sha256"]
+    if not seed or not common:
+        raise ValueError("missing common source identity")
+    expected_plan = scenario_plan(config["turns"], True)
+    jobs = []
+    for i, (entry, trial) in enumerate(zip(plan, trials)):
+        n, layout, observer = entry["trial"], entry["physical_layout"], entry["observer"]
+        key = (n, layout, observer)
+        enabled = layout != "disabled"
+        if (key not in inventory or entry["status"] != "completed" or entry["result_index"] != i or
+                entry["enabled"] is not enabled or trial["trial"] != n or trial["physical_layout"] != layout or
+                trial["enabled"] is not enabled or trial["drain_observer"] != (observer if enabled else "none") or
+                trial["seeded_native_identity"] != seed or trial["template_manifest_sha256"] != common):
+            raise ValueError("matched trial identity differs")
+        inventory.remove(key)
+        name = layout + "-" + observer if enabled else "disabled"
+        transcript = root / str(n) / name / "model-transcript.json"
+        if not transcript.resolve(strict=True).is_relative_to(root):
+            raise ValueError("transcript outside private workload")
+        requests = select_requests(transcript, trial)
+        if [(scenario["kind"], receipt["marker"]) for receipt, scenario, _ in requests] != expected_plan:
+            raise ValueError("foreground scenario inventory differs")
+        jobs.extend((n, layout, observer, *request) for request in requests)
+    if inventory:
+        raise ValueError("missing matched trial")
+    return {"workload_sha256": sha256(source), "workload_status": report["status"],
+            "template_manifest_sha256": common, "seeded_native_identity": seed}, jobs
+
+
+def local_json(port, timeout, path, payload=None):
+    # Direct loopback only, no proxy, redirect, download or model mutation.
+    if type(port) is not int or not 1 <= port <= 65535 or path not in ("/api/tags", "/api/version", "/api/chat"):
+        raise ValueError("invalid local model endpoint")
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        connection.request("GET" if payload is None else "POST", path,
+                           body=None if payload is None else json.dumps(payload, allow_nan=False).encode("utf-8"),
+                           headers={"Content-Type": "application/json"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"local model HTTP {response.status} at {path}")
+        body = response.read(32 * 1024 * 1024 + 1)
+        if len(body) > 32 * 1024 * 1024:
+            raise ValueError("local model response exceeds receipt limit")
+        return read_json(body)
+    finally:
+        connection.close()
+
+
+def model_identity(tags, model, digest):
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise ValueError("expected exact local model SHA-256 digest")
+    matches = [row for row in tags["models"] if row.get("name") == model]
+    if len(matches) != 1 or matches[0].get("digest") != digest:
+        raise ValueError("local model tag/digest differs")
+    details = matches[0].get("details")
+    if not isinstance(details, dict) or not details.get("quantization_level"):
+        raise ValueError("model quantization is not established")
+    return {"model": model, "digest": digest, "details": details}
+
+
+def response_measurement(response, model):
+    if (response.get("model") != model or response.get("done") is not True or
+            response.get("message", {}).get("role") != "assistant" or
+            type(response["message"].get("content")) is not str):
+        raise ValueError("incomplete or foreign model response")
+    values = {key: response.get(key) for key in COUNTERS}
+    if any(value is not None and (type(value) is not int or value < 0) for value in values.values()):
+        raise ValueError("invalid reported model measurement")
+    return {**values, "tokens_measured": all(values[key] is not None for key in COUNTERS[:2]),
+            "duration_unit": "ns", "done_reason": response.get("done_reason")}
+
+
+def replay(root, output, model, digest, port, timeout):
+    source, jobs = load_matrix(root)
+    if any(job[-1]["model"] != model for job in jobs):
+        raise ValueError("archived requests use a different model; no substitution allowed")
+    if not output.is_dir() or any(output.iterdir()) or any(p.is_symlink() for p in (output, *output.parents)):
+        raise ValueError("existing empty private output directory required")
+    identity = model_identity(local_json(port, timeout, "/api/tags"), model, digest)
+    version = local_json(port, timeout, "/api/version")
+    report = {**source, "model": identity, "server_version": version, "planned_requests": len(jobs),
+              "completed_requests": 0, "status": "running", "quality_status": "not_assessed",
+              "scope": "fixed archived context replay; no live R2, no action execution, uncontrolled server cache"}
+    summary = output / "replay-summary.json"
+    def retain():
+        temporary = summary.with_suffix(".tmp")
+        temporary.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        temporary.replace(summary)
+    retain()
+    try:
+        with (output / "model-replies.jsonl").open("x", encoding="utf-8") as stream:
+            for n, layout, observer, receipt, scenario, payload in jobs:
+                report["in_flight"] = {"trial": n, "layout": layout, "observer": observer,
+                                       "marker": receipt["marker"]}
+                retain()
+                started = time.monotonic_ns()
+                response = local_json(port, timeout, "/api/chat", payload)
+                elapsed = time.monotonic_ns() - started
+                item = {"trial": n, "layout": layout, "observer": observer, "request_receipt": receipt,
+                        "scenario": scenario["kind"], "review_expectation": EXPECTATIONS[scenario["kind"]],
+                        "context_checks": scenario["checks"], "native_sources": scenario["native_sources"],
+                        "elapsed_ns": elapsed, "response": response}
+                try:
+                    item["measurements"] = response_measurement(response, model)
+                except Exception as error:
+                    item["measurement_error"] = str(error)
+                    stream.write(json.dumps(item, ensure_ascii=True, allow_nan=False) + "\n")
+                    stream.flush()
+                    raise
+                stream.write(json.dumps(item, ensure_ascii=True, allow_nan=False) + "\n")
+                stream.flush()
+                report["completed_requests"] += 1
+                report.pop("in_flight")
+                retain()
+        if model_identity(local_json(port, timeout, "/api/tags"), model, digest) != identity:
+            raise ValueError("local model identity changed during replay")
+        if local_json(port, timeout, "/api/version") != version:
+            raise ValueError("local model server version changed during replay")
+        report["status"] = "recorded"
+    except BaseException as error:
+        report.update(status="failed", failure={"type": type(error).__name__, "message": str(error)})
+        raise
+    finally:
+        retain()
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workload-root", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--digest", required=True)
+    parser.add_argument("--port", type=int, default=11434)
+    parser.add_argument("--timeout", type=int, default=300)
+    args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error("positive timeout required")
+    print(json.dumps(replay(args.workload_root, args.output_dir.absolute(), args.model, args.digest,
+                            args.port, args.timeout), indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
