@@ -118,9 +118,12 @@ class RestartCutTests(unittest.TestCase):
             self.assertEqual(restart.check_restart_group(self.saved, expected, recovered=False)["applied"], 2)
             with self.assertRaises(ValueError):
                 layout.projection_receipt(self.saved, require_current=True)
+        with self.protocol():
+            self.assertFalse(layout.projection_receipt(self.saved, verify_current_rows=True)["current_rows_verified"])
         self.acknowledge()
         with self.protocol():
             self.assertEqual(restart.check_restart_group(self.saved, expected, recovered=True)["acknowledged"], 2)
+            self.assertTrue(layout.projection_receipt(self.saved, verify_current_rows=True)["current_rows_verified"])
         with closing(self.connect("knowledge")) as db, db:
             db.execute(f"UPDATE {restart.RECEIPT} SET digest=zeroblob(32)")
         with self.protocol(), self.assertRaisesRegex(ValueError, "receipt lost"):
@@ -133,6 +136,8 @@ class RestartCutTests(unittest.TestCase):
             db.execute("INSERT INTO ci_ref(generation,owner,native_id) VALUES(?,2,999)", (self.gen,))
         with self.protocol():
             self.assertEqual(layout.projection_receipt(self.saved)["acknowledged"], 2)
+            with self.assertRaisesRegex(ValueError, "row mismatch"):
+                layout.projection_receipt(self.saved, verify_current_rows=True)
             with self.assertRaisesRegex(ValueError, "row mismatch"):
                 restart.check_restart_group(self.saved, expected, recovered=True)
 
