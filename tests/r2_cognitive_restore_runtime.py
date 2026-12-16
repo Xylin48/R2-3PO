@@ -10,7 +10,7 @@ the separate queue-commit/ack and extended-operation interruption fixtures.
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
+from contextlib import closing, nullcontext
 import json
 import os
 from pathlib import Path
@@ -25,12 +25,16 @@ from r2_cognitive_compatibility import (
     ro, run_case, seed_legacy_diary, store_bytes, store_snapshot, turn_processed,
 )
 from r2_cognitive_mixed_workload import append_corpus, stop_trial
+from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation, append_receipt
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
 from r2_cognitive_restore_layout import REQUIRED, OPTIONAL, digest, fixture_layout
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_topology_inventory import topology_catalog
 
 sys.path.insert(0, str(fixture.REPO / "tools"))
 import audit_r2_databases as audit
+
+DRIVER = Path("tests/r2_cognitive_restore_runtime.py")
 
 
 def canonical_paths(workspace: Path) -> dict[str, Path]:
@@ -123,6 +127,8 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     pending = source_case(source_binary, source_base, url, timeout)
     original_rows, generation = native_snapshot(source_workspace)
     original_owners = native_owner_history(source_workspace)
+    original_installation = native_installation_receipt(source_workspace)
+    original_conversations = native_conversation_receipt(source_workspace)
     original_stores = store_snapshot(source_workspace)
     original_history = durable_history(source_workspace)
     before_progress = progress(source_workspace, {"pending": pending}, trace_cohorts=("pending",))
@@ -144,6 +150,13 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
                                           for name in ("workspace", "queue", "index")})
     assert relocated_catalog == sealed_catalog
     assert native_snapshot(restored_workspace) == (original_rows, generation)
+    relocated_installation = native_installation_receipt(restored_workspace)
+    assert native_conversation_receipt(restored_workspace) == original_conversations
+    assert relocated_installation["initialized"]["sha256"] == original_installation["initialized"]["sha256"]
+    for name, owner in original_installation["owners"].items():
+        relocated = relocated_installation["owners"][name]
+        assert all(relocated[key] == owner[key] for key in ("required_table", "generation", "schema_sha256", "application_id", "user_version"))
+        assert relocated["identity"] != owner["identity"]
     assert native_owner_history(restored_workspace) == original_owners
     assert store_snapshot(restored_workspace) == original_stores
     assert durable_history(restored_workspace) == original_history
@@ -159,11 +172,19 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     assert all(disabled_rows.get(key) == row for key, row in original_rows.items())
     assert len(disabled_rows) == len(original_rows) + 1
     disabled_turn = set(disabled_rows) - set(original_rows)
+    disabled_installation = native_installation_receipt(restored_workspace)
+    preserve_native_installation(relocated_installation, disabled_installation, "detached/disabled")
+    disabled_conversations = native_conversation_receipt(restored_workspace)
+    preserve_conversation_receipt(original_conversations, disabled_conversations, "detached/disabled")
     observed = resume_restored(restored_on, restored_workspace, url, pending | disabled_turn,
                                restored_base / "resumed.log", timeout)
     assert not observed["cohorts"]["pending"]["remaining"]
     current, current_generation = native_snapshot(restored_workspace)
     assert current_generation == generation and all(current.get(key) == row for key, row in disabled_rows.items())
+    final_installation = native_installation_receipt(restored_workspace)
+    preserve_native_installation(disabled_installation, final_installation, "detached/resumed")
+    final_conversations = native_conversation_receipt(restored_workspace)
+    preserve_conversation_receipt(disabled_conversations, final_conversations, "detached/resumed")
     assert store_snapshot(restored_workspace) == original_stores
     preserve_history(original_history, durable_history(restored_workspace), "restored")
     preserve_history(original_owners, native_owner_history(restored_workspace), "restored/native")
@@ -176,6 +197,15 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     assert sealed_source_digests(source_workspace) == original_bytes
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     return {"manifest_format": manifest["format"], "relocated_roles": len(mapping),
+            "manifest": manifest, "restore_receipt": result, "relocation_mapping": mapping,
+            "source_native_installation": original_installation,
+            "relocated_native_installation": relocated_installation,
+            "disabled_native_installation": disabled_installation,
+            "final_native_installation": final_installation,
+            "source_native_conversations": original_conversations,
+            "final_native_conversations": final_conversations,
+            "binaries": {name: digest(binary) for name, binary in (("source-on", source_binary),
+                         ("restored-on", restored_on), ("restored-off", restored_off))},
             "native_generation": generation.hex(), "original_turns": len(original_rows),
             "sealed_schema_catalog": sealed_catalog,
             "restored_turns": len(current), "distinct_duplicate_episodes": distinct,
@@ -184,28 +214,78 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
             "original_and_detached_seal_unchanged": True}
 
 
+def execute_archive(base, revision, sanitize, timeout):
+    if not __debug__:
+        raise RuntimeError("relocated executable restore requires Python assertions")
+    evidence = base / "restore-run.jsonl"
+    append_receipt(evidence, {"status": "started", "candidate": revision, "sanitize": sanitize})
+    server = thread = None
+    try:
+        server, thread = fixture.serve()
+        result = exercise(base, fixture.REPO, f"http://127.0.0.1:{server.server_port}",
+                          sanitize, timeout)
+        report = {"candidate": revision, "sanitize": sanitize,
+                  "scope": "scripted-model executable restore; existing three-role layout",
+                  **result}
+        with (base / "restore-result.json").open("x", encoding="utf-8") as stream:
+            json.dump(report, stream, indent=2, allow_nan=False)
+            stream.write("\n")
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "type": type(error).__name__, "message": str(error)})
+        raise
+    finally:
+        if server is not None:
+            try:
+                server.shutdown()
+            finally:
+                server.server_close()
+        if thread is not None:
+            thread.join(timeout=3)
+            if thread.is_alive():
+                append_receipt(evidence, {"status": "failed", "stage": "model-server-join"})
+                raise RuntimeError("restore fixture model server did not terminate")
+    append_receipt(evidence, {"status": "passed", "candidate": revision})
+    print(json.dumps(report, indent=2, allow_nan=False))
+
+
 def main() -> int:
+    if not __debug__:
+        raise RuntimeError("relocated executable restore requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--sanitize", action="store_true")
     parser.add_argument("--progress-timeout", type=int, default=600)
+    parser.add_argument("--output-dir", type=Path,
+                        help="Existing empty private directory for source, binaries, sealed and restored artifacts")
+    parser.add_argument("--execute-archive", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.progress_timeout <= 0:
         parser.error("progress timeout must be positive")
-    with tempfile.TemporaryDirectory(prefix="r2-detached-runtime-") as directory:
+    output = None if args.output_dir is None else args.output_dir.absolute()
+    if output is not None and (not output.is_dir() or any(output.iterdir()) or
+                               any(path.is_symlink() for path in (output, *output.parents))):
+        parser.error("output directory must be an existing empty non-symlink directory")
+    if args.execute_archive:
+        if output is None or fixture.REPO.parent != output.parent:
+            parser.error("archive execution requires its own empty sibling fixture directory")
+        execute_archive(output, args.candidate, args.sanitize, args.progress_timeout)
+        return 0
+    with (tempfile.TemporaryDirectory(prefix="r2-detached-runtime-") if output is None
+          else nullcontext(str(output))) as directory:
         base = Path(directory)
         candidate = base / "candidate"
-        sha = archive(args.candidate, candidate)
-        server, thread = fixture.serve()
-        try:
-            result = exercise(base, candidate, f"http://127.0.0.1:{server.server_port}",
-                              args.sanitize, args.progress_timeout)
-            print(json.dumps({"candidate": sha, "scope": "scripted-model executable restore",
-                              **result}, indent=2))
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=3)
+        revision = archive(args.candidate, candidate)
+        run = base / "run"
+        run.mkdir()
+        env = os.environ.copy()
+        if args.sanitize:
+            env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
+        argv = [sys.executable, "-E", "-s", "-B", str(candidate / DRIVER),
+                "--execute-archive", "--candidate", revision, "--output-dir", str(run),
+                "--progress-timeout", str(args.progress_timeout)]
+        if args.sanitize:
+            argv.append("--sanitize")
+        subprocess.run(argv, cwd=candidate, env=env, check=True)
     return 0
 
 

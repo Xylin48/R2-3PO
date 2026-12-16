@@ -2600,3 +2600,50 @@ upgrade, no change to production schema or host routing.
 Use the existing pinned compatibility runner with `--migration-closure`
 when full build access is available. G07's independent initialized-native
 restore and ten pending compatibility trials remain required.
+
+
+### 870oo — G07 original relocated executable restoration
+
+The existing original three-role relocated executable driver could not
+reach snapshot capture: source_case requested two separate
+`detached-pending` native observations, but the shared native writer
+accepted only historical/appended cohort names. Extend that explicit
+allowlist by the one existing restore caller's cohort; do not relax
+other invalid input checks or change default text/identity semantics.
+
+The existing relocated restore driver now runs from an exact archived
+candidate with a private sibling artifact directory. The optional
+`--output-dir` retains source and relocated builds, sealed and detached
+manifests, actual backup/restore receipt, native installation identities
+and schema hashes for all five owners, complete native conversation
+receipts before and after relocation/disabled/re-enabled runs, original
+binary hashes and runtime logs. Independent relocated native file inodes
+are expected; subsequent same-installation transitions must preserve
+them. Exact old event and archive identities, allocation high-water,
+generation, prior action/diary history, duplicate-text distinct events,
+and original derived token/receipt preservation remain required. The
+existing disabled then enabled original core continuation is unchanged.
+This is a separate actual three-role host fixture, not a substitute for
+the 32 ordinary and 32 sanitizer prepared four-role restore cases.
+
+The original exact writer blob 39e1da69c8dd6dbba9c5ab93317ae59573d1f84c
+reproduced rejection of detached-pending. The updated exact writer
+63615dd120b3152444637c198dd5687c6adcc162 and regression
+0c7af405865ffe47a3cd2bb4d591ed7b5b4aa8b8 passed one real SQLite
+test: two identical text pairs allocated distinct events 9 and 10
+after prior high-water 8; original row and FK integrity retained,
+unrecognized cohort still refused. Full original relocated driver
+6dceb11b719b950a037f95758ce780c5a703ce94 source reviewed only; no full
+native executable, 64-case matrix, or gate upgrade credited.
+
+Retained actual execution in the full build environment:
+
+```sh
+mkdir -p "$out/relocated"
+python3 tests/r2_cognitive_restore_runtime.py --candidate "$candidate" \
+    --output-dir "$out/relocated"
+```
+
+The same runner supports an independent sanitizer trial. Keep the G07
+full-native checkpoint ordinary/sanitizer commands and ten pending
+component compatibility cases as separate required evidence.

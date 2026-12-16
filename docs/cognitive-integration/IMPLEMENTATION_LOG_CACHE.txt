@@ -13032,3 +13032,20 @@ owner-constants/append_receipt import shim. Full C executable and actual
 catalog not run. Integrated compatibility driver 543566656496dade5cc226e92d9fd358283c206d
 source reviewed. No gate upgrade; three scoped passes, five partial,
 three open, one deferred. No production topology selection or deployment.
+
+
+2026-12-16 UTC — P5 Phase G 870oo (G07 source closure)
+Original relocated restore source_case requested detached-pending,
+rejected by shared append_native allowlist before snapshot capture.
+Exact old blob 39e1da69c8dd6dbba9c5ab93317ae59573d1f84c reproduced
+ValueError. Exact new writer 63615dd120b3152444637c198dd5687c6adcc162
+and regression 0c7af405865ffe47a3cd2bb4d591ed7b5b4aa8b8 passed one
+actual SQLite test: prior event 8 retained, duplicate text distinct
+events 9/10, valid FK and unknown cohort refusal. Existing defaults
+unchanged. Relocated executable driver adds exact archived-candidate
+execution and retained output, five native owner identity/schema
+receipts and complete native conversation allocation/identity readback
+across independent relocation and disabled/enabled continuation.
+Original three-role host acceptance separate from G07 prepared 32+32
+native restore. Updated driver 6dceb11b719b950a037f95758ce780c5a703ce94
+source reviewed, not executed. No gate upgrade or production change.

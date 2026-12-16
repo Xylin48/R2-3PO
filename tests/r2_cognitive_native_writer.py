@@ -22,7 +22,7 @@ class NativeWrite:
 
 def append_native(workspace, cohort, first, count, *, overrides=None):
     if (type(first) is not int or first < 0 or type(count) is not int or count <= 0
-            or cohort not in ("historical", "appended")):
+            or cohort not in ("historical", "appended", "detached-pending")):
         raise ValueError("invalid detached native cohort append")
     overrides = dict(overrides or {})
     if any(type(i) is not int or not first <= i < first + count or
