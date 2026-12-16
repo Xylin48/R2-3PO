@@ -3948,3 +3948,8 @@ Fixed ledger unchanged: 3 scoped passes, 5 partial, 3 open (27.27%
 scoped passes), G12 deferred. No source-completion percentage inferred.
 Continue the actual remaining native and host acceptance prerequisites.
 No main merge, deployment, storage selection or deferred integration.
+
+
+### 870sa–870sh — Independent source-deliverable closure
+
+Creator clarification after 870s9: reconcile the source obligations independently of the unchanged acceptance ledger. See PHASE_G_SOURCE_CLOSURE.md for the explicit G01–G11 source deliverable, missing route, unverified acceptance, blocker, eight source commits, actual scoped tests, and reproduction sequence. Identified source-route coverage 7/11 at 870s9 to 11/11 at 870sh; this is not proof of source correctness or passing original executable acceptance. G01 partial unpublished original initialization, G02 retained cross-owner catalog, G09 native acceptance refusal/forced restart/capacity, and G11 measured database warm/cold plus query plans/retrieval/lookup accounting now have concrete source routes. Acceptance ledger remains 3 scoped passes, 5 partial, 3 open, G12 deferred. No new gate accepted. Complete native checkout/build and real model remain unavailable. Keep all existing source identities and authorization limits.

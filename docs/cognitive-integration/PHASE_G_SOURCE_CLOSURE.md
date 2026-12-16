@@ -1,0 +1,157 @@
+# Phase G source closure and remaining evidence — 16 December 2026
+
+Source candidate: `1a601f666fd10e593e042a6c47889979de36429c` (documentation commit may follow).
+Historical compatibility baseline: `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc`.
+Previous reviewed checkpoint: `6263948d2eb7cab8b6b8b830d1d757588d942f5c`, 870s9.
+
+## Independent accounting
+
+The creator requested that source implementation be assessed independently
+from acceptance, without substituting more component audits for missing
+implementation. Reconcile Volume III §§09, 11–14 (CI-21 and CI-22), Volume V
+§§09–10 (V01–V40, particularly V37–V40), the fixed G01–G12 table in
+PHASE_G_STORAGE_EVALUATION.md, and the later original-owner integration
+commits. Preserve historical results and previously passed scopes.
+
+The denominator here is **eleven eligible source-deliverable packages**,
+one per fixed G01–G11 gate, equally weighted. A source package is marked
+present when its documented implementation and the original-owner
+execution/observation route for its named obligation are present and no
+specific independent source gap remains identified in this reconciliation.
+This is not lines-of-code progress, proof of correctness, compiled closure,
+or an assertion that future verification cannot reveal defects. G12 is
+deferred by creator instruction and is not in either denominator.
+
+At 870s9, seven packages had their required source routes present. Four
+still had specifically identified source gaps: G01 partial initialization
+of the original host, G02 retained cross-boundary application ownership
+reconciliation, G09 original-host acceptance refusal/forced shutdown and
+actual storage-capacity refusal, G11 equivalent database cold/warm and
+complete phase/lookup observation routes. Do not read 7/11 as a retrospective
+estimate of how much code existed; it is the reconstructed status of these
+eleven named packages against the criteria below.
+
+Current source-route coverage: **11/11 = 100% of the identified eligible
+source packages**, up from 7/11 = 63.64% at 870s9. All four identified
+missing source packages now have a concrete implementation/driver.
+No additional known independent source obligation is being intentionally
+left open in this reconciliation. Newly written source remains subject
+to full compile/runtime verification and root-cause repair; this measure
+must be reopened if actual verification establishes a missing obligation.
+It does not assert 100% implementation correctness or finished Phase G.
+
+Acceptance is separate and unchanged: G05/G06/G10 scoped passes
+(3/11 = 27.27%); G02/G03/G04/G08/G09 partial (5/11 = 45.45%);
+G01/G07/G11 open (3/11 = 27.27%). No full exact-candidate gate newly passed.
+The deferred topology choice/deployment/integration remains unauthorized.
+
+## Gate-by-gate reconciliation
+
+| Gate | Source deliverable and concrete execution/observation route | Source gap at 870s9 / remaining now | Unverified acceptance and blocker |
+| --- | --- | --- | --- |
+| G01 | `r2_cognitive_compatibility.py --native-owners --migration-closure`, native provisioning, pending compatibility, and original C partial initializer `cognitive_partial_install_runtime.c`. Empty/legacy/published/refused and unpublished partial states; disabled/on, upgrade/rollback, pending receipts and same identities. | Partial original-host enrollment was absent. 08d869a adds index-only, index+queue and all-unpublished states, each with three actual host starts. Source route present; not compiled here. | Run exact old/new original executables with all five initialized owners, ten pending-operation cases, native/derived refusal and recovery and new partial cases; retain exact rows and binary/log identities. Complete checkout and native build prerequisites missing. Open. |
+| G02 | `r2_cognitive_topology_report.py --compare-original-runtime --include-native`, native/derived schema inventory, `r2_cognitive_boundary_catalog.py`. | Retained application handoff dependency catalog absent; 880d3b2 supplies source-identity/symbol/owner-table/transaction-order reconciliation; 621731f updates reviewed core identity after timing instrumentation. Source route present. | Collect actual initialized original catalog and reconcile declaration/actual identities, tables, indexes, triggers, FK and cross-owner dependencies. Reviewed boundary manifest is not exhaustive arbitrary SQL execution or proof of transactions. Requires exact candidate initialized template. Partial. |
+| G03 | Original one-file experimental host adapters, `r2_cognitive_prepared_host_runtime.py`, `r2_cognitive_mixed_adoption_matrix.py`, disabled and original-placement rollback. | No additional identified source gap; original owner graph and foreground/recurrent routes already present. | Run full original host with identical original corpus, exact references, conversation/action/diary, rollback, workload equivalence. Complete native checkout/build. Partial. |
+| G04 | Four-file prepared host adapters, bound projection/cut/ACK and current-row verifier, `r2_cognitive_prepared_host_runtime.py` including projection restart cuts. | No additional identified source gap; original foreground and recurrent owner routes present. | Execute actual initialized roles, exact source projection/revision invalidation, pending commit/ACK, restore/restart and foreground parity. Complete native checkout/build. Partial. |
+| G05 | Paired-index SQLite checkpoint owner and `r2_cognitive_split_restore_experiment.py`; actual semantic owner/validator integrated with G07. | No identified source gap; preserve 32 scoped checkpoint passes. | G05 scoped pass remains; do not claim full native behavior from detached fixture. Actual initialized host continuation belongs to G07. |
+| G06 | Four-role/native-set checkpoint owner and `r2_cognitive_prepared_set_checkpoint.py`, original restore bridge in G07. | No identified source gap; preserve 26 scoped checkpoint passes. | G06 scoped pass remains; five actual initialized native owners and pending semantics verified under G07. |
+| G07 | `r2_cognitive_full_native_checkpoint.py`, real original executable-created five-owner template, original C checkpoint/restore owner, sealed source, exact pending continuation, publication refusal and restart. | No additional identified source gap; original initializer and restore execution routes already connected. | Run 32 ordinary plus 32 ASan/UBSan actual native cases, verify bytes/cuts/receipts and recoveries. Complete native checkout/build. Open. |
+| G08 | Original expanded adoption/matched reasoning drivers, `r2_cognitive_matched_reasoning.py`, `r2_cognitive_mixed_adoption_matrix.py`, matched original host and model replay/quality packets. | No additional identified source gap; real new contradictory evidence and V37 comparison/classification/adoption route present, not just synthetic preclassified state. | Actual 53 assessments + 27 synthesis pages and explicit adoption, malformed/missing/changed source, distinct duplicate identity, three placements; execute original model-input parity and independently evaluate real-model answers. Native build and real model unavailable. Partial. |
+| G09 | Original stage/commit/ACK recovery drivers, prepared projection restarts and original host `failed_archive_and_interrupted_host`; `log_conversation_capacity_runtime.c`. | 63ae822 adds private actual native failure/lock/forced shutdown. 1a601f6 corrects refusal boundary to pending-conversation acceptance (archive-only refusal deliberately preserves authoritative pending data) and adds actual SQLite page-ceiling capacity case on original Log.c connection. Source route present. | Run original component handoff failure/reopen cases and ordinary/sanitized original host failures across three placements, native capacity refusal and recovery; no physical disk filling/power-loss claim. Actual checkout/build needed. Partial. |
+| G10 | `r2_cognitive_resource_observation.py`, role/scope-bound process/storage receipts; candidate SQLite profile and cache observations support G11. | No additional identified source gap; retain prior scoped resource observation passes. | G10 scoped pass remains; no resource improvement inferred without actual comparable measurements. |
+| G11 | `r2_cognitive_layout_workload.py` (36 matched delivery trials), `r2_cognitive_cross_revision_workload.py --cache-protocol paired`, original mixed workload, cache/query-plan protocol, retrieval/assembly/row/lookup measurements, model replay and quality review. | c2e7a07 implements measured database cache states and selected exact SQL plans; 621731f adds existing retrieval phase capture and final assembly time; 1e9ddc4 adds actual read-only result row counts and per-role page-cache ratios; b5d022c adds actual observed relation hit and verified-source denominators. Source route present. | Run exact original 36 delivery trials, repeated matched historical/current and one-/three-/four-file scripted-model trials with fixed corpus/controls and established cache state; retain timing distributions, query plans, source lookup/verified attribution, resources, backlog/fairness and failure evidence; replay/evaluate pinned real model separately. Full native build, comparable host/conditions, actual model and cache evidence required. Open. |
+| G12 | Creator's later topology decision, authorized actual device/model/host verification, safe deployment/rollback. | Deferred; not authorized to implement integration/deployment or select topology in this workload. | Separate approval after G01–G11 evidence. |
+
+## New implementation and verification receipts
+
+- 08d869ac466288755be757cd4f29033df5f7901c — G01 partial-initialization source path.
+- 880d3b2726b66745c47f0ccc6348d2c50a861b66 — G02 retained application boundary catalog. At introduction, 13/13 reviewed Git source blobs and 19/19 named source symbols matched. Later core instrumentation has its updated exact blob in that catalog.
+- 63ae822c927310a81c4a32547d1611c6a33e1cc4 — G09 original-host refusal/interruption route.
+- c2e7a078101c5e8c4a9e00b4e2163d5453196f40 — G11 database cache conditioning, six selected exact SQL plans, cache-state trial inventory and replay/review grouping. The six original SQL literal sequences were checked in both exact source revisions.
+- 621731fe084ef9a368406d5d37bffe21e19fb481 — parse actual baseline/candidate retrieval profile phases, instrument candidate final context assembly, align initializer compiler, native history receipt and cache path constraints.
+- 1e9ddc43f5f3f08536019844b83847203409ce81 — readonly result row events, per-role profile summary, stricter cache identity/scope and selected native query evidence.
+- b5d022c49351a9ffcc26bb9abff623051e3b4031 — original relation lookup result/attempt and source verification counts and denominators.
+- 1a601f666fd10e593e042a6c47889979de36429c — G09 correct native transaction refusal (rather than archive publication failure) and actual original Life Log connection-local capacity refusal driver.
+
+Local verification during this continuation:
+1. Exact full C files `r2_sqlite_profile.h` Git blob
+   79c3cd4857e42f94fa237571f55d176f91bf80ae and
+   `tests/cognitive_sqlite_profile_runtime.c` blob
+   929f093f1dcb419d77172d2ce2bb18af62f1ab86 transferred and verified with
+   git hash-object. Compiled and ran with C11 -Wall -Wextra -Werror -O1,
+   ordinary and -fsanitize=address,undefined -fno-sanitize-recover=all
+   -no-pie against installed SQLite 3.46.1. Both passed actual read-only
+   emitted row counts (6 across two executions, 1 in independent
+   interval), existing statement/fullscan/sort and cache delta checks.
+2. Exact full `r2_cognitive_cache_protocol.py` blob
+   84da5bd10a9e49a4c152657a5ee589c690cde3da transferred and hash checked.
+   On an independently created SQLite database, tested the actual
+   explicit-payload conditioning and validator: cold 0/578 resident
+   pages; warm 578/578 resident pages; database SHA-256 unchanged;
+   altered page-count receipt rejected; duplicate, escaped, empty and
+   symlink payload lists rejected. The untransferred resource-observer
+   import was replaced by fail-on-use placeholders; integration path
+   inventory was deliberately not invoked. This is an actual local
+   Linux cache primitive test, not an original-host performance trial.
+3. No complete original core, partial initializer, actual catalog,
+   capacity owner, host failure/recovery, cross-revision workload,
+   real-model or newly added integrated Python suite execution claimed.
+   The new code may expose compilation or integration defects on first
+   complete checkout. Correct direct causes, do not award acceptance
+   from code presence.
+
+Environment: local Git transport cannot resolve github.com and the
+libpulse development pkg-config package is unavailable. Connector
+source reads/writes are available but do not constitute a full native
+checkout or successful original executable build. Real-model/device
+verification is unavailable here. Do not represent these limits as a
+passed test or a reason to stop independent source implementation.
+If the required host can establish only partial cache residency, retain
+that result as not established, not as a cold/warm pass. Database page
+residency is distinct from SQLite per-connection cache, actual model
+residency and kernel/executable cache. Original baseline lacks newer
+candidate instrumentation; missing counters remain missing. The
+selected exact SQL plans measure returned rows and query time, not all
+physical row visits; profile full-scan/VM counters are separate.
+Final context assembly timer covers the original context array
+assembly before the answer call, not downstream request packing.
+Foreground relation hit fractions use observed completed lookup calls;
+source verification fractions use the logged source-check denominator;
+neither is the SQLite page-cache hit fraction. Real-model replay
+keeps exact fixed context and model digest and requires explicit
+quality review, not interactive deployment acceptance.
+
+## Reproduction dependency sequence (private outputs only)
+
+Use exact candidate SHA, complete local Git repository and fresh empty
+output directories for each invocation. Retain failed logs instead of
+resetting any original source. Run ordinary and sanitized compatibility,
+native checkpoint, prepared host and adoption drivers where supported.
+Use the preexisting fixed 36-trial workload plan and the new repeated
+cold/warm cross-revision plan; do not infer a measured speedup.
+
+```sh
+python3 tests/r2_cognitive_compatibility.py --candidate "$candidate" --native-owners --migration-closure --output-dir "$out/compat"
+python3 tests/r2_cognitive_pending_compatibility.py --candidate "$candidate" --output-dir "$out/pending"
+python3 tests/r2_cognitive_topology_report.py --snapshot "$out/compat/initialized-catalog-sealed" --compare-original-runtime --source-root "$out/compat/new" --include-native
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --output-dir "$out/native"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --sanitize --output-dir "$out/native-san"
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/host"
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/host-san"
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --output-dir "$out/adoption"
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --sanitize --output-dir "$out/adoption-san"
+python3 tests/r2_cognitive_layout_workload.py --candidate "$candidate" --repeat 3 --output-dir "$out/layout"
+python3 tests/r2_cognitive_cross_revision_workload.py --candidate "$candidate" --output-dir "$out/cross-revision" --cache-protocol paired -- --layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --repeat 2 --drain-observer paired --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180
+```
+
+Run candidate profiling in a separately retained comparison using the
+workload's explicit SQLite profile option, rather than mixing instrumented
+and uninstrumented timing claims. Real model replay requires the actual
+pinned model identity/digest and a separately available real endpoint;
+review exact source-attributed answer quality before any acceptance.
+Any further source repair should follow actual failed verification or
+a specifically demonstrated unimplemented workbook obligation, not an
+ever-expanding speculative component audit.
+
+No main merge, no live installation changes, no topology selection, no
+Alternate Self Lab or Living Colors integration.

@@ -77,8 +77,12 @@ CREATOR-APPROVED DEVELOPMENT WORKFLOW — 14 December 2026
   behavior, compatibility or closure. Retire the historical 7/8 source
   estimate as the active percentage. Use the fixed G01–G11 eligible
   acceptance ledger and distinguish scoped passes from full executable
-  acceptance; G12 requires separate authorization. Report source work,
-  component evidence and executable evidence separately. Isolate real
+  acceptance; G12 requires separate authorization. The creator's 16 December
+  clarification requires independent source-deliverable accounting as well:
+  see PHASE_G_SOURCE_CLOSURE.md for the eleven gate source routes, their
+  source gaps, and remaining verification/blockers. A source route present
+  is not a compiled or accepted gate. Report source work, component evidence
+  and executable evidence separately. Isolate real
   environmental blockers, continue independent implementation, and
   immediately resume after substantial progress panels. Record decisions,
   flaws, blockers and next dependencies. Do not stop merely to write
