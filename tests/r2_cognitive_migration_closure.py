@@ -188,7 +188,8 @@ def capture_initialized_catalog(base, snapshot, seal, *, source_root=None):
     from r2_cognitive_topology_report import audit, verified_topology_catalog
     from r2_cognitive_split_index_experiment import EPISODIC
     from r2_cognitive_topology_inventory import index_partition
-    report = verified_topology_catalog(snapshot, compare_original=True, source_root=source_root)
+    report = verified_topology_catalog(snapshot, compare_original=True, source_root=source_root,
+                                       include_native=True)
     if report["snapshot_manifest_sha256"] != seal["manifest_sha256"]:
         raise ValueError("catalog was not observed from the selected initialized snapshot")
     report["proposed_index_partition"] = index_partition(
