@@ -3,8 +3,13 @@ from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+
+import r2_cognitive_migration_closure as closure
 
 from r2_cognitive_migration_closure import (FAULTS, MODES, OWNERS, fault_plan, image,
     main_images, materialize, refusal_diagnostic, run_refusals, snapshot_mapping,
@@ -101,6 +106,42 @@ class MigrationClosureTest(unittest.TestCase):
         self.assertEqual((base / "original-workspace-interrupted/unexpected").read_bytes(),
                          b"partial installation")
         self.assertEqual(json.loads((base / "fresh-installation.jsonl").read_text().splitlines()[-1])["completed"], 0)
+
+    def test_complete_initialization_receipt_is_retained_with_refusals(self):
+        base = self.root / "complete-receipt"
+        base.mkdir()
+        fresh = {"installations": len(fresh_plan()), "executable_starts": 2 * len(fresh_plan())}
+        seal = {"status": "verified"}
+        catalog = {"original_runtime_source_comparison": {"status": "matched"},
+                   "native_catalog_completeness": {"status": "complete"}}
+        module = SimpleNamespace(audit=SimpleNamespace(verify_snapshot_manifest=lambda path: seal))
+        with (patch.dict(sys.modules, {"r2_cognitive_topology_report": module}),
+              patch.object(closure, "seal_initialized", return_value=(self.seal, seal)),
+              patch.object(closure, "capture_initialized_catalog", return_value=catalog),
+              patch.object(closure, "run_refusals", return_value=len(fault_plan())),
+              patch.object(closure, "run_derived_refusals", return_value=len(derived_fault_plan()))):
+            result = closure.run_closure(base, self.workspace, {}, None, recover=self.recover,
+                derived_callbacks=(None, None, None), fresh_installations=fresh, legacy_duplicates={42, 41})
+        self.assertEqual(json.loads((base / "migration-closure.json").read_text()), result)
+        self.assertEqual(result["fresh_installations"], fresh)
+        self.assertEqual(result["legacy_duplicate_events"], [41, 42])
+        self.assertIs(result["disabled_history_reconciled"], True)
+        self.assertEqual(result["native_refusal_cases"], len(fault_plan()))
+        self.assertEqual(result["derived_refusal_cases"], len(derived_fault_plan()))
+        self.assert_original()
+
+    def test_incomplete_initialization_receipt_rejected_before_snapshot(self):
+        for fresh, duplicates in (
+                ({"installations": 4, "executable_starts": 8}, [1, 2]),
+                ({"installations": 5, "executable_starts": 9}, [1, 2]),
+                ({"installations": 5, "executable_starts": 10}, [1, 1]),
+                ({"installations": 5, "executable_starts": 10}, [False, 2]),
+                (None, [1, 2])):
+            with self.subTest(fresh=fresh, duplicates=duplicates), patch.object(closure, "seal_initialized") as snapshot:
+                with self.assertRaises(ValueError):
+                    closure.run_closure(self.root, self.workspace, {}, None,
+                                        fresh_installations=fresh, legacy_duplicates=duplicates)
+                snapshot.assert_not_called()
 
     def test_complete_plan_and_original_preserved(self):
         base = self.root / "cases"
