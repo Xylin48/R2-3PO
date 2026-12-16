@@ -11,6 +11,7 @@ from contextlib import closing
 import copy
 import json
 import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -290,9 +291,67 @@ def publish(case, binaries, timeout):
     return {"initial": initial, "final": final, "common_semantics": semantic}
 
 
+def recall_after_delivery(case, binaries, texts, installed, timeout):
+    """Read through the actual foreground consumer, then correct one endpoint
+    in this private native clone. No change is made to the sealed seed."""
+    with closing(ro(case["index"])) as db:
+        subject, object_ = db.execute(
+            "SELECT a.native_id,b.native_id FROM ci_candidate c "
+            "JOIN ci_ref a ON a.id=c.subject JOIN ci_ref b ON b.id=c.object"
+        ).fetchone()
+    require(subject in texts and object_ in texts and subject != object_,
+            "candidate endpoints differ from original corpus")
+    cue = next(root for root in sorted(texts)[ROOTS // 2:]
+               if root not in (subject, object_))
+    def query(phase):
+        argv = [binaries["reasoning"], case["layout"], cue, phase, *case["args"]]
+        value = json.loads(invoke(argv, case["logs"] / phase, timeout))
+        require(value["phase"] == phase and value["cue"] == cue and value["native_reads"] > 0,
+                "foreground context did not resolve original cue")
+        return value
+    before = query("recall")
+    require(before["current"] and before["historical_roots"] == ROOTS and
+            before["verified"] == before["sources"] and before["feedback_anchor"] in (subject, object_) and
+            "Prior integrated interpretation=" in before["context"],
+            "accepted relation not consumed by original foreground formatter")
+    original = native_unchanged(case)
+    # Keep a byte-exact independent pre-correction artifact. The mutable
+    # target is always this fixture's private clone, not an installed R2.
+    copy_native_input(case["native"], case["root"] / "native-before-correction.db", original)
+    table = "r2_log_conversations" if installed else "r2_log_pending_conversations"
+    with closing(sqlite3.connect(case["native"])) as db:
+        with db:
+            require(db.execute(f"SELECT user_text FROM main.{table} WHERE event_id=?", (subject,)).fetchone()
+                    == (texts[subject],), "correction target did not identify original endpoint")
+            cursor = db.execute(f"UPDATE main.{table} SET user_text=? WHERE event_id=?",
+                                (texts[subject] + " [corrected native endpoint]", subject))
+            require(cursor.rowcount == 1, "correction did not affect exactly one endpoint")
+    corrected = native_input_receipt(case["native"], case["journal"])
+    require(corrected["main"]["identity"] == original["main"]["identity"] and
+            corrected["main"]["sha256"] != original["main"]["sha256"],
+            "native correction did not preserve identity and change bytes")
+    after = query("recall-revised")
+    require(not after["current"] and not after["historical_roots"] and after["verified"] < after["sources"] and
+            not after["feedback_anchor"] and "Prior integrated interpretation is not current evidence" in after["context"],
+            "changed native endpoint did not suppress stale synthesis")
+    require(native_input_receipt(case["native"], case["journal"], corrected) == corrected,
+            "foreground consumer modified corrected native source")
+    for name, expected in case["companions"].items():
+        path = case["native"].parent / name
+        require({"identity": regular_identity(path, nonempty=name != INITIALIZED), "sha256": sha256(path)} == expected,
+                "correction affected unrelated native owner")
+    # The original result/receipt remains persisted. Recall must not turn
+    # a source correction into an invented replacement adoption.
+    with closing(ro(case["index"])) as db:
+        require(db.execute("SELECT id FROM ci_extended_result_v1").fetchone() == (before["receipt"],),
+                "foreground context changed persisted adoption")
+    return {"current": before, "revised": after, "native_before": original,
+            "native_corrected": corrected, "corrected_endpoint": subject}
+
+
 def execute(base, revision, args):
     report = {"revision": revision, "sanitize": args.sanitize, "journals": args.journal or list(JOURNALS),
-              "scope": "scripted matched native model-boundary and delivery fixture; not real model accuracy",
+              "scope": "scripted matched native model-boundary, delivery and foreground recall fixture; not real model accuracy",
               "status": "incomplete", "binaries": {}, "cases": [], "matched_phases": [],
               "installed_native": args.native_template is not None}
     result_path = base / "matched-reasoning.json"
@@ -315,7 +374,7 @@ def execute(base, revision, args):
                           "installed_template": template_seal}
         retain()
         require(catalog["original_runtime_source_comparison"]["status"] == "matched", "original runtime catalog differs")
-        reference_ledger = reference_result = None
+        reference_ledger = reference_result = reference_recall = None
         for journal in report["journals"]:
             cases = []
             native_value = None
@@ -364,6 +423,13 @@ def execute(base, revision, args):
                 reference_result = delivery["common_semantics"]
                 case["record"]["delivery"] = delivery
                 case["record"]["native_after"] = native_unchanged(case)
+                recall = recall_after_delivery(case, binaries, texts, template is not None, args.timeout)
+                semantic = {phase: {k: v for k, v in recall[phase].items() if k != "native_reads"}
+                            for phase in ("current", "revised")}
+                require(reference_recall is None or reference_recall == semantic,
+                        "matched foreground interpretation/reconsideration differs")
+                reference_recall = semantic
+                case["record"]["foreground"] = recall
                 case["record"]["status"] = "completed"
                 retain()
             verify_seed(seed, receipts)

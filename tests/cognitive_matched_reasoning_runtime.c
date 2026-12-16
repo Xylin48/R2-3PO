@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "r2_ci_single_file_scheduler_experiment.h"
 #include "r2_ci_single_file_manifest_experiment.h"
+#include "r2_ci_single_file_foreground_experiment.h"
+#include "r2_ci_prepared_turn_context.h"
 #include "r2_ci_prepared_reasoning_save.h"
 #include "r2_ci_prepared_extended_build.h"
 #include "r2_evidence_identity_sqlite.h"
@@ -210,15 +212,66 @@ static struct json_object *source_receipts(const R2CIReasoningInput *in)
     }
     return array;
 }
+/* Consume the accepted result through the original foreground formatter.
+ * The caller selects a non-endpoint native cue. A later correction to a
+ * private native endpoint must invalidate its present-tense synthesis. */
+static void recall(Fixture *f,int64_t id,int revised,struct json_object *report)
+{
+    R2EvidenceScopedPage p={0};
+    assert(!reader(f,R2_EVIDENCE_LIFE_LOG,id-1,id,1,&p) && p.page.count==1);
+    R2CITurnCueReceipt observed={.key={p.generation,R2_EVIDENCE_LIFE_LOG,id}};
+    assert(r2_evidence_key_valid(&observed.key) &&
+        !r2_ci_digest_record(&observed.key,p.page.records,observed.digest));
+    r2_evidence_scoped_release(&p);
+    R2CITurnConceptContext v={0};
+    int n;
+    if(f->layout==ONE)
+        n=r2_ci_single_file_turn_context(f->combined,&f->expected,&observed.key.generation,&id,1,&observed,reader,f,&v);
+    else if(f->layout==FOUR)
+        n=r2_ci_prepared_turn_context(&f->prepared,&observed.key.generation,&id,1,&observed,reader,f,&v);
+    else {
+        const R2CICoordinator *b=&f->legacy.recurrent.maintenance;
+        n=r2_ci_turn_concept_context_observed_counted(f->legacy.index,&b->target,&b->journal,
+            &observed.key.generation,&id,1,&observed,reader,f,&v);
+    }
+    assert(n==1 && v.adoption.extended && v.adoption.id>0 && v.cue.id==id);
+    if(revised)
+        assert(v.adoption.state==R2_CI_ADOPTION_RECONSIDER && v.verified<v.sources &&
+            !v.historical_roots && !v.synthesis[0] && !v.feedback_anchor.key.id);
+    else
+        assert(v.adoption.state==R2_CI_ADOPTION_CURRENT && v.sources==v.verified &&
+            v.historical_roots==53 && v.synthesis[0] && v.feedback_anchor.key.id>0);
+    int64_t cue=0;R2CITurnCueReceipt feedback={0};
+    char *context=r2_ci_turn_context_text(&v,&cue,&feedback);
+    assert(context && cue==id);
+    add(report,"context",json_object_new_string(context));
+    add(report,"cue",json_object_new_int64(cue));
+    add(report,"candidate",json_object_new_int64(v.review.candidate));
+    add(report,"receipt",json_object_new_int64(v.adoption.id));
+    add(report,"historical_roots",json_object_new_int64(v.historical_roots));
+    add(report,"verified",json_object_new_int64((int64_t)v.verified));
+    add(report,"sources",json_object_new_int64((int64_t)v.sources));
+    add(report,"feedback_anchor",json_object_new_int64(feedback.key.id));
+    add(report,"current",json_object_new_boolean(!revised));
+    free(context);
+}
+
 int main(int argc,char **argv)
 {
     assert(argc>=6);
     Fixture *f=calloc(1,sizeof(*f));assert(f);open_fixture(f,argc,argv);
     char *end=NULL;int64_t id=strtoll(argv[2],&end,10);assert(id>0 && end && !*end);
     const char *phase=argv[3];
-    R2CIThread before={0},saved={0},after={0};load_thread(f,id,&before);
     struct json_object *report=json_object_new_object();assert(report);
     add(report,"phase",json_object_new_string(phase));
+    if(!strcmp(phase,"recall") || !strcmp(phase,"recall-revised")) {
+        recall(f,id,!strcmp(phase,"recall-revised"),report);
+        add(report,"native_reads",json_object_new_int(f->reads));
+        close_fixture(f);free(f);
+        puts(json_object_to_json_string_ext(report,JSON_C_TO_STRING_PLAIN));json_object_put(report);
+        return 0;
+    }
+    R2CIThread before={0},saved={0},after={0};load_thread(f,id,&before);
     add(report,"before",json_object_new_int64(before.version));
     if(!strcmp(phase,"build")) {
         build_offer(f,&before);load_thread(f,id,&after);
