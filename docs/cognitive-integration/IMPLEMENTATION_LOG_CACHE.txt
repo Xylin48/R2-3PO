@@ -13252,3 +13252,111 @@ These are documented gate categories, not weighted source-completion
 percentages. The four source-change groups above are implemented, and all
 nine scoped test methods passed, but a whole-phase source percentage cannot
 be established by simply counting audits or substituting component passes.
+
+### Audits 870ph–870pn — original-host projection and model measurement closure
+
+Source checkpoint: `1dfd3fb0cc9e417dd62b85e9354b511d92b23dad`, 16 commits
+ahead of 870pg, zero behind; 15 changed files (+790/-7), before documentation.
+No production host routes, native ownership, model defaults, deployment,
+main merge, or deferred functionality changed.
+
+- Corrected a misplaced restart-process assertion introduced in 870pe.
+  It was at the wrong indentation in the foreground checkpoint block and
+  made the mixed driver syntactically invalid. The restart assertion now
+  follows the actual restart checkpoint; the foreground assertion stays
+  in its original checkpoint block. Full driver execution remains open.
+- G11 now observes every actual scripted-fixture model request and
+  successfully written response in each private trial, including exact
+  payloads and an independently hashed transcript. Initialization, initial
+  process, and restarted process traffic are distinct. Foreground answer,
+  retrieval planner, formation, concept reasoning and other requests
+  are counted separately. Missing response and token counters are not
+  treated as zero; text-byte observations are not tokenizer estimates.
+  The opt-in observer leaves the ordinary fixture replies unchanged.
+- G11 fixed-context real-model replay source is implemented separately:
+  require complete matched scenario trial inventory, common source
+  identity, exact request/control/context receipts and transcript hash.
+  Replay original foreground payloads without reconstructing or changing
+  them against an explicitly pinned loopback Ollama model tag/digest,
+  record quantization, server version, actual reported prompt/output
+  token counts, durations, raw replies, and failed/in-flight identities.
+  Record scenario-specific human-review expectations without inventing
+  quality scores. A resource failure does not erase independently valid
+  matched contexts. Replay is not interactive real-model R2 acceptance,
+  does not control the server's cache, and never executes model actions.
+- G04/G08/G11: fixed the shared matched-host projection reader's
+  connection contract. The original generic read-only connection omitted
+  foreign_keys and recursive_triggers required by actual source_identity
+  and target_identity. Set and verify these plus query_only before the
+  transactions. Retain mode=ro. Both original layout assembly and stopped
+  projection observation now use the correct contract.
+- G11: native turn drain and projection completion remain separate.
+  The existing closed split projection must be current to credit complete
+  V40 acceptance. Pending/missing cuts are retained by result index and
+  reject complete acceptance without discarding valid performance results.
+  The pinned wrapper independently recomputes this receipt rather than
+  trusting a nominal pass. This is the existing equivalent-functionality
+  requirement, not a new numerical performance threshold.
+
+Actual local component execution: 23 unittest methods passed. Full tested
+model observation, replay and receipt modules and new test files were
+matched against the committed Git blob identities. The five recent-priority
+methods from 870pf were independently rerun on the exact witness extract
+and test file. The updated five layout receipt methods used the exact
+planner and pinned validator extracts. Two actual SQLite DELETE/WAL
+reader-connection methods used the exact ro/projection_ro extracts:
+correct settings, read-only refusal, unchanged main database bytes.
+The five replay tests used a controlled actual loopback HTTP server,
+including 24 matching request payloads and a foreign-model failure.
+No real Ollama model was invoked. The 870pc four-method host regression
+was not independently rerun in this workload; retain its earlier claim
+as historical rather than new execution evidence.
+
+Evidence (Git blob SHA-1):
+- model observation: 8db23fec29520419519bb5275d8f7aee745b747e
+- model observation tests: 3b79ccc54a25a874ecc505ab5b0c3bee0cc88942
+- model replay: 48f10aba92bd23916e3d630fec1b9b65ad799681
+- model replay tests: 07100ebcbfa1f55b40792017861c7a8b29f7e9e6
+- workload receipts: c7baa882e90dbd0bb57349d8462b09c7d58741dd
+- projection completion tests: 74e0e00cda638644275eeb452cb83788ac6664d0
+- projection reader tests: 458f3e083840c85e52fb6784952474db13fa124c
+- updated layout receipt tests: fef870cdef260ea6617edadb69bbc605a7e3a1ee
+- ro/projection_ro extract: c93df25a8af8766c4c6ad9202e29b914bdb18171
+- acceptance_errors extract: e3e9711467345bca64c36ffb4d22f79fe1496715
+- layout_trial_plan extract: caa647bac723caa60f4b6f2721856a1effd8fd68
+- recent-priority witness extract: 9f8ad567ad37173aef878b05d46ef60833bb7d28
+- recent-priority tests: 48f70acec974d277f5d8b87b76360402133bc4db
+- unchanged scenario source: eff1c61c2628f47f1149d694fd1146a7e4b70a80
+
+Reproduce these scoped methods in an exact complete candidate checkout:
+```sh
+for test in recent_priority model_observation model_replay projection_completion projection_reader layout_matrix_receipt; do
+  python3 -B -m unittest discover -s tests -p "r2_cognitive_${test}_test.py" -v
+done
+```
+After the existing exact pinned V40 scenario layout matrix has retained
+its complete trial inventory in an absolute private output directory,
+the offline replay entry point is:
+```sh
+mkdir -p "$out/model-replay"
+python3 tests/r2_cognitive_model_replay.py --workload-root "$out/v40" \
+  --output-dir "$out/model-replay" --model "$model_tag" --digest "$model_digest" \
+  --port 11434
+```
+Use the actual recorded model tag and independently established installed
+model digest, never a guessed digest or an automatic model substitution.
+Run only in a separately authorized local model environment. Actual model
+quality/attribution review and full interactive acceptance remain open.
+
+Environment inspection in this workload confirmed no complete checkout
+or libpulse pkg-config metadata in the local container; compiler and
+Python SQLite are available. No unchanged DNS retry was made. The complete
+mixed driver and fixture server integration were source-reviewed, not
+imported/executed together locally; isolated source tests do not certify
+the full executable. Remaining G01/G02 original compatibility/catalog,
+G03/G04/G08/G09 native host semantics and interruption/restart, G07
+64 restore and ten pending compatibility cases, G11 36 delivery trials,
+mixed native measurement and real-model acceptance remain required.
+Do not merge, deploy, select a topology, or promote a gate based on
+these scoped tests. Fixed ledger: 3 scoped passes, 5 partial, 3 open,
+G12 deferred. Whole-phase source percentage remains unestablished.
