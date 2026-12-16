@@ -9,7 +9,8 @@ def trial(ack, applied, head):
             "closed_projection": {"acknowledged": ack, "applied": applied, "head": head,
                                   "ack_digest": "a" * 64,
                                   "applied_digest": ("a" if ack == applied else "b") * 64,
-                                  "current": ack == applied == head}}
+                                  "current": ack == applied == head,
+                                  "current_rows_verified": ack == applied == head}}
 
 
 class ProjectionCompletionTests(unittest.TestCase):
