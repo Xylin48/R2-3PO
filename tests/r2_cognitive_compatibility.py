@@ -68,10 +68,11 @@ def native_snapshot(workspace: Path) -> tuple[dict[int, tuple], bytes | None]:
         return {row[0]: row[1:] for row in rows}, generation
 
 
-def store_snapshot(workspace: Path) -> dict[str, tuple]:
+def store_snapshot(workspace: Path, *, prepared_layout: bool = False) -> dict[str, tuple]:
     stores = {}
     for owner, query in OWNERS.items():
-        path = workspace / f"cognitive-{owner}.db"
+        path = workspace / ("cognitive-prepared/episodic.db" if prepared_layout and owner == "index"
+                            else f"cognitive-{owner}.db")
         if not path.exists():
             continue
         with closing(ro(path)) as db:
@@ -86,7 +87,7 @@ def store_snapshot(workspace: Path) -> dict[str, tuple]:
     return stores
 
 
-def durable_history(workspace: Path) -> dict[str, set[tuple]]:
+def durable_history(workspace: Path, *, prepared_layout: bool = False) -> dict[str, set[tuple]]:
     """Retain immutable operation identities and terminal acknowledgments.
     Pending jobs may legitimately progress; their original inputs may not
     be replaced. This small acceptance fixture is not a runtime scan."""
@@ -108,16 +109,25 @@ def durable_history(workspace: Path) -> dict[str, set[tuple]]:
         },
     }
     history: dict[str, set[tuple]] = {}
-    for owner, queries in tables.items():
-        path = workspace / f"cognitive-{owner}.db"
+    locations = [(owner, workspace / f"cognitive-{owner}.db", queries, True)
+                 for owner, queries in tables.items()]
+    if prepared_layout:
+        locations = locations[:2] + [
+            ("index", workspace / "cognitive-prepared/episodic.db", tables["index"], False),
+            ("index", workspace / "cognitive-prepared/knowledge.db", {}, True),
+        ]
+    for owner, path, queries, semantic in locations:
         if not path.exists():
+            if prepared_layout:
+                raise ValueError(f"missing prepared history owner: {path}")
             continue
         with closing(ro(path)) as db, db:
             db.execute("BEGIN")
             for name, sql in queries.items():
                 history[name] = set(db.execute(sql).fetchall())
-            history.update(extended_history(db, owner))
-            history.update(classification_history(db, owner))
+            if semantic:
+                history.update(extended_history(db, owner))
+                history.update(classification_history(db, owner))
     verify_classification_history(history)
     if not history.get("extended_applied_keys", set()) <= history.get("extended_result_keys", set()):
         raise AssertionError("Applied extended decision lost its exact destination result")
@@ -304,7 +314,9 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None,
-             *, prepared_layout: bool = False) -> None:
+             *, prepared_layout: bool = False, pending_ids=()) -> None:
+    if pending_ids and not expect_attached:
+        raise ValueError("pending receipt check requires an attached owner")
     if prepared_layout and not (opted_in and expect_attached):
         raise ValueError("prepared fixture requires explicitly enabled attachment")
     previous = os.environ.get("R2_TEST_COGNITIVE")
@@ -338,6 +350,11 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
                 await_condition(process, log, lambda: owner_diary_processed(workspace, owner_case)
                                 and "Diary operation completed." in log.read_text(errors="replace"),
                                 progress_timeout)
+            if pending_ids:
+                from r2_cognitive_workload_progress import progress
+                await_condition(process, log, lambda: not progress(
+                    workspace, {"pending": set(pending_ids)}, prepared_layout=prepared_layout
+                )["cohorts"]["pending"]["remaining"], progress_timeout, poll_interval=.5)
             process.stdin.write("exit\n")
             process.stdin.flush()
             assert process.wait(timeout=30) == 0

@@ -13085,3 +13085,32 @@ Source reviewed against owner signatures, full-core compilation and
 matched host execution outstanding. This closes a host routing source
 prerequisite, not G04 acceptance. G03 single-file host, G08 matched
 semantic and G11 resource acceptance remain outstanding. Ledger unchanged.
+
+
+2026-12-16 UTC — P5 Phase G 870or (G04 matched original host acceptance source)
+Added archived-candidate matched host driver: actual source core initializes
+five native/three derived owners; duplicate pending events appended by the
+original writer; sealed native/derived snapshot restored without activation.
+Independent three-role and prepared four-role clones retain original native
+identity/generation/catalog/ordered history and original derived receipt
+history. The split clone uses existing partition/enrollment and retains the
+unused legacy index outside its workspace. Each clone runs disabled,
+enabled (foreground plus original native action and diary), and enabled
+restart; checks exact pending source IDs/current queue/destination receipts,
+distinct duplicate episodes, original antecedent in actual restart model
+request, ordered new conversation text/replies, no disabled derived writes,
+and source seal preservation. Four-role path must report actual scheduler
+units and foreground reads. Exact paired source/target group boundary and
+legal pending/replay cut checked after shutdown; pending is not reported
+as current. Per-run source, binary hashes, native installation/conversation
+receipts, model requests, original logs and result retained. Helpers use
+explicit prepared index/knowledge paths only in the opt-in comparison;
+legacy callers unchanged. Verified extracted original reasoning and
+formation prompt literals exactly equal shared header source literals.
+No full executable or sanitizer execution performed in this environment;
+no acceptance or percentage upgrade. G03 host and G08/G11 remain open.
+Run from complete checkout:
+  mkdir -p "$out/prepared-host"
+  python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/prepared-host"
+Repeat in an independent empty output with --sanitize. Not a substitute
+for separate adopted semantic/fault matrices or real-model/resource runs.

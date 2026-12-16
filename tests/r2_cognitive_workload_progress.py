@@ -23,7 +23,7 @@ def generation_of(workspace):
     return generation
 
 
-def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=()) -> dict:
+def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=(), prepared_layout: bool = False) -> dict:
     """Distinguish exact historical delivery from latest observed content.
 
     Observe queue first, index second. The acknowledged destination must
@@ -43,7 +43,8 @@ def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=())
         jobs = queue.execute("SELECT native_id,revision,digest,episode,state,observation FROM ci_job "
                              "WHERE generation=? AND owner=2 AND method=1", (generation,)).fetchall()
         states = dict(queue.execute("SELECT state,count(*) FROM ci_job GROUP BY state"))
-    with closing(ro(workspace / "cognitive-index.db")) as index:
+    index_path = workspace / ("cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
+    with closing(ro(index_path)) as index:
         index.execute("BEGIN")
         assert index.execute("SELECT token FROM ci_consolidation_meta WHERE id=1").fetchall() == [(target,)]
         raw_receipts = index.execute(
