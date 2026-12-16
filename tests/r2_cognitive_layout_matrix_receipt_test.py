@@ -8,6 +8,7 @@ import unittest
 
 from r2_cognitive_workload_execution import layout_trial_plan
 from r2_cognitive_reproducible_workload import acceptance_errors
+from r2_cognitive_workload_receipts import projection_completion
 
 
 def receipt(repeat=2, observer="paired"):
@@ -22,11 +23,16 @@ def receipt(repeat=2, observer="paired"):
                             "drain_observer": mode if enabled else "none",
                             "binary_sha256": "b" * 64, "template_manifest_sha256": "a" * 64,
                             "seeded_native_identity": "c" * 64})
+            if layout == "four-file":
+                results[-1]["closed_projection"] = {
+                    "acknowledged": 2, "applied": 2, "head": 2, "current": True,
+                    "ack_digest": "d" * 64, "applied_digest": "d" * 64}
     return {"status": "passed", "configuration": {"layout_matrix": True, "repeat": repeat,
                                                    "drain_observer": observer},
             "common_template": {"manifest_sha256": "a" * 64},
             "comparison": {"matched_corpus_and_foreground_controls": True, "mismatches": [],
-                           "matched_initialized_seed": True},
+                           "matched_initialized_seed": True,
+                           "closed_projection": projection_completion(results)},
             "execution": {"all_planned_trials_completed": True, "failures": [],
                           "incomplete_reasons": [], "planned": plan}, "results": results}
 
@@ -45,6 +51,14 @@ class LayoutMatrixReceiptTests(unittest.TestCase):
     def test_complete_receipt(self):
         for mode in ("paired", "poll", "endpoints"):
             self.assertEqual(acceptance_errors(receipt(observer=mode)), [])
+
+    def test_pending_projection_is_not_accepted_even_with_success_status(self):
+        report = receipt()
+        trial = next(item for item in report["results"] if item["physical_layout"] == "four-file")
+        trial["closed_projection"].update(head=3, current=False)
+        self.assertTrue(acceptance_errors(report))
+        report["comparison"]["closed_projection"] = projection_completion(report["results"])
+        self.assertTrue(acceptance_errors(report))
 
     def test_missing_and_duplicate_placement(self):
         report = receipt()
