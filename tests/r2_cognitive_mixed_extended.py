@@ -28,19 +28,34 @@ from r2_cognitive_single_file import audit
 from r2_cognitive_mixed_workload import append_corpus, measured_topic, progress, scheduler_metrics, stop_trial, timed_append
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
+from r2_cognitive_layout_fixture import layout_flags, activate_environment, projection_receipt, projection_quiet, physical_paths
 
 PENDING, APPLIED, OBSOLETE = 1, 2, 3
 
 
-def adoption_state(workspace: Path) -> int:
-    with closing(ro(workspace / "cognitive-workspace.db")) as db:
+def semantic_path(workspace: Path, role: str, layout="three-file") -> Path:
+    """Semantic knowledge is not the canonical episodic owner in a split."""
+    paths = physical_paths(layout)
+    if role not in ("workspace", "queue", "knowledge"):
+        raise ValueError("unknown semantic fixture owner")
+    if layout == "one-file":
+        return workspace / paths["combined"]
+    if layout == "four-file":
+        return workspace / paths[role]
+    if layout != "three-file":
+        raise ValueError("semantic fixture requires enabled layout")
+    return workspace / paths["index" if role == "knowledge" else role]
+
+
+def adoption_state(workspace: Path, layout="three-file") -> int:
+    with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
         ((state,),) = db.execute("SELECT state FROM ci_extended_decision_v1").fetchall()
     return state
 
 
-def extended_status(workspace: Path) -> tuple[int, int, int]:
-    state = adoption_state(workspace)
-    with closing(ro(workspace / "cognitive-index.db")) as db, db:
+def extended_status(workspace: Path, layout="three-file") -> tuple[int, int, int]:
+    state = adoption_state(workspace, layout)
+    with closing(ro(semantic_path(workspace, "knowledge", layout))) as db, db:
         db.execute("BEGIN")
         (published,) = db.execute("SELECT count(*) FROM ci_extended_result_v1").fetchone()
         (observations,) = db.execute("SELECT count(*) FROM ci_extended_delivery_source_v1").fetchone()
@@ -224,9 +239,9 @@ def feedback_choice_from_native(payload: str, workspace: Path, generation: bytes
 
 
 def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event: int,
-                      query: str) -> dict | None:
+                      query: str, *, layout="three-file") -> dict | None:
     """Observe the real cross-store path. Never create a derived receipt."""
-    with closing(ro(workspace / "cognitive-queue.db")) as db, db:
+    with closing(ro(semantic_path(workspace, "queue", layout))) as db, db:
         db.execute("BEGIN")
         ((queue_token,),) = db.execute("SELECT token FROM ci_queue_meta WHERE id=1").fetchall()
         offers = db.execute("SELECT id,prior_id,state,candidate FROM ci_formation_offer "
@@ -236,7 +251,7 @@ def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event:
     assert len(offers) == 1, offers
     offer, anchor, state, proposed = offers[0]
     assert state in (1, 2) and proposed is None, offers
-    with closing(ro(workspace / "cognitive-index.db")) as db, db:
+    with closing(ro(semantic_path(workspace, "knowledge", layout))) as db, db:
         db.execute("BEGIN")
         ((prior, turn),) = db.execute("SELECT prior_id,turn_id FROM ci_formation_result "
                                       "WHERE candidate=?", (candidate,)).fetchall()
@@ -263,7 +278,7 @@ def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event:
     if not classified:
         return None
     assert classified == [(revision, revision, digest, digest, -1, 1)], classified
-    with closing(ro(workspace / "cognitive-workspace.db")) as db, db:
+    with closing(ro(semantic_path(workspace, "workspace", layout))) as db, db:
         db.execute("BEGIN")
         receipts = db.execute("SELECT r.id,r.status,r.revision,r.digest,r.quote_offset,r.quote_length,"
                               "s.slot,s.revision,s.digest,c.cue,c.reason "
@@ -391,7 +406,7 @@ def verify_bound_adoption_context(supplied: str, trace: list[str], rows: dict[in
 
 def verify_foreground_recall(process, log_path: Path, workspace: Path, expected: int,
                              crowd_recall: bool = False, *, query: str | None = None,
-                             disputed_receipt: dict | None = None) -> dict | None:
+                             disputed_receipt: dict | None = None, layout="three-file") -> dict | None:
     assert process.stdin is not None
     with fixture.LocalOllama.lock:
         start = len(fixture.LocalOllama.requests)
@@ -417,7 +432,7 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
     assert len(recalls) == 1
     supplied = "\n".join(message["content"] for message in recalls[0] if message["role"] == "system")
     if expected == APPLIED:
-        with closing(ro(workspace / "cognitive-index.db")) as db:
+        with closing(ro(semantic_path(workspace, "knowledge", layout))) as db:
             ((result_id,),) = db.execute("SELECT id FROM ci_extended_result_v1").fetchall()
         trace = log_path.read_text(errors="replace").splitlines()[log_start:]
         rows, _ = native_snapshot(workspace)
@@ -450,16 +465,32 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
     return None
 
 
-def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
-    workspace = seed(base, binary, url, args.boundary, installed_native=getattr(args, "installed_native", False))
-    installed = None
-    if getattr(args, "installed_native", False):
-        installed = json.loads((base / "installed-seed.json").read_text(encoding="utf-8"))
+def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", common=None) -> dict:
+    flags = layout_flags(layout)
+    if layout == "disabled" or (layout != "three-file" and common is None):
+        raise ValueError("alternate semantic host requires the common installed seed")
+    if common is None:
+        workspace = seed(base, binary, url, args.boundary, installed_native=getattr(args, "installed_native", False))
+        installed = None
+        template_path = base / "native-sealed"
+        if getattr(args, "installed_native", False):
+            installed = json.loads((base / "installed-seed.json").read_text(encoding="utf-8"))
+    else:
+        from r2_cognitive_mixed_adoption_matrix import install_common
+        workspace = base / "workspace"
+        installed = install_common(base, common, layout)
+        template_path = common["bootstrap_template"]
+    def observed_history():
+        return durable_history(workspace, **flags)
+    def observed_progress(cohorts, **kwargs):
+        return progress(workspace, cohorts, **flags, **kwargs)
+    def status():
+        return extended_status(workspace, layout)
     seed_base = installed["native_base"] if installed is not None else 0
     first_root = seed_base + 1
-    initial = extended_status(workspace)
+    initial = status()
     assert initial == (PENDING, int(args.boundary == 4), 53 if args.boundary == 4 else 0)
-    accepted = durable_history(workspace)
+    accepted = observed_history()
     assert len(accepted["extended_decisions"]) == 1 and accepted["workspace_accepted_frames"]
     native = workspace / "R2" / "r2_memory.db"
     initial_rows, generation = native_snapshot(workspace)
@@ -497,6 +528,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     scheduler_reports = []
     os.environ["R2_TEST_COGNITIVE"] = "1"
     env = fixture.runtime_environment(workspace, url, 8192)
+    activate_environment(env, layout)
     env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     for phase, turns in enumerate((2, args.turns)):
         log_path = base / f"phase-{phase}.log"
@@ -510,11 +542,11 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                 refresh_foreground(workspace, markers, cohorts)
                 if phase:
                     def completed():
-                        stage = adoption_state(workspace)
+                        stage = adoption_state(workspace, layout)
                         assert stage in (PENDING, expected), stage
                         if stage != expected:
                             return False
-                        current = progress(workspace, cohorts)["cohorts"]
+                        current = observed_progress(cohorts)["cohorts"]
                         return not current["appended"]["remaining"] and not current["foreground"]["remaining"]
                     # Status sampling is separate from the foreground
                     # reply measurement. Keep observer lock churn low.
@@ -523,8 +555,8 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None
                     if args.feedback_revision:
                         assert query is not None
-                        before_feedback = durable_history(workspace)
-                        with closing(ro(workspace / "cognitive-index.db")) as db:
+                        before_feedback = observed_history()
+                        with closing(ro(semantic_path(workspace, "knowledge", layout))) as db:
                             ((expected_result, expected_candidate),) = db.execute(
                                 "SELECT id,candidate FROM ci_extended_result_v1").fetchall()
                         # Install before sending the new experience. The
@@ -536,7 +568,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                                 lambda payload: feedback_choice_from_native(
                                     payload, workspace, generation, expected_candidate, query, fixture.REPLY))
                     recall_receipt = verify_foreground_recall(
-                        process, log_path, workspace, expected, args.crowd_recall, query=query)
+                        process, log_path, workspace, expected, args.crowd_recall, query=query, layout=layout)
                     if args.feedback_revision:
                         assert recall_receipt is not None and query is not None
                         event = recall_receipt["event"]
@@ -545,7 +577,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                         assert event not in original
                         def revised():
                             nonlocal feedback_receipt
-                            feedback_receipt = feedback_delivery(workspace, generation, candidate, event, query)
+                            feedback_receipt = feedback_delivery(workspace, generation, candidate, event, query, layout=layout)
                             return feedback_receipt is not None
                         await_condition(process, log_path, revised, timeout=args.wait_seconds, poll_interval=0.5)
                         with fixture.LocalOllama.lock:
@@ -560,9 +592,9 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                                                     query, original[feedback_receipt["anchor"]][-2])
                         disputed_followup = verify_foreground_recall(
                             process, log_path, workspace, OBSOLETE,
-                            query=DISPUTED_QUERY, disputed_receipt=recall_receipt)
+                            query=DISPUTED_QUERY, disputed_receipt=recall_receipt, layout=layout)
                         assert disputed_followup is not None
-                        preserve_history(before_feedback, durable_history(workspace), "feedback-revision")
+                        preserve_history(before_feedback, observed_history(), "feedback-revision")
                         markers.update((query, DISPUTED_QUERY))
                         refresh_foreground(workspace, markers, cohorts)
                         final_event = disputed_followup["event"]
@@ -572,7 +604,7 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                         pending = {"followup": {final_event},
                                    "earlier_foreground": cohorts["foreground"] - {final_event}}
                         drain = observe_live_drain(args.wait_seconds,
-                            lambda: (progress(workspace, pending, trace_cohorts=("followup",)), {}),
+                            lambda: (observed_progress(pending, trace_cohorts=("followup",)), {}),
                             lambda: process.poll() is None, interval_seconds=.5)
                         disputed_followup["drain"] = drain
                         # Preserve stage observations even when the deadline
@@ -583,8 +615,11 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                         stage = drain["event_stages"][final_event]
                         assert stage["available_at_last_sample"] and stage["last_stages"]["acknowledged"], stage
                 elif args.boundary == 3 and expected == APPLIED:
-                    await_condition(process, log_path, lambda: extended_status(workspace)[2] > 0,
+                    await_condition(process, log_path, lambda: status()[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
+                if phase and flags["prepared_layout"]:
+                    await_condition(process, log_path, lambda: projection_quiet(workspace),
+                                    timeout=args.wait_seconds, poll_interval=.5)
                 stop_trial(process)
             finally:
                 if args.feedback_revision:
@@ -597,10 +632,10 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
                     process.stdin.close()
         phase_log = log_path.read_text(errors="replace")
         assert "[R2-3PO shut down.]" in phase_log
-        scheduler_reports.append(scheduler_metrics(phase_log, True))
-        preserve_history(accepted, durable_history(workspace), f"mixed-adoption/phase-{phase}")
+        scheduler_reports.append(scheduler_metrics(phase_log, True, layout))
+        preserve_history(accepted, observed_history(), f"mixed-adoption/phase-{phase}")
         if not phase:
-            at_restart = extended_status(workspace)
+            at_restart = status()
             assert at_restart[0] == PENDING, "Operation must be pending at the restart boundary"
             if args.boundary == 3 and expected == APPLIED:
                 assert at_restart[1] == 0 and at_restart[2] > 0
@@ -613,29 +648,31 @@ def mixed_run(base: Path, binary: Path, url: str, args) -> dict:
     with closing(ro(native)) as db:
         assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
-    final = extended_status(workspace)
+    final = status()
     if args.feedback_revision:
         assert recall_receipt is not None and feedback_receipt is not None and query is not None
         assert rows[feedback_receipt["event"]][-2:] == (query, fixture.REPLY)
         assert disputed_followup is not None and rows[disputed_followup["event"]][-2:] == (DISPUTED_QUERY, fixture.REPLY)
         assert feedback_delivery(workspace, generation, recall_receipt["candidate"],
-                                 feedback_receipt["event"], query) == feedback_receipt
+                                 feedback_receipt["event"], query, layout=layout) == feedback_receipt
     if expected == APPLIED:
         assert final == (APPLIED, 1, 53)
     else:
         assert final[0:2] == (OBSOLETE, 0)
     if installed is not None:
-        assert template_receipt(base / "native-sealed") == installed["template"]
+        assert template_receipt(template_path) == installed["template"]
         preserve_native_installation(installed["native_installation_after"],
                                      native_installation_receipt(workspace), "mixed-adoption/final")
-    return {"initial": initial, "pending_at_restart": at_restart, "terminal": final,
+    projection = projection_receipt(workspace, require_current=True) if flags["prepared_layout"] else None
+    return {"physical_layout": layout, "initial": initial, "pending_at_restart": at_restart, "terminal": final,
             "installed_native_seed": installed,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
             "foreground_recall_receipt": recall_receipt,
             "feedback_revision_receipt": feedback_receipt,
             "disputed_followup": disputed_followup, "scheduler_reports": scheduler_reports,
             "feedback_revision_scripted": args.feedback_revision,
-            "progress": progress(workspace, cohorts)}
+            "closed_projection": projection,
+            "progress": observed_progress(cohorts)}
 
 
 @contextmanager
