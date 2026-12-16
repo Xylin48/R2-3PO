@@ -237,6 +237,13 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
         except Exception as error:
             failures.append(failure("comparison", error))
             reasons.append("comparison evidence invalid")
+    if matrix:
+        from r2_cognitive_layout_matrix_summary import summarize_matrix
+        try:
+            report["layout_summary"] = summarize_matrix(results, plan)
+        except Exception as error:
+            failures.append(failure("layout-summary", error))
+            reasons.append("layout measurement summary invalid")
     report.update(status="failed" if reasons else "passed", comparison=comparison)
     report["execution"].update(all_planned_trials_completed=complete, incomplete_reasons=reasons)
     persist()
