@@ -12673,3 +12673,46 @@ build; installed runtime libraries alone do not establish build readiness.
 G11 remains open. Fixed ledger unchanged (3 scoped passes, 5 partial,
 3 open, 1 deferred). No R2 execution, topology selection, deployment,
 main merge or deferred subsystem integration.
+
+2026-12-15 — P5 Phase G, Audit 870nu
+Concept checkpoint source/fixture commit b9e43d31a8daeda553edbe9a29485c9afee34722.
+Original concept receipt insertion checked its own receipt but did not
+recheck the thread saved in the same transaction. Legacy save_with also
+did not recheck either after optional metadata append; shared owned save
+already rechecked the pair. This exposed initial creation and legacy
+continuation to inconsistent same-transaction publication. Shared
+r2_ci_concept_checkpoint_saved_tx now validates the actual thread and
+latest review receipt together after insert and after append. The owned
+layout retains its additional exact index-review/binding verification.
+No new schema, owner, receipt format, cross-store atomicity or callback
+authorization. The existing callback contract forbids commit/rollback
+and other-store access; this does not undo an illicit callback commit.
+Initial creation inherits the same exact pair validation through insertion.
+Native original concept continuation fixture adds four rollback cases;
+full original fixture and owned-layout include graph not executed here.
+
+Focused C evidence: exact original concept type, receipt/legacy save and
+begin slices matched connector length/FNV; original Git slice object IDs
+locally 9b146cb0cf70b09fbb7bb9b036da59165d02b38f,
+d09fbe883cc6242268ac74dc1da59909a85f7ac9,
+4b26a259e3e6a2d1108fea9b2719e27e355a5867.
+Candidate receipt/legacy-save slice independently Git blob matched
+05b18ca90e0d3a1ee5c831aae4bced3e01741844.
+Probe reuses exact corrected thread-owner slices with synthetic
+coordinator/review/workspace-token support and real SQLite owner tables.
+Four original-code negative controls (new begin trigger, existing save
+trigger, appended review corruption, appended thread corruption) accepted
+inconsistent publication and each exited 134 at expected refusal assertion.
+Four corrected cases pass strict C11 normal and ASan/UBSan (8 executions).
+Positive initial creation and legitimate additional metadata append pass;
+negative rollback preserves the original thread and receipt count.
+GCC 14.2.0, SQLite 3.46.1, OpenSSL 3.5.7; same strict/sanitizer flags
+as 870nq. Local /tmp/r2-870nu/probe.c SHA256
+d6b2de60ee1dc0b44cdf9ebce5b87f8166cde3faf15e9ab052b03045171f84ed.
+One focused probe family, four cases, eight passing executions and four
+expected negative controls. Not complete native or alternate-layout tests.
+G08/G09 component strength improved. Ledger unchanged: 3 scoped passes,
+5 partial, 3 open, 1 deferred. Continue actual full closure/restore and
+workload acceptance where the full source and build dependencies are
+available; no live R2, main merge, deployment, topology selection or
+deferred subsystem integration.

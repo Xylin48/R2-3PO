@@ -2217,3 +2217,18 @@ Five runner test methods passed on exact source and real Git archives,
 using synthetic child report producers, including six old-wrapper false
 success controls. No actual V40 workload result or acceptance gate
 upgrade is counted. G11 remains open and the fixed ledger is unchanged.
+
+### Atomic concept thread and review readback (870nu)
+
+Initial concept-thread creation and legacy continuation now verify the
+exact persisted thread and latest associated review receipt together in
+the owning transaction, after receipt insertion and after an optional
+metadata append. The alternate-layout owned continuation uses the same
+pair verification and retains its existing independent index review and
+binding checks. This addresses a demonstrated false successful publication
+in the legacy path, without changing persisted schemas or callback
+ownership. Four focused SQLite cases pass ordinary and sanitizer builds
+after four expected old-code failures. Synthetic coordinator and review
+support makes this component evidence only; the extended original native
+fixture and full prepared closure are still unexecuted. G08/G09 evidence
+is strengthened but no full gate is upgraded.
