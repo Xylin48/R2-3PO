@@ -2232,3 +2232,25 @@ after four expected old-code failures. Synthetic coordinator and review
 support makes this component evidence only; the extended original native
 fixture and full prepared closure are still unexecuted. G08/G09 evidence
 is strengthened but no full gate is upgraded.
+
+### Exact selected continuation and model-return identity (870nw–870nx)
+
+The exact thread checkpoint base introduced in 870nq now also fences
+selected concept work and its associated saved review receipt. Legacy,
+prepared-split and single-file selection paths retain the exact
+persisted pair instead of relying on equal version numbers alone.
+Legacy selected writes validate that pair inside the original
+checkpoint transaction. Disposable reasoning input and parsed decision
+retain the selected identity through model return. Existing persisted
+schemas, historical receipt reading, model JSON and explicit
+unselected checkpoint API remain unchanged.
+
+Two same-version fork scenarios (thread note and saved-review digest)
+were exercised through exact original SQL owner slices with actual
+SQLite backup copies and focused supporting definitions. Both final
+ordinary and sanitizer builds pass (four final executions); three
+old-path negative controls demonstrate prior acceptance of a divergent
+selection or write. Full original selection/reasoning fixture closures
+are extended but not executed. No original restore or measured V40
+trial is credited. G08/G09 component evidence strengthened; acceptance
+ledger unchanged, topology selection deferred.

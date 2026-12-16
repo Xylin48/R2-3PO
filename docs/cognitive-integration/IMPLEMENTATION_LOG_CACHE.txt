@@ -12716,3 +12716,68 @@ G08/G09 component strength improved. Ledger unchanged: 3 scoped passes,
 workload acceptance where the full source and build dependencies are
 available; no live R2, main merge, deployment, topology selection or
 deferred subsystem integration.
+
+2026-12-15 — P5 Phase G, Audits 870nw–870nx
+Source/fixture commits:
+  cf47b711f73521ef8fc8f492dd9e6650690113a2
+  8d9b9fe45b24f5507d4c5a5cd6b65507723d76d2
+Root cause: after 870nq exact thread checkpoint write protection, selected
+concept work still fenced the old observation largely by thread version.
+Legacy and prepared selection also omitted the exact saved review receipt.
+A separately restored same-version thread or review could therefore
+inherit a previous selection, particularly if reasoning reloaded the
+replacement thread before save. All three layouts now capture the same
+RAM-only selected base (loaded thread SHA256 and exact associated review
+receipt). Legacy current checks read both halves in one work snapshot,
+including before/after the original source-refresh boundary and before/
+after gap publication. Legacy selection and reasoning saves additionally
+check that exact base inside the owning checkpoint write. The original
+explicit checkpoint API retains its separate unselected contract.
+Prepared-split and single-file selection checks retain their original
+layout-specific cursor, epoch, projection and binding requirements.
+The bounded reasoning input and parsed decision retain the same
+disposable selection identity across generation, parser, validation and
+save. No historical reasoning receipt schema or model JSON changed;
+the base is not persisted and historical pending receipt readback
+retains its existing contract. No assertion of arbitrary fork lineage
+or cross-store atomicity. Existing legacy/prepared/single-file fixtures
+extended; full integration closures NOT compiled or executed.
+
+Local focused evidence in /tmp/r2-870nw, GCC, SQLite/OpenSSL:
+  common base helper Git slice 3de8606aa842bd61e09fbf2e893cbf449ffe3ade
+  legacy receipt/save owner slice 76009e7ac325ef7c280b8dbdda481ad1dcb0d2be
+  base equality d92a5498d525c9c3f0a0b2ff7573587fd69034ac
+  continuation work snapshot 36a6ff62beed9c58238ff401296d219b3b2d9775
+  work-current transaction 99b7e828d7b81e374b04abb4c6f40fde6e05dbe2
+Each slice locally Git-hash matched the exact committed source. Reused
+the previously extracted original corrected thread and concept SQL
+owners with synthetic coordinator/review/workspace support; a minimal
+stand-in for unrelated selection payload fields is used.
+Actual SQLite backup copies, differing only in same-version note or
+saved-review digest, were refused by the exact work-current check
+and by the selected-save transaction, even when the proposed thread
+was freshly reloaded from the divergent copy. Compatible exact copies
+and intended writes succeed. Existing checkpoint and caller version
+remain unchanged after refusal. One old version-only comparison
+negative control and two actual prior save-owner negative controls
+accepted the divergent case and exited 134 at the refusal assertion.
+Final combined probe: two distinct cases, each strict C11 and separate
+ASan/UBSan, four successful final executions. Earlier comparison
+and save-only probes (six successful executions) overlap these cases
+and are not added to unique count. Probe SHA256:
+  b1365f83ae1cd95296f76c33f0fd07ccb751418d0f4a3ceef4db5a6f74711e96
+No full native model parser/decision/adapter test is counted. Source
+reviewed actual model entry, reasoning save, prepared input/save and
+single-file selection/reasoning experiment callers.
+Full native thread/owner/reconciliation closure identified (17 files);
+not locally materialized. GitHub DNS, archive access and libpulse
+development dependency limitations reproduced. Relevant READ_FIRST,
+Volume III and V sections, current evaluation reviewed; full five-volume
+and historical-log reread remains outstanding. G08/G09 source and scoped
+component evidence strengthened. Fixed acceptance ledger: three scoped
+passes, five partial, three open, one deferred. Original 32+32 restore,
+ten pending, V38/V39, 36 matched layout operation trials and separate
+mixed/model accuracy/resource comparisons still outstanding. Historical
+7/8 implementation milestone is not a current acceptance percentage.
+No live R2, topology selection, startup/model change, deployment,
+main merge or deferred subsystem integration.
