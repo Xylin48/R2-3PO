@@ -366,7 +366,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             if pending_ids:
                 from r2_cognitive_workload_progress import progress
                 await_condition(process, log, lambda: not progress(
-                    workspace, {"pending": set(pending_ids)}, prepared_layout=prepared_layout
+                    workspace, {"pending": set(pending_ids)}, prepared_layout=prepared_layout,
+                    single_layout=single_layout
                 )["cohorts"]["pending"]["remaining"], progress_timeout, poll_interval=.5)
             process.stdin.write("exit\n")
             process.stdin.flush()
