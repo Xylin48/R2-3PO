@@ -184,11 +184,11 @@ def seal_initialized(base, workspace):
     return snapshot, seal
 
 
-def capture_initialized_catalog(base, snapshot, seal):
+def capture_initialized_catalog(base, snapshot, seal, *, source_root=None):
     from r2_cognitive_topology_report import audit, verified_topology_catalog
     from r2_cognitive_split_index_experiment import EPISODIC
     from r2_cognitive_topology_inventory import index_partition
-    report = verified_topology_catalog(snapshot, compare_original=True)
+    report = verified_topology_catalog(snapshot, compare_original=True, source_root=source_root)
     if report["snapshot_manifest_sha256"] != seal["manifest_sha256"]:
         raise ValueError("catalog was not observed from the selected initialized snapshot")
     report["proposed_index_partition"] = index_partition(
@@ -201,12 +201,12 @@ def capture_initialized_catalog(base, snapshot, seal):
     return report
 
 
-def run_closure(base, workspace, binaries, runtime_environment, recover=None):
+def run_closure(base, workspace, binaries, runtime_environment, recover=None, *, source_root=None):
     snapshot, seal = seal_initialized(base, workspace)
     catalog_status = "unverified"
     catalog_error = None
     try:
-        catalog = capture_initialized_catalog(base, snapshot, seal)
+        catalog = capture_initialized_catalog(base, snapshot, seal, source_root=source_root)
         catalog_status = catalog["original_runtime_source_comparison"]["status"]
     except Exception as error:
         # A failed catalog inspection is not a reason to skip independent
