@@ -138,6 +138,21 @@ class SemanticLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(bad, False)
 
+    def test_full_review_requires_matching_completed_native_receipts(self):
+        trials = [self.trial(layout) for layout in LAYOUTS]
+        compare = H["compare_trials"]
+        with self.assertRaises(ValueError):
+            compare(trials, False, full_review=True)
+        for trial in trials:
+            trial["full_host_review"] = {"assessments": 53, "synthesis_pages": 27,
+                                         "roots": [[100+n, 1] for n in range(1, 54)],
+                                         "synthesis_ranges": [[n, min(n+2, 53)] for n in range(0, 53, 2)],
+                                         "candidate": 3}
+        self.assertTrue(compare(trials, False, full_review=True)["matched_corpus_and_foreground_controls"])
+        trials[2]["full_host_review"]["roots"][0] = [101, 2]
+        with self.assertRaises(ValueError):
+            compare(trials, False, full_review=True)
+
     def test_corrected_basis_never_publishes(self):
         trials = [self.trial(layout, corrected=True) for layout in LAYOUTS]
         self.assertTrue(H["compare_trials"](trials, True)["matched_corpus_and_foreground_controls"])
