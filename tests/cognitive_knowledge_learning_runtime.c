@@ -13,6 +13,34 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {
+    sqlite3 *source,*writer;
+    const char *statement;
+    R2EvidenceGeneration replacement;
+    int fired;
+} KnowledgeBindingRace;
+
+static void replace_binding(sqlite3 *db,const char *statement,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_get_autocommit(db) &&
+        sqlite3_prepare_v2(db,statement,-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1 &&
+        sqlite3_finalize(st)==SQLITE_OK);
+}
+
+static int binding_race_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    KnowledgeBindingRace *race=ctx;
+    int n=reader(race->source,owner,after,through,limit,out);
+    if(!n && !race->fired) {
+        replace_binding(race->writer,race->statement,&race->replacement);
+        race->fired=1;
+    }
+    return n;
+}
+
 static int parse(R2CIReasoningInput *in,const char *s,R2CIReasoningDecision *d)
 {
     struct json_object *o=json_tokener_parse(s);assert(o);
@@ -112,6 +140,37 @@ int main(int argc,char **argv)
     assert(r2_ci_knowledge_pending_read_range(s.work,&b->workspace,0,pending.receipt-1,&bounded)==0);
     assert(r2_ci_knowledge_pending_read_range(s.work,&b->workspace,pending.receipt-1,pending.receipt,&bounded)==1 &&
         bounded.receipt==pending.receipt);
+    /* The native callback is outside the derived write transaction.
+       Changing either destination token must block the observation itself;
+       changing the queue token must block destination publication/ACK.
+       Restore only the deliberately injected token, then use the same
+       exact original pending operation in the existing failure/replay tests. */
+    const char *binding_updates[]={
+        "UPDATE main.ci_consolidation_meta SET token=?1 WHERE id=1;",
+        "UPDATE main.ci_change_meta SET token=?1 WHERE id=1;",
+        "UPDATE main.ci_queue_meta SET token=?1 WHERE id=1;"
+    };
+    const R2EvidenceGeneration *tokens[]={&b->target,&b->journal,&b->queue};
+    for(size_t i=0;i<3;i++) {
+        KnowledgeBindingRace race={.source=src,.writer=i==2?s.queue:s.index,
+            .statement=binding_updates[i],.replacement=*tokens[i]};
+        race.replacement.bytes[0]^=0xff;
+        if(!r2_evidence_generation_valid(&race.replacement)) race.replacement.bytes[1]=1;
+        int64_t before_owner=scalar(s.index,"SELECT observation FROM ci_owner_probe WHERE owner=2;");
+        int64_t before_revision=scalar(s.index,"SELECT coalesce(sum(observation),0) FROM ci_source_revision;");
+        int64_t native_writes=sqlite3_total_changes64(src);
+        assert(r2_ci_knowledge_pending_step(b,s.work,s.queue,s.index,0,binding_race_reader,&race,&receipt,&state)==-1 &&
+            race.fired && !receipt && state==R2_CI_KINTENT_PENDING &&
+            sqlite3_get_autocommit(s.work) && sqlite3_get_autocommit(s.queue) && sqlite3_get_autocommit(s.index));
+        assert(sqlite3_total_changes64(src)==native_writes &&
+            !scalar(s.index,"SELECT count(*) FROM ci_knowledge_result;") &&
+            !scalar(s.index,"SELECT count(*) FROM ci_basis_reaffirmation;"));
+        if(i<2) assert(before_owner==scalar(s.index,"SELECT observation FROM ci_owner_probe WHERE owner=2;") &&
+            before_revision==scalar(s.index,"SELECT coalesce(sum(observation),0) FROM ci_source_revision;"));
+        replace_binding(race.writer,race.statement,tokens[i]);
+        assert(r2_ci_knowledge_pending_read(s.work,&b->workspace,0,&bounded)==1 &&
+            r2_ci_knowledge_operation_same(&pending,&bounded));
+    }
     R2CISchedulerReport report={0};
     int knowledge_writes=sqlite3_total_changes(s.work),yield_index_writes=sqlite3_total_changes(s.index);
     for(int check=1;check<=2;check++) {
