@@ -9,6 +9,7 @@ import unittest
 from r2_cognitive_workload_execution import layout_trial_plan
 from r2_cognitive_reproducible_workload import acceptance_errors
 from r2_cognitive_workload_receipts import projection_completion
+from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
 
 
 def receipt(repeat=2, observer="paired"):
@@ -68,6 +69,33 @@ class LayoutMatrixReceiptTests(unittest.TestCase):
         report = receipt()
         report["execution"]["planned"][2].update(report["execution"]["planned"][1])
         self.assertTrue(acceptance_errors(report))
+
+    def test_restart_foreground_requires_all_receipts(self):
+        report = receipt(repeat=1)
+        report["configuration"].update(restart_foreground=True, restart_before_drain=True,
+                                       scenario_mix=True, turns=6)
+        plan = scenario_plan(6, True, restart=True)
+        for trial in report["results"]:
+            trial["foreground_requests"] = [{"marker": marker, "phase": scenario_phase(kind),
+                "scenario": {"kind": kind, "passed": True}} for kind, marker in plan]
+            trial["restart"] = {"foreground": {"latency": {"samples": 3},
+                "subsequent_latency": {"samples": 2},
+                "observations": [{"marker": marker, "event": n + 1}
+                                 for n, (_, marker) in enumerate(plan[-3:])]}}
+        self.assertEqual(acceptance_errors(report), [])
+        for mutation in ("missing", "phase", "duplicate", "timing"):
+            changed = copy.deepcopy(report)
+            trial = changed["results"][0]
+            probe = trial["restart"]["foreground"]
+            if mutation == "missing":
+                del trial["restart"]["foreground"]
+            elif mutation == "phase":
+                trial["foreground_requests"][-1]["phase"] = "initial_process"
+            elif mutation == "duplicate":
+                probe["observations"][-1]["event"] = probe["observations"][0]["event"]
+            else:
+                probe["latency"]["samples"] = 2
+            self.assertTrue(acceptance_errors(changed), mutation)
 
     def test_source_and_layout_mismatch(self):
         base = receipt()
