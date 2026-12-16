@@ -14,6 +14,8 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,7 +24,7 @@ import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (
     archive, build, durable_history, native_owner_case, native_owner_history,
     native_snapshot, owner_model_trace, preserve_history, ro, run_case,
-    store_bytes, store_snapshot, migrated_history_receipt,
+    store_bytes, store_snapshot, migrated_history_receipt, await_condition,
 )
 from r2_cognitive_native_installation_receipt import (
     append_receipt, native_installation_receipt, preserve_native_installation,
@@ -34,7 +36,8 @@ from r2_cognitive_restore_runtime import (
     audit, canonical_paths, sealed_source_digests, source_case,
 )
 from r2_cognitive_restore_layout import digest
-from r2_cognitive_layout_fixture import install_layout, copy_original_action, projection_receipt, projection_quiet
+from r2_cognitive_layout_fixture import (install_layout, copy_original_action, projection_receipt,
+    projection_quiet, activate_environment, physical_paths, layout_flags)
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_projection_restart import (
     CUTS, stage_native_references, check_restart_group, restore_stopped_cut, stopped_cut_files,
@@ -424,6 +427,203 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
     return result
 
 
+def failed_archive_and_interrupted_host(base, candidate, detached, manifest, original,
+                                       source_workspace, url, sanitize, timeout, layout):
+    """G09 original host: actual native write refusal and forced restart.
+
+    A private trigger rejects exactly one native conversation insert, not
+    arbitrary SQL or another owner's transaction. The next independent
+    process is interrupted after a durable native turn while a cooperating
+    test connection holds the derived queue write lock. No live robot,
+    host disk filling, fabricated source row or direct derived ACK.
+    """
+    base.mkdir()
+    flags = layout_flags(layout)
+    binary = build(candidate, base, "fault-host", True, sanitize, **flags)
+    workspace = base / "workspace"
+    install_layout(detached, workspace, manifest, layout, base)
+    action = native_owner_case("detached-restore")[1]
+    copy_original_action(source_workspace, workspace, action)
+    action_sha = digest(workspace / action)
+    rows, generation, _, conversations, owners, stores, history = original
+    installed = native_installation_receipt(workspace)
+    assert native_snapshot(workspace) == (rows, generation)
+    assert native_conversation_receipt(workspace) == conversations
+    assert native_owner_history(workspace) == owners
+    assert store_snapshot(workspace, **flags) == stores
+    assert durable_history(workspace, **flags) == history
+    memory = workspace / "R2/r2_memory.db"
+    previous = os.environ.get("R2_TEST_COGNITIVE")
+    try:
+        os.environ["R2_TEST_COGNITIVE"] = "1"
+        env = activate_environment(fixture.runtime_environment(workspace, url, 8192), layout)
+    finally:
+        if previous is None:
+            os.environ.pop("R2_TEST_COGNITIVE", None)
+        else:
+            os.environ["R2_TEST_COGNITIVE"] = previous
+
+    def log_text(path):
+        return path.read_text(encoding="utf-8", errors="replace")
+
+    def send(process, text):
+        assert process.stdin is not None and process.poll() is None
+        process.stdin.write("talk " + text + "\n")
+        process.stdin.flush()
+
+    def stop(process):
+        assert process.stdin is not None and process.poll() is None
+        process.stdin.write("exit\n")
+        process.stdin.flush()
+        assert process.wait(timeout=30) == 0
+
+    def launch(log):
+        with log.open("x", encoding="utf-8") as stream:
+            return subprocess.Popen([str(binary)], cwd=workspace, env=env, text=True,
+                                    stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT)
+
+    def close(process):
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=30)
+        if process.stdin is not None:
+            process.stdin.close()
+
+    def require_online(process, log):
+        await_condition(process, log, lambda: "R2-3PO ONLINE" in log_text(log))
+        assert "Recurrent storage coordinator attached" in log_text(log)
+        assert "Derived store preparation failed" not in log_text(log)
+
+    failed = "Phase G fixture archive transaction refusal"
+    interrupted = "Phase G fixture durable native turn before interrupted delivery"
+    recovered = "Phase G fixture successful native turn after forced restart"
+    trigger = "r2_phase_g_fixture_archive_refusal"
+    with closing(sqlite3.connect(memory)) as db, db:
+        before_events = db.execute(
+            "SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall()
+        literal = db.execute("SELECT quote(?)", (failed,)).fetchone()[0]
+        db.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON r2_log_conversations "
+                   "WHEN NEW.user_text=" + literal +
+                   " BEGIN SELECT RAISE(ABORT,'Phase G private archive refusal'); END")
+    failure_log = base / "native-archive-refusal.log"
+    with fixture.LocalOllama.lock:
+        fixture.LocalOllama.requests.clear()
+    process = None
+    try:
+        process = launch(failure_log)
+        require_online(process, failure_log)
+        send(process, failed)
+        await_condition(process, failure_log, lambda: (
+            "[R2 Runtime] This exchange could not be saved to the Life Log." in log_text(failure_log)), timeout)
+        assert re.search(r"\[R2 Turn Timing\] life_log_event=(?:-\d+|0) archive_ms=\d+ generated_reply=1",
+                         log_text(failure_log))
+        stop(process)
+        assert "[R2-3PO shut down.]" in log_text(failure_log)
+    finally:
+        if process is not None:
+            close(process)
+        with closing(sqlite3.connect(memory)) as db, db:
+            db.execute("DROP TRIGGER " + trigger)
+    with fixture.LocalOllama.lock:
+        failed_requests = list(fixture.LocalOllama.requests)
+        fixture.LocalOllama.requests.clear()
+    failed_request = matched_request(failed_requests, failed, fixture.CONVERSATION_OPENING)
+    write_json(base / "failed-model-requests.json", failed_requests)
+    assert native_snapshot(workspace) == (rows, generation)
+    with closing(ro(memory)) as db:
+        assert db.execute("SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall() == before_events
+    _, installed, conversations = preserved_native(
+        workspace, rows, generation, installed, conversations, owners, "native-archive-refusal")
+    assert store_snapshot(workspace, **flags) == stores
+    preserve_history(history, durable_history(workspace, **flags), "native-archive-refusal")
+
+    # Use the actual physical queue owner (the merged database in the
+    # one-file case). This lock makes a new ACK impossible until the
+    # independently launched process has been killed and the lock released.
+    physical = physical_paths(layout)
+    queue_path = workspace / physical["combined" if flags["single_layout"] else "queue"]
+    crash_log = base / "interrupted.log"
+    process = launch(crash_log)
+    locked = None
+    try:
+        require_online(process, crash_log)
+        locked = sqlite3.connect(queue_path, timeout=min(30, timeout), isolation_level=None)
+        locked.execute("BEGIN IMMEDIATE")
+        assert locked.in_transaction
+        send(process, interrupted)
+
+        def archived():
+            current, gen = native_snapshot(workspace)
+            assert gen == generation and all(current.get(key) == row for key, row in rows.items())
+            added = set(current) - set(rows)
+            assert len(added) <= 1
+            if not added:
+                return None
+            event = next(iter(added))
+            assert current[event][-2:] == (interrupted, fixture.REPLY)
+            return event, current
+
+        await_condition(process, crash_log, archived, timeout, poll_interval=.1)
+        event, interrupted_rows = archived()
+        pending = progress(workspace, {"interrupted": {event}},
+                           trace_cohorts=("interrupted",), **flags)
+        assert pending["cohorts"]["interrupted"]["remaining"] == 1
+        process.kill()
+        assert process.wait(timeout=30) == -signal.SIGKILL
+        # The write lock was never committed; release it only after the
+        # selected private process has definitely terminated.
+        assert locked.in_transaction
+    finally:
+        close(process)
+        if locked is not None:
+            try:
+                if locked.in_transaction:
+                    locked.rollback()
+            finally:
+                locked.close()
+    assert native_snapshot(workspace) == (interrupted_rows, generation)
+    stopped_rows, installed, conversations = preserved_native(
+        workspace, interrupted_rows, generation, installed, conversations,
+        native_owner_history(workspace), "forced-shutdown")
+    before_history = durable_history(workspace, **flags)
+    preserve_history(history, before_history, "forced-shutdown")
+    stopped_progress = progress(workspace, {"interrupted": {event}}, trace_cohorts=("interrupted",), **flags)
+    assert stopped_progress["cohorts"]["interrupted"]["remaining"] == 1
+    run_case(binary, workspace, url, recovered, True, True, base / "recovered.log", timeout,
+             **flags, pending_ids=set(stopped_rows),
+             completion_predicate=(lambda: projection_quiet(workspace)) if flags["prepared_layout"] else None)
+    final, installation, final_conversations = preserved_native(
+        workspace, stopped_rows, generation, installed, conversations, owners, "forced-restart")
+    added = set(final) - set(stopped_rows)
+    assert len(added) == 1 and final[next(iter(added))][-2:] == (recovered, fixture.REPLY)
+    assert not any(row[-2] == failed for row in final.values())
+    assert store_snapshot(workspace, **flags) == stores
+    final_history = durable_history(workspace, **flags)
+    preserve_history(before_history, final_history, "forced-restart")
+    final_progress = progress(workspace, {"interrupted": {event}, "all": set(final)},
+                              trace_cohorts=("interrupted",), **flags)
+    assert all(not cohort["remaining"] for cohort in final_progress["cohorts"].values())
+    stage = final_progress["event_stages"][event]
+    assert stage and stage["admitted"] and stage["published"] and stage["acknowledged"]
+    expected = (generation, 2, event, stage["revision"], bytes.fromhex(stage["digest"]), 1)
+    receipts = [row for row in final_history["turn_anchors"] if row[:6] == expected]
+    assert len(receipts) == 1
+    assert digest(workspace / action) == action_sha
+    assert audit.verify_snapshot_manifest(detached) == manifest
+    result = {"layout": layout, "binary_sha256": digest(binary),
+              "failed_archive": {"marker": failed, "model_request": failed_request,
+                                 "native_turn_created": False, "storage_notice_observed": True},
+              "interrupted_native_event": event, "exit_status": -signal.SIGKILL,
+              "before_termination": pending, "stopped_pending": stopped_progress,
+              "recovered": final_progress, "episode": receipts[0][6],
+              "native_installation": installation, "native_conversations": final_conversations,
+              "projection": projection_receipt(workspace, require_current=True, verify_current_rows=True)
+                            if flags["prepared_layout"] else None,
+              "scope": "private actual SQLite insert refusal and queue lock/forced process exit; not a physical power-loss or ENOSPC test"}
+    write_json(base / "acceptance.json", result)
+    return result
+
+
 def exercise(base, candidate, url, sanitize, timeout):
     source_base = base / "source"
     source_base.mkdir()
@@ -490,9 +690,17 @@ def exercise(base, candidate, url, sanitize, timeout):
         projection_restarts[cut] = projection_restart(
             base / ("projection-" + cut), candidate, detached, manifest, original, pending,
             workspace, url, sanitize, timeout, cut, recall_ids=recall_ids)
+    host_failures = {}
+    for layout in ("three-file", "four-file", "one-file"):
+        host_failures[layout] = failed_archive_and_interrupted_host(
+            base / ("failure-" + layout), candidate, detached, manifest, original,
+            workspace, url, sanitize, timeout, layout)
+        assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
+        assert sealed_source_digests(workspace) == original_bytes
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     assert sealed_source_digests(workspace) == original_bytes
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
+            "host_failures": host_failures,
             "source_native_installation": original[2], "source_native_conversations": original[3],
             "matched": outputs, "projection_restarts": projection_restarts,
             "archive_sources": sources, "source_and_seals_unchanged": True}
