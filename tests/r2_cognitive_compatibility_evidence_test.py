@@ -18,8 +18,10 @@ from r2_cognitive_native_installation_receipt import INITIALIZED, OWNERS
 TOKENS = tuple(bytes([i]) * 16 for i in range(1, 6))
 
 
-def synthetic_transition(binary, workspace, url, marker, opted_in, attached, log, timeout, owner_case):
+def synthetic_transition(binary, workspace, url, marker, opted_in, attached, log, timeout, owner_case,
+                         *, pending_ids=()):
     """Explicit substitute for an R2 process, retaining actual SQLite readback."""
+    assert not pending_ids, "synthetic transition must not claim pending-work acceptance"
     root = workspace / "R2"
     if not root.exists():
         root.mkdir()
@@ -107,8 +109,8 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         self.thread.join.assert_called_once_with(timeout=3)
 
     def test_owner_replacement_refuses_transition_and_retains_prior_result(self):
-        def replace(*args):
-            synthetic_transition(*args)
+        def replace(*args, **kwargs):
+            synthetic_transition(*args, **kwargs)
             if args[3].endswith("legacy-enrolled"):
                 path = args[1] / "R2/r2_fridge.db"
                 old = path.with_name("original-fridge")
@@ -124,8 +126,8 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         self.thread.join.assert_called_once_with(timeout=3)
 
     def test_archive_id_change_with_same_event_and_text_is_refused(self):
-        def change(*args):
-            synthetic_transition(*args)
+        def change(*args, **kwargs):
+            synthetic_transition(*args, **kwargs)
             if args[3].endswith("legacy-enrolled"):
                 with closing(sqlite3.connect(args[1] / "R2/r2_memory.db")) as db, db:
                     db.execute("UPDATE r2_log_conversations SET id=50 WHERE event_id=1")
@@ -159,7 +161,8 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         source.mkdir()
         fake = source / "r2_offline_conversation_integration.py"
         fake.write_text("import os\n"
-                        "def compile_core(base, *, source_root, accelerate_reflection):\n"
+                        "def compile_core(base, *, source_root, accelerate_reflection, prepared_layout, single_layout):\n"
+                        "    assert not prepared_layout and not single_layout\n"
                         "    if not __debug__: raise RuntimeError('assertions disabled')\n"
                         "    assert os.environ['R2_TEST_COGNITIVE'] == '1'\n"
                         "    assert os.environ['R2_TEST_SANITIZERS'] == '0'\n"
@@ -170,6 +173,43 @@ class CompatibilityEvidenceTests(unittest.TestCase):
             binary = compat.build(source, self.base, "new-on", True, False)
         self.assertEqual(binary.read_bytes(), b"synthetic compiler output")
         self.assertFalse((self.base / "workspace").exists())
+        self.assertTrue((self.base / "new-on.build.log").is_file())
+
+    def test_core_sanitizer_compiler_command_is_nonrecoverable(self):
+        for sanitize in ("0", "1"):
+            base = self.base / ("compiler-" + sanitize)
+            base.mkdir()
+            with (patch.dict(os.environ, {"R2_TEST_COGNITIVE": "0", "R2_TEST_SANITIZERS": sanitize}),
+                  patch.object(compat.fixture.subprocess, "run") as compiler):
+                compat.fixture.compile_core(base, accelerate_reflection=False)
+            argv = compiler.call_args.args[0]
+            self.assertEqual("-fno-sanitize-recover=all" in argv, sanitize == "1")
+            self.assertEqual("-fsanitize=address,undefined" in argv, sanitize == "1")
+
+    def test_failed_build_preserves_completed_binary_and_failure_stage(self):
+        def archive(revision, dest):
+            dest.mkdir()
+            return revision + "-synthetic-sha"
+        def build(source, base, name, enabled, sanitize):
+            path = base / name
+            (base / (name + ".build.log")).write_text("compiler output for " + name)
+            if name == "old-on":
+                raise subprocess.CalledProcessError(1, ["cc"])
+            path.write_bytes(name.encode())
+            return path
+        with (patch.object(sys, "argv", ["compatibility", "--output-dir", str(self.base)]),
+              patch.object(compat, "archive", side_effect=archive),
+              patch.object(compat, "build", side_effect=build),
+              patch.object(compat, "matrix") as matrix, redirect_stdout(io.StringIO())):
+            with self.assertRaises(subprocess.CalledProcessError):
+                compat.main()
+            matrix.assert_not_called()
+        record = json.loads((self.base / "build-evidence.json").read_text())
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["stage"], "old-on")
+        self.assertEqual(set(record["binaries"]), {"old-off"})
+        self.assertEqual(record["failure"]["log"], "old-on.build.log")
+        self.assertEqual((self.base / "old-on.build.log").read_text(), "compiler output for old-on")
 
     def test_explicit_output_retains_build_evidence_after_later_failure(self):
         def archive(revision, dest):
@@ -211,7 +251,7 @@ class CompatibilityEvidenceTests(unittest.TestCase):
 
     def test_cleanup_failure_preserves_original_transition_exception(self):
         self.server.shutdown.side_effect = OSError("shutdown failed")
-        def failed(*args):
+        def failed(*args, **kwargs):
             raise ValueError("original transition failure")
         with self.assertRaisesRegex(ValueError, "original transition failure"):
             self.matrix(failed)

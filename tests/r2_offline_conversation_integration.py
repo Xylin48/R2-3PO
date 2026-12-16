@@ -463,10 +463,12 @@ def compile_core(base: Path, *, source_root: Path = REPO,
     ]
     if accelerate_reflection:
         macros.append("-DTHINK_INTERVAL=4")
-    # Opt in to both sanitizers for the same real compiled-core integration
-    # path. The regular run remains unchanged to preserve baseline coverage.
+    # A sanitized acceptance run must fail on undefined behavior, even
+    # without a caller-supplied UBSAN_OPTIONS setting. Ordinary builds
+    # retain their original flags.
     sanitizer_flags = (
-        ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+        ["-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+         "-fno-sanitize-recover=all"]
         if os.environ.get("R2_TEST_SANITIZERS") == "1" else []
     )
     cognitive_flags = ["-DR2_ENABLE_COGNITIVE_INTEGRATION"] if cognitive_fixture_enabled() else []

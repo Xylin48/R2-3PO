@@ -38,13 +38,17 @@ def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool,
     # one-unit scheduler does not continually add accelerated diary work.
     env = os.environ.copy()
     env.update(R2_TEST_COGNITIVE=str(int(enabled)), R2_TEST_SANITIZERS=str(int(sanitize)))
-    subprocess.run([sys.executable, "-E", "-s", "-B", "-c",
-                    "import sys; from pathlib import Path; "
-                    "import r2_offline_conversation_integration as f; "
-                    "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
-                    "accelerate_reflection=False, prepared_layout=bool(int(sys.argv[3])), single_layout=bool(int(sys.argv[4])))",
-                    str(base), str(source), str(int(prepared_layout)), str(int(single_layout))], cwd=Path(fixture.__file__).parent, env=env,
-                   check=True, timeout=180)
+    # Preserve the actual compiler output even if this build fails before
+    # the executable transition matrix can start.
+    with (base / (name + ".build.log")).open("x", encoding="utf-8") as log:
+        subprocess.run([sys.executable, "-E", "-s", "-B", "-c",
+                        "import sys; from pathlib import Path; "
+                        "import r2_offline_conversation_integration as f; "
+                        "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
+                        "accelerate_reflection=False, prepared_layout=bool(int(sys.argv[3])), single_layout=bool(int(sys.argv[4])))",
+                        str(base), str(source), str(int(prepared_layout)), str(int(single_layout))],
+                       cwd=Path(fixture.__file__).parent, env=env, check=True,
+                       timeout=180, stdout=log, stderr=subprocess.STDOUT)
     binary = base / name
     (base / "r2-offline-conversation").rename(binary)
     (base / "workspace").rmdir()  # refuse to remove nonempty stores
@@ -1004,17 +1008,48 @@ def main() -> int:
         print(f"LOOPBACK fixture={hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest()}",
               flush=True)
         binaries = {}
+        build_evidence = {
+            "baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
+            "fixture_sha256": hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest(),
+            "binaries": {}, "status": "building",
+        }
+        def retain_builds():
+            (base / "build-evidence.json").write_text(json.dumps(
+                build_evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        retain_builds()
         for label, source in (("old", old), ("new", new)):
             for mode, enabled in (("off", False), ("on", True)):
                 name = label + "-" + mode
-                binaries[name] = build(source, base, name, enabled, args.sanitize)
-        (base / "build-evidence.json").write_text(json.dumps({
-            "baseline": old_sha, "candidate": new_sha, "sanitize": args.sanitize,
-            "fixture_sha256": hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest(),
-            "binaries": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in binaries.items()},
-        }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        closure_result = matrix(base, binaries, args.progress_timeout, args.native_owners,
-                                close_migration=args.migration_closure, source_root=new, sanitize=args.sanitize)
+                build_evidence["stage"] = name
+                retain_builds()
+                try:
+                    binaries[name] = build(source, base, name, enabled, args.sanitize)
+                    build_evidence["binaries"][name] = hashlib.sha256(binaries[name].read_bytes()).hexdigest()
+                except BaseException as error:
+                    build_evidence.update(status="failed", failure={
+                        "type": type(error).__name__, "message": str(error),
+                        "log": name + ".build.log",
+                    })
+                    retain_builds()
+                    raise
+                retain_builds()
+        build_evidence.update(status="built", stage="complete")
+        retain_builds()
+        # Match the existing sanitized restoration runners; do not inherit
+        # settings that suppress leak checks or allow sanitizer recovery.
+        settings = ({"ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
+                     "UBSAN_OPTIONS": "halt_on_error=1"} if args.sanitize else {})
+        previous = {key: os.environ.get(key) for key in settings}
+        try:
+            os.environ.update(settings)
+            closure_result = matrix(base, binaries, args.progress_timeout, args.native_owners,
+                                    close_migration=args.migration_closure, source_root=new, sanitize=args.sanitize)
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
     print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
           "every enabled transition consolidated its new turn.")
     if args.native_owners:
