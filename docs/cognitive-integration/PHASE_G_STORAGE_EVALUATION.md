@@ -2254,3 +2254,29 @@ selection or write. Full original selection/reasoning fixture closures
 are extended but not executed. No original restore or measured V40
 trial is credited. G08/G09 component evidence strengthened; acceptance
 ledger unchanged, topology selection deferred.
+
+### Exact matched-trial receipts and current source schema inventory (870nz–870oa)
+
+The existing 36-operation layout driver now verifies the exact requested
+matrix and retained initial/final semantic, native input, resource and
+build receipts before either the archived child or its parent accepts
+completion. Eleven focused receipt tests pass; eleven old-path
+false-success cases were reproduced across summary and archived-parent
+controls. Synthetic reports and dummy build bytes were used, including
+real temporary Git archives and file hashes. No original C owner trial
+has been measured.
+
+The current source-declared original runtime inventory contains 102
+role/table instances: 45 workspace, four queue, 53 index (93 distinct
+names). Nine names are intentionally role-local to both workspace and
+index, matching the existing single-file map; the existing proposed
+index split contains 15 episodic and 38 knowledge tables. All 41
+table-owning headers were checked against their declaration sets.
+The read-only topology report can now compare an actual detached catalog
+against that reviewed declaration inventory. The matched workload
+retains the actual C-generated sealed seed catalog and proposed partition
+before timing; a mismatch is retained rather than silently accepted.
+Six tests pass against actual SQLite synthetic schema shells using the
+original catalog code, not the full native DDL. Full original schema
+collection remains unexecuted. G02 remains partial and G11 remains open.
+No acceptance status or topology choice changes.

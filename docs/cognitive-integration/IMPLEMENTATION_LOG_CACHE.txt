@@ -12781,3 +12781,82 @@ mixed/model accuracy/resource comparisons still outstanding. Historical
 7/8 implementation milestone is not a current acceptance percentage.
 No live R2, topology selection, startup/model change, deployment,
 main merge or deferred subsystem integration.
+
+2026-12-15 — P5 Phase G, Audits 870nz–870oa
+Source/fixture commits:
+  ca99e7ee9e23ad58c7aa2ce57386d3996721fd5a
+  96bd581ac626fb6740510a3346007d07716cab6e
+The original 36-operation physical-layout workload summary accepted a
+reduced or duplicated completed list and summed CPU components before
+validating their individual types and ranges. Its archived parent trusted
+zero child exit without independently requiring the retained evidence.
+The existing workload now shares an exact independent trial plan and
+receipt validator. Each reported operation must match the requested
+boundary/journal/repetition/layout and order, successful owner exit,
+finite nonnegative resource values, matched initial and final semantics,
+and unchanged native input identity/bytes. The parent recomputes the
+summaries and checks actual archived source/executable SHA256 receipts and
+the measured executable argument. The child also validates its retained
+results before reporting success. Earlier report formats lacking explicit
+axis fields remain readable only against the independently requested
+matrix. This is evidence consistency, not adversarial executable integrity
+or a measurement of model/host correctness.
+
+11 focused receipt unittest methods pass with synthetic trial data and
+actual temporary file hashes. Exact pre-change plan/summary Git slice
+0d9a6ee7e5f7cc82694877476810f1350b723c5a accepted six negative controls:
+removed, duplicated, reordered trial, failed owner exit, masked negative
+CPU component, boolean CPU. Fixed validator refuses all six. Actual
+disposable Git archive/child Python controls exercised exact old and new
+parent main slices 15aecfdb736559d38d81fd4e270fa4eaaa3a76a2 and
+4a854415b3b0636b96c1bc3dcf45acf5ee4a61a5 with synthetic receipts and
+dummy build bytes: both accept complete control; old accepts five invalid
+cases (missing report, shortened matrix, failed report, changed build,
+wrong revision), new refuses each. No actual C owner trial counted.
+Exact local tested receipt module/test blobs:
+  767dc954279dee3b5c798c9933c465aeaf14acfc
+  b1dc5e6d13e6035f13a04c1a924d9d8c548a5db4
+New full driver execute slice 742fd1b7980f8b723806b1d1e72a73ca020d19da
+source-reviewed but not executed.
+
+G02 source inventory refreshed by tracing the actual runtime preparation
+and scheduler publication graph (20 index, 2 queue, 12 workspace top-level
+initializers plus delegated initialization and runtime-set publication).
+41 table-owning headers were checked against their current CREATE TABLE
+declarations, including role-local macro declarations. 45 workspace,
+4 queue, 53 index = 102 role/table instances, 93 distinct names, nine
+intentional workspace/index duplicates. The existing explicit split
+contains 15 episodic and 38 knowledge index tables; the nine shared
+names match the existing single-file role-local table map. No topology
+selection or runtime schema modification. Source inventory compares
+actual tables, IDs/versions, foreign-key targets, unresolved program
+evidence and role-local collisions. Generic catalog behavior unchanged;
+optional --compare-original-runtime reports differences and exits 2.
+The existing matched workload captures the actual read-only catalog from
+each original C-generated sealed seed, checks manifest identity, retains
+any mismatch, and records the existing proposed partition outside all
+measurement windows. Actual seed path opens original scheduler, which
+publishes the runtime-set table. Full seed execution remains outstanding.
+Six unittest methods pass against 102 synthetic SQLite table shells with
+the original read-only topology catalog (actual FK and trigger compilation,
+unchanged main bytes, missing/extra tables, wrong role/version, collisions,
+unresolved dependencies and missing role). Exact original catalog prefix
+4cfd71be0e0e51b85a4ea4a2018aa2e8a5e318f8; local exact new module/test blobs
+432225bddc0d44948dabff8172d611d5bd56e4c6 and
+92ff8136e4f049b0582675052a22a2c721160c2f. Exact existing role-local/episodic
+constant slices 5d9694cbc5f38429e62f92429fc02d8529eef18d and
+44ec4a3fa39ae1b5519e0364f5bfec075e3637ea checked. The 102 table shells are
+not the actual native DDL or a complete native catalog result.
+
+Local evidence under /tmp/r2-870nz. 17 distinct Python test methods pass;
+11 prior false-success controls reproduced across the original summary
+and archived parent. Git direct checkout DNS failure, raw file transfer
+unavailable and missing libpulse development metadata remain blockers.
+No full original native fixture or measured C trial added. G02/G11
+source and instrumentation evidence strengthened; fixed acceptance ledger
+unchanged: three scoped passes, five partial, three open, one deferred.
+Original 32+32 restore, ten pending operations, V38/V39 executable
+transitions, 36 matched native layout trials, mixed/model resource and
+accuracy measurements and full historical workbook/log reread outstanding.
+No live R2, deployment, startup/model routing change, production topology,
+main merge or deferred subsystem integration.
