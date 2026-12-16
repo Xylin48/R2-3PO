@@ -180,12 +180,14 @@ static inline int r2_ci_extended_pending_finish(sqlite3 *work,const R2CIExtended
 /* Read one native dependency after destination verification. A recoverable
  * outage leaves both the operation and the current source position pending.
  * Cached observations never substitute for these delivery-time reads. */
-static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames work_names,sqlite3 *index,R2CIStageNames index_names,
+static inline int r2_ci_extended_fresh_step_named_checked(sqlite3 *work,R2CIStageNames work_names,sqlite3 *index,R2CIStageNames index_names,
     const R2CIExtendedPending *p,const R2CIExtendedStage *dest,R2CIExtendedFreshness *fresh,
-    R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state)
+    R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state,
+    sqlite3 *queue,const R2CICoordinator *binding)
 {
     if(!((work_names==R2_CI_STAGE_NAMES_LEGACY && index_names==R2_CI_STAGE_NAMES_LEGACY) ||
-         (work_names==R2_CI_STAGE_NAMES_WORKSPACE && index_names==R2_CI_STAGE_NAMES_INDEX))) return -1;
+         (work_names==R2_CI_STAGE_NAMES_WORKSPACE && index_names==R2_CI_STAGE_NAMES_INDEX)) ||
+        (binding && (!queue || work_names!=R2_CI_STAGE_NAMES_LEGACY))) return -1;
     int64_t candidate=dest->header.assessment.session.candidate;
     int64_t epoch=0,identity=0,delivery=0,stage=0;
     if(r2_ci_audit_epoch_named(index,index_names,candidate,&epoch) ||
@@ -218,8 +220,18 @@ static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames w
     if(read_frame!=1) return -1;
     if(frame.kind==R2_CI_MANIFEST_SOURCE) {
         R2CIRevision now={0};
-        int n=r2_ci_knowledge_manifest_source_observe(index,&frame.data.source.observed,read,source,&now);
-        if(n<0 || n==2) return n<0?-1:0;
+        R2CITurnIndexBinding owner={.target=binding?&binding->target:NULL,.journal=binding?&binding->journal:NULL};
+        int n=r2_ci_knowledge_manifest_source_observe_checked_using(index,
+            &frame.data.source.observed,read,source,NULL,NULL,binding?&owner:NULL,&now);
+        if(n<0) return -1;
+        /* Negative evidence cannot retire a receipt in a different
+           workspace/queue/journal after an unlocked native callback. */
+        R2CICoordinator actual={0};
+        if(binding && (r2_ci_coordinator_binding(work,queue,index,&actual) ||
+                       !r2_ci_coordinator_same(binding,&actual))) {
+            *fresh=(R2CIExtendedFreshness){0};return -1;
+        }
+        if(n==2) return 0;
         /* The native callback runs outside the staging transaction.
            A changed manifest invalidates even a negative observation;
            it cannot retire an accepted operation on the wrong frame. */
@@ -230,15 +242,24 @@ static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames w
             return 0;
         }
         if(!n) {
-            *state=R2_CI_KINTENT_OBSOLETE;
             *fresh=(R2CIExtendedFreshness){0};
-            return r2_ci_extended_pending_finish_named(work,work_names,p,*state);
+            int finished=r2_ci_extended_pending_finish_named(work,work_names,p,R2_CI_KINTENT_OBSOLETE);
+            if(finished==1) *state=R2_CI_KINTENT_OBSOLETE;
+            return finished;
         }
         unsigned char chain[32];
         if(now.observation<frame.data.source.observed.observation ||
             r2_ci_extended_delivery_hash("R2-CI-delivery-source-v1",fresh->chain,frame.digest,
-                fresh->position+1,now.observation,now.digest,chain) ||
-            r2_ci_extended_observation_append(index,dest->header.digest,fresh->position+1,&now,delivery)) return -1;
+                fresh->position+1,now.observation,now.digest,chain)) return -1;
+        if(binding) {
+            if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+            int64_t pinned=0;
+            int valid=r2_ci_turn_index_bound(index,&owner) &&
+                !r2_ci_stage_epoch_named(index,index_names,dest->header.digest,&pinned) && pinned==stage &&
+                !r2_ci_extended_observation_append_tx(index,dest->header.digest,fresh->position+1,&now,delivery) &&
+                r2_ci_turn_index_bound(index,&owner);
+            if(r2_ci_finish(index,valid)) return -1;
+        } else if(r2_ci_extended_observation_append(index,dest->header.digest,fresh->position+1,&now,delivery)) return -1;
         memcpy(fresh->chain,chain,32);
         fresh->delivery_epoch++;
         fresh->sources++;
@@ -246,6 +267,12 @@ static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames w
     fresh->position++;
     return 1;
 }
+
+static inline int r2_ci_extended_fresh_step_named(sqlite3 *work,R2CIStageNames work_names,sqlite3 *index,R2CIStageNames index_names,
+    const R2CIExtendedPending *p,const R2CIExtendedStage *dest,R2CIExtendedFreshness *fresh,
+    R2CISourceReader read,void *source,R2CIKnowledgeIntentState *state)
+{return r2_ci_extended_fresh_step_named_checked(work,work_names,index,index_names,p,dest,fresh,
+    read,source,state,NULL,NULL);}
 
 static inline int r2_ci_extended_fresh_step(sqlite3 *work,sqlite3 *index,
     const R2CIExtendedPending *p,const R2CIExtendedStage *dest,R2CIExtendedFreshness *fresh,
@@ -383,21 +410,26 @@ static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *bind
     sqlite3 *index,int64_t *after,int64_t through,int64_t *receipt,R2CIExtendedFreshness *fresh,
     R2CISourceReader read,void *native,R2CIKnowledgeIntentState *state)
 {
+    if(!binding || !after || !receipt || !fresh || !read || !state) return -1;
+    *receipt=0;*state=R2_CI_KINTENT_PENDING;
     R2CICoordinator actual={0};
     if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
         sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIExtendedPending p={0};R2CIExtendedStage source={0},dest={0};
+    R2CITurnIndexBinding owner={.target=&binding->target,.journal=&binding->journal};
     int found=r2_ci_extended_pending_read_range_tx(work,binding,*after,through,&p,&source);
     if(r2_ci_finish(work,found>=0)) return -1;
     if(!found) {*after=0;return 0;}
     *state=R2_CI_KINTENT_PENDING;
     *after=p.receipt;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int replay=r2_ci_extended_result_replay_tx(index,&p,&source);
+    int replay=r2_ci_turn_index_bound(index,&owner)?r2_ci_extended_result_replay_tx(index,&p,&source):-1;
     if(r2_ci_finish(index,replay>=0)) return -1;
     if(replay) {
-        *receipt=p.receipt;*state=R2_CI_KINTENT_APPLIED;
-        return r2_ci_extended_pending_finish(work,&p,*state);
+        if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual)) return -1;
+        int finished=r2_ci_extended_pending_finish(work,&p,R2_CI_KINTENT_APPLIED);
+        if(finished==1) {*receipt=p.receipt;*state=R2_CI_KINTENT_APPLIED;}
+        return finished;
     }
     int n=r2_ci_stage_load(index,p.offer.manifest,&dest);
     if(n<0) return -1;
@@ -410,20 +442,26 @@ static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *bind
     } else if(dest.position==source.position && dest.sealed && !memcmp(source.seal,dest.seal,32)) {
         n=r2_ci_stage_verify_durable(index,p.offer.manifest);
         if(!n) {
-            n=r2_ci_extended_fresh_step(work,index,&p,&dest,fresh,read,native,state);
-            if(n==1 && *state==R2_CI_KINTENT_PENDING) {
+            R2CIKnowledgeIntentState next=R2_CI_KINTENT_PENDING;
+            n=r2_ci_extended_fresh_step_named_checked(work,R2_CI_STAGE_NAMES_LEGACY,index,R2_CI_STAGE_NAMES_LEGACY,
+                &p,&dest,fresh,read,native,&next,queue,binding);
+            if(n==1) *state=next;
+            if(n==1 && next==R2_CI_KINTENT_PENDING) {
                 if(fresh->position<dest.position) *after=p.receipt-1;
                 else {
-                    if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-                    int published=r2_ci_extended_publish_tx(index,&p,&dest,fresh);
-                    if(r2_ci_finish(index,published>=0)) {
+                    if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
+                        sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+                    int published=r2_ci_turn_index_bound(index,&owner)?r2_ci_extended_publish_tx(index,&p,&dest,fresh):-1;
+                    if(r2_ci_finish(index,published>=0 && r2_ci_turn_index_bound(index,&owner))) {
                         *fresh=(R2CIExtendedFreshness){0};
                         return -1;
                     }
                     *fresh=(R2CIExtendedFreshness){0};
                     if(published) {
-                        *state=published==1?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_OBSOLETE;
-                        n=r2_ci_extended_pending_finish(work,&p,*state);
+                        if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual)) return -1;
+                        next=published==1?R2_CI_KINTENT_APPLIED:R2_CI_KINTENT_OBSOLETE;
+                        n=r2_ci_extended_pending_finish(work,&p,next);
+                        if(n==1) *state=next;
                     }
                 }
             }
