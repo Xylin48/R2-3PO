@@ -34,7 +34,7 @@ from r2_cognitive_restore_runtime import (
     audit, canonical_paths, sealed_source_digests, source_case,
 )
 from r2_cognitive_restore_layout import digest
-from r2_cognitive_layout_fixture import install_layout, copy_original_action, projection_receipt
+from r2_cognitive_layout_fixture import install_layout, copy_original_action, projection_receipt, projection_quiet
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_workload_receipts import foreground_request
 
@@ -132,7 +132,8 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     try:
         run_case(on, workspace, url, FIRST, True, True, base / "enabled.log", timeout, case,
                  prepared_layout=prepared, single_layout=single, pending_ids=pending | new,
-                 owner_before_marker=True)
+                 owner_before_marker=True,
+                 completion_predicate=(lambda: projection_quiet(workspace)) if prepared else None)
         owner_model_trace(case)
         with fixture.LocalOllama.lock:
             enabled_requests = list(fixture.LocalOllama.requests)
@@ -151,7 +152,8 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     # action and diary. Both the retrieval planner and the answer must
     # receive that exact prior dialogue when the same placement restarts.
     run_case(on, workspace, url, FOLLOWUP, True, True, base / "restart.log", timeout,
-             prepared_layout=prepared, single_layout=single, pending_ids=pending | new)
+             prepared_layout=prepared, single_layout=single, pending_ids=pending | new,
+             completion_predicate=(lambda: projection_quiet(workspace)) if prepared else None)
     with fixture.LocalOllama.lock:
         requests = list(fixture.LocalOllama.requests)
     write_json(base / "restart-model-requests.json", requests)
@@ -193,7 +195,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
             "model_receipts": model_receipts,
             "common_pending_stages": {event: obs["event_stages"][event] for event in sorted(pending)},
             "disabled_preserved_derived_bytes": True, "prepared_metrics": prepared_metrics,
-            "projection": projection_receipt(workspace) if prepared else None}
+            "projection": projection_receipt(workspace, require_current=True) if prepared else None}
 
 
 def rollback_original(base, candidate, current, detached, manifest, original, pending, url, sanitize, timeout):
