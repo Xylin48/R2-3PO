@@ -13551,3 +13551,13 @@ credited. Exact sources, execution scope and commands in
 PHASE_G_STORAGE_EVALUATION.md 870ry–870s0. Fixed gate ledger unchanged:
 3 scoped passes, 5 partial, 3 open, G12 deferred. Local DNS/libpulse
 unavailable. Continue initialized native G07/G09 fault-chain integration.
+
+870s1–870s2: G07/G09 initialized native restore failure-chain integration
+(34b1c0e): separate boundary-3 restored copy, unavailable source,
+prefix, failed publication, committed-result failed ACK, reopen ACK
+and exact replay. Canonical observations, seal and native continuity
+checks retained, ordinary comparison unchanged. Three exact-helper
+controlled callback test methods pass (six negative subtests).
+14 scoped methods total for 870ry–870s2. Actual C/initialized restore,
+all host and model/resource gates unexecuted here. See Phase G evaluation
+870s1–870s2 for exact test identities, reproduction and unchanged ledger.

@@ -3714,3 +3714,52 @@ topology selection inferred. Continue the existing G07/G09 initialized
 native checkpoint integration of durable publication/ACK failure cuts
 and the remaining exact native, V40 and actual model acceptance.
 No main merge, deployment or deferred subsystem integration.
+
+### 870s1–870s2: G07/G09 initialized native restore failure chain
+
+34b1c0e0df71c72af3a4b903d892933d8e1dfe7c integrates the existing actual C
+prepared extended delivery failure modes into the five-initialized-native
+checkpoint continuation driver. At boundary 3 in each journal mode,
+restore another independent copy of the original seal after the ordinary
+uninterrupted/restored comparison. Require exact restored record and
+logical image, then exercise unavailable source, disposable prefix,
+denied result publication, denied workspace acknowledgment, successful
+acknowledgment and idempotent replay as separate child invocations.
+Do not compare faulted observation epochs to ordinary continuation:
+the failures deliberately advance source observations. Check pending
+state until acknowledgment, no result/proof after denied publication,
+exactly one committed result and proof before acknowledgment, advancing
+canonical source observations with unchanged revision/digest, unchanged
+verified stage and exact publication cut/proof through acknowledgment.
+Reuse the continuation receipt for each child, checking all native
+main bytes, identities, marker bytes, journal and logical rows.
+Retain fault-receipts.jsonl per journal. Require unchanged original seal
+after the fault chain. Existing synthetic-native path and ordinary
+live/restored comparison remain intact. Two additional chains per
+initialized build are defined, not executed, and do not increase
+the existing 32-case acceptance denominator.
+
+Three committed contract-test methods passed locally, with one positive
+controlled callback chain and six negative-control subtests (unavailable
+publication, denied publication, early ACK, changed proof/cut, stale
+observation). Exact helper extract 1696/805aa74a from
+d68bccc5ec17e6264c33df570a6843931ea28014, test file blob
+481ca1fe83a0df8e5879860f9b5ef1b4bbff8bbc (2795/46a6f16c).
+This does not execute the actual original C process or integrated
+restore/SQLite stage checks. Reproduce full regression and actual
+ordinary/sanitized native restore in exact complete candidate:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_restored_fault_chain_test.py -v
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --output-dir "$out/full-native"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --sanitize --output-dir "$out/full-native-san"
+```
+14 scoped local methods passed across 870ry–870s2. No original native
+matrix case, actual model score or resource gate newly credited.
+Fixed ledger remains G05/G06/G10 scoped pass; G02/G03/G04/G08/G09
+partial; G01/G07/G11 open; G12 deferred. Exact native build, all pending
+compatibility/restore/host and matched workload gates remain blocked
+locally by complete-checkout DNS/libpulse availability; actual model
+replay/review also requires a real model and real workload outputs.
+Continue remaining existing gate prerequisites without inferring a
+whole-phase source completion percentage. No main merge, physical
+deployment, topology authorization or deferred subsystem integration.
