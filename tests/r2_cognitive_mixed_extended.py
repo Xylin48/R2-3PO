@@ -36,15 +36,15 @@ PENDING, APPLIED, OBSOLETE = 1, 2, 3
 
 def semantic_path(workspace: Path, role: str, layout="three-file") -> Path:
     """Semantic knowledge is not the canonical episodic owner in a split."""
-    paths = physical_paths(layout)
+    if layout not in ("three-file", "four-file", "one-file"):
+        raise ValueError("semantic fixture requires enabled layout")
     if role not in ("workspace", "queue", "knowledge"):
         raise ValueError("unknown semantic fixture owner")
+    paths = physical_paths(layout)
     if layout == "one-file":
         return workspace / paths["combined"]
     if layout == "four-file":
         return workspace / paths[role]
-    if layout != "three-file":
-        raise ValueError("semantic fixture requires enabled layout")
     return workspace / paths["index" if role == "knowledge" else role]
 
 
