@@ -118,3 +118,33 @@ def comparison_evidence(results):
     return {"matched_corpus_and_foreground_controls": not mismatches,
             "reference_result_index": 0, "mismatches": mismatches,
             "scope": "complete archived conversation cohort coverage, content multiset and request controls only; context and local identities recorded separately"}
+
+
+def projection_completion(results):
+    """Distinguish complete native turn drain from a current split projection.
+
+    The actual stopped-store validator owns the group/cut proof. This
+    receipt-level check never treats a valid pending cut as current.
+    """
+    current, pending, missing = [], [], []
+    for index, trial in enumerate(results):
+        if trial.get("physical_layout") != "four-file":
+            continue
+        cut = trial.get("closed_projection")
+        if cut is None:
+            missing.append(index)
+            continue
+        if type(cut) is not dict:
+            raise ValueError("invalid closed projection receipt")
+        ack, applied, head = (cut.get(key) for key in ("acknowledged", "applied", "head"))
+        a, b = cut.get("ack_digest"), cut.get("applied_digest")
+        if (any(type(value) is not int for value in (ack, applied, head)) or
+                not 0 <= ack <= applied <= head or
+                any(type(value) is not str or len(value) != 64 or
+                    any(c not in "0123456789abcdef" for c in value) for value in (a, b)) or
+                (ack == applied and a != b) or cut.get("current") is not (ack == applied == head)):
+            raise ValueError("inconsistent closed projection receipt")
+        (current if cut["current"] else pending).append(index)
+    return {"current_result_indices": current, "pending_result_indices": pending,
+            "missing_result_indices": missing,
+            "all_four_file_cuts_current": bool(current) and not pending and not missing}
