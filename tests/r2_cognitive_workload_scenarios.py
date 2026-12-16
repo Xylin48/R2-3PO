@@ -19,14 +19,32 @@ SCENARIOS = (
 )
 
 
-def scenario_plan(turns, enabled):
+RESTART_SCENARIOS = (
+    ("restart_archive_recall", "Where was the Ternwick compass stored?"),
+    ("restart_experience_recall", "What did I tell you about the Marrowick cabinet before the restart?"),
+    ("restart_follow_up", "What did I just ask you?"),
+)
+
+
+def scenario_phase(kind):
+    return "restart_process" if kind in {k for k, _ in RESTART_SCENARIOS} else "initial_process"
+
+
+def scenario_plan(turns, enabled, *, restart=False):
     if type(turns) is not int or turns < (len(SCENARIOS) if enabled else 1):
         raise ValueError("scenario workload needs at least six turns")
+    if type(restart) is not bool or (restart and not enabled):
+        raise ValueError("restart foreground requires scenario workload")
     plan = []
     for i in range(turns):
         marker = f"Mixed foreground turn {i:08d}."
         kind, prompt = SCENARIOS[i % len(SCENARIOS)] if enabled else ("generic", "")
+        if restart and i == 1:
+            prompt = "Today I repaired the copper latch on the Marrowick cabinet."
         plan.append((kind, f"{marker} {prompt}" if enabled else marker))
+    if restart:
+        plan.extend((kind, f"Mixed restart turn {i:08d}. {prompt}")
+                    for i, (kind, prompt) in enumerate(RESTART_SCENARIOS))
     return plan
 
 
@@ -40,17 +58,27 @@ def historical_sources(rows, ids):
     return sources
 
 
+def restart_source(rows, prior_turn, reply):
+    matches = [event for event, row in rows.items()
+               if tuple(row[-2:]) == (prior_turn, reply)]
+    if len(matches) != 1:
+        raise ValueError("pre-restart experience identity differs")
+    return {"event": matches[0], "user": prior_turn, "reply": reply}
+
+
 def scenario_receipt(messages, plan, index, sources, reply):
     kind, marker = plan[index]
     dialogue = [(m["role"], m["content"]) for m in messages if m["role"] != "system"]
     system = [m["content"] for m in messages if m["role"] == "system"]
     checks = {"current_user": bool(dialogue) and dialogue[-1] == ("user", marker)}
     evidence = []
-    if kind == "follow_up":
+    if kind in ("follow_up", "restart_follow_up"):
         checks["previous_exact_turn"] = dialogue[-3:] == [
             ("user", plan[index - 1][1]), ("assistant", reply), ("user", marker)]
-    if kind in ("archive_recall", "ambiguous_recall"):
-        for slot in (0, 1) if kind == "ambiguous_recall" else (0,):
+    if kind in ("archive_recall", "ambiguous_recall", "restart_archive_recall", "restart_experience_recall"):
+        slots = ((0, 1) if kind == "ambiguous_recall" else
+                 (2,) if kind == "restart_experience_recall" else (0,))
+        for slot in slots:
             source = sources[slot]
             present = any(source["user"] in item and source["reply"] in item for item in system)
             checks[f"source_{slot}_text_pair"] = present
@@ -63,10 +91,11 @@ def scenario_receipt(messages, plan, index, sources, reply):
             "scope": "scripted request context; native IDs identify fixture rows, not model-bound attribution"}
 
 
-def scenario_coverage(requests, turns):
-    plan = scenario_plan(turns, True)
+def scenario_coverage(requests, turns, *, restart=False):
+    plan = scenario_plan(turns, True, restart=restart)
     if len(requests) != len(plan):
         return False
     return all(r.get("marker") == marker and r.get("scenario", {}).get("kind") == kind
+               and r.get("phase", "initial_process") == scenario_phase(kind)
                and r["scenario"].get("passed") is True
                for r, (kind, marker) in zip(requests, plan))
