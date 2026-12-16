@@ -18348,6 +18348,7 @@ static void *post_turn_scheduler(void *opaque)
             m->lanes[R2_CI_RECURRENT_PROSPECTIVE],m->lanes[R2_CI_RECURRENT_SOURCE],
             m->lanes[R2_CI_RECURRENT_KNOWLEDGE],m->lanes[R2_CI_RECURRENT_REFRESH],
             m->lanes[R2_CI_RECURRENT_CONCEPT],m->lanes[R2_CI_RECURRENT_CONCEPT_SOURCE]);
+        r2_ci_lane_metrics_emit(&m->dispatch,"three-file",R2_CI_METRIC_INTENT_LAST);
     }
     atomic_store(&cognitive_formation_ready, 0);
     atomic_store(&cognitive_context_ready, 0);

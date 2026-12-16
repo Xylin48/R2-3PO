@@ -12,12 +12,12 @@ import re
 
 # Exact reviewed candidate source blobs, verified against branch 08d869a.
 SOURCE_BLOBS = {
-    "r2.c": "ca00d4d23a338aa4794c55719f2016392bf57fd4",
+    "r2.c": "9727c740e3ee6d755019c8a885b153162c53dad3",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
-    "r2_ci_scheduler_runtime.h": "d08a0224efddd9a6bb5a00c49fa652cb4d93a5f5",
+    "r2_ci_scheduler_runtime.h": "3ab5b6422caaeed8160a5442aaab0aebdc55e99b",
     "r2_ci_turn_bridge.h": "d179984de1fd2d8e66d8e7969884f72fafc8af29",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
-    "r2_ci_turn_feed.h": "83265f321763232c5c1a0ee0f1ad49226c1fb47a",
+    "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",
     "r2_ci_coordinator.h": "8e9d04a8e950419ac4cbe0a6f38d7eedd1ea7eac",
     "r2_ci_consolidation.h": "a2c488656c9b5029a2dc0b455e47fb384eacea0f",
     "r2_ci_delivery.h": "f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94",
@@ -43,7 +43,7 @@ BOUNDARIES = (
      (NATIVE, ("index", "ci_source_revision ci_turn_scan ci_turn_feed"), ("queue", "ci_job")),
      "Resolve authoritative native turn; commit checked index revision; enqueue exact input in queue; advance selected scan only after visit."),
     ("deferred_gap_repair",
-     (("r2_ci_turn_feed.h", "r2_ci_turn_gap_repair"),),
+     (("r2_ci_turn_feed.h", "r2_ci_turn_gap_repair_observed"), ("r2_ci_turn_feed.h", "r2_ci_turn_gap_repair")),
      (NATIVE, ("index", "ci_turn_feed ci_turn_scan ci_turn_gap_progress ci_source_revision"), ("queue", "ci_job")),
      "Check generation, bounds and selected feed; resolve original source; refresh revision and admit job before saving repaired gap."),
     ("consolidation",

@@ -7,6 +7,7 @@ No acceptance credit or timing claim is derived from the plan alone.
 import hashlib
 from pathlib import Path
 
+from r2_cognitive_scheduler_lane_observation import valid_lane_observation
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
 from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_layout_matrix_summary import get_path, summarize_matrix
@@ -139,6 +140,22 @@ def evaluate_cross_revision(report, expected_config, revisions):
         if not legacy and (trial.get("topic_timing") is None or
                            (enabled and trial.get("scheduler") is None)):
             errors.append("candidate instrumentation missing")
+        # Candidate lane counts must reconcile to the actual per-process
+        # scheduler units; historical and disabled trials cannot invent data.
+        current_lanes = trial.get("scheduler_lanes")
+        previous_lanes = get_path(trial, ("restart", "previous_scheduler_lanes"))
+        if legacy or not enabled:
+            if current_lanes is not None or previous_lanes is not None:
+                errors.append("uninstrumented scheduler lane telemetry fabricated")
+        else:
+            if not valid_lane_observation(current_lanes, layout, get_path(trial, ("scheduler", "units"))):
+                errors.append("candidate scheduler lane evidence incomplete")
+            if expected_config["restart_before_drain"]:
+                if not valid_lane_observation(previous_lanes, layout,
+                        get_path(trial, ("restart", "previous_scheduler", "units"))):
+                    errors.append("candidate pre-restart scheduler lane evidence incomplete")
+            elif previous_lanes is not None:
+                errors.append("unexpected pre-restart scheduler lane evidence")
         if enabled and (trial.get("drained") is not True or trial.get("drained_at_last_live_sample") is not True):
             errors.append("enabled live drain incomplete: " + str(wanted))
         if expected_config["concurrent_writes"] and not get_path(trial, ("native_writer", "transactions_overlapping_foreground")):

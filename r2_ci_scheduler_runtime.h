@@ -1,6 +1,7 @@
 #ifndef R2_CI_SCHEDULER_RUNTIME_H
 #define R2_CI_SCHEDULER_RUNTIME_H
 #include <stdio.h>
+#include <inttypes.h>
 #include <sys/stat.h>
 #include "r2_ci_runtime.h"
 #include "r2_ci_store_paths.h"
@@ -69,7 +70,43 @@ typedef struct {
     int64_t selection_thread; /* nonzero only when a concept offer was attempted */
     R2CIConceptRefreshResult selection_result;
     int recent_visited,recent_offered;
+    unsigned metrics_lane; /* explicit nonrecurrent dispatch, zero otherwise */
+    int metrics_progress; /* nonrecurrent owner-reported progress, not nominal UNIT */
 } R2CISchedulerReport;
+
+/* Layout-specific dispatch observations. Slot zero retains pre-dispatch
+ * failures/yields instead of attributing them to a lane that never ran.
+ * The original and prepared layouts share recurrent and outer lane IDs;
+ * the single-file layout retains its own native lane enumeration.
+ * A returned dispatch is not a count of every internal fallback/probe. */
+enum {
+    R2_CI_METRIC_FEED=R2_CI_RECURRENT_CONCEPT_SOURCE+1,
+    R2_CI_METRIC_RECENT,R2_CI_METRIC_GAP,R2_CI_METRIC_EXTENDED,
+    R2_CI_METRIC_INTENT_FIRST,R2_CI_METRIC_INTENT_LAST=R2_CI_METRIC_INTENT_FIRST+5,
+    R2_CI_METRIC_PROJECTION,R2_CI_METRIC_MAX=R2_CI_METRIC_PROJECTION
+};
+typedef struct {uint64_t attempts,progress,blocked,yielded;} R2CILaneCount;
+typedef struct {R2CILaneCount slot[R2_CI_METRIC_MAX+1];} R2CILaneMetrics;
+static inline void r2_ci_lane_metrics_record(R2CILaneMetrics *m,unsigned lane,int progress,int blocked,int yielded)
+{
+    if(!m) return;
+    if(lane>R2_CI_METRIC_MAX) lane=0;
+    R2CILaneCount *c=&m->slot[lane];
+    c->attempts++;
+    if(yielded) c->yielded++;
+    else if(blocked) c->blocked++;
+    else if(progress && lane) c->progress++;
+}
+static inline void r2_ci_lane_metrics_emit(const R2CILaneMetrics *m,const char *layout,unsigned last)
+{
+    if(!m || !layout || last>R2_CI_METRIC_MAX) return;
+    for(unsigned lane=0;lane<=last;lane++) {
+        const R2CILaneCount *c=&m->slot[lane];
+        fprintf(stderr,"[R2 Scheduler Lane] layout=%s lane=%u attempts=%" PRIu64
+            " progress=%" PRIu64 " blocked=%" PRIu64 " yielded=%" PRIu64 "\n",
+            layout,lane,c->attempts,c->progress,c->blocked,c->yielded);
+    }
+}
 
 /* Optional diagnostics are bounded aggregate counters, not a second
  * observer, a durable receipt or a measurement of SQLite lock time. */
@@ -79,6 +116,7 @@ typedef struct {
     uint64_t delivery,acknowledged,deferred,superseded;
     uint64_t blocked,yielded,foreground_skips,optional_units;
     uint64_t slices,fast_slices,work_ms;
+    R2CILaneMetrics dispatch;
 } R2CISchedulerMetrics;
 static inline void r2_ci_scheduler_metrics_record(R2CISchedulerMetrics *m,
     R2CISchedulerStatus status,const R2CISchedulerReport *r)
@@ -98,8 +136,15 @@ static inline void r2_ci_scheduler_metrics_record(R2CISchedulerMetrics *m,
         yielded|=t->yielded!=0;
     }
     m->yielded+=yielded!=0;
-    m->blocked+=status==R2_CI_SCHED_ERROR || status==R2_CI_SCHED_FEED_BLOCKED ||
+    int blocked=status==R2_CI_SCHED_ERROR || status==R2_CI_SCHED_FEED_BLOCKED ||
         r->step.status==R2_CI_RECURRENT_BLOCKED;
+    m->blocked+=blocked!=0;
+    unsigned lane=r->metrics_lane;
+    int progress=r->metrics_progress;
+    if(!lane && r->step.lane>=R2_CI_RECURRENT_MAINTENANCE && r->step.lane<=R2_CI_RECURRENT_CONCEPT_SOURCE) {
+        lane=(unsigned)r->step.lane;progress=r->step.status==R2_CI_RECURRENT_PROGRESS;
+    }
+    r2_ci_lane_metrics_record(&m->dispatch,lane,progress,blocked,yielded);
 }
 
 /* Native callbacks run outside derived-store transactions. Keep their
@@ -786,6 +831,7 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         }
         /* A recoverable outage examined a receipt and consumed its
          * opportunity, even though no destination progress was made. */
+        out->metrics_progress=rc>0;
         return !rc && out->intent_id?1:rc;
     }
     if(s->intent_lane==4) {
@@ -1040,15 +1086,17 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         !limit || limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX) return out->status;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_SCHED_YIELDED;return out->status;}
     if(!s->recurrent.turn_scan && !s->ticks_until_feed) {
+        out->metrics_lane=R2_CI_METRIC_FEED;
         R2EvidenceBounds b={0};
         out->bounds_status=bounds(source,&b);
         if(yield && yield(yield_ctx)) {
-            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED,.metrics_lane=R2_CI_METRIC_FEED};
             return out->status;
         }
         s->ticks_until_feed=feed_interval;
         if(out->bounds_status) {out->status=R2_CI_SCHED_FEED_BLOCKED;return out->status;}
         out->feed=r2_ci_scheduler_feed_attach(s,&b);
+        out->metrics_progress=out->feed==R2_CI_FEED_ATTACH;
         out->status=out->feed==R2_CI_FEED_IDLE || out->feed==R2_CI_FEED_ATTACH?
             R2_CI_SCHED_UNIT:R2_CI_SCHED_FEED_BLOCKED;
         return out->status;
@@ -1057,29 +1105,34 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
         (s->recent_turns.id || s->recurrent.turn_scan)) {
         R2CISchedulerStatus recent=r2_ci_scheduler_recent_turn(s,bounds,read,source,yield,yield_ctx,out);
         if(recent==R2_CI_SCHED_YIELDED) {
-            *out=(R2CISchedulerReport){.status=recent};return out->status;
+            *out=(R2CISchedulerReport){.status=recent,.metrics_lane=R2_CI_METRIC_RECENT};return out->status;
         }
         s->recent_turn_due=0;
-        if(recent!=R2_CI_SCHED_IDLE) {out->status=recent;return out->status;}
+        if(recent!=R2_CI_SCHED_IDLE) {
+            out->metrics_lane=R2_CI_METRIC_RECENT;out->metrics_progress=out->recent_visited!=0;
+            out->status=recent;return out->status;
+        }
     }
     if(s->resume_extended_due) {
         unsigned slot=r2_ci_scheduler_active_extended_slot(s);
         if(slot<R2_CI_EXTENDED_FLIGHTS && yield && yield(yield_ctx)) {
-            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};return out->status;
+            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED,.metrics_lane=R2_CI_METRIC_EXTENDED};return out->status;
         }
         s->resume_extended_due=0;
         if(slot<R2_CI_EXTENDED_FLIGHTS) {
+            out->metrics_lane=R2_CI_METRIC_EXTENDED;
             R2CIExtendedFlights *flights=&s->extended_flights;
             if(!r2_ci_scheduler_extended_flight_valid(flights)) return out->status;
             int rc=r2_ci_scheduler_extended_flight_step(s,flights->slot[slot].receipt,slot,read,source,out);
             flights->next=(slot+1)%R2_CI_EXTENDED_FLIGHTS;
-            out->intent_lane=4;
+            out->intent_lane=4;out->metrics_progress=rc>0;
             if(rc>=0) out->status=R2_CI_SCHED_UNIT;
             return out->status;
         }
     }
     int idle_gap_probe=0;
     if(!s->ticks_until_gap) {
+        out->metrics_lane=R2_CI_METRIC_GAP;
         s->ticks_until_gap=feed_interval;
         int pending=r2_ci_turn_gap_pending(s->index);
         if(pending<0) return out->status;
@@ -1089,7 +1142,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             out->bounds_status=bounds(source,&b);
             if(yield && yield(yield_ctx)) {
                 s->ticks_until_gap=0;
-                *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+                *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED,.metrics_lane=R2_CI_METRIC_GAP};
                 return out->status;
             }
             if(out->bounds_status) {
@@ -1109,19 +1162,23 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
                 return out->status;
             }
             if(gap) {
-                if(!r2_ci_turn_gap_repair(s->queue,s->index,&s->recurrent.maintenance,
-                        &gap_cursor,&b,read,source)) out->status=R2_CI_SCHED_UNIT;
+                if(!r2_ci_turn_gap_repair_observed(s->queue,s->index,&s->recurrent.maintenance,
+                        &gap_cursor,&b,read,source,&out->metrics_progress)) out->status=R2_CI_SCHED_UNIT;
                 return out->status;
             }
         }
     }
+    out->metrics_lane=0; /* an idle gap probe can fall through */
     if(s->reasoning_enabled && !s->ticks_until_intent) {
         /* Rotate delivery and initial admission, even if a source is
            temporarily unavailable. Do not replace recurrent maintenance. */
+        unsigned observed_lane=s->intent_lane<6?R2_CI_METRIC_INTENT_FIRST+s->intent_lane:0;
         int rc=r2_ci_scheduler_intent(s,read,source,now,yield,yield_ctx,out);
+        out->metrics_lane=observed_lane;
+        if(out->intent_lane!=4) out->metrics_progress=rc>0;
         if(rc==R2_CI_INTENT_YIELDED) {
             if(idle_gap_probe) s->ticks_until_gap=0;
-            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+            *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED,.metrics_lane=observed_lane};
             return out->status;
         }
         s->ticks_until_intent=4;
@@ -1214,7 +1271,7 @@ interrupted:
     s->recurrent.concepts=before;s->recurrent.next=lane;
     s->recurrent.narrow_discovery=narrow;s->recurrent.incomplete_discovery=incomplete;
     s->ticks_until_feed=feed;s->ticks_until_gap=gap;s->ticks_until_intent=intent;
-    *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED};
+    *out=(R2CISchedulerReport){.status=R2_CI_SCHED_YIELDED,.metrics_lane=R2_CI_RECURRENT_CONCEPT};
     return out->status;
 }
 #endif

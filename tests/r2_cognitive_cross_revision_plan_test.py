@@ -6,9 +6,17 @@ from r2_cognitive_cross_revision_plan import (
     cross_revision_plan, cross_revision_summary, evaluate_cross_revision,
 )
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_scheduler_lane_observation import LANES, SCOPE
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
 
 REVISIONS = {"baseline": "a"*40, "candidate": "b"*40}
+
+
+def lane_fixture(layout):
+    lanes = {name: {"attempts": 0, "progress": 0, "blocked": 0, "yielded": 0}
+             for name in LANES[layout]}
+    lanes["maintenance"].update(attempts=3, progress=2)
+    return {"layout": layout, "scope": SCOPE, "lanes": lanes, "attempts": 3}
 
 
 def report_fixture(repeat=2, observer="paired", scenario=False):
@@ -34,8 +42,11 @@ def report_fixture(repeat=2, observer="paired", scenario=False):
                  "seeded_native_identity": "f"*64, "common_source_preserved": True,
                  "telemetry": "historical-baseline" if legacy else "candidate",
                  "scheduler": None if legacy or not enabled else {"units": 3},
+                 "scheduler_lanes": None if legacy or not enabled else lane_fixture(layout),
                  "topic_timing": None if legacy else {"native_selection": {"p95_ms": 3}},
-                 "restart": {"previous_scheduler": None, "foreground": {"topic_timing": None}} if scenario else None,
+                 "restart": {"previous_scheduler": None if legacy or not enabled else {"units": 3},
+                             "previous_scheduler_lanes": None if legacy or not enabled else lane_fixture(layout),
+                             "foreground": {"topic_timing": None}} if scenario else None,
                  "drained": True if enabled else None, "drained_at_last_live_sample": True if enabled else None,
                  "native_writer": {"transactions_overlapping_foreground": 1,
                                    "windows": [{"offer_to_acquire_ms": 8 if legacy else 4}]},
@@ -101,6 +112,9 @@ class CrossRevisionPlanTests(unittest.TestCase):
             lambda r: r["results"][2]["foreground_requests"][-1]["scenario"].update(passed=False),
             lambda r: r["results"][3].update(common_source_preserved=False),
             lambda r: r["results"][4].update(native_writer={"transactions_overlapping_foreground": 0}),
+            lambda r: next(x for x in r["results"] if x["scheduler_lanes"] is not None).update(scheduler_lanes=None),
+            lambda r: next(x for x in r["results"] if x["scheduler_lanes"] is not None)["restart"].update(previous_scheduler_lanes=None),
+            lambda r: next(x for x in r["results"] if x["source"] == "baseline").update(scheduler_lanes=lane_fixture("three-file")),
             lambda r: r["failures"].append({"type": "fixture failure"}),
         ):
             altered = deepcopy(report)

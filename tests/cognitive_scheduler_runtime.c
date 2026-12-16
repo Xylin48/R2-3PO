@@ -473,6 +473,7 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     s->ticks_until_gap=0;
     assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&blocked_bounds)==
         R2_CI_SCHED_FEED_BLOCKED && blocked_bounds.feed==R2_CI_FEED_REWOUND &&
+        blocked_bounds.metrics_lane==R2_CI_METRIC_GAP && !blocked_bounds.metrics_progress &&
         !scalar(s->index,"SELECT count(*) FROM ci_turn_gap_progress;"));
     for(int i=0;i<40;i++) {
         R2CISchedulerReport report={0};
@@ -510,7 +511,10 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
         for(int i=0;i<32 && !run.visited;i++) {
             R2CISchedulerReport report={0};
             R2CISchedulerStatus status=r2_ci_scheduler_step(s,short_gap_bounds,short_gap_read,&run,100,3,2,NULL,NULL,&report);
-            if(status==R2_CI_SCHED_ERROR) blocked=1;
+            if(status==R2_CI_SCHED_ERROR) {
+                assert(report.metrics_lane==R2_CI_METRIC_GAP && !report.metrics_progress);
+                blocked=1;
+            }
         }
         assert(run.visited);
     }
@@ -519,11 +523,14 @@ static void repair_historical_gap(R2CISchedulerRuntime *s,sqlite3 *src,const cha
     int64_t original_job=scalar(s->queue,"SELECT id FROM ci_job WHERE native_id=3002;");
     r2_ci_scheduler_close(s);
     assert(r2_ci_scheduler_open(s,work,queue,index,q)==R2_CI_PREPARE_OK);
+    int observed_repairs=0;
     for(int i=0;i<256 && (!scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002 AND state=5;") ||
         !scalar(s->index,"SELECT count(*) FROM ci_turn_scan_gap WHERE native_id=3002 AND repaired_job>0;"));i++) {
         R2CISchedulerReport report={0};
         assert(r2_ci_scheduler_step(s,bounds,read_source,src,100,3,2,NULL,NULL,&report)>=0);
+        if(report.metrics_lane==R2_CI_METRIC_GAP) observed_repairs+=report.metrics_progress!=0;
     }
+    assert(observed_repairs==1);
     assert(!s->recurrent.turn_scan && scalar(s->index,"SELECT scan_id FROM ci_turn_feed;")==feed &&
         scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3002 AND state=5;")==1 &&
         !scalar(s->queue,"SELECT count(*) FROM ci_job WHERE native_id=3001;") &&
@@ -778,7 +785,8 @@ static void bounded_scheduler_pacing(void)
     assert(r2_ci_scheduler_pause_ms(0,1,0,0)==1000);
     assert(r2_ci_scheduler_pause_ms(0,1,1,1)==1000);
     R2CISchedulerMetrics metrics={0};
-    R2CISchedulerReport report={.recent_visited=1,.recent_offered=1};
+    R2CISchedulerReport report={.recent_visited=1,.recent_offered=1,
+        .metrics_lane=R2_CI_METRIC_RECENT,.metrics_progress=1};
     r2_ci_scheduler_metrics_record(&metrics,R2_CI_SCHED_UNIT,&report);
     report=(R2CISchedulerReport){.step={.lane=R2_CI_RECURRENT_MAINTENANCE,.status=R2_CI_RECURRENT_PROGRESS}};
     report.step.page.maintenance.acknowledged=2;
@@ -790,6 +798,19 @@ static void bounded_scheduler_pacing(void)
     assert(metrics.units==3 && metrics.recent_visits==1 && metrics.recent_offers==1 &&
         metrics.acknowledged==2 && metrics.delivery==1 && metrics.yielded==1 && metrics.blocked==1 &&
         metrics.lanes[R2_CI_RECURRENT_MAINTENANCE]==1 && metrics.lanes[R2_CI_RECURRENT_SOURCE]==1);
+    assert(metrics.dispatch.slot[R2_CI_METRIC_RECENT].attempts==1 &&
+        metrics.dispatch.slot[R2_CI_METRIC_RECENT].progress==1 &&
+        metrics.dispatch.slot[R2_CI_RECURRENT_MAINTENANCE].yielded==1 &&
+        metrics.dispatch.slot[R2_CI_RECURRENT_MAINTENANCE].progress==0 &&
+        metrics.dispatch.slot[R2_CI_RECURRENT_SOURCE].blocked==1);
+    report=(R2CISchedulerReport){.metrics_lane=R2_CI_METRIC_FEED,.feed=R2_CI_FEED_IDLE};
+    r2_ci_scheduler_metrics_record(&metrics,R2_CI_SCHED_UNIT,&report);
+    report=(R2CISchedulerReport){.metrics_lane=R2_CI_METRIC_INTENT_FIRST+3,.intent_id=1};
+    r2_ci_scheduler_metrics_record(&metrics,R2_CI_SCHED_UNIT,&report);
+    assert(metrics.dispatch.slot[R2_CI_METRIC_FEED].attempts==1 &&
+        !metrics.dispatch.slot[R2_CI_METRIC_FEED].progress &&
+        metrics.dispatch.slot[R2_CI_METRIC_INTENT_FIRST+3].attempts==1 &&
+        !metrics.dispatch.slot[R2_CI_METRIC_INTENT_FIRST+3].progress);
 }
 
 static void native_set_continuity(void)

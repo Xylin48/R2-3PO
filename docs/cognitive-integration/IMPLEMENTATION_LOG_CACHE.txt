@@ -13640,3 +13640,25 @@ completed in smaller invocations; targeted parent tests passed cleanly.
 Actual repository regression suite and full original acceptance unrun.
 Candidate predating archive protocol must use matching runner.
 G01 open, G02 partial, 3/11 scoped acceptance unchanged, 11/11 routes.
+
+870sl — Volume V §09 / G11 real host per-lane observation source.
+Original recurrent counts measured visits only; experimental host summaries
+had aggregate progress only. Add bounded returned-dispatch counts, per
+layout lane attempts, reported progress, blocked and yielded. Preserve
+existing counters, worker/transaction scheduling, original gap API and
+intent status. Gap repair observation is set only after successful
+checked repair commit, not an unresolved native read returning zero;
+knowledge/extended outage visit is not counted as progress. Record
+three-file, one-file and four-file actual host shutdown lane receipts;
+retain per-process, including restart, and require exact lane inventory
+and total against actual scheduler units in G11 cross-revision report.
+Historical and disabled missing telemetry stays missing. Boundary
+catalog source identities updated. Added focused C/Python regressions,
+not executed; no compilation or real host acceptance claimed.
+Manual source trace is the verification performed. Counts describe
+returned nonblocked/nonyielded owner-reported progress, not committed
+row counts, internal fall-through probes or optional model operations.
+G11 source reconciliation reopened for these remaining granular
+observations; 10/11 complete identified packages, G11 source partial;
+acceptance unchanged 3/11 scoped passes. Continue independent source
+work without requiring a checkout or executable run.

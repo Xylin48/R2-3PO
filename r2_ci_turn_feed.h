@@ -423,9 +423,12 @@ static inline int r2_ci_turn_gap_save(sqlite3 *index,const R2CICoordinator *owne
     return r2_ci_finish(index,!r2_ci_turn_gap_save_using_tx(index,owner,cursor,key,job,NULL,NULL));
 }
 
-static inline int r2_ci_turn_gap_repair(sqlite3 *queue,sqlite3 *index,const R2CICoordinator *owner,
-    const R2CITurnGapCursor *cursor,const R2EvidenceBounds *bounds,R2CISourceReader read,void *source)
+/* Separate committed repair from an examined but unresolved gap. Preserve
+ * the historical return convention for callers that do not request evidence. */
+static inline int r2_ci_turn_gap_repair_observed(sqlite3 *queue,sqlite3 *index,const R2CICoordinator *owner,
+    const R2CITurnGapCursor *cursor,const R2EvidenceBounds *bounds,R2CISourceReader read,void *source,int *repaired)
 {
+    if(repaired) *repaired=0;
     if(!queue || !index || !owner || !cursor || cursor->scan<=0 || cursor->native<=0 ||
         !bounds || !read || !r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     int64_t selected=0;
@@ -450,6 +453,11 @@ static inline int r2_ci_turn_gap_repair(sqlite3 *queue,sqlite3 *index,const R2CI
         &owner->journal,&key,read,source,&admitted);
     if(!r2_ci_turn_gap_owner_bound(queue,index,owner)) return -1;
     if(result!=R2_CI_TURN_OK) return result==R2_CI_TURN_ERROR?-1:0;
-    return r2_ci_turn_gap_save(index,owner,cursor,&key,admitted.job);
+    int rc=r2_ci_turn_gap_save(index,owner,cursor,&key,admitted.job);
+    if(!rc && repaired) *repaired=1;
+    return rc;
 }
+static inline int r2_ci_turn_gap_repair(sqlite3 *queue,sqlite3 *index,const R2CICoordinator *owner,
+    const R2CITurnGapCursor *cursor,const R2EvidenceBounds *bounds,R2CISourceReader read,void *source)
+{return r2_ci_turn_gap_repair_observed(queue,index,owner,cursor,bounds,read,source,NULL);}
 #endif

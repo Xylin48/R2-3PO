@@ -302,3 +302,19 @@ No change to 3/11 scoped acceptance or 11/11 identified source-route
 coverage. Reconcile actual remote tip, then continue actual original
 compatibility/native owner/pending acceptance and dependent requirements
 on a complete suitable checkout; do not credit orchestration as closure.
+
+### 870sl continuation checkpoint
+
+Creator reiterated the established manual source method: do not treat
+unavailable Work Mode/native execution as a source development blocker;
+do not require the user to upload a checkout to continue development.
+Trace actual owner, transaction, state, persistence and failure paths
+against the five workbooks. Current source adds G11 per-returned-lane
+attempts/reported-progress/blocked/yielded telemetry to all three hosts,
+observed gap-repair commit, exact per-process/restart receipt and
+cross-revision validation; source tests added, not run. See evaluation
+and cache log. G11 source gap reopened for optional/inner-probe
+granularity (10/11 source packages without identified gaps), acceptance
+3/11 scoped unchanged. Verify actual HEAD; continue the remaining
+independent source obligations and relevant G03/G04/G08/G09 paths,
+rather than resuming archive-download attempts or harness-only audits.

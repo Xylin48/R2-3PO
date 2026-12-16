@@ -21,6 +21,7 @@ typedef struct {
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
     uint64_t slices,fast_slices,foreground_skips;
+    R2CILaneMetrics dispatch;
 } R2SingleHostExperiment;
 static R2SingleHostExperiment single_host;
 static pthread_mutex_t single_host_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -312,6 +313,10 @@ static unsigned r2_layout_host_tick(uint64_t now)
         int extended=0;
         for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) if(s->flights[i].freshness.receipt) extended=1;
         pthread_mutex_unlock(&single_host_lock);h->steps++;
+        unsigned lane=report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE && report.lane<=R2_CI_SINGLE_LANE_RECENT?
+            (unsigned)report.lane:0;
+        r2_ci_lane_metrics_record(&h->dispatch,lane,!rc && report.status==R2_CI_RECURRENT_PROGRESS,
+            rc || report.status==R2_CI_RECURRENT_BLOCKED,!rc && report.status==R2_CI_RECURRENT_YIELDED);
         if(!rc && report.status==R2_CI_RECURRENT_YIELDED) {h->yielded++;interrupted=1;break;}
         h->maintenance_due=0;
         if(rc || report.status==R2_CI_RECURRENT_BLOCKED) {h->blocked++;interrupted=1;break;}
@@ -342,6 +347,7 @@ static void r2_layout_host_close(void)
             " slices=%" PRIu64 " fast_slices=%" PRIu64 " foreground_skips=%" PRIu64 "\n",h->steps,h->progress,h->blocked,
             h->yielded,h->optional,h->model_attempts,h->work_ms,h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
             h->slices,h->fast_slices,h->foreground_skips);
+        r2_ci_lane_metrics_emit(&h->dispatch,"one-file",R2_CI_SINGLE_LANE_RECENT);
     }
     if(r2_single_host_close_locked(h)) fprintf(stderr,"[R2 Cognitive] Single fixture close failed; owner retained.\n");
     pthread_mutex_unlock(&single_host_lock);

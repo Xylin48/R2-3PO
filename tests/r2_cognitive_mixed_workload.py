@@ -33,6 +33,7 @@ from r2_cognitive_workload_args import parse_workload_args
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
+from r2_cognitive_scheduler_lane_observation import scheduler_lane_observation
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                       preserve_history, ro, store_snapshot)
 
@@ -575,6 +576,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                            "previous_closed_storage": restart_closed_storage,
                            "ready_resources": restart_ready_resources,
                            "previous_scheduler": previous_scheduler,
+                           "previous_scheduler_lanes": scheduler_lane_observation(
+                               previous_log, enabled, layout, legacy_telemetry, previous_scheduler),
                            "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
                            "progress": observed_progress(cohorts) if enabled else None}
                 assert process.poll() is None, "Process exited during restart checkpoint"
@@ -690,6 +693,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     final = observed_progress(cohorts) if enabled else None
     writer = summarize_writes(write_windows, foreground_windows, process_started)
     assert writer["rows"] == len(cohorts["appended"])
+    scheduler = workload_scheduler(log_text, enabled, layout, legacy_telemetry)
     return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
             "physical_layout": layout, **template_evidence,
             "binary_sha256": binary_sha256, "corpus": corpus,
@@ -700,7 +704,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             **({"cache_state": cache_state, "cache_start": cache_start} if cache_state is not None else {}),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
             "retrieval_timing": summarize_retrieval(retrieval_samples),
-            "scheduler": workload_scheduler(log_text, enabled, layout, legacy_telemetry),
+            "scheduler": scheduler,
+            "scheduler_lanes": scheduler_lane_observation(log_text, enabled, layout, legacy_telemetry, scheduler),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
             "topic_timing": None if legacy_telemetry else summarize_topic(topic_samples),
             "telemetry": "historical-baseline" if legacy_telemetry else "candidate",

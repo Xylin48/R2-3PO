@@ -155,3 +155,23 @@ ever-expanding speculative component audit.
 
 No main merge, no live installation changes, no topology selection, no
 Alternate Self Lab or Living Colors integration.
+
+## 870sl source reconciliation update
+
+The above is the 870sh historical reconciliation, not a permanent
+completion assertion. Manual source tracing against Volume V §09 found
+G11 lacked the explicit per-lane attempts/useful units observation in
+all three host layouts. 870sl implements and connects the returned
+dispatch observation to the G11 workload and acceptance report, with
+precise gap-repair progress and preserved uninstrumented baseline.
+Remaining source granularity: separately observe optional
+formation/reasoning operations and internal empty fall-through probes
+where relevant to lane fairness; the new returned-dispatch denominator
+does not measure them. Reopen G11 as source partial pending this
+obligation. **10/11 = 90.91%** identified eligible source packages
+currently have no named independent source gap; **3/11 = 27.27%**
+scoped acceptance remains unchanged. This change corrects the
+previous source-route accounting, not regression of accepted behavior.
+Source review only; new regressions not executed. Continue independent
+manual implementation without requiring live R2, CI or complete
+executable validation.

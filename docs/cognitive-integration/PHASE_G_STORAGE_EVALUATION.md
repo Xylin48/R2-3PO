@@ -4109,3 +4109,63 @@ G01 open, G02 partial, G09 partial, 3/11 scoped passes, 5 partial, 3 open;
 G12 deferred; 11/11 identified source-route coverage only. Preserve
 complete baseline/candidate checkout requirement, actual 64 restoration
 cases, ten pending cases, 36 matched deliveries, and all restrictions.
+
+### 870sl — G11 scheduler lane measurement in all original-host placements
+
+Volume V §09 explicitly requires scheduler attempts and useful units per
+lane. Manual trace of r2.c, r2_ci_scheduler_runtime.h, the prepared
+scheduler and both experimental original-host adapters, the gap repair
+owner, and r2_cognitive_mixed_workload.py found a concrete source
+obligation beyond previous source-route accounting. The three-file
+summary counted recurrent lane visits but did not distinguish progress;
+one- and four-file summaries only counted aggregate progress.
+
+Implement a bounded returned-dispatch observation alongside the existing
+scheduler summaries. The legacy/three-file report identifies feed,
+recent, gap, resumed extended delivery, six intent opportunities and the
+eight recurrent lanes. The prepared host maps its actual returned
+recurrent/outer/intent/projection report; the single host retains all
+seventeen of its native lane IDs. An unclassified slot retains calls
+without a reported lane. Each returned dispatch increments attempts;
+blocked/yielded take priority over reported progress. These disjoint
+counts deliberately do not claim that a logical unit equals a durable
+row mutation, or that all partial progress before an interruption was
+measured. The existing aggregate telemetry is preserved.
+
+Manual transaction trace: r2_ci_turn_gap_repair historically returned
+zero both on a successful repair and when original native evidence was
+still unavailable. The new observed helper preserves the old return
+contract and wrapper; it sets repaired only after the checked existing
+gap-save transaction returns success. Legacy lane-4 knowledge/extended
+outage can consume a scheduler unit even with no destination progress;
+capture the original return before the consumed-visit conversion.
+No alteration to SQLite placement, transaction sequencing, retry,
+foreground policy, original source data, or inference cadence.
+
+The workload parser retains a named layout-specific inventory for each
+process, separately before/after restart; verifies all lanes exactly
+once, nonnegative disjoint outcomes, and sum(attempts) == scheduler
+units. Cross-revision acceptance rejects missing candidate lane evidence
+and fabricated historical/disabled evidence. Original baseline remains
+uninstrumented. No pooling of semantically different lane IDs. G02
+reviewed source blob identities and the observed gap symbol are updated.
+
+Added C source assertions for the unresolved/failed/repaired gap and
+nominal-versus-reported progress, and Python receipt/plan regression
+controls. Verification this workload was manual trace and exact
+source-anchored edits only. No new tests run, compilation or full host
+execution claimed. No measured progress/fairness claim until real
+workload evidence exists. The current source covers returned dispatches;
+internal empty fall-through probes and optional formation/reasoning
+operation attempts/useful outcomes are not yet separately measured.
+Reopen G11 independent source closure for that remaining granularity,
+so 10/11 identified packages have no current named source gap; G11 is
+partial on source as well as open on acceptance. Scoped acceptance
+remains 3/11; 5 partial, 3 open; G12 deferred.
+
+Creator instruction: continue manual source development, no requirement
+to retrieve or execute complete R2, no repeated download-only workload.
+Trace next independent G11 optional/inner observation obligations and
+G03/G04/G08/G09 native ownership and failure paths in dependency order.
+No main merge, deployment, production stores, CI/PR reliance, topology
+selection or deferred integration.

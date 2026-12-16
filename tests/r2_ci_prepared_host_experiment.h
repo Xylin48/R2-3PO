@@ -20,6 +20,7 @@ typedef struct {
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
     uint64_t slices,fast_slices,foreground_skips;
+    R2CILaneMetrics dispatch;
 } R2PreparedHostExperiment;
 static R2PreparedHostExperiment prepared_host;
 static pthread_mutex_t prepared_host_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -227,6 +228,25 @@ static int r2_prepared_host_backlog_locked(const R2PreparedHostExperiment *h)
  * policy. The prepared owner retains its own legal projection, feed,
  * recurrent and intent lane sequence. Physical parity must be measured,
  * not inferred from sharing these bounds. */
+static unsigned r2_prepared_host_metrics_lane(const R2CIPreparedSchedulerReport *report)
+{
+    switch(report->lane) {
+    case R2_CI_PREPARED_SCHED_RECURRENT:
+        return report->recurrent.step.lane>=R2_CI_RECURRENT_MAINTENANCE &&
+            report->recurrent.step.lane<=R2_CI_RECURRENT_CONCEPT_SOURCE?
+            (unsigned)report->recurrent.step.lane:0;
+    case R2_CI_PREPARED_SCHED_PROJECTION:return R2_CI_METRIC_PROJECTION;
+    case R2_CI_PREPARED_SCHED_FEED:return R2_CI_METRIC_FEED;
+    case R2_CI_PREPARED_SCHED_RECENT:return R2_CI_METRIC_RECENT;
+    case R2_CI_PREPARED_SCHED_GAP:return R2_CI_METRIC_GAP;
+    case R2_CI_PREPARED_SCHED_EXTENDED:return R2_CI_METRIC_EXTENDED;
+    case R2_CI_PREPARED_SCHED_INTENT:
+        return report->intent_lane>=1 && report->intent_lane<=6?
+            R2_CI_METRIC_INTENT_FIRST+report->intent_lane-1:0;
+    default:return 0;
+    }
+}
+
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
@@ -269,6 +289,11 @@ static unsigned r2_layout_host_tick(uint64_t now)
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
         h->steps++;
+        r2_ci_lane_metrics_record(&h->dispatch,r2_prepared_host_metrics_lane(&report),
+            status==R2_CI_PREPARED_TICK_PROGRESS,
+            status==R2_CI_PREPARED_TICK_ERROR || status==R2_CI_PREPARED_TICK_BLOCKED ||
+                status==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || active<0,
+            status==R2_CI_PREPARED_TICK_YIELDED);
         if(status==R2_CI_PREPARED_TICK_YIELDED) {h->yielded++;interrupted=1;break;}
         if(status==R2_CI_PREPARED_TICK_ERROR || status==R2_CI_PREPARED_TICK_BLOCKED ||
             status==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || active<0) {
@@ -305,6 +330,7 @@ static void r2_layout_host_close(void)
             h->steps,h->progress,h->blocked,h->yielded,h->optional,h->model_attempts,h->work_ms,
             h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
             h->slices,h->fast_slices,h->foreground_skips);
+        r2_ci_lane_metrics_emit(&h->dispatch,"four-file",R2_CI_METRIC_PROJECTION);
     }
     if(r2_ci_prepared_connections_close(&h->placement))
         fprintf(stderr,"[R2 Cognitive] Prepared fixture close failed; owner retained.\n");
