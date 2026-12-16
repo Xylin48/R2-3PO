@@ -134,6 +134,12 @@ TOPIC_TIMING = re.compile(
 )
 
 
+RELATION_LOOKUP = re.compile(
+    r"^\[R2 Cognitive\] Foreground relation lookup cues=(\d+) rc=(-?\d+) candidate=(-?\d+) adoption=(-?\d+) state=(-?\d+) extended=(-?\d+) fresh=(\d+)/(\d+) cue=(-?\d+) position=(\d+)\.$",
+    re.MULTILINE,
+)
+
+
 def measured_topic(log: str, enabled: bool) -> dict:
     samples = TOPIC_TIMING.findall(log)
     assert len(samples) == 1, samples
@@ -142,8 +148,18 @@ def measured_topic(log: str, enabled: bool) -> dict:
     assert observed - late <= 12 and (not rendered or observed > 0), samples
     if not enabled:
         assert not (observed or late or relation_ms or rendered), samples
+    lookups = RELATION_LOOKUP.findall(log)
+    assert len(lookups) <= 1 and (enabled or not lookups), lookups
+    lookup = None
+    if lookups:
+        cues, rc, candidate, adoption, state, extended, verified, sources, cue, position = map(int, lookups[0])
+        assert 0 <= verified <= sources and 0 <= position <= cues, lookups
+        lookup = {"cues": cues, "rc": rc, "candidate": candidate, "adoption": adoption,
+                  "state": state, "extended": extended, "verified": verified,
+                  "sources": sources, "cue": cue, "position": position}
     return {"rows": rows, "observed": observed, "late": late,
-            "native_ms": native_ms, "relation_ms": relation_ms, "rendered": rendered}
+            "native_ms": native_ms, "relation_ms": relation_ms, "rendered": rendered,
+            "relation_lookup_observation": lookup}
 
 
 def workload_topic(log, enabled, legacy_telemetry=False):
@@ -165,7 +181,19 @@ def workload_scheduler(log, enabled, layout, legacy_telemetry=False):
 
 def summarize_topic(samples: list[dict]) -> dict:
     assert samples
+    lookups = [s["relation_lookup_observation"] for s in samples
+               if s.get("relation_lookup_observation") is not None]
+    sources = sum(row["sources"] for row in lookups)
+    verified = sum(row["verified"] for row in lookups)
     return {
+        "relation_lookup_attempts": len(lookups),
+        "relation_lookup_hits": sum(row["rc"] == 1 for row in lookups),
+        "relation_lookup_errors": sum(row["rc"] < 0 for row in lookups),
+        "relation_lookup_hit_fraction": sum(row["rc"] == 1 for row in lookups)/len(lookups) if lookups else None,
+        "relation_source_checks": sources,
+        "relation_verified_source_checks": verified,
+        "relation_verified_source_fraction": verified/sources if sources else None,
+        "relation_lookup_observations": lookups,
         "native_selection": latency([sample["native_ms"] for sample in samples]),
         "relation_lookup": latency([sample["relation_ms"] for sample in samples]),
         "native_rows": {"median": statistics.median(sample["rows"] for sample in samples),
