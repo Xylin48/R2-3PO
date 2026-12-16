@@ -10,6 +10,33 @@ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NU
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {
+    sqlite3 *source,*index;
+    R2EvidenceGeneration replacement;
+    int fired;
+} ReasonBindingRace;
+
+static void replace_journal(sqlite3 *index,const R2EvidenceGeneration *token)
+{
+    sqlite3_stmt *st=NULL;
+    assert(sqlite3_get_autocommit(index) &&
+        sqlite3_prepare_v2(index,"UPDATE main.ci_change_meta SET token=?1 WHERE id=1;",-1,&st,NULL)==SQLITE_OK &&
+        sqlite3_bind_blob(st,1,token->bytes,16,SQLITE_TRANSIENT)==SQLITE_OK &&
+        sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(index)==1 &&
+        sqlite3_finalize(st)==SQLITE_OK);
+}
+
+static int journal_race_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
+{
+    ReasonBindingRace *race=ctx;
+    int n=reader(race->source,owner,after,through,limit,out);
+    if(!n && !race->fired) {
+        replace_journal(race->index,&race->replacement);
+        race->fired=1;
+    }
+    return n;
+}
+
 static int parse(R2CIReasoningInput *in,const char *s,R2CIReasoningDecision *d)
 {
     struct json_object *o=json_tokener_parse(s);assert(o);
@@ -217,6 +244,19 @@ int main(void)
     R2CIReasoningReceipt pinned={0};
     assert(r2_ci_reasoning_pending_read(work,0,&pinned)==1 &&
         pinned.decision.source.key.id==2 && pinned.decision.considered_count==2);
+    ReasonBindingRace journal_race={.source=src,.index=idx,.replacement=r.maintenance.journal};
+    journal_race.replacement.bytes[0]^=0xff;
+    if(!r2_evidence_generation_valid(&journal_race.replacement)) journal_race.replacement.bytes[1]=1;
+    int64_t before_owner=scalar(idx,"SELECT observation FROM ci_owner_probe WHERE owner=2;");
+    int64_t before_revision=scalar(idx,"SELECT coalesce(sum(observation),0) FROM ci_source_revision;");
+    assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,journal_race_reader,&journal_race,&receipt)==-1 &&
+        journal_race.fired && !receipt.id && sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(work));
+    assert(before_owner==scalar(idx,"SELECT observation FROM ci_owner_probe WHERE owner=2;") &&
+        before_revision==scalar(idx,"SELECT coalesce(sum(observation),0) FROM ci_source_revision;") &&
+        scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==1);
+    replace_journal(idx,&r.maintenance.journal);
+    assert(r2_ci_reasoning_pending_read(work,0,&receipt)==1 &&
+        r2_ci_reasoning_receipt_same(&pinned,&receipt));
     const char *destination_faults[]={
         "UPDATE ci_source_revision SET observation=observation+1,revision=revision+1,digest=randomblob(32) WHERE owner=2 AND native_id=1;",
         "UPDATE ci_owner_probe SET status=5 WHERE owner=2;",
