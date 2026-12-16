@@ -13444,3 +13444,40 @@ partial; G01/G07/G11 open; G12 deferred. No whole-phase implementation
 percentage established; no main merge, deployment, physical topology
 selection, or deferred integration. Continue actual unmet workbook
 requirements, not speculative audit lanes.
+
+
+=======================================================================
+16 DECEMBER 2026 — 870qn–870rd: G08 HOST LEARNING AND G04/G11 ROW PROOF
+=======================================================================
+Resume from 331f785517cc7f43e9c6a143033f4be3dfe5c5f8 or newer verified
+branch HEAD; reconcile first. Creator requires completion of the existing
+workbook with intermediate progress updates followed by continued work.
+
+G08/G09: original installed native five-owner seed and private original
+witness publication; matched one-/three-/four-file host adoption,
+publication/ACK replay and corrected basis. Added boundary 6 full-review
+scenario using actual serialized host model requests: 53 native assessment
+receipts, 27 synthesis pages, one explicit applied adoption seal, then
+actual foreground contradiction/feedback and disputed follow-up. All four
+scenarios use independent clones of a common sealed installed source per
+boundary. The retained request/response transcript is scripted evidence,
+not real-model quality. 12 ordinary and 12 sanitized host trials defined,
+not executed. Existing original model/prompt and default production
+placement unchanged.
+
+G04/G11: stopped V40 current-cut proof now requires exact projected typed
+rows, not just equal cursor/digest metadata. Valid pending cuts retained;
+missing current row evidence cannot pass the pinned layout matrix gate.
+
+Scoped local checks: final 5 semantic matrix methods, 5 host review
+methods, 14 projection receipt/matrix/restart methods passed (24 distinct
+methods; initial four matrix methods also rerun). Real SQLite fixtures,
+controlled model/protocol callbacks and exact committed helper extracts.
+Full core integration and C witness unexecuted; no full native executable
+acceptance or physical deployment. Exact source/test blobs, limitations,
+and reproduce commands in PHASE_G_STORAGE_EVALUATION.md, 870qn–870rc.
+Current local environment still lacks complete native checkout and libpulse
+build metadata. G01/G07/G11 open, G02/G03/G04/G08/G09 partial,
+G05/G06/G10 scoped passes, G12 deferred. Do not inflate percentage or count
+unexecuted trials as passed. Continue actual remaining acceptance in a
+suitable environment instead of proliferating speculative audit lanes.
