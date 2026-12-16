@@ -452,6 +452,57 @@ def migration_closure(base, workspace, binaries, url, progress_timeout):
     return run_closure(base, workspace, binaries, environment, recover)
 
 
+def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
+    """Use the actual disabled legacy executable to create equal dialogue twice."""
+    marker = "Compatibility fixture repeated legacy observation."
+    rows, generation = native_snapshot(workspace)
+    conversations = native_conversation_receipt(workspace)
+    original_derived = store_bytes(workspace)
+    created = []
+    for ordinal in (1, 2):
+        run_case(binary, workspace, url, marker, True, False,
+                 base / f"legacy-duplicate-{ordinal}.log", progress_timeout)
+        after, current_generation = native_snapshot(workspace)
+        assert generation == current_generation
+        assert all(after.get(key) == value for key, value in rows.items())
+        new = set(after) - set(rows)
+        assert len(new) == 1
+        event, = new
+        assert after[event][-2:] == (marker, fixture.REPLY)
+        current = native_conversation_receipt(workspace)
+        preserve_conversation_receipt(conversations, current, "legacy duplicate")
+        assert store_bytes(workspace) == original_derived
+        created.append(event)
+        rows, conversations = after, current
+    assert created[0] != created[1]
+    assert rows[created[0]] == rows[created[1]]
+    return set(created)
+
+
+def migrated_history_receipt(workspace, pending, duplicates, generation, history):
+    """Verify each current native revision has its own exact acknowledged output."""
+    from r2_cognitive_workload_progress import progress
+    observed = progress(workspace, {"disabled_history": set(pending), "legacy_duplicates": set(duplicates)},
+                        trace_cohorts=("disabled_history", "legacy_duplicates"))
+    assert not observed["cohorts"]["disabled_history"]["remaining"]
+    assert not observed["cohorts"]["legacy_duplicates"]["remaining"]
+    events = set(pending) | set(duplicates)
+    # The current revision/digest, not a stale result from a prior revision,
+    # must bind to a distinct original anchored conversation episode.
+    receipts = {}
+    for event in sorted(events):
+        stage = observed["event_stages"][event]
+        assert stage and stage["admitted"] and stage["published"] and stage["acknowledged"]
+        exact = [row[6] for row in history["turn_receipts"]
+                 if row[:6] == (generation, 2, event, stage["revision"],
+                                bytes.fromhex(stage["digest"]), 1)]
+        assert len(exact) == 1, event
+        receipts[event] = exact[0]
+    assert len(set(receipts.values())) == len(receipts), "Native event identities collapsed"
+    return {"disabled_history": sorted(pending), "legacy_duplicates": sorted(duplicates),
+            "current_episodes": receipts, "progress": observed}
+
+
 def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
            native_owners: bool = False, *, close_migration=False) -> dict | None:
     if not __debug__:
@@ -488,6 +539,9 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     stage = "model-server-start"
     server = thread = None
     closure_result = None
+    # Only explicit workbook migration closure expands the original eight
+    # transitions with legacy duplicate history and disabled backlog checks.
+    pending_disabled, legacy_duplicates = set(), set()
     try:
         server, thread = fixture.serve()
         url = f"http://127.0.0.1:{server.server_port}"
@@ -502,7 +556,13 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                 fixture.LocalOllama.compatibility_diary_entry = entry
             try:
                 run_case(binaries[build_name], workspace, url, marker, opted_in, attached,
-                         base / (name + ".log"), progress_timeout, owner_case)
+                         base / (name + ".log"), progress_timeout, owner_case,
+                         pending_ids=pending_disabled if close_migration and attached else ())
+                if close_migration and name == "legacy-disabled":
+                    legacy_duplicates = legacy_duplicate_history(
+                        binaries[build_name], workspace, url, base, progress_timeout)
+                    append_receipt(evidence, {"stage": "legacy-duplicate-history", "status": "created",
+                                              "native_events": sorted(legacy_duplicates)})
             finally:
                 fixture.LocalOllama.compatibility_writes = {}
                 fixture.LocalOllama.compatibility_diary_entry = None
@@ -561,9 +621,20 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                     assert owner_write_processed(workspace, completed), name
                     assert owner_diary_processed(workspace, completed), name
                 owner_history = current_owners
+            migration_history = None
+            if close_migration:
+                if attached:
+                    migration_history = migrated_history_receipt(
+                        workspace, pending_disabled, legacy_duplicates, generation, history)
+                    pending_disabled.clear()
+                else:
+                    pending_disabled.update(set(rows) - set(old_rows))
+                    migration_history = {"disabled_history_pending": sorted(pending_disabled),
+                                         "legacy_duplicates": sorted(legacy_duplicates)}
             append_receipt(evidence, {"stage": name, "status": "passed", "build": build_name,
                 "opted_in": opted_in, "attached": attached, "native_conversation_id": matching[0],
-                "native_installation": installation, "native_conversations": conversations})
+                "native_installation": installation, "native_conversations": conversations,
+                **({"migration_history": migration_history} if close_migration else {})})
             old_installation = installation
             old_conversations = conversations
             print(f"PASS {name}: native_id={matching[0]} rows={len(rows)} "
@@ -574,7 +645,13 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             old_rows, old_stores = rows, stores
         if close_migration:
             stage = "migration-closure"
+            assert len(legacy_duplicates) == 2 and not pending_disabled
             closure_result = migration_closure(base, workspace, binaries, url, progress_timeout)
+            closure_result["legacy_duplicate_events"] = sorted(legacy_duplicates)
+            closure_result["disabled_history_reconciled"] = True
+            append_receipt(evidence, {"stage": stage, "status": "completed",
+                                      "migration_history": {"legacy_duplicates": sorted(legacy_duplicates),
+                                                            "disabled_history_pending": []}})
     except Exception as error:
         append_receipt(evidence, {"stage": stage, "status": "failed", "type": type(error).__name__,
                                   "message": str(error)})
@@ -618,7 +695,7 @@ def main() -> int:
     parser.add_argument("--native-owners", action="store_true",
                         help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
     parser.add_argument("--migration-closure", action="store_true",
-                        help="After the eight transitions, retain the actual catalog and exercise detached native startup refusal/recovery")
+                        help="Require legacy duplicate and disabled-history recovery; retain the actual catalog and exercise detached native startup refusal/recovery")
     parser.add_argument("--progress-timeout", type=int, default=600,
                         help="Seconds allowed for each newly persisted turn to be consolidated "
                              "by the legacy one-unit scheduler")
