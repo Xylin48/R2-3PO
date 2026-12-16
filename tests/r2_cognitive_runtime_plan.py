@@ -1,8 +1,9 @@
 """Explicit execution plan for detached cognitive C fixtures.
 
 A C entry point requiring a prepared database is not a standalone test.
-Every discovered C fixture must be covered by a job, and every prepared
-Python driver must be registered. Unknown argument contracts fail closed.
+Every discovered C fixture must be covered by a job or an explicit
+revision-pinned archive driver. Every prepared Python driver must have
+an owner. Unknown argument contracts fail closed.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,27 @@ DATABASE_PAIRS = frozenset(("cognitive_lineage_values_runtime",
     "cognitive_persisted_enum_values_runtime", prepared("ack_values"),
     prepared("formation_ack_values"), prepared("rollback_fault")))
 OPTIONAL_ARGUMENTS = frozenset((SEED, BOUNDED, CUMULATIVE, "cognitive_consolidation_mixed_runtime"))
+# These helpers require a revision-pinned archive, not merely a disposable
+# empty directory or one prepared SQLite role. Do not execute them with the
+# no-argument component runner or silently count them as covered by it.
+ARCHIVED_COMPONENTS = {
+    "cognitive_matched_reasoning_runtime": "r2_cognitive_matched_reasoning.py",
+    "cognitive_mixed_seed_witness_runtime": "r2_cognitive_mixed_adoption_matrix.py",
+}
+ARCHIVED_HOST_DRIVERS = frozenset(("r2_cognitive_prepared_host_runtime.py",))
+
+
+def archive_owners(root: Path):
+    tests = root / "tests"
+    for driver in (*ARCHIVED_COMPONENTS.values(), *ARCHIVED_HOST_DRIVERS):
+        if not (tests / driver).is_file():
+            raise ValueError(f"missing archived fixture driver: {driver}")
+    for name, driver in ARCHIVED_COMPONENTS.items():
+        source = tests / (name + ".c")
+        if not source.is_file() or source.name not in (tests / driver).read_text(encoding="utf-8"):
+            raise ValueError(f"archived fixture ownership differs: {name} -> {driver}")
+    return dict(ARCHIVED_COMPONENTS)
+
 
 
 def python_job(name, *arguments, dependencies=(), first=None):
@@ -84,18 +106,20 @@ def fixture_plan(root: Path):
                 (*tests.glob("cognitive_*runtime.c"), *tests.glob("native_provision*runtime.c"))}
     if not fixtures:
         raise ValueError("no cognitive runtime fixtures found")
+    external = archive_owners(root)
     jobs = prepared_jobs()
     jobs.append(Job(SINGLE, "single-file", (SINGLE, PREPARE, SEED)))
     registered_drivers = {job.driver for job in jobs if job.driver}
     found_drivers = {path.name for path in tests.glob("r2_cognitive_prepared_*runtime.py")}
     found_drivers.update(path.name for path in tests.glob("r2_cognitive_group_receipt_cross_language.py"))
     found_drivers.update(path.name for path in tests.glob(NATIVE_RECEIPT_DRIVER))
+    found_drivers.difference_update(ARCHIVED_HOST_DRIVERS)
     if registered_drivers != found_drivers:
         raise ValueError(f"prepared driver inventory differs: missing={sorted(registered_drivers-found_drivers)}, "
                          f"unregistered={sorted(found_drivers-registered_drivers)}")
     # Only a primary execution job (or the dedicated replay dependency)
     # consumes a fixture. Ordinary dependencies retain their own tests.
-    covered = {job.name for job in jobs} | {REPLAY}
+    covered = {job.name for job in jobs} | {REPLAY} | set(external)
     for name in sorted(set(fixtures) - covered):
         if name in DATABASE_PAIRS:
             mode = "database-pair"
@@ -115,7 +139,8 @@ def fixture_plan(root: Path):
             raise ValueError(f"missing prepared driver: {job.name}")
         if any(arg[1:] not in job.sources for arg in job.arguments if arg.startswith("@")):
             raise ValueError(f"unbound C argument: {job.name}")
-    if set(fixtures) != {name for job in jobs for name in job.sources if name != PREPARE}:
+    component_sources = {name for job in jobs for name in job.sources if name != PREPARE}
+    if component_sources.intersection(external) or set(fixtures) != component_sources | set(external):
         raise ValueError("C fixture coverage differs from discovered inventory")
     return sorted(jobs, key=lambda job: job.name)
 
@@ -124,6 +149,10 @@ def select_jobs(jobs, names):
     if not names:
         return jobs
     known = {job.name for job in jobs}
+    external = set(names).intersection(ARCHIVED_COMPONENTS)
+    if external:
+        owners = ", ".join(f"{name} -> {ARCHIVED_COMPONENTS[name]}" for name in sorted(external))
+        raise ValueError(f"revision-pinned archive driver required: {owners}")
     if set(names) - known:
         raise ValueError(f"unknown cognitive jobs: {sorted(set(names)-known)}")
     return [job for job in jobs if job.name in names]
