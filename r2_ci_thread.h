@@ -17,6 +17,8 @@ typedef struct {
     char note[R2_CI_THREAD_NOTE+1];
     size_t count;
     R2CIRevision deps[R2_CI_THREAD_DEPS];
+    /* Exact last loaded/committed checkpoint; not a persisted field. */
+    unsigned char checkpoint_digest[R2_CI_DIGEST_BYTES];
 } R2CIThread;
 
 static inline int r2_ci_thread_valid(const R2CIThread *t)
@@ -30,6 +32,44 @@ static inline int r2_ci_thread_valid(const R2CIThread *t)
         for(size_t j=0;j<i;j++) if(r2_evidence_key_equal(&r->key,&t->deps[j].key)) return 0;
     }
     return 1;
+}
+/* The version is a counter, not the identity of the loaded checkpoint.
+ * Encode only persisted content; never include the RAM-only base digest.
+ * Status and known are implicit resolved/present for validated dependencies. */
+static inline int r2_ci_thread_checkpoint_digest(const R2CIThread *t,unsigned char out[R2_CI_DIGEST_BYTES])
+{
+    if(!out) return -1;
+    memset(out,0,R2_CI_DIGEST_BYTES);
+    if(!r2_ci_thread_valid(t) || !t->id || !t->version) return -1;
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+    if(!ctx) return -1;
+    static const unsigned char domain[]="R2 thread checkpoint v1";
+    size_t note_len=strlen(t->note);
+    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+        EVP_DigestUpdate(ctx,domain,sizeof(domain))==1 &&
+        EVP_DigestUpdate(ctx,t->store.bytes,sizeof(t->store.bytes))==1 &&
+        EVP_DigestUpdate(ctx,t->target.bytes,sizeof(t->target.bytes))==1 &&
+        r2_ci_digest_u64(ctx,(uint64_t)t->id) &&
+        r2_ci_digest_u64(ctx,(uint64_t)t->version) &&
+        r2_ci_digest_u64(ctx,(uint64_t)t->stage) &&
+        r2_ci_digest_u64(ctx,(uint64_t)t->state) &&
+        r2_ci_digest_u64(ctx,(uint64_t)note_len) &&
+        EVP_DigestUpdate(ctx,t->note,note_len)==1 &&
+        r2_ci_digest_u64(ctx,(uint64_t)t->count);
+    for(size_t i=0;ok && i<t->count;i++) {
+        const R2CIRevision *r=&t->deps[i];
+        ok=EVP_DigestUpdate(ctx,r->key.generation.bytes,sizeof(r->key.generation.bytes))==1 &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->key.owner) &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->key.id) &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->observation) &&
+            r2_ci_digest_u64(ctx,(uint64_t)r->revision) &&
+            EVP_DigestUpdate(ctx,r->digest,sizeof(r->digest))==1;
+    }
+    unsigned int n=0;
+    if(ok) ok=EVP_DigestFinal_ex(ctx,out,&n)==1 && n==R2_CI_DIGEST_BYTES;
+    EVP_MD_CTX_free(ctx);
+    if(!ok) memset(out,0,R2_CI_DIGEST_BYTES);
+    return ok?0:-1;
 }
 static inline int r2_ci_thread_init(sqlite3 *db)
 {
@@ -76,7 +116,8 @@ static inline int r2_ci_thread_load_tx(sqlite3 *db,int64_t id,R2CIThread *out)
         if(!ok || owner<1 || owner>7) {rc=SQLITE_ERROR;break;}
         memcpy(r->key.generation.bytes,g,16);memcpy(r->digest,d,32);r->key.owner=(R2EvidenceOwner)owner;r->key.id=sqlite3_column_int64(st,3);r->observation=sqlite3_column_int64(st,4);r->revision=sqlite3_column_int64(st,5);r->status=R2_CI_RESOLVED;r->known=R2_CI_REV_PRESENT;t.count++;
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_thread_valid(&t) || t.version<=0) return -1;
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || !r2_ci_thread_valid(&t) || t.version<=0 ||
+        r2_ci_thread_checkpoint_digest(&t,t.checkpoint_digest)) return -1;
     *out=t;return 1;
 }
 static inline int r2_ci_thread_load(sqlite3 *db,int64_t id,R2CIThread *out)
@@ -112,7 +153,13 @@ static inline int r2_ci_thread_save_tx(sqlite3 *db,R2CIThread *t)
     R2CIWorkspace w={0};R2CIThread next=*t;
     int ok=r2_ci_workspace_load_tx(db,&w)==0 && !memcmp(w.store.bytes,t->store.bytes,16);
     if(!ok) return -1;
-    if(t->id) {R2CIThread old={0};int rc=r2_ci_thread_load_tx(db,t->id,&old);if(rc<0) return -1;if(rc!=1 || old.version!=t->version || old.state>=R2_CI_THREAD_COMPLETED || memcmp(old.target.bytes,t->target.bytes,16)) {return 1;}}
+    if(t->id) {
+        R2CIThread old={0};int rc=r2_ci_thread_load_tx(db,t->id,&old);
+        if(rc<0) return -1;
+        if(rc!=1 || old.version!=t->version || old.state>=R2_CI_THREAD_COMPLETED ||
+            memcmp(old.target.bytes,t->target.bytes,16) ||
+            memcmp(old.checkpoint_digest,t->checkpoint_digest,R2_CI_DIGEST_BYTES)) return 1;
+    }
     sqlite3_stmt *st=NULL;next.version++;
     int rc=sqlite3_prepare_v2(db,t->id?"UPDATE main.ci_thread SET version=?1,target=?2,stage=?3,state=?4,note=?5 WHERE id=?6 AND version=?7;":"INSERT INTO main.ci_thread(version,target,stage,state,note) VALUES(?1,?2,?3,?4,?5);",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,next.version);

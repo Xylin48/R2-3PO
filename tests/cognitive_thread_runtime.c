@@ -22,6 +22,51 @@ static R2CIRevision refresh(sqlite3 *idx,sqlite3 *source,R2EvidenceKey key)
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(idx,&key,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
     r2_evidence_scoped_release(&p);return r;
 }
+static sqlite3 *checkpoint_copy(sqlite3 *db)
+{
+    sqlite3 *copy=NULL;
+    assert(sqlite3_open(":memory:",&copy)==SQLITE_OK);
+    sqlite3_backup *backup=sqlite3_backup_init(copy,"main",db,"main");
+    assert(backup && sqlite3_backup_step(backup,-1)==SQLITE_DONE && sqlite3_backup_finish(backup)==SQLITE_OK);
+    return copy;
+}
+static int deny_checkpoint_commit(void *context){(void)context;return 1;}
+/* Independent stopped copies can commit different contents at the same
+ * thread version. The saved base must include the exact prior contents. */
+static void checkpoint_fork(sqlite3 *db,sqlite3 *idx,int64_t id)
+{
+    sqlite3 *left=checkpoint_copy(db),*right=checkpoint_copy(db);
+    R2CIThread a={0},b={0},actual={0};
+    assert(r2_ci_thread_load(left,id,&a)==1 && r2_ci_thread_load(right,id,&b)==1 &&
+        r2_ci_thread_equal(&a,&b));
+    strcpy(a.note,"left checkpoint");strcpy(b.note,"right checkpoint");
+    assert(!r2_ci_thread_save(left,idx,&a,NULL,NULL) && !r2_ci_thread_save(right,idx,&b,NULL,NULL) &&
+        a.version==b.version && !r2_ci_thread_equal(&a,&b));
+    a.stage++;
+    int64_t version=a.version;
+    assert(r2_ci_thread_save(right,idx,&a,NULL,NULL)==1 && a.version==version &&
+        sqlite3_get_autocommit(right) && r2_ci_thread_load(right,id,&actual)==1 &&
+        r2_ci_thread_equal(&actual,&b));
+    assert(!r2_ci_thread_save(left,idx,&a,NULL,NULL));
+    sqlite3 *same=checkpoint_copy(left);a.stage++;
+    unsigned char base[R2_CI_DIGEST_BYTES];
+    memcpy(base,a.checkpoint_digest,sizeof(base));version=a.version;
+    sqlite3_commit_hook(same,deny_checkpoint_commit,NULL);
+    assert(r2_ci_thread_save(same,idx,&a,NULL,NULL)==-1 && a.version==version &&
+        !memcmp(base,a.checkpoint_digest,sizeof(base)) && sqlite3_get_autocommit(same));
+    sqlite3_commit_hook(same,NULL,NULL);
+    assert(!r2_ci_thread_save(same,idx,&a,NULL,NULL) && r2_ci_thread_load(same,id,&actual)==1 &&
+        r2_ci_thread_equal(&actual,&a) && !memcmp(actual.checkpoint_digest,a.checkpoint_digest,sizeof(base)));
+    /* Diverge only a dependency receipt, retaining the same counter. */
+    sql(same,"UPDATE ci_thread_dep SET observation=observation+1 WHERE ordinal=1;");
+    R2CIThread altered={0};
+    assert(r2_ci_thread_load(same,id,&altered)==1 && altered.version==a.version &&
+        !r2_ci_thread_equal(&altered,&a));
+    a.stage++;version=a.version;
+    assert(r2_ci_thread_save(same,idx,&a,NULL,NULL)==1 && a.version==version &&
+        r2_ci_thread_load(same,id,&actual)==1 && r2_ci_thread_equal(&actual,&altered));
+    assert(sqlite3_close(same)==SQLITE_OK && sqlite3_close(right)==SQLITE_OK && sqlite3_close(left)==SQLITE_OK);
+}
 int main(void)
 {
     sqlite3 *source=NULL,*idx=NULL,*db=NULL,*other=NULL;
@@ -39,6 +84,7 @@ int main(void)
     int writes=sqlite3_total_changes(source);
     assert(r2_ci_thread_save(db,idx,&t,NULL,NULL)==0 && t.id>0 && t.version==1);
     assert(r2_ci_thread_load(db,t.id,&saved)==1 && r2_ci_thread_equal(&saved,&t));
+    checkpoint_fork(db,idx,t.id);
     R2CIWorkspace w={0};assert(r2_ci_workspace_load(db,&w)==0 && w.count==0);
     int64_t activation=0;assert(r2_ci_workspace_activate(&w,idx,&t.deps[0],R2_CI_FOCUS_TASK,&activation)==0);
     assert(r2_ci_workspace_checkpoint(db,&w)==0);
