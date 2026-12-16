@@ -3255,3 +3255,74 @@ G09 remains partial; G04 stopped-current host recovery also remains unexecuted.
 A complete candidate checkout, native dependencies, and archived acceptance
 runs are still required. Continue the existing workbook rather than opening
 additional speculative audit lanes.
+
+
+## 870qn–870qs — G08 installed host semantic acceptance across physical layouts
+
+The existing matched reasoning driver covers original 53 assessment roots,
+27 synthesis pages and adoption through the detached original owners. The
+existing mixed adoption/feedback driver previously addressed only the
+three-file original host. Reuse that actual model-bound foreground,
+formation, comparison, classification and disputed-followup path across
+all three layouts, instead of defining a second semantic protocol.
+
+New tests/r2_cognitive_mixed_adoption_matrix.py pins the candidate archive
+and prepares one actual installed native/derived source per seed boundary.
+The existing native core bootstrap creates all five native owners, and
+the existing original C semantic seeder creates the accepted operation.
+The new private C witness helper holds the original native/derived locks,
+requires existing owner files and a matching original runtime-set binding,
+and calls the original native witness publisher without a scheduler step
+or SQLite write. Python verifies unchanged native/derived main bytes
+around that publication. The original detached snapshot/restore
+procedures seal the full installed source. Each layout starts from an
+independent clone of the same source, with matching native generation,
+initial conversation IDs/content, original semantic receipts and role
+tokens. The original source and seal remain unchanged.
+
+Matrix scenarios: accepted decision before publication (boundary 3);
+destination published before ACK (boundary 4); corrected native basis
+before publication (boundary 3). In positive cases require actual mixed
+host adoption recall under topic pressure, real later foreground
+contradiction, exact original formation and reasoning input,
+classification/delivery, and disputed follow-up with the original result
+retained but no longer described as current. Corrected case must not
+publish. All cases drain the actual final foreground turn. Compare
+complete native corpus, common initial identity and model controls,
+preserve exact observed model request/response transcript, and require
+current verified canonical projection in the split case. An operation
+that completes before the second host process is not falsely reported
+as pending across that restart: the common seed itself establishes the
+selected prior stopped interruption cut. Legacy standalone mixed
+fixture retains its existing stricter live restart boundary assertion.
+Default layout, native prompts/models and production dispatch unchanged.
+
+Six source/test commits from 294bcbdf34ebf34b0272e436e2aab5a87e3252ae
+through 6b8bfff0bf7c2cc95f906f518223df08b27e6ca8.
+Four focused unit methods executed locally: actual SQLite owner
+routing and exact feedback readback in three physical placements,
+invalid role/layout refusal, matched corpus/control/identity/projection
+and terminal delivery refusal, corrected-basis refusal. Initial run
+found unknown layout raised KeyError before intended validation;
+870qs corrected source and all four methods passed on rerun. Exact
+regression test blob 1bb7eaa5861c4f6ebb63f7e866caec4231d5f8be;
+full workload receipt module c7baa882e90dbd0bb57349d8462b09c7d58741dd.
+Verified ASCII function extracts by length/FNV-1a:
+layout definitions 974 / 687b2c14; semantic routing/status 1370 /
+3d1d8b0c; feedback delivery 4275 / fbf72acb; matrix comparator
+2270 / a23b48eb. These tests use real SQLite fixture rows, not the
+original C initialization/semantic owner graph. Full mixed driver,
+witness helper, common seal/restore orchestration, original native
+host and actual real-model inference have NOT been executed locally.
+
+Reproduce from complete candidate checkout with separate empty
+private output directories:
+```sh
+python3 -B -m unittest discover -s tests -p r2_cognitive_mixed_adoption_matrix_test.py -v
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --output-dir "$out/adoption-matrix"
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --sanitize --output-dir "$out/adoption-matrix-san"
+```
+Nine ordinary and nine sanitizer host trials are defined, not credited
+as completed. G08/G09 remain partial pending actual executable results.
+The existing matched full assessment/synthesis C driver, original
+compatibility, native restore and V40 acceptance still apply separately.
