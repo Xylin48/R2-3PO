@@ -403,7 +403,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
         assert "Single fixture close failed" not in text
 
 
-def migration_closure(base, workspace, binaries, url, progress_timeout):
+def migration_closure(base, workspace, binaries, url, progress_timeout, *, source_root=None):
     """Continue actual G01/G02 acceptance from the successful candidate installation."""
     from r2_cognitive_migration_closure import run_closure
 
@@ -449,7 +449,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout):
         return {"mode": mode, "native_event": new[0], "attached": attached,
                 "native_installation": current_installation}
 
-    return run_closure(base, workspace, binaries, environment, recover)
+    return run_closure(base, workspace, binaries, environment, recover, source_root=source_root)
 
 
 def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
@@ -504,7 +504,7 @@ def migrated_history_receipt(workspace, pending, duplicates, generation, history
 
 
 def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
-           native_owners: bool = False, *, close_migration=False) -> dict | None:
+           native_owners: bool = False, *, close_migration=False, source_root=None) -> dict | None:
     if not __debug__:
         raise RuntimeError("compatibility matrix requires Python assertions")
     workspace = base / "workspace"
@@ -646,7 +646,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
         if close_migration:
             stage = "migration-closure"
             assert len(legacy_duplicates) == 2 and not pending_disabled
-            closure_result = migration_closure(base, workspace, binaries, url, progress_timeout)
+            closure_result = migration_closure(base, workspace, binaries, url, progress_timeout, source_root=source_root)
             closure_result["legacy_duplicate_events"] = sorted(legacy_duplicates)
             closure_result["disabled_history_reconciled"] = True
             append_receipt(evidence, {"stage": stage, "status": "completed",
@@ -732,7 +732,7 @@ def main() -> int:
             "binaries": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in binaries.items()},
         }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         closure_result = matrix(base, binaries, args.progress_timeout, args.native_owners,
-                                close_migration=args.migration_closure)
+                                close_migration=args.migration_closure, source_root=new)
     print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
           "every enabled transition consolidated its new turn.")
     if args.native_owners:
