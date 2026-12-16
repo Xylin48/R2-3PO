@@ -17,6 +17,7 @@ import tarfile
 import tempfile
 
 from r2_cognitive_workload_receipts import projection_completion
+from r2_cognitive_workload_scenarios import scenario_coverage
 
 DRIVER = Path("tests/r2_cognitive_mixed_workload.py")
 
@@ -52,6 +53,10 @@ def acceptance_errors(result):
     repeat, observer = config.get("repeat"), config.get("drain_observer")
     if type(repeat) is not int or repeat <= 0 or observer not in ("poll", "endpoints", "paired"):
         return errors + ["invalid planned workload configuration"]
+    restart_foreground = config.get("restart_foreground", False)
+    if type(restart_foreground) is not bool or (restart_foreground and
+            (config.get("restart_before_drain") is not True or config.get("scenario_mix") is not True)):
+        return errors + ["invalid post-restart foreground configuration"]
     matrix = config.get("layout_matrix", False)
     if type(matrix) is not bool:
         return errors + ["invalid layout matrix configuration"]
@@ -93,6 +98,20 @@ def acceptance_errors(result):
                 trial.get("drain_observer") != (mode if enabled else "none") or
                 trial.get("physical_layout") != layout or not sha256(trial.get("binary_sha256"))):
             return errors + ["completed trial does not match its planned identity or binary receipt"]
+        if restart_foreground:
+            try:
+                probe = trial["restart"]["foreground"]
+                requests = trial["foreground_requests"]
+                observations = probe["observations"]
+                if (not scenario_coverage(requests, config["turns"], restart=True) or
+                        len(observations) != 3 or
+                        [o["marker"] for o in observations] != [r["marker"] for r in requests[-3:]] or
+                        len({o["event"] for o in observations}) != 3 or
+                        any(type(o["event"]) is not int or o["event"] <= 0 for o in observations) or
+                        probe["latency"]["samples"] != 3 or probe["subsequent_latency"]["samples"] != 2):
+                    errors.append("post-restart foreground evidence incomplete")
+            except (KeyError, TypeError, ValueError):
+                errors.append("invalid post-restart foreground evidence")
         if matrix:
             seed = trial.get("seeded_native_identity")
             if (trial.get("template_manifest_sha256") != template_digest or
