@@ -11,7 +11,7 @@ import unittest
 
 from r2_cognitive_runtime_plan import (Job, fixture_plan, select_jobs, prepared_jobs,
     DATABASE_PAIRS, OPTIONAL_ARGUMENTS, PREPARE, SEED, SINGLE, REPLAY, AUX, FORMATION,
-    NATIVE_RECEIPT, NATIVE_RECEIPT_DRIVER)
+    NATIVE_RECEIPT, NATIVE_RECEIPT_DRIVER, ARCHIVED_COMPONENTS, ARCHIVED_HOST_DRIVERS, archive_owners)
 from run_cognitive_runtime import checked, execute
 
 
@@ -38,6 +38,11 @@ class RuntimePlanTests(unittest.TestCase):
         for name in DATABASE_PAIRS | OPTIONAL_ARGUMENTS | {PREPARE, SINGLE, REPLAY}:
             self.file(name + ".c", "int main(int argc,char **argv)\n")
         self.file("cognitive_example_runtime.c", "int main(void) {return 0;}\n")
+        for name, driver in ARCHIVED_COMPONENTS.items():
+            self.file(name + ".c", "int main(int argc,char **argv)\n")
+            self.file(driver, "# archived fixture owner: " + name + ".c\n")
+        for driver in ARCHIVED_HOST_DRIVERS:
+            self.file(driver, "# separate archived host driver\n")
 
     def test_registered_execution_coverage_and_selection(self):
         self.skeleton()
@@ -97,6 +102,29 @@ class RuntimePlanTests(unittest.TestCase):
         extra.unlink()
         (self.tests / (FORMATION + ".c")).unlink()
         with self.assertRaisesRegex(ValueError, "missing C fixture dependency"):
+            fixture_plan(self.root)
+
+    def test_archived_fixtures_have_explicit_independent_owners(self):
+        self.skeleton()
+        jobs = fixture_plan(self.root)
+        self.assertEqual(archive_owners(self.root), ARCHIVED_COMPONENTS)
+        self.assertFalse(set(ARCHIVED_COMPONENTS) & {source for job in jobs for source in job.sources})
+        for name, driver in ARCHIVED_COMPONENTS.items():
+            with self.assertRaisesRegex(ValueError, "archive driver required:.*" + driver):
+                select_jobs(jobs, [name])
+        name, driver = next(iter(ARCHIVED_COMPONENTS.items()))
+        (self.tests / driver).write_text("# no owner reference")
+        with self.assertRaisesRegex(ValueError, "archived fixture ownership differs: " + name):
+            fixture_plan(self.root)
+        (self.tests / driver).unlink()
+        with self.assertRaisesRegex(ValueError, "missing archived fixture driver: " + driver):
+            fixture_plan(self.root)
+
+    def test_missing_archived_host_driver_is_not_ignored(self):
+        self.skeleton()
+        driver = next(iter(ARCHIVED_HOST_DRIVERS))
+        (self.tests / driver).unlink()
+        with self.assertRaisesRegex(ValueError, "missing archived fixture driver"):
             fixture_plan(self.root)
 
     def test_unknown_argument_contract_requires_registration(self):
