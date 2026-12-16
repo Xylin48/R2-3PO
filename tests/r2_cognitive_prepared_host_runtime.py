@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Matched original-host G04 acceptance, using only private archived fixtures.
+"""Matched original-host G03/G04 acceptance, using only private archived fixtures.
 
-A stopped real candidate installation seeds both placements. The original
-disabled core and the two enabled host routes execute identical foreground
+A stopped real candidate installation seeds all three placements. The original
+disabled core and the three enabled host routes execute identical foreground
 requests; exact durable receipts, not the scripted response alone, decide
 acceptance. This is neither production migration nor real-model evaluation.
 """
@@ -42,6 +42,7 @@ from r2_cognitive_projection_group_delivery_experiment import (
     group_head_tx, read_group_tx, source_cursor, target_cursor,
 )
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_single_file import from_snapshot as assemble_single
 
 DRIVER = Path("tests/r2_cognitive_prepared_host_runtime.py")
 DISABLED = "The original native record survives the disabled host."
@@ -57,12 +58,13 @@ def write_json(path, record):
 
 def derived_bytes(workspace):
     result = store_bytes(workspace)
-    split = workspace / "cognitive-prepared"
-    if split.is_dir():
-        for path in sorted(split.iterdir()):
-            if not path.is_file() or path.is_symlink():
-                raise ValueError("unexpected prepared fixture artifact")
-            result[str(path.relative_to(workspace))] = digest(path)
+    for folder in ("cognitive-prepared", "cognitive-single"):
+        split = workspace / folder
+        if split.is_dir():
+            for path in sorted(split.iterdir()):
+                if not path.is_file() or path.is_symlink():
+                    raise ValueError("unexpected experimental fixture artifact")
+                result[str(path.relative_to(workspace))] = digest(path)
     return result
 
 
@@ -97,7 +99,7 @@ def preserved_native(workspace, rows, generation, installation, conversations, o
     return current, final_installation, final_conversations
 
 
-def matched_foreground(base, on, off, url, timeout, pending, original, prepared):
+def matched_foreground(base, on, off, url, timeout, pending, original, prepared, single=False):
     workspace = base / "workspace"
     rows, generation, initial_installation, conversations, owners, stores, history = original
     relocated = native_installation_receipt(workspace)
@@ -110,8 +112,8 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared)
         assert other["identity"] != owner["identity"]
         for field in ("required_table", "generation", "schema_sha256", "application_id", "user_version"):
             assert other[field] == owner[field], (name, field)
-    assert store_snapshot(workspace, prepared_layout=prepared) == stores
-    assert durable_history(workspace, prepared_layout=prepared) == history
+    assert store_snapshot(workspace, prepared_layout=prepared, single_layout=single) == stores
+    assert durable_history(workspace, prepared_layout=prepared, single_layout=single) == history
     before = derived_bytes(workspace)
     run_case(off, workspace, url, DISABLED, True, False, base / "disabled.log", timeout)
     assert derived_bytes(workspace) == before, "disabled host altered derived stores"
@@ -126,7 +128,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared)
         fixture.LocalOllama.compatibility_diary_entry = diary
     try:
         run_case(on, workspace, url, FIRST, True, True, base / "enabled.log", timeout, case,
-                 prepared_layout=prepared, pending_ids=pending | new)
+                 prepared_layout=prepared, single_layout=single, pending_ids=pending | new)
         owner_model_trace(case)
         with fixture.LocalOllama.lock:
             write_json(base / "enabled-model-requests.json", list(fixture.LocalOllama.requests))
@@ -137,10 +139,10 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared)
             fixture.LocalOllama.requests.clear()
     interim, _, interim_conversations = preserved_native(
         workspace, disabled, generation, relocated, disabled_conversations, owners, "enabled")
-    preserve_history(history, durable_history(workspace, prepared_layout=prepared), "enabled")
+    preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "enabled")
     # Restart the SAME placement and read the original native context.
     run_case(on, workspace, url, FOLLOWUP, True, True, base / "restart.log", timeout,
-             prepared_layout=prepared, pending_ids=pending | new)
+             prepared_layout=prepared, single_layout=single, pending_ids=pending | new)
     with fixture.LocalOllama.lock:
         requests = list(fixture.LocalOllama.requests)
     write_json(base / "restart-model-requests.json", requests)
@@ -152,16 +154,16 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared)
     assert FIRST in json.dumps(answers[0]["messages"]), "original antecedent lost at restart"
     final, final_installation, final_conversations = preserved_native(
         workspace, interim, generation, relocated, interim_conversations, owners, "restart")
-    assert store_snapshot(workspace, prepared_layout=prepared) == stores
-    preserve_history(history, durable_history(workspace, prepared_layout=prepared), "restart")
+    assert store_snapshot(workspace, prepared_layout=prepared, single_layout=single) == stores
+    preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "restart")
     actual = [final[key][-2:] for key in sorted(set(final) - set(rows))]
     expected = [(text, fixture.REPLY) for text in (DISABLED, FIRST, request, FOLLOWUP)]
     assert actual == expected, actual
     assert (workspace / filename).read_bytes() == content.encode("utf-8")
     obs = progress(workspace, {"pending": pending | new}, trace_cohorts=("pending",),
-                   prepared_layout=prepared)
+                   prepared_layout=prepared, single_layout=single)
     assert not obs["cohorts"]["pending"]["remaining"]
-    index = workspace / ("cognitive-prepared/episodic.db" if prepared else "cognitive-index.db")
+    index = workspace / ("cognitive-single/roles.db" if single else "cognitive-prepared/episodic.db" if prepared else "cognitive-index.db")
     with closing(ro(index)) as db:
         distinct = db.execute(
             "SELECT r.native_id,e.id FROM ci_episode e JOIN ci_ref r ON r.id=e.anchor_ref "
@@ -169,15 +171,16 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared)
             (generation, *sorted(pending))).fetchall()
     assert len(distinct) == 2 and {r[0] for r in distinct} == pending and len({r[1] for r in distinct}) == 2
     prepared_metrics = []
-    if prepared:
+    if prepared or single:
+        metric_label = "[R2 Single Scheduler]" if single else "[R2 Prepared Scheduler]"
         for name in ("enabled.log", "restart.log"):
             lines = [line for line in (base / name).read_text(errors="replace").splitlines()
-                     if "[R2 Prepared Scheduler]" in line]
+                     if metric_label in line]
             assert len(lines) == 1, (name, lines)
             fields = {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", lines[0])}
             assert fields["units"] > 0
             prepared_metrics.append(fields)
-        assert sum(m["foreground_reads"] for m in prepared_metrics) > 0, "prepared foreground route never visited"
+        assert sum(m["foreground_reads"] for m in prepared_metrics) > 0, "experimental foreground route never visited"
     return {"native_installation": final_installation, "native_conversations": final_conversations,
             "ordered_new_turns": actual, "pending_receipts": obs, "distinct_duplicate_episodes": distinct,
             "disabled_preserved_derived_bytes": True, "prepared_metrics": prepared_metrics,
@@ -206,10 +209,10 @@ def exercise(base, candidate, url, sanitize, timeout):
     assert restored["cognitive_handoffs"]["status"] == "checked", restored
     assert audit.verify_snapshot_manifest(detached) == manifest
     outputs, binaries = {}, {"source": digest(source_binary)}
-    for name, prepared in (("three-role", False), ("four-role", True)):
+    for name, prepared, single in (("three-role", False, False), ("four-role", True, False), ("one-file", False, True)):
         trial = base / name
         trial.mkdir()
-        on = build(candidate, trial, "enabled", True, sanitize, prepared_layout=prepared)
+        on = build(candidate, trial, "enabled", True, sanitize, prepared_layout=prepared, single_layout=single)
         off = build(candidate, trial, "disabled", False, sanitize)
         binaries[name] = {"enabled": digest(on), "disabled": digest(off)}
         target = trial / "workspace"
@@ -229,15 +232,33 @@ def exercise(base, candidate, url, sanitize, timeout):
             legacy.rename(retained)
             assert not legacy.exists()
             assert projection_receipt(target)["head"] == 0
-        outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared)
+        if single:
+            merged = target / "cognitive-single"
+            merged.mkdir()
+            report = assemble_single(detached, merged / "roles.db")
+            write_json(trial / "single-assembly.json", report)
+            hashes = [report["source_manifest_sha256"], report["physical_catalog_sha256"],
+                      *(report["source_schema_sha256"][role] for role in ("workspace", "queue", "index"))]
+            pieces = [bytes.fromhex(value) for value in hashes + report["lineage"]]
+            assert [len(piece) for piece in pieces] == [32]*5 + [16]*4
+            with (merged / "expectation.bin").open("xb") as stream:
+                stream.write(b"R2SINGL1" + b"".join(pieces))
+            retained = trial / "original-roles-retained"
+            retained.mkdir()
+            for role in ("workspace", "queue", "index"):
+                old = target / f"cognitive-{role}.db"
+                assert digest(old) == digest(detached / f"Cognitive/{role}.db")
+                old.rename(retained / old.name)
+        outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared, single)
         write_json(trial / "acceptance.json", outputs[name])
         assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
         assert sealed_source_digests(workspace) == original_bytes
-    assert outputs["three-role"]["ordered_new_turns"] == outputs["four-role"]["ordered_new_turns"]
+    assert outputs["three-role"]["ordered_new_turns"] == outputs["four-role"]["ordered_new_turns"] == outputs["one-file"]["ordered_new_turns"]
     # Event IDs of the common input remain exact; newly allocated event
     # IDs and wall-clock observations in independent processes need not match.
     assert [r[0] for r in outputs["three-role"]["distinct_duplicate_episodes"]] == [
-        r[0] for r in outputs["four-role"]["distinct_duplicate_episodes"]]
+        r[0] for r in outputs["four-role"]["distinct_duplicate_episodes"]] == [
+        r[0] for r in outputs["one-file"]["distinct_duplicate_episodes"]]
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
             "source_native_installation": original[2], "source_native_conversations": original[3],
             "matched": outputs, "source_and_seals_unchanged": True}

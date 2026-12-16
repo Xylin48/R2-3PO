@@ -123,7 +123,13 @@
 #include "r2_ci_formation_model.h"
 #include "r2_ci_model_prompts.h"
 #endif
-#if defined(R2_TEST_PREPARED_LAYOUT) && !defined(R2_ENABLE_COGNITIVE_INTEGRATION)
+#if defined(R2_TEST_PREPARED_LAYOUT) && defined(R2_TEST_SINGLE_LAYOUT)
+#error "Select only one offline fixture placement"
+#endif
+#if defined(R2_TEST_PREPARED_LAYOUT) || defined(R2_TEST_SINGLE_LAYOUT)
+#define R2_TEST_LAYOUT_HOST 1
+#endif
+#if defined(R2_TEST_LAYOUT_HOST) && !defined(R2_ENABLE_COGNITIVE_INTEGRATION)
 #error "Prepared layout experiment requires a cognitive-enabled offline fixture build"
 #endif
 
@@ -242,10 +248,10 @@ static atomic_int post_turn_scheduler_started = ATOMIC_VAR_INIT(0);
 static atomic_int cognitive_context_ready = ATOMIC_VAR_INIT(0);
 static R2EvidenceGeneration cognitive_context_target, cognitive_context_journal, cognitive_context_queue;
 static atomic_int cognitive_formation_ready = ATOMIC_VAR_INIT(0);
-#ifdef R2_TEST_PREPARED_LAYOUT
-static int r2_prepared_host_context(const R2EvidenceGeneration *,const int64_t *,size_t,
+#ifdef R2_TEST_LAYOUT_HOST
+static int r2_layout_host_context(const R2EvidenceGeneration *,const int64_t *,size_t,
     const R2CITurnCueReceipt *,R2CITurnConceptContext *);
-static int r2_prepared_host_admit_formation(const R2EvidenceGeneration *,int64_t,int64_t,int64_t *);
+static int r2_layout_host_admit_formation(const R2EvidenceGeneration *,int64_t,int64_t,int64_t *);
 #endif
 #endif
 /* A conversation turn must be atomic so failed-turn rollback cannot erase another turn. */
@@ -8833,8 +8839,8 @@ static void r2_cognitive_formation_publish(int64_t turn)
     if (r2_log_evidence_bounds(R2_EVIDENCE_LIFE_LOG, &bounds) ||
         !r2_ci_turn_formation_bounds_match(&scope->formation_cue,turn,&bounds)) return;
     int64_t offer = 0;
-#ifdef R2_TEST_PREPARED_LAYOUT
-    int rc = r2_prepared_host_admit_formation(&bounds.generation,scope->formation_cue.key.id,turn,&offer);
+#ifdef R2_TEST_LAYOUT_HOST
+    int rc = r2_layout_host_admit_formation(&bounds.generation,scope->formation_cue.key.id,turn,&offer);
 #else
     const char *path = getenv("R2_COGNITIVE_QUEUE");
     if (!path || path[0] != '/') return;
@@ -8865,8 +8871,8 @@ static char *r2_cognitive_turn_metadata(const R2EvidenceGeneration *generation,
     if (!count || !cues || !generation || !r2_evidence_generation_valid(generation) ||
         !atomic_load(&cognitive_context_ready)) return NULL;
     R2CITurnConceptContext v = {0};
-#ifdef R2_TEST_PREPARED_LAYOUT
-    int rc = r2_prepared_host_context(generation,ids,count,cues,&v);
+#ifdef R2_TEST_LAYOUT_HOST
+    int rc = r2_layout_host_context(generation,ids,count,cues,&v);
 #else
     const char *path = getenv("R2_COGNITIVE_INDEX");
     if (!path || path[0] != '/') return NULL;
@@ -17919,7 +17925,9 @@ static int r2_cognitive_turn_discovery(void *opaque,R2EvidenceOwner owner,
     return r2_log_turn_discovery_page(after,through,limit,out);
 }
 
-#ifdef R2_TEST_PREPARED_LAYOUT
+#if defined(R2_TEST_SINGLE_LAYOUT)
+#include "tests/r2_ci_single_host_experiment.h"
+#elif defined(R2_TEST_PREPARED_LAYOUT)
 #include "tests/r2_ci_prepared_host_experiment.h"
 #else
 /* Consume a completed selected refresh as a separate idle scheduler unit.
@@ -18128,8 +18136,8 @@ static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
 static void *post_turn_scheduler(void *opaque)
 {
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-#ifdef R2_TEST_PREPARED_LAYOUT
-    r2_prepared_host_open();
+#ifdef R2_TEST_LAYOUT_HOST
+    r2_layout_host_open();
 #else
     R2CISchedulerRuntime cognitive = {0};
     r2_cognitive_scheduler_open(&cognitive);
@@ -18149,7 +18157,7 @@ static void *post_turn_scheduler(void *opaque)
         pthread_mutex_unlock(&post_turn_lock);
     }
     unsigned cognitive_pause_ms = R2_CI_IDLE_PAUSE_MS;
-#ifndef R2_TEST_PREPARED_LAYOUT
+#ifndef R2_TEST_LAYOUT_HOST
     int last_cognitive_issue = 0, cognitive_attempted = 0;
     int last_cognitive_lane = 0, last_cognitive_kind = 0;
     unsigned last_cognitive_intent = 0;
@@ -18200,8 +18208,8 @@ static void *post_turn_scheduler(void *opaque)
         if (periodic || (native_due && atomic_load(&post_turn_replay_requested)))
             resume_post_turn_learning();
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-#ifdef R2_TEST_PREPARED_LAYOUT
-        cognitive_pause_ms = r2_prepared_host_tick(now);
+#ifdef R2_TEST_LAYOUT_HOST
+        cognitive_pause_ms = r2_layout_host_tick(now);
 #else
         if (cognitive.ready) {
             if (r2_cognitive_scheduler_yield(NULL)) {
@@ -18315,8 +18323,8 @@ static void *post_turn_scheduler(void *opaque)
 #endif
     }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-#ifdef R2_TEST_PREPARED_LAYOUT
-    r2_prepared_host_close();
+#ifdef R2_TEST_LAYOUT_HOST
+    r2_layout_host_close();
 #else
     if (cognitive_trace && cognitive.ready) {
         const R2CISchedulerMetrics *m = &cognitive_metrics;

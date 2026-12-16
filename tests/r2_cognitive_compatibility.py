@@ -32,7 +32,7 @@ from r2_cognitive_native_installation_receipt import (
 CONTEXT = 8192
 LEGACY_DIARY = (1, "Compatibility fixture original diary evidence.", "2024-01-01 15:00:00")
 def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool,
-          *, prepared_layout: bool = False) -> Path:
+          *, prepared_layout: bool = False, single_layout: bool = False) -> Path:
     # Use the same fixture compiler for both exact source revisions.
     # Retain production reflection cadence so waiting for the old
     # one-unit scheduler does not continually add accelerated diary work.
@@ -42,8 +42,8 @@ def build(source: Path, base: Path, name: str, enabled: bool, sanitize: bool,
                     "import sys; from pathlib import Path; "
                     "import r2_offline_conversation_integration as f; "
                     "f.compile_core(Path(sys.argv[1]), source_root=Path(sys.argv[2]), "
-                    "accelerate_reflection=False, prepared_layout=bool(int(sys.argv[3])))",
-                    str(base), str(source), str(int(prepared_layout))], cwd=Path(fixture.__file__).parent, env=env,
+                    "accelerate_reflection=False, prepared_layout=bool(int(sys.argv[3])), single_layout=bool(int(sys.argv[4])))",
+                    str(base), str(source), str(int(prepared_layout)), str(int(single_layout))], cwd=Path(fixture.__file__).parent, env=env,
                    check=True, timeout=180)
     binary = base / name
     (base / "r2-offline-conversation").rename(binary)
@@ -68,10 +68,11 @@ def native_snapshot(workspace: Path) -> tuple[dict[int, tuple], bytes | None]:
         return {row[0]: row[1:] for row in rows}, generation
 
 
-def store_snapshot(workspace: Path, *, prepared_layout: bool = False) -> dict[str, tuple]:
+def store_snapshot(workspace: Path, *, prepared_layout: bool = False, single_layout: bool = False) -> dict[str, tuple]:
     stores = {}
     for owner, query in OWNERS.items():
-        path = workspace / ("cognitive-prepared/episodic.db" if prepared_layout and owner == "index"
+        path = workspace / ("cognitive-single/roles.db" if single_layout else
+                            "cognitive-prepared/episodic.db" if prepared_layout and owner == "index"
                             else f"cognitive-{owner}.db")
         if not path.exists():
             continue
@@ -83,11 +84,16 @@ def store_snapshot(workspace: Path, *, prepared_layout: bool = False) -> dict[st
             assert app and len(identity) == 1
             assert all(isinstance(value, bytes) and len(value) == 16 and any(value)
                        for value in identity[0])
+            if single_layout:
+                from r2_cognitive_single_file import APPLICATION_ID, ROLE_IDS
+                assert app == APPLICATION_ID
+                assert db.execute("SELECT application_id FROM r2_ci_layout_roles_v1 WHERE role=?", (owner,)).fetchall() == [(ROLE_IDS[owner],)]
+                app = ROLE_IDS[owner]  # logical role ID, physical ID checked separately
             stores[owner] = (app, *identity[0])
     return stores
 
 
-def durable_history(workspace: Path, *, prepared_layout: bool = False) -> dict[str, set[tuple]]:
+def durable_history(workspace: Path, *, prepared_layout: bool = False, single_layout: bool = False) -> dict[str, set[tuple]]:
     """Retain immutable operation identities and terminal acknowledgments.
     Pending jobs may legitimately progress; their original inputs may not
     be replaced. This small acceptance fixture is not a runtime scan."""
@@ -116,17 +122,20 @@ def durable_history(workspace: Path, *, prepared_layout: bool = False) -> dict[s
             ("index", workspace / "cognitive-prepared/episodic.db", tables["index"], False),
             ("index", workspace / "cognitive-prepared/knowledge.db", {}, True),
         ]
+    if single_layout:
+        locations = [(owner, workspace / "cognitive-single/roles.db", queries, True)
+                     for owner, queries in tables.items()]
     for owner, path, queries, semantic in locations:
         if not path.exists():
-            if prepared_layout:
-                raise ValueError(f"missing prepared history owner: {path}")
+            if prepared_layout or single_layout:
+                raise ValueError(f"missing experimental history owner: {path}")
             continue
         with closing(ro(path)) as db, db:
             db.execute("BEGIN")
             for name, sql in queries.items():
                 history[name] = set(db.execute(sql).fetchall())
             if semantic:
-                history.update(extended_history(db, owner))
+                history.update(extended_history(db, owner, single_layout=single_layout))
                 history.update(classification_history(db, owner))
     verify_classification_history(history)
     if not history.get("extended_applied_keys", set()) <= history.get("extended_result_keys", set()):
@@ -157,12 +166,12 @@ def await_condition(process, log: Path, predicate, timeout: int = 45, *, poll_in
                          + log.read_text(errors="replace")[-12000:])
 
 
-def turn_processed(workspace: Path, marker: str, *, prepared_layout: bool = False) -> bool:
+def turn_processed(workspace: Path, marker: str, *, prepared_layout: bool = False, single_layout: bool = False) -> bool:
     """Require the new native turn, its own feed watermark, and exact
     queue/destination receipts. An old feed row is not progress."""
     native = workspace / "R2" / "r2_memory.db"
-    queue = workspace / "cognitive-queue.db"
-    index = workspace / ("cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
+    queue = workspace / ("cognitive-single/roles.db" if single_layout else "cognitive-queue.db")
+    index = workspace / ("cognitive-single/roles.db" if single_layout else "cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
     if not all(path.is_file() for path in (native, queue, index)):
         return False
     try:
@@ -314,10 +323,12 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None,
-             *, prepared_layout: bool = False, pending_ids=()) -> None:
+             *, prepared_layout: bool = False, single_layout: bool = False, pending_ids=()) -> None:
     if pending_ids and not expect_attached:
         raise ValueError("pending receipt check requires an attached owner")
-    if prepared_layout and not (opted_in and expect_attached):
+    if prepared_layout and single_layout:
+        raise ValueError("fixture layouts are mutually exclusive")
+    if (prepared_layout or single_layout) and not (opted_in and expect_attached):
         raise ValueError("prepared fixture requires explicitly enabled attachment")
     previous = os.environ.get("R2_TEST_COGNITIVE")
     try:
@@ -330,6 +341,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             os.environ["R2_TEST_COGNITIVE"] = previous
     if prepared_layout:
         env["R2_TEST_PREPARED_LAYOUT"] = "1"
+    if single_layout:
+        env["R2_TEST_SINGLE_LAYOUT"] = "1"
     with log.open("w", encoding="utf-8") as output:
         process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                    stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -340,7 +353,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
             process.stdin.flush()
             await_condition(process, log, lambda: "R2-3PO: " + fixture.REPLY in log.read_text(errors="replace"))
             if expect_attached:
-                await_condition(process, log, lambda: turn_processed(workspace, marker, prepared_layout=prepared_layout), progress_timeout)
+                await_condition(process, log, lambda: turn_processed(workspace, marker, prepared_layout=prepared_layout, single_layout=single_layout), progress_timeout)
             if owner_case:
                 process.stdin.write("talk " + owner_case[0] + "\n")
                 process.stdin.flush()
@@ -372,6 +385,9 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
     if prepared_layout:
         assert "[R2 Prepared Scheduler]" in text
         assert "Prepared fixture close failed" not in text
+    if single_layout:
+        assert "[R2 Single Scheduler]" in text
+        assert "Single fixture close failed" not in text
 
 
 def migration_closure(base, workspace, binaries, url, progress_timeout):

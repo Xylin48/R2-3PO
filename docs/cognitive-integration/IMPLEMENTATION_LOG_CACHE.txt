@@ -13114,3 +13114,11 @@ Run from complete checkout:
   python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/prepared-host"
 Repeat in an independent empty output with --sanitize. Not a substitute
 for separate adopted semantic/fault matrices or real-model/resource runs.
+
+
+### 870os — G03 original-host single-file fixture route (source integration)
+
+- Added explicit mutually exclusive offline one-file build routing to the original native worker and foreground callbacks. Existing-only merged owner; independently supplied source-manifest/catalog/schema/lineage expectation; original native witness, directory lease, physical path checks, no create/migration/production selection. Original production and four-role routes remain separate.
+- Reused one-file scheduler, source readers, exact foreground context, formation admission and parsed decision acceptance, bounded concept selection/refresh, extended audit/staging and original shared model prompts/gate. Formation input is not discarded by maintenance visits. Shared model interval and priority yield checks remain; separate recent-turn priority and measured cadence equivalence still need closure.
+- Extended the archived matched original-host driver from two layouts to three (three-role, prepared four-role, one-file) with an independently assembled merged file, separately retained original files, logical identity checks distinct from physical application ID, explicit role-local stage history, pending receipts and disabled/restart foreground comparison. The driver is not real-model acceptance.
+- Status: source changes only. No complete native executable compilation, ordinary/sanitized host acceptance, measured cadence parity, or gate upgrade claimed. G03/G04/G08/G09/G11 remain gated by their original workbook evidence; G01–G11 ledger unchanged (3 scoped passes, 5 partial, 3 open). Existing production selection and deployment untouched.

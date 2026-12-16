@@ -23,7 +23,7 @@ def generation_of(workspace):
     return generation
 
 
-def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=(), prepared_layout: bool = False) -> dict:
+def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=(), prepared_layout: bool = False, single_layout: bool = False) -> dict:
     """Distinguish exact historical delivery from latest observed content.
 
     Observe queue first, index second. The acknowledged destination must
@@ -36,14 +36,14 @@ def progress(workspace: Path, cohorts: dict[str, set[int]], *, trace_cohorts=(),
     assert all(name in cohorts for name in trace_cohorts)
     traced = set().union(*(cohorts[name] for name in trace_cohorts))
     generation = generation_of(workspace)
-    with closing(ro(workspace / "cognitive-queue.db")) as queue:
+    with closing(ro(workspace / ("cognitive-single/roles.db" if single_layout else "cognitive-queue.db"))) as queue:
         queue.execute("BEGIN")
         ((token, target),) = queue.execute("SELECT token,target FROM ci_queue_meta WHERE id=1").fetchall()
         assert all(blob(v, 16) and any(v) for v in (token, target))
         jobs = queue.execute("SELECT native_id,revision,digest,episode,state,observation FROM ci_job "
                              "WHERE generation=? AND owner=2 AND method=1", (generation,)).fetchall()
         states = dict(queue.execute("SELECT state,count(*) FROM ci_job GROUP BY state"))
-    index_path = workspace / ("cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
+    index_path = workspace / ("cognitive-single/roles.db" if single_layout else "cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
     with closing(ro(index_path)) as index:
         index.execute("BEGIN")
         assert index.execute("SELECT token FROM ci_consolidation_meta WHERE id=1").fetchall() == [(target,)]

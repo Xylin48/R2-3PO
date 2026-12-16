@@ -443,7 +443,7 @@ def cognitive_fixture_enabled() -> bool:
 
 
 def compile_core(base: Path, *, source_root: Path = REPO,
-                 accelerate_reflection: bool = True, prepared_layout: bool = False) -> Path:
+                 accelerate_reflection: bool = True, prepared_layout: bool = False, single_layout: bool = False) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
     binary = base / "r2-offline-conversation"
@@ -464,6 +464,10 @@ def compile_core(base: Path, *, source_root: Path = REPO,
         if os.environ.get("R2_TEST_SANITIZERS") == "1" else []
     )
     cognitive_flags = ["-DR2_ENABLE_COGNITIVE_INTEGRATION"] if cognitive_fixture_enabled() else []
+    if single_layout:
+        if prepared_layout or not cognitive_fixture_enabled():
+            raise ValueError("single fixture requires exclusive cognitive-enabled build")
+        cognitive_flags.append("-DR2_TEST_SINGLE_LAYOUT")
     if prepared_layout:
         if not cognitive_flags:
             raise ValueError("prepared layout requires cognitive integration")
@@ -483,6 +487,7 @@ def runtime_environment(workspace: Path, url: str, context: int) -> dict[str, st
     env = os.environ.copy()
     env.pop("R2_SERVICE_MODE", None)
     env.pop("R2_TEST_PREPARED_LAYOUT", None)
+    env.pop("R2_TEST_SINGLE_LAYOUT", None)
     env["R2_OLLAMA_BASE_URL"] = url
     env["R2_OLLAMA_NUM_CTX"] = str(context)
     env["R2_OLLAMA_TIMEOUT_SECONDS"] = "30"

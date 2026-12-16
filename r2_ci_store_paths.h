@@ -80,7 +80,12 @@ done:
 }
 
 static inline int r2_ci_store_role_count_valid(size_t count)
-{return count==R2_CI_STORE_ROLES || count==R2_CI_PREPARED_STORE_ROLES;}
+{
+#ifdef R2_TEST_SINGLE_LAYOUT
+    if(count==1) return 1;
+#endif
+    return count==R2_CI_STORE_ROLES || count==R2_CI_PREPARED_STORE_ROLES;
+}
 
 static inline int r2_ci_store_paths_check_count(const char *const *paths,
     R2CIStorePath *out,size_t count)

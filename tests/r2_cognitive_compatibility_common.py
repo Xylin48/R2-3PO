@@ -39,7 +39,7 @@ def ro(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
 
 
-def extended_history(db: sqlite3.Connection, owner: str) -> dict[str, set[tuple]]:
+def extended_history(db: sqlite3.Connection, owner: str, *, single_layout: bool = False) -> dict[str, set[tuple]]:
     """Observe accepted operations, not disposable in-flight cursors.
 
     Older revisions may lack optional sidecars. A previously recorded
@@ -86,15 +86,17 @@ def extended_history(db: sqlite3.Connection, owner: str) -> dict[str, set[tuple]
         accepted = "ci_extended_result_v1"
     else:
         return history
+    # The merged placement preserves both independently named local stage tables.
+    prefix = ({"workspace": "r2w_", "index": "r2i_"}[owner] if single_layout else "")
     # accepted is one of the two constant table names above, not input.
     history[owner + "_accepted_manifests"] = set(db.execute(
         "SELECT m.id,m.header,m.position,m.seal,typeof(m.position) "
-        "FROM ci_extended_manifest_v1 m JOIN " + accepted + " a ON a.manifest=m.id").fetchall())
+        "FROM " + prefix + "ci_extended_manifest_v1 m JOIN " + accepted + " a ON a.manifest=m.id").fetchall())
     history[owner + "_accepted_frames"] = set(db.execute(
         "SELECT f.manifest,f.position,f.kind,f.source_ref,f.generation,f.owner,f.native_id,f.page_end,f.payload,"
         "typeof(f.position),typeof(f.kind),typeof(f.source_ref),typeof(f.owner),"
         "typeof(f.native_id),typeof(f.page_end) "
-        "FROM ci_extended_frame_v1 f JOIN " + accepted + " a ON a.manifest=f.manifest").fetchall())
+        "FROM " + prefix + "ci_extended_frame_v1 f JOIN " + accepted + " a ON a.manifest=f.manifest").fetchall())
     return history
 
 

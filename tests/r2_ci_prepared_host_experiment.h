@@ -29,7 +29,7 @@ static int r2_prepared_host_ready_locked(void)
         atomic_load(&cognitive_context_ready);
 }
 
-static int r2_prepared_host_context(const R2EvidenceGeneration *generation,
+static int r2_layout_host_context(const R2EvidenceGeneration *generation,
     const int64_t *ids,size_t count,const R2CITurnCueReceipt *cues,R2CITurnConceptContext *out)
 {
     if(!out) return -1;
@@ -45,7 +45,7 @@ static int r2_prepared_host_context(const R2EvidenceGeneration *generation,
     return rc;
 }
 
-static int r2_prepared_host_admit_formation(const R2EvidenceGeneration *generation,
+static int r2_layout_host_admit_formation(const R2EvidenceGeneration *generation,
     int64_t prior,int64_t turn,int64_t *offer)
 {
     if(!offer) return -1;
@@ -64,7 +64,7 @@ static int r2_prepared_host_admit_formation(const R2EvidenceGeneration *generati
     return rc;
 }
 
-static void r2_prepared_host_open(void)
+static void r2_layout_host_open(void)
 {
     const char *opt=getenv("R2_TEST_PREPARED_LAYOUT");
     char *cwd=getcwd(NULL,0);
@@ -220,7 +220,7 @@ static int r2_prepared_host_backlog_locked(const R2PreparedHostExperiment *h)
  * policy. The prepared owner retains its own legal projection, feed,
  * recurrent and intent lane sequence. Physical parity must be measured,
  * not inferred from sharing these bounds. */
-static unsigned r2_prepared_host_tick(uint64_t now)
+static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
     if(!atomic_load(&cognitive_context_ready) || r2_cognitive_scheduler_yield(NULL)) return R2_CI_IDLE_PAUSE_MS;
@@ -266,7 +266,7 @@ static unsigned r2_prepared_host_tick(uint64_t now)
     return r2_ci_scheduler_pause_ms(ended-started,backlog,advanced,interrupted || r2_cognitive_scheduler_yield(NULL));
 }
 
-static void r2_prepared_host_close(void)
+static void r2_layout_host_close(void)
 {
     pthread_mutex_lock(&prepared_host_lock);
     R2PreparedHostExperiment *h=&prepared_host;
