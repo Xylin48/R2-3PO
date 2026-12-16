@@ -144,6 +144,11 @@ def reject_json_constant(value):
 
 def run_revision(repository, revision, driver_args):
     expected_configuration = vars(parse_workload_args(driver_args)).copy()
+    # The archived child has a different cwd. Preserve the requested
+    # evidence destination in the caller's filesystem, not the archive.
+    effective_args = list(driver_args)
+    if expected_configuration["output_dir"] is not None:
+        effective_args.extend(("--output-dir", expected_configuration["output_dir"]))
     repository = Path(repository).resolve(strict=True)
     commit = subprocess.check_output(
         ["git", "-C", str(repository), "rev-parse", "--verify", "--end-of-options",
@@ -167,7 +172,7 @@ def run_revision(repository, revision, driver_args):
         env = os.environ.copy()
         for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONOPTIMIZE"):
             env.pop(key, None)
-        child = subprocess.run([sys.executable, "-s", "-B", str(driver), *driver_args],
+        child = subprocess.run([sys.executable, "-s", "-B", str(driver), *effective_args],
                                cwd=checkout, env=env, capture_output=True, text=True,
                                encoding="utf-8", errors="replace")
         try:
@@ -179,6 +184,7 @@ def run_revision(repository, revision, driver_args):
         report = {"scope": "revision-pinned detached V40 driver; not layout selection",
                   "candidate": commit, "archive_sha256": archive_sha256,
                   "driver_sha256": driver_sha256, "driver_args": list(driver_args),
+                  "effective_driver_args": effective_args,
                   "host": {"system": platform.system(), "release": platform.release(),
                            "machine": platform.machine(), "cpu_count": os.cpu_count(),
                            "python": platform.python_version(), "sqlite": sqlite3.sqlite_version},

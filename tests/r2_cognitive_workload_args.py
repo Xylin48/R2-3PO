@@ -1,6 +1,7 @@
 """Shared V40 CLI contract; the parent owns requested workload configuration."""
 import argparse
 import math
+from pathlib import Path
 
 from r2_cognitive_workload_scenarios import HISTORICAL
 
@@ -44,4 +45,10 @@ def parse_workload_args(argv=None, *, description=None):
             not math.isfinite(args.drain_seconds) or args.drain_seconds < 0 or
             not math.isfinite(args.drain_interval) or args.drain_interval <= 0):
         parser.error("positive workload sizes/observer interval and nonnegative drain time required")
+    if args.output_dir is not None:
+        output = Path(args.output_dir).absolute()
+        if (not output.is_dir() or any(p.is_symlink() for p in (output, *output.parents))
+                or any(output.iterdir())):
+            parser.error("--output-dir requires an existing empty regular directory")
+        args.output_dir = str(output)
     return args

@@ -412,7 +412,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
         assert "Single fixture close failed" not in text
 
 
-def migration_closure(base, workspace, binaries, url, progress_timeout, *, source_root=None):
+def migration_closure(base, workspace, binaries, url, progress_timeout, *, source_root=None,
+                      fresh_installations=None, legacy_duplicates=()):
     """Continue actual G01/G02 acceptance from the successful candidate installation."""
     from r2_cognitive_migration_closure import run_closure
 
@@ -525,7 +526,8 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
                 "migration_history": migrated_history_receipt(directory, pending, set(), generation, history)}
 
     return run_closure(base, workspace, binaries, environment, recover, source_root=source_root,
-                       derived_callbacks=(capture_derived, exercise_derived, reconcile_derived))
+                       derived_callbacks=(capture_derived, exercise_derived, reconcile_derived),
+                       fresh_installations=fresh_installations, legacy_duplicates=legacy_duplicates)
 
 
 def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
@@ -816,10 +818,9 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             assert len(legacy_duplicates) == 2 and not pending_disabled
             fresh_result = fresh_installation_matrix(base / "fresh-installations", workspace,
                                                     binaries, url, progress_timeout)
-            closure_result = migration_closure(base, workspace, binaries, url, progress_timeout, source_root=source_root)
-            closure_result["fresh_installations"] = fresh_result
-            closure_result["legacy_duplicate_events"] = sorted(legacy_duplicates)
-            closure_result["disabled_history_reconciled"] = True
+            closure_result = migration_closure(base, workspace, binaries, url, progress_timeout,
+                                               source_root=source_root, fresh_installations=fresh_result,
+                                               legacy_duplicates=legacy_duplicates)
             append_receipt(evidence, {"stage": stage, "status": "completed",
                                       "migration_history": {"legacy_duplicates": sorted(legacy_duplicates),
                                                             "disabled_history_pending": []}})

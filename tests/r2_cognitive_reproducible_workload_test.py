@@ -1,5 +1,6 @@
 """Exercise actual local Git archives and child processes, not R2 timing."""
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,6 +14,7 @@ from pathlib import Path
 assert Path.cwd() == Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--history", type=int, default=4096)
+parser.add_argument("--output-dir")
 args, rest = parser.parse_known_args()
 if args.history == 100:
     print("unstructured result")
@@ -23,7 +25,7 @@ else:
                 "concurrent_writes": False, "repeat": 1, "sqlite_profile": False,
                 "resource_baseline_window": False, "restart_before_drain": False,
                 "restart_foreground": False, "scenario_mix": False,
-                "layout_matrix": False, "output_dir": None},
+                "layout_matrix": False, "output_dir": args.output_dir},
               "execution": {"all_planned_trials_completed": True, "failures": [],
                             "incomplete_reasons": [], "planned": []},
               "results": [], "comparison": {"matched_corpus_and_foreground_controls": True,
@@ -59,6 +61,8 @@ else:
         report["configuration"]["history"] = True
     if args.history == 111:
         del report["configuration"]["context"]
+    if args.output_dir:
+        (Path(args.output_dir) / "workload-progress.json").write_text(json.dumps(report))
     print(json.dumps(report))
 if args.history == 101:
     print("incomplete trial", file=sys.stderr)
@@ -142,6 +146,35 @@ class PinnedWorkloadTests(unittest.TestCase):
                       "restart_before_drain", "restart_foreground", "concurrent_writes",
                       "resource_baseline_window", "drain_seconds"):
             self.assertIn("requested workload configuration differs: " + field, report["acceptance_errors"])
+
+    def test_relative_output_is_retained_outside_the_archive(self):
+        evidence = self.repo / "evidence"
+        evidence.mkdir()
+        previous = Path.cwd()
+        try:
+            os.chdir(self.repo)
+            report, status = run_revision(self.repo, self.commit, ["--output-dir=evidence"])
+        finally:
+            os.chdir(previous)
+        self.assertEqual(status, 0)
+        self.assertEqual(report["requested_configuration"]["output_dir"], str(evidence))
+        self.assertEqual(report["driver_args"], ["--output-dir=evidence"])
+        self.assertEqual(report["effective_driver_args"][-2:], ["--output-dir", str(evidence)])
+        self.assertTrue((evidence / "workload-progress.json").is_file())
+
+    def test_output_must_be_empty_and_non_symlink(self):
+        for path in (self.repo / "missing", self.repo):
+            with self.subTest(path=path), self.assertRaises(SystemExit) as error:
+                run_revision(self.repo, self.commit, ["--output-dir", str(path)])
+            self.assertEqual(error.exception.code, 2)
+        target = self.repo / "empty"
+        target.mkdir()
+        alias = self.repo / "alias"
+        alias.symlink_to(target, target_is_directory=True)
+        with self.assertRaises(SystemExit) as error:
+            run_revision(self.repo, self.commit, ["--output-dir", str(alias)])
+        self.assertEqual(error.exception.code, 2)
+        self.assertFalse(any(target.iterdir()))
 
     def test_invalid_revision_fails_without_running_driver(self):
         with self.assertRaises(subprocess.CalledProcessError):

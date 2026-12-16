@@ -369,7 +369,20 @@ def capture_initialized_catalog(base, snapshot, seal, *, source_root=None):
 
 
 def run_closure(base, workspace, binaries, runtime_environment, recover=None, *, source_root=None,
-                derived_callbacks=None):
+                derived_callbacks=None, fresh_installations=None, legacy_duplicates=()):
+    initialization = {}
+    if fresh_installations is not None:
+        duplicates = sorted(legacy_duplicates)
+        if (fresh_installations.get("installations") != len(fresh_plan()) or
+                fresh_installations.get("executable_starts") != 2 * len(fresh_plan()) or
+                len(duplicates) != 2 or len(set(duplicates)) != 2 or
+                any(type(event) is not int or event <= 0 for event in duplicates)):
+            raise ValueError("incomplete first-install or legacy migration evidence")
+        initialization = {"fresh_installations": fresh_installations,
+                          "legacy_duplicate_events": duplicates,
+                          "disabled_history_reconciled": True}
+    elif legacy_duplicates:
+        raise ValueError("legacy migration evidence requires completed first-install matrix")
     snapshot, seal = seal_initialized(base, workspace)
     catalog_status = "unverified"
     native_catalog_status = "unverified"
@@ -410,6 +423,7 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
             "derived_refusal_cases": derived_count,
             "expected_derived_cases": len(derived_fault_plan()) if derived_callbacks is not None else None,
             "derived_recovery_cases": derived_count,
+            **initialization,
             "scope": "candidate initialized three-role catalog, native refusal and optional derived refusal/reconciliation; not topology equivalence"}
     with (base / "migration-closure.json").open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2, sort_keys=True, allow_nan=False)

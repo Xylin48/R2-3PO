@@ -639,10 +639,7 @@ def main() -> int:
     if args.layout_matrix:
         from r2_cognitive_mixed_layout import prepare_template
     if args.output_dir is not None:
-        output = Path(args.output_dir).absolute()
-        if (not output.is_dir() or any(p.is_symlink() for p in (output, *output.parents))
-                or any(output.iterdir())):
-            parser.error("--output-dir requires an existing empty regular directory")
+        output = Path(args.output_dir)  # shared parser validated the absolute private path
         report, status = execute_workload(output, args, fixture.serve, fixture.compile_core, trial,
                                           retain=True, prepare_template=prepare_template)
     else:
