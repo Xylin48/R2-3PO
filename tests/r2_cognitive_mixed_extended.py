@@ -470,6 +470,95 @@ def verify_foreground_recall(process, log_path: Path, workspace: Path, expected:
     return None
 
 
+MALFORMED_SOURCE_PREFIX = "reported preference 1 malformed fixture sentinel"
+MALFORMED_SOURCE = MALFORMED_SOURCE_PREFIX + "\0untrusted tail"
+
+
+def source_basis_receipt(workspace, layout, generation, event):
+    """Read the canonical source revision, not a copied semantic projection."""
+    paths = physical_paths(layout)
+    role = "combined" if layout == "one-file" else "episodic" if layout == "four-file" else "index"
+    with closing(ro(workspace / paths[role])) as db:
+        rows = db.execute(
+            "SELECT observation,revision,status,known,digest FROM ci_source_revision "
+            "WHERE generation=? AND owner=2 AND native_id=?", (generation, event)).fetchall()
+    if len(rows) != 1:
+        raise ValueError("exact canonical source observation missing")
+    observation, revision, status, known, digest = rows[0]
+    if (type(observation) is not int or type(revision) is not int or
+            not 0 < revision <= observation or type(status) is not int or not 1 <= status <= 6 or
+            known not in (1, 2) or
+            (known == 1 and (type(digest) is not bytes or len(digest) != 32)) or
+            (known == 2 and digest is not None)):
+        raise ValueError("invalid canonical source observation")
+    return {"event": event, "generation": generation.hex(), "observation": observation,
+            "revision": revision, "status": status, "known": known,
+            "digest": digest.hex() if digest is not None else None}
+
+
+def inject_seed_source_fault(workspace, event, initial_rows, generation, fault):
+    """Alter exactly one root only in an independently restored private fixture."""
+    if fault not in ("corrected", "missing", "malformed"):
+        raise ValueError("unknown private source fault")
+    expected = initial_rows[event]
+    if expected[-2:] != ("reported preference 1", "assistant interpretation"):
+        raise ValueError("source fault must select the exact first seeded root")
+    native = workspace / "R2" / "r2_memory.db"
+    with closing(sqlite3.connect(native)) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        actual = db.execute(
+            "SELECT e.category,e.event_type,e.source,c.user_text,c.assistant_text "
+            "FROM r2_log_events e JOIN r2_log_conversations c ON c.event_id=e.id WHERE e.id=?",
+            (event,)).fetchall()
+        if actual != [expected] or db.execute(
+                "SELECT generation FROM r2_ci_store_identity WHERE id=1").fetchall() != [(generation,)]:
+            raise ValueError("private seed identity changed before fault")
+        changes = db.total_changes
+        if fault == "missing":
+            # Root one has no sensory mirror (the original seed's mirror
+            # belongs to root three). Do not cascade through unrelated rows.
+            if db.execute("SELECT event_id FROM r2_sensory_journal WHERE event_id=?", (event,)).fetchall():
+                raise ValueError("missing-root fixture unexpectedly has a sensory mirror")
+            if (db.execute("DELETE FROM r2_log_conversations WHERE event_id=?", (event,)).rowcount != 1 or
+                    db.execute("DELETE FROM r2_log_events WHERE id=?", (event,)).rowcount != 1 or
+                    db.total_changes - changes != 2):
+                raise ValueError("missing-root fault affected unrelated rows")
+        else:
+            field, value = (("assistant_text", "Corrected historical interpretation.")
+                            if fault == "corrected" else ("user_text", MALFORMED_SOURCE))
+            if (db.execute("UPDATE r2_log_conversations SET " + field + "=? WHERE event_id=?",
+                           (value, event)).rowcount != 1 or db.total_changes - changes != 1):
+                raise ValueError("source fault affected unrelated rows")
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise ValueError("private source fault violated native foreign keys")
+    wanted = dict(initial_rows)
+    if fault == "missing":
+        del wanted[event]
+    elif fault == "corrected":
+        wanted[event] = (*expected[:-1], "Corrected historical interpretation.")
+    else:
+        wanted[event] = (*expected[:-2], MALFORMED_SOURCE, expected[-1])
+    if native_snapshot(workspace) != (wanted, generation):
+        raise ValueError("private source fault did not preserve all other native conversations")
+    return wanted
+
+
+def verify_source_fault(before, after, fault):
+    if (before["event"], before["generation"]) != (after["event"], after["generation"]) or (
+            before["status"], before["known"]) != (1, 1) or after["revision"] != before["revision"] + 1:
+        raise ValueError("source fault did not advance the original native revision")
+    if fault == "missing":
+        if (after["status"], after["known"], after["digest"]) != (2, 2, None):
+            raise ValueError("missing native source was not recorded as missing")
+    elif fault in ("corrected", "malformed"):
+        if after["known"] != 1 or after["digest"] == before["digest"]:
+            raise ValueError("changed source did not retain its distinct payload digest")
+    else:
+        raise ValueError("unknown source fault")
+    return {"kind": fault, "before": before, "after": after}
+
+
 def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", common=None, observer=None) -> dict:
     flags = layout_flags(layout)
     if layout == "disabled" or (layout != "three-file" and common is None):
@@ -520,23 +609,25 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     else:
         assert any(event <= seed_base and row[-2:] == (INSTALLED_MARKER, fixture.REPLY)
                    for event, row in initial_rows.items())
-    expected = OBSOLETE if args.correct_before_publication else APPLIED
-    if expected == OBSOLETE:
-        with closing(sqlite3.connect(native)) as db, db:
-            assert db.execute("UPDATE r2_log_conversations SET assistant_text=? WHERE event_id=?",
-                              ("Corrected historical interpretation.", first_root)).rowcount == 1
+    fault = getattr(args, "source_fault", None) or ("corrected" if args.correct_before_publication else None)
+    if fault not in (None, "corrected", "missing", "malformed") or (
+            bool(fault) != args.correct_before_publication or
+            (fault in ("missing", "malformed") and (common is None or args.boundary != 3))):
+        raise ValueError("source fault requires the selected private pre-publication seed")
+    expected = OBSOLETE if fault else APPLIED
+    source_before = source_basis_receipt(workspace, layout, generation, first_root) if fault else None
+    wanted_rows = (inject_seed_source_fault(workspace, first_root, initial_rows, generation, fault)
+                   if fault else initial_rows)
     historical = append_corpus(workspace, "historical", 0, args.history)
     if args.crowd_recall:
         pressure = seed_recall_pressure(workspace)
         assert not (historical & pressure)
         historical.update(pressure)
     original, _ = native_snapshot(workspace)
-    initial_corpus = corpus_receipt(original, {"seed": set(initial_rows), "historical": historical}, generation)
-    assert all(original.get(key) == value for key, value in initial_rows.items()
-               if expected == APPLIED or key != first_root)
-    if expected == OBSOLETE:
-        assert original[first_root] == (*initial_rows[first_root][:-1], "Corrected historical interpretation.")
-    cohorts = {"historical": historical | set(initial_rows), "appended": set(), "foreground": set()}
+    initial_corpus = corpus_receipt(original, {"seed": set(wanted_rows), "historical": historical}, generation)
+    assert all(original.get(key) == value for key, value in wanted_rows.items())
+    assert set(original) == set(wanted_rows) | historical
+    cohorts = {"historical": historical | set(wanted_rows), "appended": set(), "foreground": set()}
     markers: set[str] = set()
     overlaps = 0
     recall_receipt = None
@@ -707,10 +798,21 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         assert disputed_followup is not None and rows[disputed_followup["event"]][-2:] == (DISPUTED_QUERY, fixture.REPLY)
         assert feedback_delivery(workspace, generation, recall_receipt["candidate"],
                                  feedback_receipt["event"], query, layout=layout) == feedback_receipt
+    fault_receipt = None
     if expected == APPLIED:
         assert final == (APPLIED, 1, 53)
     else:
         assert final[0:2] == (OBSOLETE, 0)
+        fault_receipt = verify_source_fault(
+            source_before, source_basis_receipt(workspace, layout, generation, first_root), fault)
+        if fault == "missing":
+            assert first_root not in rows
+            with closing(ro(native)) as db:
+                assert not db.execute("SELECT id FROM r2_log_events WHERE id=?", (first_root,)).fetchall()
+            missing = observed_progress({"missing": {first_root}}, trace_cohorts=("missing",))
+            assert missing["event_stages"][first_root] is None
+            assert missing["cohorts"]["missing"]["acknowledged"] == 0
+            fault_receipt["current_receipt_absent"] = True
     if installed is not None:
         assert template_receipt(template_path) == installed["template"]
         preserve_native_installation(installed["native_installation_after"],
@@ -722,6 +824,16 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     assert final_corpus["unassigned"]["count"] == 0, "unexpected native conversation outside matched workload"
     with fixture.LocalOllama.lock:
         requests = list(fixture.LocalOllama.requests[model_request_start:])
+    if fault == "malformed":
+        # No valid-looking prefix of the malformed original utterance may
+        # be rendered as authoritative historical evidence to the answer.
+        recall = [payload for payload in requests if payload.get("messages") and
+                  payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
+                  payload["messages"][-1]["content"] == RECALL_QUERY]
+        assert len(recall) == 1
+        context = "\n".join(m["content"] for m in recall[0]["messages"] if m["role"] == "system")
+        assert MALFORMED_SOURCE_PREFIX not in context and "untrusted tail" not in context
+        fault_receipt["malformed_context_excluded"] = True
     controls = [foreground_request(payload, payload["messages"][-1]["content"])
                 for payload in requests if payload.get("messages") and
                 payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES)]
@@ -734,7 +846,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
             "feedback_revision_receipt": feedback_receipt,
             "disputed_followup": disputed_followup, "scheduler_reports": scheduler_reports,
             "feedback_revision_scripted": args.feedback_revision,
-            "full_host_review": review_receipt,
+            "full_host_review": review_receipt, "source_fault": fault_receipt,
             "closed_projection": projection,
             "progress": observed_progress(cohorts)}
 

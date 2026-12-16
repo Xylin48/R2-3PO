@@ -36,7 +36,7 @@ from r2_cognitive_workload_receipts import comparison_evidence
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
 SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True),
-             "full-review": (6, False)}
+             "full-review": (6, False), "missing": (3, True), "malformed": (3, True)}
 
 
 def write_json(path, value):
@@ -185,9 +185,11 @@ def run_trial(base, common, layout, url, args, sanitize):
     return result
 
 
-def compare_trials(results, corrected, *, full_review=False):
+def compare_trials(results, corrected, *, full_review=False, source_fault=None):
     if full_review and corrected:
         raise ValueError("full review and pre-publication correction are distinct scenarios")
+    if source_fault not in (None, "corrected", "missing", "malformed") or (source_fault and not corrected):
+        raise ValueError("invalid requested source fault")
     if [r["physical_layout"] for r in results] != list(LAYOUTS):
         raise ValueError("complete ordered semantic layout inventory required")
     compared = comparison_evidence(results)
@@ -200,6 +202,17 @@ def compare_trials(results, corrected, *, full_review=False):
         if corrected:
             if tuple(trial["terminal"][:2]) != (OBSOLETE, 0) or trial["feedback_revision_receipt"] is not None:
                 raise ValueError("changed native basis incorrectly authorized adoption")
+            if source_fault is not None:
+                observed, reference = trial.get("source_fault"), baseline.get("source_fault")
+                if not observed or not reference or observed["kind"] != source_fault or observed["before"] != reference["before"]:
+                    raise ValueError("matched source fault identity differs")
+                fields = ("event", "generation", "revision", "status", "known", "digest")
+                if any(observed["after"][field] != reference["after"][field] for field in fields):
+                    raise ValueError("matched source fault revision outcome differs")
+                if source_fault == "missing" and observed.get("current_receipt_absent") is not True:
+                    raise ValueError("missing source still has a current receipt")
+                if source_fault == "malformed" and observed.get("malformed_context_excluded") is not True:
+                    raise ValueError("malformed source context exclusion unverified")
         else:
             if tuple(trial["terminal"]) != (APPLIED, 1, 53):
                 raise ValueError("original adoption did not complete")
@@ -248,6 +261,7 @@ def execute(base, revision, args):
             scenario.mkdir()
             run_args = SimpleNamespace(boundary=boundary, installed_native=True,
                         correct_before_publication=corrected, feedback_revision=not corrected,
+                        source_fault=name if corrected else None,
                         crowd_recall=not corrected, history=args.history, turns=args.turns,
                         interval=args.interval, wait_seconds=args.wait_seconds)
             results = []
@@ -261,7 +275,8 @@ def execute(base, revision, args):
                     raise
                 results.append(result)
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
-            compared = compare_trials(results, corrected, full_review=boundary == 6)
+            compared = compare_trials(results, corrected, full_review=boundary == 6,
+                                      source_fault=name if corrected else None)
             outputs[name] = {"comparison": compared, "trials": results}
             write_json(scenario / "comparison.json", compared)
             verify_common(current)

@@ -13,12 +13,15 @@ ROOT = Path(__file__).resolve().parent
 
 
 def load_helpers():
-    ns = {"Path": Path, "closing": closing, "PENDING": 1, "APPLIED": 2, "OBSOLETE": 3,
+    ns = {"Path": Path, "closing": closing, "sqlite3": sqlite3, "PENDING": 1, "APPLIED": 2, "OBSOLETE": 3,
           "comparison_evidence": comparison_evidence,
           "ro": lambda path: sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)}
     groups = {
         "r2_cognitive_layout_fixture.py": ("LAYOUTS", "PHYSICAL", "layout_flags", "physical_paths"),
-        "r2_cognitive_mixed_extended.py": ("semantic_path", "adoption_state", "extended_status", "feedback_delivery"),
+        "r2_cognitive_compatibility.py": ("native_snapshot",),
+        "r2_cognitive_mixed_extended.py": ("semantic_path", "adoption_state", "extended_status", "feedback_delivery",
+            "MALFORMED_SOURCE_PREFIX", "MALFORMED_SOURCE", "source_basis_receipt",
+            "inject_seed_source_fault", "verify_source_fault"),
         "r2_cognitive_mixed_adoption_matrix.py": ("compare_trials",),
     }
     for filename, names in groups.items():
@@ -159,6 +162,99 @@ class SemanticLayoutTests(unittest.TestCase):
         trials[2]["terminal"] = (2, 1, 53)
         with self.assertRaises(ValueError):
             H["compare_trials"](trials, True)
+
+    def private_seed(self, root):
+        path = root / "R2/r2_memory.db"
+        write(path, """
+            CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB);
+            CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,category TEXT,event_type TEXT,source TEXT);
+            CREATE TABLE r2_log_conversations(event_id INTEGER PRIMARY KEY REFERENCES r2_log_events(id),
+                                               user_text TEXT,assistant_text TEXT);
+            CREATE TABLE r2_sensory_journal(event_id INTEGER PRIMARY KEY REFERENCES r2_log_events(id));
+            INSERT INTO r2_log_events VALUES(10,'conversation','conversation_turn','r2_talk'),
+                                           (11,'conversation','conversation_turn','r2_talk');
+            INSERT INTO r2_log_conversations VALUES(10,'reported preference 1','assistant interpretation'),
+                                                  (11,'reported preference 2','assistant interpretation');
+            INSERT INTO r2_sensory_journal VALUES(11);
+            """, [("INSERT INTO r2_ci_store_identity VALUES(1,?)", (GEN,))])
+        return path, H["native_snapshot"](root)[0]
+
+    def test_private_fault_exact_mutation_and_rollback(self):
+        for fault in ("corrected", "missing", "malformed"):
+            with self.subTest(fault=fault), TemporaryDirectory() as directory:
+                root = Path(directory)
+                path, before = self.private_seed(root)
+                original = path.read_bytes()
+                # Reject any incorrect selected source before a write.
+                with self.assertRaises(ValueError):
+                    H["inject_seed_source_fault"](root, 11, before, GEN, fault)
+                self.assertEqual(path.read_bytes(), original)
+                actual = H["inject_seed_source_fault"](root, 10, before, GEN, fault)
+                self.assertEqual(H["native_snapshot"](root), (actual, GEN))
+                self.assertEqual(actual[11], before[11])
+                if fault == "missing":
+                    self.assertNotIn(10, actual)
+                    with closing(sqlite3.connect(path)) as db:
+                        self.assertEqual(db.execute("SELECT id FROM r2_log_events").fetchall(), [(11,)])
+                elif fault == "malformed":
+                    self.assertEqual(actual[10][-2], H["MALFORMED_SOURCE"])
+                    self.assertIn("\0", actual[10][-2])
+                else:
+                    self.assertEqual(actual[10][-1], "Corrected historical interpretation.")
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, before = self.private_seed(root)
+            with closing(sqlite3.connect(path)) as db, db:
+                db.executescript("CREATE TABLE dependent(event INTEGER REFERENCES r2_log_events(id) ON DELETE CASCADE);"
+                                 "INSERT INTO dependent VALUES(10);")
+            with self.assertRaisesRegex(ValueError, "unrelated"):
+                H["inject_seed_source_fault"](root, 10, before, GEN, "missing")
+            self.assertEqual(H["native_snapshot"](root), (before, GEN))
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("SELECT event FROM dependent").fetchall(), [(10,)])
+
+    def test_source_fault_receipt_uses_canonical_owner_and_exact_revision(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout), TemporaryDirectory() as directory:
+                root = Path(directory)
+                paths = H["physical_paths"](layout)
+                role = "combined" if layout == "one-file" else "episodic" if layout == "four-file" else "index"
+                path = root / paths[role]
+                write(path, "CREATE TABLE ci_source_revision(generation,owner,native_id,observation,revision,status,known,digest);",
+                      [("INSERT INTO ci_source_revision VALUES(?,2,10,4,1,1,1,?)", (GEN, DIGEST))])
+                if layout == "four-file":
+                    write(root / paths["knowledge"], "CREATE TABLE decoy(id)")
+                before = H["source_basis_receipt"](root, layout, GEN, 10)
+                write(path, "UPDATE ci_source_revision SET observation=5,revision=2,status=2,known=2,digest=NULL;")
+                after = H["source_basis_receipt"](root, layout, GEN, 10)
+                self.assertEqual(H["verify_source_fault"](before, after, "missing")["after"], after)
+                with self.assertRaises(ValueError):
+                    H["verify_source_fault"](before, dict(after, revision=1), "missing")
+                with self.assertRaises(ValueError):
+                    H["verify_source_fault"](before, dict(after, status=5), "missing")
+                changed = dict(after, known=1, status=1, digest=(b"e"*32).hex())
+                self.assertEqual(H["verify_source_fault"](before, changed, "malformed")["kind"], "malformed")
+
+    def test_matched_fault_receipt_cannot_be_omitted_or_diverge(self):
+        compare = H["compare_trials"]
+        for fault, flag in (("missing", "current_receipt_absent"), ("malformed", "malformed_context_excluded")):
+            trials = [self.trial(layout, corrected=True) for layout in LAYOUTS]
+            before = {"event": 10, "generation": GEN.hex(), "observation": 4, "revision": 1,
+                      "status": 1, "known": 1, "digest": DIGEST.hex()}
+            after = dict(before, observation=5, revision=2, status=2 if fault == "missing" else 1,
+                         known=2 if fault == "missing" else 1,
+                         digest=None if fault == "missing" else (b"e"*32).hex())
+            for trial in trials:
+                trial["source_fault"] = {"kind": fault, "before": dict(before), "after": dict(after), flag: True}
+            self.assertTrue(compare(trials, True, source_fault=fault)["matched_corpus_and_foreground_controls"])
+            bad = deepcopy(trials)
+            bad[-1]["source_fault"][flag] = False
+            with self.assertRaises(ValueError):
+                compare(bad, True, source_fault=fault)
+            bad = deepcopy(trials)
+            bad[-1]["source_fault"]["after"]["revision"] += 1
+            with self.assertRaises(ValueError):
+                compare(bad, True, source_fault=fault)
 
 
 if __name__ == "__main__":
