@@ -324,7 +324,7 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None,
              *, prepared_layout: bool = False, single_layout: bool = False, pending_ids=(),
-             owner_before_marker: bool = False) -> None:
+             owner_before_marker: bool = False, completion_predicate=None) -> None:
     if owner_before_marker and owner_case is None:
         raise ValueError("owner-first run requires an owner case")
     if pending_ids and not expect_attached:
@@ -381,6 +381,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
                     workspace, {"pending": set(pending_ids)}, prepared_layout=prepared_layout,
                     single_layout=single_layout
                 )["cohorts"]["pending"]["remaining"], progress_timeout, poll_interval=.5)
+            if completion_predicate is not None:
+                await_condition(process, log, completion_predicate, progress_timeout, poll_interval=.5)
             process.stdin.write("exit\n")
             process.stdin.flush()
             assert process.wait(timeout=30) == 0
