@@ -19,6 +19,7 @@ typedef struct {
     int reasoning,attempted,formation_first,maintenance_due;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
+    uint64_t slices,fast_slices,foreground_skips;
 } R2PreparedHostExperiment;
 static R2PreparedHostExperiment prepared_host;
 static pthread_mutex_t prepared_host_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -229,7 +230,8 @@ static int r2_prepared_host_backlog_locked(const R2PreparedHostExperiment *h)
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
-    if(!atomic_load(&cognitive_context_ready) || r2_cognitive_scheduler_yield(NULL)) return R2_CI_IDLE_PAUSE_MS;
+    if(!atomic_load(&cognitive_context_ready)) return R2_CI_IDLE_PAUSE_MS;
+    if(r2_cognitive_scheduler_yield(NULL)) {h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;}
     uint64_t started=r2_log_elapsed_ms();
     if(!h->maintenance_due) {
         int first=h->formation_first;
@@ -242,7 +244,12 @@ static unsigned r2_layout_host_tick(uint64_t now)
          * including a successful fallback, as in the original scheduler. */
         if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}
     }
-    if(r2_cognitive_scheduler_yield(NULL)) return R2_CI_IDLE_PAUSE_MS;
+    if(r2_cognitive_scheduler_yield(NULL)) {
+        h->foreground_skips++;
+        const uint64_t finished=r2_log_elapsed_ms();
+        if(finished>=started) h->work_ms+=finished-started;
+        return R2_CI_IDLE_PAUSE_MS;
+    }
     const time_t wall=time(NULL);
     uint64_t slice=r2_log_elapsed_ms();
     int advanced=0,interrupted=0,backlog=0;
@@ -274,9 +281,13 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(elapsed<slice || elapsed-slice>=R2_CI_TURN_SLICE_MS || (!backlog && !active)) break;
     }
     uint64_t ended=r2_log_elapsed_ms();
+    h->slices++;
     if(ended<started) return R2_CI_IDLE_PAUSE_MS;
     h->work_ms+=ended-started;
-    return r2_ci_scheduler_pause_ms(ended-started,backlog,advanced,interrupted || r2_cognitive_scheduler_yield(NULL));
+    const unsigned pause=r2_ci_scheduler_pause_ms(ended-started,backlog,advanced,
+        interrupted || r2_cognitive_scheduler_yield(NULL));
+    h->fast_slices+=pause<R2_CI_IDLE_PAUSE_MS;
+    return pause;
 }
 
 static void r2_layout_host_close(void)
@@ -289,9 +300,11 @@ static void r2_layout_host_close(void)
         for(size_t i=0;i<4;i++) r2_sqlite_profile_emit(&h->profiles[i],names[i]);
         fprintf(stderr,"[R2 Prepared Scheduler] units=%" PRIu64 " progress=%" PRIu64 " blocked=%" PRIu64
             " yielded=%" PRIu64 " optional=%" PRIu64 " model_attempts=%" PRIu64 " work_ms=%" PRIu64
-            " foreground_reads=%" PRIu64 " foreground_offers=%" PRIu64 " recent=%" PRIu64 " recent_offers=%" PRIu64 "\n",
+            " foreground_reads=%" PRIu64 " foreground_offers=%" PRIu64 " recent=%" PRIu64 " recent_offers=%" PRIu64
+            " slices=%" PRIu64 " fast_slices=%" PRIu64 " foreground_skips=%" PRIu64 "\n",
             h->steps,h->progress,h->blocked,h->yielded,h->optional,h->model_attempts,h->work_ms,
-            h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers);
+            h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
+            h->slices,h->fast_slices,h->foreground_skips);
     }
     if(r2_ci_prepared_connections_close(&h->placement))
         fprintf(stderr,"[R2 Cognitive] Prepared fixture close failed; owner retained.\n");
