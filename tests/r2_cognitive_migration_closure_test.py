@@ -7,7 +7,8 @@ import tempfile
 import unittest
 
 from r2_cognitive_migration_closure import (FAULTS, MODES, OWNERS, fault_plan, image,
-    main_images, materialize, refusal_diagnostic, run_refusals, snapshot_mapping)
+    main_images, materialize, refusal_diagnostic, run_refusals, snapshot_mapping,
+    ROLES, WITNESS, derived_fault_plan, derived_images, run_derived_refusals)
 
 
 class MigrationClosureTest(unittest.TestCase):
@@ -92,6 +93,79 @@ class MigrationClosureTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             run_refusals(base, self.seal, self.workspace, lambda *_: (1, "unrelated process failure"))
         self.assert_original()
+
+
+    def test_derived_refusal_matrix_restores_exact_roles_and_retains_native_writes(self):
+        plan = derived_fault_plan()
+        self.assertEqual(len(plan), 24)
+        self.assertEqual(len(set(plan)), 24)
+        seen = []
+
+        def capture(workspace):
+            return derived_images(workspace)
+
+        def exercise(label, binary, opted, workspace, case, baseline):
+            expected = plan[len(seen)]
+            self.assertEqual((label, binary, opted), expected[:3])
+            fault, roles = expected[3:]
+            for role in ROLES:
+                path = workspace / f"cognitive-{role}.db"
+                if role not in roles:
+                    self.assertEqual(image(path), baseline[f"Cognitive/{role}.db"])
+                elif fault == "missing":
+                    self.assertFalse(path.exists())
+                else:
+                    self.assertEqual(image(path)["size"], 0)
+            self.assertEqual(image(workspace / "R2" / WITNESS), baseline[WITNESS])
+            with closing(sqlite3.connect(workspace / "R2" / "r2_memory.db")) as db, db:
+                db.execute("INSERT INTO memories(value) VALUES (?)", (case.name,))
+            return {"marker": case.name}
+
+        def reconcile(workspace, case, baseline, native):
+            self.assertEqual(derived_images(workspace), baseline)
+            with closing(sqlite3.connect(workspace / "R2" / "r2_memory.db")) as db:
+                self.assertEqual(db.execute("SELECT value FROM memories WHERE value=?", (native["marker"],)).fetchall(),
+                                 [(case.name,)])
+            seen.append(plan[len(seen)])
+            return {"scope": "mocked reconciliation"}
+
+        base = self.root / "derived"
+        self.assertEqual(run_derived_refusals(base, self.seal, self.workspace, capture, exercise, reconcile), 24)
+        self.assertEqual(seen, list(plan))
+        self.assert_original()
+        records = [json.loads(line) for line in (base / "derived-refusal.jsonl").read_text().splitlines()]
+        self.assertEqual(records[-1], {"status": "passed", "completed": 24, "expected": 24})
+        self.assertEqual(len([r for r in records if r["status"] == "case-passed"]), 24)
+
+    def test_derived_refusal_rejects_recreation_and_preserves_failed_artifact(self):
+        def exercise(label, binary, opted, workspace, case, baseline):
+            (workspace / "cognitive-workspace.db").write_bytes(b"unexpected replacement")
+            return {}
+
+        base = self.root / "derived-failure"
+        with self.assertRaises(AssertionError):
+            run_derived_refusals(base, self.seal, self.workspace, derived_images, exercise,
+                                 lambda *args: self.fail("unexpected reconciliation"))
+        self.assert_original()
+        self.assertTrue((base / "original-workspace-interrupted" / "cognitive-workspace.db").is_file())
+        self.assertEqual(json.loads((base / "derived-refusal.jsonl").read_text().splitlines()[-1])["completed"], 0)
+
+    def test_derived_refusal_rejects_witness_or_durable_sidecar_change(self):
+        def execute(workspace, mutation):
+            mutation(workspace)
+            return {}
+
+        for name, mutation in (
+                ("witness", lambda w: (w / "R2" / WITNESS).write_bytes(b"replacement")),
+                ("wal", lambda w: (w / "cognitive-index.db-wal").write_bytes(b"unexpected writes")),
+                ("pending", lambda w: (w / "R2" / (WITNESS + ".pending")).touch())):
+            with self.subTest(name=name):
+                with self.assertRaises(AssertionError):
+                    run_derived_refusals(self.root / name, self.seal, self.workspace, derived_images,
+                        lambda label, binary, opted, workspace, case, baseline: execute(workspace, mutation),
+                        lambda *args: self.fail("unexpected reconciliation"))
+                self.assert_original()
+
 
 
 if __name__ == "__main__":

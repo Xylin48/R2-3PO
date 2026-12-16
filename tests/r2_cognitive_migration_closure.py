@@ -4,6 +4,7 @@ Use only a stopped, disposable compatibility workspace. Every fault is made
 in an independent copy; the original directory is retained, never edited.
 """
 from contextlib import closing, contextmanager
+from itertools import combinations
 import hashlib
 import json
 from pathlib import Path
@@ -168,6 +169,115 @@ def run_refusals(base, snapshot, workspace, launch, recover=None):
     return completed
 
 
+
+def derived_fault_plan():
+    configurations = (("compile-disabled", "new-off", True),
+                      ("runtime-disabled", "new-on", False),
+                      ("enabled-refusal", "new-on", True))
+    missing = tuple((label, binary, opted, "missing", roles)
+                    for label, binary, opted in configurations
+                    for count in range(1, len(ROLES) + 1)
+                    for roles in combinations(ROLES, count))
+    return missing + tuple(("enabled-refusal", "new-on", True, "empty", (role,))
+                           for role in ROLES)
+
+
+def derived_images(workspace):
+    return {name: record for name, record in main_images(workspace).items()
+            if name == WITNESS or name.startswith("Cognitive/")}
+
+
+def derived_sidecars(workspace, role):
+    path = workspace / f"cognitive-{role}.db"
+    return tuple(p for p in (path.with_name(path.name + suffix)
+                             for suffix in ("-wal", "-shm", "-journal"))
+                 if p.exists() or p.is_symlink())
+
+
+def require_no_derived_writes(workspace, absent=()):
+    pending = workspace / "R2" / (WITNESS + ".pending")
+    if pending.exists() or pending.is_symlink():
+        raise AssertionError("unexpected derived witness publication")
+    for role in ROLES:
+        for path in derived_sidecars(workspace, role):
+            size = image(path)["size"]
+            if role in absent or (not path.name.endswith("-shm") and size):
+                raise AssertionError(f"unexpected derived sidecar: {path}")
+
+
+def run_derived_refusals(base, snapshot, workspace, capture, exercise, reconcile):
+    """Exercise native continuity with an absent or empty established derived role.
+
+    Each private clone uses the same stopped seal. Never discard native writes
+    made during refusal or substitute new identities for the original roles.
+    """
+    base.mkdir()
+    evidence = base / "derived-refusal.jsonl"
+    plan = derived_fault_plan()
+    original = main_images(workspace)
+    sealed = {name: image(snapshot / name) for name in snapshot_mapping()}
+    completed = 0
+    append_receipt(evidence, {"status": "started", "planned": plan})
+    try:
+        with isolated_workspace(workspace, base / "original-workspace"):
+            for label, binary, opted, fault, roles in plan:
+                case = base / ("-".join((label, fault, *roles)))
+                case.mkdir()
+                materialize(snapshot, workspace)
+                baseline = capture(workspace)
+                pristine = derived_images(workspace)
+                require_no_derived_writes(workspace)
+                removed = []
+                for role in roles:
+                    path = workspace / f"cognitive-{role}.db"
+                    for member in (path, *derived_sidecars(workspace, role)):
+                        before = image(member)
+                        saved = case / ("original-" + member.name)
+                        member.rename(saved)
+                        removed.append((member, saved, before))
+                    if fault == "empty":
+                        path.touch(exist_ok=False)
+                damaged = derived_images(workspace)
+                native = exercise(label, binary, opted, workspace, case, baseline)
+                after = derived_images(workspace)
+                if after != damaged or any(image(saved) != prior for _, saved, prior in removed):
+                    raise AssertionError("derived refusal recreated or modified an established owner")
+                require_no_derived_writes(workspace, roles if fault == "missing" else ())
+                for role in roles:
+                    path = workspace / f"cognitive-{role}.db"
+                    if fault == "empty":
+                        path.rename(case / ("fault-" + path.name))
+                    for member in derived_sidecars(workspace, role):
+                        member.rename(case / ("fault-" + member.name))
+                for member, saved, prior in removed:
+                    if member.exists() or member.is_symlink():
+                        raise AssertionError("refusal left unexpected replacement")
+                    saved.rename(member)
+                    if image(member) != prior:
+                        raise AssertionError("restored derived file differs")
+                if derived_images(workspace) != pristine:
+                    raise AssertionError("restored derived role set differs")
+                recovered = reconcile(workspace, case, baseline, native)
+                workspace.rename(case / "workspace")
+                append_receipt(evidence, {"status": "case-passed",
+                    "case": (label, binary, opted, fault, roles),
+                    "before": damaged, "after": after, "restored": pristine,
+                    "native": native, "reconciliation": recovered})
+                completed += 1
+        if (main_images(workspace) != original or
+                any(image(snapshot / name) != prior for name, prior in sealed.items())):
+            raise AssertionError("derived trials changed original workspace or seal")
+        if completed != len(plan):
+            raise AssertionError("derived compatibility plan incomplete")
+        append_receipt(evidence, {"status": "passed", "completed": completed, "expected": len(plan)})
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "completed": completed,
+                                  "next_case": plan[completed] if completed < len(plan) else None,
+                                  "type": type(error).__name__, "message": str(error)})
+        raise
+    return completed
+
+
 def seal_initialized(base, workspace):
     # Lazy imports keep the original matrix independent of optional catalog
     # experiments unless the explicit closure mode is requested.
@@ -202,7 +312,8 @@ def capture_initialized_catalog(base, snapshot, seal, *, source_root=None):
     return report
 
 
-def run_closure(base, workspace, binaries, runtime_environment, recover=None, *, source_root=None):
+def run_closure(base, workspace, binaries, runtime_environment, recover=None, *, source_root=None,
+                derived_callbacks=None):
     snapshot, seal = seal_initialized(base, workspace)
     catalog_status = "unverified"
     catalog_error = None
@@ -227,13 +338,20 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
         return child.returncode, child.stdout
 
     count = run_refusals(base / "native-refusal", snapshot, workspace, launch, recover)
+    derived_count = None
+    if derived_callbacks is not None:
+        derived_count = run_derived_refusals(base / "derived-refusal", snapshot, workspace,
+                                            *derived_callbacks)
     from r2_cognitive_topology_report import audit
     if audit.verify_snapshot_manifest(snapshot) != seal:
         raise ValueError("refusal trials changed the original seal")
     result = {"catalog_status": catalog_status, "catalog_error": catalog_error,
             "native_refusal_cases": count, "expected_refusal_cases": len(fault_plan()),
             "recovery_cases": len(MODES) if recover is not None else 0,
-            "scope": "candidate actual initialized three-role catalog and detached native refusal; not topology equivalence"}
+            "derived_refusal_cases": derived_count,
+            "expected_derived_cases": len(derived_fault_plan()) if derived_callbacks is not None else None,
+            "derived_recovery_cases": derived_count,
+            "scope": "candidate initialized three-role catalog, native refusal and optional derived refusal/reconciliation; not topology equivalence"}
     with (base / "migration-closure.json").open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2, sort_keys=True, allow_nan=False)
         stream.write("\n")

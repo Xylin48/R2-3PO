@@ -324,7 +324,10 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None,
              *, prepared_layout: bool = False, single_layout: bool = False, pending_ids=(),
-             owner_before_marker: bool = False, completion_predicate=None) -> None:
+             owner_before_marker: bool = False, completion_predicate=None,
+             expect_preparation_refusal: bool = False) -> None:
+    if expect_preparation_refusal and (not opted_in or expect_attached or prepared_layout or single_layout):
+        raise ValueError("derived refusal requires explicitly enabled original-layout startup without attachment")
     if owner_before_marker and owner_case is None:
         raise ValueError("owner-first run requires an owner case")
     if pending_ids and not expect_attached:
@@ -396,7 +399,11 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
     assert "[R2-3PO shut down.]" in text, text[-12000:]
     assert ("Recurrent storage coordinator attached" in text) == expect_attached
     assert "Reasoning activation failed" not in text
-    assert "Derived store preparation failed" not in text
+    if expect_preparation_refusal:
+        # R2_CI_PREPARE_PREFLIGHT == 2; unrelated startup errors cannot pass.
+        assert text.count("Derived store preparation failed (stage 2). Original scheduler remains available.") == 1
+    else:
+        assert "Derived store preparation failed" not in text
     if prepared_layout:
         assert "[R2 Prepared Scheduler]" in text
         assert "Prepared fixture close failed" not in text
@@ -451,7 +458,74 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         return {"mode": mode, "native_event": new[0], "attached": attached,
                 "native_installation": current_installation}
 
-    return run_closure(base, workspace, binaries, environment, recover, source_root=source_root)
+    def capture_derived(directory):
+        return {"stores": store_snapshot(directory), "history": durable_history(directory),
+                "rows": native_snapshot(directory), "installation": native_installation_receipt(directory),
+                "conversations": native_conversation_receipt(directory),
+                "owner_history": native_owner_history(directory)}
+
+    def exercise_derived(label, binary, opted, directory, case, baseline):
+        marker = "Compatibility fixture native turn during " + case.name
+        owner_case = native_owner_case(case.name)
+        request, filename, content, entry = owner_case
+        fixture.LocalOllama.compatibility_writes = {request: (filename, content)}
+        fixture.LocalOllama.compatibility_diary_entry = entry
+        try:
+            run_case(binaries[binary], directory, url, marker, opted, False,
+                     case / "native-only.log", progress_timeout, owner_case,
+                     expect_preparation_refusal=(label == "enabled-refusal"))
+        finally:
+            fixture.LocalOllama.compatibility_writes = {}
+            fixture.LocalOllama.compatibility_diary_entry = None
+        old_rows, generation = baseline["rows"]
+        rows, current_generation = native_snapshot(directory)
+        assert generation is not None and generation == current_generation
+        assert all(rows.get(key) == value for key, value in old_rows.items())
+        pending = set(rows) - set(old_rows)
+        matching = [key for key in pending if rows[key][-2:] == (marker, fixture.REPLY)]
+        action = [key for key in pending if rows[key][-2:] == (request, fixture.REPLY)]
+        assert len(matching) == len(action) == 1 and matching[0] != action[0]
+        owner_model_trace(owner_case)
+        assert owner_write_processed(directory, owner_case) and owner_diary_processed(directory, owner_case)
+        preserve_history(baseline["owner_history"], native_owner_history(directory), case.name)
+        installation = native_installation_receipt(directory)
+        preserve_native_installation(baseline["installation"], installation, case.name)
+        conversations = native_conversation_receipt(directory)
+        preserve_conversation_receipt(baseline["conversations"], conversations, case.name)
+        return {"pending_ids": sorted(pending), "native_event": matching[0],
+                "action_event": action[0], "native_installation": installation}
+
+    def reconcile_derived(directory, case, baseline, native):
+        assert store_snapshot(directory) == baseline["stores"]
+        preserve_history(baseline["history"], durable_history(directory), case.name + "/restored")
+        rows, generation = native_snapshot(directory)
+        installation = native_installation_receipt(directory)
+        conversations = native_conversation_receipt(directory)
+        owners = native_owner_history(directory)
+        pending = set(native["pending_ids"])
+        assert pending == set(rows) - set(baseline["rows"][0])
+        marker = "Compatibility fixture reconciliation after " + case.name
+        run_case(binaries["new-on"], directory, url, marker, True, True,
+                 case / "reconciliation.log", progress_timeout, pending_ids=pending)
+        after, current_generation = native_snapshot(directory)
+        assert generation == current_generation
+        assert all(after.get(key) == value for key, value in rows.items())
+        new = [key for key in set(after) - set(rows) if after[key][-2:] == (marker, fixture.REPLY)]
+        assert len(new) == 1 and turn_processed(directory, marker)
+        assert store_snapshot(directory) == baseline["stores"]
+        history = durable_history(directory)
+        preserve_history(baseline["history"], history, case.name + "/reconciled")
+        preserve_history(owners, native_owner_history(directory), case.name + "/native-owners")
+        assert owner_write_processed(directory, native_owner_case(case.name))
+        assert owner_diary_processed(directory, native_owner_case(case.name))
+        current_installation = native_installation_receipt(directory)
+        preserve_native_installation(installation, current_installation, case.name)
+        preserve_conversation_receipt(conversations, native_conversation_receipt(directory), case.name)
+        return {"native_event": new[0], "native_installation": current_installation,
+                "migration_history": migrated_history_receipt(directory, pending, set(), generation, history)}
+
+    return run_closure(base, workspace, binaries, environment, recover, source_root=source_root,
+                       derived_callbacks=(capture_derived, exercise_derived, reconcile_derived))
 
 
 def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
@@ -697,7 +771,7 @@ def main() -> int:
     parser.add_argument("--native-owners", action="store_true",
                         help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
     parser.add_argument("--migration-closure", action="store_true",
-                        help="Require legacy duplicate and disabled-history recovery; retain the actual catalog and exercise detached native startup refusal/recovery")
+                        help="Require legacy duplicate and disabled-history recovery; retain the actual catalog and exercise detached native/derived refusal and recovery")
     parser.add_argument("--progress-timeout", type=int, default=600,
                         help="Seconds allowed for each newly persisted turn to be consolidated "
                              "by the legacy one-unit scheduler")
