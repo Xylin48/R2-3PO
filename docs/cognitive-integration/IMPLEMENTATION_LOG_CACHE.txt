@@ -13594,3 +13594,17 @@ credited. Fixed ledger remains 3 scoped passes, 5 partial, 3 open,
 G12 deferred. Preserve branch-only work and existing restrictions.
 
 870sa–870sh: 08d869a, 880d3b2, 63ae822, c2e7a07, 621731f, 1e9ddc4, b5d022c, 1a601f6. Close identified source-route gaps for G01/G02/G09/G11; corrected native acceptance versus archive publication refusal. Independent source-route ledger in PHASE_G_SOURCE_CLOSURE.md, 11/11 identified eligible routes present vs 3/11 scoped acceptance passes (unchanged). Two exact C SQLite profile runs and exact cache primitive scoped verification passed, not complete core/host acceptance. No main merge/deployment/topology selection/deferred integration. Continue actual remaining executable verification on complete suitable checkout, and reopen source obligations on demonstrated defects.
+
+870si — G01/shared original-core acceptance compiler and build receipts.
+fdefb4c12616e65dedf275bcfd01214758b6c566 makes ASan/UBSan instrumentation
+nonrecoverable without changing ordinary compiler flags; compatibility
+matrix scopes fatal/leak sanitizer options and restores caller environment.
+Retain each original compiler log and incremental exact binary receipt,
+including a failed build before any executable transition. Update obsolete
+controlled regression callback signatures. Exact extracted compile_core,
+build and main paths tested; two real GCC probe builds, one actual compiler
+failure and three controlled orchestration failure cases. Details in Phase G
+evaluation. No actual R2 core, pending matrix, migration, restoration or
+workload acceptance executed. G01–G11 acceptance unchanged, 3/11 scoped;
+11/11 identified source routes remain present. Continue the existing
+acceptance dependency sequence; no new source-route reconciliation.

@@ -3953,3 +3953,63 @@ No main merge, deployment, storage selection or deferred integration.
 ### 870sa–870sh — Independent source-deliverable closure
 
 Creator clarification after 870s9: reconcile the source obligations independently of the unchanged acceptance ledger. See PHASE_G_SOURCE_CLOSURE.md for the explicit G01–G11 source deliverable, missing route, unverified acceptance, blocker, eight source commits, actual scoped tests, and reproduction sequence. Identified source-route coverage 7/11 at 870s9 to 11/11 at 870sh; this is not proof of source correctness or passing original executable acceptance. G01 partial unpublished original initialization, G02 retained cross-owner catalog, G09 native acceptance refusal/forced restart/capacity, and G11 measured database warm/cold plus query plans/retrieval/lookup accounting now have concrete source routes. Acceptance ledger remains 3 scoped passes, 5 partial, 3 open, G12 deferred. No new gate accepted. Complete native checkout/build and real model remain unavailable. Keep all existing source identities and authorization limits.
+
+### 870si — G01 original-core build prerequisite and sanitizer verdict integrity
+
+Source commit: `fdefb4c12616e65dedf275bcfd01214758b6c566`.
+
+The original shared core compiler used -fsanitize=address,undefined and
+-fno-omit-frame-pointer without disabling sanitizer recovery. The actual
+G01 compatibility main did not pin ASAN_OPTIONS or UBSAN_OPTIONS, unlike
+the native checkpoint wrapper. GCC 14.2.0 on this Linux environment
+demonstrated the defect: an isolated signed-overflow diagnostic was emitted
+with exit 0 under the previous flags; adding -fno-sanitize-recover=all
+produced exit 1. A recovering diagnostic could otherwise escape an
+exit-code-based verdict. The shared fixture now adds the fatal flag only
+for sanitized builds. G01 pins leak/fatal options during matrix execution
+and restores prior caller settings even on failure.
+
+G01 originally retained its build-evidence JSON only after all four
+compilations. The actual shared build helper now retains named compiler
+logs, and G01 retains the exact successful binary digests, current build
+stage and failure before starting its matrix. No change to original owner
+code, migration case plan, layout choice or test corpus. Regression
+callbacks now accept actual pending_ids/layout arguments; controlled
+synthetic transitions refuse to claim pending-operation acceptance.
+
+Local verification on exact source extracts from the above commit:
+  compile_core 1943 characters / FNV-1a be72b4eb
+  build 1637 characters / FNV-1a 27037bf8
+  main 5359 characters / FNV-1a 7ab05f09
+Original extracts executed with a single independent C probe substituted
+for the large R2 source inventory; actual compiler subprocess and build
+wrapper, not original R2. Ordinary probe exited 0, sanitized probe exited
+1 with the expected overflow diagnostic. An invalid C source caused
+a real compiler failure with retained compiler error in failed.build.log.
+Three controlled main orchestration cases passed: second build failure
+retained first exact binary and failed stage; matrix failure retained all
+four build receipts; sanitized matrix failure enforced sanitizer options
+and restored inherited options. Probe binary SHA-256:
+  ordinary eb5fefe2e17ce96595144ff1a4be5f4b6cd9bafe26f97c52d000d0b3ab499427
+  sanitized 155be1e3f3b92dd9aff78144821682f38c3aab6fededf5e0fdfca3eee7219bcf
+Complete new Python regression suite not executed. These are targeted
+compiler and orchestration results, not whole-core acceptance.
+
+Environment observed this session: git 2.47.3 available; getent hosts
+github.com/api.github.com returned no addresses; pkg-config could not
+find libpulse or libpulse-simple; no local Git checkout found in the
+inspected scratch paths. Connector exact tree inventory is 678 entries,
+669 blobs, approximately 12.6 MB. Connector fetch supports text/blob
+retrieval but not binary archive download; public GitHub archive and
+codeload/raw alternative web fetches were inaccessible. Do not count
+partial source extraction as complete immutable Git checkout.
+
+Resume G01/G02 original compatibility and pending-operation suites,
+G07 32 ordinary plus 32 sanitized restoration cases, original prepared
+host and mixed adoption, then fixed 36 matched delivery trials and
+cross-revision real workload/quality evidence. Existing commands require
+each output directory to be created empty before invocation. Preserve
+all native refusal and recovery requirements. No acceptance gate closed;
+3/11 scoped passes, 5 partial, 3 open; G12 deferred. Source-route coverage
+11/11 remains coverage, not proven correctness. No main merge, physical
+deployment, production stores, topology selection or deferred integration.
