@@ -121,6 +121,61 @@ static inline int r2_ci_single_file_recent_step(sqlite3 *db,const R2CISingleFile
     return observed.visited_turn;
 }
 
+/* The supplemental cursor is allowed beyond the durable historical
+ * range only under an independently observed native high-water. Read
+ * both the selected ID and its exact range in one bound snapshot. */
+static inline int r2_ci_single_file_feed_snapshot(sqlite3 *db,const R2CISingleFileExpected *expected,
+    int64_t requested,R2CITurnScan *out,int *manual)
+{
+    if(!out || !manual) return -1;
+    *out=(R2CITurnScan){0};*manual=0;
+    if(!db || !expected || requested<0 || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t selected=0;
+    int n=r2_ci_single_file_current_tx(db,expected)?
+        r2_ci_turn_feed_selected_tx(db,&expected->lineage.queue,&selected):-1;
+    int64_t id=requested?requested:selected;
+    R2CITurnScan durable={0};
+    int m=!n || id!=selected;
+    if(n>=0 && id) {
+        n=r2_ci_turn_scan_read_using_tx(db,id,r2_ci_single_file_index_layout,expected,&durable);
+        if(n!=1 || r2_ci_turn_scan_mode(db,id,&expected->lineage.queue)) n=-1;
+    }
+    if(r2_ci_finish(db,n>=0)) return -1;
+    if(n==1) {*out=durable;*manual=m;}
+    return n;
+}
+
+static inline int r2_ci_single_file_scan_same(const R2CITurnScan *a,const R2CITurnScan *b)
+{
+    return a->id==b->id && a->after==b->after && a->through==b->through && a->done==b->done &&
+        !memcmp(a->generation.bytes,b->generation.bytes,16);
+}
+
+/* Unlike the detached bounded helper, the original host has an actual
+ * native bounds reader. A supplemental visit never advances ci_turn_scan
+ * or creates a gap checkpoint. Only queue admission may commit. */
+static inline int r2_ci_single_file_recent_observed(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CITurnScan *durable,int manual,R2CITurnScan *window,
+    R2CISourceReader read,R2CISourceReader discovery,void *source)
+{
+    R2CITurnScan actual={0};int mode=0;
+    if(!durable || !window || !read || window->id!=durable->id || window->done ||
+        window->after<durable->after || window->through<durable->through ||
+        window->after<0 || window->through<window->after ||
+        memcmp(window->generation.bytes,durable->generation.bytes,16) ||
+        r2_ci_single_file_feed_snapshot(db,expected,window->id,&actual,&mode)!=1 ||
+        mode!=manual || !r2_ci_single_file_scan_same(durable,&actual)) return -1;
+    R2CISingleScanVisit visit={db,expected,read,discovery,source};
+    R2CITurnObservation observed={0};
+    if(r2_ci_turn_scan_observe(db,window,r2_ci_single_file_scan_read_bound,&visit,
+        r2_ci_single_file_scan_visit,&visit,&observed) ||
+        r2_ci_single_file_feed_snapshot(db,expected,window->id,&actual,&mode)!=1 ||
+        mode!=manual || !r2_ci_single_file_scan_same(durable,&actual)) return -1;
+    window->after=observed.next;
+    return observed.visited_turn;
+}
+
 static inline int r2_ci_single_file_gap_visit(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2EvidenceBounds *bounds,R2CIFeedResult *feed_state,R2CITurnGapCursor *out)
 {

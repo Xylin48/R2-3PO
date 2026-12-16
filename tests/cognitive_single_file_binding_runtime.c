@@ -619,6 +619,64 @@ static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected
     return 0;
 }
 
+static int recent_bounds(void *context,R2EvidenceBounds *out)
+{
+    R2CIGapReader *r=context;
+    if(!sqlite3_get_autocommit(r->derived)) return -1;
+    return r2_evidence_read_bounds_sqlite(r->source,R2_EVIDENCE_LIFE_LOG,out);
+}
+
+/* Actual existing owner tables: pin history at 4, append 5, admit it
+ * ahead of history, preserve the original cursor, and allow historical
+ * replay to find the identical queue job. */
+static int exercise_host_recent(sqlite3 *db,const R2CISingleFileExpected *expected,R2CIGapReader *reader)
+{
+    R2EvidenceBounds bounds={0};R2CISingleScheduler scheduler={0};
+    R2EvidenceGeneration owner={0};owner.bytes[0]=8;
+    int64_t scan=0,count=0;
+    if(recent_bounds(reader,&bounds) || bounds.through!=4 ||
+        r2_ci_single_file_scheduler_init(&scheduler,db,expected,&owner)) return -1;
+    scheduler.host_recent=1;
+    if(r2_ci_single_file_host_feed(&scheduler,&bounds,&scan)!=R2_CI_FEED_ATTACH ||
+        scheduler.recent.after!=4 || scheduler.recent.through!=4 ||
+        scheduler.recurrent.turn_scan!=scan) return -1;
+    R2CITurnScan before={0},after={0};
+    if(r2_ci_single_file_scan_read(db,expected,scan,&before)!=1 || before.after!=3 || before.through!=4 ||
+        sqlite3_exec(reader->source,
+            "INSERT INTO r2_log_events VALUES(5,'a','a',1,1,'conversation','conversation_turn','preview',NULL,'r2_talk',NULL,0);"
+            "INSERT INTO r2_log_pending_conversations VALUES(5,'recent original','reply');",NULL,NULL,NULL)!=SQLITE_OK)
+        return -1;
+    scheduler.recent_due=1;
+    R2CISingleSchedulerReport report={0};int reads=reader->reads;
+    if(r2_ci_single_file_scheduler_step(&scheduler,gap_reader,NULL,recent_bounds,reader,0,1,
+            exercise_yield,NULL,&report) || report.status!=R2_CI_RECURRENT_YIELDED ||
+        !scheduler.recent_due || scheduler.recent.after!=4 || reader->reads!=reads ||
+        r2_ci_single_file_scheduler_step(&scheduler,gap_reader,NULL,recent_bounds,reader,0,1,NULL,NULL,&report) ||
+        report.lane!=R2_CI_SINGLE_LANE_RECENT || report.status!=R2_CI_RECURRENT_PROGRESS ||
+        !report.recent_visited || !report.recent_offered || !scheduler.recurrent.recent_queue_work ||
+        scheduler.recent.after!=5 || scheduler.recent.through!=5 ||
+        scheduler.next!=R2_CI_SINGLE_LANE_MAINTENANCE ||
+        r2_ci_single_file_scan_read(db,expected,scan,&after)!=1 || !r2_ci_single_file_scan_same(&before,&after) ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job WHERE native_id=5 AND owner=2;",&count) || count!=1)
+        return -1;
+    /* Rewind is not accepted as evidence, and cannot publish progress. */
+    R2EvidenceBounds smaller=bounds;smaller.through=3;
+    int64_t other=0;
+    scheduler.recurrent.turn_scan=0;
+    if(r2_ci_single_file_host_feed(&scheduler,&smaller,&other)!=R2_CI_FEED_REWOUND ||
+        scheduler.recent.after!=5) return -1;
+    scheduler.recurrent.turn_scan=scan;
+    if(r2_ci_single_file_scan_step(db,expected,scan,gap_reader,NULL,reader)!=1) return -1;
+    scheduler.recurrent.turn_scan=0;
+    if(recent_bounds(reader,&bounds) || r2_ci_single_file_host_feed(&scheduler,&bounds,&other)!=R2_CI_FEED_ATTACH ||
+        other<=scan || scheduler.recent.after!=5 ||
+        r2_ci_single_file_scan_step(db,expected,other,gap_reader,NULL,reader)!=1 ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job WHERE native_id=5 AND owner=2;",&count) || count!=1 ||
+        !sqlite3_get_autocommit(db)) return -1;
+    r2_ci_single_file_scheduler_reset(&scheduler);
+    return 0;
+}
+
 static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expected)
 {
     sqlite3 *source=NULL;
@@ -670,7 +728,8 @@ static int exercise_gap_repair(sqlite3 *db,const R2CISingleFileExpected *expecte
     }
     if(ok) ok=!exercise_claim_publication(db,expected,repaired,&reader) &&
         !exercise_selected_payload(db,expected,&generation,&reader) &&
-        !exercise_formation(db,expected,&generation,&reader);
+        !exercise_formation(db,expected,&generation,&reader) &&
+        !exercise_host_recent(db,expected,&reader);
     if(sqlite3_close(source)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }

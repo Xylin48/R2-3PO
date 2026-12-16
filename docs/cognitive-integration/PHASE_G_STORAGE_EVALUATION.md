@@ -2749,3 +2749,25 @@ for separate adopted semantic/fault matrices or real-model/resource runs.
 - Reused one-file scheduler, source readers, exact foreground context, formation admission and parsed decision acceptance, bounded concept selection/refresh, extended audit/staging and original shared model prompts/gate. Formation input is not discarded by maintenance visits. Shared model interval and priority yield checks remain; separate recent-turn priority and measured cadence equivalence still need closure.
 - Extended the archived matched original-host driver from two layouts to three (three-role, prepared four-role, one-file) with an independently assembled merged file, separately retained original files, logical identity checks distinct from physical application ID, explicit role-local stage history, pending receipts and disabled/restart foreground comparison. The driver is not real-model acceptance.
 - Status: source changes only. No complete native executable compilation, ordinary/sanitized host acceptance, measured cadence parity, or gate upgrade claimed. G03/G04/G08/G09/G11 remain gated by their original workbook evidence; G01–G11 ledger unchanged (3 scoped passes, 5 partial, 3 open). Existing production selection and deployment untouched.
+
+
+### 870ot — G03/G04/G11 original-host supplemental recent work
+
+The detached one-file bounded recent helper only permitted visits within
+an existing durable historical range. The host requires independently
+observed appended native work while that history is still in progress.
+Added opt-in host feed/supplemental dispatch using the original shared
+recent-anchor reconciliation, a single identity-bound selected-scan
+snapshot, exact native reader, generation/rewind rejection, pre/post
+unchanged scan checks, no historical checkpoint or gap mutation, and
+original bounded paired-maintenance boost. Direct detached callers retain
+their bounded helper and lane rotation. Both alternative host routes pin
+startup history before accepting foreground input when native bounds and
+placement are available; four-role uses its existing prepared owner.
+Both emit actual recent-visit/admission counters, and one-file includes
+recent backlog and active extended delivery in its bounded idle slice.
+Added real-schema regression source to existing single-file exercise:
+pin 4, append 5, yield preserves cursor, supplemental admission of 5
+precedes history, exact durable cursor unchanged, rewind refused, later
+historical replay finds same job. Full C integration regression not run
+in this environment. No production routing change or gate pass credited.

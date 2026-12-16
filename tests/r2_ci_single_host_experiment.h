@@ -19,7 +19,7 @@ typedef struct {
     R2SQLiteProfile profile;
     int reasoning,attempted,formation_first,maintenance_due;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
-    uint64_t work_ms,foreground_reads,foreground_offers;
+    uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
 } R2SingleHostExperiment;
 static R2SingleHostExperiment single_host;
 static pthread_mutex_t single_host_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -128,6 +128,12 @@ static void r2_layout_host_open(void)
        r2_ci_single_file_scheduler_init(&h->scheduler,h->db,&h->expected,&owner)) goto fail;
     const char *reasoning=getenv("R2_COGNITIVE_REASONING");
     h->reasoning=reasoning && !strcmp(reasoning,"1");h->formation_first=1;
+    h->scheduler.host_recent=1;
+    R2EvidenceBounds initial={0};int64_t scan=0;
+    if(!r2_cognitive_scheduler_yield(NULL) && !r2_cognitive_scheduler_bounds(NULL,&initial)) {
+        R2CIFeedResult feed=r2_ci_single_file_host_feed(&h->scheduler,&initial,&scan);
+        if(feed==R2_CI_FEED_ATTACH || feed==R2_CI_FEED_IDLE) h->scheduler.recent_due=1;
+    }
     if(r2_sqlite_profile_requested()) r2_sqlite_profile_begin(&h->profile,h->db,1);
     cognitive_context_target=native.target;cognitive_context_journal=native.journal;cognitive_context_queue=native.queue;
     atomic_store(&cognitive_formation_ready,h->reasoning);atomic_store(&cognitive_context_ready,1);
@@ -247,14 +253,15 @@ static int r2_single_host_backlog_locked(const R2SingleHostExperiment *h)
 {
     int64_t pending=0;
     return h->scheduler.recurrent.turn_scan ||
+        (h->scheduler.recent.id && h->scheduler.recent.after<h->scheduler.recent.through) ||
         (!r2_ci_scalar(h->db,"SELECT EXISTS(SELECT 1 FROM main.ci_job WHERE state=1);",&pending) && pending==1);
 }
 
 /* Preserve the detached scheduler's lane order. Formation input is owned
  * by the optional model interval rather than discarded by a maintenance
  * visit. Concept selection is bounded to a single actual discovered cue.
- * Throughput/cadence parity and recent-turn prioritization remain tests,
- * not assumptions implied by this connection to the original worker. */
+ * Recent work uses the original supplemental window and bounded paired
+ * maintenance; measured cadence parity remains an acceptance test. */
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2SingleHostExperiment *h=&single_host;
@@ -278,6 +285,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(s->next==R2_CI_SINGLE_LANE_FORMATION) s->next=R2_CI_SINGLE_LANE_HISTORY;
         if(s->next==R2_CI_SINGLE_LANE_CONCEPT && (!h->reasoning || h->selected.selection.thread))
             s->next=R2_CI_SINGLE_LANE_CLASSIFICATION;
+        s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);
         int rc=r2_ci_single_file_scheduler_step(s,r2_ci_owner_reader,r2_cognitive_turn_discovery,
             r2_cognitive_scheduler_bounds,NULL,(int64_t)wall,1,r2_cognitive_scheduler_yield,NULL,&report);
         if(!rc && report.lane==R2_CI_SINGLE_LANE_CONCEPT && report.status==R2_CI_RECURRENT_PROGRESS &&
@@ -287,6 +295,9 @@ static unsigned r2_layout_host_tick(uint64_t now)
                 (void)r2_ci_single_file_selection_begin(h->db,&h->expected,cue->thread,cue->version,&h->selected);
         }
         backlog=r2_single_host_backlog_locked(h);
+        h->recent_visits+=report.recent_visited;h->recent_offers+=report.recent_offered;
+        int extended=0;
+        for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) if(s->flights[i].freshness.receipt) extended=1;
         pthread_mutex_unlock(&single_host_lock);h->steps++;
         if(!rc && report.status==R2_CI_RECURRENT_YIELDED) {h->yielded++;interrupted=1;break;}
         h->maintenance_due=0;
@@ -294,7 +305,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(report.status==R2_CI_RECURRENT_PROGRESS) h->progress++;
         if(report.lane) advanced=1;
         uint64_t elapsed=r2_log_elapsed_ms();
-        if(elapsed<slice || elapsed-slice>=R2_CI_TURN_SLICE_MS || !backlog) break;
+        if(elapsed<slice || elapsed-slice>=R2_CI_TURN_SLICE_MS || (!backlog && !extended)) break;
     }
     uint64_t ended=r2_log_elapsed_ms();
     if(ended<started) return R2_CI_IDLE_PAUSE_MS;
@@ -310,8 +321,8 @@ static void r2_layout_host_close(void)
         r2_sqlite_profile_emit(&h->profile,"derived-single");
         fprintf(stderr,"[R2 Single Scheduler] units=%" PRIu64 " progress=%" PRIu64 " blocked=%" PRIu64
             " yielded=%" PRIu64 " optional=%" PRIu64 " model_attempts=%" PRIu64 " work_ms=%" PRIu64
-            " foreground_reads=%" PRIu64 " foreground_offers=%" PRIu64 "\n",h->steps,h->progress,h->blocked,
-            h->yielded,h->optional,h->model_attempts,h->work_ms,h->foreground_reads,h->foreground_offers);
+            " foreground_reads=%" PRIu64 " foreground_offers=%" PRIu64 " recent=%" PRIu64 " recent_offers=%" PRIu64 "\n",h->steps,h->progress,h->blocked,
+            h->yielded,h->optional,h->model_attempts,h->work_ms,h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers);
     }
     if(r2_single_host_close_locked(h)) fprintf(stderr,"[R2 Cognitive] Single fixture close failed; owner retained.\n");
     pthread_mutex_unlock(&single_host_lock);

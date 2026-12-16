@@ -5,10 +5,9 @@
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_single_file_history_experiment.h"
 
-/* A deliberately partial detached scheduler, not the production one.
- * Foreground context and inference input assembly remain unadapted.
- * Explicit reasoning save is not autonomous inference.
- * These missing paths prevent topology equivalence. */
+/* Detached physical scheduler, not a production topology selection.
+ * Host policy is explicitly enabled by the original-host experiment;
+ * existing direct fixture callers retain the original finite lane order. */
 typedef enum {
     R2_CI_SINGLE_LANE_MAINTENANCE=1,R2_CI_SINGLE_LANE_ATTENTION,
     R2_CI_SINGLE_LANE_PROSPECTIVE,R2_CI_SINGLE_LANE_HYPOTHESIS,
@@ -16,7 +15,7 @@ typedef enum {
     R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED,
     R2_CI_SINGLE_LANE_CONCEPT,R2_CI_SINGLE_LANE_CLASSIFICATION,R2_CI_SINGLE_LANE_KNOWLEDGE,
     R2_CI_SINGLE_LANE_FORMATION,R2_CI_SINGLE_LANE_HISTORY,R2_CI_SINGLE_LANE_INVENTORY,
-    R2_CI_SINGLE_LANE_CUES
+    R2_CI_SINGLE_LANE_CUES,R2_CI_SINGLE_LANE_RECENT
 } R2CISingleLane;
 
 typedef struct {
@@ -31,13 +30,15 @@ typedef struct {
     R2CISingleDeliverySweep flights[R2_CI_EXTENDED_FLIGHTS];
     unsigned flight_next;
     int discover_first;
+    int host_recent,recent_due,recent_manual;
+    R2CITurnScan recent;
 } R2CISingleScheduler;
 typedef struct {
     R2CISingleLane lane;
     R2CIRecurrentStatus status;
     R2CIRecurrentStep recurrent;
     R2CIFeedResult feed;
-    int bounds_status;
+    int bounds_status,recent_visited,recent_offered;
     int64_t receipt,scan;
     R2CISingleTransferResult transfer;
     R2CISingleSweepResult sweep;
@@ -291,6 +292,66 @@ static inline int r2_ci_single_file_history_inventory_visit(R2CISingleScheduler 
     return out->history_state!=R2_CI_HISTORY_IDLE;
 }
 
+/* Host startup pins the native history before accepting foreground
+ * input. Keep a completed empty selection as the supplemental anchor. */
+static inline R2CIFeedResult r2_ci_single_file_host_feed(R2CISingleScheduler *s,
+    const R2EvidenceBounds *bounds,int64_t *scan)
+{
+    if(!s || !scan || !bounds || s->recurrent.turn_scan ||
+        bounds->owner!=R2_EVIDENCE_LIFE_LOG || bounds->through<0 ||
+        bounds->excluded_nonpositive<0 || !r2_evidence_generation_valid(&bounds->generation))
+        return R2_CI_FEED_ERROR;
+    if(s->recent.id) {
+        if(memcmp(bounds->generation.bytes,s->recent.generation.bytes,16)) return R2_CI_FEED_SOURCE_CHANGED;
+        if(bounds->through<s->recent.through) return R2_CI_FEED_REWOUND;
+    }
+    R2CIFeedResult rc=r2_ci_single_file_feed_select(s->db,&s->expected,bounds,scan);
+    if(rc!=R2_CI_FEED_ATTACH && rc!=R2_CI_FEED_IDLE) return rc;
+    R2CITurnScan durable={0},recent={0};int manual=0;
+    if(r2_ci_single_file_feed_snapshot(s->db,&s->expected,*scan,&durable,&manual)!=1 ||
+        manual || (*scan && durable.id!=*scan) || durable.through>bounds->through ||
+        memcmp(durable.generation.bytes,bounds->generation.bytes,16) ||
+        r2_ci_turn_recent_anchor(&s->recent,s->recent_manual,&durable,0,&recent)) return R2_CI_FEED_ERROR;
+    s->recent=recent;s->recent_manual=0;
+    if(rc==R2_CI_FEED_ATTACH) s->recurrent.turn_scan=*scan;
+    return rc;
+}
+
+/* One supplemental opportunity, using the same source window policy as
+ * the original three-role scheduler. A failed/yielded read cannot publish
+ * speculative cursor progress. Return 2 only for a cooperative yield. */
+static inline int r2_ci_single_file_host_recent(R2CISingleScheduler *s,R2CIBoundsReader bounds,
+    R2CISourceReader read,R2CISourceReader discovery,void *source,R2CIYield yield,void *yield_ctx,
+    R2CISingleSchedulerReport *out)
+{
+    R2CITurnScan durable={0},current={0};int manual=0;
+    int n=r2_ci_single_file_feed_snapshot(s->db,&s->expected,s->recurrent.turn_scan,&durable,&manual);
+    if(!n && s->recent.id) n=r2_ci_single_file_feed_snapshot(s->db,&s->expected,s->recent.id,&durable,&manual);
+    if(n!=1 || r2_ci_turn_recent_anchor(&s->recent,s->recent_manual,&durable,manual,&current)) return -1;
+    if(current.after==current.through) {
+        R2EvidenceBounds native={0};
+        out->bounds_status=bounds(source,&native);
+        if(yield && yield(yield_ctx)) return 2;
+        if(out->bounds_status || native.owner!=R2_EVIDENCE_LIFE_LOG || native.through<0 ||
+            native.excluded_nonpositive<0 || !r2_evidence_generation_valid(&native.generation)) {
+            out->feed=R2_CI_FEED_ERROR;return -1;
+        }
+        if(memcmp(native.generation.bytes,current.generation.bytes,16)) {out->feed=R2_CI_FEED_SOURCE_CHANGED;return -1;}
+        if(native.through<current.through) {out->feed=R2_CI_FEED_REWOUND;return -1;}
+        current.through=native.through;
+    }
+    if(current.after==current.through) {
+        s->recent=current;s->recent_manual=manual;return 0;
+    }
+    if(yield && yield(yield_ctx)) return 2;
+    n=r2_ci_single_file_recent_observed(s->db,&s->expected,&durable,manual,&current,read,discovery,source);
+    if(n<0) {out->feed=R2_CI_FEED_ERROR;return -1;}
+    s->recent=current;s->recent_manual=manual;
+    out->recent_visited=1;out->recent_offered=n!=0;
+    if(n) s->recurrent.recent_queue_work=1;
+    return 1;
+}
+
 /* One cooperative slice, not a real-time budget. Caller supplies actual
  * fixture owner readers and optional observed bounds reader. No hidden
  * I/O, autonomous worker, or production configuration switch. */
@@ -308,13 +369,23 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
+    if(s->host_recent && s->recent_due && bounds && (s->recurrent.turn_scan || s->recent.id)) {
+        int recent=r2_ci_single_file_host_recent(s,bounds,read,discovery,source,yield,yield_ctx,out);
+        if(recent!=2) s->recent_due=0;
+        if(recent) {
+            out->lane=R2_CI_SINGLE_LANE_RECENT;
+            out->status=recent<0?R2_CI_RECURRENT_BLOCKED:recent==2?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_PROGRESS;
+            return 0;
+        }
+    }
     R2CISingleLane lane=s->next;out->lane=lane;
     s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
         R2CITick tick={0};
         int rc=r2_ci_single_file_maintenance(s->db,&s->expected,&s->recurrent.maintenance,
-            read,source,1,yield,yield_ctx,&tick);
+            read,source,s->host_recent?r2_ci_recurrent_maintenance_budget(&s->recurrent):1,yield,yield_ctx,&tick);
+        if(s->host_recent && (!tick.yielded || tick.attempted>=2)) s->recurrent.recent_queue_work=0;
         out->recurrent=(R2CIRecurrentStep){.lane=R2_CI_RECURRENT_MAINTENANCE,.page.maintenance=tick};
         if(rc) n=-1;
         else if(tick.yielded && !tick.attempted) n=2;
@@ -341,10 +412,12 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
         if(bounds) {
             R2EvidenceBounds observed={0};
             out->bounds_status=bounds(source,&observed);
-            if(out->bounds_status || !sqlite3_get_autocommit(s->db) ||
+            if(yield && yield(yield_ctx)) n=2;
+            else if(out->bounds_status || !sqlite3_get_autocommit(s->db) ||
                 r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL)) n=-1;
             else if(lane==R2_CI_SINGLE_LANE_FEED) {
-                out->feed=r2_ci_single_file_feed_select(s->db,&s->expected,&observed,&out->scan);
+                out->feed=s->host_recent?r2_ci_single_file_host_feed(s,&observed,&out->scan):
+                    r2_ci_single_file_feed_select(s->db,&s->expected,&observed,&out->scan);
                 if(out->feed==R2_CI_FEED_ATTACH) {s->recurrent.turn_scan=out->scan;n=1;}
                 else if(out->feed!=R2_CI_FEED_IDLE) n=-1;
             } else {
@@ -373,6 +446,8 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
         else n=r2_ci_cue_reconcile_step_using(s->db,r2_ci_single_file_index_layout,&s->expected,&out->comparisons);
         out->candidate=out->comparisons.candidate;
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
+    if(s->host_recent && n>=0 && n!=2 && (lane==R2_CI_SINGLE_LANE_FEED || lane==R2_CI_SINGLE_LANE_PROSPECTIVE))
+        s->recent_due=s->recent.id || s->recurrent.turn_scan;
     if(n==2) s->next=lane;
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
         n?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;

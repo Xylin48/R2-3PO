@@ -18,7 +18,7 @@ typedef struct {
     R2SQLiteProfile profiles[4];
     int reasoning,attempted,formation_first,maintenance_due;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
-    uint64_t work_ms,foreground_reads,foreground_offers;
+    uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
 } R2PreparedHostExperiment;
 static R2PreparedHostExperiment prepared_host;
 static pthread_mutex_t prepared_host_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -99,6 +99,12 @@ static void r2_layout_host_open(void)
     h->reasoning=reasoning && !strcmp(reasoning,"1");
     h->scheduler.core.recurrent.concept_enabled=h->reasoning;
     h->formation_first=1;
+    R2CIPreparedSourceReport initial={0};
+    R2CIPreparedSourceLaneStatus feed=r2_ci_prepared_source_feed(&h->placement,&h->scheduler.core.recurrent.maintenance,
+        &h->scheduler.core.source,r2_cognitive_scheduler_bounds,NULL,r2_cognitive_scheduler_yield,NULL,&initial);
+    if(feed==R2_CI_PREPARED_SOURCE_LANE_PROGRESS) {
+        h->scheduler.recent_due=1;h->scheduler.ticks_until_feed=30;
+    }
     if(r2_sqlite_profile_requested()) {
         sqlite3 *dbs[]={h->placement.work,h->placement.queue,h->placement.episodic,h->placement.knowledge};
         for(size_t i=0;i<4;i++) r2_sqlite_profile_begin(&h->profiles[i],dbs[i],1);
@@ -246,6 +252,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
             r2_cognitive_scheduler_bounds,r2_ci_owner_reader,r2_cognitive_turn_discovery,NULL,
             (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,&report);
         backlog=r2_prepared_host_backlog_locked(h);
+        h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
         h->steps++;
@@ -276,9 +283,9 @@ static void r2_layout_host_close(void)
         for(size_t i=0;i<4;i++) r2_sqlite_profile_emit(&h->profiles[i],names[i]);
         fprintf(stderr,"[R2 Prepared Scheduler] units=%" PRIu64 " progress=%" PRIu64 " blocked=%" PRIu64
             " yielded=%" PRIu64 " optional=%" PRIu64 " model_attempts=%" PRIu64 " work_ms=%" PRIu64
-            " foreground_reads=%" PRIu64 " foreground_offers=%" PRIu64 "\n",
+            " foreground_reads=%" PRIu64 " foreground_offers=%" PRIu64 " recent=%" PRIu64 " recent_offers=%" PRIu64 "\n",
             h->steps,h->progress,h->blocked,h->yielded,h->optional,h->model_attempts,h->work_ms,
-            h->foreground_reads,h->foreground_offers);
+            h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers);
     }
     if(r2_ci_prepared_connections_close(&h->placement))
         fprintf(stderr,"[R2 Cognitive] Prepared fixture close failed; owner retained.\n");
