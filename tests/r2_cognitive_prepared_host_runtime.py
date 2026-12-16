@@ -36,6 +36,7 @@ from r2_cognitive_restore_runtime import (
 from r2_cognitive_restore_layout import digest
 from r2_cognitive_layout_fixture import install_layout, copy_original_action, projection_receipt
 from r2_cognitive_workload_progress import progress
+from r2_cognitive_workload_receipts import foreground_request
 
 DRIVER = Path("tests/r2_cognitive_prepared_host_runtime.py")
 DISABLED = "The original native record survives the disabled host."
@@ -72,6 +73,28 @@ def preserved_native(workspace, rows, generation, installation, conversations, o
     return current, final_installation, final_conversations
 
 
+def matched_request(requests, marker, policy, *, prior=None):
+    """Verify an actual model boundary, not a substring in unrelated context."""
+    matches = [payload for payload in requests if payload.get("messages")
+               and policy in payload["messages"][0]["content"]
+               and payload["messages"][-1] == {"role": "user", "content": marker}]
+    assert len(matches) == 1, (marker, policy, len(matches))
+    payload = matches[0]
+    if prior is not None:
+        dialogue = [(item["role"], item["content"]) for item in payload["messages"]
+                    if item["role"] in ("user", "assistant")]
+        assert dialogue[-3:] == [("user", prior), ("assistant", fixture.REPLY),
+                                 ("user", marker)], (marker, policy, dialogue)
+    return foreground_request(payload, marker)
+
+
+def comparable_model_controls(receipts):
+    # Context hashes are retained separately; dynamic context is not an
+    # input control. The same actual model and settings must be supplied.
+    return {name: (item["model"], item["control_sha256"])
+            for name, item in receipts.items()}
+
+
 def matched_foreground(base, on, off, url, timeout, pending, original, prepared, single=False):
     workspace = base / "workspace"
     rows, generation, initial_installation, conversations, owners, stores, history = original
@@ -88,7 +111,13 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     assert store_snapshot(workspace, prepared_layout=prepared, single_layout=single) == stores
     assert durable_history(workspace, prepared_layout=prepared, single_layout=single) == history
     before = derived_bytes(workspace)
+    with fixture.LocalOllama.lock:
+        fixture.LocalOllama.requests.clear()
     run_case(off, workspace, url, DISABLED, True, False, base / "disabled.log", timeout)
+    with fixture.LocalOllama.lock:
+        disabled_requests = list(fixture.LocalOllama.requests)
+    write_json(base / "disabled-model-requests.json", disabled_requests)
+    model_receipts = {"disabled": matched_request(disabled_requests, DISABLED, fixture.CONVERSATION_OPENING)}
     assert derived_bytes(workspace) == before, "disabled host altered derived stores"
     disabled, _, disabled_conversations = preserved_native(workspace, rows, generation, relocated, conversations, owners, "disabled")
     new = set(disabled) - set(rows)
@@ -101,10 +130,13 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
         fixture.LocalOllama.compatibility_diary_entry = diary
     try:
         run_case(on, workspace, url, FIRST, True, True, base / "enabled.log", timeout, case,
-                 prepared_layout=prepared, single_layout=single, pending_ids=pending | new)
+                 prepared_layout=prepared, single_layout=single, pending_ids=pending | new,
+                 owner_before_marker=True)
         owner_model_trace(case)
         with fixture.LocalOllama.lock:
-            write_json(base / "enabled-model-requests.json", list(fixture.LocalOllama.requests))
+            enabled_requests = list(fixture.LocalOllama.requests)
+        write_json(base / "enabled-model-requests.json", enabled_requests)
+        model_receipts["enabled"] = matched_request(enabled_requests, FIRST, fixture.CONVERSATION_OPENING)
     finally:
         with fixture.LocalOllama.lock:
             fixture.LocalOllama.compatibility_writes = {}
@@ -113,24 +145,25 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     interim, _, interim_conversations = preserved_native(
         workspace, disabled, generation, relocated, disabled_conversations, owners, "enabled")
     preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "enabled")
-    # Restart the SAME placement and read the original native context.
+    interim_owners = native_owner_history(workspace)
+    # FIRST is deliberately the final archived turn, after the owner
+    # action and diary. Both the retrieval planner and the answer must
+    # receive that exact prior dialogue when the same placement restarts.
     run_case(on, workspace, url, FOLLOWUP, True, True, base / "restart.log", timeout,
              prepared_layout=prepared, single_layout=single, pending_ids=pending | new)
     with fixture.LocalOllama.lock:
         requests = list(fixture.LocalOllama.requests)
     write_json(base / "restart-model-requests.json", requests)
-    answers = [payload for payload in requests
-               if payload.get("messages") and
-               payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
-               payload["messages"][-1] == {"role": "user", "content": FOLLOWUP}]
-    assert len(answers) == 1, "restart foreground model input missing or duplicated"
-    assert FIRST in json.dumps(answers[0]["messages"]), "original antecedent lost at restart"
+    model_receipts["restart_retrieval"] = matched_request(requests, FOLLOWUP,
+        "internal associative-memory retrieval planner", prior=FIRST)
+    model_receipts["restart_answer"] = matched_request(requests, FOLLOWUP,
+        fixture.CONVERSATION_OPENING, prior=FIRST)
     final, final_installation, final_conversations = preserved_native(
-        workspace, interim, generation, relocated, interim_conversations, owners, "restart")
+        workspace, interim, generation, relocated, interim_conversations, interim_owners, "restart")
     assert store_snapshot(workspace, prepared_layout=prepared, single_layout=single) == stores
     preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "restart")
     actual = [final[key][-2:] for key in sorted(set(final) - set(rows))]
-    expected = [(text, fixture.REPLY) for text in (DISABLED, FIRST, request, FOLLOWUP)]
+    expected = [(text, fixture.REPLY) for text in (DISABLED, request, FIRST, FOLLOWUP)]
     assert actual == expected, actual
     assert (workspace / filename).read_bytes() == content.encode("utf-8")
     obs = progress(workspace, {"pending": pending | new}, trace_cohorts=("pending",),
@@ -156,6 +189,8 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
         assert sum(m["foreground_reads"] for m in prepared_metrics) > 0, "experimental foreground route never visited"
     return {"native_installation": final_installation, "native_conversations": final_conversations,
             "ordered_new_turns": actual, "pending_receipts": obs, "distinct_duplicate_episodes": distinct,
+            "model_receipts": model_receipts,
+            "common_pending_stages": {event: obs["event_stages"][event] for event in sorted(pending)},
             "disabled_preserved_derived_bytes": True, "prepared_metrics": prepared_metrics,
             "projection": projection_receipt(workspace) if prepared else None}
 
@@ -202,6 +237,13 @@ def exercise(base, candidate, url, sanitize, timeout):
     assert [r[0] for r in outputs["three-role"]["distinct_duplicate_episodes"]] == [
         r[0] for r in outputs["four-role"]["distinct_duplicate_episodes"]] == [
         r[0] for r in outputs["one-file"]["distinct_duplicate_episodes"]]
+    reference = outputs["three-role"]
+    for name in ("four-role", "one-file"):
+        current = outputs[name]
+        assert current["common_pending_stages"] == reference["common_pending_stages"], (
+            name, "common native revision/digest or delivery stages differ")
+        assert comparable_model_controls(current["model_receipts"]) == comparable_model_controls(
+            reference["model_receipts"]), (name, "model or request controls differ")
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
             "source_native_installation": original[2], "source_native_conversations": original[3],
             "matched": outputs, "source_and_seals_unchanged": True}
