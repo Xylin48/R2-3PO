@@ -28,7 +28,7 @@ from r2_cognitive_model_observation import ModelObservation
 from r2_cognitive_native_writer import NativeWrite, append_native, summarize_writes
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
-    scenario_plan, scenario_receipt)
+    scenario_plan, scenario_receipt, restart_source)
 from r2_cognitive_workload_execution import trial_plan, execute_workload
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
@@ -183,6 +183,66 @@ def stop_trial(process: subprocess.Popen) -> None:
     process.stdin.close()
 
 
+def validate_shutdown_log(log_text, enabled):
+    assert "[R2-3PO shut down.]" in log_text
+    assert ("Recurrent storage coordinator attached" in log_text) == enabled
+    assert "Derived store preparation failed" not in log_text
+    assert "Prepared fixture close failed" not in log_text and "Single fixture close failed" not in log_text
+
+
+def restart_foreground_probe(process, log_path, workspace, plan, offset, sources,
+                             prior_rows, generation, enabled, process_started):
+    """Observe actual post-restart messages, native archival and model inputs.
+
+    The first process-cold turn and subsequent warm turns remain separate
+    from initial-process latency and concurrent writer measurements.
+    """
+    samples, observations, topics, requests, rows = [], [], [], [], []
+    timings = {}
+    assert process.stdin is not None
+    for index in range(offset, len(plan)):
+        marker = plan[index][1]
+        visible_reply = "R2-3PO: " + fixture.REPLY
+        prior_log = log_path.read_text(errors="replace")
+        before = prior_log.count(visible_reply)
+        sent = time.monotonic()
+        process.stdin.write("talk " + marker + "\n")
+        process.stdin.flush()
+        await_condition(process, log_path, lambda: log_path.read_text(errors="replace").count(
+            visible_reply) > before)
+        answered = time.monotonic()
+        samples.append((answered - sent) * 1000)
+        turn_log = log_path.read_text(errors="replace")[len(prior_log):].split(visible_reply, 1)[0]
+        event, archive_ms, model = measured_turn(turn_log)
+        timings[marker] = (event, archive_ms, model)
+        topics.append(measured_topic(turn_log, enabled))
+        def recorded():
+            current, current_generation = native_snapshot(workspace)
+            assert current_generation == generation
+            assert all(current.get(key) == value for key, value in prior_rows.items())
+            assert all(current.get(key) == value for key, value in rows)
+            found = [(key, value) for key, value in current.items() if value[-2] == marker]
+            assert len(found) <= 1
+            return found[0] if found else None
+        await_condition(process, log_path, recorded)
+        key, row = recorded()
+        assert key == event and key not in prior_rows and row[-1] == fixture.REPLY
+        rows.append((key, row))
+        receipt = foreground_trace(marker, plan, index, sources)
+        receipt["phase"] = "restart_process"
+        requests.append(receipt)
+        observations.append({"marker": marker, "event": event,
+                             "sent_ms": (sent - process_started) * 1000,
+                             "reply_observed_ms": (answered - process_started) * 1000,
+                             "archive_ms": archive_ms})
+        assert process.poll() is None, "Process exited during post-restart foreground"
+    assert len(samples) == 3
+    return {"latency": latency(samples), "first_reply_ms": samples[0],
+            "subsequent_latency": latency(samples[1:]),
+            "native_timing": summarize_native_timing(timings),
+            "topic_timing": summarize_topic(topics), "observations": observations}, requests, rows
+
+
 def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll",
           *, layout=None, template=None) -> dict:
     # One observer per private trial. Late responses retain the original
@@ -253,8 +313,11 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     def observed_history():
         return durable_history(workspace, **flags)
     scenario_mix = getattr(args, "scenario_mix", False)
-    plan = scenario_plan(args.turns, scenario_mix)
-    expected = {marker for _, marker in plan}
+    restart_foreground = getattr(args, "restart_foreground", False)
+    if restart_foreground and not args.restart_before_drain:
+        raise ValueError("post-restart foreground requires process restart")
+    plan = scenario_plan(args.turns, scenario_mix, restart=restart_foreground)
+    expected = {marker for _, marker in plan[:args.turns]}
     historical = set(append_native(workspace, "historical", 0, args.history,
                                    overrides=HISTORICAL if scenario_mix else None).ids)
     original, seeded_generation = native_snapshot(workspace)
@@ -381,7 +444,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 restart_shutdown_ms = (time.monotonic() - restart_shutdown_started) * 1000
                 restart_closed_storage = sample_storage()
                 previous_log = log_path.read_text(errors="replace")
-                assert "[R2-3PO shut down.]" in previous_log
+                validate_shutdown_log(previous_log, enabled)
                 previous_scheduler = scheduler_metrics(previous_log, enabled, layout)
                 old_stores = observed_stores()
                 old_history = observed_history()
@@ -410,6 +473,22 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                            "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
                            "progress": observed_progress(cohorts) if enabled else None}
                 assert process.poll() is None, "Process exited during restart checkpoint"
+                if restart_foreground:
+                    sources[2] = restart_source(new_rows, plan[1][1], fixture.REPLY)
+                    assert sources[2]["event"] in cohorts["foreground"]
+                    probe_started = time.monotonic()
+                    probe, requests, post_rows = restart_foreground_probe(
+                        process, log_path, workspace, plan, args.turns, sources,
+                        new_rows, new_generation, enabled, started)
+                    probe_resources = sample_resources(process.pid)
+                    probe.update(resource_elapsed_ms=(time.monotonic() - probe_started) * 1000,
+                                 resources=probe_resources,
+                                 resource_delta=resource_delta(restart_ready_resources, probe_resources))
+                    actual.extend(post_rows)
+                    cohorts["foreground"].update(key for key, _ in post_rows)
+                    foreground_requests.extend(requests)
+                    probe["progress"] = observed_progress(cohorts) if enabled else None
+                    restart["foreground"] = probe
             # Keep all foreground checkpoints and the corpus identical.
             # Only the live drain observation policy differs between the
             # paired trials; endpoints performs no intervening SQL polls.
@@ -451,10 +530,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             if process.stdin is not None:
                 process.stdin.close()
     log_text = log_path.read_text(errors="replace")
-    assert "[R2-3PO shut down.]" in log_text
-    assert ("Recurrent storage coordinator attached" in log_text) == enabled
-    assert "Derived store preparation failed" not in log_text
-    assert "Prepared fixture close failed" not in log_text and "Single fixture close failed" not in log_text
+    validate_shutdown_log(log_text, enabled)
     rows, generation = native_snapshot(workspace)
     assert all(rows.get(k) == v for k, v in (original | appended_original).items())
     assert all(rows.get(k) == v for k, v in actual)
@@ -496,6 +572,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
         witness_samples.append(("before-drain", before_drain))
         if restart:
             witness_samples.append(("restart", restart["progress"]))
+            if restart_foreground:
+                witness_samples.append(("restart-foreground", restart["foreground"]["progress"]))
         witness_samples.append(("live-drain", live_drain))
         witnesses = [{"phase": phase, "witness": observation["recent_priority_witness"]}
                      for phase, observation in witness_samples
@@ -553,6 +631,8 @@ def main() -> int:
                         help="observe disabled idle process over the same requested drain duration; use paired fixed windows for comparison")
     parser.add_argument("--restart-before-drain", action="store_true",
                         help="Restart the executable between the foreground workload and backlog drain")
+    parser.add_argument("--restart-foreground", action="store_true",
+                        help="Exercise three matched foreground probes after restart, before drain")
     parser.add_argument("--scenario-mix", action="store_true",
                         help="Exercise six kinds of conversation and retain actual model-input evidence")
     parser.add_argument("--layout-matrix", action="store_true",
@@ -560,6 +640,8 @@ def main() -> int:
     parser.add_argument("--output-dir",
                         help="Existing empty private directory for exact trials, logs, stores and progress evidence")
     args = parser.parse_args()
+    if args.restart_foreground and not (args.restart_before_drain and args.scenario_mix):
+        parser.error("--restart-foreground requires --restart-before-drain and --scenario-mix")
     if args.scenario_mix and (args.history < len(HISTORICAL) or args.turns < 6):
         parser.error("scenario mix requires at least two historical rows and six foreground turns")
     if args.resource_baseline_window and args.drain_observer not in ("paired", "endpoints"):
