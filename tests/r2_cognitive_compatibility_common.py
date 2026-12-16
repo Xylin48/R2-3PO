@@ -39,6 +39,20 @@ def ro(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
 
 
+def projection_ro(path: Path) -> sqlite3.Connection:
+    """Read-only connection satisfying the actual projection owner contract."""
+    db = ro(path)
+    try:
+        for setting in ("foreign_keys", "recursive_triggers", "query_only"):
+            db.execute(f"PRAGMA {setting}=ON")
+            if db.execute(f"PRAGMA {setting}").fetchone() != (1,):
+                raise ValueError("projection reader connection setting unavailable: " + setting)
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
 def extended_history(db: sqlite3.Connection, owner: str, *, single_layout: bool = False) -> dict[str, set[tuple]]:
     """Observe accepted operations, not disposable in-flight cursors.
 
