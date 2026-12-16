@@ -3086,3 +3086,57 @@ catalog and executable boundary acceptance are not waived.
   G07/G11 open; G12 deferred. Continue independent source gaps in
   workbook dependency order, with G03/G04 native layout parity next,
   not an expansion of G11.
+
+
+## 870pv–870pw — G03/G04 independent original-placement rollback
+
+The previous matched original-host executable driver tested disabled startup,
+alternate activation and same-placement restart, but did not actually return
+to the retained original three-role placement after alternate execution.
+
+The existing archived driver now adds an independent original-core rollback
+for each one-file and four-file result. It captures the stopped alternate
+host's current authoritative native owners with the three original derived
+owners from the single verified saved cut. The derived files are never
+assembled from a newer workspace/queue and an older index. The production
+detached snapshot/restore checks the complete source seal and handoff
+lineage; the fixture relocates the resulting set and compiles the original
+three-role runtime for this separate workspace. It requires:
+
+- all original native generations, exact ordered conversations, action and
+  diary ownership, schema identities and current native main bytes retained;
+- exact original derived token set and durable history at the restored cut;
+- the original core's real retrieval planner and answer receiving the exact
+  previous dialogue after rollback, with model/control parity between the
+  two independent rollback cases;
+- recovery of original pending and all newly appended native conversations
+  through current-revision exact anchored receipts and distinct episodes,
+  preserving saved terminal history;
+- unchanged alternate source native main files, physical derived bytes,
+  action contents, and unchanged original/restored snapshot seals.
+
+The original derived cut intentionally predates the alternate execution.
+This is an explicitly detached saved-cut rollback/backfill experiment, not
+a claim that later alternate derived-only decisions have been migrated to
+the old cut. The alternate placement remains intact for inspection.
+Transient native SQLite WAL/SHM observations are not durable identity.
+
+Source commits ecc416de8a0def586f450d9b4419a7d0927bc8ff and
+e048ad63cecb0330d2cfb60cc025564bf50249d3. The updated archived driver
+blob is 861026271fdd9e590c069bb1f383140243bd9efc. Its new orchestration
+was reviewed against the actual snapshot/restore and compatibility APIs;
+no original-core rollback execution or sanitizer result was obtained
+here. G03/G04 remain partial. To execute from an exact complete candidate
+checkout, separately for normal and sanitizer builds, retain a new empty
+absolute output directory:
+
+```sh
+python3 -B tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/host"
+python3 -B tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/host-asan"
+```
+
+The full original executable, its independent rollback and four-file
+projection/invalidation semantics, G07 original restore, G08/G09 semantic
+and durable interruption gates, G11 actual trials and G12 authorization
+remain distinct. No gate status or whole-phase percentage is promoted by
+these source changes. No deployment or topology selection.
