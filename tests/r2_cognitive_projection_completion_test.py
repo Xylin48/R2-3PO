@@ -25,6 +25,24 @@ class ProjectionCompletionTests(unittest.TestCase):
         self.assertFalse(projection_completion([trial(0, 0, 0), {"physical_layout": "four-file"}])["all_four_file_cuts_current"])
         self.assertFalse(projection_completion([{"physical_layout": "disabled"}])["all_four_file_cuts_current"])
 
+    def test_equal_cursor_without_row_proof_is_incomplete(self):
+        for proof in (None, False):
+            with self.subTest(proof=proof):
+                row = trial(2, 2, 2)
+                if proof is None:
+                    del row["closed_projection"]["current_rows_verified"]
+                else:
+                    row["closed_projection"]["current_rows_verified"] = proof
+                result = projection_completion([row])
+                self.assertEqual(result["missing_result_indices"], [0])
+                self.assertFalse(result["all_four_file_cuts_current"])
+
+    def test_pending_cut_cannot_claim_row_proof(self):
+        row = trial(1, 1, 2)
+        row["closed_projection"]["current_rows_verified"] = True
+        with self.assertRaises(ValueError):
+            projection_completion([row])
+
     def test_inconsistent_cut_refused(self):
         for changes in ({"current": True}, {"applied": 0}, {"acknowledged": True},
                         {"ack_digest": "x" * 64}, {"applied_digest": "b" * 64}):
