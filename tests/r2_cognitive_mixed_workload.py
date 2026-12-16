@@ -153,7 +153,8 @@ SCHEDULER_KEYS = set(("units slices fast_slices work_ms foreground_skips optiona
 
 
 EXPERIMENTAL_SCHEDULER_KEYS = set(("units progress blocked yielded optional model_attempts work_ms "
-                                  "foreground_reads foreground_offers recent recent_offers").split())
+                                  "foreground_reads foreground_offers recent recent_offers "
+                                  "slices fast_slices foreground_skips").split())
 
 
 def scheduler_metrics(log: str, enabled: bool, layout=None) -> dict | None:
@@ -169,8 +170,7 @@ def scheduler_metrics(log: str, enabled: bool, layout=None) -> dict | None:
     assert len(pairs) == len(result) and result.keys() == fields
     assert all(value >= 0 for value in result.values())
     assert result["recent_offers"] <= result["recent"]
-    if label == "Cognitive":
-        assert result["fast_slices"] <= result["slices"]
+    assert result["fast_slices"] <= result["slices"]
     return result
 
 
