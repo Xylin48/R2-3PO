@@ -332,13 +332,14 @@ static inline int r2_ci_reasoning_pending_step_range(const R2CICoordinator *bind
     if(r2_ci_finish(index,exists>=0)) return -1;
     if(exists) result=R2_CI_REASON_APPLIED;
     else {
+        R2CITurnIndexBinding owner={.target=&binding->target,.journal=&binding->journal};
         R2CIRevision now={0},observed[R2_CI_REASON_INPUT_MAX]={0};int ready=1;
         /* The quoted record alone is not the reasoning basis. Recheck all
            supplied utterances (at most three), including unclassified ones. */
         for(size_t i=0;i<r.decision.considered_count;i++) {
             const R2CIRevision *expected=&r.decision.considered[i];
             R2CIRevision current={0};
-            R2CITurnResult fresh=r2_ci_turn_refresh_bound(index,&binding->target,&expected->key,read,source,&current);
+            R2CITurnResult fresh=r2_ci_turn_refresh_checked(index,&owner,&expected->key,read,source,&current);
             if(fresh==R2_CI_TURN_ERROR) return -1;
             if(fresh==R2_CI_TURN_STALE || fresh==R2_CI_TURN_INCOMPLETE ||
                 (fresh==R2_CI_TURN_OK && !r2_ci_revision_matches(expected,&current))) {
@@ -353,7 +354,8 @@ static inline int r2_ci_reasoning_pending_step_range(const R2CICoordinator *bind
         if(ready && r2_ci_revision_matches(&r.decision.source,&now)) {
             /* Verify the reviewed basis and insert the pinned classification
                in one index transaction, with no native owner locks held. */
-            if(sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+            if(r2_ci_coordinator_binding(work,queue,index,&actual) || !r2_ci_coordinator_same(binding,&actual) ||
+                sqlite3_exec(index,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
             int applied=r2_ci_reasoning_index_bound_tx(index,binding)?
                 r2_ci_reasoning_apply_observed_tx(index,&r,observed,NULL,NULL,NULL):-1;
             int ok=applied>=0 && r2_ci_reasoning_index_bound_tx(index,binding);
