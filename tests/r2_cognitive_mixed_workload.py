@@ -488,7 +488,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                              "native_installation": final_installation, "native_conversations": final_conversations,
                              "common_source_preserved": True}
         if layout == "four-file":
-            cut = projection_receipt(workspace)
+            cut = projection_receipt(workspace, verify_current_rows=True)
             template_evidence["closed_projection"] = {**cut, "current": cut["acknowledged"] == cut["applied"] == cut["head"]}
     if template is not None and enabled:
         # Never credit the stopped final snapshot as live priority evidence.
