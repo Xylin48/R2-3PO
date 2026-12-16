@@ -25,6 +25,8 @@ from r2_cognitive_layout_receipts import sha256
 from r2_cognitive_single_file import audit, from_snapshot, ROLES
 from r2_cognitive_split_index_experiment import assemble_index, enroll_index, MANIFEST
 from r2_cognitive_topology_report import verified_topology_catalog
+from r2_cognitive_installed_native_seed import INSTALLED_NATIVE, MEMORY, template_receipt, verify_installed_seed
+from r2_cognitive_native_installation_receipt import INITIALIZED, regular_identity
 
 REPO = Path(__file__).resolve().parents[1]
 DRIVER = Path("tests/r2_cognitive_matched_reasoning.py")
@@ -46,10 +48,17 @@ def count(db, name):
     return db.execute(f"SELECT count(*) FROM main.{name}").fetchone()[0]
 
 
-def make_seed(base, binary, timeout):
+def make_seed(base, binary, timeout, template):
     seed = base / "seed"
     seed.mkdir()
-    subprocess.run([binary, "--seed-compatibility", seed, "6"], check=True, timeout=timeout)
+    template_seal = template_receipt(template) if template is not None else None
+    if template is not None:
+        audit._copy_marker(template / MEMORY, seed / "native.db")
+    subprocess.run([binary, "--seed-installed" if template is not None else "--seed-compatibility", seed, "6"],
+                   check=True, timeout=timeout)
+    native_base = verify_installed_seed(template / MEMORY, seed / "native.db") if template is not None else 0
+    if template is not None:
+        require(template_receipt(template) == template_seal, "original initialized native template changed")
     receipts = {name: native_input_receipt(seed / name, None) for name in ("work", "queue", "index", "native.db")}
     snapshot = base / "seed-sealed"
     audit.create_snapshot_set(seed, snapshot, cognitive_paths={
@@ -65,17 +74,28 @@ def make_seed(base, binary, timeout):
                 count(w, "ci_extended_decision_v1") == 0 and count(i, "ci_extended_result_v1") == 0,
                 "seed is not an initial unassessed concept")
         quota = w.execute("SELECT q1,q2,q3,q4,q5 FROM main.ci_workspace_meta").fetchone()
-        texts = dict(n.execute("SELECT event_id,user_text FROM main.r2_log_pending_conversations"))
-        require(set(texts) == set(range(1, ROOTS + 1)), "original native corpus differs")
+        table = "r2_log_conversations" if template is not None else "r2_log_pending_conversations"
+        texts = dict(n.execute(f"SELECT event_id,user_text FROM main.{table} WHERE event_id>?", (native_base,)))
+        require(set(texts) == set(range(native_base + 1, native_base + ROOTS + 1)), "original native corpus differs")
     verify_seed(seed, receipts)
-    return seed, snapshot, seal, receipts, catalog, thread, version, quota, texts
+    return seed, snapshot, seal, receipts, catalog, thread, version, quota, texts, template_seal, native_base
 
 
-def assemble(root, seed, snapshot, layout, journal, receipt, quota):
+def assemble(root, seed, snapshot, layout, journal, receipt, quota, template):
     root.mkdir()
-    native = root / ("native/native.db" if layout == "four" else "native.db")
+    native = (root / "native" / MEMORY if template is not None else
+              root / ("native/native.db" if layout == "four" else "native.db"))
     native.parent.mkdir(exist_ok=True)
     copied = copy_native_input(seed / "native.db", native, receipt)
+    companions = {}
+    if template is not None:
+        for name in (*INSTALLED_NATIVE, INITIALIZED):
+            if name == MEMORY:
+                continue
+            target = native.parent / name
+            audit._copy_marker(template / name, target)
+            require(sha256(target) == sha256(template / name), "native companion clone differs")
+            companions[name] = {"identity": regular_identity(target, nonempty=name != INITIALIZED), "sha256": sha256(target)}
     source = lambda role: snapshot / f"Cognitive/{role}.db"
     extra = None
     if layout == "one":
@@ -92,7 +112,7 @@ def assemble(root, seed, snapshot, layout, journal, receipt, quota):
             audit.snapshot_database(source(role), root / name)
         work, index = root / "work", root / "index"
         args = [native, work, root / "queue", index, *quota]
-        delivery = [root, "measure"]
+        delivery = [root, "measure-installed", native, *quota] if template is not None else [root, "measure"]
     else:
         require(layout == "four", "unknown physical layout")
         split = root / "split"
@@ -115,7 +135,8 @@ def assemble(root, seed, snapshot, layout, journal, receipt, quota):
     logs = root / "logs"
     logs.mkdir()
     return {"root": root, "layout": layout, "journal": journal, "work": work, "index": index, "native": native,
-            "paths": paths, "args": args, "delivery": delivery, "extra": extra, "baseline": baseline, "logs": logs}
+            "paths": paths, "args": args, "delivery": delivery, "extra": extra, "baseline": baseline, "logs": logs,
+            "companions": companions}
 
 
 def invoke(argv, log, timeout):
@@ -126,6 +147,10 @@ def invoke(argv, log, timeout):
 
 
 def native_unchanged(case):
+    for name, expected in case["companions"].items():
+        path = case["native"].parent / name
+        require({"identity": regular_identity(path, nonempty=name != INITIALIZED), "sha256": sha256(path)} == expected,
+                "unmodified native companion differs: " + name)
     return native_input_receipt(case["native"], case["journal"], case["baseline"])
 
 
@@ -158,7 +183,8 @@ def comparable(record, phase, ordinal, texts):
                 row["source_revision"] == source["revision"] and row["user_text"] == texts[source["native_id"]],
                 "model input does not identify exact original utterance/revision")
     if phase == "assess":
-        require(record["root"] == ordinal and sources[0]["native_id"] == ordinal, "assessment skipped or repeated a root")
+        expected_root = sorted(texts)[ordinal - 1]
+        require(record["root"] == expected_root and sources[0]["native_id"] == expected_root, "assessment skipped or repeated a root")
     if phase == "adopt":
         seal = record["offer_seal"]
         require(len(bytes.fromhex(seal)) == len(bytes.fromhex(record["offer_manifest"])) == 32 and
@@ -194,7 +220,7 @@ def verify_work(case, thread, version, accepted, phase, ordinal, record):
             if phase == "assess":
                 assessment = w.execute("SELECT ordinal,native_id,receipt,slot,kind,note FROM main.ci_extended_assessment "
                                        "ORDER BY ordinal DESC LIMIT 1").fetchone()
-                require(assessment == (ordinal, ordinal, rid, 1, 1, record["response"]["extended_review"]["note"]),
+                require(assessment == (ordinal, record["root"], rid, 1, 1, record["response"]["extended_review"]["note"]),
                         "actual assessment does not match original source/response")
             elif phase == "synthesis":
                 synth = w.execute("SELECT from_count,through_count,receipt,note FROM main.ci_extended_synthesis "
@@ -267,7 +293,8 @@ def publish(case, binaries, timeout):
 def execute(base, revision, args):
     report = {"revision": revision, "sanitize": args.sanitize, "journals": args.journal or list(JOURNALS),
               "scope": "scripted matched native model-boundary and delivery fixture; not real model accuracy",
-              "status": "incomplete", "binaries": {}, "cases": [], "matched_phases": []}
+              "status": "incomplete", "binaries": {}, "cases": [], "matched_phases": [],
+              "installed_native": args.native_template is not None}
     result_path = base / "matched-reasoning.json"
     def retain():
         result_path.write_text(json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="utf-8")
@@ -280,9 +307,12 @@ def execute(base, revision, args):
             binaries[name] = path
             report["binaries"][name] = {"source_sha256": sha256(REPO / "tests" / source), "binary_sha256": sha256(path)}
             retain()
-        seed, snapshot, seal, receipts, catalog, thread, version, quota, texts = make_seed(base, binaries["seed"], args.timeout)
+        template = args.native_template.absolute() if args.native_template is not None else None
+        seed, snapshot, seal, receipts, catalog, thread, version, quota, texts, template_seal, native_base = make_seed(
+            base, binaries["seed"], args.timeout, template)
         report["seed"] = {"seal": seal, "receipts": receipts, "schema_inventory": catalog, "thread": thread,
-                          "version": version, "native_roots": len(texts)}
+                          "version": version, "native_roots": len(texts), "native_base": native_base,
+                          "installed_template": template_seal}
         retain()
         require(catalog["original_runtime_source_comparison"]["status"] == "matched", "original runtime catalog differs")
         reference_ledger = reference_result = None
@@ -290,14 +320,14 @@ def execute(base, revision, args):
             cases = []
             native_value = None
             for layout in LAYOUTS:
-                case = assemble(base / f"{journal.lower()}-{layout}", seed, snapshot, layout, journal, receipts["native.db"], quota)
+                case = assemble(base / f"{journal.lower()}-{layout}", seed, snapshot, layout, journal, receipts["native.db"], quota, template)
                 case["quota"] = quota
                 main = case["baseline"]["main"]
                 identity = main["bytes"], main["sha256"]
                 require(native_value is None or native_value == identity, "matched native clone bytes differ")
                 native_value = identity
                 case["record"] = {"layout": layout, "journal": journal, "native_before": case["baseline"],
-                                  "status": "started", "steps": []}
+                                  "status": "started", "steps": [], "native_companions": case["companions"]}
                 report["cases"].append(case["record"])
                 cases.append(case)
                 retain()
@@ -338,6 +368,8 @@ def execute(base, revision, args):
                 retain()
             verify_seed(seed, receipts)
             require(audit.verify_snapshot_manifest(snapshot) == seal, "original seed seal changed")
+            if template is not None:
+                require(template_receipt(template) == template_seal, "initialized native template changed during workload")
             print(f"PASS {journal}: three layouts, {ACCEPTED} accepted responses each, original delivery", flush=True)
         report["status"] = "passed"
     except BaseException as error:
@@ -352,6 +384,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--native-template", type=Path,
+                        help="Sealed five-owner native-only fixture from the original full-native checkpoint run")
     parser.add_argument("--journal", action="append", choices=JOURNALS)
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--sanitize", action="store_true")
@@ -374,6 +408,8 @@ def main():
             "--candidate", revision, "--output-dir", str(run), "--timeout", str(args.timeout)]
     for journal in args.journal or ():
         argv.extend(("--journal", journal))
+    if args.native_template is not None:
+        argv.extend(("--native-template", str(args.native_template.absolute())))
     env = os.environ.copy()
     if args.sanitize:
         argv.append("--sanitize")
@@ -382,7 +418,8 @@ def main():
     result = json.loads((run / "matched-reasoning.json").read_text(encoding="utf-8"))
     journals = args.journal or list(JOURNALS)
     require(result["status"] == "passed" and result["revision"] == revision and result["journals"] == journals and
-            result["sanitize"] is args.sanitize and len(result["cases"]) == len(journals) * len(LAYOUTS) and
+            result["sanitize"] is args.sanitize and result["installed_native"] is (args.native_template is not None) and
+            len(result["cases"]) == len(journals) * len(LAYOUTS) and
             len(result["matched_phases"]) == len(journals) * len(PHASES) and
             all(c["status"] == "completed" and len(c["steps"]) == len(PHASES) for c in result["cases"]),
             "archived matched reasoning workload incomplete")

@@ -6,6 +6,7 @@
 #include "r2_ci_scheduler_runtime.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int64_t scalar(sqlite3 *db,const char *q)
@@ -45,8 +46,9 @@ static void check_result(R2CISchedulerRuntime *s)
 }
 int main(int argc,char **argv)
 {
-    if(argc!=3 || argv[1][0]!='/') return 2;
-    int measure=!strcmp(argv[2],"measure");
+    int installed=argc==9 && !strcmp(argv[2],"measure-installed");
+    if((argc!=3 && !installed) || argv[1][0]!='/') return 2;
+    int measure=installed || !strcmp(argv[2],"measure");
     const char *mode=measure?"finish":argv[2];
     if(strcmp(mode,"step") && strcmp(mode,"finish") && strcmp(mode,"ack") && strcmp(mode,"read")) return 2;
     char work[4096],queue[4096],index[4096],native[4096];
@@ -59,8 +61,14 @@ int main(int argc,char **argv)
     Reader reader={.forbid=!strcmp(mode,"ack") || !strcmp(mode,"read")};
     /* Both revisions use the same read-only evidence contract. No native
      * source modification is part of copying, verifying or acknowledging. */
-    assert(sqlite3_open_v2(native,&reader.native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK);
+    const char *native_path=installed?argv[3]:native;
+    assert(native_path[0]=='/' && sqlite3_open_v2(native_path,&reader.native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK);
     size_t quotas[5]={2,2,2,2,2};
+    if(installed) for(size_t i=0;i<5;i++) {
+        char *end=NULL;unsigned long n=strtoul(argv[4+i],&end,10);
+        assert(end && *argv[4+i] && !*end && n && n<=SIZE_MAX);
+        quotas[i]=(size_t)n;
+    }
     R2CISchedulerRuntime s={0};
     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
         !r2_ci_scheduler_enable_reasoning(&s));

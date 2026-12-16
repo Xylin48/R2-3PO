@@ -270,10 +270,10 @@ static void verify_delivery(sqlite3 *index,const R2CIExtendedPending *pending,in
  * endpoints and actual classified native roots, including a full reduction. */
 static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path,int seed_boundary,int64_t native_base)
 {
-    /* Only the retained-operation seed uses an installed native offset.
-       Other scenarios intentionally use their original fixed native IDs. */
+    /* Installed pending-operation and initial-concept seeds may append
+       after existing native IDs. Other scenarios retain fixed IDs. */
     assert(native_base>=0 && native_base<=INT64_MAX-roots &&
-        (!native_base || (seed_boundary>=1 && seed_boundary<=4 && !change_before_publish)));
+        (!native_base || (((seed_boundary>=1 && seed_boundary<=4) || seed_boundary==6) && !change_before_publish)));
     R2CICoordinator *b=&s->recurrent.maintenance;
     int64_t offer=0;
     assert(!r2_ci_formation_offer_add(s->queue,&b->queue,&b->target,&g,native_base+1,native_base+2,&offer));
@@ -1392,7 +1392,8 @@ static int64_t fixture_installed_inputs(sqlite3 *src)
 static int seed_compatibility(const char *dir,int boundary,int executable)
 {
     char work[4096],queue[4096],index[4096],native[4096];
-    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=9 && (!executable || boundary<=4));
+    assert(dir && dir[0]=='/' && boundary>=1 && boundary<=9 &&
+        (!executable || boundary<=4 || (executable==2 && boundary==6)));
     const char *names[]={"work","queue","index","native.db"};
     char *paths[]={work,queue,index,native};
     for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++) {
@@ -2784,7 +2785,7 @@ int main(int argc,char **argv)
         strlen(argv[3])==1 && argv[3][0]>='3' && argv[3][0]<='4')
         return seed_compatibility(argv[2],argv[3][0]-'0',1);
     if(argc==4 && !strcmp(argv[1],"--seed-installed") &&
-        strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='4')
+        strlen(argv[3])==1 && ((argv[3][0]>='1' && argv[3][0]<='4') || argv[3][0]=='6'))
         return seed_compatibility(argv[2],argv[3][0]-'0',2);
     if(argc!=1) return 2;
     assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));
