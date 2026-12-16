@@ -2,7 +2,8 @@
 import re
 
 ROLES = frozenset(("native-memory","native-memory-retrieval","foreground-queue",
-                   "foreground-index","derived-workspace","derived-queue","derived-index"))
+                   "foreground-index","derived-workspace","derived-queue","derived-index",
+                   "derived-single","derived-episodic","derived-knowledge"))
 PROFILE_FIELDS = ("statements","readonly","elapsed_ns","vm_steps","fullscan_steps","sorts")
 CACHE_FIELDS = ("cache_hits","cache_misses","cache_writes","cache_spills")
 FIELDS = {"role","valid","cache_valid","cache_bytes",*PROFILE_FIELDS,*CACHE_FIELDS}
@@ -32,7 +33,8 @@ def summarize_sqlite_profiles(log: str, enabled: bool) -> dict | None:
         groups.setdefault(role,[]).append(v)
     if len(groups.get("native-memory",[])) != 1:
         raise ValueError("native-memory profile missing or duplicated")
-    for role in ("derived-workspace","derived-queue","derived-index"):
+    for role in ("derived-workspace","derived-queue","derived-index",
+                 "derived-single","derived-episodic","derived-knowledge"):
         if len(groups.get(role,[]))>1:
             raise ValueError("duplicate scheduler connection profile")
     result = {}

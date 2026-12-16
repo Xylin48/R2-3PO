@@ -152,17 +152,25 @@ SCHEDULER_KEYS = set(("units slices fast_slices work_ms foreground_skips optiona
                       "concept_source").split())
 
 
-def scheduler_metrics(log: str, enabled: bool) -> dict | None:
-    lines = re.findall(r"\[R2 Cognitive Scheduler\] ([^\r\n]+)", log)
+EXPERIMENTAL_SCHEDULER_KEYS = set(("units progress blocked yielded optional model_attempts work_ms "
+                                  "foreground_reads foreground_offers recent recent_offers").split())
+
+
+def scheduler_metrics(log: str, enabled: bool, layout=None) -> dict | None:
+    label = {"one-file": "Single", "four-file": "Prepared"}.get(layout, "Cognitive")
+    lines = re.findall(r"\[R2 " + label + r" Scheduler\] ([^\r\n]+)", log)
     if not enabled:
         assert not lines, lines
         return None
     assert len(lines) == 1, lines
     pairs = [word.split("=", 1) for word in lines[0].split()]
     result = {key: int(value) for key, value in pairs}
-    assert len(pairs) == len(result) and result.keys() == SCHEDULER_KEYS
+    fields = SCHEDULER_KEYS if label == "Cognitive" else EXPERIMENTAL_SCHEDULER_KEYS
+    assert len(pairs) == len(result) and result.keys() == fields
     assert all(value >= 0 for value in result.values())
-    assert result["fast_slices"] <= result["slices"] and result["recent_offers"] <= result["recent"]
+    assert result["recent_offers"] <= result["recent"]
+    if label == "Cognitive":
+        assert result["fast_slices"] <= result["slices"]
     return result
 
 
@@ -174,26 +182,59 @@ def stop_trial(process: subprocess.Popen) -> None:
     process.stdin.close()
 
 
-def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll") -> dict:
+def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode="poll",
+          *, layout=None, template=None) -> dict:
     assert observer_mode in ("poll", "endpoints")
+    layout = layout or ("three-file" if enabled else "disabled")
+    assert enabled == (layout != "disabled")
     workspace = base / "workspace"
-    os.environ["R2_TEST_COGNITIVE"] = "0"
-    with (base / "init.log").open("w") as log:
-        subprocess.run([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, args.context),
-                       input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
-    initial_rows, _ = native_snapshot(workspace)
+    flags = {"prepared_layout": False, "single_layout": False}
+    paths = None
+    installed = None
+    if template is not None:
+        from r2_cognitive_mixed_layout import install_trial, verify_template
+        from r2_cognitive_layout_fixture import layout_flags, physical_paths, activate_environment, projection_receipt
+        from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation
+        from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
+        from r2_cognitive_compatibility import store_bytes, native_owner_history
+        flags, paths = layout_flags(layout), physical_paths(layout)
+        installed = install_trial(base, template, layout)
+        initial_derived_bytes = store_bytes(workspace)
+    else:
+        assert layout in ("three-file", "disabled")
+        os.environ["R2_TEST_COGNITIVE"] = "0"
+        with (base / "init.log").open("w") as log:
+            subprocess.run([str(binary)], cwd=workspace, env=fixture.runtime_environment(workspace, url, args.context),
+                           input="exit\n", text=True, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
+    initial_rows, initial_generation = native_snapshot(workspace)
+    def sample_resources(pid):
+        return resources(pid, workspace, cognitive_paths=paths)
+    def sample_storage():
+        return storage_snapshot(workspace, cognitive_paths=paths)
+    def observed_progress(cohorts):
+        return progress(workspace, cohorts, trace_cohorts=("foreground",), **flags)
+    def observed_stores():
+        return store_snapshot(workspace, **flags)
+    def observed_history():
+        return durable_history(workspace, **flags)
     scenario_mix = getattr(args, "scenario_mix", False)
     plan = scenario_plan(args.turns, scenario_mix)
     expected = {marker for _, marker in plan}
     historical = set(append_native(workspace, "historical", 0, args.history,
                                    overrides=HISTORICAL if scenario_mix else None).ids)
-    original, _ = native_snapshot(workspace)
+    original, seeded_generation = native_snapshot(workspace)
+    assert seeded_generation == initial_generation
+    seeded_identity = hashlib.sha256(json.dumps(
+        [seeded_generation.hex() if seeded_generation else None, sorted(original.items())],
+        ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")).hexdigest()
     sources = historical_sources(original, historical) if scenario_mix else None
     assert all(original.get(k) == v for k, v in initial_rows.items())
     assert not set(initial_rows).intersection(historical)
-    initial_storage = storage_snapshot(workspace)
+    initial_storage = sample_storage()
     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
     runtime_env = fixture.runtime_environment(workspace, url, args.context)
+    if template is not None:
+        activate_environment(runtime_env, layout)
     sqlite_profile = getattr(args,"sqlite_profile",False)
     runtime_env.pop("R2_SQLITE_PROFILE",None)
     if sqlite_profile:
@@ -201,6 +242,11 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     if enabled:
         runtime_env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
+    initial_cohort = set(initial_rows)
+    if template is not None:
+        cohorts["initial_pending"] = set(template["pending"])
+        assert cohorts["initial_pending"] <= initial_cohort
+        initial_cohort -= cohorts["initial_pending"]
     samples, prompt_bytes, checkpoints = [], [], []
     foreground_observations = []
     foreground_requests = []
@@ -220,7 +266,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
         try:
             await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
             startup_ms = (time.monotonic() - process_started) * 1000
-            ready_resources = resources(process.pid, workspace)
+            ready_resources = sample_resources(process.pid)
             foreground_started = time.monotonic()
             for i in range(args.turns):
                 marker = plan[i][1]
@@ -265,8 +311,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     appended_original.update({k: current[k] for k in new_ids})
                     cohorts["foreground"] = {k for k, v in current.items() if v[-2] in expected}
                     sample_started = time.monotonic()
-                    checkpoint = {"turn": i + 1, "resources": resources(process.pid, workspace),
-                                  "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
+                    checkpoint = {"turn": i + 1, "resources": sample_resources(process.pid),
+                                  "progress": observed_progress(cohorts) if enabled else None}
                     checkpoint.update(sample_started_ms=(sample_started - process_started) * 1000,
                                       sample_completed_ms=(time.monotonic() - process_started) * 1000)
                     checkpoints.append(checkpoint)
@@ -286,8 +332,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             cohorts["foreground"] = {k for k, _ in actual}
             assert all(native_turns[row[-2]][0] == key for key, row in actual)
             native_timing = summarize_native_timing(native_turns)
-            before_drain = progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None
-            foreground_resources = resources(process.pid, workspace)
+            before_drain = observed_progress(cohorts) if enabled else None
+            foreground_resources = sample_resources(process.pid)
             foreground_resource_elapsed_ms = (time.monotonic() - foreground_started) * 1000
             foreground_resource_delta = resource_delta(ready_resources, foreground_resources)
             if args.restart_before_drain:
@@ -295,12 +341,12 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 restart_shutdown_started = time.monotonic()
                 stop_trial(process)
                 restart_shutdown_ms = (time.monotonic() - restart_shutdown_started) * 1000
-                restart_closed_storage = storage_snapshot(workspace)
+                restart_closed_storage = sample_storage()
                 previous_log = log_path.read_text(errors="replace")
                 assert "[R2-3PO shut down.]" in previous_log
-                previous_scheduler = scheduler_metrics(previous_log, enabled)
-                old_stores = store_snapshot(workspace)
-                old_history = durable_history(workspace)
+                previous_scheduler = scheduler_metrics(previous_log, enabled, layout)
+                old_stores = observed_stores()
+                old_history = observed_history()
                 old_rows, old_generation = native_snapshot(workspace)
                 log_path = base / "restart.log"
                 started = time.monotonic()
@@ -311,19 +357,19 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                         stdin=subprocess.PIPE, stdout=restart_log, stderr=subprocess.STDOUT, text=True)
                 await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
                 restart_ms = (time.monotonic() - started) * 1000
-                restart_ready_resources = resources(process.pid, workspace)
+                restart_ready_resources = sample_resources(process.pid)
                 new_rows, new_generation = native_snapshot(workspace)
                 assert new_generation == old_generation
                 assert all(new_rows.get(key) == value for key, value in old_rows.items())
-                assert store_snapshot(workspace) == old_stores
-                preserve_history(old_history, durable_history(workspace), "mixed-workload/restart")
+                assert observed_stores() == old_stores
+                preserve_history(old_history, observed_history(), "mixed-workload/restart")
                 restart = {"startup_ms": restart_ms, "previous_process_resources": restart_resources,
                            "previous_shutdown_ms": restart_shutdown_ms,
                            "previous_closed_storage": restart_closed_storage,
                            "ready_resources": restart_ready_resources,
                            "previous_scheduler": previous_scheduler,
                            "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
-                           "progress": progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None}
+                           "progress": observed_progress(cohorts) if enabled else None}
             # Keep all foreground checkpoints and the corpus identical.
             # Only the live drain observation policy differs between the
             # paired trials; endpoints performs no intervening SQL polls.
@@ -331,8 +377,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             fixed_window = observer_mode == "endpoints" or getattr(args, "drain_observer", "poll") == "paired"
             live_drain = (observe_live_drain(
                 args.drain_seconds,
-                lambda: (progress(workspace, cohorts, trace_cohorts=("foreground",)),
-                         resources(process.pid, workspace)),
+                lambda: (observed_progress(cohorts),
+                         sample_resources(process.pid)),
                 lambda: process.poll() is None,
                 interval_seconds=interval, fixed_window=fixed_window) if enabled else None)
             baseline_window = None
@@ -340,7 +386,7 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                 # Match the requested wall interval, without polling any
                 # SQLite table. This is idle native activity, not backfill.
                 idle_started = time.monotonic()
-                idle_first = resources(process.pid, workspace)
+                idle_first = sample_resources(process.pid)
                 remaining = max(0, args.drain_seconds - (time.monotonic() - idle_started))
                 try:
                     process.wait(timeout=remaining)
@@ -348,16 +394,16 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
                     pass
                 else:
                     raise AssertionError("disabled baseline exited during idle resource window")
-                idle_last = resources(process.pid, workspace)
+                idle_last = sample_resources(process.pid)
                 baseline_window = {"requested_duration_ms": args.drain_seconds * 1000,
                                    "elapsed_ms": (time.monotonic() - idle_started) * 1000,
                                    "first": idle_first, "last": idle_last,
                                    **resource_delta(idle_first, idle_last)}
-            final_resources = resources(process.pid, workspace)
+            final_resources = sample_resources(process.pid)
             shutdown_started = time.monotonic()
             stop_trial(process)
             shutdown_ms = (time.monotonic() - shutdown_started) * 1000
-            closed_storage = storage_snapshot(workspace)
+            closed_storage = sample_storage()
         finally:
             if process.poll() is None:
                 process.kill()
@@ -367,30 +413,53 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
     log_text = log_path.read_text(errors="replace")
     assert "[R2-3PO shut down.]" in log_text
     assert ("Recurrent storage coordinator attached" in log_text) == enabled
+    assert "Derived store preparation failed" not in log_text
+    assert "Prepared fixture close failed" not in log_text and "Single fixture close failed" not in log_text
     rows, generation = native_snapshot(workspace)
     assert all(rows.get(k) == v for k, v in (original | appended_original).items())
     assert all(rows.get(k) == v for k, v in actual)
     # The initialization archive is part of the observed workload, but
     # remains separate from the three explicitly scheduled drain cohorts.
     # Any other conversation rows must be retained as unassigned evidence.
-    corpus = corpus_receipt(rows, {**cohorts, "initial": set(initial_rows)}, generation)
+    corpus = corpus_receipt(rows, {**cohorts, "initial": initial_cohort}, generation)
     with binary.open("rb") as stream:
         binary_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
     with closing(ro(workspace / "R2" / "r2_memory.db")) as native:
         assert native.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert not native.execute("PRAGMA foreign_key_check").fetchall()
-    stores = store_snapshot(workspace)
+    stores = observed_stores()
     assert bool(stores) == enabled
-    final = progress(workspace, cohorts, trace_cohorts=("foreground",)) if enabled else None
+    template_evidence = {}
+    if template is not None:
+        assert generation == template["generation"]
+        final_installation = native_installation_receipt(workspace)
+        final_conversations = native_conversation_receipt(workspace)
+        preserve_native_installation(installed, final_installation, "mixed-layout")
+        preserve_conversation_receipt(template["receipt"]["native_conversations"], final_conversations, "mixed-layout")
+        preserve_history(template["owners"], native_owner_history(workspace), "mixed-layout")
+        if enabled:
+            assert stores == template["stores"]
+            preserve_history(template["history"], observed_history(), "mixed-layout")
+        else:
+            assert store_bytes(workspace) == initial_derived_bytes
+        verify_template(template)
+        template_evidence = {"template_manifest_sha256": template["receipt"]["manifest_sha256"],
+                             "seeded_native_identity": seeded_identity,
+                             "native_installation": final_installation, "native_conversations": final_conversations,
+                             "common_source_preserved": True}
+        if layout == "four-file":
+            cut = projection_receipt(workspace)
+            template_evidence["closed_projection"] = {**cut, "current": cut["acknowledged"] == cut["applied"] == cut["head"]}
+    final = observed_progress(cohorts) if enabled else None
     writer = summarize_writes(write_windows, foreground_windows, process_started)
     assert writer["rows"] == len(cohorts["appended"])
     return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
-            "physical_layout": "three-file" if enabled else "disabled",
+            "physical_layout": layout, **template_evidence,
             "binary_sha256": binary_sha256, "corpus": corpus,
             "foreground_requests": foreground_requests,
             "startup_ms": startup_ms, "latency": latency(samples),
             "native_timing": native_timing, "foreground_observations": foreground_observations,
-            "scheduler": scheduler_metrics(log_text, enabled),
+            "scheduler": scheduler_metrics(log_text, enabled, layout),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
             "topic_timing": summarize_topic(topic_samples),
             "native_writer": writer,
@@ -432,6 +501,8 @@ def main() -> int:
                         help="Restart the executable between the foreground workload and backlog drain")
     parser.add_argument("--scenario-mix", action="store_true",
                         help="Exercise six kinds of conversation and retain actual model-input evidence")
+    parser.add_argument("--layout-matrix", action="store_true",
+                        help="compare disabled, one-, three- and four-file hosts from a common initialized snapshot")
     parser.add_argument("--output-dir",
                         help="Existing empty private directory for exact trials, logs, stores and progress evidence")
     args = parser.parse_args()
@@ -443,16 +514,20 @@ def main() -> int:
             not math.isfinite(args.drain_seconds) or args.drain_seconds < 0 or
             not math.isfinite(args.drain_interval) or args.drain_interval <= 0):
         parser.error("positive workload sizes/observer interval and nonnegative drain time required")
+    prepare_template = None
+    if args.layout_matrix:
+        from r2_cognitive_mixed_layout import prepare_template
     if args.output_dir is not None:
         output = Path(args.output_dir).absolute()
         if (not output.is_dir() or any(p.is_symlink() for p in (output, *output.parents))
                 or any(output.iterdir())):
             parser.error("--output-dir requires an existing empty regular directory")
         report, status = execute_workload(output, args, fixture.serve, fixture.compile_core, trial,
-                                          retain=True)
+                                          retain=True, prepare_template=prepare_template)
     else:
         with tempfile.TemporaryDirectory(prefix="r2-mixed-workload-") as tmp:
-            report, status = execute_workload(Path(tmp), args, fixture.serve, fixture.compile_core, trial)
+            report, status = execute_workload(Path(tmp), args, fixture.serve, fixture.compile_core, trial,
+                                              prepare_template=prepare_template)
     print(json.dumps(report, indent=2, allow_nan=False))
     return status
 

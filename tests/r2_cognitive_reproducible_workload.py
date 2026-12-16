@@ -1,8 +1,8 @@
 """Run the committed V40 driver from an exact local Git revision.
 
 Only the archived test driver runs. This does not deploy R2 or select a
-physical layout. The existing driver compares disabled and three-file
-fixtures; alternate-layout equivalence is still a separate gate.
+physical layout. Both the original two-mode workload and the opt-in
+matched physical-layout matrix retain exact planned trial receipts.
 """
 import argparse
 import hashlib
@@ -28,7 +28,7 @@ def acceptance_errors(result):
     """Check the archived driver's completion receipt, not its performance claims.
 
     A complete reported run remains scoped to the supplied configuration and
-    the driver's own measurements. This is not alternate-layout acceptance.
+    the driver's own measurements, not real-model or deployment acceptance.
     """
     if type(result) is not dict:
         return ["driver did not emit a structured workload report"]
@@ -50,8 +50,23 @@ def acceptance_errors(result):
     repeat, observer = config.get("repeat"), config.get("drain_observer")
     if type(repeat) is not int or repeat <= 0 or observer not in ("poll", "endpoints", "paired"):
         return errors + ["invalid planned workload configuration"]
-    modes = {(False, "poll"), (True, "poll"), (True, "endpoints")} if observer == "paired" else {
-        (False, "poll"), (True, observer)}
+    matrix = config.get("layout_matrix", False)
+    if type(matrix) is not bool:
+        return errors + ["invalid layout matrix configuration"]
+    def sha256(value):
+        return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+    enabled_modes = ("poll", "endpoints") if observer == "paired" else (observer,)
+    layouts = ("one-file", "three-file", "four-file") if matrix else ("three-file",)
+    modes = {("disabled", "poll")} | {(layout, mode) for layout in layouts for mode in enabled_modes}
+    template_digest = None
+    seeded_digest = None
+    if matrix:
+        template = result.get("common_template")
+        if type(template) is not dict or not sha256(template.get("manifest_sha256")):
+            return errors + ["missing common initialized template receipt"]
+        template_digest = template["manifest_sha256"]
+        if type(comparison) is not dict or comparison.get("matched_initialized_seed") is not True:
+            errors.append("matched initialized seed not established")
     if (type(plan) is not list or type(results) is not list or
             len(plan) != repeat * len(modes) or len(results) != len(plan)):
         return errors + ["planned and completed trial inventories differ"]
@@ -60,22 +75,28 @@ def acceptance_errors(result):
         if type(entry) is not dict or type(trial) is not dict:
             return errors + ["invalid trial receipt"]
         repetition, enabled, mode = entry.get("trial"), entry.get("enabled"), entry.get("observer")
+        layout = entry.get("physical_layout") if matrix else ("three-file" if enabled else "disabled")
         if (type(repetition) is not int or not 1 <= repetition <= repeat or type(enabled) is not bool or
-                type(mode) is not str or (enabled, mode) not in modes):
+                type(mode) is not str or type(layout) is not str or (layout, mode) not in modes or
+                enabled != (layout != "disabled")):
             return errors + ["unexpected planned trial identity"]
-        identity = (repetition, enabled, mode)
+        identity = (repetition, layout, mode)
         if identity in seen:
             return errors + ["duplicate planned trial identity"]
         seen.add(identity)
-        digest = trial.get("binary_sha256")
         if (entry.get("status") != "completed" or entry.get("stage") != "completed" or
                 type(entry.get("result_index")) is not int or entry["result_index"] != position or
                 type(trial.get("trial")) is not int or trial["trial"] != repetition or
                 trial.get("enabled") is not enabled or
                 trial.get("drain_observer") != (mode if enabled else "none") or
-                trial.get("physical_layout") != ("three-file" if enabled else "disabled") or
-                type(digest) is not str or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+                trial.get("physical_layout") != layout or not sha256(trial.get("binary_sha256"))):
             return errors + ["completed trial does not match its planned identity or binary receipt"]
+        if matrix:
+            seed = trial.get("seeded_native_identity")
+            if (trial.get("template_manifest_sha256") != template_digest or
+                    not sha256(seed) or (seeded_digest is not None and seed != seeded_digest)):
+                return errors + ["trial initialized source identity differs"]
+            seeded_digest = seed
     return errors
 
 

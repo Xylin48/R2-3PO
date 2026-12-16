@@ -14,7 +14,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,15 +33,9 @@ from r2_cognitive_native_conversation_receipt import (
 from r2_cognitive_restore_runtime import (
     audit, canonical_paths, sealed_source_digests, source_case,
 )
-from r2_cognitive_restore_layout import digest, fixture_layout
-from r2_cognitive_split_index_experiment import (
-    assemble_index, enroll_index, load_manifest,
-)
-from r2_cognitive_projection_group_delivery_experiment import (
-    group_head_tx, read_group_tx, source_cursor, target_cursor,
-)
+from r2_cognitive_restore_layout import digest
+from r2_cognitive_layout_fixture import install_layout, copy_original_action, projection_receipt
 from r2_cognitive_workload_progress import progress
-from r2_cognitive_single_file import from_snapshot as assemble_single
 
 DRIVER = Path("tests/r2_cognitive_prepared_host_runtime.py")
 DISABLED = "The original native record survives the disabled host."
@@ -66,26 +59,6 @@ def derived_bytes(workspace):
                     raise ValueError("unexpected experimental fixture artifact")
                 result[str(path.relative_to(workspace))] = digest(path)
     return result
-
-
-def projection_receipt(workspace):
-    split = workspace / "cognitive-prepared"
-    delivery = load_manifest(split)
-    with closing(ro(split / "episodic.db")) as source, closing(ro(split / "knowledge.db")) as target:
-        source.execute("BEGIN")
-        target.execute("BEGIN")
-        for db in (source, target):
-            assert db.execute("PRAGMA quick_check(1)").fetchall() == [("ok",)]
-            assert not db.execute("PRAGMA foreign_key_check").fetchall()
-        ack = source_cursor(source, delivery)
-        applied = target_cursor(target, delivery, source)
-        head = group_head_tx(source, delivery.binding)
-        assert 0 <= ack[0] <= applied[0] <= head
-        if ack != applied:
-            group = read_group_tx(source, delivery.binding, ack[0])
-            assert group is not None and (group.last, group.digest) == applied
-        return {"acknowledged": ack[0], "applied": applied[0], "head": head,
-                "ack_digest": ack[1].hex(), "applied_digest": applied[1].hex()}
 
 
 def preserved_native(workspace, rows, generation, installation, conversations, owners, stage):
@@ -216,39 +189,9 @@ def exercise(base, candidate, url, sanitize, timeout):
         off = build(candidate, trial, "disabled", False, sanitize)
         binaries[name] = {"enabled": digest(on), "disabled": digest(off)}
         target = trial / "workspace"
-        fixture_layout(detached, target, manifest["present"])
-        # The native action file is outside the database seal; copy it
-        # explicitly from the stopped source, never regenerate its content.
-        action = native_owner_case("detached-restore")[1]
-        shutil.copyfile(workspace / action, target / action)
-        assert digest(workspace / action) == digest(target / action)
-        if prepared:
-            split = target / "cognitive-prepared"
-            legacy = target / "cognitive-index.db"
-            roles = assemble_index(legacy, split)
-            enroll_index(split, roles)
-            retained = trial / "original-index-retained.db"
-            assert digest(legacy) == digest(detached / "Cognitive/index.db")
-            legacy.rename(retained)
-            assert not legacy.exists()
-            assert projection_receipt(target)["head"] == 0
-        if single:
-            merged = target / "cognitive-single"
-            merged.mkdir()
-            report = assemble_single(detached, merged / "roles.db")
-            write_json(trial / "single-assembly.json", report)
-            hashes = [report["source_manifest_sha256"], report["physical_catalog_sha256"],
-                      *(report["source_schema_sha256"][role] for role in ("workspace", "queue", "index"))]
-            pieces = [bytes.fromhex(value) for value in hashes + report["lineage"]]
-            assert [len(piece) for piece in pieces] == [32]*5 + [16]*4
-            with (merged / "expectation.bin").open("xb") as stream:
-                stream.write(b"R2SINGL1" + b"".join(pieces))
-            retained = trial / "original-roles-retained"
-            retained.mkdir()
-            for role in ("workspace", "queue", "index"):
-                old = target / f"cognitive-{role}.db"
-                assert digest(old) == digest(detached / f"Cognitive/{role}.db")
-                old.rename(retained / old.name)
+        layout = "four-file" if prepared else "one-file" if single else "three-file"
+        install_layout(detached, target, manifest, layout, trial)
+        copy_original_action(workspace, target, native_owner_case("detached-restore")[1])
         outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared, single)
         write_json(trial / "acceptance.json", outputs[name])
         assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
@@ -272,7 +215,7 @@ def execute_archive(base, revision, sanitize, timeout):
         server, thread = fixture.serve()
         result = exercise(base, fixture.REPO, f"http://127.0.0.1:{server.server_port}", sanitize, timeout)
         write_json(base / "prepared-host-result.json", {"candidate": revision, "sanitize": sanitize,
-                   "scope": "matched scripted-model original host; three and prepared four roles", **result})
+                   "scope": "matched scripted-model original host; one, three and four physical files", **result})
     except BaseException as error:
         append_receipt(evidence, {"status": "failed", "type": type(error).__name__, "message": str(error)})
         raise

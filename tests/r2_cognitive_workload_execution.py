@@ -27,16 +27,33 @@ def trial_plan(repetition: int, observer_mode: str):
     return modes[shift:] + modes[:shift]
 
 
+def layout_trial_plan(repetition: int, observer_mode: str):
+    """Same rotation, but never collapse the three enabled placements."""
+    if type(repetition) is not int or repetition <= 0 or observer_mode not in ("poll", "endpoints", "paired"):
+        raise ValueError("invalid layout workload repetition or observer mode")
+    observers = ("poll", "endpoints") if observer_mode == "paired" else (observer_mode,)
+    modes = (("disabled", "poll"),) + tuple(
+        (layout, observer) for layout in ("three-file", "four-file", "one-file")
+        for observer in observers)
+    cycle, shift = divmod(repetition - 1, len(modes))
+    if cycle % 2:
+        modes = tuple(reversed(modes))
+    return modes[shift:] + modes[:shift]
+
+
 def failure(stage, error):
     return {"stage": stage, "type": type(error).__name__, "message": str(error),
             "traceback": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
 
 
-def validate_result(result, enabled, observer):
+def validate_result(result, enabled, observer, layout=None, template=None):
+    expected_layout = layout or ("three-file" if enabled else "disabled")
     if (type(result) is not dict or "trial" in result or result.get("enabled") is not enabled or
             result.get("drain_observer") != (observer if enabled else "none") or
-            result.get("physical_layout") != ("three-file" if enabled else "disabled")):
+            result.get("physical_layout") != expected_layout):
         raise ValueError("workload result identity differs from planned trial")
+    if template is not None and result.get("template_manifest_sha256") != template["receipt"]["manifest_sha256"]:
+        raise ValueError("workload trial did not retain common template identity")
     # Do not mark a result completed if the retained evidence cannot be
     # represented by the same strict JSON contract as the final report.
     json.dumps(result, allow_nan=False)
@@ -58,7 +75,7 @@ def retain_report(root, report):
             os.unlink(name)
 
 
-def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False):
+def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False, prepare_template=None):
     """Stop at the first failed trial; retain every earlier completed result."""
     if not __debug__:
         raise RuntimeError("mixed workload acceptance requires Python assertions")
@@ -68,10 +85,19 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
     if retain and (not root.is_dir() or any(p.is_symlink() for p in (root, *root.parents))
                    or any(root.iterdir())):
         raise ValueError("retained workload requires an empty regular directory")
-    plan = [{"trial": repetition, "enabled": enabled, "observer": observer,
-             "status": "not_started"}
-            for repetition in range(1, args.repeat + 1)
-            for enabled, observer in trial_plan(repetition, args.drain_observer)]
+    matrix = getattr(args, "layout_matrix", False)
+    if matrix and prepare_template is None:
+        raise ValueError("layout matrix requires an initialized native template")
+    if matrix:
+        plan = [{"trial": repetition, "enabled": layout != "disabled", "observer": observer,
+                 "physical_layout": layout, "status": "not_started"}
+                for repetition in range(1, args.repeat + 1)
+                for layout, observer in layout_trial_plan(repetition, args.drain_observer)]
+    else:
+        plan = [{"trial": repetition, "enabled": enabled, "observer": observer,
+                 "status": "not_started"}
+                for repetition in range(1, args.repeat + 1)
+                for enabled, observer in trial_plan(repetition, args.drain_observer)]
     results, failures = [], []
     comparison = None
     report = {"scope": "partial V40, scripted model, polling latency",
@@ -79,6 +105,10 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
               "status": "running",
               "execution": {"planned": plan, "all_planned_trials_completed": False,
                             "failures": failures, "incomplete_reasons": ["execution in progress"]}}
+
+    if matrix:
+        report["scope"] = "partial V40, common initialized original host, scripted model, all physical placements"
+        report["common_template"] = None
 
     def persist():
         if retain:
@@ -94,28 +124,45 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
         except Exception as error:
             failures.append(failure("model-server-start", error))
         else:
-            for entry in plan:
+            template = None
+            if matrix:
+                try:
+                    template = prepare_template(root, url, args)
+                    report["common_template"] = template["receipt"]
+                except Exception as error:
+                    failures.append(failure("common-template", error))
+                persist()
+            for entry in plan if not failures else ():
                 started = time.monotonic()
                 repetition, enabled, observer = entry["trial"], entry["enabled"], entry["observer"]
                 stage = "trial-directory"
                 entry.update(status="started", stage=stage)
                 persist()
                 try:
-                    base = root / str(repetition) / (("enabled-" + observer) if enabled else "disabled")
+                    layout = entry.get("physical_layout")
+                    name = (layout + "-" + observer if enabled else "disabled") if matrix else (
+                        ("enabled-" + observer) if enabled else "disabled")
+                    base = root / str(repetition) / name
                     base.mkdir(parents=True)
                     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
                     stage = "compile"
                     entry["stage"] = stage
                     persist()
-                    binary = compile_core(base, accelerate_reflection=False)
+                    if matrix:
+                        binary = compile_core(base, accelerate_reflection=False,
+                                              prepared_layout=layout == "four-file", single_layout=layout == "one-file")
+                    else:
+                        binary = compile_core(base, accelerate_reflection=False)
                     stage = "trial"
                     entry["stage"] = stage
                     persist()
-                    result = run_trial(base, binary, url, enabled, args, observer)
+                    result = (run_trial(base, binary, url, enabled, args, observer,
+                                        layout=layout, template=template) if matrix else
+                              run_trial(base, binary, url, enabled, args, observer))
                     stage = "result-validation"
                     entry["stage"] = stage
                     persist()
-                    validate_result(result, enabled, observer)
+                    validate_result(result, enabled, observer, layout, template)
                     entry.update(status="completed", stage="completed", result_index=len(results))
                     results.append({"trial": repetition, **result})
                 except Exception as error:
@@ -167,6 +214,14 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
             comparison = comparison_evidence(results)
             if not comparison["matched_corpus_and_foreground_controls"]:
                 reasons.append("corpus or foreground controls differ")
+            if matrix:
+                seed = results[0].get("seeded_native_identity")
+                comparison["matched_initialized_seed"] = (type(seed) is str and bool(seed) and
+                    all(result.get("seeded_native_identity") == seed and
+                        result.get("template_manifest_sha256") == report["common_template"]["manifest_sha256"]
+                        for result in results))
+                if not comparison["matched_initialized_seed"]:
+                    reasons.append("initialized native seed differs across placements")
             if getattr(args, "scenario_mix", False):
                 comparison["scenario_context_coverage"] = all(
                     scenario_coverage(result["foreground_requests"], args.turns) for result in results)
