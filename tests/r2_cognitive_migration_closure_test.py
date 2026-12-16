@@ -8,7 +8,8 @@ import unittest
 
 from r2_cognitive_migration_closure import (FAULTS, MODES, OWNERS, fault_plan, image,
     main_images, materialize, refusal_diagnostic, run_refusals, snapshot_mapping,
-    ROLES, WITNESS, derived_fault_plan, derived_images, run_derived_refusals)
+    ROLES, WITNESS, derived_fault_plan, derived_images, run_derived_refusals,
+    fresh_plan, run_fresh_installations)
 
 
 class MigrationClosureTest(unittest.TestCase):
@@ -62,6 +63,44 @@ class MigrationClosureTest(unittest.TestCase):
     def assert_original(self):
         self.assertEqual(main_images(self.workspace), self.original)
         self.assertEqual({name: image(self.seal / name) for name in snapshot_mapping()}, self.sealed)
+
+    def test_fresh_installations_start_empty_and_preserve_legacy(self):
+        seen = []
+        def exercise(label, binary, opted, attached, workspace, case):
+            self.assertFalse(any(workspace.iterdir()))
+            self.assertEqual((label, binary, opted, attached), fresh_plan()[len(seen)])
+            for name, relative in snapshot_mapping().items():
+                if name.startswith("Cognitive/") and not attached:
+                    continue
+                if name == WITNESS and binary != "new-on":
+                    continue
+                if name == WITNESS and not attached:
+                    continue
+                path = workspace / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(label.encode())
+            seen.append(label)
+            return {"scope": "controlled callback"}
+        base = self.root / "fresh"
+        self.assertEqual(run_fresh_installations(base, self.workspace, exercise), 5)
+        self.assertEqual(seen, [entry[0] for entry in fresh_plan()])
+        self.assert_original()
+        for label in seen:
+            self.assertTrue((base / label / "workspace" / "R2/r2_memory.db").is_file())
+        records = [json.loads(line) for line in (base / "fresh-installation.jsonl").read_text().splitlines()]
+        self.assertEqual(records[-1], {"status": "passed", "completed": 5, "expected": 5})
+
+    def test_fresh_failure_retains_private_artifacts_and_legacy(self):
+        def exercise(label, binary, opted, attached, workspace, case):
+            (workspace / "unexpected").write_bytes(b"partial installation")
+            raise RuntimeError("interrupted first install")
+        base = self.root / "fresh-failed"
+        with self.assertRaisesRegex(RuntimeError, "interrupted first install"):
+            run_fresh_installations(base, self.workspace, exercise)
+        self.assert_original()
+        self.assertEqual((base / "original-workspace-interrupted/unexpected").read_bytes(),
+                         b"partial installation")
+        self.assertEqual(json.loads((base / "fresh-installation.jsonl").read_text().splitlines()[-1])["completed"], 0)
 
     def test_complete_plan_and_original_preserved(self):
         base = self.root / "cases"

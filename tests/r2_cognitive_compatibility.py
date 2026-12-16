@@ -579,6 +579,98 @@ def migrated_history_receipt(workspace, pending, duplicates, generation, history
             "current_episodes": receipts, "progress": observed}
 
 
+def fresh_installation_matrix(base, workspace, binaries, url, progress_timeout):
+    from r2_cognitive_migration_closure import fresh_plan, run_fresh_installations
+    from r2_cognitive_workload_progress import progress
+
+    def exercise(label, binary, opted, attached, directory, case):
+        installation = conversations = generation = None
+        rows, stores, history, owners = {}, {}, {}, {}
+        completed_owner_cases = []
+        witness = None
+        receipts = []
+        for phase in ("first", "restart"):
+            stage = "fresh-" + label + "-" + phase
+            owner = native_owner_case(stage)
+            request, filename, content, entry = owner
+            marker = "Compatibility fixture " + stage
+            derived_before = store_bytes(directory)
+            with fixture.LocalOllama.lock:
+                fixture.LocalOllama.compatibility_writes = {request: (filename, content)}
+                fixture.LocalOllama.compatibility_diary_entry = entry
+            def complete():
+                current, _ = native_snapshot(directory)
+                return not progress(directory, {"fresh": set(current)})["cohorts"]["fresh"]["remaining"]
+            try:
+                run_case(binaries[binary], directory, url, marker, opted, attached,
+                         case / (phase + ".log"), progress_timeout, owner_case=owner,
+                         owner_before_marker=True, pending_ids=set(rows) if attached else (),
+                         completion_predicate=complete if attached else None)
+            finally:
+                with fixture.LocalOllama.lock:
+                    fixture.LocalOllama.compatibility_writes = {}
+                    fixture.LocalOllama.compatibility_diary_entry = None
+            if not attached:
+                assert store_bytes(directory) == derived_before == {}
+            current_installation = native_installation_receipt(directory)
+            preserve_native_installation(installation, current_installation, stage)
+            current_conversations = native_conversation_receipt(directory)
+            preserve_conversation_receipt(conversations, current_conversations, stage)
+            current, current_generation = native_snapshot(directory)
+            assert all(current.get(key) == value for key, value in rows.items())
+            if generation is not None:
+                assert current_generation == generation
+            new_events = set(current) - set(rows)
+            assert len(new_events) == 2
+            assert {current[key][-2:] for key in new_events} == {
+                (marker, fixture.REPLY), (request, fixture.REPLY)}
+            current_stores = store_snapshot(directory)
+            assert set(current_stores) == (set(OWNERS) if attached else set())
+            assert all(current_stores.get(role) == value for role, value in stores.items())
+            current_history = durable_history(directory)
+            preserve_history(history, current_history, stage)
+            if attached:
+                assert current_generation is not None and turn_processed(directory, marker)
+                assert current_stores["queue"][2] == current_stores["index"][1]
+                receipt = migrated_history_receipt(directory, set(current), set(), current_generation,
+                                                   current_history)
+            else:
+                receipt = None
+            marker_path = directory / "R2" / ".r2-cognitive-set-v1"
+            if marker_path.exists():
+                observed = marker_path.read_bytes()
+                assert attached and len(observed) == 72 and observed[:8] == b"R2CISET1"
+                assert observed[8:24] == current_stores["workspace"][1]
+                assert observed[24:40] == current_stores["queue"][1]
+                assert observed[40:56] == current_stores["index"][1]
+                with closing(ro(directory / "cognitive-index.db")) as db:
+                    assert db.execute("SELECT token FROM ci_change_meta WHERE id=1").fetchall() == [(observed[56:72],)]
+                assert witness is None or witness == observed
+                witness = observed
+            else:
+                assert witness is None and not (attached and binary == "new-on")
+            owner_model_trace(owner)
+            completed_owner_cases.append(owner)
+            current_owners = native_owner_history(directory)
+            preserve_history(owners, current_owners, stage)
+            for original in completed_owner_cases:
+                assert owner_write_processed(directory, original)
+                assert owner_diary_processed(directory, original)
+            receipts.append({"phase": phase, "native_installation": current_installation,
+                             "native_conversations": current_conversations,
+                             "new_events": sorted(new_events), "cognitive_receipt": receipt,
+                             "witness": witness.hex() if witness else None})
+            installation, conversations, rows, generation = (
+                current_installation, current_conversations, current, current_generation)
+            stores, history, owners = current_stores, current_history, current_owners
+        return {"build": binary, "opted_in": opted, "attached": attached, "phases": receipts}
+
+    count = run_fresh_installations(base, workspace, exercise)
+    assert count == len(fresh_plan())
+    return {"installations": count, "executable_starts": 2 * count,
+            "scope": "independent empty-directory first install and same-file restart"}
+
+
 def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
            native_owners: bool = False, *, close_migration=False, source_root=None) -> dict | None:
     if not __debug__:
@@ -722,7 +814,10 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
         if close_migration:
             stage = "migration-closure"
             assert len(legacy_duplicates) == 2 and not pending_disabled
+            fresh_result = fresh_installation_matrix(base / "fresh-installations", workspace,
+                                                    binaries, url, progress_timeout)
             closure_result = migration_closure(base, workspace, binaries, url, progress_timeout, source_root=source_root)
+            closure_result["fresh_installations"] = fresh_result
             closure_result["legacy_duplicate_events"] = sorted(legacy_duplicates)
             closure_result["disabled_history_reconciled"] = True
             append_receipt(evidence, {"stage": stage, "status": "completed",

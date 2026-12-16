@@ -103,6 +103,62 @@ def isolated_workspace(workspace, retained):
         retained.rename(workspace)
 
 
+def fresh_plan():
+    """Independent first installs, not the in-place legacy transition matrix."""
+    return (
+        ("old-compile-disabled", "old-off", True, False),
+        ("old-enabled", "old-on", True, True),
+        ("new-compile-disabled", "new-off", True, False),
+        ("new-runtime-disabled", "new-on", False, False),
+        ("new-enabled", "new-on", True, True),
+    )
+
+
+def run_fresh_installations(base, workspace, exercise):
+    """Run each independent empty-directory install at the compiled workspace path.
+
+    The caller owns the actual executable and restart checks. Retain each
+    complete or interrupted private installation, and restore the legacy
+    installation without replacing its files.
+    """
+    base.mkdir()
+    evidence = base / "fresh-installation.jsonl"
+    plan = fresh_plan()
+    original = main_images(workspace)
+    append_receipt(evidence, {"status": "started", "planned": plan})
+    completed = 0
+    try:
+        with isolated_workspace(workspace, base / "original-workspace"):
+            for label, binary, opted, attached in plan:
+                case = base / label
+                case.mkdir()
+                workspace.mkdir()
+                assert not any(workspace.iterdir())
+                append_receipt(evidence, {"status": "case-started", "case": label})
+                result = exercise(label, binary, opted, attached, workspace, case)
+                actual = main_images(workspace)
+                expected = set(OWNERS) | {INITIALIZED}
+                if attached:
+                    expected.update(f"Cognitive/{role}.db" for role in ROLES)
+                    # The old revision predates the native cognitive set
+                    # witness. Do not impose a new schema on old executables.
+                    if binary == "new-on" or WITNESS in actual:
+                        expected.add(WITNESS)
+                assert set(actual) == expected, (label, set(actual), expected)
+                workspace.rename(case / "workspace")
+                append_receipt(evidence, {"status": "case-passed", "case": label,
+                                          "receipt": result})
+                completed += 1
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "completed": completed,
+                                  "type": type(error).__name__, "message": str(error)})
+        raise
+    finally:
+        assert main_images(workspace) == original, "fresh trials changed legacy installation"
+    append_receipt(evidence, {"status": "passed", "completed": completed, "expected": len(plan)})
+    return completed
+
+
 def run_refusals(base, snapshot, workspace, launch, recover=None):
     base.mkdir()
     evidence = base / "native-refusal.jsonl"
