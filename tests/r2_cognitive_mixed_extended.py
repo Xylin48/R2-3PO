@@ -30,6 +30,7 @@ from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_layout_fixture import layout_flags, activate_environment, projection_receipt, projection_quiet, physical_paths
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_host_review import review_choice, verify_review
 
 PENDING, APPLIED, OBSOLETE = 1, 2, 3
 
@@ -48,14 +49,17 @@ def semantic_path(workspace: Path, role: str, layout="three-file") -> Path:
     return workspace / paths["index" if role == "knowledge" else role]
 
 
-def adoption_state(workspace: Path, layout="three-file") -> int:
+def adoption_state(workspace: Path, layout="three-file", *, allow_unstarted=False) -> int:
     with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
-        ((state,),) = db.execute("SELECT state FROM ci_extended_decision_v1").fetchall()
+        rows = db.execute("SELECT state FROM ci_extended_decision_v1").fetchall()
+    if allow_unstarted and not rows:
+        return 0
+    ((state,),) = rows
     return state
 
 
-def extended_status(workspace: Path, layout="three-file") -> tuple[int, int, int]:
-    state = adoption_state(workspace, layout)
+def extended_status(workspace: Path, layout="three-file", *, allow_unstarted=False) -> tuple[int, int, int]:
+    state = adoption_state(workspace, layout, allow_unstarted=allow_unstarted)
     with closing(ro(semantic_path(workspace, "knowledge", layout))) as db, db:
         db.execute("BEGIN")
         (published,) = db.execute("SELECT count(*) FROM ci_extended_result_v1").fetchone()
@@ -484,14 +488,26 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         return durable_history(workspace, **flags)
     def observed_progress(cohorts, **kwargs):
         return progress(workspace, cohorts, **flags, **kwargs)
+    full_review = args.boundary == 6
+    if full_review and (common is None or observer is None or args.correct_before_publication):
+        raise ValueError("full host review requires an observed installed common seed")
     def status():
-        return extended_status(workspace, layout)
+        return extended_status(workspace, layout, allow_unstarted=full_review)
     seed_base = installed["native_base"] if installed is not None else 0
     first_root = seed_base + 1
     initial = status()
-    assert initial == (PENDING, int(args.boundary == 4), 53 if args.boundary == 4 else 0)
+    assert initial == (0 if full_review else PENDING, int(args.boundary == 4), 53 if args.boundary == 4 else 0)
     accepted = observed_history()
-    assert len(accepted["extended_decisions"]) == 1 and accepted["workspace_accepted_frames"]
+    review_receipt = None
+    if full_review:
+        assert not accepted["extended_decisions"] and not accepted["workspace_accepted_frames"]
+        with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
+            ((review_thread,),) = db.execute("SELECT id FROM ci_thread").fetchall()
+        with closing(ro(semantic_path(workspace, "knowledge", layout))) as db:
+            ((review_candidate,),) = db.execute(
+                "SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL").fetchall()
+    else:
+        assert len(accepted["extended_decisions"]) == 1 and accepted["workspace_accepted_frames"]
     native = workspace / "R2" / "r2_memory.db"
     initial_rows, generation = native_snapshot(workspace)
     assert generation
@@ -537,6 +553,10 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         if observer is not None:
             observer.set_phase("restart_process" if phase else "initial_process")
         log_path = base / f"phase-{phase}.log"
+        if full_review:
+            with fixture.LocalOllama.lock:
+                fixture.LocalOllama.compatibility_reasoning = (
+                    lambda payload: review_choice(payload, review_candidate, seed_base))
         with log_path.open("w") as output:
             process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                        stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -547,8 +567,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                 refresh_foreground(workspace, markers, cohorts)
                 if phase:
                     def completed():
-                        stage = adoption_state(workspace, layout)
-                        assert stage in (PENDING, expected), stage
+                        stage = adoption_state(workspace, layout, allow_unstarted=full_review)
+                        assert stage in ((0, PENDING, expected) if full_review else (PENDING, expected)), stage
                         if stage != expected:
                             return False
                         current = observed_progress(cohorts)["cohorts"]
@@ -557,6 +577,17 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                     # reply measurement. Keep observer lock churn low.
                     await_condition(process, log_path, completed, timeout=args.wait_seconds,
                                     poll_interval=0.5)
+                    if full_review:
+                        # The accepted result, not the number of model calls,
+                        # gates the transition to subsequent feedback.
+                        with observer.lock:
+                            records = list(observer.records)
+                        with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
+                            db.execute("BEGIN")
+                            review_receipt = verify_review(db, records, review_thread, review_candidate,
+                                                           seed_base, generation)
+                        (base / "full-host-review.json").write_text(
+                            json.dumps(review_receipt, indent=2) + "\n", encoding="utf-8")
                     query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None
                     if args.feedback_revision:
                         assert query is not None
@@ -635,7 +666,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                                     timeout=args.wait_seconds, poll_interval=.5)
                 stop_trial(process)
             finally:
-                if args.feedback_revision:
+                if args.feedback_revision or full_review:
                     with fixture.LocalOllama.lock:
                         fixture.LocalOllama.compatibility_reasoning = None
                 if process.poll() is None:
@@ -657,7 +688,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                 # The common sealed seed already witnesses the selected
                 # interrupted boundary. Faster layouts may finish before
                 # the second process; do not mislabel that as pending.
-                assert at_restart[0] in (PENDING, expected)
+                assert at_restart[0] in ((0, PENDING, expected) if full_review else (PENDING, expected))
                 if at_restart[0] == APPLIED:
                     assert at_restart == (APPLIED, 1, 53)
             before_restart, _ = native_snapshot(workspace)
@@ -684,6 +715,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         assert template_receipt(template_path) == installed["template"]
         preserve_native_installation(installed["native_installation_after"],
                                      native_installation_receipt(workspace), "mixed-adoption/final")
+    if full_review:
+        assert review_receipt is not None
     projection = projection_receipt(workspace, require_current=True) if flags["prepared_layout"] else None
     final_corpus = corpus_receipt(rows, cohorts, generation)
     assert final_corpus["unassigned"]["count"] == 0, "unexpected native conversation outside matched workload"
@@ -701,6 +734,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
             "feedback_revision_receipt": feedback_receipt,
             "disputed_followup": disputed_followup, "scheduler_reports": scheduler_reports,
             "feedback_revision_scripted": args.feedback_revision,
+            "full_host_review": review_receipt,
             "closed_projection": projection,
             "progress": observed_progress(cohorts)}
 
