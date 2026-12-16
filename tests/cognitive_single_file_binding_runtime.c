@@ -341,6 +341,10 @@ static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,cons
     if(r2_ci_reasoning_json_add(classification,"slot",json_object_new_int(1)) ||
         r2_ci_reasoning_json_add(classification,"quote",json_object_new_string_len(in.items[0].text,1)))
         goto done;
+    in.base.checkpoint.digest[0]^=1;
+    if(r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved)!=R2_CI_CONCEPT_RETRY ||
+        saved->id || reader->reads!=reads) goto done;
+    in.base.checkpoint.digest[0]^=1;
     if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) goto done;
     R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved);
     int cleared=sqlite3_set_authorizer(db,NULL,NULL);

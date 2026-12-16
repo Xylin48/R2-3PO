@@ -19,6 +19,7 @@ typedef struct {
 } R2CIReasoningSource;
 typedef struct {
     int64_t thread,version;
+    R2CIConceptSelectionBase base;
     R2CIConceptReview review;
     R2CIReasoningScope scope;
     R2CICumulativePlan cumulative;
@@ -213,6 +214,8 @@ static inline int r2_ci_reasoning_extended_json(struct json_object *root,R2CIRea
 }
 static inline int r2_ci_reasoning_input_json(R2CIReasoningInput *v,const R2CIConceptSelection *s,const R2CIThread *t)
 {
+    if(!v || !s || !t || !r2_ci_concept_selection_bases_same(&v->base,&s->base) ||
+        !r2_ci_concept_selection_thread_same(&s->base,t)) return -1;
     v->synthesis_available=0;
     v->extended_synthesis_available=0;
     if(!v->synthesis.start) v->cumulative_adopt_allowed=0;
@@ -599,7 +602,7 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     R2CIThread t={0};
     if(r2_ci_thread_load(work,s->thread,&t)!=1 || t.version!=s->version ||
         !r2_ci_concept_selection_thread_same(&s->base,&t)) return -1;
-    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.review=s->review,
+    R2CIReasoningInput v={.thread=s->thread,.version=s->version,.base=s->base,.review=s->review,
         .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
     /* Reserve the first opportunity for a newly linked, unclassified
        experience. Preserve endpoints and existing source order after
@@ -804,7 +807,7 @@ static inline int r2_ci_reasoning_parse(const R2CIReasoningInput *in,struct json
     if(!json_object_object_get_ex(obj,"wait",&wait) || !json_object_is_type(wait,json_type_boolean) ||
         !json_object_object_get_ex(obj,"note",&note) || !json_object_is_type(note,json_type_string) ||
         !json_object_object_get_ex(obj,"classification",&classification)) return -1;
-    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.scope=in->scope,.cumulative=in->cumulative,
+    R2CIReasoningDecision v={.wait=json_object_get_boolean(wait),.base=in->base,.scope=in->scope,.cumulative=in->cumulative,
         .synthesis=in->synthesis,.extended=in->extended,.extended_synthesis=in->extended_synthesis,
         .extended_prior=in->extended_prior,.considered_count=in->count};
     if(has_retry) {
@@ -863,6 +866,7 @@ static inline int r2_ci_reasoning_input_current(const R2CICoordinator *binding,
 {
     if(!s || !in || !read || !in->count || in->count>R2_CI_REASON_INPUT_MAX ||
         s->thread!=in->thread || s->version!=in->version || !r2_ci_concept_same(&s->review,&in->review)) return -1;
+    if(!r2_ci_concept_selection_bases_same(&s->base,&in->base)) return 0;
     R2CIReasoningScope scope=r2_ci_reasoning_scope(&s->refresh.sources);
     if(!r2_ci_reasoning_scope_same(&scope,&in->scope)) return 0;
     R2CICumulativePlan cumulative={0};

@@ -43,7 +43,9 @@ static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c)
     }
     R2CIThread thread={0};int n=r2_ci_thread_load_tx(work,s->thread,&thread);
     if(n!=1) return -1;
-    if(thread.version!=s->version || (c->final && !r2_ci_thread_equal(&thread,&c->thread))) {
+    if(thread.version!=s->version || !r2_ci_concept_selection_thread_same(&s->base,&thread) ||
+        (c->final && (!r2_ci_thread_equal(&thread,&c->thread) ||
+                     !r2_ci_concept_selection_bases_same(&v->base,&s->base)))) {
         c->status=R2_CI_PREPARED_REASON_INPUT_RETRY;return 1;
     }
     R2CICumulativePlan cumulative={0};R2CISynthesisPlan synthesis={0};
@@ -60,7 +62,7 @@ static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c)
     if(n==1 && !attention.next.ref && !attention.progress.gaps && !attention.progress.deferred &&
         r2_ci_extended_synthesis_plan_tx(work,&attention.progress,s->version,&ext_synthesis)!=1) return -1;
     if(!c->final) {
-        v->thread=s->thread;v->version=s->version;v->review=current;
+        v->thread=s->thread;v->version=s->version;v->base=s->base;v->review=current;
         v->scope=r2_ci_reasoning_scope(&s->refresh.sources);v->total=s->refresh.sources.count;
         v->cumulative=cumulative;v->synthesis=synthesis;v->extended=attention;v->extended_synthesis=ext_synthesis;
         c->thread=thread;c->status=R2_CI_PREPARED_REASON_INPUT_READY;return 0;

@@ -119,6 +119,11 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"deny")) sqlite3_commit_hook(p.work,deny,NULL);
     struct json_object *obj=json_tokener_parse(response);
     if(!obj) return 2;
+    int prior_reads=f.reads;
+    input.base.thread_digest[0]^=1;
+    if(r2_ci_prepared_reasoning_accept(&p,quota,&sel,&input,obj,reader,&f,NULL,NULL,&saved)!=
+        R2_CI_PREPARED_REASON_SAVE_RETRY || saved.id || f.reads!=prior_reads) return 2;
+    input.base.thread_digest[0]^=1;
     status=r2_ci_prepared_reasoning_accept(&p,quota,&sel,&input,obj,reader,&f,NULL,NULL,&saved);
     json_object_put(obj);sqlite3_commit_hook(p.work,NULL,NULL);
     if(!strcmp(mode,"normal") && (status!=R2_CI_PREPARED_REASON_SAVE_COMMITTED || saved.version!=before.version+1))

@@ -71,6 +71,8 @@ static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,vo
     const R2CIConceptSelection *s=c->s;
     const R2CIReasoningDecision *d=c->decision;
     const R2CIReasoningInput *in=c->input;
+    if(!r2_ci_concept_selection_bases_same(&s->base,&in->base) ||
+        !r2_ci_concept_selection_bases_same(&s->base,&d->base)) return 0;
     R2CIReasoningInput verified={0};
     R2CIPreparedReasoningPlan plan={.p=p,.s=s,.input=&verified,.status=R2_CI_PREPARED_REASON_INPUT_ERROR};
     int n=r2_ci_prepared_reasoning_plan_tx(&plan);
@@ -196,6 +198,7 @@ static inline R2CIPreparedReasonSaveStatus r2_ci_prepared_reasoning_accept(R2CIP
         s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !in->count || in->count>R2_CI_REASON_INPUT_MAX ||
         s->thread!=in->thread || s->version!=in->version || !r2_ci_concept_same(&s->review,&in->review) ||
         !r2_ci_prepared_concept_bound(p,&s->refresh)) return R2_CI_PREPARED_REASON_SAVE_ERROR;
+    if(!r2_ci_concept_selection_bases_same(&s->base,&in->base)) return R2_CI_PREPARED_REASON_SAVE_RETRY;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_SAVE_YIELDED;
     for(size_t i=0;i<in->count;i++) if(!in->items[i].text || !in->items[i].length ||
         in->items[i].length>R2_CI_REASON_SOURCE_BYTES || in->items[i].position>=s->refresh.sources.count)

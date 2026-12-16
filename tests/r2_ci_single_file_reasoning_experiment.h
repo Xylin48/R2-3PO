@@ -176,7 +176,7 @@ static inline int r2_ci_single_file_reasoning_plan_tx(const R2CISingleSelection 
         !r2_ci_concept_same(&current,&s->review) ||
         r2_ci_thread_load_tx(db,s->thread,t)!=1 || t->version!=s->version ||
         t->state>=R2_CI_THREAD_COMPLETED) return -1;
-    R2CIReasoningInput p={.thread=s->thread,.version=s->version,.review=current,
+    R2CIReasoningInput p={.thread=s->thread,.version=s->version,.base=s->base,.review=current,
         .scope=r2_ci_reasoning_scope(&s->refresh.sources),.total=s->refresh.sources.count};
     if(p.total>R2_CI_CONCEPT_SOURCE_MAX || r2_ci_cumulative_plan_tx(db,s,&p.cumulative)<0) return -1;
     if(p.cumulative.start && p.cumulative.done==p.cumulative.total &&
@@ -200,6 +200,7 @@ static inline int r2_ci_single_file_reasoning_gap(const void *context,size_t pos
 static inline int r2_ci_single_file_reasoning_plans_same(const R2CIReasoningInput *a,const R2CIReasoningInput *b)
 {
     return a->thread==b->thread && a->version==b->version && a->total==b->total &&
+        r2_ci_concept_selection_bases_same(&a->base,&b->base) &&
         r2_ci_concept_same(&a->review,&b->review) && r2_ci_reasoning_scope_same(&a->scope,&b->scope) &&
         r2_ci_cumulative_same(&a->cumulative,&b->cumulative) &&
         a->synthesis.start==b->synthesis.start &&
@@ -282,6 +283,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingl
         !r2_ci_reasoning_decision_valid(d) || !read) return R2_CI_CONCEPT_ERROR;
     sqlite3 *db=v->db;
     const R2CIConceptSelection *selection=&v->selection;
+    if(!r2_ci_concept_selection_bases_same(&selection->base,&d->base)) return R2_CI_CONCEPT_RETRY;
     if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
         return R2_CI_CONCEPT_ERROR;
     R2CIConceptRefreshResult initial=r2_ci_single_file_selection_current_tx(db,v);
@@ -451,6 +453,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save(const R2C
     const R2CIConceptSelection *s=&v->selection;
     R2CIReasoningScope scope=r2_ci_reasoning_scope(&s->refresh.sources);
     if(in->thread!=s->thread || in->version!=s->version ||
+        !r2_ci_concept_selection_bases_same(&s->base,&in->base) ||
         !r2_ci_concept_same(&in->review,&s->review) || !r2_ci_reasoning_scope_same(&in->scope,&scope))
         return R2_CI_CONCEPT_RETRY;
     for(size_t i=0;i<in->count;i++) {

@@ -50,6 +50,8 @@ static inline int r2_ci_reasoning_scope_same(const R2CIReasoningScope *a,const R
 }
 typedef struct {
     int wait;
+    /* Disposable input identity; historical receipts do not persist it. */
+    R2CIConceptSelectionBase base;
     R2CIReasoningScope scope;
     R2CIKnowledgeIntent knowledge;
     int cumulative_adopt,extended_adopt;
@@ -501,6 +503,7 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
     *out=(R2CIThread){0};
     if(!selection || selection->result!=R2_CI_CONCEPT_REFRESH_COMPLETE ||
         !r2_ci_reasoning_decision_valid(d) || !read) return R2_CI_CONCEPT_ERROR;
+    if(!r2_ci_concept_selection_bases_same(&selection->base,&d->base)) return R2_CI_CONCEPT_RETRY;
     const R2CIConceptSources *sources=&selection->refresh.sources;
     R2CIReasoningScope scope=r2_ci_reasoning_scope(sources);
     if(!r2_ci_reasoning_scope_same(&scope,&d->scope)) return R2_CI_CONCEPT_RETRY;

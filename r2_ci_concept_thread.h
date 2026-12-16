@@ -61,6 +61,14 @@ static inline int r2_ci_concept_selection_base_same(const R2CIConceptSelectionBa
         r2_ci_concept_checkpoint_same(&base->checkpoint,checkpoint);
 }
 
+static inline int r2_ci_concept_selection_bases_same(const R2CIConceptSelectionBase *a,
+    const R2CIConceptSelectionBase *b)
+{
+    return a && b && a->checkpoint.thread>0 &&
+        !memcmp(a->thread_digest,b->thread_digest,sizeof(a->thread_digest)) &&
+        r2_ci_concept_checkpoint_same(&a->checkpoint,&b->checkpoint);
+}
+
 static inline int r2_ci_concept_thread_init(sqlite3 *work)
 {
     if(!r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||

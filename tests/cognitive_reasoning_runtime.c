@@ -140,6 +140,13 @@ int main(void)
     assert(!parse(&in,"{\"wait\":true,\"note\":\"tentative comparison\",\"classification\":{\"slot\":1,\"polarity\":1,\"quote\":\"green apples\"}}",&d) &&
         d.offset==7 && d.considered_count==2 && d.source.key.id==1);
     assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,idx,&s,&in,reader,src)==1);
+    in.base.thread_digest[0]^=1;
+    assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,idx,&s,&in,reader,src)==0);
+    in.base.thread_digest[0]^=1;
+    d.base.checkpoint.digest[0]^=1;
+    assert(r2_ci_reasoning_save(&r.maintenance,work,queue,idx,&s,&d,reader,src,&next)==R2_CI_CONCEPT_RETRY &&
+        !next.id && !scalar(work,"SELECT count(*) FROM ci_concept_reasoning;"));
+    d.base.checkpoint.digest[0]^=1;
     sql(work,"CREATE TRIGGER block_sources BEFORE INSERT ON ci_concept_reasoning_source BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_reasoning_save(&r.maintenance,work,queue,idx,&s,&d,reader,src,&next)==R2_CI_CONCEPT_ERROR);
     assert(scalar(work,"SELECT version FROM ci_thread;")==t.version && !scalar(work,"SELECT count(*) FROM ci_concept_reasoning;") &&
