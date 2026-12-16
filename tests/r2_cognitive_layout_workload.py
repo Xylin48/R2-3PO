@@ -9,14 +9,11 @@ independent verification are deliberately outside the measurement interval.
 """
 import argparse
 from contextlib import closing, nullcontext
-import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import platform
 import sqlite3
-import statistics
 import subprocess
 import sys
 import tempfile
@@ -28,6 +25,7 @@ from r2_cognitive_split_index_experiment import assemble_index, enroll_index, op
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_prepared_cut_verification import CURSORS
 from r2_cognitive_layout_measurement import measured
+from r2_cognitive_layout_receipts import LAYOUTS, plan, sha256, summarize, validate_builds, validate_report
 from r2_cognitive_layout_outcome import copy_native_input, native_input_receipt, original, outcome, verify_initial
 
 REPO = Path(__file__).resolve().parents[1]
@@ -38,12 +36,6 @@ SOURCES = {
     "three": "r2_cognitive_pending_compatibility.c",
     "four": "cognitive_prepared_extended_lane_runtime.c",
 }
-LAYOUTS = ("one", "three", "four")
-
-
-def sha256(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def sealed_seed(seed, binary, boundary, timeout):
@@ -138,66 +130,19 @@ def verify_final(root, paths, journal, work, index, operation, extra):
     return outcome(work, index, operation, combined="combined" in paths)
 
 
-def plan(repeat, boundaries, journals):
-    # Cycle the order, avoiding a permanently favored first or last layout.
-    jobs = []
-    for boundary in boundaries:
-        for j, journal in enumerate(journals):
-            for repetition in range(1, repeat + 1):
-                shift = (repetition - 1 + j + boundary - 1) % len(LAYOUTS)
-                for layout in (*LAYOUTS[shift:], *LAYOUTS[:shift]):
-                    jobs.append({"boundary": boundary, "journal": journal, "trial": repetition,
-                                 "layout": layout, "status": "not_started"})
-    return jobs
-
-
-def summarize(trials):
-    """Report dispersion only after every matched operation is accepted."""
-    if not trials or any(entry["status"] != "completed" for entry in trials):
-        raise ValueError("complete accepted trial inventory required for summaries")
-    groups = {}
-    for entry in trials:
-        key = entry["boundary"], entry["journal"], entry["layout"]
-        sample = entry["measurement"]
-        groups.setdefault(key, []).append({
-            "elapsed_seconds": sample["elapsed_seconds"],
-            "cpu_seconds": sample["cpu_user_seconds"] + sample["cpu_system_seconds"],
-            "max_rss_KiB": sample["max_rss_KiB"],
-            "minor_faults": sample["minor_faults"],
-            "major_faults": sample["major_faults"],
-            "block_input_operations": sample["block_input_operations"],
-            "block_output_operations": sample["block_output_operations"],
-            "cognitive_apparent_bytes_before": sample["storage_before"]["cognitive_sqlite_bytes"],
-            "cognitive_apparent_bytes_after": sample["storage_after"]["cognitive_sqlite_bytes"],
-            "cognitive_allocated_bytes_before": sample["storage_before"]["cognitive_sqlite_allocated_bytes"],
-            "cognitive_allocated_bytes_after": sample["storage_after"]["cognitive_sqlite_allocated_bytes"],
-            "cognitive_sampled_peak_apparent_bytes": sample["sampled_cognitive_file_peaks"]["cognitive_sqlite_bytes"],
-            "cognitive_sampled_peak_allocated_bytes": sample["sampled_cognitive_file_peaks"]["cognitive_sqlite_allocated_bytes"],
-        })
-    result = []
-    for (boundary, journal, layout), samples in sorted(groups.items()):
-        fields = {}
-        for name in samples[0]:
-            values = [sample[name] for sample in samples]
-            if any(type(value) not in (int, float) or not math.isfinite(value) or value < 0 for value in values):
-                raise ValueError("invalid measured resource value")
-            fields[name] = {"min": min(values), "median": statistics.median(values), "max": max(values),
-                            "sample_stddev": statistics.stdev(values) if len(values) > 1 else None}
-        result.append({"boundary": boundary, "journal": journal, "layout": layout,
-                       "trials": len(samples), "resources": fields})
-    return result
-
-
 def execute(base, revision, args):
     if not __debug__:
         raise RuntimeError("layout workload requires Python assertions")
+    boundaries, journals = args.boundary or (1, 3), args.journal or ("DELETE", "WAL")
+    expected = plan(args.repeat, boundaries, journals)
     report = {
         "scope": "partial V40: matched extended-operation component only; no model accuracy or topology choice",
         "revision": revision, "host": {"system": platform.system(), "release": platform.release(),
             "machine": platform.machine(), "python_sqlite": sqlite3.sqlite_version,
             "cpu_count": os.cpu_count()},
         "repeat": args.repeat, "sanitize": args.sanitize,
-        "trials": plan(args.repeat, args.boundary or (1, 3), args.journal or ("DELETE", "WAL")),
+        "boundaries": list(boundaries), "journals": list(journals),
+        "trials": [dict(entry) for entry in expected],
         "seeds": {}, "binaries": {}, "status": "incomplete",
     }
     result_path = base / "layout-workload.json"
@@ -267,8 +212,10 @@ def execute(base, revision, args):
             entry["status"] = "completed"
             retain()
             print(f"PASS {root.name}: matched original operation", flush=True)
-        report["resource_summaries"] = summarize(report["trials"])
+        report["resource_summaries"] = summarize(report["trials"], expected)
         report["status"] = "passed"
+        validate_report(report, revision, args.repeat, boundaries, journals, args.sanitize)
+        validate_builds(report, REPO, base, SOURCES)
     except Exception as error:
         report["status"] = "failed"
         report["failure"] = {"type": type(error).__name__, "message": str(error)}
@@ -318,6 +265,12 @@ def main():
     if args.sanitize:
         env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
     subprocess.run(argv, cwd=candidate, env=env, check=True)
+    # The requested matrix is owned by this caller, not the archived child's
+    # reported inventory. A nominal exit without matching evidence is failure.
+    report = json.loads((run / "layout-workload.json").read_text(encoding="utf-8"))
+    validate_report(report, revision, args.repeat, args.boundary or (1, 3),
+                    args.journal or ("DELETE", "WAL"), args.sanitize)
+    validate_builds(report, candidate, run, SOURCES)
     return 0
 
 
