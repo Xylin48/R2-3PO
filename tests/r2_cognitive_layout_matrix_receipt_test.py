@@ -26,6 +26,7 @@ def receipt(repeat=2, observer="paired"):
             if layout == "four-file":
                 results[-1]["closed_projection"] = {
                     "acknowledged": 2, "applied": 2, "head": 2, "current": True,
+                    "current_rows_verified": True,
                     "ack_digest": "d" * 64, "applied_digest": "d" * 64}
     return {"status": "passed", "configuration": {"layout_matrix": True, "repeat": repeat,
                                                    "drain_observer": observer},
@@ -55,7 +56,7 @@ class LayoutMatrixReceiptTests(unittest.TestCase):
     def test_pending_projection_is_not_accepted_even_with_success_status(self):
         report = receipt()
         trial = next(item for item in report["results"] if item["physical_layout"] == "four-file")
-        trial["closed_projection"].update(head=3, current=False)
+        trial["closed_projection"].update(head=3, current=False, current_rows_verified=False)
         self.assertTrue(acceptance_errors(report))
         report["comparison"]["closed_projection"] = projection_completion(report["results"])
         self.assertTrue(acceptance_errors(report))
