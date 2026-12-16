@@ -348,8 +348,57 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
     assert "Derived store preparation failed" not in text
 
 
+def migration_closure(base, workspace, binaries, url, progress_timeout):
+    """Continue actual G01/G02 acceptance from the successful candidate installation."""
+    from r2_cognitive_migration_closure import run_closure
+
+    def environment(directory, enabled):
+        previous = os.environ.get("R2_TEST_COGNITIVE")
+        try:
+            os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
+            return fixture.runtime_environment(directory, url, CONTEXT)
+        finally:
+            if previous is None:
+                os.environ.pop("R2_TEST_COGNITIVE", None)
+            else:
+                os.environ["R2_TEST_COGNITIVE"] = previous
+
+    def recover(mode, directory, case):
+        rows, generation = native_snapshot(directory)
+        installation = native_installation_receipt(directory)
+        conversations = native_conversation_receipt(directory)
+        owner_history = native_owner_history(directory)
+        history = durable_history(directory)
+        stores = store_snapshot(directory)
+        derived_bytes = store_bytes(directory)
+        marker = "Compatibility fixture recovered original native installation " + mode
+        attached = mode == "new-on"
+        run_case(binaries[mode], directory, url, marker, True, attached,
+                 case / "recovery.log", progress_timeout)
+        if not attached:
+            assert store_bytes(directory) == derived_bytes
+        after, current_generation = native_snapshot(directory)
+        assert generation == current_generation
+        assert all(after.get(key) == value for key, value in rows.items())
+        new = [key for key, row in after.items() if row[-2:] == (marker, fixture.REPLY)]
+        assert len(new) == 1 and new[0] not in rows
+        if attached:
+            assert turn_processed(directory, marker)
+        assert store_snapshot(directory) == stores
+        preserve_history(history, durable_history(directory), "native-refusal/recovery")
+        preserve_history(owner_history, native_owner_history(directory), "native-refusal/native-owners")
+        current_installation = native_installation_receipt(directory)
+        preserve_native_installation(installation, current_installation, "native-refusal/recovery")
+        preserve_conversation_receipt(conversations, native_conversation_receipt(directory),
+                                      "native-refusal/recovery")
+        return {"mode": mode, "native_event": new[0], "attached": attached,
+                "native_installation": current_installation}
+
+    return run_closure(base, workspace, binaries, environment, recover)
+
+
 def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
-           native_owners: bool = False) -> None:
+           native_owners: bool = False, *, close_migration=False) -> dict | None:
     if not __debug__:
         raise RuntimeError("compatibility matrix requires Python assertions")
     workspace = base / "workspace"
@@ -383,6 +432,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     evidence = base / "native-installation-evidence.jsonl"
     stage = "model-server-start"
     server = thread = None
+    closure_result = None
     try:
         server, thread = fixture.serve()
         url = f"http://127.0.0.1:{server.server_port}"
@@ -467,6 +517,9 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                   f"extended_decisions={len(history.get('extended_decisions', set()))} "
                   f"extended_results={len(history.get('extended_results', set()))}", flush=True)
             old_rows, old_stores = rows, stores
+        if close_migration:
+            stage = "migration-closure"
+            closure_result = migration_closure(base, workspace, binaries, url, progress_timeout)
     except Exception as error:
         append_receipt(evidence, {"stage": stage, "status": "failed", "type": type(error).__name__,
                                   "message": str(error)})
@@ -495,6 +548,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                                       "message": str(error)})
         if cleanup and not active_error:
             raise RuntimeError("compatibility model fixture cleanup failed") from cleanup[0][1]
+    return closure_result
 
 
 def main() -> int:
@@ -508,6 +562,8 @@ def main() -> int:
                         help="Retain isolated builds, logs, databases and stage evidence in an existing empty directory")
     parser.add_argument("--native-owners", action="store_true",
                         help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
+    parser.add_argument("--migration-closure", action="store_true",
+                        help="After the eight transitions, retain the actual catalog and exercise detached native startup refusal/recovery")
     parser.add_argument("--progress-timeout", type=int, default=600,
                         help="Seconds allowed for each newly persisted turn to be consolidated "
                              "by the legacy one-unit scheduler")
@@ -515,6 +571,8 @@ def main() -> int:
     if args.progress_timeout <= 0:
         parser.error("progress timeout must be positive")
     output = args.output_dir
+    if args.migration_closure and (not args.native_owners or output is None):
+        parser.error("--migration-closure requires --native-owners and a retained --output-dir")
     if output is not None:
         output = output.absolute()
         if (not output.is_dir() or any(path.is_symlink() for path in (output, *output.parents)) or
@@ -541,11 +599,15 @@ def main() -> int:
             "fixture_sha256": hashlib.sha256(Path(fixture.__file__).read_bytes()).hexdigest(),
             "binaries": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in binaries.items()},
         }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        matrix(base, binaries, args.progress_timeout, args.native_owners)
+        closure_result = matrix(base, binaries, args.progress_timeout, args.native_owners,
+                                close_migration=args.migration_closure)
     print("PASS: eight executable/runtime transitions preserved exact native conversation rows and store identities; "
           "every enabled transition consolidated its new turn.")
     if args.native_owners:
         print("PASS: original legacy diary plus eight explicit linked diaries and exact native writes survived all transitions.")
+    if closure_result is not None:
+        print(json.dumps(closure_result, sort_keys=True, allow_nan=False), flush=True)
+        return 0 if closure_result["catalog_status"] == "matched" else 2
     return 0
 
 

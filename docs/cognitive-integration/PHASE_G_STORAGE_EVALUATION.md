@@ -2557,3 +2557,46 @@ selection, live R2 run, main merge, or deferred subsystem integration.
 The existing V40 normal-cadence mixed workload now accepts opt-in `--scenario-mix`. It cycles greeting, new experience, exact consecutive follow-up, historical recall, ambiguous historical cue and modeled pocket state; two distinct historical text pairs replace two generic rows inside the same native historical cohort. All planned turns, exact native IDs and content, actual model messages, context checks, resource measurements and failures remain part of the original paired disabled/enabled comparison. Missing context makes the scenario comparison fail after trials, rather than being reported as successful coverage. The generic workload remains the default. Native fixture IDs do not establish model-bound attribution; this is scripted request-context evidence, not real-model answer accuracy or physical-device verification.
 
 Scoped verification: exact scenario module and regression file passed four local unittest cases; exact updated writer passed real SQLite fixture override, invalid-override/no-write and original default append checks. Driver/execution integration was source reviewed; no full core build or executable trial ran. G11 remains open and no eligible gate changes status. Full mixed executable, real-model and alternate-layout acceptance remain required.
+
+
+### 870on — G01/G02 original initialized installation closure path
+
+The eight original successful compatibility transitions did not include
+candidate refusal of a missing or malformed established native role.
+The existing compatibility runner now has opt-in `--migration-closure`
+(requires `--native-owners` and retained output). After its eighth
+successful transition, it seals the candidate's actual stopped five-owner
+native installation and three derived roles using the production snapshot
+tool. The existing verified topology inventory and explicit partition
+report consume that exact seal; schema hashes and mismatches are retained.
+A catalog failure on an unchanged verified seal does not skip independent
+native refusal trials.
+
+The refusal matrix is fixed: five native owner files, three faults per
+owner (missing, non-database bytes, healthy SQLite with wrong owner table),
+two candidate compile modes = 30 executable refusal cases. Each starts
+from an independent sealed copy at the private compiled workspace path;
+the original directory is moved aside unchanged and returned. The actual
+candidate binary must exit 1, never announce ONLINE, and emit the exact
+native preflight failure for the selected role. Main bytes and inodes,
+other native/derived owners, the displaced original, and absence of
+durable WAL/journal writes or new provisioning witnesses are checked.
+The original role is reinstalled in its private clone; one actual
+positive recovery per mode runs the original foreground owner and checks
+prior native rows, linked diaries/actions, generation, derived tokens,
+durable history and normal shutdown. These are disposable fixtures only.
+
+Three local unittest methods passed against exact new module/test blobs
+38fe3d525a084bb1d0d68c188e4e4e6aa4436c53 and
+014bf8dbf4562b80cf14311335adbb8904a3e7d0, using actual SQLite shell
+fixtures and a mocked launch/recovery callback. The local import shim
+contains the unchanged native owner constants and append_receipt helper.
+The complete 30-case local orchestration preserves original and sealed
+main identities; unrelated exit and unexpected write controls refuse and
+retain the failed private clone. This is not 30 R2 runs. The compatibility
+integration was source reviewed, not executed. No G01/G02 acceptance
+upgrade, no change to production schema or host routing.
+
+Use the existing pinned compatibility runner with `--migration-closure`
+when full build access is available. G07's independent initialized-native
+restore and ten pending compatibility trials remain required.

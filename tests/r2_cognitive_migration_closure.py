@@ -1,0 +1,239 @@
+"""G01/G02: actual startup refusal and initialized catalog on a sealed fixture.
+
+Use only a stopped, disposable compatibility workspace. Every fault is made
+in an independent copy; the original directory is retained, never edited.
+"""
+from contextlib import closing, contextmanager
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import stat
+import subprocess
+
+from r2_cognitive_native_installation_receipt import OWNERS, INITIALIZED, append_receipt
+
+ROLES = ("workspace", "queue", "index")
+WITNESS = ".r2-cognitive-set-v1"
+FAULTS = ("missing", "malformed", "wrong-owner")
+MODES = ("new-off", "new-on")
+
+
+def fault_plan():
+    return tuple((mode, owner, fault) for mode in MODES for owner in OWNERS for fault in FAULTS)
+
+
+def image(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"not an independent regular fixture file: {path}")
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    return {"device": info.st_dev, "inode": info.st_ino, "size": info.st_size, "sha256": digest}
+
+
+def snapshot_mapping():
+    return {**{name: Path("R2") / name for name in (*OWNERS, INITIALIZED, WITNESS)},
+            **{f"Cognitive/{role}.db": Path(f"cognitive-{role}.db") for role in ROLES}}
+
+
+def main_images(workspace):
+    result = {}
+    for name, relative in snapshot_mapping().items():
+        path = workspace / relative
+        if path.exists() or path.is_symlink():
+            result[name] = image(path)
+    return result
+
+
+def materialize(snapshot, workspace):
+    workspace.mkdir()
+    (workspace / "R2").mkdir()
+    for name, relative in snapshot_mapping().items():
+        source, destination = snapshot / name, workspace / relative
+        before = image(source)
+        shutil.copyfile(source, destination)
+        after = image(destination)
+        if after["sha256"] != before["sha256"] or after["size"] != before["size"] or (
+                after["device"], after["inode"]) == (before["device"], before["inode"]):
+            raise ValueError(f"fixture copy differs or aliases sealed source: {name}")
+
+
+def inject(workspace, owner, fault, saved):
+    if owner not in OWNERS or fault not in FAULTS:
+        raise ValueError("unknown native fixture fault")
+    path = workspace / "R2" / owner
+    original = image(path)
+    path.rename(saved)
+    if fault == "malformed":
+        with path.open("xb") as stream:
+            stream.write(b"R2 detached malformed database fixture\n")
+    elif fault == "wrong-owner":
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE not_the_native_owner(value TEXT)")
+            db.execute("INSERT INTO not_the_native_owner VALUES ('detached fixture')")
+    return original
+
+
+def refusal_diagnostic(owner, fault, log):
+    if "R2-3PO ONLINE" in log or "could not verify the established database set" not in log:
+        return False
+    if fault == "missing":
+        return f"Required initialized database is missing or invalid: {owner}" in log
+    if fault == "wrong-owner" and f"Could not verify expected table {OWNERS[owner]}" not in log:
+        return False
+    return any("Database failed read-only startup verification:" in line and owner in line
+               for line in log.splitlines())
+
+
+@contextmanager
+def isolated_workspace(workspace, retained):
+    if retained.exists() or retained.is_symlink():
+        raise FileExistsError(retained)
+    workspace.rename(retained)
+    try:
+        yield
+    finally:
+        # Keep even failed private artifacts. Do not delete any unexpected
+        # files or overwrite the original while recovering the fixture path.
+        if workspace.exists() or workspace.is_symlink():
+            workspace.rename(retained.with_name(retained.name + "-interrupted"))
+        retained.rename(workspace)
+
+
+def run_refusals(base, snapshot, workspace, launch, recover=None):
+    base.mkdir()
+    evidence = base / "native-refusal.jsonl"
+    plan = fault_plan()
+    append_receipt(evidence, {"status": "started", "planned": plan})
+    completed = 0
+    original = main_images(workspace)
+    sealed = {name: image(snapshot / name) for name in snapshot_mapping()}
+    try:
+        with isolated_workspace(workspace, base / "original-workspace"):
+            for mode, owner, fault in plan:
+                case = base / f"{mode}-{owner}-{fault}"
+                case.mkdir()
+                materialize(snapshot, workspace)
+                saved = case / "original-role.db"
+                pristine = main_images(workspace)
+                original_role = inject(workspace, owner, fault, saved)
+                before = main_images(workspace)
+                code, log = launch(mode, workspace)
+                (case / "startup.log").write_text(log, encoding="utf-8")
+                after = main_images(workspace)
+                if (code != 1 or not refusal_diagnostic(owner, fault, log) or after != before or
+                        image(saved) != original_role):
+                    raise AssertionError(f"native refusal failed: {mode}/{owner}/{fault}, exit={code}")
+                for name in (".r2-cognitive-set-v1.pending", ".r2-database-set-provision-fresh-v1",
+                             ".r2-database-set-provision-legacy-v1", ".r2-database-set-provision-reserved-v1"):
+                    marker = workspace / "R2" / name
+                    if marker.exists() or marker.is_symlink():
+                        raise AssertionError(f"startup refusal created a provisioning witness: {name}")
+                # A read-only preflight may create transient empty WAL/SHM,
+                # but must not leave durable write payloads in any SQLite role.
+                for name in snapshot_mapping().values():
+                    path = workspace / name
+                    if path.suffix == ".db":
+                        for suffix in ("-wal", "-journal"):
+                            sidecar = path.with_name(path.name + suffix)
+                            if sidecar.exists() and image(sidecar)["size"]:
+                                raise AssertionError(f"unexpected SQLite write payload: {sidecar}")
+                target = workspace / "R2" / owner
+                if target.exists() or target.is_symlink():
+                    target.rename(case / "fault-payload.db")
+                saved.rename(target)
+                if main_images(workspace) != pristine:
+                    raise AssertionError("restored private native role differs from its original")
+                recovery = None
+                # One actual positive recovery per compile mode, on the final
+                # restored case for that mode, not another synthetic receipt.
+                if recover is not None and owner == tuple(OWNERS)[-1] and fault == FAULTS[-1]:
+                    recovery = recover(mode, workspace, case)
+                workspace.rename(case / "workspace")
+                append_receipt(evidence, {"status": "case-passed", "case": (mode, owner, fault),
+                                          "exit": code, "original_role": original_role,
+                                          "before": before, "after": after,
+                                          "restored": pristine, "recovery": recovery})
+                completed += 1
+        if main_images(workspace) != original or any(image(snapshot / name) != prior for name, prior in sealed.items()):
+            raise AssertionError("original workspace or sealed source changed")
+        append_receipt(evidence, {"status": "passed", "completed": completed, "expected": len(plan)})
+    except BaseException as error:
+        append_receipt(evidence, {"status": "failed", "completed": completed,
+                                  "next_case": plan[completed] if completed < len(plan) else None,
+                                  "type": type(error).__name__, "message": str(error)})
+        raise
+    return completed
+
+
+def seal_initialized(base, workspace):
+    # Lazy imports keep the original matrix independent of optional catalog
+    # experiments unless the explicit closure mode is requested.
+    from r2_cognitive_topology_report import audit
+    snapshot = base / "initialized-catalog-sealed"
+    paths = {f"Cognitive/{role}.db": workspace / f"cognitive-{role}.db" for role in ROLES}
+    original = main_images(workspace)
+    audit.create_snapshot_set(workspace / "R2", snapshot, cognitive_paths=paths)
+    seal = audit.verify_snapshot_manifest(snapshot)
+    if seal["status"] != "verified" or not seal["cognitive_configured"] or not set(snapshot_mapping()) <= set(seal["present"]):
+        raise ValueError("initialized catalog requires complete native and derived source set")
+    if main_images(workspace) != original:
+        raise ValueError("snapshot changed original source")
+    return snapshot, seal
+
+
+def capture_initialized_catalog(base, snapshot, seal):
+    from r2_cognitive_topology_report import audit, verified_topology_catalog
+    from r2_cognitive_split_index_experiment import EPISODIC
+    from r2_cognitive_topology_inventory import index_partition
+    report = verified_topology_catalog(snapshot, compare_original=True)
+    if report["snapshot_manifest_sha256"] != seal["manifest_sha256"]:
+        raise ValueError("catalog was not observed from the selected initialized snapshot")
+    report["proposed_index_partition"] = index_partition(
+        report["roles"]["index"], set(report["roles"]["index"]["tables"]) - EPISODIC)
+    if audit.verify_snapshot_manifest(snapshot) != seal:
+        raise ValueError("catalog inspection changed original source or seal")
+    with (base / "initialized-catalog.json").open("x", encoding="utf-8") as stream:
+        json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
+        stream.write("\n")
+    return report
+
+
+def run_closure(base, workspace, binaries, runtime_environment, recover=None):
+    snapshot, seal = seal_initialized(base, workspace)
+    catalog_status = "unverified"
+    catalog_error = None
+    try:
+        catalog = capture_initialized_catalog(base, snapshot, seal)
+        catalog_status = catalog["original_runtime_source_comparison"]["status"]
+    except Exception as error:
+        # A failed catalog inspection is not a reason to skip independent
+        # native refusal trials on an independently verified source seal.
+        catalog_error = {"type": type(error).__name__, "message": str(error)}
+        from r2_cognitive_topology_report import audit
+        if audit.verify_snapshot_manifest(snapshot) != seal:
+            raise ValueError("cannot use changed source seal for refusal trials") from error
+
+    def launch(mode, directory):
+        # The ordinary compatibility runner already owns the exact binaries.
+        # No model request is expected before a native startup refusal.
+        env = runtime_environment(directory, mode == "new-on")
+        child = subprocess.run([str(binaries[mode])], cwd=directory, env=env,
+                               input="exit\n", text=True, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, timeout=90)
+        return child.returncode, child.stdout
+
+    count = run_refusals(base / "native-refusal", snapshot, workspace, launch, recover)
+    from r2_cognitive_topology_report import audit
+    if audit.verify_snapshot_manifest(snapshot) != seal:
+        raise ValueError("refusal trials changed the original seal")
+    result = {"catalog_status": catalog_status, "catalog_error": catalog_error,
+            "native_refusal_cases": count, "expected_refusal_cases": len(fault_plan()),
+            "recovery_cases": len(MODES) if recover is not None else 0,
+            "scope": "candidate actual initialized three-role catalog and detached native refusal; not topology equivalence"}
+    with (base / "migration-closure.json").open("x", encoding="utf-8") as stream:
+        json.dump(result, stream, indent=2, sort_keys=True, allow_nan=False)
+        stream.write("\n")
+    return result

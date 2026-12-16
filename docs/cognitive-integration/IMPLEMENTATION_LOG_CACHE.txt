@@ -13012,3 +13012,23 @@ libpulse development metadata. No live deployment, production layout
 selection, model/startup change, main merge or deferred integration.
 
 870om | G11 source closure: opt-in six-scenario mixed workload, distinct historical source pairs, exact prior turn and observed model-input checks, failure propagation into paired comparison; default behavior unchanged. Four exact-blob scenario unit tests passed; exact updated writer verified with real SQLite override, no-write invalid override and default append. Mixed executable driver integration not executed; no full native build or gate upgrade. G11 open; 3/11 scoped passes, 5 partial, 3 open, G12 separately deferred.
+
+
+2026-12-16 UTC — P5 Phase G 870on (G01/G02 requirement closure source)
+Existing compatibility runner opt-in --migration-closure attaches actual
+initialized catalog collection and 30 candidate native refusal cases
+(5 owners x missing/malformed/wrong-owner x 2 compile modes), followed
+by two original positive foreground recovery cases. Original workspace
+and snapshot unchanged; every fault occurs in a disposable copy. Existing
+eight-transition default preserved. Catalog mismatch recorded separately;
+unchanged seal permits independent refusal trials. Actual native preflight
+diagnostics checked, no reset, role bytes/inodes, provisioning witness,
+prior native/durable history and derived tokens verified by the driver.
+Local exact new module/test blobs 38fe3d525a084bb1d0d68c188e4e4e6aa4436c53
+and 014bf8dbf4562b80cf14311335adbb8904a3e7d0 passed 3 unittest methods:
+30 SQLite fixture orchestration cases with mocked startup/recovery,
+unexpected write and wrong diagnostic refusal; minimal original
+owner-constants/append_receipt import shim. Full C executable and actual
+catalog not run. Integrated compatibility driver 543566656496dade5cc226e92d9fd358283c206d
+source reviewed. No gate upgrade; three scoped passes, five partial,
+three open, one deferred. No production topology selection or deployment.
