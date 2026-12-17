@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 import hashlib
 from pathlib import Path
 
-REVIEWED_SOURCE = "3479e8a8f405e28eed6b0e6e94b1444b95bf891e"
+REVIEWED_SOURCE = "8a0cd0c1e06a4af638d1914cd0c550c87b16e939"
 
 # Pin the reviewed initializer sources, not the test driver's Git revision.
 # A different candidate must reconcile source changes before claiming G02.
@@ -54,7 +54,7 @@ SOURCE_BLOBS = {
     "r2_ci_revision.h": "6bf4636c4fc94daad0e44e06fcb4d39d887ea483",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_thread.h": "8945f3c3ec85f030586dd765817712de08c52745",
-    "r2_ci_turn_feed.h": "83265f321763232c5c1a0ee0f1ad49226c1fb47a",
+    "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",
     "r2_ci_turn_scan.h": "3cacdf8f3fd19f9785752125caf682d7d32b8435",
     "r2_ci_workspace.h": "2788d1db22db5e1a8e32bc37bbfd3c739bc270ea",
 }
