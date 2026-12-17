@@ -302,3 +302,23 @@ IPv4 and IPv6 socket creation, Unix-domain binding and the pinned Ollama API wer
 The [ordinary initialized matrix](evidence/870tl/README.md#verified-ordinary-matrix-rollback-and-first-regeneration-rotation) completed 32/32 cases with the five-owner native-only template. The original prepared owner verified each stopped cut, refused incorrect publication, resumed the exact 53-source operation across both journal modes and replayed the committed result without a second delivery. All four registered ordinary prepared evidence/extended owner regressions passed. The same-source single-file ASan/UBSan run again passed the independent DELETE and WAL owner sequences, with leak checking disabled. Its earlier qualifying runs are still preserved.
 
 Original disabled storage and original three-role rollback were both verified from stopped one-file and four-role inputs. The complete 129-turn corpus survived with its exact history and duplicate identities, and both native shell memory writes were retained without changes to the experimental derived files during the disabled phase. The actual linked Diary and scripted host controls remain outstanding. G03-A3 and G04-A4 move B→P. The scoped initialized checkpoint receipts advance G07-A3/A4 to P while the qualifying G07-A2 template still awaits loopback. G08-A1/A2 move to P on the verified initialized common seed and executed matched subprocess stages. G11-A5 moves B→P on the first complete ordinary rotation. The fixed prerequisite inventory at this checkpoint is 15 executed, 28 partial and 12 blocked. The gate count remains 4/11.
+
+#### Verified extended durable handoff
+
+The initialized prepared storage matrix passed 32/32 ordinary and 32/32 ASan/UBSan cases. The native-only template omits the scripted action and linked Diary entry, so G07-A3/A4 retain partial status. G09-A9 moves to E on the retained original historical/candidate pending matrix, exact one-file DELETE/WAL child cuts, and the two initialized prepared journal modes with both builds. This covers the extended manifest boundary chain, including refused publish, refused ACK and idempotent replay. Leak-enabled execution is outstanding.
+
+G04-A3 and G09-A10 gained original executable storage recovery at both source- and destination-committed projection cuts in each build. The original prepared host preserved the exact two event anchors, delivered one matching projection receipt and acknowledged the staged cut. The script-driven new foreground turn, source-action receipt and full host validation remain required for those groups. The large history projection run reached its progress timeout before the duplicate events drained. The cut-specific runs used the original two-record native corpus and stopping conditions from the deterministic storage route. The [retained projection artifacts](evidence/870tl/README.md#sanitizer-checkpoint-matrix-and-original-projection-recovery) include both actual recovered database sets and separate sanitizer receipts.
+
+| Gate | Executed groups | Partial groups | Blocked groups |
+|---|---:|---:|---:|
+| G01 | 2 | 6 | 1 |
+| G02 | 9 | 0 | 0 |
+| G03 | 0 | 3 | 1 |
+| G04 | 0 | 4 | 1 |
+| G07 | 1 | 2 | 2 |
+| G08 | 0 | 2 | 3 |
+| G09 | 1 | 9 | 1 |
+| G11 | 3 | 1 | 3 |
+| **Total** | **16** | **27** | **12** |
+
+Source implementation remains 55/55. Acceptance remains 4/11 (36.36%), with G02, G05, G06 and G10 accepted and G12 deferred.
