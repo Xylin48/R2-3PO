@@ -11,6 +11,7 @@ typedef struct {
     R2CIPreparedExtendedFlight slot[R2_CI_EXTENDED_FLIGHTS];
     unsigned next;
     int discover_first;
+    uint64_t discovery_fallbacks;
 } R2CIPreparedExtendedPool;
 
 static inline int r2_ci_prepared_extended_pool_order(const R2CIPreparedExtendedPool *pool,
@@ -75,6 +76,7 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_pool_next(R
         }
         case R2_CI_PREPARED_REASON_VISIT_IDLE:
             if(active==R2_CI_EXTENDED_FLIGHTS) return R2_CI_PREPARED_EXT_LANE_IDLE;
+            pool->discovery_fallbacks++;
             break;
         case R2_CI_PREPARED_REASON_VISIT_WAIT:return R2_CI_PREPARED_EXT_LANE_WAIT;
         case R2_CI_PREPARED_REASON_VISIT_YIELDED:return R2_CI_PREPARED_EXT_LANE_YIELDED;

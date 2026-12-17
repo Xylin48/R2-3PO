@@ -175,3 +175,18 @@ previous source-route accounting, not regression of accepted behavior.
 Source review only; new regressions not executed. Continue independent
 manual implementation without requiring live R2, CI or complete
 executable validation.
+
+## 870sm source reconciliation update
+
+The named G11 source gap at 870sl (optional formation/reasoning
+operation outcomes and relevant scheduler empty fall-through probes)
+has now been implemented in all three original-host placements and
+connected to exact per-process and pre-restart report validation.
+See 870sm evaluation/cache log for the precise observation scope.
+11/11 = 100% identified eligible source package routes are present
+again, not proven implementation correctness or Phase G completion.
+The new regressions and complete original cases remain unexecuted.
+3/11 = 27.27% scoped acceptance unchanged; G11 remains open on
+acceptance. Continue any independently actionable workbook obligation
+identified by manual source tracing, without reopening completed work
+merely to expand the audit.

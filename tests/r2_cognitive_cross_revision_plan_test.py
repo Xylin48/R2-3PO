@@ -6,7 +6,7 @@ from r2_cognitive_cross_revision_plan import (
     cross_revision_plan, cross_revision_summary, evaluate_cross_revision,
 )
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
-from r2_cognitive_scheduler_lane_observation import LANES, SCOPE
+from r2_cognitive_scheduler_lane_observation import LANES, SCOPE, AUX_SCOPE, OPTIONAL_FIELDS, PROBE_FIELDS
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
 
 REVISIONS = {"baseline": "a"*40, "candidate": "b"*40}
@@ -17,6 +17,20 @@ def lane_fixture(layout):
              for name in LANES[layout]}
     lanes["maintenance"].update(attempts=3, progress=2)
     return {"layout": layout, "scope": SCOPE, "lanes": lanes, "attempts": 3}
+
+
+def scheduler_fixture(layout):
+    result = {"units": 3, "optional": 2}
+    if layout != "three-file":
+        result["model_attempts"] = 1
+    return result
+
+
+def aux_fixture(layout):
+    optional = {name: dict.fromkeys(OPTIONAL_FIELDS, 0) for name in ("formation", "reasoning")}
+    optional["formation"].update(visits=2, consumed=1, model_attempts=1, accepted=1)
+    optional["reasoning"].update(visits=2, consumed=1, preparation_progress=1)
+    return {"layout": layout, "scope": AUX_SCOPE, "optional": optional, "probes": dict.fromkeys(PROBE_FIELDS, 0)}
 
 
 def report_fixture(repeat=2, observer="paired", scenario=False):
@@ -41,11 +55,13 @@ def report_fixture(repeat=2, observer="paired", scenario=False):
                  "binary_sha256": entry["binary_sha256"], "template_manifest_sha256": "e"*64,
                  "seeded_native_identity": "f"*64, "common_source_preserved": True,
                  "telemetry": "historical-baseline" if legacy else "candidate",
-                 "scheduler": None if legacy or not enabled else {"units": 3},
+                 "scheduler": None if legacy or not enabled else scheduler_fixture(layout),
                  "scheduler_lanes": None if legacy or not enabled else lane_fixture(layout),
+                 "scheduler_aux": None if legacy or not enabled else aux_fixture(layout),
                  "topic_timing": None if legacy else {"native_selection": {"p95_ms": 3}},
-                 "restart": {"previous_scheduler": None if legacy or not enabled else {"units": 3},
+                 "restart": {"previous_scheduler": None if legacy or not enabled else scheduler_fixture(layout),
                              "previous_scheduler_lanes": None if legacy or not enabled else lane_fixture(layout),
+                             "previous_scheduler_aux": None if legacy or not enabled else aux_fixture(layout),
                              "foreground": {"topic_timing": None}} if scenario else None,
                  "drained": True if enabled else None, "drained_at_last_live_sample": True if enabled else None,
                  "native_writer": {"transactions_overlapping_foreground": 1,
@@ -115,6 +131,9 @@ class CrossRevisionPlanTests(unittest.TestCase):
             lambda r: next(x for x in r["results"] if x["scheduler_lanes"] is not None).update(scheduler_lanes=None),
             lambda r: next(x for x in r["results"] if x["scheduler_lanes"] is not None)["restart"].update(previous_scheduler_lanes=None),
             lambda r: next(x for x in r["results"] if x["source"] == "baseline").update(scheduler_lanes=lane_fixture("three-file")),
+            lambda r: next(x for x in r["results"] if x["scheduler_aux"] is not None).update(scheduler_aux=None),
+            lambda r: next(x for x in r["results"] if x["scheduler_aux"] is not None)["restart"].update(previous_scheduler_aux=None),
+            lambda r: next(x for x in r["results"] if x["source"] == "baseline").update(scheduler_aux=aux_fixture("three-file")),
             lambda r: r["failures"].append({"type": "fixture failure"}),
         ):
             altered = deepcopy(report)

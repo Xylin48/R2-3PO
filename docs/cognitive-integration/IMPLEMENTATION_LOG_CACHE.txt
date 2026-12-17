@@ -13662,3 +13662,23 @@ G11 source reconciliation reopened for these remaining granular
 observations; 10/11 complete identified packages, G11 source partial;
 acceptance unchanged 3/11 scoped passes. Continue independent source
 work without requiring a checkout or executable run.
+
+870sm — G11 optional and inner-probe observations, Volume V §09.
+Continue the named source gap reopened at 870sl. In each actual host
+count formation/reasoning callbacks, consumed opportunities, reported
+preparation progress, model-call attempts, and successful owner ACK/save.
+Preserve callbacks' original result, cadence, priority and ownership.
+Count actual empty recent/gap/projection/resume and shared-intent/
+extended-flight discovery fall-throughs where present, not final-lane
+inference. Include observations on actual empty first probe even when
+second probe yields/fails; do not change any saved visit cursor.
+Retain per-process/restart auxiliary receipts and check exact inventory,
+denominators, layout applicability and accepted/model relationship.
+Historical/disabled observations remain absent. Update G02 source
+identities; adjust full-state recovery fixtures to expect only the
+specific observed diagnostic increment, retaining all other equality.
+Manual source trace and repository edits; regression source added but
+no tests executed. Named 870sl source gap implemented; 11/11 identified
+package routes present, not correctness or executable acceptance.
+Scoped acceptance remains 3/11; G11 open. Resume workbook obligations,
+not execution-environment troubleshooting.

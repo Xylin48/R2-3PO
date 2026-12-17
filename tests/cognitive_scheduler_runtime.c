@@ -784,6 +784,9 @@ static void bounded_scheduler_pacing(void)
     assert(r2_ci_scheduler_pause_ms(0,0,1,0)==1000);
     assert(r2_ci_scheduler_pause_ms(0,1,0,0)==1000);
     assert(r2_ci_scheduler_pause_ms(0,1,1,1)==1000);
+    R2CIOptionalCount optional={0};
+    assert(!r2_ci_optional_observe(&optional,0));
+    assert(r2_ci_optional_observe(&optional,1)==1 && optional.visits==2 && optional.consumed==1);
     R2CISchedulerMetrics metrics={0};
     R2CISchedulerReport report={.recent_visited=1,.recent_offered=1,
         .metrics_lane=R2_CI_METRIC_RECENT,.metrics_progress=1};

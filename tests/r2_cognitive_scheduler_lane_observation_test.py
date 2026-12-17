@@ -3,6 +3,7 @@ import copy
 import unittest
 from r2_cognitive_scheduler_lane_observation import (
     LANES, scheduler_lane_observation, valid_lane_observation,
+    PROBE_FIELDS, scheduler_aux_observation, valid_aux_observation,
 )
 
 
@@ -55,6 +56,61 @@ class SchedulerLaneObservationTests(unittest.TestCase):
         altered = copy.deepcopy(result)
         del altered["lanes"]["formation"]
         self.assertFalse(valid_lane_observation(altered, "one-file", 3))
+
+
+def aux_rows(layout):
+    prefix = f"[R2 Scheduler Optional] layout={layout}"
+    return [
+        prefix + " lane=formation visits=3 consumed=2 preparation_progress=1 model_attempts=1 accepted=1",
+        prefix + " lane=reasoning visits=2 consumed=1 preparation_progress=0 model_attempts=1 accepted=0",
+        f"[R2 Scheduler Probes] layout={layout} " + " ".join(
+            f"{key}={int(key == 'recent_idle')}" for key in PROBE_FIELDS),
+    ]
+
+
+class SchedulerAuxObservationTests(unittest.TestCase):
+    def summary(self, layout):
+        summary = {"units": 4, "optional": 3}
+        if layout != "three-file":
+            summary["model_attempts"] = 2
+        return summary
+
+    def test_exact_optional_counts_and_layouts(self):
+        for layout in LANES:
+            result = scheduler_aux_observation("\n".join(aux_rows(layout)), True, layout, False, self.summary(layout))
+            self.assertTrue(valid_aux_observation(result, layout, self.summary(layout)))
+            self.assertEqual(result["optional"]["formation"]["accepted"], 1)
+            self.assertEqual(result["optional"]["reasoning"]["model_attempts"], 1)
+            self.assertEqual(result["probes"]["recent_idle"], 1)
+
+    def test_missing_duplicate_malformed_and_fabricated_counts(self):
+        layout = "four-file"
+        original = aux_rows(layout)
+        for altered in (original[:-1], [original[0], original[0], original[2]],
+                        [original[0].replace("accepted=1", "accepted=2"), *original[1:]],
+                        [original[0].replace("preparation_progress=1", "preparation_progress=2"), *original[1:]],
+                        [*original[:2], original[2].replace("projection_idle=0", "projection_idle=9")],
+                        [*original[:2], original[2].replace("recent_idle=1", "recent_idle=5")]):
+            with self.assertRaises(ValueError):
+                scheduler_aux_observation("\n".join(altered), True, layout, False, self.summary(layout))
+        for key in ("optional", "model_attempts"):
+            summary = self.summary(layout)
+            summary[key] += 1
+            with self.assertRaises(ValueError):
+                scheduler_aux_observation("\n".join(original), True, layout, False, summary)
+
+    def test_unsupported_probe_not_invented(self):
+        layout = "one-file"
+        rows = aux_rows(layout)
+        rows[-1] = rows[-1].replace("knowledge_fallback=0", "knowledge_fallback=1")
+        with self.assertRaises(ValueError):
+            scheduler_aux_observation("\n".join(rows), True, layout, False, self.summary(layout))
+
+    def test_uninstrumented_receipts(self):
+        self.assertIsNone(scheduler_aux_observation("", True, "three-file", True, None))
+        self.assertIsNone(scheduler_aux_observation("", False, "disabled", False, None))
+        with self.assertRaises(ValueError):
+            scheduler_aux_observation("\n".join(aux_rows("three-file")), True, "three-file", True, None)
 
 
 if __name__ == "__main__":

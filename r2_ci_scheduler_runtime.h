@@ -20,6 +20,46 @@
  * Paths and quotas are deployment choices, not native owner paths.
  * Opening the extension does not enroll native databases. */
 typedef int (*R2CIBoundsReader)(void *context,R2EvidenceBounds *out);
+
+/* Observations only: the worker owns these counters. Consumed optional
+ * opportunities are not synonymous with accepted reasoning or model calls.
+ * Preparation progress is the owner's returned progress status; accepted
+ * means a successful formation ACK or reasoning save, not generated text.
+ * Idle probes are counted at the actual fall-through boundary, not by
+ * guessing from the final dispatched lane. */
+typedef struct {
+    uint64_t visits,consumed,preparation_progress,model_attempts,accepted;
+} R2CIOptionalCount;
+enum {R2_CI_OPTIONAL_FORMATION=0,R2_CI_OPTIONAL_REASONING=1,R2_CI_OPTIONAL_COUNT=2};
+typedef struct {
+    uint64_t recent_idle,gap_idle,resume_empty,projection_idle,reasoning_projection_idle;
+    uint64_t knowledge_fallback,extended_fallback,discovery_fallback;
+} R2CIProbeMetrics;
+typedef struct {
+    R2CIOptionalCount optional[R2_CI_OPTIONAL_COUNT];
+    R2CIProbeMetrics probes;
+} R2CISchedulerAuxMetrics;
+static inline int r2_ci_optional_observe(R2CIOptionalCount *m,int used)
+{
+    m->visits++;m->consumed+=used!=0;return used;
+}
+static inline void r2_ci_scheduler_aux_emit(const R2CISchedulerAuxMetrics *m,const char *layout)
+{
+    static const char *const names[]={"formation","reasoning"};
+    for(unsigned i=0;i<R2_CI_OPTIONAL_COUNT;i++) {
+        const R2CIOptionalCount *c=&m->optional[i];
+        fprintf(stderr,"[R2 Scheduler Optional] layout=%s lane=%s visits=%" PRIu64
+            " consumed=%" PRIu64 " preparation_progress=%" PRIu64 " model_attempts=%" PRIu64
+            " accepted=%" PRIu64 "\n",layout,names[i],c->visits,c->consumed,
+            c->preparation_progress,c->model_attempts,c->accepted);
+    }
+    const R2CIProbeMetrics *p=&m->probes;
+    fprintf(stderr,"[R2 Scheduler Probes] layout=%s recent_idle=%" PRIu64 " gap_idle=%" PRIu64
+        " resume_empty=%" PRIu64 " projection_idle=%" PRIu64 " reasoning_projection_idle=%" PRIu64
+        " knowledge_fallback=%" PRIu64 " extended_fallback=%" PRIu64 " discovery_fallback=%" PRIu64 "\n",
+        layout,p->recent_idle,p->gap_idle,p->resume_empty,p->projection_idle,p->reasoning_projection_idle,
+        p->knowledge_fallback,p->extended_fallback,p->discovery_fallback);
+}
 /* Bounded, disposable in-flight freshness cursors. No source text,
  * transaction, new worker or durable inference state lives here.
  * Waiters are discovered by the existing finite receipt round. */
@@ -45,6 +85,7 @@ typedef struct {
     int64_t extended_after,extended_through;
     int extended_turn, resume_extended_enabled, resume_extended_due;
     R2CIExtendedFlights extended_flights;
+    R2CISchedulerAuxMetrics observation;
 } R2CISchedulerRuntime;
 typedef enum {
     R2_CI_SCHED_ERROR=-1,R2_CI_SCHED_IDLE=0,R2_CI_SCHED_UNIT,
@@ -762,6 +803,7 @@ static inline int r2_ci_scheduler_extended_next_mode(R2CISchedulerRuntime *s,R2C
             return r2_ci_scheduler_extended_flight_step(s,selected,free_slot,read,source,out);
         }
         if(active==R2_CI_EXTENDED_FLIGHTS) return 0;
+        s->observation.probes.discovery_fallback++;
     }
     if(active==R2_CI_EXTENDED_FLIGHTS) return -1;
     if(yield && yield(yield_ctx)) {
@@ -816,9 +858,12 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
         R2CIExtendedFlights flights=s->extended_flights;
         int rc=extended_first?r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out):
             r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out);
-        if(!rc && !out->intent_id)
+        if(!rc && !out->intent_id) {
+            if(extended_first) s->observation.probes.extended_fallback++;
+            else s->observation.probes.knowledge_fallback++;
             rc=extended_first?r2_ci_scheduler_knowledge_next_mode(s,read,source,yield,yield_ctx,out):
                 r2_ci_scheduler_extended_next_mode(s,read,source,yield,yield_ctx,out);
+        }
         if(rc==R2_CI_INTENT_YIELDED) {
             /* The first kind may have reached the end of an empty
              * round before the second yielded. Neither attempted a
@@ -1112,6 +1157,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             out->metrics_lane=R2_CI_METRIC_RECENT;out->metrics_progress=out->recent_visited!=0;
             out->status=recent;return out->status;
         }
+        s->observation.probes.recent_idle++;
     }
     if(s->resume_extended_due) {
         unsigned slot=r2_ci_scheduler_active_extended_slot(s);
@@ -1129,6 +1175,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             if(rc>=0) out->status=R2_CI_SCHED_UNIT;
             return out->status;
         }
+        s->observation.probes.resume_empty++;
     }
     int idle_gap_probe=0;
     if(!s->ticks_until_gap) {
@@ -1167,6 +1214,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
                 return out->status;
             }
         }
+        s->observation.probes.gap_idle++;
     }
     out->metrics_lane=0; /* an idle gap probe can fall through */
     if(s->reasoning_enabled && !s->ticks_until_intent) {

@@ -119,6 +119,9 @@ static int pool_case(R2CIPreparedConnections *p,const size_t quota[5],Fixture *f
             pool.discover_first=1;retained=pool;selected=0;
             if(r2_ci_test_rollback_install(p->work,&fault,2)) return -1;
             n=r2_ci_prepared_extended_pool_next(p,quota,&pool,reader,f,NULL,NULL,&selected);
+            /* The empty discovery was observed even though the resumed
+               flight failed to release. Its ownership must still be exact. */
+            retained.discovery_fallbacks++;
             if(r2_ci_test_rollback_release(p->work,&fault) || n!=R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED ||
                 selected!=active_ids[active] || memcmp(&pool,&retained,sizeof(pool)) || f->reads!=before) return -1;
             pool.visit=visit;pool.discover_first=discover;

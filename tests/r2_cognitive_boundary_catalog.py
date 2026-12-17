@@ -12,9 +12,9 @@ import re
 
 # Exact reviewed candidate source blobs, verified against branch 08d869a.
 SOURCE_BLOBS = {
-    "r2.c": "9727c740e3ee6d755019c8a885b153162c53dad3",
+    "r2.c": "cd30223c3ae34fb4a477a73c46f57601aebaa2fa",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
-    "r2_ci_scheduler_runtime.h": "3ab5b6422caaeed8160a5442aaab0aebdc55e99b",
+    "r2_ci_scheduler_runtime.h": "9e93a1bea4b0ca4b2b54c0f72d599f9db220c74b",
     "r2_ci_turn_bridge.h": "d179984de1fd2d8e66d8e7969884f72fafc8af29",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
     "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",
@@ -67,7 +67,8 @@ BOUNDARIES = (
      (NATIVE, ("queue", "ci_formation_offer"), ("index", "ci_formation_result ci_candidate ci_candidate_evidence ci_candidate_cue")),
      "Read exact pending offer, replay existing result or prepare actual model input; commit checked formation result; recheck binding before queue finish."),
     ("concept_checkpoint",
-     (("r2.c", "r2_cognitive_reasoning_tick"), ("r2_ci_concept_thread.h", "r2_ci_concept_checkpoint_save_using")),
+     (("r2.c", "r2_cognitive_reasoning_tick"), ("r2.c", "r2_cognitive_reasoning_tick_impl"),
+      ("r2_ci_concept_thread.h", "r2_ci_concept_checkpoint_save_using")),
      (NATIVE, ("queue", "ci_queue_meta"), ("index", "ci_source_revision ci_candidate ci_candidate_evidence"),
       ("workspace", "ci_thread ci_concept_checkpoint ci_concept_reasoning ci_concept_reasoning_source")),
      "Select bound workspace thread and observed index/native review; prepare exact model input; commit checked checkpoint/accepted reasoning in workspace."),

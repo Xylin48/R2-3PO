@@ -318,3 +318,17 @@ granularity (10/11 source packages without identified gaps), acceptance
 3/11 scoped unchanged. Verify actual HEAD; continue the remaining
 independent source obligations and relevant G03/G04/G08/G09 paths,
 rather than resuming archive-download attempts or harness-only audits.
+
+### 870sm continuation checkpoint
+
+The G11 source gap named at 870sl is implemented: all original-host
+optional formation/reasoning callback visits, consumed opportunities,
+reported preparation progress, model attempts and owner acceptance;
+actual relevant idle/fallback probes; separate restart receipts and
+cross-revision reconciliation. Source regressions added; no runtime
+execution. 11/11 identified source routes, not correctness; 3/11 scoped
+acceptance unchanged. Continue from actual verified branch tip.
+Work from the workbook, use manual original owner/state/transaction
+tracing and complete independent source requirements; do not stop to
+request a checkout or rely on executable tests. Keep creator's direct
+instructions distinct from supervisor's review directives.

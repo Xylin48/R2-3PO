@@ -4169,3 +4169,60 @@ Trace next independent G11 optional/inner observation obligations and
 G03/G04/G08/G09 native ownership and failure paths in dependency order.
 No main merge, deployment, production stores, CI/PR reliance, topology
 selection or deferred integration.
+
+### 870sm — G11 optional opportunities and actual fall-through observations
+
+Complete the explicitly remaining 870sl source granularity. All three
+original-host placements now observe each formation and reasoning
+callback at its existing entry/return wrapper. Preserve the original
+consumed boolean and interleave/cooldown behavior. At actual owner
+boundaries, count preparation progress (including committed gap,
+bounded audit/stage, and owner-reported formation progress), model
+invocation attempts, and successful formation acknowledgement or
+reasoning checkpoint save. A generated reply, canceled model request,
+invalid model output, or consumed waiting visit is not an accepted
+decision. Preparation status is not a count of committed rows.
+The previous aggregate optional and experimental model_attempts totals
+remain unchanged and reconcile to these separated per-operation counts.
+
+Trace actual scheduler fall-throughs: three-file empty recent visit,
+gap probe, inactive resumed-flight check, shared knowledge/extended
+empty first lane and empty extended discovery preceding active-flight
+resume; four-file equivalents plus outer and inner current-projection
+checks and optional reasoning projection preflight; one-file empty
+recent and empty discovery preceding active-flight resume. Counters
+record observed fall-through even when a subsequent operation fails or
+yields. They do not replace or advance a restored cursor, record every
+SQL statement, or represent all inner owner operations as separate
+scheduler units. No new persistent storage, inference, scheduling
+decision, native owner or topology selection.
+
+The comparison receipt now includes both optional operation rows and
+the named probe inventory, separately per process including the
+pre-restart process. Require exact identities, nonnegative integer
+counts, sum(consumed)==existing optional count, preparation plus model
+attempts bounded by consumed, successful owner acceptance bounded by
+attempts, and experimental model-attempt reconciliation. Check bounded
+probe counts and layout applicability. Historical baseline and disabled
+trials retain missing telemetry; do not invent comparable observations.
+No previous aggregate scheduler field removed.
+
+Manually traced include visibility, original/experimental callback
+paths, actual owner return codes, first/second intent restoration and
+prepared extended pool recovery. Two existing C recovery fixtures
+compare complete scheduler or pool state byte-for-byte: after an actual
+empty first probe, only the expected diagnostic counter increment is
+added to the comparison copy. Cursor, lane, identity and flight
+equality checks remain intact. Added Python receipt and cross-revision
+regression cases and C optional-count control. Updated G02 exact
+source-blob ledger and reasoning callback implementation symbol.
+No executable tests or compilation performed in this workload.
+
+The specific independent source gap identified at 870sl is now
+implemented and connected. Restore 11/11 identified package route
+coverage under the source reconciliation's stated definition; this
+does not prove all source correct, all observations exhaustive or
+workbook acceptance. Scoped acceptance remains 3/11, five partial,
+three open; G12 deferred. No runtime acceptance or performance result.
+Creator requires continued manual development; do not condition
+independent implementation on Work Mode or full native execution.

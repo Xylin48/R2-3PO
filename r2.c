@@ -17941,9 +17941,10 @@ static int r2_cognitive_turn_discovery(void *opaque,R2EvidenceOwner owner,
  * inventing another reflection. Cadence is provisional, not a truth rule.
  * The same r2_model_generate path used by existing private reasoning
  * owns Ollama cancellation and the shared text-model gate. */
-static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
+static int r2_cognitive_reasoning_tick_impl(R2CISchedulerRuntime *runtime,
                                       uint64_t now, uint64_t *last_attempt, int *attempted)
 {
+    R2CIOptionalCount *metric=&runtime->observation.optional[R2_CI_OPTIONAL_REASONING];
     R2CIRecurrent *r = &runtime->recurrent;
     R2CIConceptSelection *s = &r->selection;
     if (!runtime->reasoning_enabled || !s->thread || s->result == R2_CI_CONCEPT_REFRESH_PROGRESS) return 0;
@@ -17968,6 +17969,7 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
             advanced = r2_ci_extended_stage_step(&r->maintenance, runtime->work, runtime->queue,
                 runtime->index, s->thread, s->version) == 1;
         if (advanced) {
+            metric->preparation_progress++;
             r2_ci_recurrent_release_concept(r);
             return 1;
         }
@@ -17988,6 +17990,7 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         r2_ci_reasoning_input_release(&input);
         return 1;
     }
+    if (prepared == R2_CI_REASON_GAP_COMMITTED) metric->preparation_progress++;
     int predict = 512;
     if (prepared != 1 ||
         r2_fit_complete_input(strlen(system) + (input.json ? strlen(input.json) : 0),
@@ -17995,7 +17998,7 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
         r2_ci_reasoning_input_release(&input);
         r2_ci_recurrent_release_concept(r);return 1;
     }
-    *last_attempt = now;*attempted = 1;
+    *last_attempt = now;*attempted = 1;metric->model_attempts++;
     char *answer = r2_model_generate(system, input.json, predict);
     if (answer && !shutting_down) {
         struct json_object *root = r2_parse_complete_json_object(answer, strlen(answer), NULL, NULL);
@@ -18008,12 +18011,13 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
             R2CIConceptResult rc = r2_ci_reasoning_save(&r->maintenance,
                 runtime->work, runtime->queue, runtime->index, s, &decision,
                 r2_ci_owner_reader, NULL, &saved);
-            if (rc == R2_CI_CONCEPT_OK)
+            if (rc == R2_CI_CONCEPT_OK) {
+                metric->accepted++;
                 fprintf(stderr, "[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64
                     " committed%s.\n", saved.id, saved.version,
                     decision.polarity ? "; classification pending delivery" :
                     decision.knowledge.kind ? "; knowledge decision pending delivery" : "");
-            else
+            } else
                 fprintf(stderr, "[R2 Cognitive] Concept reasoning checkpoint not committed (result %d).\n", (int)rc);
         } else if (parsed)
             fprintf(stderr, "[R2 Cognitive] Concept reasoning returned no valid attributed decision; original checkpoint retained.\n");
@@ -18029,9 +18033,10 @@ static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
  * interval. A null proposal is a valid committed result; malformed or
  * canceled inference leaves the opportunity pending. No second worker,
  * conversation mutation, action dispatch or generated observation. */
-static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
+static int r2_cognitive_formation_tick_impl(R2CISchedulerRuntime *runtime,
                                       uint64_t now, uint64_t *last_attempt, int *attempted)
 {
+    R2CIOptionalCount *metric=&runtime->observation.optional[R2_CI_OPTIONAL_FORMATION];
     const uint64_t interval = (uint64_t)THINK_INTERVAL * 1000U;
     if (!runtime->reasoning_enabled ||
         (*attempted && (now < *last_attempt || now - *last_attempt < interval)) ||
@@ -18046,7 +18051,10 @@ static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
         fprintf(stderr, "[R2 Cognitive] Formation opportunity could not be processed; durable state retained.\n");
         return 0;
     }
-    if (next != R2_CI_FORM_NEXT_INPUT) return 1;
+    if (next != R2_CI_FORM_NEXT_INPUT) {
+        if(next==R2_CI_FORM_NEXT_PROGRESS) metric->preparation_progress++;
+        return 1;
+    }
     const char *system = R2_CI_FORMATION_SYSTEM;
     char *data = r2_ci_formation_json(&input);
     int predict = 512;
@@ -18062,7 +18070,7 @@ static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
         runtime->formation_through = before_through;
         free(data);return 1;
     }
-    *last_attempt = now;*attempted = 1;
+    *last_attempt = now;*attempted = 1;metric->model_attempts++;
     char *answer = r2_model_generate(system, data, predict);
     free(data);
     if (answer && !shutting_down && !r2_cognitive_scheduler_yield(NULL)) {
@@ -18071,16 +18079,30 @@ static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
         if (root && !r2_ci_formation_parse(&input, root, &decision)) {
             int rc = r2_ci_scheduler_formation_accept(runtime, &input, &decision,
                 r2_ci_owner_reader, NULL, &result);
-            if (!rc)
+            if (!rc) {
+                metric->accepted++;
                 fprintf(stderr, "[R2 Cognitive] Formation opportunity %" PRId64
                     " decided (provisional candidate %" PRId64 ").\n", input.offer.id, result.candidate);
-            else
+            } else
                 fprintf(stderr, "[R2 Cognitive] Formation return incomplete (result %d); opportunity retained.\n", rc);
         } else
             fprintf(stderr, "[R2 Cognitive] No valid formation decision; opportunity retained.\n");
         if (root) json_object_put(root);
     }
     free(answer);return 1;
+}
+
+static int r2_cognitive_reasoning_tick(R2CISchedulerRuntime *runtime,
+    uint64_t now,uint64_t *last_attempt,int *attempted)
+{
+    int used=r2_cognitive_reasoning_tick_impl(runtime,now,last_attempt,attempted);
+    return r2_ci_optional_observe(&runtime->observation.optional[R2_CI_OPTIONAL_REASONING],used);
+}
+static int r2_cognitive_formation_tick(R2CISchedulerRuntime *runtime,
+    uint64_t now,uint64_t *last_attempt,int *attempted)
+{
+    int used=r2_cognitive_formation_tick_impl(runtime,now,last_attempt,attempted);
+    return r2_ci_optional_observe(&runtime->observation.optional[R2_CI_OPTIONAL_FORMATION],used);
 }
 
 static void r2_cognitive_scheduler_open(R2CISchedulerRuntime *runtime)
@@ -18349,6 +18371,7 @@ static void *post_turn_scheduler(void *opaque)
             m->lanes[R2_CI_RECURRENT_KNOWLEDGE],m->lanes[R2_CI_RECURRENT_REFRESH],
             m->lanes[R2_CI_RECURRENT_CONCEPT],m->lanes[R2_CI_RECURRENT_CONCEPT_SOURCE]);
         r2_ci_lane_metrics_emit(&m->dispatch,"three-file",R2_CI_METRIC_INTENT_LAST);
+        r2_ci_scheduler_aux_emit(&cognitive.observation,"three-file");
     }
     atomic_store(&cognitive_formation_ready, 0);
     atomic_store(&cognitive_context_ready, 0);

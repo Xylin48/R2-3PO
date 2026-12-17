@@ -129,8 +129,9 @@ static int r2_prepared_host_model_due(const R2PreparedHostExperiment *h,uint64_t
  * cadence. Foreground may admit an offer or read a context during model
  * inference. Exact input/offer readback by the original prepared owners
  * rejects any stale return; neither operation treats text as an action. */
-static int r2_prepared_host_formation_tick(R2PreparedHostExperiment *h,uint64_t now)
+static int r2_prepared_host_formation_tick_impl(R2PreparedHostExperiment *h,uint64_t now)
 {
+    R2CIOptionalCount *metric=&h->scheduler.observation.optional[R2_CI_OPTIONAL_FORMATION];
     if(!r2_prepared_host_model_due(h,now) || r2_cognitive_scheduler_yield(NULL)) return 0;
     R2CIFormationInput in={0};R2CIPreparedFormationLaneReport report={0};
     pthread_mutex_lock(&prepared_host_lock);
@@ -139,6 +140,7 @@ static int r2_prepared_host_formation_tick(R2PreparedHostExperiment *h,uint64_t 
         r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,&in,&report);
     pthread_mutex_unlock(&prepared_host_lock);
     if(n!=R2_CI_PREPARED_TICK_INPUT) {
+        if(n==R2_CI_PREPARED_TICK_PROGRESS) metric->preparation_progress++;
         if(n==R2_CI_PREPARED_TICK_BLOCKED || n==R2_CI_PREPARED_TICK_ERROR ||
             n==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             fprintf(stderr,"[R2 Cognitive] Prepared formation opportunity incomplete (%d).\n",(int)n);
@@ -154,7 +156,7 @@ static int r2_prepared_host_formation_tick(R2PreparedHostExperiment *h,uint64_t 
         pthread_mutex_unlock(&prepared_host_lock);
         free(data);return 1;
     }
-    h->attempted=1;h->last_attempt=now;h->model_attempts++;
+    h->attempted=1;h->last_attempt=now;h->model_attempts++;metric->model_attempts++;
     char *answer=r2_model_generate(R2_CI_FORMATION_SYSTEM,data,predict);
     free(data);
     if(answer && !shutting_down && !r2_cognitive_scheduler_yield(NULL)) {
@@ -167,18 +169,20 @@ static int r2_prepared_host_formation_tick(R2PreparedHostExperiment *h,uint64_t 
                 rc=r2_ci_prepared_scheduler_formation_accept(&h->placement,&h->scheduler,&in,&decision,
                     r2_ci_owner_reader,NULL,&result);
             pthread_mutex_unlock(&prepared_host_lock);
-            if(rc==R2_CI_PREPARED_FORM_ACKED)
+            if(rc==R2_CI_PREPARED_FORM_ACKED) {
+                metric->accepted++;
                 fprintf(stderr,"[R2 Cognitive] Formation opportunity %" PRId64 " decided (provisional candidate %" PRId64 ").\n",
                     in.offer.id,result.candidate);
-            else fprintf(stderr,"[R2 Cognitive] Prepared formation return incomplete (result %d); opportunity retained.\n",(int)rc);
+            } else fprintf(stderr,"[R2 Cognitive] Prepared formation return incomplete (result %d); opportunity retained.\n",(int)rc);
         } else fprintf(stderr,"[R2 Cognitive] No valid formation decision; opportunity retained.\n");
         if(root) json_object_put(root);
     }
     free(answer);return 1;
 }
 
-static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t now)
+static int r2_prepared_host_reasoning_tick_impl(R2PreparedHostExperiment *h,uint64_t now)
 {
+    R2CIOptionalCount *metric=&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING];
     if(!h->reasoning || r2_cognitive_scheduler_yield(NULL)) return 0;
     R2CIReasoningInput in={0};
     pthread_mutex_lock(&prepared_host_lock);
@@ -186,6 +190,7 @@ static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t 
         r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,1,r2_prepared_host_model_due(h,now),&in);
     pthread_mutex_unlock(&prepared_host_lock);
     if(n!=R2_CI_PREPARED_TICK_INPUT) {
+        if(n==R2_CI_PREPARED_TICK_PROGRESS) metric->preparation_progress++;
         r2_ci_reasoning_input_release(&in);
         return n==R2_CI_PREPARED_TICK_PROGRESS || n==R2_CI_PREPARED_TICK_YIELDED;
     }
@@ -198,7 +203,7 @@ static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t 
         pthread_mutex_unlock(&prepared_host_lock);
         r2_ci_reasoning_input_release(&in);return 1;
     }
-    h->attempted=1;h->last_attempt=now;h->model_attempts++;
+    h->attempted=1;h->last_attempt=now;h->model_attempts++;metric->model_attempts++;
     char *answer=r2_model_generate(R2_CI_REASONING_SYSTEM,in.json,predict);
     struct json_object *root=answer?r2_parse_complete_json_object(answer,strlen(answer),NULL,NULL):NULL;
     pthread_mutex_lock(&prepared_host_lock);
@@ -206,14 +211,26 @@ static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t 
         R2CIThread saved={0};
         R2CIPreparedReasonSaveStatus rc=r2_ci_prepared_scheduler_reasoning_accept(&h->placement,&h->scheduler,
             &in,root,r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,&saved);
-        if(rc==R2_CI_PREPARED_REASON_SAVE_COMMITTED)
+        if(rc==R2_CI_PREPARED_REASON_SAVE_COMMITTED) {
+            metric->accepted++;
             fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);
-        else fprintf(stderr,"[R2 Cognitive] Prepared concept reasoning checkpoint not committed (result %d).\n",(int)rc);
+        } else fprintf(stderr,"[R2 Cognitive] Prepared concept reasoning checkpoint not committed (result %d).\n",(int)rc);
     }
     r2_ci_recurrent_release_concept(&h->scheduler.core.recurrent);
     pthread_mutex_unlock(&prepared_host_lock);
     if(root) json_object_put(root);
     free(answer);r2_ci_reasoning_input_release(&in);return 1;
+}
+
+static int r2_prepared_host_formation_tick(R2PreparedHostExperiment *h,uint64_t now)
+{
+    int used=r2_prepared_host_formation_tick_impl(h,now);
+    return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_FORMATION],used);
+}
+static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t now)
+{
+    int used=r2_prepared_host_reasoning_tick_impl(h,now);
+    return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING],used);
 }
 
 static int r2_prepared_host_backlog_locked(const R2PreparedHostExperiment *h)
@@ -331,6 +348,10 @@ static void r2_layout_host_close(void)
             h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
             h->slices,h->fast_slices,h->foreground_skips);
         r2_ci_lane_metrics_emit(&h->dispatch,"four-file",R2_CI_METRIC_PROJECTION);
+        R2CISchedulerAuxMetrics observation=h->scheduler.observation;
+        observation.probes.projection_idle+=h->scheduler.core.projection_idle_probes;
+        observation.probes.discovery_fallback=h->scheduler.extended.discovery_fallbacks;
+        r2_ci_scheduler_aux_emit(&observation,"four-file");
     }
     if(r2_ci_prepared_connections_close(&h->placement))
         fprintf(stderr,"[R2 Cognitive] Prepared fixture close failed; owner retained.\n");

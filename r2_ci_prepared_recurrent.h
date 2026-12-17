@@ -16,6 +16,7 @@ typedef struct {
     R2CIPreparedManifest identity;
     size_t quota[5];
     int ready;
+    uint64_t projection_idle_probes;
 } R2CIPreparedRecurrent;
 typedef enum {
     R2_CI_PREPARED_TICK_ERROR=-1,R2_CI_PREPARED_TICK_IDLE=0,
@@ -208,6 +209,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedC
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedTickStatus rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,out);
     if(rc!=R2_CI_PREPARED_TICK_IDLE) return rc;
+    s->projection_idle_probes++;
     out->step.lane=lane;
     rc=R2_CI_PREPARED_TICK_IDLE;
     if(lane==R2_CI_RECURRENT_MAINTENANCE) {

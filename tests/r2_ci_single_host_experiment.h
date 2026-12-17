@@ -155,8 +155,9 @@ static int r2_single_host_due(const R2SingleHostExperiment *h,uint64_t now)
     return h->reasoning && (!h->attempted || (now>=h->last_attempt && now-h->last_attempt>=interval));
 }
 
-static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
+static int r2_single_host_formation_tick_impl(R2SingleHostExperiment *h,uint64_t now)
 {
+    R2CIOptionalCount *metric=&h->scheduler.observation.optional[R2_CI_OPTIONAL_FORMATION];
     if(!r2_single_host_due(h,now) || r2_cognitive_scheduler_yield(NULL)) return 0;
     R2CIFormationInput in={0};
     pthread_mutex_lock(&single_host_lock);
@@ -164,7 +165,10 @@ static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
     R2CIFormationNext n=r2_ci_single_file_formation_next(&h->scheduler,r2_ci_owner_reader,NULL,
         r2_cognitive_scheduler_yield,NULL,&in);
     pthread_mutex_unlock(&single_host_lock);
-    if(n!=R2_CI_FORM_NEXT_INPUT) return n==R2_CI_FORM_NEXT_PROGRESS || n==R2_CI_FORM_NEXT_YIELDED;
+    if(n!=R2_CI_FORM_NEXT_INPUT) {
+        if(n==R2_CI_FORM_NEXT_PROGRESS) metric->preparation_progress++;
+        return n==R2_CI_FORM_NEXT_PROGRESS || n==R2_CI_FORM_NEXT_YIELDED;
+    }
     char *data=r2_ci_formation_json(&in);int predict=512;
     if(!data || r2_fit_complete_input(strlen(R2_CI_FORMATION_SYSTEM)+(data?strlen(data):0),
         r2_ollama_context_tokens(),&predict)) {free(data);return 1;}
@@ -173,7 +177,7 @@ static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
         h->scheduler.formation_after=after;h->scheduler.formation_through=through;
         pthread_mutex_unlock(&single_host_lock);free(data);return 1;
     }
-    h->attempted=1;h->last_attempt=now;h->model_attempts++;
+    h->attempted=1;h->last_attempt=now;h->model_attempts++;metric->model_attempts++;
     char *answer=r2_model_generate(R2_CI_FORMATION_SYSTEM,data,predict);free(data);
     struct json_object *root=answer?r2_parse_complete_json_object(answer,strlen(answer),NULL,NULL):NULL;
     R2CIFormationDecision decision={0};R2CIFormationResult result={0};
@@ -181,8 +185,8 @@ static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
         pthread_mutex_lock(&single_host_lock);
         if(!r2_cognitive_scheduler_yield(NULL)) {
             int rc=r2_ci_single_file_formation_accept(h->db,&h->expected,&in,&decision,r2_ci_owner_reader,NULL,&result);
-            if(!rc) fprintf(stderr,"[R2 Cognitive] Formation opportunity %" PRId64 " decided (provisional candidate %" PRId64 ").\n",
-                in.offer.id,result.candidate);
+            if(!rc) {metric->accepted++;fprintf(stderr,"[R2 Cognitive] Formation opportunity %" PRId64 " decided (provisional candidate %" PRId64 ").\n",
+                in.offer.id,result.candidate);}
         }
         pthread_mutex_unlock(&single_host_lock);
     }
@@ -190,15 +194,17 @@ static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
     free(answer);return 1;
 }
 
-static int r2_single_host_reasoning_tick(R2SingleHostExperiment *h,uint64_t now)
+static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t now)
 {
+    R2CIOptionalCount *metric=&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING];
     if(!h->reasoning || r2_cognitive_scheduler_yield(NULL)) return 0;
     pthread_mutex_lock(&single_host_lock);
     R2CISingleSelection *v=&h->selected;
     if(!v->selection.thread) {pthread_mutex_unlock(&single_host_lock);return 0;}
     if(v->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
         R2CIConceptRefreshResult n=r2_ci_single_file_selection_step(v,r2_ci_owner_reader,NULL);
-        if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS && n!=R2_CI_CONCEPT_REFRESH_COMPLETE) *v=(R2CISingleSelection){0};
+        if(n==R2_CI_CONCEPT_REFRESH_PROGRESS || n==R2_CI_CONCEPT_REFRESH_COMPLETE) metric->preparation_progress++;
+        else *v=(R2CISingleSelection){0};
         pthread_mutex_unlock(&single_host_lock);return 1;
     }
     R2CIThread thread={0};R2CIReasoningInput metadata={0};
@@ -216,7 +222,7 @@ static int r2_single_host_reasoning_tick(R2SingleHostExperiment *h,uint64_t now)
             if(!advanced && audit==R2_CI_EXT_AUDIT_COMPLETE)
                 advanced=r2_ci_single_file_stage_build(h->db,&h->expected,v->selection.thread,
                     v->selection.version,manifest)==1;
-            if(advanced) goto release;
+            if(advanced) {metric->preparation_progress++;goto release;}
         }
     }
     if(thread.stage>0 && thread.state!=R2_CI_THREAD_SUSPENDED && v->checkpoint.version==thread.version &&
@@ -227,6 +233,7 @@ static int r2_single_host_reasoning_tick(R2SingleHostExperiment *h,uint64_t now)
     if(n!=1) {
         r2_ci_reasoning_input_release(&in);
         if(n==R2_CI_REASON_YIELDED) {pthread_mutex_unlock(&single_host_lock);return 1;}
+        if(n==R2_CI_REASON_GAP_COMMITTED) metric->preparation_progress++;
         goto release;
     }
     pthread_mutex_unlock(&single_host_lock);
@@ -236,19 +243,30 @@ static int r2_single_host_reasoning_tick(R2SingleHostExperiment *h,uint64_t now)
         r2_ollama_context_tokens(),&predict)) {
         r2_ci_reasoning_input_release(&in);pthread_mutex_lock(&single_host_lock);goto release;
     }
-    h->attempted=1;h->last_attempt=now;h->model_attempts++;
+    h->attempted=1;h->last_attempt=now;h->model_attempts++;metric->model_attempts++;
     char *answer=r2_model_generate(R2_CI_REASONING_SYSTEM,in.json,predict);
     struct json_object *root=answer?r2_parse_complete_json_object(answer,strlen(answer),NULL,NULL):NULL;
     pthread_mutex_lock(&single_host_lock);
     if(root && !shutting_down && !r2_cognitive_scheduler_yield(NULL)) {
         R2CIThread saved={0};
         R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save(v,&in,root,r2_ci_owner_reader,NULL,&saved);
-        if(rc==R2_CI_CONCEPT_OK) fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);
+        if(rc==R2_CI_CONCEPT_OK) {metric->accepted++;fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);}
     }
     if(root) json_object_put(root);
     free(answer);r2_ci_reasoning_input_release(&in);
 release:
     *v=(R2CISingleSelection){0};pthread_mutex_unlock(&single_host_lock);return 1;
+}
+
+static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
+{
+    int used=r2_single_host_formation_tick_impl(h,now);
+    return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_FORMATION],used);
+}
+static int r2_single_host_reasoning_tick(R2SingleHostExperiment *h,uint64_t now)
+{
+    int used=r2_single_host_reasoning_tick_impl(h,now);
+    return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING],used);
 }
 
 static int r2_single_host_backlog_locked(const R2SingleHostExperiment *h)
@@ -348,6 +366,7 @@ static void r2_layout_host_close(void)
             h->yielded,h->optional,h->model_attempts,h->work_ms,h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
             h->slices,h->fast_slices,h->foreground_skips);
         r2_ci_lane_metrics_emit(&h->dispatch,"one-file",R2_CI_SINGLE_LANE_RECENT);
+        r2_ci_scheduler_aux_emit(&h->scheduler.observation,"one-file");
     }
     if(r2_single_host_close_locked(h)) fprintf(stderr,"[R2 Cognitive] Single fixture close failed; owner retained.\n");
     pthread_mutex_unlock(&single_host_lock);

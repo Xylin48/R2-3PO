@@ -22,6 +22,7 @@ typedef struct {
     R2CIPreparedMaintenanceVisits maintenance;
     unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
     int recent_due,extended_first,extended_due;
+    R2CISchedulerAuxMetrics observation;
 } R2CIPreparedScheduler;
 typedef enum {
     R2_CI_PREPARED_SCHED_RECURRENT=1,R2_CI_PREPARED_SCHED_PROJECTION,
@@ -139,9 +140,12 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
         int first=s->extended_first;
         rc=first?r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0):
             r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out);
-        if(rc==R2_CI_PREPARED_TICK_IDLE && !out->receipt)
+        if(rc==R2_CI_PREPARED_TICK_IDLE && !out->receipt) {
+            if(first) s->observation.probes.extended_fallback++;
+            else s->observation.probes.knowledge_fallback++;
             rc=first?r2_ci_prepared_scheduler_knowledge(p,s,read,native,yield,yield_ctx,out):
                 r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0);
+        }
         /* The first lane may have completed only an empty identity
            round before the fallback hit recovery. Preserve both cursors
            on interruption; active sweep/flight ownership stays local. */
@@ -184,6 +188,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     if(rc!=R2_CI_PREPARED_TICK_IDLE) {
         out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;
     }
+    s->observation.probes.projection_idle++;
     R2CICoordinator *owner=&s->core.recurrent.maintenance;
     if(!s->core.source.attached && !s->ticks_until_feed) {
         out->lane=R2_CI_PREPARED_SCHED_FEED;
@@ -203,6 +208,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
             s->core.recurrent.recent_queue_work=1;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->recent_due=0;
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
+        s->observation.probes.recent_idle++;
     }
     if(s->extended_due) {
         int active=r2_ci_prepared_extended_pool_active(&s->extended);
@@ -215,6 +221,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
             return out->status=rc;
         }
         s->extended_due=0;
+        s->observation.probes.resume_empty++;
     }
     int idle_gap_probe=0;
     if(!s->ticks_until_gap) {
@@ -226,6 +233,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
             s->ticks_until_gap=feed_interval;
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
         idle_gap_probe=1;
+        s->observation.probes.gap_idle++;
     }
     if(!s->ticks_until_intent) {
         out->lane=R2_CI_PREPARED_SCHED_INTENT;
@@ -301,6 +309,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     R2CIPreparedRecurrentReport projection={0};
     R2CIPreparedTickStatus recovery=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&projection);
     if(recovery!=R2_CI_PREPARED_TICK_IDLE) return recovery;
+    s->observation.probes.reasoning_projection_idle++;
     /* Give the original completed extended synthesis its bounded audit
        and stage opportunities before exposing an adoption option. */
     if(v->extended.progress.session.start && !v->extended.next.ref &&

@@ -32,6 +32,7 @@ typedef struct {
     int discover_first;
     int host_recent,recent_due,recent_manual;
     R2CITurnScan recent;
+    R2CISchedulerAuxMetrics observation;
 } R2CISingleScheduler;
 typedef struct {
     R2CISingleLane lane;
@@ -127,6 +128,7 @@ static inline int r2_ci_single_file_extended_visit(R2CISingleScheduler *s,
         if(n<0) return -1;
         if(n==1) slot=free_slot;
         else if(active==R2_CI_EXTENDED_FLIGHTS) return 0;
+        else s->observation.probes.discovery_fallback++;
     }
     if(slot==R2_CI_EXTENDED_FLIGHTS) return -1;
     if(!selected) selected=s->flights[slot].freshness.receipt;
@@ -377,6 +379,7 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
             out->status=recent<0?R2_CI_RECURRENT_BLOCKED:recent==2?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_PROGRESS;
             return 0;
         }
+        s->observation.probes.recent_idle++;
     }
     R2CISingleLane lane=s->next;out->lane=lane;
     s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);

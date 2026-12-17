@@ -73,3 +73,77 @@ def scheduler_lane_observation(log, enabled, layout, legacy_telemetry, summary):
     if not valid_lane_observation(record, layout, summary.get("units")):
         raise ValueError("scheduler lane counters or denominator differ")
     return record
+
+AUX_SCOPE = "optional host callback outcomes and actual idle fall-through probes; not durable rows or inference tokens"
+OPTIONAL_FIELDS = ("visits", "consumed", "preparation_progress", "model_attempts", "accepted")
+PROBE_FIELDS = ("recent_idle", "gap_idle", "resume_empty", "projection_idle",
+                "reasoning_projection_idle", "knowledge_fallback", "extended_fallback", "discovery_fallback")
+OPTIONAL_ROW = re.compile(
+    r"layout=(one-file|three-file|four-file) lane=(formation|reasoning) "
+    + " ".join(name + r"=([0-9]+)" for name in OPTIONAL_FIELDS)
+)
+PROBE_ROW = re.compile(
+    r"layout=(one-file|three-file|four-file) "
+    + " ".join(name + r"=([0-9]+)" for name in PROBE_FIELDS)
+)
+
+
+def valid_aux_observation(record, layout, summary):
+    if (layout not in LANES or not isinstance(summary, dict) or
+            any(type(summary.get(k)) is not int or summary[k] < 0 for k in ("units", "optional")) or
+            not isinstance(record, dict) or set(record) != {"layout", "scope", "optional", "probes"} or
+            record["layout"] != layout or record["scope"] != AUX_SCOPE):
+        return False
+    optional, probes = record["optional"], record["probes"]
+    if (not isinstance(optional, dict) or set(optional) != {"formation", "reasoning"} or
+            not isinstance(probes, dict) or set(probes) != set(PROBE_FIELDS) or
+            any(type(v) is not int or v < 0 for v in probes.values())):
+        return False
+    for counts in optional.values():
+        if (not isinstance(counts, dict) or set(counts) != set(OPTIONAL_FIELDS) or
+                any(type(v) is not int or v < 0 for v in counts.values()) or
+                counts["consumed"] > counts["visits"] or
+                counts["preparation_progress"] + counts["model_attempts"] > counts["consumed"] or
+                counts["accepted"] > counts["model_attempts"]):
+            return False
+    if sum(c["consumed"] for c in optional.values()) != summary["optional"]:
+        return False
+    if layout != "three-file":
+        if (type(summary.get("model_attempts")) is not int or
+                sum(c["model_attempts"] for c in optional.values()) != summary["model_attempts"]):
+            return False
+    if layout != "four-file" and (probes["projection_idle"] or probes["reasoning_projection_idle"]):
+        return False
+    if layout == "one-file" and any(probes[k] for k in
+            ("gap_idle", "resume_empty", "knowledge_fallback", "extended_fallback")):
+        return False
+    units = summary["units"]
+    return (all(probes[k] <= units for k in ("recent_idle", "gap_idle", "resume_empty", "discovery_fallback")) and
+            probes["knowledge_fallback"] + probes["extended_fallback"] <= units and
+            probes["projection_idle"] <= 2 * units and
+            probes["reasoning_projection_idle"] <= optional["reasoning"]["visits"])
+
+
+def scheduler_aux_observation(log, enabled, layout, legacy_telemetry, summary):
+    optional_rows = re.findall(r"\[R2 Scheduler Optional\] ([^\r\n]*)", log)
+    probe_rows = re.findall(r"\[R2 Scheduler Probes\] ([^\r\n]*)", log)
+    if legacy_telemetry or not enabled:
+        if optional_rows or probe_rows:
+            raise ValueError("optional/probe telemetry present for uninstrumented trial")
+        return None
+    if len(optional_rows) != 2 or len(probe_rows) != 1:
+        raise ValueError("optional/probe inventory incomplete")
+    optional = {}
+    for row in optional_rows:
+        m = OPTIONAL_ROW.fullmatch(row)
+        if not m or m[1] != layout or m[2] in optional:
+            raise ValueError("optional lane identity differs")
+        optional[m[2]] = dict(zip(OPTIONAL_FIELDS, map(int, m.groups()[2:])))
+    m = PROBE_ROW.fullmatch(probe_rows[0])
+    if not m or m[1] != layout:
+        raise ValueError("scheduler probe identity differs")
+    record = {"layout": layout, "scope": AUX_SCOPE, "optional": optional,
+              "probes": dict(zip(PROBE_FIELDS, map(int, m.groups()[1:])))}
+    if not valid_aux_observation(record, layout, summary):
+        raise ValueError("optional/probe counters or denominator differ")
+    return record
