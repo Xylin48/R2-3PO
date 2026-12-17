@@ -4,6 +4,7 @@
 #include "r2_ci_reasoning_model.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
@@ -138,9 +139,13 @@ static void pending_rounds(R2CIRecurrent *r,sqlite3 *work,sqlite3 *queue,sqlite3
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL;
-    char path[]="/tmp/r2-ci-reasoning-XXXXXX";int fd=mkstemp(path);assert(fd>=0 && !close(fd));
-    assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(":memory:",&idx) &&
-        !sqlite3_open(":memory:",&queue) && !sqlite3_open(path,&work));
+    char dir[]="/tmp/r2-ci-reasoning-XXXXXX";assert(mkdtemp(dir));
+    char path[256],ip[256],qp[256];
+    assert(snprintf(path,sizeof(path),"%s/work",dir)>0);
+    assert(snprintf(ip,sizeof(ip),"%s/index",dir)>0);
+    assert(snprintf(qp,sizeof(qp),"%s/queue",dir)>0);
+    assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(ip,&idx) &&
+        !sqlite3_open(qp,&queue) && !sqlite3_open(path,&work));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
         "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
@@ -185,12 +190,22 @@ int main(void)
     assert(scalar(work,"SELECT count(*) FROM ci_concept_reasoning_source;")==2 && !scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;"));
     R2CIReasoningReceipt receipt={0};
     assert(r2_ci_reasoning_pending_read(work,0,&receipt)==1 && receipt.decision.considered_count==2);
-    assert(!sqlite3_close(work) && !sqlite3_open(path,&work));
+    assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx));
+    work=queue=idx=NULL;
+    assert(!sqlite3_open(path,&work) && !sqlite3_open(qp,&queue) && !sqlite3_open(ip,&idx));
     assert(r2_ci_runtime_prepare(&r,work,queue,idx,quota)==R2_CI_PREPARE_OK);
     sql(work,"CREATE TRIGGER block_ack BEFORE UPDATE ON ci_concept_reasoning BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_reasoning_pending_step(&r.maintenance,work,queue,idx,0,reader,src,&receipt)==-1);
     assert(scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==1 && scalar(work,"SELECT status FROM ci_concept_reasoning;")==R2_CI_REASON_PENDING);
     sql(work,"DROP TRIGGER block_ack;");
+    /* Restart all three durable owners at the committed classification,
+       before source acknowledgement. No destination row may be replayed. */
+    assert(sqlite3_get_autocommit(work) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(idx));
+    assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx));
+    work=queue=idx=NULL;
+    assert(!sqlite3_open(path,&work) && !sqlite3_open(qp,&queue) && !sqlite3_open(ip,&idx));
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,quota)==R2_CI_PREPARE_OK);
+    assert(scalar(idx,"SELECT count(*) FROM ci_candidate_evidence;")==1 && scalar(work,"SELECT status FROM ci_concept_reasoning;")==R2_CI_REASON_PENDING);
     /* The destination already committed. An acknowledgement must not
        rewrite the exact historical decision or any supplied premise. */
     R2CIReasoningReceipt original={0},restored={0};
@@ -294,6 +309,6 @@ int main(void)
     assert(r2_ci_reasoning_input_current(&r.maintenance,work,queue,idx,&s,&in,reader,src)==0);
     r2_ci_reasoning_input_release(&in);
     pending_rounds(&r,work,queue,idx,src,&a,&b);
-    assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
+    assert(!sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path) && !unlink(ip) && !unlink(qp) && !rmdir(dir));
     puts("Native selected concept reasoning return fixture passed.");return 0;
 }
