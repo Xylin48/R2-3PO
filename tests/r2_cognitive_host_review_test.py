@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from r2_cognitive_host_review import review_choice, verify_review, ROOTS, PAGES, ASSESS, SYNTH, ADOPT
+from r2_cognitive_host_review import review_choice, verify_review, review_pass_timing, ROOTS, PAGES, ASSESS, SYNTH, ADOPT
 
 BASE, CANDIDATE, THREAD = 100, 2, 3
 GEN = b"g" * 16
@@ -64,6 +64,8 @@ def fixture(db):
     db.execute("INSERT INTO ci_extended_decision_v1 VALUES(?,?,?,?)", (rid,SEAL,2,ADOPT))
     db.execute("INSERT INTO ci_concept_reasoning VALUES(?,?,?,?)", (rid,1,ADOPT,THREAD))
     records.append(observed(request(ROOTS,integrated=ROOTS)))
+    for i, record in enumerate(records):
+        record["request_elapsed_ns"] = i * 1_000_000
     return records
 
 
@@ -90,6 +92,30 @@ class HostReviewTests(unittest.TestCase):
             result = verify_review(db, records, THREAD, CANDIDATE, BASE, GEN)
             self.assertEqual((result["assessments"], result["synthesis_pages"]), (53,27))
             self.assertEqual(result["roots"][0], [101,1])
+            timing = result["pass_timing"]
+            self.assertEqual(timing["passes"], [{"review_pass": 1, "root_offers": ROOTS,
+                "first_root_offer_ns": 0, "last_root_offer_ns": 52_000_000,
+                "first_complete_offer_ns": 53_000_000, "first_offer_to_completion_lower_ns": 52_000_000,
+                "first_offer_to_completion_upper_ns": 53_000_000}])
+            self.assertEqual(timing["synthesis_to_adoption_offer_ns"], 27_000_000)
+
+    def test_pass_timing_requires_ordered_complete_offers(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            records = fixture(db)
+            for position in (0, ROOTS-1, ROOTS, len(records)-1):
+                with self.subTest(position=position), self.assertRaises(ValueError):
+                    review_pass_timing(records[:position]+records[position+1:], CANDIDATE, BASE)
+            for bad in (None, True, -1, 1):
+                changed = [dict(r) for r in records]
+                changed[3]["request_elapsed_ns"] = bad
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    review_pass_timing(changed, CANDIDATE, BASE)
+            # Repeated offers are not new roots; a delayed repeat cannot
+            # shorten the observed first-to-visible interval.
+            repeated = dict(records[0], request_elapsed_ns=500_000)
+            result = review_pass_timing([records[0], repeated, *records[1:]], CANDIDATE, BASE)
+            self.assertEqual(result["passes"][0]["root_offers"], ROOTS)
+            self.assertEqual(result["passes"][0]["first_offer_to_completion_upper_ns"], 53_000_000)
 
     def test_missing_observed_choice_is_not_acceptance(self):
         with closing(sqlite3.connect(":memory:")) as db:
