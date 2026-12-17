@@ -46,6 +46,9 @@ def exercise(binary, seed, receipt, kind, journal, stale, replay_binary=None):
             dbs = source, target, work, queue
             for db in (*dbs, native):
                 assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+            # Establish the native read view before taking byte receipts.
+            # The initial WAL read can create an empty sidecar.
+            native.execute("SELECT count(*) FROM sqlite_schema").fetchone()
             quota = work.execute("SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta").fetchone()
             args = [binary, str(manifest), str(native_dir), str(work_path), str(queue_path),
                     str(split / "episodic.db"), str(split / "knowledge.db"), str(native_path)]

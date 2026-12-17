@@ -37,6 +37,9 @@ def exercise(binary, seed, journal, scenario):
             dbs = source, target, work, queue
             for db in (*dbs, native):
                 assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+            # Establish the native read view before taking byte receipts.
+            # The initial WAL read can create an empty sidecar.
+            native.execute("SELECT count(*) FROM sqlite_schema").fetchone()
             schema = schema_hash(source)
             base = rows_hash(source, schema)
             quota = work.execute("SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta").fetchone()
@@ -146,6 +149,9 @@ def exercise_pool(binary, seed, journal):
             dbs = source, target, work, queue
             for db in (*dbs, native):
                 assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+            # Establish the native read view before taking byte receipts.
+            # The initial WAL read can create an empty sidecar.
+            native.execute("SELECT count(*) FROM sqlite_schema").fetchone()
             schema = schema_hash(source)
             base = rows_hash(source, schema)
             quota = work.execute("SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta").fetchone()
