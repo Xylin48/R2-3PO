@@ -144,6 +144,61 @@ def verified_choices(records, candidate, native_base, *, defer):
             yield record, request, request["extended_semantic_review"], answer
 
 
+
+def review_pass_timing(records, candidate, native_base, *, defer=False):
+    """Measure each exact fixture pass from the original observed offers.
+
+    The durable assessment/retry/synthesis/adoption receipts are checked
+    separately by verify_review. These intervals start at the first root
+    offer, not the unobserved creation of the session. The final assessment
+    commits between its offer and the first fully visited offer; neither
+    the HTTP response nor this interval is itself a commit timestamp.
+    One ModelObservation clock spans both process phases.
+    """
+    passes = (1, 2) if defer else (1,)
+    roots = {n: {} for n in passes}
+    finished = {n: [] for n in passes}
+    synthesis, adoption = [], []
+    final_pass = passes[-1]
+    previous = -1
+    for record, request, stage, answer in verified_choices(records, candidate, native_base, defer=defer):
+        stamp = record.get("request_elapsed_ns")
+        if type(stamp) is not int or stamp < previous or stamp < 0:
+            raise ValueError("invalid review offer chronology")
+        previous = stamp
+        n = stage["review_pass"]
+        if "extended_review" in answer:
+            roots[n].setdefault(stage["visited_roots"], stamp)
+        elif answer.get("extended_retry") is True:
+            finished[n].append(stamp)
+        elif "extended_synthesis" in answer and stage["integrated_rationales"] == 0:
+            finished[n].append(stamp)
+            synthesis.append(stamp)
+        elif "knowledge" in answer:
+            adoption.append(stamp)
+    rows = []
+    previous_end = -1
+    for n in passes:
+        if set(roots[n]) != set(range(ROOTS)) or not finished[n]:
+            raise ValueError("incomplete review pass offer inventory")
+        stamps = [roots[n][i] for i in range(ROOTS)]
+        end = min(finished[n])
+        if stamps != sorted(stamps) or not previous_end <= stamps[0] <= stamps[-1] <= end:
+            raise ValueError("review pass offer order differs")
+        rows.append({"review_pass": n, "root_offers": ROOTS,
+                     "first_root_offer_ns": stamps[0], "last_root_offer_ns": stamps[-1],
+                     "first_complete_offer_ns": end,
+                     "first_offer_to_completion_lower_ns": stamps[-1]-stamps[0],
+                     "first_offer_to_completion_upper_ns": end-stamps[0]})
+        previous_end = end
+    if not synthesis or not adoption or min(synthesis) != rows[-1]["first_complete_offer_ns"] or min(adoption) < min(synthesis):
+        raise ValueError("complete synthesis/adoption offer timing missing")
+    return {"scope": "verified fixture offers on one trial clock; completion visibility bounds, not commit timestamps",
+            "passes": rows, "final_review_pass": final_pass,
+            "first_synthesis_offer_ns": min(synthesis), "first_adoption_offer_ns": min(adoption),
+            "synthesis_to_adoption_offer_ns": min(adoption)-min(synthesis)}
+
+
 def deferred_restart_choice(payload, candidate, native_base, *, before_restart):
     answer = review_choice(payload, candidate, native_base, defer=True)
     if answer is None or not before_restart:
@@ -406,4 +461,5 @@ def verify_review(db, records, thread, candidate, native_base, generation, *, de
             "roots": [[a[1], a[2]] for a in assessments],
             "synthesis_ranges": [[r[0], r[1]] for r in synthesis],
             "candidate": candidate, "adoption_receipt": receipt, "adoption_seal": seal.hex(),
+            "pass_timing": review_pass_timing(records, candidate, native_base, defer=defer),
             **({"retry": retry} if defer else {})}
