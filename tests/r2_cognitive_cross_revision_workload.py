@@ -84,8 +84,10 @@ def execute(output, revisions, args, sources):
                 verify_template(common)
                 root.mkdir(parents=True)
                 os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
+                instrumentation = ({"sqlite_contention": True} if source != "baseline" and
+                                   getattr(args, "sqlite_profile", False) else {})
                 binary = fixture.compile_core(root, source_root=sources[source],
-                                              accelerate_reflection=False, **layout_flags(layout))
+                                              accelerate_reflection=False, **layout_flags(layout), **instrumentation)
                 entry["binary_sha256"] = digest(binary)
                 stage = "trial"
                 entry["stage"] = stage
