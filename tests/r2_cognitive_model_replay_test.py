@@ -9,7 +9,8 @@ import tempfile
 import threading
 import unittest
 
-from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_model_observation import (ModelObservation, ORIGINAL_CONVERSATION_OPENING,
+    canonical_bytes, transcript_receipt)
 from r2_cognitive_compatibility_common import BASELINE
 from r2_cognitive_cross_revision_plan import cross_revision_plan
 from r2_cognitive_model_quality import prepare, summarize_review
@@ -46,14 +47,14 @@ class ReplayTests(unittest.TestCase):
             sources[2] = {"event": 4, "user": self.plan[1][1], "reply": REPLY}
         for n, layout in enumerate(LAYOUTS):
             enabled = layout != "disabled"
-            observer = ModelObservation("original policy")
+            observer = ModelObservation(ORIGINAL_CONVERSATION_OPENING)
             observer.set_phase("initial_process")
             receipts = []
             for i, (kind, marker) in enumerate(self.plan):
                 if i == 6:
                     observer.set_phase("restart_process")
                 payload = {"model": MODEL, "stream": False, "options": {"num_ctx": 8192},
-                           "messages": [{"role": "system", "content": "original policy " + layout},
+                           "messages": [{"role": "system", "content": ORIGINAL_CONVERSATION_OPENING + " " + layout},
                                         {"role": "user", "content": marker}]}
                 self.payloads.append(payload)
                 ordinal = observer.begin(payload)
@@ -136,6 +137,40 @@ class ReplayTests(unittest.TestCase):
         transcript.write_bytes(transcript.read_bytes() + b" ")
         with self.assertRaisesRegex(ValueError, "digest differs"):
             select_requests(transcript, trial)
+
+    def test_foreground_replay_reclassifies_request_and_preserves_historical_format(self):
+        transcript = self.root / "1" / "disabled" / "model-transcript.json"
+        trial = self.report["results"][0]
+        original = transcript.read_bytes()
+        data = json.loads(original)
+        for timed in (False, True):
+            legacy = deepcopy(data)
+            if not timed:
+                for row in legacy["records"]:
+                    del row["request_elapsed_ns"]
+            payload = canonical_bytes(legacy)
+            transcript.write_bytes(payload)
+            receipt = deepcopy(trial["model_observation"])
+            receipt.pop("reasoning_offers")
+            receipt["sha256"] = hashlib.sha256(payload).hexdigest()
+            restored = dict(trial, model_observation=receipt)
+            self.assertEqual(len(select_requests(transcript, restored)), len(self.plan))
+        # A self-consistent receipt can still contain a falsified stage.
+        # The former replay path trusted the supplied stage labels.
+        forged = deepcopy(data)
+        forged["records"][0]["stage"] = "other"
+        payload = canonical_bytes(forged)
+        transcript.write_bytes(payload)
+        receipt = transcript_receipt(transcript, forged["records"], payload)
+        with self.assertRaisesRegex(ValueError, "request identity or order"):
+            select_requests(transcript, dict(trial, model_observation=receipt))
+        # Cognitive metadata is not a quality rating, but when supplied it
+        # must describe the same actual transcript.
+        transcript.write_bytes(original)
+        receipt = deepcopy(trial["model_observation"])
+        receipt["reasoning_offers"]["summary"]["requests"] = 1
+        with self.assertRaisesRegex(ValueError, "measurement receipt differs"):
+            select_requests(transcript, dict(trial, model_observation=receipt))
 
     def test_refuses_incomplete_or_mismatched_matrix(self):
         self.report["results"][1]["seeded_native_identity"] = "d" * 64
