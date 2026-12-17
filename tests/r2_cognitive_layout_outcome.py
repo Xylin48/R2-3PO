@@ -13,6 +13,7 @@ import os
 import shutil
 import sqlite3
 import stat
+import struct
 
 STAGES = ("ci_extended_manifest_v1", "ci_extended_frame_v1", "ci_extended_verify_v1")
 
@@ -159,13 +160,25 @@ def original(path):
         return d, frames
 
 
+def stage_checksum(identity, position, cursor):
+    # Match r2_ci_stage_checksum: the header and independent verifier
+    # use the same encoding but bind to the manifest ID and seal respectively.
+    domain = b"R2CI-stage-v1"
+    return hashlib.sha256(
+        struct.pack(">Q", len(domain)) + domain + struct.pack(">Q", len(identity)) + identity
+        + struct.pack(">QQ", position, len(cursor)) + cursor
+    ).digest()
+
+
 def validate_stage(frames, d):
     headers, payloads, verified = frames
     if (len(headers) != 1 or len(verified) != 1 or
             headers[0][0] != d[2] or headers[0][5] != d[3] or
-            verified[0] != (d[2], *headers[0][2:5], 1) or
             type(headers[0][2]) is not int or headers[0][2] <= 0 or
-            len(payloads) != headers[0][2] or
+            type(headers[0][3]) is not bytes or len(payloads) != headers[0][2] or
+            headers[0][4] != stage_checksum(d[2], headers[0][2], headers[0][3]) or
+            verified[0] != (d[2], headers[0][2], headers[0][3],
+                            stage_checksum(d[3], headers[0][2], headers[0][3]), 1) or
             any(row[0] != d[2] or row[1] != i or type(row[1]) is not int or
                 type(row[2]) is not int or row[2] not in (1, 2)
                 for i, row in enumerate(payloads, 1))):

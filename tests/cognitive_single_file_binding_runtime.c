@@ -462,8 +462,9 @@ static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,cons
         if(r2_ci_single_file_reasoning_parse_save_mode(v,&in,response,gap_reader,reader,
                 exercise_selection_yield,&gate,saved)!=R2_CI_CONCEPT_RETRY ||
             gate.calls!=stop || saved->id || (stop<=2 && reader->reads!=reads) ||
-            !sqlite3_get_autocommit(db) || r2_ci_thread_load(db,original->id,&current)!=1 ||
-            !r2_ci_thread_equal(&current,original) ||
+            !sqlite3_get_autocommit(db) ||
+            r2_ci_single_file_reasoning_preflight(db,&v->expected,original->id,original->version,&continuation)!=1 ||
+            !r2_ci_thread_equal(&continuation.thread,original) ||
             r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || before!=after)
             goto done;
     }
@@ -471,8 +472,9 @@ static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,cons
     R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved);
     int cleared=sqlite3_set_authorizer(db,NULL,NULL);
     if(rc!=R2_CI_CONCEPT_ERROR || cleared!=SQLITE_OK || saved->id ||
-        !sqlite3_get_autocommit(db) || r2_ci_thread_load_tx(db,original->id,&current)!=1 ||
-        !r2_ci_thread_equal(&current,original) ||
+        !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_reasoning_preflight(db,&v->expected,original->id,original->version,&continuation)!=1 ||
+        !r2_ci_thread_equal(&continuation.thread,original) ||
         r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || before!=after)
         goto done;
     if(r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved)!=R2_CI_CONCEPT_OK ||
