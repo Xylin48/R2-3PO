@@ -15,6 +15,7 @@ from r2_cognitive_workload_receipts import comparison_evidence, projection_compl
 from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation
+from r2_cognitive_model_observation import verify_model_transcript
 from r2_cognitive_workload_scenarios import scenario_coverage
 
 
@@ -49,7 +50,7 @@ def failure(stage, error):
             "traceback": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
 
 
-def validate_result(result, enabled, observer, layout=None, template=None):
+def validate_result(result, enabled, observer, layout=None, template=None, *, artifact_root=None):
     expected_layout = layout or ("three-file" if enabled else "disabled")
     if (type(result) is not dict or "trial" in result or result.get("enabled") is not enabled or
             result.get("drain_observer") != (observer if enabled else "none") or
@@ -70,6 +71,9 @@ def validate_result(result, enabled, observer, layout=None, template=None):
         raise ValueError("matched workload semantic backlog evidence incomplete or inconsistent")
     if not enabled and result.get("semantic_backlog") is not None:
         raise ValueError("disabled workload reported semantic backlog evidence")
+    if artifact_root is not None and (template is not None or result.get("model_observation") is not None):
+        verify_model_transcript(artifact_root, result.get("model_observation"),
+                                strict=template is not None, enabled=enabled)
     # Do not mark a result completed if the retained evidence cannot be
     # represented by the same strict JSON contract as the final report.
     json.dumps(result, allow_nan=False)
@@ -178,7 +182,7 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
                     stage = "result-validation"
                     entry["stage"] = stage
                     persist()
-                    validate_result(result, enabled, observer, layout, template)
+                    validate_result(result, enabled, observer, layout, template, artifact_root=base)
                     entry.update(status="completed", stage="completed", result_index=len(results))
                     results.append({"trial": repetition, **result})
                 except Exception as error:
