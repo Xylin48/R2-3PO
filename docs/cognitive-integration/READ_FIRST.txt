@@ -93,6 +93,38 @@ CREATOR-APPROVED DEVELOPMENT WORKFLOW — 14 December 2026
   approval. A real limitation must be disclosed; do not fabricate work,
   promise background execution, or count unexecuted cases as passing.
 
+
+17 DECEMBER 2026 — PHASE G ACCEPTANCE CONTINUATION
+
+  Current Phase G branch: phase-g/migration-resource-evaluation-2026-12-13.
+  Verify actual HEAD before editing. The historical branch below is not
+  the active development reference.
+
+  Read the dated Volume III companion note through Audit 870td
+  (workbook update 9f14e55a), PHASE_G_SOURCE_OBLIGATIONS.md and
+  PHASE_G_ACCEPTANCE_CLOSURE.md, then reconcile newer execution records.
+  Historical cache-log review completed at 870t0; do not restart it.
+  The fixed source inventory reached 55/55 at 870t4. Source completion
+  is provisional and does not imply executable correctness.
+  Scoped acceptance remains 3/11 (27.27%). G12 remains deferred.
+  Prioritize closing the eight outstanding gates using their fixed
+  prerequisite IDs and evidence conditions. No new criteria, no
+  acceptance promotion based on counts of detached tests alone.
+
+  G02 is the current dependency-directed target. Through 870td,
+  detached original initializer evidence includes eight owner groups
+  and four of five native files; the full initialized sealed artifact
+  has not been produced. Continue Reality and the original remaining
+  dependencies; consult the Volume III source-traced order.
+  The native set marker precedes later Visual and scheduler startup,
+  and is not a complete catalog verdict. Preserve raw evidence when
+  available; if a new environment lacks scratch artifacts, disclose
+  that and recover exact dependencies rather than assuming persistence.
+  Existing Alternate-Self storage verification is not authorization
+  for deferred subsystem integration.
+
+  This dated workbook note adds no execution claim or gate credit.
+
 ILLUSTRATED WORKBOOK — 9 December 2026
 
 Each volume now contains numbered plain-text figures with companion SVG
