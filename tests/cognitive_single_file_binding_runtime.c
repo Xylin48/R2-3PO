@@ -1372,8 +1372,8 @@ static int exercise_extended_cut(sqlite3 *db,const R2CISingleFileExpected *expec
         R2CISingleTransferResult n=r2_ci_single_file_stage_transfer(db,expected,receipt-1,receipt,&selected);
         if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK) goto done;
         ok=!reader.reads && (idle?(n==R2_CI_SINGLE_TRANSFER_IDLE && !selected):
-            (selected==receipt && (deny_ack?(n==R2_CI_SINGLE_TRANSFER_ERROR && fault.denied>0):
-             n==R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED)));
+            (deny_ack?(n==R2_CI_SINGLE_TRANSFER_ERROR && !selected && fault.denied>0):
+             (selected==receipt && n==R2_CI_SINGLE_TRANSFER_ACKNOWLEDGED)));
         goto done;
     }
     for(int unit=0;unit<1024;unit++) {
