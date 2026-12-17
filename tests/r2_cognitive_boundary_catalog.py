@@ -10,9 +10,11 @@ import hashlib
 from pathlib import Path
 import re
 
-# Exact reviewed candidate source blobs, verified against branch 08d869a.
+# Exact reviewed candidate source blobs; native acceptance and reader added in 870t2.
 SOURCE_BLOBS = {
     "r2.c": "cd30223c3ae34fb4a477a73c46f57601aebaa2fa",
+    "Log.c": "65c7ef7cef875d67903c58cb576b0588d9373d80",
+    "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_scheduler_runtime.h": "9e93a1bea4b0ca4b2b54c0f72d599f9db220c74b",
     "r2_ci_turn_bridge.h": "d179984de1fd2d8e66d8e7969884f72fafc8af29",
@@ -29,7 +31,7 @@ SOURCE_BLOBS = {
 
 # These are the owning objects relevant to the cross-role contract, not a
 # replacement for the complete table/index/trigger/FK declaration inventory.
-NATIVE = ("r2_memory.db", "r2_log_events r2_log_conversations")
+NATIVE = ("r2_memory.db", "r2_log_events r2_log_conversations r2_log_pending_conversations")
 BOUNDARIES = (
     ("enrollment",
      (("r2_ci_runtime.h", "r2_ci_runtime_prepare"), ("r2_ci_runtime.h", "r2_ci_runtime_set_publish"),
@@ -37,6 +39,15 @@ BOUNDARIES = (
      (("index", "ci_consolidation_meta ci_change_meta ci_runtime_set_v1"),
       ("queue", "ci_queue_meta"), ("workspace", "ci_workspace_meta ci_delivery")),
      "Preflight paths and existing bindings; initialize index, queue, workspace; bind recurrent owners; publish index identity then native witness."),
+    ("native_turn_acceptance_and_archive",
+     (("Log.c", "log_conversation_turn_with_evidence"),
+      ("Log.c", "log_publish_conversation_archive_locked"),
+      ("Log.c", "r2_log_replay_conversation_archives"),
+      ("Log.c", "r2_log_conversation_before"),
+      ("r2_evidence_sqlite.h", "r2_evidence_read_snapshot_budget_mode_sqlite")),
+     (NATIVE, ("r2_memory.db", "r2_log_pending_turn_links r2_log_pending_learning r2_log_pending_self_reports")),
+     "Atomically accept the event and exact pending conversation with applicable learning, self-report and link intents; "
+     "publish archive in a separate transaction; replay refused publication; native continuity and evidence reads retain pending identity."),
     ("historical_admission",
      (("r2_ci_turn_bridge.h", "r2_ci_turn_publish_checked"),
       ("r2_ci_turn_queue_scan.h", "r2_ci_turn_queue_scan_step_readers")),
@@ -60,7 +71,7 @@ BOUNDARIES = (
     ("foreground_read_and_offer",
      (("r2.c", "r2_cognitive_turn_metadata"), ("r2.c", "r2_cognitive_formation_publish")),
      (NATIVE, ("index", "ci_source_revision ci_ref ci_episode ci_relation"), ("queue", "ci_formation_offer")),
-     "Native retrieval selects exact source IDs; read bound derived metadata; authoritative conversation commit precedes optional formation offer; failure cannot undo native commit."),
+     "Native retrieval selects exact source IDs from the original event/archive/pending owners; read bound derived metadata; authoritative pending-turn acceptance precedes optional formation offer even if archive publication remains pending; failure cannot undo native commit."),
     ("formation_commit_ack",
      (("r2_ci_scheduler_runtime.h", "r2_ci_scheduler_formation_next_mode"),
       ("r2_ci_scheduler_runtime.h", "r2_ci_scheduler_formation_accept")),
