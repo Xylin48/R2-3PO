@@ -107,6 +107,10 @@ for phase, prefix in (("final", ("sqlite_profiles",)), ("pre_restart", ("restart
             METRICS[f"{phase}_{role}_{key}"] = (*prefix, role, "profile_totals", key)
         for key in ("readonly_result_rows", "page_cache_hit_fraction", "max_connection_end_cache_bytes"):
             METRICS[f"{phase}_{role}_{key}"] = (*prefix, role, key)
+        for key in ("transaction_spans", "transaction_partial_ends", "transaction_total_ns",
+                    "transaction_max_ns", "transaction_begin_statement_ns",
+                    "connections_open_at_start", "connections_open_at_end"):
+            METRICS[f"{phase}_{role}_{key}"] = (*prefix, role, "explicit_transactions", key)
 
 
 def get_path(value, path):
