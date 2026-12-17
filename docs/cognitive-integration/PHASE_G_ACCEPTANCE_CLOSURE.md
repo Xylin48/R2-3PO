@@ -328,3 +328,23 @@ Source implementation remains 55/55. Acceptance remains 4/11 (36.36%), with G02,
 G08-A2 has 3/18 complete original scripted owner trials across DELETE journaling. Each layout completed 53 assessments, 27 synthesis pages, explicit adoption, attributable publication and later experience-driven reconsideration with original refusal/recovery. The source seal, correction forks, actual stdout and resource receipts are in [the matched reasoning evidence](evidence/870tl/README.md#matched-scripted-reasoning-and-focused-delivery-regressions). The remaining WAL and repeated runs belong to the same original plan. Full-host mixed adoption and reviewed pinned-model replay remain distinct.
 
 The registered prepared extended-delivery sanitizer driver initially timed out seeding its two-operation case. Its retry using the same corrected source and the compiled sanitizer checkpoint binaries passed 22/22. The preceding ordinary registered passes and the three other sanitizer registered passes remain covered by the original logs.
+
+#### Independent G09 durable owner prerequisites executed
+
+The retained three-file original disk owners, the exact one-file DELETE/WAL reopen cases and the prepared placement completed the individual owner handoffs A3–A8. The [retained driver receipts](evidence/870tl/README.md#remaining-independent-durable-handoff-receipts) supplement the accepted ordinary evidence from Audit 870tk. They cover the native-to-queue cursor, consolidation ACK, workspace delivery and cursor refusal, offer ACK, classification ACK and ordinary/cumulative knowledge publication and ACK. Together with A9, these are seven executed G09 prerequisites. A1, A2 and A10 remain partial. A11 requires the original host interruption scenario with a scripted reply for each placement. Leak-enabled proof remains separately outstanding.
+
+| Gate | Executed groups | Partial groups | Blocked groups |
+|---|---:|---:|---:|
+| G01 | 2 | 6 | 1 |
+| G02 | 9 | 0 | 0 |
+| G03 | 0 | 3 | 1 |
+| G04 | 0 | 4 | 1 |
+| G07 | 1 | 2 | 2 |
+| G08 | 0 | 2 | 3 |
+| G09 | 7 | 3 | 1 |
+| G11 | 3 | 1 | 3 |
+| **Total** | **22** | **21** | **12** |
+
+The source inventory remains 55/55 and the gate count remains 4/11 (36.36%). The gate count includes G02, G05, G06 and G10.
+
+The second native-history four-role run completed without an executable error and retained all 129 matching historical records. A continuation verifier then compared integer event ID keys with string keys from the previously serialized JSON. Independent stopped SQLite readback proved all 129 stages equal after canonicalizing those keys. The verifier now canonicalizes the keys and retains the full stopped timing receipt before cross-layout comparison. The affected measured sample is repeated because its original timed receipt was lost. Previously accepted timed trials remain in the same plan and share its unchanged verified seal.
