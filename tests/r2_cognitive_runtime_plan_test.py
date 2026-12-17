@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from r2_cognitive_runtime_plan import (Job, fixture_plan, select_jobs, prepared_jobs,
-    DATABASE_PAIRS, OPTIONAL_ARGUMENTS, PREPARE, SEED, SINGLE, REPLAY, AUX, FORMATION,
+    DATABASE_PAIRS, OPTIONAL_ARGUMENTS, PREPARE, SEED, SINGLE, REPLAY, AUX, FORMATION, BOUNDED, CUMULATIVE,
     NATIVE_RECEIPT, NATIVE_RECEIPT_DRIVER, ARCHIVED_COMPONENTS, ARCHIVED_HOST_DRIVERS, archive_owners)
 from run_cognitive_runtime import checked, execute
 
@@ -60,6 +60,8 @@ class RuntimePlanTests(unittest.TestCase):
         self.assertIn(REPLAY, knowledge.sources)
         self.assertEqual(knowledge.arguments[-2:], ("--replay-binary", "@" + REPLAY))
         self.assertNotIn(REPLAY, {job.name for job in jobs})
+        single, = select_jobs(jobs, [SINGLE])
+        self.assertEqual(single.sources, (SINGLE, PREPARE, SEED, BOUNDED, CUMULATIVE))
         self.assertEqual(len([job for job in jobs if job.mode == "database-pair"]), len(DATABASE_PAIRS))
         with self.assertRaisesRegex(ValueError, "unknown cognitive jobs"):
             select_jobs(jobs, ["nonexistent"])
@@ -226,6 +228,21 @@ class RuntimePlanTests(unittest.TestCase):
         status, report = self.execute_jobs([Job(SINGLE, "single-file", (SINGLE, PREPARE, SEED))])
         self.assertEqual(status, 0)
         self.assertTrue((self.output / SINGLE / "ran").exists())
+        self.assertIn("Passed 1/1 execution jobs", report)
+
+    def test_single_file_knowledge_receives_both_original_builders(self):
+        names = (SINGLE, PREPARE, SEED, BOUNDED, CUMULATIVE)
+        for name in names:
+            self.file(name + ".c", "int main(void){return 0;}\n")
+        self.file("r2_cognitive_single_file_runtime.py", "import pathlib,sys\n"
+                  "args=dict(zip(sys.argv[1::2],sys.argv[2::2]))\n"
+                  f"assert pathlib.Path(args['--bounded-seed']).name=={BOUNDED!r}\n"
+                  f"assert pathlib.Path(args['--cumulative-seed']).name=={CUMULATIVE!r}\n"
+                  "out=pathlib.Path(args['--output-dir']);assert out==pathlib.Path.cwd()\n"
+                  "(out/'knowledge-ran').touch()\n")
+        status, report = self.execute_jobs([Job(SINGLE, "single-file", names)])
+        self.assertEqual(status, 0)
+        self.assertTrue((self.output / SINGLE / "knowledge-ran").exists())
         self.assertIn("Passed 1/1 execution jobs", report)
 
     def test_inherited_optimization_does_not_disable_fixture_assertions(self):
