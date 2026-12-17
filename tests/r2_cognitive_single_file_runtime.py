@@ -12,6 +12,7 @@ from r2_cognitive_single_file import (
 from r2_cognitive_topology_inventory import schema_catalog
 from r2_cognitive_topology_report import verified_topology_catalog
 from r2_cognitive_table_image import logical_image, configure_journal, require_journal
+from r2_cognitive_layout_outcome import original, decision, stage, outcome, native_input_receipt
 
 
 def seed_manifest(db, table, note):
@@ -83,6 +84,66 @@ def run_extended_delivery(root: Path, seed: Path, probe: Path, *, env, timeout):
     candidate = root / "extended-detached.db"
     assembly = from_snapshot(snapshot, candidate)
     run_probe(root, probe, candidate, assembly, ["--exercise-delivery", fixture / "native.db"], env, timeout)
+    run_extended_disk_cuts(root, fixture, snapshot, probe, env=env, timeout=timeout)
+
+
+def extended_cut_image(path):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        return (decision(db), stage(db, "r2w_"), stage(db, "r2i_"), *(
+            db.execute("SELECT * FROM main." + table + " ORDER BY " + order).fetchall()
+            for table, order in (("ci_extended_result_v1", "id"),
+                                 ("ci_extended_delivery_proof_v1", "manifest"),
+                                 ("ci_extended_delivery_source_v1", "manifest,position"))))
+
+
+def run_extended_disk_cuts(root, fixture, snapshot, probe, *, env, timeout):
+    # Use the same original accepted decision, not fabricated destination rows.
+    seed = original(fixture / "work")
+    native = fixture / "native.db"
+    native_before = native_input_receipt(native, None)
+    seal = audit.verify_snapshot_manifest(snapshot)
+    for journal in ("DELETE", "WAL"):
+        candidate = root / ("extended-cuts-" + journal.lower() + ".db")
+        assembly = from_snapshot(snapshot, candidate)
+        configure_journal(root, (candidate.name,), journal)
+        initial = extended_cut_image(candidate)
+        if initial != (seed[0], seed[1], ([], [], []), [], [], []):
+            raise ValueError("single-file extended initial boundary differs")
+        for mode in ("prefix", "verified", "publish-deny", "publish", "ack-deny", "ack", "idle"):
+            before = logical_image(candidate)
+            run_probe(root, probe, candidate, assembly,
+                      ["--exercise-extended-cut", native, mode], env, timeout)
+            require_journal(root, (candidate.name,), journal)
+            row, source, dest, results, proofs, observations = extended_cut_image(candidate)
+            applied = mode in ("ack", "idle")
+            if row != (*seed[0][:-1], 2 if applied else 1) or source != seed[1]:
+                raise ValueError("original decision or source stage changed at " + mode)
+            if mode == "prefix":
+                if len(dest[0]) != 1 or dest[1] != source[1][:2] or dest[2]:
+                    raise ValueError("retained two-frame prefix differs")
+            elif dest != source:
+                raise ValueError("independently verified destination differs at " + mode)
+            published = mode in ("publish", "ack-deny", "ack", "idle")
+            if len(results) != int(published) or len(proofs) != int(published):
+                raise ValueError("unexpected durable publication at " + mode)
+            if mode in ("prefix", "verified") and observations:
+                raise ValueError("transfer-only cut fabricated native observations")
+            if mode == "publish":
+                committed = results, proofs, observations
+                if not observations:
+                    raise ValueError("published extended operation lacks source observations")
+            elif published and (results, proofs, observations) != committed:
+                raise ValueError("extended ACK or replay changed committed publication")
+            if mode in ("ack-deny", "idle") and logical_image(candidate) != before:
+                raise ValueError("refused or idle extended replay changed durable image")
+            if applied:
+                outcome(candidate, candidate, seed, combined=True)
+            if (native_input_receipt(native, native_before["journal"], native_before) != native_before or
+                    audit.verify_snapshot_manifest(snapshot) != seal):
+                raise ValueError("single-file extended cut changed original native input or seal")
+        print(f"PASS single-file extended/{journal}: prefix, verification, publication refusal, ACK refusal, reopen replay")
 
 
 def knowledge_image(path, receipt, workspace):
