@@ -1,6 +1,6 @@
 # Audit 870tk Work mode evidence
 
-Original executable source: `ac6aa7759c7dba6682092baed9ab5d4793121aaa`, tree `db7013c11e8c5d054bd7ae6acb5be161a6f13ad7`. Archived baseline: `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc`, tree `0dec06b31f62958676dc847311ef8a5435414ecd`. The original C production sources remain byte-identical across the acceptance fixture corrections. Both complete source trees were independently matched to their Git object IDs before execution.
+Original executable source: `ac6aa7759c7dba6682092baed9ab5d4793121aaa`, tree `db7013c11e8c5d054bd7ae6acb5be161a6f13ad7`. Archived baseline: `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc`, tree `0dec06b31f62958676dc847311ef8a5435414ecd`. The original C production sources remained byte-identical through the first acceptance fixture corrections. Both complete source trees were independently matched to their Git object IDs before execution.
 
 | Work mode archive | Published commit with identical source tree | Git tree |
 |---|---|---|
@@ -40,3 +40,9 @@ python3 -B tests/r2_cognitive_topology_report.py \
 [owner-recovery-evidence.tar.xz](owner-recovery-evidence.tar.xz) retains the original single-file ordinary database cases, owner runner logs, the five catalog/runner regression logs and the original failure signatures. It also includes five ASan/UBSan passes with `LSAN_OPTIONS=detect_leaks=0`. This environment could not run the leak scanner, as recorded in the original sanitizer logs. SHA-256 `cb018c4edeb12c8cc727c3e098af286aca4c7b86ca6f50f1ce24a1240258428e`.
 
 The model fixture expected permitted loopback networking. Pinned real model tags in the original source are `llama3.1:8b` and `qwen3-vl:4b-instruct-q4_K_M`. The session could neither attach to the local Ollama API nor verify the selected real-model digests. [Acceptance closure ledger](../../PHASE_G_ACCEPTANCE_CLOSURE.md).
+
+## Follow-through builds and startup
+
+Work mode correction `3094ac954211256ac6f7a8d3a0ca6e543f91cf41` is published as `24ef31d4bda9a36e14a19939308fc9e4b434f263` with identical Git tree `1d701465d6d64f5ac1bee96ab4ef97025262c1de`.
+
+[host-startup-and-capacity-evidence.tar.xz](host-startup-and-capacity-evidence.tar.xz) retains the strict build failure, default Makefile build hashes, corrected one-file, four-role and three-role startup and restart receipts, final G02 seal and catalog, two native restored starts, two original enabled ASan/UBSan starts and the full Log capacity receipts. The original five refusal boundaries passed in each mode. This archive records executed host startup, native owner readback and separately scoped capacity. The model-dependent foreground and original interruption matrix remain open. SHA-256 `2550deb70b68fcbbaad1372e959ef5b2ad71924b554d2d90f35e180a40921289`.
