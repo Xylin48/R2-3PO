@@ -4266,3 +4266,50 @@ source trace, not runtime or semantic acceptance. G03/G08 partial
 acceptance unchanged; named defect corrected, no new source-package
 denominator or artificial completion credit. 11/11 identified routes,
 3/11 scoped passes. Continue workbook-defined independent source work.
+
+### 870so — G03/G04 original runtime reasoning flag across placements
+
+Volume V §09 requires disabled build/runtime behavior and native
+ownership compatibility. Source trace of the original host showed
+r2_ci_scheduler_enable_reasoning only sets explicit reasoning_enabled;
+r2_ci_scheduler_step gates its six semantic intent opportunities
+on that flag, step_select gates selection, and host formation/reasoning
+callbacks gate model calls. The regular recurrent concept metadata
+discovery is prepared independently of opt-in. A fresh disabled
+scheduler cannot start a semantic extended flight.
+
+The one- and four-file host adapters already gated optional inference
+but did not gate all semantic intent maintenance lanes. As a result,
+a reasoning-disabled experimental host could process old accepted
+semantic work that the original fresh disabled process would leave
+pending. Align the host policy, not the underlying explicit detached
+owner APIs or persistent records.
+
+Four-file: add host_reasoning_disabled to the prepared recurrent
+owner, default zero for existing detached clients. A fresh host sets
+this from the original R2_COGNITIVE_REASONING flag. Read-only concept
+discovery remains available, but no selection begins when off.
+The prepared outer scheduler skips semantic intent and active extended
+flight opportunities when disabled, and the optional input/accept
+entry points refuse disabled host policy. Ordinary maintenance,
+projection recovery, native source feed, gap repair and read-only
+attention/prospective/knowledge/refresh discovery remain available.
+An active selected thread is not a valid reasoning-disabled binding.
+One-file: host-only lane mapping skips the extended/semantic intent
+lanes when disabled, keeps read-only concept metadata, and preserves
+its previous enabled formation/selected-thread scheduling. The
+detached scheduler still has all its explicitly callable lanes.
+
+C regression source uses existing private bound SQLite fixtures:
+one-file checks every disabled intent lane map and actual read-only
+concept discovery without selection or writes, then existing
+interruption/enabled selection path; prepared fixture uses a fresh
+disabled scheduler copy with intent due and concept discovery ready,
+requires recurrent concept dispatch, no selection, no consumed
+semantic intent cursor, no native callback and unchanged write counts
+and autocommit for all four roles. The original fixture scheduler
+state remains available for its normal enabled tests.
+Manual source verification only; new regressions unexecuted.
+No original runtime acceptance, topology choice, or native
+installation changes. G03/G04 partial acceptance unchanged; 11/11
+identified source routes, 3/11 scoped passes.

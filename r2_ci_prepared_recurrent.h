@@ -17,6 +17,9 @@ typedef struct {
     size_t quota[5];
     int ready;
     uint64_t projection_idle_probes;
+    /* Detached callers default to enabled; only the original-host
+       adapter applies its explicit runtime reasoning opt-in. */
+    int host_reasoning_disabled;
 } R2CIPreparedRecurrent;
 typedef enum {
     R2_CI_PREPARED_TICK_ERROR=-1,R2_CI_PREPARED_TICK_IDLE=0,
@@ -38,7 +41,9 @@ typedef struct {
 
 static inline int r2_ci_prepared_recurrent_bound(R2CIPreparedConnections *p,const R2CIPreparedRecurrent *s)
 {
-    return s && s->ready==1 && r2_ci_prepared_aux_connections(p) &&
+    return s && s->ready==1 &&
+        (s->host_reasoning_disabled==0 || (s->host_reasoning_disabled==1 && !s->recurrent.selection.thread)) &&
+        r2_ci_prepared_aux_connections(p) &&
         r2_ci_prepared_job_coordinator(p,&s->recurrent.maintenance) &&
         !memcmp(&s->identity,&p->manifest,sizeof(s->identity));
 }
@@ -246,7 +251,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedC
             R2CIRecurrentCursor scan=r->concepts;
             R2CIPageFault fault={0};R2CIConceptPage page={0};
             R2CIPreparedCandidateStatus n=r2_ci_prepared_concept_discovery(p,s->quota,&scan,1,yield,yield_ctx,&page,&fault);
-            if(n==R2_CI_PREPARED_CANDIDATE_SELECTED && page.count==1 && !page.items[0].candidate_missing) {
+            if(!s->host_reasoning_disabled && n==R2_CI_PREPARED_CANDIDATE_SELECTED &&
+                page.count==1 && !page.items[0].candidate_missing) {
                 out->selected_thread=page.items[0].thread;
                 out->concept=r2_ci_prepared_selection_begin(p,s->quota,page.items[0].thread,page.items[0].version,
                     yield,yield_ctx,&r->selection);

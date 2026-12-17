@@ -210,7 +210,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
         s->observation.probes.recent_idle++;
     }
-    if(s->extended_due) {
+    if(!s->core.host_reasoning_disabled && s->extended_due) {
         int active=r2_ci_prepared_extended_pool_active(&s->extended);
         if(active<0) return out->status;
         if(active) {
@@ -235,7 +235,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         idle_gap_probe=1;
         s->observation.probes.gap_idle++;
     }
-    if(!s->ticks_until_intent) {
+    if(!s->core.host_reasoning_disabled && !s->ticks_until_intent) {
         out->lane=R2_CI_PREPARED_SCHED_INTENT;
         rc=r2_ci_prepared_scheduler_intent(p,s,read,native,now,yield,yield_ctx,out);
         if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
@@ -252,7 +252,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     R2CIRecurrentLane lane=out->recurrent.step.lane;
     if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !s->core.source.attached))
         s->recent_due=s->core.source.attached || s->core.source.recent.id;
-    if(lane==R2_CI_RECURRENT_MAINTENANCE) {
+    if(!s->core.host_reasoning_disabled && lane==R2_CI_RECURRENT_MAINTENANCE) {
         int active=r2_ci_prepared_extended_pool_active(&s->extended);
         if(active<0) return out->status=R2_CI_PREPARED_TICK_ERROR;
         s->extended_due=active;
@@ -272,7 +272,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_formation_input(R2
 {
     if(!out || !report) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIFormationInput){0};*report=(R2CIPreparedFormationLaneReport){0};
-    if(!s || !read || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
+    if(!s || s->core.host_reasoning_disabled || !read ||
+        !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
     R2CIPreparedFormationLaneStatus n=r2_ci_prepared_formation_next_mode(p,&s->formation,read,native,yield,yield_ctx,out,report);
     switch(n) {
     case R2_CI_PREPARED_LANE_INPUT:return R2_CI_PREPARED_TICK_INPUT;
@@ -289,7 +290,8 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_scheduler_formation_acc
 {
     if(!out) return R2_CI_PREPARED_FORM_ERROR;
     *out=(R2CIFormationResult){0};
-    if(!s || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_FORM_ERROR;
+    if(!s || s->core.host_reasoning_disabled || !r2_ci_prepared_recurrent_bound(p,&s->core))
+        return R2_CI_PREPARED_FORM_ERROR;
     return r2_ci_prepared_formation_accept(p,input,decision,read,native,out);
 }
 
@@ -302,7 +304,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
 {
     if(!out) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIReasoningInput){0};
-    if(!s || !read || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
+    if(!s || s->core.host_reasoning_disabled || !read ||
+        !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
     R2CIConceptSelection *v=&s->core.recurrent.selection;
     if(!v->thread || v->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return R2_CI_PREPARED_TICK_IDLE;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
@@ -373,7 +376,8 @@ static inline R2CIPreparedReasonSaveStatus r2_ci_prepared_scheduler_reasoning_ac
 {
     if(!out) return R2_CI_PREPARED_REASON_SAVE_ERROR;
     *out=(R2CIThread){0};
-    if(!s || !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_REASON_SAVE_ERROR;
+    if(!s || s->core.host_reasoning_disabled || !r2_ci_prepared_recurrent_bound(p,&s->core))
+        return R2_CI_PREPARED_REASON_SAVE_ERROR;
     R2CIPreparedReasonSaveStatus n=r2_ci_prepared_reasoning_accept(p,s->core.quota,&s->core.recurrent.selection,
         in,response,read,native,yield,yield_ctx,out);
     if(n==R2_CI_PREPARED_REASON_SAVE_COMMITTED || n==R2_CI_PREPARED_REASON_SAVE_RETRY ||

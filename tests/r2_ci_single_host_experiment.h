@@ -314,9 +314,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
             pthread_mutex_unlock(&single_host_lock);interrupted=1;break;
         }
         R2CISingleScheduler *s=&h->scheduler;
-        if(s->next==R2_CI_SINGLE_LANE_FORMATION) s->next=R2_CI_SINGLE_LANE_HISTORY;
-        if(s->next==R2_CI_SINGLE_LANE_CONCEPT && (!h->reasoning || h->selected.selection.thread))
-            s->next=R2_CI_SINGLE_LANE_CLASSIFICATION;
+        s->next=r2_ci_single_file_host_next(s->next,h->reasoning,h->selected.selection.thread!=0);
         s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);
         int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,
             r2_ci_owner_reader,r2_cognitive_turn_discovery,r2_cognitive_scheduler_bounds,NULL,

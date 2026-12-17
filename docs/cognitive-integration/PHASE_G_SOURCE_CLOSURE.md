@@ -201,3 +201,12 @@ three-file policy. Existing selection owner and durable proof behavior
 preserved. Exact two-cut fixture source added, unexecuted. Source
 route coverage and scoped acceptance accounting remain unchanged;
 this is a source parity correction, not a passed executable gate.
+
+## 870so runtime flag parity correction
+
+G03/G04 original-host trace found semantic intent lanes could run in
+experimental layouts without explicit reasoning opt-in. Align fresh
+host policy with original while retaining ordinary maintenance,
+read-only discovery and detached API. Source fixtures added for
+disabled dispatch and unchanged writes/native callbacks; unexecuted.
+No new acceptance credit or change to identified source-route count.

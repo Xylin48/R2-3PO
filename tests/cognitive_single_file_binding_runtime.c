@@ -112,6 +112,20 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
     int reads=reader->calls,changes=sqlite3_total_changes(db);
     R2CIRecurrentCursor cursor=scheduler->recurrent.concepts;
     unsigned narrow=scheduler->recurrent.narrow_discovery,incomplete=scheduler->recurrent.incomplete_discovery;
+    /* Runtime reasoning disabled is not a request to mutate pending
+       semantic work. Keep read-only discovery; skip all intent lanes. */
+    if(r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_EXTENDED,0,0)!=R2_CI_SINGLE_LANE_CONCEPT ||
+        r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_EXTENDED,1,0)!=R2_CI_SINGLE_LANE_EXTENDED) return -1;
+    for(int lane=R2_CI_SINGLE_LANE_CLASSIFICATION;lane<=R2_CI_SINGLE_LANE_CUES;lane++)
+        if(r2_ci_single_file_host_next((R2CISingleLane)lane,0,0)!=R2_CI_SINGLE_LANE_MAINTENANCE) return -1;
+    scheduler->next=r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_EXTENDED,0,0);
+    if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,0,exercise_reader,NULL,NULL,
+            reader,0,1,NULL,NULL,&report) || report.status!=R2_CI_RECURRENT_PROGRESS ||
+        report.lane!=R2_CI_SINGLE_LANE_CONCEPT || report.selection_thread || selected.db ||
+        report.recurrent.page.concepts.count!=1 || reader->calls!=reads ||
+        sqlite3_total_changes(db)!=changes || !sqlite3_get_autocommit(db)) return -1;
+    scheduler->next=R2_CI_SINGLE_LANE_CONCEPT;scheduler->recurrent.concepts=cursor;
+    scheduler->recurrent.narrow_discovery=narrow;scheduler->recurrent.incomplete_discovery=incomplete;
     for(unsigned stop=3;stop<=4;stop++) {
         R2CISelectionYield gate={.stop=stop};
         if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,1,exercise_reader,NULL,NULL,

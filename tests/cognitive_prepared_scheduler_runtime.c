@@ -159,6 +159,27 @@ int main(int argc,char **argv)
     if(!s || !before || r2_ci_prepared_scheduler_init_locked(&p,quota,dir,s)) return 2;
     if(recovery_fixture(&p,s,before,quota,&f)) {fputs("prepared cleanup fixture failed\n",stderr);return 2;}
     R2CIPreparedSchedulerReport report={0};
+    /* A fresh reasoning-disabled host still examines original read-only
+       concept metadata but must not select or dispatch a semantic intent. */
+    memcpy(before,s,sizeof(*s));
+    before->core.host_reasoning_disabled=1;
+    before->core.recurrent.next=R2_CI_RECURRENT_CONCEPT;
+    before->ticks_until_feed=before->ticks_until_gap=1;
+    before->ticks_until_intent=0;
+    before->recent_due=before->extended_due=0;
+    int original_reads=f.reads,original_bounds=f.bounds;
+    sqlite3 *off_roles[]={p.work,p.queue,p.episodic,p.knowledge};
+    int original_changes[4];
+    for(size_t i=0;i<4;i++) original_changes[i]=sqlite3_total_changes(off_roles[i]);
+    R2CIPreparedTickStatus off=r2_ci_prepared_scheduler_step(&p,before,bounds,reader,reader,&f,
+        100,4,4,NULL,NULL,&report);
+    if((off!=R2_CI_PREPARED_TICK_PROGRESS && off!=R2_CI_PREPARED_TICK_IDLE) ||
+        report.lane!=R2_CI_PREPARED_SCHED_RECURRENT ||
+        report.recurrent.step.lane!=R2_CI_RECURRENT_CONCEPT || report.recurrent.selected_thread ||
+        before->core.recurrent.selection.thread || before->intent_lane!=s->intent_lane ||
+        before->ticks_until_intent || f.reads!=original_reads || f.bounds!=original_bounds) return 2;
+    for(size_t i=0;i<4;i++)
+        if(sqlite3_total_changes(off_roles[i])!=original_changes[i] || !sqlite3_get_autocommit(off_roles[i])) return 2;
     /* A mismatched prepared placement may not consume work or native IO. */
     unsigned char *identity=(unsigned char *)&s->core.identity;
     for(size_t i=0;i<sizeof(s->core.identity);i++) {

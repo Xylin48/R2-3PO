@@ -13697,3 +13697,19 @@ Add actual SQLite fixture regression source for both interruption cuts,
 no native I/O or database changes, then exact same cue selection.
 Manual source verification only; no execution claimed. G03/G08 remain
 partial acceptance; 11/11 identified source routes, 3/11 scoped passes.
+
+870so — G03/G04/V38 runtime reasoning opt-in parity.
+Original scheduler gates semantic intent admission/delivery and
+optional model/selection on reasoning_enabled; its regular metadata
+discovery remains available. Experimental original-host placements
+gated model calls but continued semantic intent visits even off.
+Four-file host applies explicit disabled policy to prepared core,
+preserves read-only concept discovery, prevents concept selection,
+semantic intent and extended flight dispatch, optional input/accept.
+One-file host maps disabled semantic lanes to read-only concept
+discovery or ordinary maintenance, retains original enabled policy
+and detached direct API. No alteration of durable pending records.
+Extend existing C fixture source for disabled dispatch with read-only
+concept, no selection, unchanged DB writes/native callbacks and
+remaining intent cursor. Manual review only, no executed tests.
+G03/G04 remain partial; 11/11 identified routes, 3/11 scoped acceptance.

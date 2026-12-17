@@ -344,3 +344,13 @@ traced manually. 11/11 identified source routes, 3/11 scoped passes;
 no acceptance advancement. Reconcile latest branch, continue
 independently actionable workbook source obligations in dependency
 order; no runtime prerequisite for development.
+
+### 870so continuation checkpoint
+
+G03/G04 reasoning-disabled host policy now preserves original read-only
+concept discovery while suppressing semantic intent/selection and
+optional model work in both experimental placements. Detached owner
+APIs preserved, regression source added, not executed. See cache and
+storage evaluation logs. 11/11 identified routes, 3/11 scoped passes.
+Continue workbook source development via manual original owner trace;
+do not equate identified route coverage with correctness or acceptance.

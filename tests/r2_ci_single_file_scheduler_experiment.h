@@ -460,6 +460,24 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     return 0;
 }
 
+/* Original host opt-in is independent of physical placement. Read-only
+ * discovery remains available, while accepted semantic intent delivery,
+ * new candidate admission, formation/history/inventory/cue reconciliation
+ * are not started by a fresh reasoning-disabled host. Direct detached
+ * scheduler clients keep their explicit lane API. */
+static inline R2CISingleLane r2_ci_single_file_host_next(R2CISingleLane lane,int reasoning,int selected)
+{
+    if(!reasoning) {
+        if(lane==R2_CI_SINGLE_LANE_EXTENDED) return R2_CI_SINGLE_LANE_CONCEPT;
+        if(lane>=R2_CI_SINGLE_LANE_CLASSIFICATION && lane<=R2_CI_SINGLE_LANE_CUES)
+            return R2_CI_SINGLE_LANE_MAINTENANCE;
+    } else {
+        if(lane==R2_CI_SINGLE_LANE_FORMATION) return R2_CI_SINGLE_LANE_HISTORY;
+        if(lane==R2_CI_SINGLE_LANE_CONCEPT && selected) return R2_CI_SINGLE_LANE_CLASSIFICATION;
+    }
+    return lane;
+}
+
 /* Host-only discovery/selection interleave. A candidate discovered by a
  * read-only visit is not consumed if foreground priority arrives before
  * selection. Preserve other real probes, and never rewind an attempted

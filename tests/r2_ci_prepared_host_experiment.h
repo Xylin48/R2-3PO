@@ -99,7 +99,9 @@ static void r2_layout_host_open(void)
     }
     const char *reasoning=getenv("R2_COGNITIVE_REASONING");
     h->reasoning=reasoning && !strcmp(reasoning,"1");
-    h->scheduler.core.recurrent.concept_enabled=h->reasoning;
+    /* Keep original read-only concept discovery available, but do not
+       start semantic intent/selection work without the original opt-in. */
+    h->scheduler.core.host_reasoning_disabled=!h->reasoning;
     h->formation_first=1;
     R2CIPreparedSourceReport initial={0};
     R2CIPreparedSourceLaneStatus feed=r2_ci_prepared_source_feed(&h->placement,&h->scheduler.core.recurrent.maintenance,
