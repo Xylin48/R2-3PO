@@ -11,6 +11,7 @@ from r2_cognitive_single_file import (
 )
 from r2_cognitive_topology_inventory import schema_catalog
 from r2_cognitive_topology_report import verified_topology_catalog
+from r2_cognitive_table_image import logical_image, configure_journal, require_journal
 
 
 def seed_manifest(db, table, note):
@@ -84,19 +85,98 @@ def run_extended_delivery(root: Path, seed: Path, probe: Path, *, env, timeout):
     run_probe(root, probe, candidate, assembly, ["--exercise-delivery", fixture / "native.db"], env, timeout)
 
 
+def knowledge_image(path, receipt):
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        cursor = db.execute("SELECT * FROM ci_concept_knowledge_intent WHERE receipt=?", (receipt,))
+        rows = cursor.fetchall()
+        if len(rows) != 1:
+            raise ValueError("knowledge fixture receipt missing or ambiguous")
+        intent = dict(zip((column[0] for column in cursor.description), rows[0]))
+        state = intent.pop("state")
+        result = db.execute("SELECT * FROM ci_knowledge_result WHERE workspace=? AND receipt=?",
+                            (intent["workspace"], receipt)).fetchall()
+        if len(result) > 1:
+            raise ValueError("duplicate knowledge result")
+        sources = db.execute(
+            "SELECT s.* FROM ci_knowledge_result_source s JOIN ci_knowledge_result r ON r.id=s.result "
+            "WHERE r.workspace=? AND r.receipt=? ORDER BY s.slot",
+            (intent["workspace"], receipt)).fetchall()
+        manifest = db.execute(
+            "SELECT * FROM r2i_ci_cumulative_manifest WHERE workspace=? AND receipt=?",
+            (intent["workspace"], receipt)).fetchall()
+        return state, intent, result, sources, manifest
+
+
+def run_knowledge_delivery(root, bounded_seed, cumulative_seed, probe, *, env, timeout):
+    for kind in ("reaffirm", "adopt", "cumulative"):
+        fixture = root / ("knowledge-" + kind)
+        fixture.mkdir()
+        seed = cumulative_seed if kind == "cumulative" else bounded_seed
+        result = subprocess.run([seed, "--seed-prepared-" + kind, fixture],
+                                cwd=root, env=env, timeout=timeout, check=True,
+                                capture_output=True, text=True)
+        receipt = int(result.stdout.splitlines()[-1])
+        if receipt <= 0:
+            raise ValueError("invalid original knowledge seed receipt")
+        native = fixture / "native.db"
+        native_before = logical_image(native)
+        native_bytes = native.read_bytes()
+        snapshot = root / ("knowledge-" + kind + "-sealed")
+        paths = {f"Cognitive/{role}.db": fixture / ("work" if role == "workspace" else role)
+                 for role in ROLES}
+        audit.create_snapshot_set(fixture, snapshot, cognitive_paths=paths)
+        original_seal = audit.verify_snapshot_manifest(snapshot)
+        for journal in ("DELETE", "WAL"):
+            candidate = root / f"knowledge-{kind}-{journal.lower()}.db"
+            assembly = from_snapshot(snapshot, candidate)
+            configure_journal(candidate.parent, (candidate.name,), journal)
+            initial = knowledge_image(candidate, receipt)
+            if initial[0] != 1 or any(initial[2:]):
+                raise ValueError("original knowledge intent not pending before delivery")
+            for mode, state, published in (("publish-deny", 1, False), ("ack-deny", 1, True),
+                                           ("resume", 2, True), ("idle", 2, True)):
+                # Each child closes the physical connection; no in-memory
+                # sweep/selection survives a durable publication cut.
+                run_probe(root, probe, candidate, assembly,
+                          ["--exercise-knowledge", native, str(receipt), mode], env, timeout)
+                require_journal(candidate.parent, (candidate.name,), journal)
+                observed = knowledge_image(candidate, receipt)
+                if (observed[0] != state or observed[1] != initial[1] or
+                        bool(observed[2]) != published or bool(observed[3]) != published or
+                        bool(observed[4]) != (published and kind == "cumulative")):
+                    raise ValueError("original single-file knowledge disposition differs")
+                if mode == "ack-deny":
+                    committed = observed[2:]
+                elif mode in ("resume", "idle") and observed[2:] != committed:
+                    raise ValueError("single-file knowledge replay changed committed evidence")
+                if (logical_image(native) != native_before or native.read_bytes() != native_bytes or
+                        audit.verify_snapshot_manifest(snapshot) != original_seal):
+                    raise ValueError("single-file knowledge delivery changed source or seal")
+            print(f"PASS single-file {kind}/{journal}: publication refusal, durable ACK refusal and exact reopen replay")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare", type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--probe", type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--seed-builder", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--bounded-seed", type=lambda value: Path(value).resolve())
+    parser.add_argument("--cumulative-seed", type=lambda value: Path(value).resolve())
     parser.add_argument("--output-dir", type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--timeout", type=int, default=900)
     args = parser.parse_args()
     if args.timeout <= 0 or not args.output_dir.is_dir() or any(args.output_dir.iterdir()):
         parser.error("positive timeout and empty private output directory required")
+    if bool(args.bounded_seed) != bool(args.cumulative_seed):
+        parser.error("bounded and cumulative seed builders must be supplied together")
     env = os.environ.copy()
     run_prepared(args.output_dir, args.prepare, args.probe, env=env, timeout=args.timeout)
     run_extended_delivery(args.output_dir, args.seed_builder, args.probe, env=env, timeout=args.timeout)
+    if args.bounded_seed is not None:
+        run_knowledge_delivery(args.output_dir, args.bounded_seed, args.cumulative_seed, args.probe,
+                               env=env, timeout=args.timeout)
 
 
 if __name__ == "__main__":
