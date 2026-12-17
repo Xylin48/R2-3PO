@@ -178,7 +178,7 @@ class DrainObservation:
 
 
 def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sleep=time.sleep,
-                       interval_seconds=.25, fixed_window=False):
+                       interval_seconds=.25, fixed_window=False, on_sample=None):
     """Sample a live phase once even for a zero drain budget.
 
     None for interval_seconds selects quiet endpoint-only observation.
@@ -203,6 +203,8 @@ def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sle
             break
         observer.record((after - started) * 1000, (after - before) * 1000,
                         progress, resources)
+        if on_sample is not None:
+            on_sample(before, after, progress)
         if not fixed_window and all(not values['remaining'] for values in progress['cohorts'].values()):
             break
         remaining = deadline - after

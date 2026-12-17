@@ -80,7 +80,7 @@ def summarize_writes(writes, foreground, origin):
             raise ValueError("invalid or overlapping native write receipt")
         rows.update(write.ids)
         windows.append({
-            "rows": len(write.ids),
+            "rows": len(write.ids), "event_ids": sorted(write.ids),
             "offered_ms": (write.offered - origin) * 1000,
             "acquired_ms": (write.acquired - origin) * 1000,
             "committed_ms": (write.committed - origin) * 1000,

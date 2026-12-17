@@ -9,6 +9,7 @@ from pathlib import Path
 
 from r2_cognitive_scheduler_lane_observation import valid_lane_observation, valid_aux_observation
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
+from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_layout_matrix_summary import get_path, summarize_matrix
 
@@ -162,6 +163,11 @@ def evaluate_cross_revision(report, expected_config, revisions):
                     errors.append("candidate pre-restart optional/probe evidence incomplete")
             elif previous_lanes is not None or previous_aux is not None:
                 errors.append("unexpected pre-restart scheduler lane evidence")
+        if enabled and not valid_delivery_timeline(trial.get("delivery_timeline"), trial.get("native_writer"),
+                                                  trial.get("live_drain")):
+            errors.append("live native delivery age evidence incomplete: " + str(wanted))
+        if not enabled and trial.get("delivery_timeline") is not None:
+            errors.append("disabled native delivery age evidence fabricated")
         if enabled and (trial.get("drained") is not True or trial.get("drained_at_last_live_sample") is not True):
             errors.append("enabled live drain incomplete: " + str(wanted))
         if expected_config["concurrent_writes"] and not get_path(trial, ("native_writer", "transactions_overlapping_foreground")):

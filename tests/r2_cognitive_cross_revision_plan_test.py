@@ -6,6 +6,8 @@ from r2_cognitive_cross_revision_plan import (
     cross_revision_plan, cross_revision_summary, evaluate_cross_revision,
 )
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_delivery_timeline import DeliveryTimeline
+from r2_cognitive_delivery_timeline_test import observation, snapshot, writer_fixture, live_fixture
 from r2_cognitive_scheduler_lane_observation import LANES, SCOPE, AUX_SCOPE, OPTIONAL_FIELDS, PROBE_FIELDS
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
 
@@ -70,6 +72,18 @@ def report_fixture(repeat=2, observer="paired", scenario=False):
                      "last_remaining": 0, "first_complete_ms": 15 if legacy else 5}}} if enabled else None,
                  "corpus": deepcopy(corpus), "foreground_requests": deepcopy(requests),
                  "latency": {"p95_ms": 20 if legacy else 10}}
+        if enabled:
+            events = {10: observation(1, True, True, True), 11: observation(1, True, True, True)}
+            timeline = DeliveryTimeline()
+            timeline.record("drain", 100, 104, snapshot(events, 0), {10, 11})
+            trial["native_writer"].update(writer_fixture())
+            trial["native_writer"]["windows"][0]["offer_to_acquire_ms"] = 8 if legacy else 4
+            trial["native_writer"]["windows"][1]["offer_to_acquire_ms"] = 8 if legacy else 4
+            trial["live_drain"]["cohorts"]["historical"].update(total=2)
+            live = live_fixture(events)
+            trial["live_drain"]["cohorts"]["appended"] = live["cohorts"]["appended"]
+            trial["live_drain"]["event_stages"] = live["event_stages"]
+            trial["delivery_timeline"] = timeline.report(trial["native_writer"])
         if layout == "four-file":
             trial["closed_projection"] = {"acknowledged": 1, "applied": 1, "head": 1,
                 "ack_digest": "c"*64, "applied_digest": "c"*64, "current": True, "current_rows_verified": True}
@@ -125,6 +139,8 @@ class CrossRevisionPlanTests(unittest.TestCase):
         for mutate in (
             lambda r: r["results"][0].update(topic_timing={"native_selection": {"p95_ms": 0}}),
             lambda r: r["results"][1].update(drained_at_last_live_sample=False),
+            lambda r: next(x for x in r["results"] if x["enabled"]).update(delivery_timeline=None),
+            lambda r: next(x for x in r["results"] if x["enabled"])["delivery_timeline"]["summary"].update(acknowledged_last=0),
             lambda r: r["results"][2]["foreground_requests"][-1]["scenario"].update(passed=False),
             lambda r: r["results"][3].update(common_source_preserved=False),
             lambda r: r["results"][4].update(native_writer={"transactions_overlapping_foreground": 0}),

@@ -57,6 +57,11 @@ METRICS = {
     "drain_peak_rss_KiB": ("live_drain", "resource_peaks", "VmRSS_KiB"),
     "drain_peak_wal_bytes": ("live_drain", "resource_peaks", "sqlite_wal_bytes"),
     "disabled_idle_cpu_seconds": ("disabled_idle_window", "counter_delta", "cpu_seconds"),
+    "appended_ack_visibility_age_upper_ms": ("delivery_timeline", "summary", "max_ack_visibility_age_upper_ms"),
+    "appended_pending_observation_age_lower_ms": ("delivery_timeline", "summary", "max_pending_observation_age_lower_ms"),
+    "historical_pending_age_since_start_ms": ("delivery_timeline", "summary", "historical_pending_age_since_start_ms"),
+    "appended_last_unavailable": ("delivery_timeline", "summary", "unavailable_last"),
+    "appended_last_sampled_pending": ("delivery_timeline", "summary", "sampled_pending_last"),
 }
 
 # A restart resets the worker's counters. Keep each process interval

@@ -13750,3 +13750,27 @@ Original host consumes actual input-collection attempts returning empty/error (r
 
 ### 2026-12-16 — 870ss: cooperative single-file reasoning return
 Single-file host now passes the existing foreground-yield callback through response revalidation, considered evidence and historical/comparison gap validation, and the last pre-write boundary. Interrupted return maps to the existing retry result, preserving the detached API and atomic commit semantics. Added eight interruption points in the actual response fixture with original checkpoint/receipt count and connection-autocommit checks. Native observations already completed may remain; no claim of byte-identical derived files. Source inspected; compilation and execution outstanding. G03/G08/G09 source correction; no new gate pass. Source routes 11/11; scoped acceptance 3/11; full source correctness and historical workbook reread not established.
+
+### 2026-12-16 — 870st: G11/V40 native-event age across complete live workload
+Re-read all five immutable workbook volumes (I 7be7ba0, II 75ba44e, III
+1fc61ae, IV 93b3836, V 746daac) and original, registry and Phase E logs.
+Volume III §§09–14, Volume V §§09–10 require actual resource, backlog,
+latency and fairness evidence. Cache log and storage evaluation retrieved;
+full historical cache-log reread remains incomplete. Existing drain clock
+starts after foreground/restart and cannot supply original native event age
+across phases. New delivery timeline records the existing accepted live
+samples against one initial process monotonic clock, including restart;
+retains exact appended event IDs and native BEGIN/COMMIT-return bounds,
+current observed revision, first stage visibility, latest historical
+pending sample and current unavailable/pending/acknowledged denominators.
+No added SQL polls or post-exit samples. Cross-revision driver now requires
+timeline reconciliation against actual writer inventory and final live
+drain observation, and repeated comparisons expose the new age metrics.
+These are observed age bounds, not internal commit timestamps, queue
+creation timestamps, semantic reconsideration or proof of no starvation.
+Added component cases for revision changes, restart, unavailable evidence,
+invalid windows/IDs and mutated receipts. No compilation or execution
+claimed. No topology selected, no new acceptance pass. Identified source
+routes 11/11, scoped gate passes 3/11. Continue independently actionable
+G11 semantic/deferred-revisit age and remaining compatibility/failure
+obligations; full native execution still requires complete checkout.

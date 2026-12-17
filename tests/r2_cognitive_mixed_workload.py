@@ -31,6 +31,7 @@ from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
 from r2_cognitive_workload_execution import trial_plan, execute_workload
 from r2_cognitive_workload_args import parse_workload_args
 from r2_cognitive_drain_observation import observe_live_drain
+from r2_cognitive_delivery_timeline import DeliveryTimeline, valid_delivery_timeline
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
 from r2_cognitive_scheduler_lane_observation import scheduler_lane_observation, scheduler_aux_observation
@@ -431,6 +432,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     if enabled:
         runtime_env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
     cohorts = {"historical": historical, "appended": set(), "foreground": set()}
+    timeline = DeliveryTimeline() if template is not None and enabled else None
     initial_cohort = set(initial_rows)
     if template is not None:
         cohorts["initial_pending"] = set(template["pending"])
@@ -465,6 +467,17 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
         process_started = time.monotonic()
         process = subprocess.Popen([str(binary)], cwd=workspace, env=runtime_env,
                                    stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True)
+        def record_live(phase, before, after, observed):
+            if timeline is not None:
+                timeline.record(phase, (before - process_started) * 1000,
+                                (after - process_started) * 1000, observed, cohorts["appended"])
+        def live_progress(phase):
+            before = time.monotonic()
+            observed = observed_progress(cohorts)
+            after = time.monotonic()
+            assert process.poll() is None, "Process exited during live delivery observation"
+            record_live(phase, before, after, observed)
+            return observed
         try:
             await_condition(process, log_path, lambda: "R2-3PO ONLINE" in log_path.read_text(errors="replace"))
             startup_ms = (time.monotonic() - process_started) * 1000
@@ -515,7 +528,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                     cohorts["foreground"] = {k for k, v in current.items() if v[-2] in expected}
                     sample_started = time.monotonic()
                     checkpoint = {"turn": i + 1, "resources": sample_resources(process.pid),
-                                  "progress": observed_progress(cohorts) if enabled else None}
+                                  "progress": live_progress("foreground") if enabled else None}
                     checkpoint.update(sample_started_ms=(sample_started - process_started) * 1000,
                                       sample_completed_ms=(time.monotonic() - process_started) * 1000)
                     assert process.poll() is None, "Process exited during foreground checkpoint"
@@ -536,7 +549,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             cohorts["foreground"] = {k for k, _ in actual}
             assert all(native_turns[row[-2]][0] == key for key, row in actual)
             native_timing = summarize_native_timing(native_turns)
-            before_drain = observed_progress(cohorts) if enabled else None
+            before_drain = live_progress("before-drain") if enabled else None
             assert process.poll() is None, "Process exited before drain"
             foreground_resources = sample_resources(process.pid)
             foreground_resource_elapsed_ms = (time.monotonic() - foreground_started) * 1000
@@ -581,7 +594,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                            "previous_scheduler_aux": scheduler_aux_observation(
                                previous_log, enabled, layout, legacy_telemetry, previous_scheduler),
                            "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
-                           "progress": observed_progress(cohorts) if enabled else None}
+                           "progress": live_progress("restart") if enabled else None}
                 assert process.poll() is None, "Process exited during restart checkpoint"
                 if restart_foreground:
                     sources[2] = restart_source(new_rows, plan[1][1], fixture.REPLY)
@@ -597,7 +610,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                     actual.extend(post_rows)
                     cohorts["foreground"].update(key for key, _ in post_rows)
                     foreground_requests.extend(requests)
-                    probe["progress"] = observed_progress(cohorts) if enabled else None
+                    probe["progress"] = live_progress("restart-foreground") if enabled else None
                     restart["foreground"] = probe
             # Keep all foreground checkpoints and the corpus identical.
             # Only the live drain observation policy differs between the
@@ -609,7 +622,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 lambda: (observed_progress(cohorts),
                          sample_resources(process.pid)),
                 lambda: process.poll() is None,
-                interval_seconds=interval, fixed_window=fixed_window) if enabled else None)
+                interval_seconds=interval, fixed_window=fixed_window,
+                on_sample=lambda before, after, observed: record_live("drain", before, after, observed)) if enabled else None)
             baseline_window = None
             if not enabled and getattr(args, "resource_baseline_window", False):
                 # Match the requested wall interval, without polling any
@@ -695,6 +709,9 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     final = observed_progress(cohorts) if enabled else None
     writer = summarize_writes(write_windows, foreground_windows, process_started)
     assert writer["rows"] == len(cohorts["appended"])
+    delivery_timeline = timeline.report(writer) if timeline is not None else None
+    if timeline is not None and not valid_delivery_timeline(delivery_timeline, writer, live_drain):
+        raise ValueError("live delivery timeline does not reconcile with native commits and drain samples")
     scheduler = workload_scheduler(log_text, enabled, layout, legacy_telemetry)
     return {"enabled": enabled, "drain_observer": observer_mode if enabled else "none",
             "physical_layout": layout, **template_evidence,
@@ -712,7 +729,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
             "topic_timing": None if legacy_telemetry else summarize_topic(topic_samples),
             "telemetry": "historical-baseline" if legacy_telemetry else "candidate",
-            "native_writer": writer,
+            "native_writer": writer, "delivery_timeline": delivery_timeline,
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
             "checkpoints": checkpoints, "before_drain": before_drain,
             "restart": restart, "final_progress": final, "live_drain": live_drain,
