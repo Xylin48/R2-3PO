@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "r2_sqlite_profile.h"
 #include <assert.h>
 int main(void)
@@ -27,6 +28,25 @@ int main(void)
     r2_sqlite_profile_begin(&p,db,1);
     assert(sqlite3_exec(db,"SELECT 1;",NULL,NULL,NULL)==SQLITE_OK);
     assert(r2_sqlite_profile_finish(&p,&v)==1 && v.valid && v.statements==1 && v.readonly_statements==1 && v.readonly_rows==1);
+    assert(v.transaction_valid && !v.transaction_spans && !v.transaction_open_start && !v.transaction_open_end);
+    r2_sqlite_profile_begin(&p,db,1);
+    assert(sqlite3_exec(db,"BEGIN IMMEDIATE; UPDATE evidence SET value='x' WHERE id=1;"
+        "SAVEPOINT nested; UPDATE evidence SET value='y' WHERE id=2;"
+        "ROLLBACK TO nested; RELEASE nested; COMMIT; BEGIN; ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK);
+    assert(r2_sqlite_profile_finish(&p,&v)==1 && v.transaction_valid);
+    assert(v.transaction_spans==2 && !v.transaction_partial_ends && !v.transaction_open_start && !v.transaction_open_end);
+    assert(v.transaction_total_ns>=v.transaction_max_ns);
+    assert(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK);
+    r2_sqlite_profile_begin(&p,db,1);
+    assert(sqlite3_exec(db,"COMMIT; BEGIN;",NULL,NULL,NULL)==SQLITE_OK);
+    assert(r2_sqlite_profile_finish(&p,&v)==1 && v.transaction_valid);
+    assert(v.transaction_open_start && v.transaction_open_end && v.transaction_partial_ends==1 && !v.transaction_spans);
+    assert(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK);
+    r2_sqlite_profile_begin(&p,db,1);
+    assert(sqlite3_exec(db,"BEGIN; INSERT OR ROLLBACK INTO evidence VALUES(1,'duplicate');",NULL,NULL,NULL)==SQLITE_CONSTRAINT);
+    assert(sqlite3_get_autocommit(db));
+    assert(r2_sqlite_profile_finish(&p,&v)==1 && v.transaction_valid && v.transaction_spans==1);
+    assert(!v.transaction_open_start && !v.transaction_open_end);
     assert(sqlite3_close(db)==SQLITE_OK);
     puts("SQLite profile: disabled, repeated statement, cache deltas and independent interval passed.");
     return 0;
