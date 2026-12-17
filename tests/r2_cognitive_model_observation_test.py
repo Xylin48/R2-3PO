@@ -123,6 +123,39 @@ class ObservationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_model_transcript(root, receipt, "original policy", enabled=False)
 
+    def test_decoded_reasoning_measurement_reconstructed(self):
+        observer = ModelObservation("original policy")
+        observer.set_phase("initial_process")
+        offer = {
+            "candidate": 17, "source_identities": 53,
+            "included_user_utterances": 1,
+            "utterances": [{"slot": 1, "native_event": 31, "source_revision": 2}],
+            "comparison_reconciliation_pending": False,
+            "registry_review_incomplete": False,
+            "extended_semantic_review": {
+                "distinct_native_roots": 53, "explicitly_assessed": 1,
+                "unresolved_roots": 0, "deferred_roots": 1, "visited_roots": 2,
+                "review_pass": 1, "retry_available": False,
+                "target_available": True, "assessment_slot": 1, "next_native_event": 31,
+            },
+        }
+        observer.begin(request("Review your provisional concept using the supplied historical user utterances",
+                               text=json.dumps(offer)))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipt = observer.retain(root / "model-transcript.json")
+            self.assertEqual(verify_model_transcript(root, receipt, "original policy",
+                                                    strict=True), receipt)
+            row = receipt["reasoning_offers"]["rows"][0]
+            self.assertEqual(row["status"], "decoded")
+            self.assertEqual(row["offer"]["extended"]["unvisited"], 51)
+            self.assertEqual(receipt["reasoning_offers"]["summary"]["max_deferred_roots"], 1)
+            forged = deepcopy(receipt)
+            forged["reasoning_offers"]["rows"][0]["offer"]["candidate"] = 18
+            self.assertTrue(valid_reasoning_observation(forged, strict=True))
+            with self.assertRaises(ValueError):
+                verify_model_transcript(root, forged, "original policy", strict=True)
+
     def test_stage_and_model_inventory(self):
         observer = ModelObservation("original policy")
         observer.set_phase("initial_process")
