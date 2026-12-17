@@ -6,6 +6,7 @@
 #include "r2_ci_prepared_reasoning_save.h"
 #include "r2_ci_prepared_extended_build.h"
 #include "r2_ci_prepared_formation.h"
+#include "r2_ci_formation_model.h"
 #include "r2_ci_prepared_turn_admission.h"
 #include "r2_ci_prepared_cue_reconcile.h"
 #include "r2_ci_prepared_classification.h"
