@@ -343,6 +343,23 @@ def execute(base, revision, args):
             raise RuntimeError("fixture model server did not terminate")
 
 
+def verify_semantic_matrix_transcripts(base, report, revision, scenarios, sanitize):
+    """Independently verify the requested archived child's transcript inventory."""
+    if (report["revision"] != revision or report["sanitize"] is not sanitize or
+            type(report["scenarios"]) is not dict or set(report["scenarios"]) != set(scenarios)):
+        raise ValueError("retained semantic matrix identity differs")
+    for name in scenarios:
+        trials = report["scenarios"][name]["trials"]
+        if type(trials) is not list or [t["physical_layout"] for t in trials] != list(LAYOUTS):
+            raise ValueError("retained semantic matrix layout inventory differs")
+        for trial in trials:
+            layout = trial["physical_layout"]
+            if trial["trial"] != layout or trial["enabled"] is not True:
+                raise ValueError("retained semantic trial identity differs")
+            verify_model_transcript(base / name / layout, trial["model_observation"],
+                                    fixture.CONVERSATION_OPENING, strict=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError("semantic matrix requires Python assertions")
@@ -386,6 +403,8 @@ def main():
     if args.sanitize:
         argv.append("--sanitize")
     subprocess.run(argv, cwd=candidate, env=env, check=True)
+    report = json.loads((run / "matrix-result.json").read_text(encoding="utf-8"))
+    verify_semantic_matrix_transcripts(run, report, revision, args.scenario or list(SCENARIOS), args.sanitize)
     return 0
 
 
