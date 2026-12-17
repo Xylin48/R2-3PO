@@ -31,7 +31,7 @@ from r2_cognitive_mixed_extended import (
     PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
 )
-from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_model_observation import ModelObservation, verify_model_transcript
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
 from r2_cognitive_workload_receipts import comparison_evidence
@@ -181,6 +181,7 @@ def run_trial(base, common, layout, url, args, sanitize):
                 if failure is None:
                     raise
                 failure.add_note("Model/common evidence retention failed: " + str(error))
+    verify_model_transcript(base, receipt, fixture.CONVERSATION_OPENING, strict=True)
     result.update(binary_sha256=digest(core), model_observation=receipt,
                   common_manifest_sha256=common["manifest"]["manifest_sha256"],
                   trial=base.name, enabled=True, drain_observer="poll")
@@ -319,6 +320,9 @@ def execute(base, revision, args):
                     raise
                 results.append(result)
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
+            for result in results:
+                verify_model_transcript(scenario / result["physical_layout"], result["model_observation"],
+                                        fixture.CONVERSATION_OPENING, strict=True)
             compared = compare_trials(results, corrected, full_review=boundary == 6,
                                       defer_review=name == "deferred-review",
                                       source_fault=name if corrected else None)
