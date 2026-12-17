@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import threading
 import time
-from r2_cognitive_reasoning_observation import summarize_reasoning
+from r2_cognitive_reasoning_observation import summarize_reasoning, valid_reasoning_observation
 
 
 PHASES = ("initialization", "initial_process", "restart_process")
@@ -59,6 +59,64 @@ def summarize(records):
     return phases
 
 
+
+MODEL_SCOPE = "scripted fixture traffic; request/response text bytes, not tokenizer or real-model measurements"
+ORIGINAL_CONVERSATION_OPENING = "You are the robot running this program. Your name is R2-3PO."
+
+
+def transcript_receipt(path, records, payload):
+    phases = summarize(records)
+    return {"path": path.name, "sha256": hashlib.sha256(payload).hexdigest(),
+            "requests": sum(p["requests"] for p in phases.values()), "phases": phases,
+            "reasoning_offers": summarize_reasoning(records), "scope": MODEL_SCOPE}
+
+
+def verify_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERSATION_OPENING,
+                            *, strict=False, enabled=True):
+    """Reconstruct the receipt from the actual retained trial artifact.
+
+    Reclassify requests using the independently supplied original policy.
+    Historical unreadable offer metadata remains unavailable when strict
+    is false. This verifies sampled fixture traffic, not model decisions,
+    durable acceptance, or a cryptographically authenticated origin.
+    """
+    root = Path(root).absolute()
+    path = root / "model-transcript.json"
+    try:
+        if (type(receipt) is not dict or receipt.get("path") != path.name or
+                not path.is_file() or any(p.is_symlink() for p in (path, *path.parents))):
+            raise ValueError("missing or aliased model transcript")
+        payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != receipt.get("sha256"):
+            raise ValueError("retained model transcript digest differs")
+        data = json.loads(payload)
+        if (type(data) is not dict or set(data) != {"format", "records"} or
+                type(data["format"]) is not int or data["format"] != 1 or
+                type(data["records"]) is not list or canonical_bytes(data) != payload):
+            raise ValueError("invalid canonical model transcript")
+        records = data["records"]
+        prior_phase, prior_time = -1, -1
+        for ordinal, record in enumerate(records):
+            if (type(record) is not dict or set(record) != {"ordinal", "phase", "stage",
+                    "request_elapsed_ns", "request", "response"} or
+                    type(record["ordinal"]) is not int or record["ordinal"] != ordinal or
+                    record["phase"] not in PHASES or PHASES.index(record["phase"]) < prior_phase or
+                    type(record["request_elapsed_ns"]) is not int or
+                    record["request_elapsed_ns"] < 0 or record["request_elapsed_ns"] < prior_time or
+                    record["stage"] != request_stage(record["request"], conversation_opening)):
+                raise ValueError("invalid retained model request identity or order")
+            prior_phase = PHASES.index(record["phase"])
+            prior_time = record["request_elapsed_ns"]
+        rebuilt = transcript_receipt(path, records, payload)
+        if canonical_bytes(rebuilt) != canonical_bytes(receipt):
+            raise ValueError("retained model transcript and measurement receipt differ")
+        if not valid_reasoning_observation(rebuilt, strict=strict, enabled=enabled):
+            raise ValueError("retained reasoning offers do not satisfy requested scope")
+        return rebuilt
+    except (KeyError, TypeError, AttributeError, IndexError, OverflowError, OSError) as error:
+        raise ValueError("invalid retained model transcript") from error
+
+
 class ModelObservation:
     """One observer per trial. A late handler cannot write to a later trial.
 
@@ -103,11 +161,7 @@ class ModelObservation:
             # Serialize one coherent observation, not a mutable list shared
             # with handler threads. Do not invent a response for canceled work.
             payload = canonical_bytes({"format": 1, "records": self.records})
-            phases = summarize(self.records)
-            reasoning = summarize_reasoning(self.records)
+            receipt = transcript_receipt(path, self.records, payload)
         with path.open("xb") as stream:
             stream.write(payload)
-        return {"path": path.name, "sha256": hashlib.sha256(payload).hexdigest(),
-                "requests": sum(p["requests"] for p in phases.values()), "phases": phases,
-                "reasoning_offers": reasoning,
-                "scope": "scripted fixture traffic; request/response text bytes, not tokenizer or real-model measurements"}
+        return receipt
