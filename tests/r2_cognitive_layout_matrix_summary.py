@@ -118,8 +118,10 @@ from r2_cognitive_sqlite_contention import ROLES as CONTENTION_ROLES
 for phase, prefix in (("final", ("sqlite_contention",)),
                       ("pre_restart", ("restart", "previous_sqlite_contention"))):
     for role in CONTENTION_ROLES:
-        for key in ("calls", "busy", "locked", "sleeps", "sleep_us", "sleep_ns", "invalid"):
+        for key in ("calls", "busy", "locked", "invalid"):
             METRICS[f"{phase}_{role}_sqlite_{key}"] = (*prefix, "roles", role, key)
+        for key in ("sleeps", "sleep_us", "sleep_ns"):
+            METRICS[f"{phase}_{role}_sqlite_{key}"] = (*prefix, "retry_sleep", role, key)
 
 
 def get_path(value, path):
