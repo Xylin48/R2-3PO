@@ -904,6 +904,101 @@ static int exercise_host_recent(sqlite3 *db,const R2CISingleFileExpected *expect
     return 0;
 }
 
+/* Exercise the original journal delivery unit inside the actual bound
+ * single-file transaction. Unlike separate owners, a refused cursor must
+ * roll back the dependent checkpoint in that SAME transaction. */
+static int delivery_unit(sqlite3 *db,const R2CISingleFileExpected *expected,R2CIDeliveryFault *fault)
+{
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    int rc=r2_ci_delivery_step_using(db,db,fault,r2_ci_single_file_index_layout,expected);
+    int finished=r2_ci_single_file_finish_write(db,expected,rc>=0);
+    return finished?-1:rc;
+}
+static int drain_delivery(sqlite3 *db,const R2CISingleFileExpected *expected)
+{
+    for(int i=0;i<10000;i++) {
+        R2CIDeliveryFault fault={0};
+        int rc=delivery_unit(db,expected,&fault);
+        if(rc<=0) return rc;
+    }
+    return -1;
+}
+static int deny_delivery_cursor(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)column;(void)source;
+    if(action==SQLITE_UPDATE && table && schema && !strcmp(schema,"main") && !strcmp(table,"ci_delivery")) {
+        ++*(int *)context;return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+static int delivery_image(sqlite3 *db,const R2CISingleFileExpected *expected,int64_t id,
+    R2CIDelivery *cursor,R2CIThread *thread)
+{
+    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int ok=r2_ci_single_file_current_tx(db,expected) &&
+        !r2_ci_delivery_cursor_tx(db,cursor) && r2_ci_thread_load_tx(db,id,thread)==1;
+    return r2_ci_finish(db,ok);
+}
+static int exercise_workspace_delivery(const R2CISingleFileExpected *expected,
+    const R2EvidenceGeneration *generation,R2CIGapReader *reader)
+{
+    sqlite3 *db=reader->derived;
+    int64_t native=0;
+    if(r2_ci_scalar(reader->source,"SELECT coalesce(max(id),0) FROM r2_log_events;",&native) || native>=INT64_MAX) return -1;
+    ++native;
+    char *sql=sqlite3_mprintf("INSERT INTO r2_log_events VALUES(%lld,'a','a',1,1,'conversation','conversation_turn','delivery',NULL,'r2_talk',NULL,0);"
+        "INSERT INTO r2_log_pending_conversations VALUES(%lld,'delivery source','original');",(long long)native,(long long)native);
+    int rc=sql?sqlite3_exec(reader->source,sql,NULL,NULL,NULL):SQLITE_NOMEM;
+    sqlite3_free(sql);
+    R2EvidenceKey key={*generation,R2_EVIDENCE_LIFE_LOG,native};
+    R2CITurnBridge offered={0};
+    if(rc!=SQLITE_OK || r2_ci_single_file_turn_publish(db,expected,&key,gap_reader,reader,&offered)!=R2_CI_TURN_OK ||
+        drain_delivery(db,expected)) return -1;
+    R2CIThread active={.store=expected->lineage.workspace,.target=expected->lineage.target,
+        .state=R2_CI_THREAD_ACTIVE,.stage=4,.count=1};
+    active.deps[0]=offered.receipt;
+    memcpy(active.note,"delivery fixture",sizeof("delivery fixture"));
+    if(r2_ci_single_file_begin_write(db,expected)) return -1;
+    int saved=!r2_ci_thread_save_tx(db,&active);
+    if(r2_ci_single_file_finish_write(db,expected,saved)) return -1;
+    R2CIDelivery before={0},held={0},actual={0};
+    R2CIThread loaded={0};
+    if(delivery_image(db,expected,active.id,&before,&loaded) || before.active ||
+        !r2_ci_thread_equal(&active,&loaded)) return -1;
+    sql=sqlite3_mprintf("UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=%lld;",(long long)native);
+    rc=sql?sqlite3_exec(reader->source,sql,NULL,NULL,NULL):SQLITE_NOMEM;
+    sqlite3_free(sql);
+    if(rc!=SQLITE_OK || r2_ci_single_file_turn_publish(db,expected,&key,gap_reader,reader,&offered)!=R2_CI_TURN_OK) return -1;
+    R2CIChange next={0};
+    if(r2_ci_delivery_read(db,before.done,0,&next)!=1 || !next.exact ||
+        !r2_evidence_key_equal(&next.key,&key)) return -1;
+    R2CIDeliveryFault fault={0};
+    if(delivery_unit(db,expected,&fault)!=1 || delivery_image(db,expected,active.id,&held,&loaded) ||
+        held.active!=next.id || held.done!=before.done || held.after || !r2_ci_thread_equal(&active,&loaded)) return -1;
+    int denied=0;
+    if(sqlite3_set_authorizer(db,deny_delivery_cursor,&denied)!=SQLITE_OK) return -1;
+    rc=delivery_unit(db,expected,&fault);
+    int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+    if(rc!=-1 || cleared!=SQLITE_OK || !denied || fault.stage!=R2_CI_DELIVERY_FAULT_CHECKPOINT ||
+        fault.thread!=active.id || !sqlite3_get_autocommit(db) ||
+        delivery_image(db,expected,active.id,&actual,&loaded) ||
+        !r2_ci_delivery_equal(&held,&actual) || !r2_ci_thread_equal(&active,&loaded)) return -1;
+    if(reopen_exercise(&reader->derived,expected)) return -1;
+    db=reader->derived;
+    if(delivery_image(db,expected,active.id,&actual,&loaded) ||
+        !r2_ci_delivery_equal(&held,&actual) || !r2_ci_thread_equal(&active,&loaded) ||
+        delivery_unit(db,expected,&fault)!=1 ||
+        delivery_image(db,expected,active.id,&actual,&loaded) ||
+        loaded.state!=R2_CI_THREAD_WAITING || loaded.version!=active.version+1) return -1;
+    R2CIThread committed=loaded;
+    if(reopen_exercise(&reader->derived,expected)) return -1;
+    db=reader->derived;
+    if(drain_delivery(db,expected) || delivery_image(db,expected,active.id,&actual,&loaded) ||
+        actual.active || actual.done<next.id || !r2_ci_thread_equal(&committed,&loaded)) return -1;
+    return 0;
+}
+
 static int exercise_gap_repair(sqlite3 **connection,const R2CISingleFileExpected *expected)
 {
     sqlite3 *db=*connection,*source=NULL;
@@ -963,6 +1058,7 @@ static int exercise_gap_repair(sqlite3 **connection,const R2CISingleFileExpected
     if(ok) ok=!exercise_selected_payload(reader.derived,expected,&generation,&reader);
     if(ok) ok=!exercise_formation(reader.derived,expected,&generation,&reader);
     if(ok) ok=!exercise_host_recent(reader.derived,expected,&reader);
+    if(ok) ok=!exercise_workspace_delivery(expected,&generation,&reader);
     *connection=reader.derived;
     if(sqlite3_close(source)!=SQLITE_OK) ok=0;
     return ok?0:-1;
