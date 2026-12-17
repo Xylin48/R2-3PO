@@ -168,11 +168,13 @@ def execute_workload(root, args, serve, compile_core, run_trial, *, retain=False
                     stage = "compile"
                     entry["stage"] = stage
                     persist()
+                    instrumentation = {"sqlite_contention": True} if getattr(args, "sqlite_profile", False) else {}
                     if matrix:
                         binary = compile_core(base, accelerate_reflection=False,
-                                              prepared_layout=layout == "four-file", single_layout=layout == "one-file")
+                                              prepared_layout=layout == "four-file", single_layout=layout == "one-file",
+                                              **instrumentation)
                     else:
-                        binary = compile_core(base, accelerate_reflection=False)
+                        binary = compile_core(base, accelerate_reflection=False, **instrumentation)
                     stage = "trial"
                     entry["stage"] = stage
                     persist()
