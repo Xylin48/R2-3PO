@@ -7,6 +7,8 @@ import hashlib
 import math
 import statistics
 
+from r2_cognitive_layout_cost import summarize_costs
+
 LAYOUTS = ("one", "three", "four")
 
 
@@ -96,7 +98,7 @@ def digest_receipt(value, rows=None):
             (rows is None or value["rows"] == rows) and hash_string(value.get("sha256")))
 
 
-def validate_report(report, revision, repeat, boundaries, journals, sanitize):
+def validate_report(report, revision, repeat, boundaries, journals, sanitize, *, require_physical_cost=False):
     """Check the archived child's retained report against the parent's plan.
 
     The child itself owns initial/final SQLite verification; this check does
@@ -112,6 +114,9 @@ def validate_report(report, revision, repeat, boundaries, journals, sanitize):
     trials = report["trials"]
     if summarize(trials, expected) != report["resource_summaries"]:
         raise ValueError("retained resource summaries differ from completed trials")
+    costs = summarize_costs(trials, report.get("seeds", {}), required=require_physical_cost)
+    if costs != report.get("physical_cost_summaries"):
+        raise ValueError("retained physical cost summaries differ from completed trials")
     native, semantic, initial = {}, {}, {}
     for entry in trials:
         boundary, journal = entry["boundary"], entry["journal"]
