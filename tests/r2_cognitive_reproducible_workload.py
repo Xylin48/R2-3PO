@@ -20,6 +20,7 @@ from r2_cognitive_workload_receipts import projection_completion
 from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation
+from r2_cognitive_model_observation import verify_model_transcript
 from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_workload_args import parse_workload_args
 
@@ -31,7 +32,7 @@ def file_sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def acceptance_errors(result, expected_configuration=None):
+def acceptance_errors(result, expected_configuration=None, *, artifact_root=None):
     """Check the archived driver's completion receipt, not its performance claims.
 
     A complete reported run remains scoped to the supplied configuration and
@@ -138,6 +139,16 @@ def acceptance_errors(result, expected_configuration=None):
             if enabled and not valid_semantic_backlog(trial.get("semantic_backlog"), layout,
                     bool(config.get("restart_before_drain", False))):
                 errors.append("matched workload semantic backlog evidence incomplete or inconsistent")
+        # Pure report checks remain usable for historical analysis. An
+        # actual revision-pinned matrix always supplies its artifact root.
+        if artifact_root is not None and (matrix or trial.get("model_observation") is not None):
+            name = (layout + "-" + mode if enabled else "disabled") if matrix else (
+                ("enabled-" + mode) if enabled else "disabled")
+            try:
+                verify_model_transcript(Path(artifact_root) / str(repetition) / name,
+                                        trial.get("model_observation"), strict=matrix, enabled=enabled)
+            except ValueError as error:
+                errors.append("retained model transcript verification failed: " + str(error))
         if not enabled and trial.get("semantic_backlog") is not None:
             errors.append("disabled workload reported semantic backlog evidence")
         if not enabled and trial.get("delivery_timeline") is not None:
@@ -172,6 +183,17 @@ def run_revision(repository, revision, driver_args):
         raise ValueError("invalid resolved Git commit")
     with tempfile.TemporaryDirectory(prefix="r2-pinned-workload-") as temporary:
         root = Path(temporary)
+        effective_configuration = expected_configuration.copy()
+        artifact_root = expected_configuration["output_dir"]
+        # With no requested output, keep the matrix's actual trial files
+        # until the independent parent verifies them, then remove the
+        # private temporary directory as before.
+        if artifact_root is None and expected_configuration["layout_matrix"]:
+            artifacts = root / "trial-evidence"
+            artifacts.mkdir()
+            artifact_root = str(artifacts)
+            effective_args.extend(("--output-dir", artifact_root))
+            effective_configuration["output_dir"] = artifact_root
         archive = root / "candidate.tar"
         checkout = root / "candidate"
         checkout.mkdir()
@@ -205,7 +227,10 @@ def run_revision(repository, revision, driver_args):
                            "python": platform.python_version(), "sqlite": sqlite3.sqlite_version},
                   "driver_exit_code": child.returncode, "result": result,
                   "requested_configuration": expected_configuration,
-                  "acceptance_errors": acceptance_errors(result, expected_configuration),
+                  "effective_configuration": effective_configuration,
+                  "transcript_artifacts_retained": expected_configuration["output_dir"] is not None,
+                  "acceptance_errors": acceptance_errors(result, effective_configuration,
+                                                         artifact_root=artifact_root),
                   "stderr": child.stderr}
         if result is None:
             report["unparsed_stdout"] = child.stdout
