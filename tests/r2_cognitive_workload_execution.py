@@ -12,6 +12,7 @@ import time
 import traceback
 
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
+from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_workload_scenarios import scenario_coverage
 
 
@@ -54,6 +55,11 @@ def validate_result(result, enabled, observer, layout=None, template=None):
         raise ValueError("workload result identity differs from planned trial")
     if template is not None and result.get("template_manifest_sha256") != template["receipt"]["manifest_sha256"]:
         raise ValueError("workload trial did not retain common template identity")
+    if template is not None and enabled and not valid_delivery_timeline(
+            result.get("delivery_timeline"), result.get("native_writer"), result.get("live_drain")):
+        raise ValueError("matched workload delivery timeline incomplete or inconsistent")
+    if not enabled and result.get("delivery_timeline") is not None:
+        raise ValueError("disabled workload reported cognitive delivery evidence")
     # Do not mark a result completed if the retained evidence cannot be
     # represented by the same strict JSON contract as the final report.
     json.dumps(result, allow_nan=False)

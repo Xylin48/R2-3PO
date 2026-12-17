@@ -17,6 +17,7 @@ import tarfile
 import tempfile
 
 from r2_cognitive_workload_receipts import projection_completion
+from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_workload_args import parse_workload_args
 
@@ -127,6 +128,11 @@ def acceptance_errors(result, expected_configuration=None):
                     not sha256(seed) or (seeded_digest is not None and seed != seeded_digest)):
                 return errors + ["trial initialized source identity differs"]
             seeded_digest = seed
+            if enabled and not valid_delivery_timeline(trial.get("delivery_timeline"),
+                    trial.get("native_writer"), trial.get("live_drain")):
+                errors.append("matched workload delivery timeline incomplete or inconsistent")
+        if not enabled and trial.get("delivery_timeline") is not None:
+            errors.append("disabled workload reported cognitive delivery evidence")
     if matrix:
         try:
             projection = projection_completion(results)

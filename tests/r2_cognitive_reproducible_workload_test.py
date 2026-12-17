@@ -6,7 +6,12 @@ import subprocess
 import tempfile
 import unittest
 
-from r2_cognitive_reproducible_workload import DRIVER, run_revision
+from r2_cognitive_reproducible_workload import DRIVER, run_revision, acceptance_errors
+from r2_cognitive_workload_execution import validate_result
+from r2_cognitive_delivery_timeline import DeliveryTimeline
+from r2_cognitive_delivery_timeline_test import observation, snapshot, writer_fixture, live_fixture
+from r2_cognitive_workload_receipts import projection_completion
+from copy import deepcopy
 from r2_cognitive_workload_args import parse_workload_args
 
 SCRIPT = '''import argparse, json, sys
@@ -175,6 +180,59 @@ class PinnedWorkloadTests(unittest.TestCase):
             run_revision(self.repo, self.commit, ["--output-dir", str(alias)])
         self.assertEqual(error.exception.code, 2)
         self.assertFalse(any(target.iterdir()))
+
+    def test_matrix_requires_delivery_evidence_in_execution_and_archive(self):
+        timeline = DeliveryTimeline()
+        final = {10: observation(acknowledged=True), 11: observation(acknowledged=True)}
+        timeline.record("drain", 100, 104, snapshot(final, 0), {10, 11})
+        writer, live = writer_fixture(), live_fixture(final)
+        receipt = timeline.report(writer)
+        template = {"receipt": {"manifest_sha256": "a" * 64}}
+        plan, results = [], []
+        for layout in ("disabled", "one-file", "three-file", "four-file"):
+            enabled = layout != "disabled"
+            trial = {"enabled": enabled, "physical_layout": layout,
+                     "drain_observer": "poll" if enabled else "none",
+                     "binary_sha256": "b" * 64, "seeded_native_identity": "c" * 64,
+                     "template_manifest_sha256": "a" * 64,
+                     "delivery_timeline": receipt if enabled else None,
+                     "native_writer": writer, "live_drain": live if enabled else None}
+            if layout == "four-file":
+                trial["closed_projection"] = {"acknowledged": 1, "applied": 1, "head": 1,
+                    "ack_digest": "d" * 64, "applied_digest": "d" * 64,
+                    "current": True, "current_rows_verified": True}
+            validate_result(trial, enabled, "poll", layout, template)
+            plan.append({"trial": 1, "enabled": enabled, "physical_layout": layout,
+                         "observer": "poll", "status": "completed", "stage": "completed",
+                         "result_index": len(results)})
+            results.append({**trial, "trial": 1})
+        report = {"status": "passed", "configuration": {"repeat": 1,
+                  "drain_observer": "poll", "layout_matrix": True},
+                  "common_template": template["receipt"], "results": results,
+                  "execution": {"all_planned_trials_completed": True, "failures": [],
+                                "incomplete_reasons": [], "planned": plan},
+                  "comparison": {"matched_corpus_and_foreground_controls": True,
+                                 "mismatches": [], "matched_initialized_seed": True,
+                                 "closed_projection": projection_completion(results)}}
+        self.assertEqual(acceptance_errors(report), [])
+        for mutate in (lambda t: t.pop("delivery_timeline"),
+                       lambda t: t["delivery_timeline"]["summary"].update(acknowledged_last=1),
+                       lambda t: t["native_writer"]["windows"][0].update(event_ids=[99])):
+            changed = deepcopy(report)
+            mutate(changed["results"][1])
+            self.assertIn("matched workload delivery timeline incomplete or inconsistent",
+                          acceptance_errors(changed))
+            trial = changed["results"][1].copy()
+            del trial["trial"]
+            with self.assertRaisesRegex(ValueError, "delivery timeline"):
+                validate_result(trial, True, "poll", "one-file", template)
+        changed = deepcopy(report)
+        changed["results"][0]["delivery_timeline"] = receipt
+        self.assertIn("disabled workload reported cognitive delivery evidence", acceptance_errors(changed))
+        trial = changed["results"][0].copy()
+        del trial["trial"]
+        with self.assertRaisesRegex(ValueError, "disabled workload"):
+            validate_result(trial, False, "poll", "disabled", template)
 
     def test_invalid_revision_fails_without_running_driver(self):
         with self.assertRaises(subprocess.CalledProcessError):
