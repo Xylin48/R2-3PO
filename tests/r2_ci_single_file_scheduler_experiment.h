@@ -4,6 +4,7 @@
 #include "r2_ci_single_file_delivery_experiment.h"
 #include "r2_ci_scheduler_runtime.h"
 #include "r2_ci_single_file_history_experiment.h"
+#include "r2_ci_single_file_selection_experiment.h"
 
 /* Detached physical scheduler, not a production topology selection.
  * Host policy is explicitly enabled by the original-host experiment;
@@ -56,6 +57,8 @@ typedef struct {
     R2CIInventoryNativeState native_inventory;
     R2CIInventoryState inventory;
     R2CICueReconcile comparisons;
+    int64_t selection_thread;
+    R2CIConceptRefreshResult selection_result;
 } R2CISingleSchedulerReport;
 
 static inline int r2_ci_single_file_scheduler_init(R2CISingleScheduler *out,sqlite3 *db,
@@ -454,6 +457,57 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     if(n==2) s->next=lane;
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
         n?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
+    return 0;
+}
+
+/* Host-only discovery/selection interleave. A candidate discovered by a
+ * read-only visit is not consumed if foreground priority arrives before
+ * selection. Preserve other real probes, and never rewind an attempted
+ * selection: it may have committed a bounded proof prefix. */
+static inline int r2_ci_single_file_scheduler_thread_pending(R2CISingleScheduler *s,int64_t thread)
+{
+    if(!s || !s->db || thread<=0 || !sqlite3_get_autocommit(s->db) ||
+        sqlite3_exec(s->db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_single_file_current_tx(s->db,&s->expected)?
+        r2_ci_decision_thread_pending_query(s->db,thread):-1;
+    if(r2_ci_finish(s->db,n>=0 && r2_ci_single_file_current_tx(s->db,&s->expected))) return -1;
+    return n;
+}
+static inline int r2_ci_single_file_scheduler_step_select(R2CISingleScheduler *s,
+    R2CISingleSelection *selected,int reasoning,R2CISourceReader read,R2CISourceReader discovery,
+    R2CIBoundsReader bounds,void *source,int64_t now,size_t limit,
+    R2CIYield yield,void *yield_ctx,R2CISingleSchedulerReport *out)
+{
+    if(!s || !selected || !out) return -1;
+    R2CISingleLane before_lane=s->next;
+    R2CIRecurrentCursor before=s->recurrent.concepts;
+    unsigned narrow=s->recurrent.narrow_discovery,incomplete=s->recurrent.incomplete_discovery;
+    size_t page_limit=reasoning && !selected->selection.thread &&
+        before_lane==R2_CI_SINGLE_LANE_CONCEPT && limit &&
+        limit<=R2_CI_THREAD_PAGE_MAX && limit<=R2_CI_TRIGGER_PAGE_MAX?1:limit;
+    int rc=r2_ci_single_file_scheduler_step(s,read,discovery,bounds,source,now,page_limit,yield,yield_ctx,out);
+    if(rc || !reasoning || selected->selection.thread ||
+        out->lane!=R2_CI_SINGLE_LANE_CONCEPT || out->status!=R2_CI_RECURRENT_PROGRESS) return rc;
+    if(out->recurrent.page.concepts.count!=1) {
+        out->status=R2_CI_RECURRENT_BLOCKED;return -1;
+    }
+    const R2CIConceptCue *cue=&out->recurrent.page.concepts.items[0];
+    if(yield && yield(yield_ctx)) goto interrupted;
+    if(cue->candidate_missing) return 0;
+    int pending=r2_ci_single_file_scheduler_thread_pending(s,cue->thread);
+    if(yield && yield(yield_ctx)) goto interrupted;
+    if(pending<0) {
+        out->selection_thread=cue->thread;out->selection_result=R2_CI_CONCEPT_REFRESH_ERROR;
+        return 0;
+    }
+    if(pending) return 0;
+    out->selection_thread=cue->thread;
+    out->selection_result=r2_ci_single_file_selection_begin(s->db,&s->expected,cue->thread,cue->version,selected);
+    return 0;
+interrupted:
+    s->next=before_lane;s->recurrent.concepts=before;
+    s->recurrent.narrow_discovery=narrow;s->recurrent.incomplete_discovery=incomplete;
+    *out=(R2CISingleSchedulerReport){.lane=R2_CI_SINGLE_LANE_CONCEPT,.status=R2_CI_RECURRENT_YIELDED};
     return 0;
 }
 #endif

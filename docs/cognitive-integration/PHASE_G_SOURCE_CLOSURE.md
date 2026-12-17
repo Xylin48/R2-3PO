@@ -190,3 +190,14 @@ The new regressions and complete original cases remain unexecuted.
 acceptance. Continue any independently actionable workbook obligation
 identified by manual source tracing, without reopening completed work
 merely to expand the audit.
+
+## 870sn compatibility correction
+
+G03/G08 original-host comparison exposed one-file concept discovery
+cursor consumption when foreground priority arrived before selection.
+The host now uses a bound step-select wrapper restoring only the
+read-only discovery position on pre-selection yield, as in original
+three-file policy. Existing selection owner and durable proof behavior
+preserved. Exact two-cut fixture source added, unexecuted. Source
+route coverage and scoped acceptance accounting remain unchanged;
+this is a source parity correction, not a passed executable gate.

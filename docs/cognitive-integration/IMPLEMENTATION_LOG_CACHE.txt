@@ -13682,3 +13682,18 @@ no tests executed. Named 870sl source gap implemented; 11/11 identified
 package routes present, not correctness or executable acceptance.
 Scoped acceptance remains 3/11; G11 open. Resume workbook obligations,
 not execution-environment troubleshooting.
+
+870sn — G03/G08 single-file foreground/selection parity.
+The original three-file host restores read-only concept discovery
+cursor/lane/fault-narrowing state if priority arrives before selection;
+one-file host previously consumed the page and skipped selection.
+Add host-only step-select wrapper with the bound pending-decision read,
+yield checks before and after it, exact cursor/lane restoration on
+pre-selection interruption, explicit selection result/error observation.
+Preserve empty recent probe already performed and never rewind a selection
+attempt (may commit a proof prefix). Detached scheduler API unchanged.
+One-file host uses wrapper, retains maintenance_due on yielded result.
+Add actual SQLite fixture regression source for both interruption cuts,
+no native I/O or database changes, then exact same cue selection.
+Manual source verification only; no execution claimed. G03/G08 remain
+partial acceptance; 11/11 identified source routes, 3/11 scoped passes.

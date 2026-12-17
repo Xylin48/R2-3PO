@@ -4226,3 +4226,43 @@ workbook acceptance. Scoped acceptance remains 3/11, five partial,
 three open; G12 deferred. No runtime acceptance or performance result.
 Creator requires continued manual development; do not condition
 independent implementation on Work Mode or full native execution.
+
+### 870sn — G03/G08 foreground priority at the one-file concept selection boundary
+
+Manual comparison of original r2_ci_scheduler_step_select, prepared
+r2_ci_prepared_recurrent_step and one-file original-host scheduler
+found a material parity defect. A read-only concept page advanced the
+single-file finite discovery cursor and next lane. The host then
+checked foreground priority; if interrupted, it simply omitted
+selection, silently skipping that candidate until a later sweep.
+The original three-file owner instead restores the disposable position,
+and the prepared owner does not publish its discovery cursor before
+selection has passed the cooperative yield boundary.
+
+Move the one-file host's selection interleave to a host-only
+r2_ci_single_file_scheduler_step_select wrapper, leaving the detached
+scheduler API and direct fixture behavior unchanged. Snapshot only
+concept cursor, lane and discovery narrowing/incomplete flags. Keep
+one-candidate page limit and original validation of caller limits.
+After the read-only concept page, check priority before candidate
+selection and after a bound pending-decision read transaction.
+If interrupted, restore those exact disposable fields and report
+YIELDED with the actual concept lane; retain already observed unrelated
+empty recent probe. Do not undo a completed selection attempt,
+including a partially committed proof prefix. Pending work excludes
+selection; failed pending read is reported, not silently equivalent to
+no pending work. Selection result recorded and errors logged by host.
+No new database ownership, transaction mutation, native evidence or
+model invocation. Existing original maintenance_due behavior retains
+maintenance obligation when the wrapper returns a yield.
+
+Extend the existing actual SQLite one-file binding fixture with
+interruption after concept page and after pending-decision read, exact
+cursor/lane/fault flags, unchanged total changes/native callback count,
+no active selection, and subsequent selection of the identical cue.
+Keep wrong-binding refusal and original selected-basis/native-refresh
+checks. These source regressions are unexecuted. Verified by manual
+source trace, not runtime or semantic acceptance. G03/G08 partial
+acceptance unchanged; named defect corrected, no new source-package
+denominator or artificial completion credit. 11/11 identified routes,
+3/11 scoped passes. Continue workbook-defined independent source work.

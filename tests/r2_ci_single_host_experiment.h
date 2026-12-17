@@ -318,14 +318,12 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(s->next==R2_CI_SINGLE_LANE_CONCEPT && (!h->reasoning || h->selected.selection.thread))
             s->next=R2_CI_SINGLE_LANE_CLASSIFICATION;
         s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);
-        int rc=r2_ci_single_file_scheduler_step(s,r2_ci_owner_reader,r2_cognitive_turn_discovery,
-            r2_cognitive_scheduler_bounds,NULL,(int64_t)wall,1,r2_cognitive_scheduler_yield,NULL,&report);
-        if(!rc && report.lane==R2_CI_SINGLE_LANE_CONCEPT && report.status==R2_CI_RECURRENT_PROGRESS &&
-            report.recurrent.page.concepts.count==1 && !r2_cognitive_scheduler_yield(NULL)) {
-            const R2CIConceptCue *cue=&report.recurrent.page.concepts.items[0];
-            if(!cue->candidate_missing && r2_ci_decision_thread_pending_query(h->db,cue->thread)==0)
-                (void)r2_ci_single_file_selection_begin(h->db,&h->expected,cue->thread,cue->version,&h->selected);
-        }
+        int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,
+            r2_ci_owner_reader,r2_cognitive_turn_discovery,r2_cognitive_scheduler_bounds,NULL,
+            (int64_t)wall,1,r2_cognitive_scheduler_yield,NULL,&report);
+        if(report.selection_thread && report.selection_result==R2_CI_CONCEPT_REFRESH_ERROR)
+            fprintf(stderr,"[R2 Cognitive] Single concept selection failed for thread %" PRId64 ".\n",
+                report.selection_thread);
         backlog=r2_single_host_backlog_locked(h);
         h->recent_visits+=report.recent_visited;h->recent_offers+=report.recent_offered;
         int extended=0;

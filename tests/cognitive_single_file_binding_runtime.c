@@ -65,6 +65,15 @@ static int exercise_yield(void *context)
     (void)context;return 1;
 }
 
+/* The detached step checks priority twice before its read-only concept
+ * dispatch. Check interruption at both host-only selection boundaries. */
+typedef struct {unsigned calls,stop;} R2CISelectionYield;
+static int exercise_selection_yield(void *context)
+{
+    R2CISelectionYield *y=context;
+    return ++y->calls>=y->stop;
+}
+
 static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *expected,
     R2CISingleScheduler *scheduler,R2CIExerciseReader *reader)
 {
@@ -98,22 +107,37 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
         hypotheses.items[0].adoption.id || !sqlite3_get_autocommit(db)) return -1;
 
     R2CISingleSchedulerReport report={0};
+    R2CISingleSelection selected={0};
     scheduler->next=R2_CI_SINGLE_LANE_CONCEPT;
-    int reads=reader->calls;
-    if(r2_ci_single_file_scheduler_step(scheduler,exercise_reader,NULL,NULL,reader,0,1,NULL,NULL,&report) ||
+    int reads=reader->calls,changes=sqlite3_total_changes(db);
+    R2CIRecurrentCursor cursor=scheduler->recurrent.concepts;
+    unsigned narrow=scheduler->recurrent.narrow_discovery,incomplete=scheduler->recurrent.incomplete_discovery;
+    for(unsigned stop=3;stop<=4;stop++) {
+        R2CISelectionYield gate={.stop=stop};
+        if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,1,exercise_reader,NULL,NULL,
+                reader,0,1,exercise_selection_yield,&gate,&report) ||
+            gate.calls!=stop || report.lane!=R2_CI_SINGLE_LANE_CONCEPT ||
+            report.status!=R2_CI_RECURRENT_YIELDED || report.selection_thread || selected.db ||
+            scheduler->next!=R2_CI_SINGLE_LANE_CONCEPT ||
+            scheduler->recurrent.concepts.after!=cursor.after || scheduler->recurrent.concepts.through!=cursor.through ||
+            scheduler->recurrent.narrow_discovery!=narrow || scheduler->recurrent.incomplete_discovery!=incomplete ||
+            reader->calls!=reads || sqlite3_total_changes(db)!=changes || !sqlite3_get_autocommit(db)) return -1;
+    }
+    R2CISingleFileExpected wrong=*expected;wrong.source_manifest[0]^=1;
+    if(r2_ci_single_file_selection_begin(db,&wrong,thread.id,thread.version,&selected)!=R2_CI_CONCEPT_REFRESH_ERROR ||
+        selected.db) return -1;
+    if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,1,exercise_reader,NULL,NULL,
+            reader,0,1,NULL,NULL,&report) ||
         report.status!=R2_CI_RECURRENT_PROGRESS || report.recurrent.page.concepts.count!=1 ||
+        report.selection_thread!=thread.id || report.selection_result!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
+        selected.selection.thread!=thread.id ||
         scheduler->next!=R2_CI_SINGLE_LANE_CLASSIFICATION || reader->calls!=reads) return -1;
     const R2CIConceptCue *cue=&report.recurrent.page.concepts.items[0];
     if(cue->thread!=thread.id || cue->version!=thread.version || cue->candidate!=candidate ||
         cue->state!=R2_CI_THREAD_WAITING || cue->checkpoint_changed || cue->candidate_missing ||
         cue->review_changed || !sqlite3_get_autocommit(db)) return -1;
 
-    R2CISingleSelection selected={0};
-    R2CISingleFileExpected wrong=*expected;wrong.source_manifest[0]^=1;
-    if(r2_ci_single_file_selection_begin(db,&wrong,thread.id,thread.version,&selected)!=R2_CI_CONCEPT_REFRESH_ERROR ||
-        selected.db || r2_ci_single_file_selection_begin(db,expected,thread.id,thread.version,&selected)!=
-            R2_CI_CONCEPT_REFRESH_PROGRESS ||
-        selected.selection.refresh.sources.count!=2 || reader->calls!=reads ||
+    if(selected.selection.refresh.sources.count!=2 || reader->calls!=reads ||
         !sqlite3_get_autocommit(db)) return -1;
     /* A mismatched exact selected base must be refused before native I/O. */
     selected.selection.base.thread_digest[0]^=1;

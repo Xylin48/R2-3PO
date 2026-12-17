@@ -332,3 +332,15 @@ Work from the workbook, use manual original owner/state/transaction
 tracing and complete independent source requirements; do not stop to
 request a checkout or rely on executable tests. Keep creator's direct
 instructions distinct from supervisor's review directives.
+
+### 870sn continuation checkpoint
+
+G03/G08 original one-file concept selection now restores exact
+read-only cursor/lane/narrowing state on foreground yield before
+selection or after bound pending-decision read, preserves completed
+selection attempts and reports selection result. Actual fixture source
+covers both cuts; not executed. Original and prepared comparison
+traced manually. 11/11 identified source routes, 3/11 scoped passes;
+no acceptance advancement. Reconcile latest branch, continue
+independently actionable workbook source obligations in dependency
+order; no runtime prerequisite for development.
