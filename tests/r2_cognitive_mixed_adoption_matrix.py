@@ -36,7 +36,8 @@ from r2_cognitive_workload_receipts import comparison_evidence
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
 SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True),
-             "full-review": (6, False), "missing": (3, True), "malformed": (3, True)}
+             "full-review": (6, False), "deferred-review": (6, False),
+             "missing": (3, True), "malformed": (3, True)}
 
 
 def write_json(path, value):
@@ -185,7 +186,9 @@ def run_trial(base, common, layout, url, args, sanitize):
     return result
 
 
-def compare_trials(results, corrected, *, full_review=False, source_fault=None):
+def compare_trials(results, corrected, *, full_review=False, defer_review=False, source_fault=None):
+    if defer_review and not full_review:
+        raise ValueError("deferred review requires full review")
     if full_review and corrected:
         raise ValueError("full review and pre-publication correction are distinct scenarios")
     if source_fault not in (None, "corrected", "missing", "malformed") or (source_fault and not corrected):
@@ -233,6 +236,25 @@ def compare_trials(results, corrected, *, full_review=False, source_fault=None):
                     review["synthesis_ranges"] != reference["synthesis_ranges"] or
                     review["candidate"] != recall["candidate"]):
                 raise ValueError("complete actual-host review evidence differs")
+            if defer_review:
+                retry = review.get("retry")
+                prior = reference.get("retry")
+                if (not retry or not prior or retry["first_pass_assessments"] != 52 or
+                        retry["first_pass_deferrals"] != 1 or retry["prior_dispositions_revisited"] != 53 or
+                        (retry["deferred_event"], retry["deferred_revision"]) !=
+                        (prior["deferred_event"], prior["deferred_revision"]) or
+                        [retry["deferred_event"], retry["deferred_revision"]] != review["roots"][16]):
+                    raise ValueError("matched deferred review evidence differs")
+                timing = retry["timing"]
+                import math
+                names = ("deferred_revisit_lower_ms", "deferred_revisit_upper_ms",
+                         "first_to_adoption_offer_ms", "retry_offer_to_revisit_ms")
+                if (any(type(timing[k]) not in (float, int) or not math.isfinite(timing[k]) or timing[k] < 0
+                        for k in names) or not
+                        timing[names[3]] <= timing[names[0]] <= timing[names[1]] <= timing[names[2]]):
+                    raise ValueError("deferred review timing bounds differ")
+            elif review.get("retry") is not None:
+                raise ValueError("ordinary review contains unexpected retry evidence")
         if trial["progress"]["cohorts"]["foreground"]["remaining"]:
             raise ValueError("final actual foreground archive not acknowledged")
         if trial["physical_layout"] == "four-file":
@@ -262,6 +284,7 @@ def execute(base, revision, args):
             run_args = SimpleNamespace(boundary=boundary, installed_native=True,
                         correct_before_publication=corrected, feedback_revision=not corrected,
                         source_fault=name if corrected else None,
+                        defer_review=name == "deferred-review",
                         crowd_recall=not corrected, history=args.history, turns=args.turns,
                         interval=args.interval, wait_seconds=args.wait_seconds)
             results = []
@@ -276,6 +299,7 @@ def execute(base, revision, args):
                 results.append(result)
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
             compared = compare_trials(results, corrected, full_review=boundary == 6,
+                                      defer_review=name == "deferred-review",
                                       source_fault=name if corrected else None)
             outputs[name] = {"comparison": compared, "trials": results}
             write_json(scenario / "comparison.json", compared)

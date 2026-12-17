@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import threading
+import time
 
 
 PHASES = ("initialization", "initial_process", "restart_process")
@@ -71,6 +72,7 @@ class ModelObservation:
         self.phase = PHASES[0]
         self.records = []
         self.lock = threading.Lock()
+        self.started_ns = time.monotonic_ns()
 
     def set_phase(self, phase):
         with self.lock:
@@ -83,6 +85,7 @@ class ModelObservation:
             ordinal = len(self.records)
             self.records.append({"ordinal": ordinal, "phase": self.phase,
                                  "stage": request_stage(payload, self.opening),
+                                 "request_elapsed_ns": time.monotonic_ns()-self.started_ns,
                                  "request": payload, "response": None})
             return ordinal
 

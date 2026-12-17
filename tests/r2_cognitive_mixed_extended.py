@@ -578,6 +578,9 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     def observed_progress(cohorts, **kwargs):
         return progress(workspace, cohorts, **flags, **kwargs)
     full_review = args.boundary == 6
+    defer_review = getattr(args, "defer_review", False)
+    if defer_review and not full_review:
+        raise ValueError("deferred review requires the unstarted review seed")
     if full_review and (common is None or observer is None or args.correct_before_publication):
         raise ValueError("full host review requires an observed installed common seed")
     def status():
@@ -647,7 +650,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         if full_review:
             with fixture.LocalOllama.lock:
                 fixture.LocalOllama.compatibility_reasoning = (
-                    lambda payload: review_choice(payload, review_candidate, seed_base))
+                    lambda payload: review_choice(payload, review_candidate, seed_base, defer=defer_review))
         with log_path.open("w") as output:
             process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                        stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -676,7 +679,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                         with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
                             db.execute("BEGIN")
                             review_receipt = verify_review(db, records, review_thread, review_candidate,
-                                                           seed_base, generation)
+                                                           seed_base, generation, defer=defer_review)
                         (base / "full-host-review.json").write_text(
                             json.dumps(review_receipt, indent=2) + "\n", encoding="utf-8")
                     query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None

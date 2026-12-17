@@ -11,9 +11,12 @@ PAGES = 27
 ASSESS = "The original reported preference supports this scope."
 SYNTH = "A revisable scoped pattern across the supplied preferences."
 ADOPT = "Accept the scoped pattern as revisable."
+DEFER = "Defer this root until a second ordered review."
+RETRY = "Reconsider the full inventory and prior dispositions."
+DEFER_ORDINAL = 17
 
 
-def review_choice(payload, candidate, native_base):
+def _ordinary_choice(payload, candidate, native_base):
     try:
         data = json.loads(payload)
     except (TypeError, ValueError):
@@ -71,14 +74,185 @@ def review_choice(payload, candidate, native_base):
     return json.dumps(choice)
 
 
-def verify_review(db, records, thread, candidate, native_base, generation):
+def review_choice(payload, candidate, native_base, *, defer=False):
+    """The retry scenario is an explicit model decision, never a SQL advance."""
+    if not defer:
+        return _ordinary_choice(payload, candidate, native_base)
+    try:
+        data = json.loads(payload)
+        stage = data["extended_semantic_review"]
+        done, visited, deferred, review_pass = (
+            stage[k] for k in ("explicitly_assessed", "visited_roots", "deferred_roots", "review_pass"))
+    except (TypeError, ValueError, KeyError):
+        return None
+    if (type(data.get("candidate")) is not int or data["candidate"] != candidate or
+            stage.get("distinct_native_roots") != ROOTS or stage.get("unresolved_roots") != 0 or
+            any(type(n) is not int for n in (done, visited, deferred, review_pass)) or
+            not 0 <= visited <= ROOTS or not 0 <= done <= ROOTS):
+        return None
+    if review_pass == 1:
+        if deferred != int(visited >= DEFER_ORDINAL) or done != visited - deferred:
+            return None
+        if visited == ROOTS:
+            if stage.get("retry_available") is not True or "adoption_seal" in stage:
+                return None
+            return json.dumps({"wait": False, "note": RETRY, "classification": None,
+                               "extended_retry": True})
+    elif review_pass == 2:
+        if deferred != 0 or visited != done or stage.get("retry_available") is not False:
+            return None
+        if visited < ROOTS:
+            prior = stage.get("prior_disposition")
+            if not isinstance(prior, dict):
+                return None
+            wanted = ("defer", DEFER) if visited+1 == DEFER_ORDINAL else ("support", ASSESS)
+            if ((prior.get("kind"), prior.get("note")) != wanted or
+                    type(prior.get("reasoning_receipt")) is not int or prior["reasoning_receipt"] <= 0 or
+                    type(prior.get("source_revision")) is not int or prior["source_revision"] <= 0):
+                return None
+    else:
+        return None
+    # Validate the same exact supplied root/page/seal as an ordinary pass.
+    # Normalize only the counters; preserve native event, revision, text and slot.
+    normalized = dict(stage, review_pass=1, deferred_roots=0, explicitly_assessed=visited)
+    data["extended_semantic_review"] = normalized
+    answer = _ordinary_choice(json.dumps(data), candidate, native_base)
+    if answer is None:
+        return None
+    if review_pass == 1 and visited+1 == DEFER_ORDINAL:
+        choice = json.loads(answer)
+        choice["note"] = DEFER
+        choice["extended_review"].update(kind="defer", note=DEFER)
+        return json.dumps(choice)
+    return answer
+
+
+def verified_choices(records, candidate, native_base, *, defer):
+    for record in records:
+        if record.get("stage") != "concept_reasoning" or record.get("response") is None:
+            continue
+        payload = record["request"]["messages"][-1]["content"]
+        expected = review_choice(payload, candidate, native_base, defer=defer)
+        if expected is None:
+            continue
+        try:
+            answer = json.loads(record["response"]["message"]["content"])
+        except (TypeError, ValueError):
+            continue
+        if answer == json.loads(expected):
+            request = json.loads(payload)
+            yield record, request, request["extended_semantic_review"], answer
+
+
+def verify_retry(db, records, thread, candidate, native_base, generation):
+    """Reconcile both durable passes, explicit retry and prior-disposition transport."""
+    ((version, receipt, prior_start, prior_done, prior_deferred, note, wait),) = db.execute(
+        "SELECT t.version,t.receipt,t.prior_start,t.prior_done,t.prior_deferred,r.note,r.wait "
+        "FROM ci_extended_retry_v1 t JOIN ci_concept_reasoning r ON r.id=t.receipt "
+        "WHERE t.thread=? AND r.thread=t.thread AND r.version=t.version", (thread,)).fetchall()
+    assert prior_done == ROOTS-1 and prior_deferred == 1 and (note, wait) == (RETRY, 0)
+    ((event, revision, deferral, slot, gen, dnote, rnote, dwait, same, seal),) = db.execute(
+        "SELECT d.native_id,d.revision,d.receipt,d.slot,d.generation,d.note,r.note,r.wait,"
+        "s.generation=d.generation AND s.native_id=d.native_id AND s.revision=d.revision AND s.digest=d.digest,z.seal "
+        "FROM ci_extended_deferred_v1 d JOIN ci_concept_reasoning r ON r.id=d.receipt AND r.thread=d.thread "
+        "JOIN ci_concept_reasoning_source s ON s.receipt=d.receipt AND s.slot=d.slot "
+        "JOIN ci_extended_deferral_seal_v1 z ON z.receipt=d.receipt "
+        "WHERE d.thread=? AND r.version=d.version AND EXISTS (SELECT 1 FROM ci_extended_retry_v1 t "
+        "WHERE t.thread=d.thread AND t.review=d.review AND t.basis_fence=d.fence AND d.version<t.version)",
+        (thread,)).fetchall()
+    assert (event, gen, dnote, rnote, dwait, same) == (
+        native_base+DEFER_ORDINAL, generation, DEFER, DEFER, 0, 1)
+    assert 1 <= slot <= 3 and revision > 0 and 0 < deferral < receipt
+    assert isinstance(seal, bytes) and len(seal) == 32
+    before = db.execute(
+        "SELECT a.ordinal,a.native_id,a.revision,a.receipt,a.slot,a.generation,a.kind,a.note,"
+        "r.note,r.wait,s.generation=a.generation AND s.native_id=a.native_id AND s.revision=a.revision AND s.digest=a.digest "
+        "FROM ci_extended_assessment a JOIN ci_concept_reasoning r ON r.id=a.receipt AND r.thread=a.thread "
+        "JOIN ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
+        "WHERE a.thread=? AND a.start_version=? AND r.version=a.version AND a.version<? ORDER BY a.ordinal",
+        (thread, prior_start, version)).fetchall()
+    expected_events = [native_base+n for n in range(1, ROOTS+1) if n != DEFER_ORDINAL]
+    assert len(before) == len(expected_events) and [r[1] for r in before] == expected_events
+    prior = {event: (revision, deferral, "defer", DEFER)}
+    first_expected = {(event, revision, slot, "defer")}
+    for ordinal, row in enumerate(before, 1):
+        n, native, rev, rid, source_slot, g, kind, rationale, reason, waiting, same = row
+        assert (n, g, kind, rationale, reason, waiting, same) == (
+            ordinal, generation, 1, ASSESS, "Read this root.", 0, 1)
+        assert rev > 0 and 0 < rid < receipt and 1 <= source_slot <= 3
+        prior[native] = (rev, rid, "support", ASSESS)
+        first_expected.add((native, rev, source_slot, "support"))
+    assert len({value[1] for value in prior.values()}) == ROOTS
+    sessions = db.execute(
+        "SELECT start_version,total,candidate FROM ci_extended_session WHERE thread=? ORDER BY start_version",
+        (thread,)).fetchall()
+    assert sessions == [(prior_start, ROOTS, candidate), (version+1, ROOTS, candidate)]
+    assert db.execute("SELECT count(*) FROM ci_extended_gap WHERE thread=?", (thread,)).fetchone() == (0,)
+    assert db.execute("SELECT count(*) FROM ci_extended_assessment WHERE thread=?", (thread,)).fetchone() == (2*ROOTS-1,)
+    assert db.execute("SELECT count(*) FROM ci_extended_synthesis WHERE thread=?", (thread,)).fetchone() == (PAGES,)
+    assert db.execute("SELECT count(*) FROM ci_extended_assessment WHERE thread=? AND start_version=? AND receipt<=?",
+                      (thread, version+1, receipt)).fetchone() == (0,)
+    seen_first, seen_second = set(), set()
+    deferred_offer, deferred_visible, retry_offer, revisit, final_offer = [], [], [], [], []
+    first_offer = []
+    for record, request, stage, answer in verified_choices(records, candidate, native_base, defer=True):
+        stamp = record.get("request_elapsed_ns")
+        assert type(stamp) is int and stamp >= 0
+        if stage["review_pass"] == 1:
+            first_offer.append(stamp)
+            if stage["deferred_roots"] == 1:
+                deferred_visible.append(stamp)
+            if answer.get("extended_retry") is True:
+                retry_offer.append(stamp)
+                continue
+            choice = answer["extended_review"]
+            row = next(r for r in request["utterances"] if r["slot"] == choice["slot"])
+            seen_first.add((row["native_event"], row["source_revision"], choice["slot"], choice["kind"]))
+            if choice["kind"] == "defer":
+                deferred_offer.append(stamp)
+        elif "extended_review" in answer:
+            choice = answer["extended_review"]
+            row = next(r for r in request["utterances"] if r["slot"] == choice["slot"])
+            old = stage["prior_disposition"]
+            native = row["native_event"]
+            rev, rid, kind, rationale = prior[native]
+            assert (old["source_revision"], old["reasoning_receipt"], old["kind"], old["note"]) == (
+                rev, rid, kind, rationale)
+            assert row["source_revision"] == rev
+            seen_second.add(native)
+            if native == event:
+                revisit.append(stamp)
+        elif "knowledge" in answer:
+            final_offer.append(stamp)
+    assert first_expected <= seen_first and seen_second == set(prior)
+    assert all((first_offer, deferred_offer, deferred_visible, retry_offer, revisit, final_offer))
+    first, offered, visible, retry, revisited, complete = (
+        min(first_offer), min(deferred_offer), min(deferred_visible),
+        min(retry_offer), min(revisit), min(final_offer))
+    assert first <= offered <= visible <= retry <= revisited <= complete
+    return {"first_pass_assessments": ROOTS-1, "first_pass_deferrals": 1,
+            "retry_receipt": receipt, "retry_version": version, "deferred_event": event,
+            "deferred_revision": revision, "deferral_receipt": deferral,
+            "prior_dispositions_revisited": len(seen_second),
+            "timing": {"scope": "observed model offer times; durable deferral between initial offer and later deferred-count offer",
+                       "deferred_revisit_lower_ms": (revisited-visible)/1e6,
+                       "deferred_revisit_upper_ms": (revisited-offered)/1e6,
+                       "first_to_adoption_offer_ms": (complete-first)/1e6,
+                       "retry_offer_to_revisit_ms": (revisited-retry)/1e6}}
+
+
+def verify_review(db, records, thread, candidate, native_base, generation, *, defer=False):
     """Require persisted source/receipt rows and their observed HTTP choices."""
+    retry = verify_retry(db, records, thread, candidate, native_base, generation) if defer else None
+    assessment_filter = " AND a.start_version=?" if defer else ""
+    synthesis_filter = " AND y.start_version=?" if defer else ""
+    params = (thread, retry["retry_version"]+1) if defer else (thread,)
     assessments = db.execute(
         "SELECT a.ordinal,a.native_id,a.revision,a.receipt,a.slot,a.generation,a.kind,a.note,"
         "r.wait,r.note,s.generation,s.native_id,s.revision,s.digest=a.digest "
         "FROM ci_extended_assessment a JOIN ci_concept_reasoning r ON r.id=a.receipt "
         "JOIN ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
-        "WHERE a.thread=? ORDER BY a.ordinal", (thread,)).fetchall()
+        "WHERE a.thread=?" + assessment_filter + " ORDER BY a.ordinal", params).fetchall()
     assert len(assessments) == ROOTS
     for ordinal, row in enumerate(assessments, 1):
         n, event, revision, receipt, slot, gen, kind, note, wait, reason, sgen, sevent, srev, same = row
@@ -90,7 +264,7 @@ def verify_review(db, records, thread, candidate, native_base, generation):
     synthesis = db.execute(
         "SELECT y.from_count,y.through_count,y.receipt,y.note,r.wait,r.note "
         "FROM ci_extended_synthesis y JOIN ci_concept_reasoning r ON r.id=y.receipt "
-        "WHERE y.thread=? ORDER BY y.from_count", (thread,)).fetchall()
+        "WHERE y.thread=?" + synthesis_filter + " ORDER BY y.from_count", params).fetchall()
     assert len(synthesis) == PAGES
     for page, row in enumerate(synthesis):
         first, through, receipt, note, wait, reason = row
@@ -103,22 +277,14 @@ def verify_review(db, records, thread, candidate, native_base, generation):
     assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1
     assert type(seal) is bytes and len(seal) == 32
     assert len({*(row[3] for row in assessments), *(row[2] for row in synthesis), receipt}) == ROOTS+PAGES+1
+    if defer:
+        assert min(row[3] for row in assessments) > retry["retry_receipt"]
+        assert max(row[3] for row in assessments) < min(row[2] for row in synthesis)
+        assert max(row[2] for row in synthesis) < receipt
     seen_assess, seen_synth, seen_seals = set(), set(), set()
-    for record in records:
-        if record.get("stage") != "concept_reasoning" or record.get("response") is None:
+    for record, request, stage, answer in verified_choices(records, candidate, native_base, defer=defer):
+        if defer and stage["review_pass"] != 2:
             continue
-        payload = record["request"]["messages"][-1]["content"]
-        expected = review_choice(payload, candidate, native_base)
-        if expected is None:
-            continue
-        try:
-            answer = json.loads(record["response"]["message"]["content"])
-        except (TypeError, ValueError):
-            continue
-        if answer != json.loads(expected):
-            continue
-        request = json.loads(payload)
-        stage = request["extended_semantic_review"]
         if "extended_review" in answer:
             slot = answer["extended_review"]["slot"]
             row = next(r for r in request["utterances"] if r.get("slot") == slot)
@@ -136,4 +302,5 @@ def verify_review(db, records, thread, candidate, native_base, generation):
     return {"assessments": ROOTS, "synthesis_pages": PAGES,
             "roots": [[a[1], a[2]] for a in assessments],
             "synthesis_ranges": [[r[0], r[1]] for r in synthesis],
-            "candidate": candidate, "adoption_receipt": receipt, "adoption_seal": seal.hex()}
+            "candidate": candidate, "adoption_receipt": receipt, "adoption_seal": seal.hex(),
+            **({"retry": retry} if defer else {})}
