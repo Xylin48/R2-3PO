@@ -101,10 +101,11 @@ class PendingCaseControl(unittest.TestCase):
             rows = set(db.execute("SELECT * FROM source"))
         return {"r2_source": rows}, state, count
 
-    def run_cases(self, journals=driver.JOURNALS):
+    def run_cases(self, journals=driver.JOURNALS, *, baseline_produced=False):
         with patch.object(driver.subprocess, "run", side_effect=self.simulate), \
                 patch.object(driver, "snapshot", side_effect=self.history), redirect_stdout(io.StringIO()):
-            return driver.cases(self.base, self.seed, self.old, self.new, {}, journals)
+            return driver.cases(self.base, self.seed, self.old, self.new, {}, journals,
+                                baseline_produced=baseline_produced)
 
     def receipts(self):
         return [json.loads(line) for line in
@@ -120,6 +121,29 @@ class PendingCaseControl(unittest.TestCase):
         for journal, name, _ in rows[0]["plan"]:
             self.assertEqual((self.base / journal.lower() / name / "seed.log").read_text(),
                              "synthetic child callback\n")
+
+    def test_baseline_initialization_is_separate_from_replay(self):
+        self.assertEqual(self.run_cases(("DELETE",), baseline_produced=True), 5)
+        rows = self.receipts()
+        migrations = [r for r in rows if r["status"] == "migration-preserved"]
+        self.assertEqual(len(migrations), 5)
+        self.assertEqual([r["boundary"] for r in migrations], [1, 2, 3, 4, 4])
+        for row in migrations:
+            self.assertEqual(row["state"], 1)
+            self.assertEqual(row["before"], row["after"])
+            self.assertEqual(row["result_count"], int(row["boundary"] == 4))
+        self.assertEqual(rows[-1], {"status": "passed", "completed": 5, "expected": 5})
+
+    def test_baseline_initializer_cannot_change_pending_state(self):
+        original = self.simulate
+        def changed(argv, **kwargs):
+            original(argv, **kwargs)
+            if argv[-1] == "open":
+                self.sql(Path(argv[1]) / "work", "UPDATE decision SET state=2;")
+        with patch.object(self, "simulate", side_effect=changed):
+            with self.assertRaises(AssertionError):
+                self.run_cases(("DELETE",), baseline_produced=True)
+        self.assertEqual(self.receipts()[-1]["stage"], "candidate-initializer")
 
     def test_read_replay_mutation_is_not_accepted(self):
         self.fault = "replay"
@@ -152,6 +176,31 @@ class PendingCaseControl(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "journal selection"):
             self.run_cases(("DELETE", "DELETE"))
         self.assertFalse((self.base / "pending-compatibility.jsonl").exists())
+
+
+class BaselineSourceControl(unittest.TestCase):
+    def test_unreviewed_source_cannot_be_adapted(self):
+        with self.assertRaisesRegex(ValueError, "reviewed baseline"):
+            driver.baseline_seed_source(b"unreviewed source")
+
+    def test_exact_pinned_baseline_adapter(self):
+        # The actual old fixture is available only with the historical Git
+        # object; this source-only test does not run or compile either owner.
+        try:
+            raw = subprocess.check_output(
+                ["git", "-C", str(common.REPO), "show",
+                 common.BASELINE + ":tests/cognitive_extended_semantic_runtime.c"],
+                stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            self.skipTest("pinned historical Git object unavailable")
+        adapted = driver.baseline_seed_source(raw)
+        self.assertIn("retained_directory?native:", adapted)
+        self.assertIn("retained_boundary==4", adapted)
+        self.assertIn("r2_ci_extended_transfer_step(b,s->work,s->queue,s->index", adapted)
+        self.assertIn('return run(1);', adapted)
+        self.assertNotEqual(adapted.encode("utf-8"), raw)
+        with self.assertRaises(ValueError):
+            driver.baseline_seed_source(raw + b" ")
 
 
 class PendingBuildControl(unittest.TestCase):
