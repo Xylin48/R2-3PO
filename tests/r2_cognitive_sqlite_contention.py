@@ -56,6 +56,8 @@ def summarize_sqlite_contention(log, enabled):
         raise ValueError("native-memory SQLite contention calls missing")
     sleep_available = bool(header["available"] and not header["explicit_vfs"] and
                            all(not row["invalid"] for row in roles.values()))
-    return {"roles": roles, "vfs_available": bool(header["available"]),
+    retry_sleep = ({role: {key: row[key] for key in ("sleeps", "sleep_us", "sleep_ns")}
+                    for role, row in roles.items()} if sleep_available else None)
+    return {"roles": roles, "retry_sleep": retry_sleep, "vfs_available": bool(header["available"]),
             "explicit_vfs_opens": header["explicit_vfs"], "retry_sleep_available": sleep_available,
             "scope": "outer selected SQLite prepare/step/exec/WAL checkpoint returns; actual default VFS xSleep during calls; not all kernel or mutex lock waits"}
