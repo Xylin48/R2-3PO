@@ -137,20 +137,22 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_gap_current(const R2
     } else return R2_CI_CONCEPT_ERROR;
     return R2_CI_CONCEPT_OK;
 }
-static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current(const R2CISingleSelection *v,
-    const R2CIReasoningDecision *d,R2CISourceReader read,void *source)
+static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current_mode(const R2CISingleSelection *v,
+    const R2CIReasoningDecision *d,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx)
 {
     const R2CIConceptSelection *selection=&v->selection;
     const R2CIConceptSources *s=&selection->refresh.sources;
     for(size_t i=0;i<R2_CI_HISTORY_FOCUS_MAX;i++) {
         R2CIAttentionGap gap=d->gaps[i];
         if(!gap) continue;
+        if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
         if(!s->rotation_epoch || !s->rotation_roots[i] || !s->focus_rows[i].id) return R2_CI_CONCEPT_ERROR;
         R2CIConceptResult rc=r2_ci_single_file_reasoning_gap_current(v,d,
             &s->focus_rows[i].lineage.root.key,gap,read,source);
         if(rc!=R2_CI_CONCEPT_OK) return rc;
     }
     if(d->comparison_gap) {
+        if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
         if(!s->comparison_requested || !s->comparison_selected.id) return R2_CI_CONCEPT_ERROR;
         return r2_ci_single_file_reasoning_gap_current(v,d,
             &s->comparison_selected.key,d->comparison_gap,read,source);
@@ -159,6 +161,10 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current(const R
 }
 
 
+
+static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current(const R2CISingleSelection *v,
+    const R2CIReasoningDecision *d,R2CISourceReader read,void *source)
+{return r2_ci_single_file_reasoning_gaps_current_mode(v,d,read,source,NULL,NULL);}
 
 /* Read all plan families in the same validated physical snapshot.
  * The two logical roles are still addressed independently. */
@@ -274,8 +280,10 @@ fail:
  * Re-read the exact native evidence before taking the write snapshot.
  * Checkpoint, receipt, assessment and intent writes then commit together.
  * No automatic inference or learned-result publication is performed. */
-static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingleSelection *v,
-    const R2CIReasoningDecision *d,R2CISourceReader read,void *source,R2CIThread *out)
+/* A cooperative interruption before the atomic write is a retry, not
+ * a committed checkpoint. The detached wrapper retains its original API. */
+static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CISingleSelection *v,
+    const R2CIReasoningDecision *d,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIThread *out)
 {
     if(!out) return R2_CI_CONCEPT_ERROR;
     *out=(R2CIThread){0};
@@ -284,6 +292,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingl
     sqlite3 *db=v->db;
     const R2CIConceptSelection *selection=&v->selection;
     if(!r2_ci_concept_selection_bases_same(&selection->base,&d->base)) return R2_CI_CONCEPT_RETRY;
+    if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
     if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
         return R2_CI_CONCEPT_ERROR;
     R2CIConceptRefreshResult initial=r2_ci_single_file_selection_current_tx(db,v);
@@ -305,6 +314,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingl
     R2CIConceptRefreshResult rc=r2_ci_single_file_selection_current(v);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) return rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
     for(size_t i=0;i<d->considered_count;i++) {
+        if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
         const R2CIRevision *receipt=&d->considered[i];
         size_t pos=0;
         for(;pos<selection->refresh.sources.count;pos++)
@@ -330,8 +340,9 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingl
         r2_evidence_scoped_release(&p);
         if(!valid) return R2_CI_CONCEPT_ERROR;
     }
-    R2CIConceptResult gaps=r2_ci_single_file_reasoning_gaps_current(v,d,read,source);
+    R2CIConceptResult gaps=r2_ci_single_file_reasoning_gaps_current_mode(v,d,read,source,yield,yield_ctx);
     if(gaps!=R2_CI_CONCEPT_OK) return gaps;
+    if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
     if(r2_ci_single_file_begin_write(db,&v->expected)) return R2_CI_CONCEPT_ERROR;
     R2CIConceptResult result=R2_CI_CONCEPT_ERROR;
     R2CIThread saved={0},t={0};
@@ -436,13 +447,17 @@ finish:
 }
 
 
+static inline R2CIConceptResult r2_ci_single_file_reasoning_save(const R2CISingleSelection *v,
+    const R2CIReasoningDecision *d,R2CISourceReader read,void *source,R2CIThread *out)
+{return r2_ci_single_file_reasoning_save_mode(v,d,read,source,NULL,NULL,out);}
+
 /* The caller retains the input emitted for this exact inference. An
  * omitted operation cannot be authorized by the parser. Revalidate
  * the supplied native bytes before forwarding the parsed decision to
  * the atomic checkpoint/receipt save. No inference is performed here. */
-static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save(const R2CISingleSelection *v,
+static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save_mode(const R2CISingleSelection *v,
     const R2CIReasoningInput *in,struct json_object *response,
-    R2CISourceReader read,void *source,R2CIThread *out)
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIThread *out)
 {
     if(!out) return R2_CI_CONCEPT_ERROR;
     *out=(R2CIThread){0};
@@ -467,10 +482,12 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save(const R2C
     }
     R2CIReasoningDecision decision={0};
     if(r2_ci_reasoning_parse(in,response,&decision)) return R2_CI_CONCEPT_ERROR;
+    if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
     R2CIConceptRefreshResult status=r2_ci_single_file_selection_current(v);
     if(status!=R2_CI_CONCEPT_REFRESH_PROGRESS)
         return status==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;
     for(size_t i=0;i<in->count;i++) {
+        if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
         const R2CIReasoningSource *a=&in->items[i];
         R2EvidenceScopedPage page={0};
         status=r2_ci_single_file_selection_payload(v,a->position,read,source,&page);
@@ -507,8 +524,13 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save(const R2C
     }
     if(r2_ci_finish(db,ok)) return R2_CI_CONCEPT_ERROR;
     if(!same) return R2_CI_CONCEPT_RETRY;
-    return r2_ci_single_file_reasoning_save(v,&decision,read,source,out);
+    if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
+    return r2_ci_single_file_reasoning_save_mode(v,&decision,read,source,yield,yield_ctx,out);
 }
+static inline R2CIConceptResult r2_ci_single_file_reasoning_parse_save(const R2CISingleSelection *v,
+    const R2CIReasoningInput *in,struct json_object *response,
+    R2CISourceReader read,void *source,R2CIThread *out)
+{return r2_ci_single_file_reasoning_parse_save_mode(v,in,response,read,source,NULL,NULL,out);}
 
 /* The immutable knowledge operation, including a cumulative manifest,
  * is the binding during native observation. The physical role alone

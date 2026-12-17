@@ -246,7 +246,8 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
     pthread_mutex_lock(&single_host_lock);
     if(root && !shutting_down && !r2_cognitive_scheduler_yield(NULL)) {
         R2CIThread saved={0};
-        R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save(v,&in,root,r2_ci_owner_reader,NULL,&saved);
+        R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save_mode(v,&in,root,r2_ci_owner_reader,NULL,
+            r2_cognitive_scheduler_yield,NULL,&saved);
         if(rc==R2_CI_CONCEPT_OK) {metric->accepted++;fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);}
     }
     if(root) json_object_put(root);

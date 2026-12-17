@@ -404,6 +404,20 @@ static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,cons
     if(r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved)!=R2_CI_CONCEPT_RETRY ||
         saved->id || reader->reads!=reads) goto done;
     in.base.checkpoint.digest[0]^=1;
+    /* Two actual utterances, two native validation passes, and the
+       final pre-write gate. Each interruption must preserve the original
+       durable checkpoint and leave the connection available. */
+    for(unsigned stop=1;stop<=8;stop++) {
+        R2CISelectionYield gate={.stop=stop};
+        reads=reader->reads;
+        if(r2_ci_single_file_reasoning_parse_save_mode(v,&in,response,gap_reader,reader,
+                exercise_selection_yield,&gate,saved)!=R2_CI_CONCEPT_RETRY ||
+            gate.calls!=stop || saved->id || (stop<=2 && reader->reads!=reads) ||
+            !sqlite3_get_autocommit(db) || r2_ci_thread_load(db,original->id,&current)!=1 ||
+            !r2_ci_thread_equal(&current,original) ||
+            r2_ci_scalar(db,"SELECT count(*) FROM main.ci_concept_reasoning;",&after) || before!=after)
+            goto done;
+    }
     if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) goto done;
     R2CIConceptResult rc=r2_ci_single_file_reasoning_parse_save(v,&in,response,gap_reader,reader,saved);
     int cleared=sqlite3_set_authorizer(db,NULL,NULL);
