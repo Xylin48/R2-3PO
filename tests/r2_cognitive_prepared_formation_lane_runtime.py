@@ -157,14 +157,17 @@ def run(binary, formation):
             assert v[:3] == (2, 8, 1) and v[5] == 0
             check("terminal-obsolete", expect(1, f, f, disposition=2), at=(f, f))
             disposition(f, 2)
-            # Pending projection takes two independent units without advancing selection.
+            # The source observation commits before the refused projection.
+            # Leave the offer cursor unchanged until projection and source ACK
+            # recover in separate units; the next visit retries the same offer.
             g = admit(24)
-            check("project-deny", expect(1, a, g, a, 3, reads=2), pending=True)
-            check("yield2", expect(3, a, g), pending=True)
-            check("project-deny", expect(-1, a, g, delivery=-1), pending=True)
-            check("normal", expect(1, a, g, delivery=1), pending=True)
-            check("source-deny", expect(-1, a, g, delivery=-1), pending=True)
-            check("normal", expect(1, a, g, delivery=3))
+            check("project-deny", expect(4, selected=a, visit=8, reads=2), pending=True)
+            check("yield2", expect(3), pending=True)
+            check("project-deny", expect(-1, delivery=-1), pending=True)
+            check("normal", expect(1, delivery=1), pending=True)
+            check("source-deny", expect(-1, delivery=-1), pending=True)
+            check("normal", expect(1, delivery=3))
+            check("normal", expect(1, a, g, a, 3, reads=4), unavailable=9)
             check("normal", expect(2, g, g, g, 1, reads=4, input_id=g))
             check("normal", expect(0))
             # A pending offer becomes stale only through current-cut terminal ownership.
