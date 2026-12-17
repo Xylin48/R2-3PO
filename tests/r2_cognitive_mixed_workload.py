@@ -35,6 +35,7 @@ from r2_cognitive_delivery_timeline import DeliveryTimeline, valid_delivery_time
 from r2_cognitive_semantic_backlog import snapshot as semantic_snapshot, report as semantic_report
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
+from r2_cognitive_sqlite_contention import summarize_sqlite_contention
 from r2_cognitive_scheduler_lane_observation import scheduler_lane_observation, scheduler_aux_observation
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                       preserve_history, ro, store_snapshot)
@@ -603,6 +604,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                            "previous_scheduler_aux": scheduler_aux_observation(
                                previous_log, enabled, layout, legacy_telemetry, previous_scheduler),
                            "previous_sqlite_profiles": summarize_sqlite_profiles(previous_log,sqlite_profile),
+                           "previous_sqlite_contention": summarize_sqlite_contention(previous_log,sqlite_profile),
                            "progress": live_progress("restart") if enabled else None}
                 assert process.poll() is None, "Process exited during restart checkpoint"
                 if restart_foreground:
@@ -738,6 +740,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             "scheduler_lanes": scheduler_lane_observation(log_text, enabled, layout, legacy_telemetry, scheduler),
             "scheduler_aux": scheduler_aux_observation(log_text, enabled, layout, legacy_telemetry, scheduler),
             "sqlite_profiles": summarize_sqlite_profiles(log_text,sqlite_profile),
+            "sqlite_contention": summarize_sqlite_contention(log_text,sqlite_profile),
             "topic_timing": None if legacy_telemetry else summarize_topic(topic_samples),
             "telemetry": "historical-baseline" if legacy_telemetry else "candidate",
             "native_writer": writer, "delivery_timeline": delivery_timeline,
