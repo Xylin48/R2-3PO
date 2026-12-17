@@ -471,6 +471,85 @@ static int exercise_foreground_context(sqlite3 *db,const R2CISingleFileExpected 
     free(metadata);return ok?0:-1;
 }
 
+/* A failed feedback admission must leave the selected visit unconsumed.
+ * The exact native registry observation may already be durable. Retry
+ * the original selection, not a second invented native experience. */
+static int deny_concept_feedback_insert(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)column;(void)source;
+    if(action==SQLITE_INSERT && table && schema && !strcmp(table,"ci_job") && !strcmp(schema,"main")) {
+        ++*(int *)context;return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+static int exercise_selected_feedback(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CIThread *thread,const R2CIRevision *stale,R2CIGapReader *reader)
+{
+    int64_t before=0,after=0,job_id=0;
+    int source_changes=sqlite3_total_changes(reader->source);
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&before) ||
+        r2_ci_single_file_concept_feedback(db,expected,stale)!=R2_CI_CONCEPT_REFRESH_RETRY ||
+        r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) || after!=before ||
+        !sqlite3_get_autocommit(db)) return -1;
+
+    R2CISingleSelection v={0};
+    if(r2_ci_single_file_selection_begin(db,expected,thread->id,thread->version,&v)!=
+        R2_CI_CONCEPT_REFRESH_PROGRESS || v.selection.refresh.sources.count!=2) return -1;
+    int denied=0;
+    size_t position=0;
+    for(;position<v.selection.refresh.sources.count;position++) {
+        const R2EvidenceKey *key=&v.selection.refresh.sources.sources[position].key;
+        if(r2_evidence_key_equal(key,&stale->key)) {
+            if(sqlite3_set_authorizer(db,deny_concept_feedback_insert,&denied)!=SQLITE_OK) return -1;
+            R2CIConceptRefreshResult n=r2_ci_single_file_selection_step_mode(&v,gap_reader,reader,1);
+            int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+            if(n!=R2_CI_CONCEPT_REFRESH_ERROR || cleared!=SQLITE_OK || denied!=1 ||
+                v.selection.refresh.next!=position || !sqlite3_get_autocommit(db) ||
+                r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) || after!=before) return -1;
+            break;
+        }
+        if(r2_ci_single_file_selection_step_mode(&v,gap_reader,reader,1)!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
+            r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) || after!=before)
+            return -1; /* existing destination episode, no duplicate admission */
+    }
+    if(!denied || position==v.selection.refresh.sources.count) return -1;
+    /* Retry after a failed admission; re-reading an already registered
+       revision must still enqueue it. Replay must retain the first job. */
+    R2CIRevision observed={0};
+    R2CIJob admitted={0};
+    for(int pass=0;pass<2;pass++) {
+        if(r2_ci_single_file_selection_begin(db,expected,thread->id,thread->version,&v)!=
+            R2_CI_CONCEPT_REFRESH_PROGRESS || v.selection.refresh.sources.count!=2) return -1;
+        for(size_t i=0;i<v.selection.refresh.sources.count;i++) {
+            R2CIConceptRefreshResult n=r2_ci_single_file_selection_step_mode(&v,gap_reader,reader,1);
+            if(n!=(i+1==v.selection.refresh.sources.count?
+                R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS) ||
+                !v.selection.refresh.observations[i].exact_observation ||
+                v.selection.refresh.observations[i].status!=R2_CI_RESOLVED ||
+                !sqlite3_get_autocommit(db)) return -1;
+            if(r2_evidence_key_equal(&v.selection.refresh.sources.sources[i].key,&stale->key))
+                observed=v.selection.refresh.observations[i].receipt;
+        }
+        if(!r2_ci_job_input_valid(&observed) || observed.revision<=stale->revision ||
+            r2_ci_revision_matches(&observed,stale) ||
+            r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) || after!=before+1)
+            return -1;
+        /* The only new job is for the newly observed original turn.
+           Check its full input, not only the number of inserted rows. */
+        int64_t id=0;
+        R2CIJob current={0};
+        if(r2_ci_scalar(db,"SELECT max(id) FROM main.ci_job;",&id) || id<=0 ||
+            r2_ci_single_file_job_read(db,expected,id,&current)!=1 ||
+            current.state!=R2_CI_JOB_PENDING || !r2_ci_revision_matches(&current.input,&observed) ||
+            current.input.observation>observed.observation || (pass && (id!=job_id ||
+                current.input.observation!=admitted.input.observation))) return -1;
+        if(!pass) {job_id=id;admitted=current;}
+    }
+    return sqlite3_total_changes(reader->source)==source_changes?0:-1;
+}
+
 static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2EvidenceGeneration *generation,R2CIGapReader *reader)
 {
@@ -509,6 +588,7 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
     while(position<v.selection.refresh.sources.count &&
         !r2_evidence_key_equal(&v.selection.refresh.sources.sources[position].key,&b)) position++;
     if(position==v.selection.refresh.sources.count) return -1;
+    R2CIRevision stale=v.selection.refresh.observations[position].receipt;
     R2EvidenceScopedPage page={0};
     R2CIConceptRefreshResult n=r2_ci_single_file_selection_payload(&v,position,gap_reader,reader,&page);
     R2CITurnCueReceipt cue={.key=b};
@@ -524,7 +604,8 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
         !r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&after) && jobs==after &&
         sqlite3_get_autocommit(db);
     r2_evidence_scoped_release(&page);
-    return ok && !exercise_foreground_context(db,expected,&cue,candidate,reader,1)?
+    return ok && !exercise_foreground_context(db,expected,&cue,candidate,reader,1) &&
+        !exercise_selected_feedback(db,expected,&thread,&stale,reader)?
         exercise_selected_classification(db,expected,&thread,reader):-1;
 }
 

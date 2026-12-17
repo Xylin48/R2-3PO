@@ -151,18 +151,43 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current(const
     return r2_ci_finish(v->db,n!=R2_CI_CONCEPT_REFRESH_ERROR)?R2_CI_CONCEPT_REFRESH_ERROR:n;
 }
 
-/* Explicit selection is registry-only, as in the original public
- * selection API. No new queue feedback, reasoning or inference action. */
-static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step(R2CISingleSelection *v,
-    R2CISourceReader read,void *source)
+/* Co-located scheduler feedback: the registry, destination receipt and
+ * exact queue admission are checked under the same bound write transaction.
+ * An existing episode suppresses a new job; repeated admission uses the
+ * original queue identity and first observed revision. Native callbacks
+ * have already returned. No thread or native owner is written here. */
+static inline R2CIConceptRefreshResult r2_ci_single_file_concept_feedback(sqlite3 *db,
+    const void *context,const R2CIRevision *revision)
 {
-    if(!v || !read || v->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS)
+    const R2CISingleFileExpected *expected=context;
+    if(!expected || !r2_ci_job_input_valid(revision) ||
+        r2_ci_single_file_begin_write(db,expected)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(r2_ci_registry_dependency_tx(db,revision)!=R2_CI_RESOLVED)
+        return r2_ci_single_file_finish_write(db,expected,1)?
+            R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
+    int64_t episode=0,job=0;
+    int found=r2_ci_receipt_tx(db,revision,&episode);
+    int ok=(found==1 && episode>0) || (found==0 &&
+        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_queue_identity,expected,
+            &expected->lineage.queue,&expected->lineage.target,revision,&job) && job>0);
+    if(ok) ok=r2_ci_registry_dependency_tx(db,revision)==R2_CI_RESOLVED;
+    return r2_ci_single_file_finish_write(db,expected,ok)?
+        R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+
+/* Explicit selection stays registry-only. The original-host scheduler
+ * opts in to the same corrected-turn admission as the other placements. */
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step_mode(R2CISingleSelection *v,
+    R2CISourceReader read,void *source,int feedback)
+{
+    if(!v || !read || (feedback!=0 && feedback!=1) || v->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS)
         return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptSelection *s=&v->selection;
     R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
     if(n==R2_CI_CONCEPT_REFRESH_PROGRESS) {
-        n=r2_ci_concept_refresh_step_using(v->db,&s->refresh,NULL,NULL,read,source,
-            r2_ci_single_file_selection_layout,v);
+        n=r2_ci_concept_refresh_step_feedback_using(v->db,&s->refresh,NULL,NULL,read,source,
+            r2_ci_single_file_selection_layout,v,feedback?r2_ci_single_file_concept_feedback:NULL,
+            feedback?&v->expected:NULL);
         R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
         if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
         else if(n==R2_CI_CONCEPT_REFRESH_COMPLETE) {
@@ -175,6 +200,10 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step(R2CISing
     if(n!=R2_CI_CONCEPT_REFRESH_COMPLETE) s->review=(R2CIConceptReview){0};
     s->result=n;return n;
 }
+
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step(R2CISingleSelection *v,
+    R2CISourceReader read,void *source)
+{return r2_ci_single_file_selection_step_mode(v,read,source,0);}
 
 static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,
     size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)

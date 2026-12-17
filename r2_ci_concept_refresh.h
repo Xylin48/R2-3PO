@@ -128,11 +128,18 @@ static inline int r2_ci_concept_refresh_queue_bound(sqlite3 *queue,sqlite3 *inde
         !memcmp(target.bytes,r->sources.target.bytes,16);
 }
 
-static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_using(sqlite3 *index,
+/* A co-located layout supplies its own bound feedback transaction.
+ * Called only for the exact complete native conversation already read
+ * by this visit, after its registry refresh, before advancing the cursor.
+ * Existing separated and registry-only callers retain their contracts. */
+typedef R2CIConceptRefreshResult (*R2CIConceptFeedback)(sqlite3 *,const void *,const R2CIRevision *);
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_feedback_using(sqlite3 *index,
     R2CIConceptRefresh *r,sqlite3 *queue,const R2EvidenceGeneration *expected_queue,
-    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected)
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,
+    R2CIConceptFeedback feedback,const void *feedback_context)
 {
     if(!read || (layout && (queue || expected_queue)) ||
+        (feedback && (!layout || queue || expected_queue)) || (!feedback && feedback_context) ||
         !r2_ci_concept_refresh_binding_using(index,r,layout,expected) ||
         ((queue || expected_queue) && !r2_ci_concept_refresh_queue_bound(queue,index,r,expected_queue)))
         return R2_CI_CONCEPT_REFRESH_ERROR;
@@ -151,7 +158,7 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_using(sqlite3 
             R2EvidenceScopedPage p={0};
             rc=r2_ci_revision_refresh_using(index,key,read,source,layout,expected,
                 r2_ci_concept_index_bound_using,&b,&v.receipt,&p);
-            complete_turn=queue && !rc && key->owner==R2_EVIDENCE_LIFE_LOG &&
+            complete_turn=(queue || feedback) && !rc && key->owner==R2_EVIDENCE_LIFE_LOG &&
                 v.receipt.status==R2_CI_RESOLVED && p.page.count==1 &&
                 r2_ci_turn_valid(p.page.records);
             r2_evidence_scoped_release(&p);
@@ -166,7 +173,10 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_using(sqlite3 
         ((queue || expected_queue) && !r2_ci_concept_refresh_queue_bound(queue,index,r,expected_queue)))
         return R2_CI_CONCEPT_REFRESH_ERROR;
     if(rc) return rc==1?R2_CI_CONCEPT_REFRESH_RETRY:R2_CI_CONCEPT_REFRESH_ERROR;
-    if(complete_turn) {
+    if(complete_turn && feedback) {
+        R2CIConceptRefreshResult n=feedback(index,feedback_context,&v.receipt);
+        if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;
+    } else if(complete_turn) {
         /* Do not depend on whether this particular observation
            incremented the registry revision. Admission may have
            failed after an earlier successful registry commit. */
@@ -183,6 +193,12 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_using(sqlite3 
     r->observations[r->next++]=v;
     return r->next==r->sources.count?R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS;
 }
+
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_using(sqlite3 *index,
+    R2CIConceptRefresh *r,sqlite3 *queue,const R2EvidenceGeneration *expected_queue,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected)
+{return r2_ci_concept_refresh_step_feedback_using(index,r,queue,expected_queue,read,source,
+    layout,expected,NULL,NULL);}
 
 static inline R2CIConceptRefreshResult r2_ci_concept_refresh_step_mode(sqlite3 *index,
     R2CIConceptRefresh *r,sqlite3 *queue,const R2EvidenceGeneration *expected_queue,

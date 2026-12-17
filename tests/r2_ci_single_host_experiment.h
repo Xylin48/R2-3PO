@@ -202,7 +202,7 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
     R2CISingleSelection *v=&h->selected;
     if(!v->selection.thread) {pthread_mutex_unlock(&single_host_lock);return 0;}
     if(v->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
-        R2CIConceptRefreshResult n=r2_ci_single_file_selection_step(v,r2_ci_owner_reader,NULL);
+        R2CIConceptRefreshResult n=r2_ci_single_file_selection_step_mode(v,r2_ci_owner_reader,NULL,1);
         if(n==R2_CI_CONCEPT_REFRESH_PROGRESS || n==R2_CI_CONCEPT_REFRESH_COMPLETE) metric->preparation_progress++;
         else *v=(R2CISingleSelection){0};
         pthread_mutex_unlock(&single_host_lock);return 1;

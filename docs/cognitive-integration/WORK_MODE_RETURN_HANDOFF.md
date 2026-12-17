@@ -354,3 +354,14 @@ APIs preserved, regression source added, not executed. See cache and
 storage evaluation logs. 11/11 identified routes, 3/11 scoped passes.
 Continue workbook source development via manual original owner trace;
 do not equate identified route coverage with correctness or acceptance.
+
+### 870sp continuation checkpoint
+
+Corrected G03/G08 actual host concept-source feedback parity. Single
+host now uses explicit complete-native-turn queue feedback through the
+bound co-located owner. Original detached registry-only API remains.
+Added stale/failed/retried/replayed admission regression source, unrun.
+No new scoped acceptance. Reconcile current HEAD and continue manual
+formation/reasoning and durable failure paths. Progress reports are
+checkpoints, not stopping points; unavailable execution is not a
+source development blocker.

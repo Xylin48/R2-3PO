@@ -4313,3 +4313,42 @@ Manual source verification only; new regressions unexecuted.
 No original runtime acceptance, topology choice, or native
 installation changes. G03/G04 partial acceptance unchanged; 11/11
 identified source routes, 3/11 scoped passes.
+
+### 870sp — G03/G08 corrected historical turn feedback in one-file host
+
+Manual trace of r2_ci_recurrent_step -> r2_ci_concept_selection_step_mode
+-> r2_ci_concept_refresh_step_using and prepared selection ->
+r2_ci_prepared_concept_step established that both separated hosts enable
+native turn feedback. After resolving an actual complete conversation
+the owner checks the exact registry revision and committed destination
+episode receipt and admits an exact queue job if the receipt is absent.
+This covers corrected historical turns outside the current feed/cache,
+including an already registered revision whose earlier admission failed.
+The single-file host instead called its registry-only detached selection.
+
+Retain existing generic refresh APIs as wrappers. Add explicit optional
+co-located feedback at the existing complete LIFE_LOG conversation
+boundary, after registry/binding checks and before advancing the source
+cursor. No extra native read or inferred conversation from registry
+rows. The single-file host enables this mode; standalone selection stays
+registry-only. Its bound write transaction checks the current registry
+dependency and exact historical episode receipt; skip enqueue when the
+episode exists, otherwise call the original idempotent bound queue
+owner. Recheck dependency and complete layout binding before commit.
+Stale dependency returns retry; failed admission returns error; neither
+consumes the visit. No new schema, native record, reasoning decision,
+thread checkpoint or topology.
+
+Existing actual private SQLite selection exercise retains registry-only
+proof, changes event 4 in its native table, checks stale feedback refusal,
+injects queue insertion failure and checks unchanged selected position
+and job inventory, then repeats the selection with host feedback.
+Require one new job for the observed corrected revision/digest, no
+duplicate for event 3's committed episode, exact first job/observation
+retained on replay and unchanged native connection total_changes.
+Existing payload/classification/formation checks preserved. Source
+regression added, not executed. Manual verification only: bound
+transaction, original idempotent queue checks, no native callback under
+transaction, compatible original and detached interfaces. No compile
+or executable acceptance claimed. G03/G08 partial, source-route coverage
+11/11, scoped acceptance 3/11. Continue original-host parity work.

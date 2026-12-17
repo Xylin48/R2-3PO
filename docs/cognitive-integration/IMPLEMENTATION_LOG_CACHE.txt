@@ -13713,3 +13713,16 @@ Extend existing C fixture source for disabled dispatch with read-only
 concept, no selection, unchanged DB writes/native callbacks and
 remaining intent cursor. Manual review only, no executed tests.
 G03/G04 remain partial; 11/11 identified routes, 3/11 scoped acceptance.
+
+870sp — G03/G08 corrected native source admission parity in one-file host.
+Original recurrent and prepared concept-source owners explicitly enable
+queue feedback for exact complete historical conversations after native
+refresh. Single host used detached registry-only selection. Add optional
+co-located feedback callback at shared refresh before cursor advance.
+Single mode checks exact registry dependency, committed destination
+receipt and idempotent queue admission in one bound transaction. Host
+opts in; detached default and original separated APIs unchanged.
+Private SQLite fixture extended for stale dependency, denied queue
+insert, unchanged visit position, retry, exact new revision job, existing
+episode suppression and replay retaining first admission. Source trace
+only; regression unexecuted. 11/11 identified routes, 3/11 scoped passes.

@@ -210,3 +210,15 @@ host policy with original while retaining ordinary maintenance,
 read-only discovery and detached API. Source fixtures added for
 disabled dispatch and unchanged writes/native callbacks; unexecuted.
 No new acceptance credit or change to identified source-route count.
+
+## 870sp corrected historical native admission parity
+
+The original recurrent and prepared concept-source owners admit an
+exact complete corrected native conversation if its destination episode
+is absent. The one-file host omitted that feedback by using standalone
+registry-only selection. Corrected via an explicit shared callback
+and bound co-located transaction; standalone callers unchanged.
+Private SQLite fixture extended for failed admission, retry, exact
+replay and native preservation; unexecuted. G03/G08 source parity
+correction, not newly passed acceptance. Identified source-route and
+scoped acceptance accounting unchanged.
