@@ -100,3 +100,9 @@ Workbook Volume V §09 requires restart during each durable handoff, failed comm
 | Extended manifest prefix/verified/result/ACK | Historical/candidate five-cut producer and cross-version replay (G01.6/G09.1) | 870t4 separate child invocations in both DELETE and WAL, retained two-frame prefix, verified stage, publication refusal, committed publication, ACK refusal, recovery and idle replay; compare exact rows and native seal | prepared_set_checkpoint_runtime.py fault chain and full native restore 32+32 cases; actual matrix pending |
 
 All previously named G09.5 source gaps now have concrete cases in the matrix. New restart fixture source is not a claimed native pass. Rebuild execution: python3 tests/r2_cognitive_native_rebuild.py --candidate <exact commit> --output-dir <empty private directory> --repeat 3 --history 128 (repeat separately with --sanitize if supported). The native-history route measures deterministic regeneration, not restoration of independently generated semantic decisions. Full executable acceptance remains separately outstanding per gate above.
+
+## Audit 870tl source defects exposed during verification
+
+G09.5 retained its existing requirement. An initialized prepared extended-delivery reader outage advanced the owner history barrier and invalidated the accepted review before the recovery chain reached publication. The accepted delivery route now retries unavailable probe and exact-read results without publishing that observation. Other evidence readers and definitive native changes retain their prior behavior. The stopped native cut passed publication refusal, acknowledgement refusal and exact replay after correction.
+
+G08.2 retained its existing requirement. The original matched fixture now directly includes the existing formation parser declaration after strict compilation identified the missing include. No production inference API changed. The fixed 55-criterion inventory and deferred G12 are unchanged.

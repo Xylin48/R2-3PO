@@ -1245,3 +1245,31 @@ retention/purge and historical installation compatibility. The handoff
 is limited to complete committed conversation references. It does not
 replace existing foreground state or automatically activate any database.
 =======================================================================
+
+=======================================================================
+AUDIT 870tl | 2026-12-17 | ORIGINAL NATIVE REGENERATION AND DURABLE RETRY
+
+Recovered the exact 870tk branch and its initialized five-owner native
+corpus. The verified native-only seal and the failed and corrected
+prepared publication chain are retained under evidence/870tl. A transient
+native read outage had mutated the owner history barrier during accepted
+extended delivery. The delivery reader now retries without publishing the
+unavailable observation. The restored boundary-3 replay reached the
+intended publication and acknowledgement refusal boundaries and retained
+a single exact result on restart.
+
+The original revision-pinned regeneration runner now supports the
+existing sealed native-only input and journals independently completed
+seed and copy measurements before starting timed trials. The first
+ordinary rotation regenerated all 129 records with matching native IDs,
+revisions and digests across all three physical layouts. The initial
+sanitizer run had a four-role progress timeout and does not qualify as a
+complete rotation. The leak-enabled probe failed at process inspection.
+
+The model-boundary matched C owner fixture initially failed strict
+compilation on its missing formation parser declaration. The original
+header now supplies it. Model-independent execution reuses the same
+native-only seal. Original foreground dialogue, linked Diary, mixed
+adoption/V40 and actual pinned-model conditions remain independently
+defined in the acceptance ledger.
+=======================================================================
