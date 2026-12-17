@@ -183,7 +183,7 @@ static inline int r2_ci_extended_gap_verify_step(sqlite3 *work,sqlite3 *index,
         ok=!r2_ci_extended_gap_page_tx(work,p,&cursor,items,&count);
     if(r2_ci_finish(work,ok)) return -1;
     if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int n=r2_ci_extended_gap_index_tx(index,catalog,items,count);
+    int n=r2_ci_extended_gap_index_tx(index,catalog,count?items:NULL,count);
     if(r2_ci_finish(index,n>=0)) return -1;
     if(n!=1) return n;
     unsigned char scope[32];
@@ -254,7 +254,7 @@ static inline int r2_ci_extended_gap_verify_owned_tx(sqlite3 *work,sqlite3 *inde
     R2CIInventoryItem items[R2_CI_INVENTORY_PAGE_MAX];size_t count=0;
     if(c.observed && r2_ci_extended_gap_resume_tx(work,thread,&c)) return -1;
     if(c.checked<c.observed && r2_ci_extended_gap_page_tx(work,p,&c,items,&count)) return -1;
-    int n=r2_ci_extended_gap_index_tx(index,catalog,items,count);
+    int n=r2_ci_extended_gap_index_tx(index,catalog,count?items:NULL,count);
     if(n!=1) return n;
     if(count) {
         R2CIExtendedGapCursor saved=c;saved.checked=0;
