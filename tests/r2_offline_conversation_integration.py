@@ -449,7 +449,8 @@ def cognitive_fixture_enabled() -> bool:
 
 
 def compile_core(base: Path, *, source_root: Path = REPO,
-                 accelerate_reflection: bool = True, prepared_layout: bool = False, single_layout: bool = False) -> Path:
+                 accelerate_reflection: bool = True, prepared_layout: bool = False, single_layout: bool = False,
+                 sqlite_contention: bool = False) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
     binary = base / "r2-offline-conversation"
@@ -481,11 +482,15 @@ def compile_core(base: Path, *, source_root: Path = REPO,
             raise ValueError("prepared layout requires cognitive integration")
         cognitive_flags.append("-DR2_TEST_PREPARED_LAYOUT")
     cognitive_libs = ["-lcrypto"] if cognitive_flags else []
+    contention_source = [str(source_root / "tests/r2_sqlite_contention_observer.c")] if sqlite_contention else []
+    contention_flags = ["-Wl,--wrap=sqlite3_" + name for name in (
+        "open", "open_v2", "step", "exec", "prepare_v2", "prepare_v3", "wal_checkpoint_v2")
+    ] if sqlite_contention else []
     subprocess.run(
         ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", *cognitive_flags,
          *sanitizer_flags, "-I", str(source_root), *macros,
-         *(str(source_root / source) for source in SOURCES),
-         "-o", str(binary), *LIBS, *cognitive_libs],
+         *(str(source_root / source) for source in SOURCES), *contention_source,
+         "-o", str(binary), *contention_flags, *LIBS, *cognitive_libs],
         cwd=source_root, check=True, timeout=120,
     )
     return binary
