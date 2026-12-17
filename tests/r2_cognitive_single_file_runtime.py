@@ -66,6 +66,17 @@ def run_prepared(root: Path, prepare: Path, probe: Path, *, env, timeout):
     if audit.verify_snapshot_manifest(snapshot)["manifest_sha256"] != assembly["source_manifest_sha256"]:
         raise ValueError("assembly report does not name the verified source")
     run_probe(root, probe, candidate, assembly, ["--exercise"], env, timeout)
+    # Do not mutate the assembled original fixture. Each journal mode
+    # receives its own independently assembled, bound disk owner.
+    seal = audit.verify_snapshot_manifest(snapshot)
+    for journal in ("DELETE", "WAL"):
+        durable = root / ("durable-" + journal.lower() + ".db")
+        binding = from_snapshot(snapshot, durable)
+        configure_journal(root, (durable.name,), journal)
+        run_probe(root, probe, durable, binding, ["--exercise-durable"], env, timeout)
+        require_journal(root, (durable.name,), journal)
+        if audit.verify_snapshot_manifest(snapshot) != seal:
+            raise ValueError("durable single-file exercise changed original source seal")
 
 
 def run_probe(root, probe, candidate, assembly, options, env, timeout):
