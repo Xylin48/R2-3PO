@@ -3,6 +3,8 @@
 #include "r2_ci_single_file_manifest_experiment.h"
 #include "r2_evidence_identity_sqlite.h"
 #include <stdio.h>
+#include <errno.h>
+#include <stdlib.h>
 
 /* Read-only binding probe. All expected values come from the detached
  * assembly report; never read expectations from the file under test.
@@ -1252,14 +1254,102 @@ done:
     return ok?0:-1;
 }
 
+/* Ordinary/cumulative knowledge uses separate destination and ACK
+ * transactions even in one physical file. Use real original seed state,
+ * disk reopen between cuts, and authorizer refusal without schema edits. */
+typedef struct {
+    const char *table;
+    int action,denied;
+} R2CISingleKnowledgeFault;
+
+static int deny_knowledge_write(void *context,int action,const char *table,const char *column,
+    const char *schema,const char *source)
+{
+    (void)source;
+    R2CISingleKnowledgeFault *f=context;
+    if(action==f->action && table && schema && !strcmp(schema,"main") &&
+        !strcmp(table,f->table) && (action!=SQLITE_UPDATE || (column && !strcmp(column,"state")))) {
+        f->denied++;
+        return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+static int knowledge_result(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const R2CIKnowledgeOperation *o,R2CIKnowledgeResult *out)
+{
+    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=r2_ci_single_file_current_tx(db,expected)?
+        r2_ci_knowledge_result_read_using_tx(db,o,r2_ci_single_file_index_layout,expected,out):-1;
+    if(r2_ci_finish(db,n>=0)) return -1;
+    return n;
+}
+
+static int exercise_knowledge_cut(sqlite3 *db,const R2CISingleFileExpected *expected,
+    const char *path,int64_t receipt,const char *mode)
+{
+    int publish=!strcmp(mode,"publish-deny"),ack=!strcmp(mode,"ack-deny");
+    int resume=!strcmp(mode,"resume"),idle=!strcmp(mode,"idle");
+    if(receipt<=0 || (!publish && !ack && !resume && !idle)) return -1;
+    sqlite3 *native=NULL;
+    if(sqlite3_open_v2(path,&native,SQLITE_OPEN_READONLY|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL)!=SQLITE_OK) {
+        if(native) sqlite3_close(native);
+        return -1;
+    }
+    R2CIGapReader reader={db,native,0};
+    R2CIKnowledgeOperation original={0},current={0};
+    R2CIKnowledgeResult before={0},after={0};
+    R2CIKnowledgeSweep sweep={0};
+    R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+    R2CISingleKnowledgeFault fault={publish?"ci_knowledge_result_source":"ci_concept_knowledge_intent",
+        publish?SQLITE_INSERT:SQLITE_UPDATE,0};
+    int64_t selected=0;
+    int ok=0,n=r2_ci_single_file_knowledge_read(db,expected,receipt-1,receipt,&original);
+    if(idle) {
+        ok=n==0 && r2_ci_single_file_knowledge_step(db,expected,receipt-1,receipt,gap_reader,
+            &reader,&sweep,&selected,&state)==0 && !selected && !reader.reads;
+        goto done;
+    }
+    if(n!=1 || original.receipt!=receipt ||
+        knowledge_result(db,expected,&original,&before)!=(resume?1:0)) goto done;
+    if((publish || ack) && sqlite3_set_authorizer(db,deny_knowledge_write,&fault)!=SQLITE_OK) goto done;
+    int stopped=0;
+    for(int unit=0;unit<1024;unit++) {
+        n=r2_ci_single_file_knowledge_step(db,expected,receipt-1,receipt,gap_reader,&reader,&sweep,&selected,&state);
+        if(!sqlite3_get_autocommit(db)) break;
+        if(n!=1 || state!=R2_CI_KINTENT_PENDING) {stopped=1;break;}
+        if(selected!=receipt) break;
+    }
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || !stopped) goto done;
+    if(publish || ack) {
+        ok=n==-1 && fault.denied>0 && reader.reads>0 &&
+            r2_ci_single_file_knowledge_read(db,expected,receipt-1,receipt,&current)==1 &&
+            r2_ci_knowledge_operation_same(&original,&current) &&
+            knowledge_result(db,expected,&original,&after)==(ack?1:0);
+    } else {
+        ok=n==1 && selected==receipt && state==R2_CI_KINTENT_APPLIED &&
+            !reader.reads && before.id>0 &&
+            knowledge_result(db,expected,&original,&after)==1 &&
+            after.id==before.id && after.basis==before.basis &&
+            r2_ci_single_file_knowledge_read(db,expected,receipt-1,receipt,&current)==0;
+    }
+done:
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(db)) ok=0;
+    if(sqlite3_close(native)!=SQLITE_OK) ok=0;
+    if(ok) printf("PASS disk single-file knowledge %s: receipt=%lld reader_calls=%d\n",
+                  mode,(long long)receipt,reader.reads);
+    return ok?0:-1;
+}
+
 int main(int argc,char **argv)
 {
     int exercise=argc==12 && !strcmp(argv[11],"--exercise");
     int delivery=argc==13 && !strcmp(argv[11],"--exercise-delivery");
     int measure=argc==13 && !strcmp(argv[11],"--measure-delivery");
-    if(argc!=11 && !exercise && !delivery && !measure) {
+    int knowledge=argc==15 && !strcmp(argv[11],"--exercise-knowledge");
+    if(argc!=11 && !exercise && !delivery && !measure && !knowledge) {
         fprintf(stderr,"usage: %s FILE MANIFEST_SHA CATALOG_SHA WORK_SCHEMA QUEUE_SCHEMA INDEX_SCHEMA WORK QUEUE TARGET JOURNAL "
-            "[--exercise | --exercise-delivery FIXTURE_NATIVE_DB | --measure-delivery FIXTURE_NATIVE_DB]\n",argv[0]);
+            "[--exercise | --exercise-delivery FIXTURE_NATIVE_DB | --measure-delivery FIXTURE_NATIVE_DB | --exercise-knowledge FIXTURE_NATIVE_DB RECEIPT MODE]\n",argv[0]);
         return 2;
     }
     R2CISingleFileExpected expected={0};
@@ -1270,13 +1360,13 @@ int main(int argc,char **argv)
     for(int i=0;i<4;i++)
         if(hex(argv[7+i],tokens[i]->bytes,16) || !r2_evidence_generation_valid(tokens[i])) return 2;
     sqlite3 *db=NULL;
-    if(sqlite3_open_v2(argv[1],&db,(measure?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY)|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL)!=SQLITE_OK) {
+    if(sqlite3_open_v2(argv[1],&db,((measure || knowledge)?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY)|SQLITE_OPEN_NOFOLLOW|SQLITE_OPEN_FULLMUTEX,NULL)!=SQLITE_OK) {
         if(db) sqlite3_close(db);
         return 1;
     }
     R2CICoordinator actual={0};R2CIWorkspace snapshot={0};
     R2EvidenceGeneration q={0},target={0};
-    int ok=sqlite3_exec(db,measure?"PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;":"PRAGMA foreign_keys=ON; PRAGMA query_only=ON;",NULL,NULL,NULL)==SQLITE_OK &&
+    int ok=sqlite3_exec(db,(measure || knowledge)?"PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;":"PRAGMA foreign_keys=ON; PRAGMA query_only=ON;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_single_file_binding_snapshot(db,&expected,&actual,&snapshot) &&
         r2_ci_coordinator_same(&actual,&expected.lineage) &&
         !r2_ci_workspace_db_ready(db) && !r2_ci_schema_ready(db) &&
@@ -1298,8 +1388,14 @@ int main(int argc,char **argv)
     if(ok && exercise) ok=!exercise_copy(db,&expected);
     if(ok && delivery) ok=!exercise_extended(db,&expected,argv[12]);
     if(ok && measure) ok=!measure_delivery(db,&expected,argv[12]);
+    if(ok && knowledge) {
+        char *end=NULL;errno=0;
+        long long receipt=strtoll(argv[13],&end,10);
+        ok=!errno && end && *argv[13] && !*end && receipt>0 && receipt<=INT64_MAX &&
+            !exercise_knowledge_cut(db,&expected,argv[12],(int64_t)receipt,argv[14]);
+    }
     if(sqlite3_close(db)!=SQLITE_OK) ok=0;
-    if(ok && measure) { /* Measured delivery emitted its own result. */ }
+    if(ok && (measure || knowledge)) { /* The disk fixture emitted its own result. */ }
     else if(ok && delivery) puts("Detached manifest transfer, sweep restart, publication and exact acknowledgment verified.");
     else if(ok) puts(exercise?"Detached binding and disposable operation exercise verified.":"Detached single-file role binding verified; legacy readiness rejected.");
     else fputs("Detached single-file role binding failed.\n",stderr);
