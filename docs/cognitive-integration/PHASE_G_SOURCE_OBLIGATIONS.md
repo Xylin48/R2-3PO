@@ -1,12 +1,12 @@
-# Phase G individual source-obligation ledger — Audit 870t3
+# Phase G individual source-obligation ledger — Audit 870t4
 
-Reconciliation anchor: 2cb8767aac66081e968b0fe5899622033b7f72bd. Source updates through 939e69848aa6e870d4d3dcfa40823c70a126a39d. Fixed workbook sources: Volume III §§09,11–14; Volume V §§09–10 (V37–V40); PHASE_G_STORAGE_EVALUATION.md gate criteria (G01–G12). Historical review completed at 870t0; do not restart it.
+Reconciliation anchor: 2cb8767aac66081e968b0fe5899622033b7f72bd. Source updates through 1520a1353d3bdf264dc57053976cec353db701d8. Fixed workbook sources: Volume III §§09,11–14; Volume V §§09–10 (V37–V40); PHASE_G_STORAGE_EVALUATION.md gate criteria (G01–G12). Historical review completed at 870t0; do not restart it.
 
 ## Accounting rule
 
 Count explicit, non-overlapping deliverable-level source criteria below, equally weighted, not files, commits, lines, routes, runtime pass counts, or estimated effort. I means the named behavior and its concrete exercising/observation code have been identified in current source, supported by current trace and accumulated reviewed implementation records. P means a specific independent implementation or source-reconciliation gap remains. A partial earns no completion credit. This is a conservative documented source-deliverable estimate, not a proof that the code compiles, a measure of all conceivable defects, or a mathematically unique percentage prescribed by the workbook. Freeze IDs; amendments must explain any changed denominator. G12 requires separate creator authorization and is excluded. Full exact-candidate execution remains separately tracked per gate. A measured value or numerical threshold that can only be obtained from actual comparable execution is not missing source merely because it is unmeasured. No credit for a driver alone without corresponding implemented behavior/evidence path.
 
-Current source criteria: **51/55 = 92.73%**; 4 incomplete. Identified route coverage 11/11; scoped acceptance 3/11 = 27.27%; neither substitutes for the source criterion count. Previously reviewed source is not re-certified by this ledger; runtime-only claims remain pending.
+Current source criteria: **53/55 = 96.36%**; 2 incomplete. Identified route coverage 11/11; scoped acceptance 3/11 = 27.27%; neither substitutes for the source criterion count. Previously reviewed source is not re-certified by this ledger; runtime-only claims remain pending.
 
 | ID | Source | Concrete criterion | Source evidence / remaining work |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Current source criteria: **51/55 = 92.73%**; 4 incomplete. Identified route cove
 | G01.3 | I | Distinct duplicate identity, bounded historical coverage and direct-source access | r2_cognitive_compatibility.py: legacy_duplicate_history, migrated_history_receipt; original retrieval path and existing recurrent source admission. |
 | G01.4 | I | Partial initialization prefixes and identity witness | r2_cognitive_compatibility.py: partial_initialization_matrix; cognitive_partial_install_runtime.c; actual initializer output before publication. |
 | G01.5 | I | Missing/empty/malformed native and derived owner refusal and recovery | r2_cognitive_migration_closure.py: fault_plan, derived_fault_plan, run_closure; preserved native identities and recovery. |
-| G01.6 | P | Explicit older workspace/candidate pending-format producer and upgrade/replay proof | r2_cognitive_pending_compatibility.py: current candidate creates the five seed cuts then old/new binaries operate on them; historical baseline cognitive_extended_semantic_runtime.c has no retained seed CLI. Independent older-format seed path or demonstrated equivalent is still to be reconciled. |
+| G01.6 | I | Explicit older workspace/candidate pending-format producer and upgrade/replay proof | r2_cognitive_pending_compatibility.py: exact historical fixture blob fcd0bff4f365d74f8d38f94ea7fcf3eb1666dcd7, six exact adaptation anchors, original historical owner produces retained pending cuts; candidate initialization and old/new continuation consume the actual retained images. Incoming c04980a8; anchors independently checked in 870t4, native execution pending. |
 | G02.1 | I | Current logical schema declarations and physical role identities | r2_cognitive_runtime_schema.py: declared source/table inventory and role comparisons. |
 | G02.2 | I | Actual read-only table/index/trigger/FK and compiled dependency inventory | r2_cognitive_topology_inventory.py: schema_catalog and topology_catalog. |
 | G02.3 | I | Native and derived application transaction dependencies | r2_cognitive_boundary_catalog.py: fifteen pinned source blobs, twenty-six symbols; pending native acceptance and independent archive publication. |
@@ -45,7 +45,7 @@ Current source criteria: **51/55 = 92.73%**; 4 incomplete. Identified route cove
 | G09.2 | I | Projection interruption and exact applied/ACK restart cuts | r2_cognitive_projection_restart.py; prepared_host_runtime.py: projection_restart. |
 | G09.3 | I | Actual original host write refusal, interruption and recovery | r2_cognitive_prepared_host_runtime.py: failed_archive_and_interrupted_host, three placements. |
 | G09.4 | I | Actual SQLite capacity refusal before/after native acceptance | log_conversation_capacity_runtime.c: event/pending/learning/self-report/archive; five boundaries and durable recovery. |
-| G09.5 | P | Every durable handoff explicitly mapped to a required layout/cut/restart outcome | Prepared consolidation/formation/reasoning/knowledge ACK fixtures and prepared_set_checkpoint_runtime.py fault chain exist; complete cross-owner obligation-to-case mapping still needs reconciliation, not another generic audit. |
+| G09.5 | P | Every durable handoff explicitly mapped to a required layout/cut/restart outcome | See matrix below. 870t4 adds one-file extended disk cuts (prefix, verified, publication/ACK refusal, reopen/replay) and all-three-derived-owner reopen cases for workspace retirement and reasoning ACK. Remaining named gaps are disk-backed one-file admission/consolidation, workspace delivery, formation and classification; and original scan/queue and knowledge reopen coverage where currently only one owner or memory fixture is retained. These are source gaps, not merely unavailable execution. |
 | G10.1 | I | Physical file/role scope, bytes, WAL and alias handling | r2_cognitive_resource_observation.py: physical_role_paths, storage_scope, storage_snapshot. |
 | G10.2 | I | Actual process CPU/RSS and I/O counter measurements | r2_cognitive_resource_observation.py: resources, resource_delta. |
 | G10.3 | I | Consistent PID/start identity and physical storage comparison scope | r2_cognitive_resource_observation.py: process identity and resource delta guards; scoped resource passes retained. |
@@ -57,9 +57,9 @@ Current source criteria: **51/55 = 92.73%**; 4 incomplete. Identified route cove
 | G11.6 | I | Actual model request/input/output counters and pinned real-model inference timing route | r2_cognitive_model_observation.py and model_replay.py: actual fixture bytes and nullable tokens; real replay measured counters. |
 | G11.7 | I | Source result rows, lookup hit and verified-source denominator | r2_sqlite_profile.h, query_plan_workload.py and mixed workload topic receipt; exact source evidence scope. |
 | G11.8 | I | Explicit transaction span measurements | r2_sqlite_profile.h, r2_cognitive_sqlite_profile.py and layout_matrix_summary.py; 870t3 observed autocommit spans, separate partials. |
-| G11.9 | P | SQLite busy/locked outcomes and actual lock waits | Client BEGIN acquisition time and scheduler blocked outcomes exist; raw native/derived SQLite result boundaries and genuine lock-wait scope not yet instrumented. Statement elapsed time is not lock wait. |
+| G11.9 | I | SQLite busy/locked outcomes and actual lock waits | Test-build-only r2_sqlite_contention_observer.c wraps actual selected outer SQLite API return codes and observes real default VFS xSleep duration during calls; Python parser, final/pre-restart observations and summaries. Original busy policy unchanged, unavailable measurements distinct from zero, historical baseline not instrumented. Exact detached SQLite timeout/locked and successful-retry cases plus four parser tests passed. Actual VFS retry sleep is a bounded lock-wait observation, not all kernel/mutex wait time. Full native measurements pending. |
 | G11.10 | I | CPU/RSS, WAL/disk and page-cache observations | r2_cognitive_resource_observation.py, r2_sqlite_profile.h, cache protocol; separate scopes. |
-| G11.11 | P | Comparable checkpoint, restore and rebuild cost | 870t3 records actual verified checkpoint/restore elapsed intervals in prepared_set_checkpoint_runtime.py. Equivalent explicit rebuild measurements and comparable layout cost receipt remain incomplete. |
+| G11.11 | P | Comparable checkpoint, restore and rebuild cost | 870t3 verified checkpoint/restore intervals; 870t4 r2_cognitive_layout_cost.py integrated into actual 36-trial layout plan, separate assembly and stopped physical SQLite checkpoint/restore timings with exact logical image equality and per-role byte sizes, three component tests passed. Native-history regeneration/rebuild across comparable owner sets remains a separate source gap; physical copies cannot be substituted for it. |
 | G11.12 | I | Native and semantic backlog/queue age | r2_cognitive_delivery_timeline.py and semantic_backlog.py: actual sparse rows and live native age; stopped semantic snapshots explicitly scoped. |
 | G11.13 | I | Scheduler attempts/useful units, optional operations and idle probes | r2_cognitive_scheduler_lane_observation.py: returned dispatch/auxiliary observations and per-process validation. |
 | G11.14 | I | Candidate-local versus global epoch and root/dependency inventory | r2_cognitive_semantic_backlog.py and reasoning_observation.py: epoch_delta and actual offered/stored inventory. |
@@ -70,7 +70,7 @@ Current source criteria: **51/55 = 92.73%**; 4 incomplete. Identified route cove
 
 | Gate | Implemented source criteria | Scoped acceptance | Remaining actual acceptance |
 |---|---:|---|---|
-| G01 | 5/6 | open | Pinned original old/new disabled/enabled, legacy/partial/fault and pending compatibility matrix. |
+| G01 | 6/6 | open | Pinned original old/new disabled/enabled, legacy/partial/fault and pending compatibility matrix. |
 | G02 | 4/4 | partial | Sealed actual original initialized five-owner catalog. |
 | G03 | 4/4 | partial | Actual matched original one-file host and rollback. |
 | G04 | 4/4 | partial | Actual matched original four-file host, projection restart and rollback. |
@@ -80,6 +80,23 @@ Current source criteria: **51/55 = 92.73%**; 4 incomplete. Identified route cove
 | G08 | 5/5 | partial | Original matched semantic host cases and separate real-model review. |
 | G09 | 4/5 | partial | Actual original host handoff/capacity/refusal/restart cases in each supported placement. |
 | G10 | 3/3 | scoped pass | Preserve scoped pass; actual comparative observations in G11. |
-| G11 | 14/16 | open | 36 delivery-component cases and repeated equivalent original workloads, actual resources/fairness, real-model replay and baseline variance. |
+| G11 | 15/16 | open | 36 delivery-component cases and repeated equivalent original workloads, actual resources/fairness, real-model replay and baseline variance. |
 
-Independent source priority: G01.6 older-format pending producer/equivalence; G09.5 map each durable handoff to existing exact cases then fill only demonstrated missing cases; G11.9 observed native/derived busy/locked result and wait accounting without changing busy policy; G11.11 explicit comparable rebuild/restore cost. G11 pass and transaction timing were concrete workbook measurement gaps independently resolved at source during this workload; checkpoint/restore timing is a partial improvement only. Exact native build/real host execution remains unavailable here (Git DNS and libpulse development dependency); no live machine, topology choice, main merge or deferred integration.
+Independent source priority: finish G09.5 specific durable restart gaps below, then G11.11 comparable regeneration from native history (not another copy or assembly timer). G01.6 and G11.9 now count at source scope. Exact native build/real host execution remains unavailable here (no full checkout and libpulse development dependency); no live machine, topology choice, main merge or deferred integration.
+
+## G09.5 handoff-to-case reconciliation (870t4)
+
+Workbook Volume V §09 requires restart during each durable handoff, failed commit, changed source, exact replay and terminal outcome. This matrix distinguishes disk-reopened owner fixtures from in-memory transitions and actual full-host acceptance. Existing paths are not re-tested merely to add counts.
+
+| Durable boundary | Original three-file source | One-file source | Four-file source / shared acceptance |
+|---|---|---|---|
+| Native event/pending/learning/self-report/archive | Original Log owner and 870t2 capacity fixture; exact transaction rollback or postcommit archive replay | Same native owner; failed_archive_and_interrupted_host | Same native owner; failed_archive_and_interrupted_host; full original host execution pending for all placements |
+| Source observation to queue admission and scan cursor | cognitive_turn_queue_scan_runtime.c has index reopen, queue/native memory; remaining full derived reopen case | exercise_gap_repair and exercise_claim_publication are in-memory; disk cut needed | prepared turn admission fixture; native source and checkpoint identities retained |
+| Claim to destination episode and queue ACK | cognitive_consolidation_runtime.c disk queue/index reopen | exercise_claim_publication in-memory; disk cut needed | prepared consolidation ACK and queue ACK owner fixtures |
+| Workspace checkpoint to admission/retirement and delivery | cognitive_workspace_handoff_runtime.c now reopens three derived owners at admission, committed ACK, refused and completed retirement; cognitive_delivery_runtime.c disk index/workspace reopen | exercise_copy and workspace delivery require dedicated disk cut at committed/ACK boundary | prepared workspace delivery and projection restart cases |
+| Formation receipt to offer ACK | cognitive_formation_runtime.c already closes/reopens actual scheduler after durable result and refused ACK; unchanged | exercise_formation in-memory; disk cut needed | prepared formation lane ACK/refusal |
+| Reasoning publication to classification ACK | cognitive_reasoning_runtime.c now disk work, queue, index with reopened owners before publication and after refused ACK; native fixture memory retained | exercise_selected_reasoning_publish/classification are in-memory; disk cut needed | prepared reasoning/classification ACK owner cases |
+| Ordinary/cumulative knowledge | Existing original owner acceptance/replay fixtures; reconcile full durable owner reopen if only memory state survives | Incoming c04980a8 disk ordinary/cumulative knowledge cut cases | prepared knowledge lane fixture with retained cuts |
+| Extended manifest prefix/verified/result/ACK | Historical/candidate five-cut producer and cross-version replay (G01.6/G09.1) | 870t4 separate child invocations in both DELETE and WAL, retained two-frame prefix, verified stage, publication refusal, committed publication, ACK refusal, recovery and idle replay; compare exact rows and native seal | prepared_set_checkpoint_runtime.py fault chain and full native restore 32+32 cases; actual matrix pending |
+
+This narrows G09.5 to the identified gaps rather than reopening previously reviewed components. New full owner restart fixtures are source changes, not claimed native passes. Full executable acceptance remains separately outstanding per gate above.
