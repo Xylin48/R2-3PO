@@ -111,9 +111,9 @@ static inline int r2_ci_prepared_evidence_confirm(sqlite3 *source,sqlite3 *targe
  * the native read as a substitute for acknowledging the committed group.
  * allocate_ref is explicit and only supported by canonical owners 1..6.
  * Activity observations still use the original independent revision path. */
-static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3 *source,sqlite3 *target,
+static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe_using(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
-    int allocate_ref,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)
+    int allocate_ref,int retry_unavailable,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)
 {
     if(!out || !payload) return R2_CI_PREPARED_EVIDENCE_ERROR;
     *out=(R2CIPreparedEvidence){0};*payload=(R2EvidenceScopedPage){0};
@@ -126,9 +126,18 @@ static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3
     R2CIPreparedEvidencePlan plan={.manifest=m,.allocate_ref=allocate_ref,.apply_status=-1};R2EvidenceScopedPage page={0};
     if(r2_ci_registry_prepare_using(source,key->owner,read,context,r2_ci_prepared_episodic_bound_tx,m,&plan.registry))
         return R2_CI_PREPARED_EVIDENCE_ERROR;
+    /* Delivery of an accepted decision needs a positive fresh observation.
+       An unavailable transport can be retried without changing the review's
+       catalog boundary. Generation change and missing content still follow
+       the normal publication and validation path. */
+    if(retry_unavailable && plan.registry.next.status==R2_CI_UNAVAILABLE)
+        return R2_CI_PREPARED_EVIDENCE_RETRY;
     if(plan.registry.next.status==R2_CI_RESOLVED && !memcmp(plan.registry.next.last_generation.bytes,key->generation.bytes,16)) {
         if(r2_ci_revision_prepare_using(source,key,read,context,r2_ci_prepared_episodic_bound_tx,m,&plan.revision,&page))
             return R2_CI_PREPARED_EVIDENCE_ERROR;
+        if(retry_unavailable && plan.revision.next.status==R2_CI_UNAVAILABLE) {
+            r2_evidence_scoped_release(&page);return R2_CI_PREPARED_EVIDENCE_RETRY;
+        }
         plan.has_revision=1;
     }
     R2CIPreparedGroup group={0},projected={0},acked={0};
@@ -148,6 +157,12 @@ static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3
     *out=plan.result;status=R2_CI_PREPARED_EVIDENCE_RECORDED;
 done:
     r2_evidence_scoped_release(&page);return status;
+}
+static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+    int allocate_ref,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)
+{
+    return r2_ci_prepared_evidence_observe_using(source,target,m,key,read,context,allocate_ref,0,out,payload);
 }
 /* Read-only witness validation in a caller-owned current knowledge cut.
  * A positive receipt may have been observed again with identical

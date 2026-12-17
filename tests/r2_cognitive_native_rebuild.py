@@ -3,9 +3,10 @@
 
 Rebuild deterministic turn/episode receipts from common native history.
 This is not recovery of model-created knowledge from deleted derived files.
-No established witness is cleared. Compilation, seed creation and physical
-layout assembly are measured separately from regeneration. A sealed native-only
-input also permits deterministic measurement without a scripted foreground seed.
+No established witness is cleared. Compilation and seed creation stay outside
+the regeneration interval. Checkpoint, restore and layout assembly are reported
+separately. A sealed native-only input permits deterministic measurement
+without a scripted foreground seed.
 """
 from __future__ import annotations
 

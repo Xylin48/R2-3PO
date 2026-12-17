@@ -42,7 +42,7 @@ class RestoredFaultChainTests(unittest.TestCase):
             seen.append(mode)
             return result, (cut, b"digest"), 0
 
-        result = delivery_fault_chain(call, lambda: current, op, 3, (1, 3))
+        result = delivery_fault_chain(call, lambda: current, op, 3, (1, 3), (10, b"digest"))
         self.assertEqual(len(seen), 5)
         return result
 

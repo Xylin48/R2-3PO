@@ -60,7 +60,7 @@ def stage_state(path, manifest):
     )
 
 
-def delivery_fault_chain(call, read_state, operation, total, positions):
+def delivery_fault_chain(call, read_state, operation, total, positions, initial_cut):
     """Verify existing C failure modes at one independently restored boundary 3."""
     positions = tuple(positions)
     assert positions and positions[0] == 1 and len(set(positions)) == len(positions)
@@ -71,7 +71,8 @@ def delivery_fault_chain(call, read_state, operation, total, positions):
         assert (result, transfer) == ((status, visits, position, reads), 0), (mode, result)
         return cut, read_state()
 
-    _, unavailable = step("unavailable", 0, 1, 0, 1)
+    unavailable_cut, unavailable = step("unavailable", 0, 1, 0, 1)
+    assert unavailable_cut == initial_cut
     assert unavailable == ([(operation, 1)], [], [], [])
     _, prefix = step("prefix", 1, 1, 1, 2)
     assert prefix[:3] == ([(operation, 1)], [], [])
@@ -201,7 +202,7 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
             return (*state[:3], observations)
 
         first, final_cut, transfer = delivery_fault_chain(
-            call, fault_state, operation, total, source_frames)
+            call, fault_state, operation, total, source_frames, cut)
         retain("fault-chain-acknowledged", source_frames=len(source_frames))
     else:
         first, final_cut, transfer = call("resume" if boundary in (1, 2) else "normal")
