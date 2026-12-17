@@ -228,6 +228,10 @@ def exercise(base, revision, sanitize, timeout, repeat, count, url, native_templ
         base / "source", url, sanitize, timeout, count, native_template)
     original = sealed_source_digests(source)
     receipt = base / "rebuild-run.jsonl"
+    append_receipt(receipt, {"status": "seed-verified", "candidate": revision,
+                            "native_turn_count": len(rows), "generation": generation.hex(),
+                            "source_manifest_sha256": manifest["manifest_sha256"],
+                            "seed": seed_observation})
     trials, reference = [], None
     for repetition in range(repeat):
         order = LAYOUTS[repetition % len(LAYOUTS):] + LAYOUTS[:repetition % len(LAYOUTS)]
