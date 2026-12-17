@@ -31,7 +31,8 @@ from r2_cognitive_mixed_extended import (
     PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
 )
-from r2_cognitive_model_observation import ModelObservation, verify_model_transcript
+from r2_cognitive_model_observation import ModelObservation, read_model_transcript, canonical_bytes
+from r2_cognitive_host_review import review_pass_timing
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
 from r2_cognitive_workload_receipts import comparison_evidence
@@ -181,12 +182,27 @@ def run_trial(base, common, layout, url, args, sanitize):
                 if failure is None:
                     raise
                 failure.add_note("Model/common evidence retention failed: " + str(error))
-    verify_model_transcript(base, receipt, fixture.CONVERSATION_OPENING, strict=True)
     result.update(binary_sha256=digest(core), model_observation=receipt,
                   common_manifest_sha256=common["manifest"]["manifest_sha256"],
                   trial=base.name, enabled=True, drain_observer="poll")
+    verify_trial_transcript(base, result, full_review=args.boundary == 6, defer_review=args.defer_review)
     write_json(base / "result.json", result)
     return result
+
+
+def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False):
+    records, receipt = read_model_transcript(base, trial["model_observation"], fixture.CONVERSATION_OPENING)
+    if not valid_reasoning_observation(receipt, strict=True):
+        raise ValueError("retained reasoning offers do not satisfy semantic scope")
+    review = trial.get("full_host_review")
+    if full_review:
+        if not review or not review.get("roots") or review["candidate"] <= 0:
+            raise ValueError("complete native review timing identity missing")
+        measured = review_pass_timing(records, review["candidate"], review["roots"][0][0]-1, defer=defer_review)
+        if canonical_bytes(measured) != canonical_bytes(review.get("pass_timing")):
+            raise ValueError("retained review pass timing differs")
+    elif review is not None:
+        raise ValueError("unexpected full review timing")
 
 
 def compare_trials(results, corrected, *, full_review=False, defer_review=False, source_fault=None):
@@ -321,11 +337,14 @@ def execute(base, revision, args):
                 results.append(result)
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
             for result in results:
-                verify_model_transcript(scenario / result["physical_layout"], result["model_observation"],
-                                        fixture.CONVERSATION_OPENING, strict=True)
+                verify_trial_transcript(scenario / result["physical_layout"], result, full_review=boundary == 6,
+                                        defer_review=name == "deferred-review")
             compared = compare_trials(results, corrected, full_review=boundary == 6,
                                       defer_review=name == "deferred-review",
                                       source_fault=name if corrected else None)
+            if boundary == 6:
+                compared["review_pass_timing_by_layout"] = {r["physical_layout"]: r["full_host_review"]["pass_timing"]
+                                                            for r in results}
             outputs[name] = {"comparison": compared, "trials": results}
             write_json(scenario / "comparison.json", compared)
             verify_common(current)
@@ -356,8 +375,12 @@ def verify_semantic_matrix_transcripts(base, report, revision, scenarios, saniti
             layout = trial["physical_layout"]
             if trial["trial"] != layout or trial["enabled"] is not True:
                 raise ValueError("retained semantic trial identity differs")
-            verify_model_transcript(base / name / layout, trial["model_observation"],
-                                    fixture.CONVERSATION_OPENING, strict=True)
+            verify_trial_transcript(base / name / layout, trial, full_review=SCENARIOS[name][0] == 6,
+                                    defer_review=name == "deferred-review")
+        if SCENARIOS[name][0] == 6:
+            expected = {t["physical_layout"]: t["full_host_review"]["pass_timing"] for t in trials}
+            if canonical_bytes(expected) != canonical_bytes(report["scenarios"][name]["comparison"].get("review_pass_timing_by_layout")):
+                raise ValueError("retained comparison pass timing differs")
 
 
 def main():
