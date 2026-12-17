@@ -12,6 +12,7 @@ from contextlib import closing, ExitStack
 from pathlib import Path
 import sqlite3
 import subprocess
+import time
 from unittest.mock import patch
 from r2_cognitive_checkpoint_evidence import CheckpointEvidence
 
@@ -335,14 +336,25 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                         calls.append(cut)
                         return True
 
+                    checkpoint_started = time.monotonic_ns()
                     selected = prepared.checkpoint_set(live, snapshot, native_names, initialized=initialized,
                                                        verifier=verify)
+                    checkpoint_elapsed = time.monotonic_ns() - checkpoint_started
                     cut, _, _ = prepared.checked_record(snapshot, selected)
                     assert calls == [cut] and dump(live) == original
-                    assert prepared.restore_set(snapshot, restored, selected, verifier=verify) == delivery
+                    restore_started = time.monotonic_ns()
+                    restored_delivery = prepared.restore_set(snapshot, restored, selected, verifier=verify)
+                    restore_elapsed = time.monotonic_ns() - restore_started
+                    assert restored_delivery == delivery
                     assert calls == [cut, cut]
                     assert prepared.record(restored, cut, native_names, initialized) == selected
                     assert verify(restored, cut) and dump(live) == original
+                    append_receipt(base / "checkpoint-cost.jsonl", {
+                        "boundary": boundary, "journal": journal, "initialized": initialized,
+                        "native_owners": list(native_names), "derived_roles": list(prepared.ROLES),
+                        "scope": "verified end-to-end checkpoint and restore calls, including semantic verifier; not isolated copy or rebuild time",
+                        "checkpoint_elapsed_ns": checkpoint_elapsed, "restore_elapsed_ns": restore_elapsed,
+                    })
                     evidence.passed(boundary, journal, "checkpoint_restore")
 
                     wrong = {**selected, "cut": [cut[0] + 1, cut[1].hex()]}
