@@ -75,6 +75,7 @@ int main(void)
     /* Queue admission committed: discard the live derived handles and
        reload the workspace checkpoint before claiming any queued job. */
     reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    sql(index,"PRAGMA foreign_keys=ON;");assert(r2_ci_schema_ready(index));
     assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
     w=saved;
     assert(r2_ci_workspace_submit_turn(&w,one,queue,index,reader,source,&again)==R2_CI_HANDOFF_OK && again==job);
@@ -95,6 +96,7 @@ int main(void)
     /* The destination episode and ACK are committed, but the original
        workspace item is still durable. Reopen before attempting retirement. */
     reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    sql(index,"PRAGMA foreign_keys=ON;");assert(r2_ci_schema_ready(index));
     assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
     w=saved;
     assert(r2_ci_job_read(queue,job,&j)==1 && j.state==R2_CI_JOB_ACKED && j.attempt==ack.attempt);
@@ -124,6 +126,7 @@ int main(void)
     assert(r2_ci_workspace_retire_bound_turn(&w,one,checkpoint,queue,index,job,reader,source)==R2_CI_HANDOFF_ERROR && w.count==2);
     assert(r2_ci_workspace_load(checkpoint,&saved)==0 && r2_ci_workspace_equal(&saved,&w));
     reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    sql(index,"PRAGMA foreign_keys=ON;");assert(r2_ci_schema_ready(index));
     assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
     w=saved;
     sql(checkpoint,"DROP TRIGGER block_retirement;");
@@ -131,6 +134,7 @@ int main(void)
     assert(r2_ci_workspace_retire_bound_turn(&w,one,checkpoint,queue,index,job,reader,source)==R2_CI_HANDOFF_OK && w.count==1);
     assert(r2_ci_workspace_load(checkpoint,&saved)==0 && r2_ci_workspace_equal(&saved,&w) && saved.items[0].id==two);
     reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    sql(index,"PRAGMA foreign_keys=ON;");assert(r2_ci_schema_ready(index));
     assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
     w=saved;
     assert(sqlite3_total_changes(source)==writes && scalar(source,"SELECT count(*) FROM r2_log_events;")==2 && scalar(index,"SELECT count(*) FROM ci_episode;")==1);
