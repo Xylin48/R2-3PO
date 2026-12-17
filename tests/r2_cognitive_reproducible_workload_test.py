@@ -1,6 +1,8 @@
 """Exercise actual local Git archives and child processes, not R2 timing."""
 import hashlib
 import os
+import json
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -184,7 +186,7 @@ class PinnedWorkloadTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertFalse(any(target.iterdir()))
 
-    def test_matrix_requires_delivery_evidence_in_execution_and_archive(self):
+    def matrix_report(self):
         timeline = DeliveryTimeline()
         final = {10: observation(acknowledged=True), 11: observation(acknowledged=True)}
         timeline.record("drain", 100, 104, snapshot(final, 0), {10, 11})
@@ -219,6 +221,10 @@ class PinnedWorkloadTests(unittest.TestCase):
                   "comparison": {"matched_corpus_and_foreground_controls": True,
                                  "mismatches": [], "matched_initialized_seed": True,
                                  "closed_projection": projection_completion(results)}}
+        return report, template, receipt
+
+    def test_matrix_requires_delivery_evidence_in_execution_and_archive(self):
+        report, template, receipt = self.matrix_report()
         self.assertEqual(acceptance_errors(report), [])
         # Report-only historical checks remain distinct from the actual
         # archived acceptance path, which must reconstruct every transcript.
@@ -282,6 +288,61 @@ class PinnedWorkloadTests(unittest.TestCase):
         del trial["trial"]
         with self.assertRaisesRegex(ValueError, "disabled workload"):
             validate_result(trial, False, "poll", "disabled", template)
+
+    def test_archived_matrix_verifies_private_and_retained_transcripts(self):
+        # Exercise the real parent archive and child process, using the
+        # existing controlled matrix receipts and real transcript writer.
+        # No native host or resource measurement is implied by this fixture.
+        matrix, _, _ = self.matrix_report()
+        matrix["configuration"] = vars(parse_workload_args(["--layout-matrix"]))
+        (self.path.parent / "matrix-fixture.json").write_text(json.dumps(matrix), encoding="utf-8")
+        for name in ("r2_cognitive_model_observation.py", "r2_cognitive_reasoning_observation.py"):
+            shutil.copyfile(Path(__file__).with_name(name), self.path.parent / name)
+        self.path.write_text('''import argparse, json
+from pathlib import Path
+from r2_cognitive_model_observation import ModelObservation, ORIGINAL_CONVERSATION_OPENING
+parser = argparse.ArgumentParser()
+parser.add_argument("--layout-matrix", action="store_true", required=True)
+parser.add_argument("--output-dir", type=Path, required=True)
+parser.add_argument("--history", type=int, default=4096)
+args = parser.parse_args()
+report = json.loads(Path(__file__).with_name("matrix-fixture.json").read_text())
+report["configuration"].update(output_dir=str(args.output_dir), history=args.history)
+for trial in report["results"]:
+    layout = trial["physical_layout"]
+    base = args.output_dir / "1" / (layout + "-poll" if trial["enabled"] else "disabled")
+    base.mkdir(parents=True)
+    observer = ModelObservation(ORIGINAL_CONVERSATION_OPENING)
+    trial["model_observation"] = observer.retain(base / "model-transcript.json")
+target = args.output_dir / "1" / "one-file-poll" / "model-transcript.json"
+if args.history == 101:
+    target.write_bytes(target.read_bytes() + b" ")
+if args.history == 102:
+    target.unlink()
+print(json.dumps(report))
+''', encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-qm", "matrix fixture")
+        revision = self.git("rev-parse", "HEAD").strip()
+        report, status = run_revision(self.repo, revision, ["--layout-matrix"])
+        self.assertEqual(status, 0, report["acceptance_errors"])
+        self.assertIsNone(report["requested_configuration"]["output_dir"])
+        self.assertFalse(report["transcript_artifact_retention_requested"])
+        self.assertFalse(Path(report["effective_configuration"]["output_dir"]).exists())
+        for history in (4096, 101, 102):
+            with self.subTest(history=history):
+                root = self.repo / ("evidence-" + str(history))
+                root.mkdir()
+                report, status = run_revision(self.repo, revision, [
+                    "--layout-matrix", "--history", str(history), "--output-dir", str(root)])
+                self.assertEqual(report["driver_exit_code"], 0)
+                self.assertTrue(report["transcript_artifact_retention_requested"])
+                self.assertEqual(report["effective_configuration"]["output_dir"], str(root))
+                self.assertEqual(status, 0 if history == 4096 else 2)
+                self.assertTrue((root / "1" / "disabled" / "model-transcript.json").is_file())
+                if history != 4096:
+                    self.assertTrue(any("retained model transcript verification failed" in error
+                                        for error in report["acceptance_errors"]))
 
     def test_invalid_revision_fails_without_running_driver(self):
         with self.assertRaises(subprocess.CalledProcessError):
