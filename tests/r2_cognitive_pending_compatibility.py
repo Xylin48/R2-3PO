@@ -53,14 +53,14 @@ LEGACY_SEED_BLOB = "fcd0bff4f365d74f8d38f94ea7fcf3eb1666dcd7"
 
 
 def baseline_seed_source(raw: bytes) -> str:
-    blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw).hexdigest()
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
     if blob != LEGACY_SEED_BLOB:
         raise ValueError("historical seed source differs from the reviewed baseline")
     source = raw.decode("utf-8")
     changes = (
         ('static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)',
-         'static int retained_boundary;\\nstatic const char *retained_directory;\\nstatic void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)'),
-        ('    memcpy(manifest,pending.offer.manifest,32);\\n    /* Fault before the first destination stage.',
+         'static int retained_boundary;\nstatic const char *retained_directory;\nstatic void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)'),
+        ('    memcpy(manifest,pending.offer.manifest,32);\n    /* Fault before the first destination stage.',
          """    memcpy(manifest,pending.offer.manifest,32);
     if(retained_boundary) {
         if(retained_boundary==1) return;
@@ -95,7 +95,7 @@ def baseline_seed_source(raw: bytes) -> str:
         return;
     }
     /* Fault before the first destination stage."""),
-        ('    sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-semantic-XXXXXX";assert(mkdtemp(dir));\\n    char work[256],queue[256],index[256];',
+        ('    sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-semantic-XXXXXX";assert(mkdtemp(dir));\n    char work[256],queue[256],index[256];',
          """    sqlite3 *src=NULL;char temp[]="/tmp/r2-ci-semantic-XXXXXX";
     const char *dir=retained_directory?retained_directory:mkdtemp(temp);
     assert(dir && strlen(dir)<4080);
@@ -107,12 +107,12 @@ def baseline_seed_source(raw: bytes) -> str:
                access(index,F_OK)!=0 && access(native,F_OK)!=0);
     }
     assert(!sqlite3_open(retained_directory?native:":memory:",&src));"""),
-        ('        unlink(work);unlink(queue);unlink(index);rmdir(dir);\\n        return 0;\\n    }\\n    if(eligible==3 || eligible==8)',
+        ('        unlink(work);unlink(queue);unlink(index);rmdir(dir);\n        return 0;\n    }\n    if(eligible==3 || eligible==8)',
          """        if(!retained_directory) {unlink(work);unlink(queue);unlink(index);rmdir(dir);}
         return 0;
     }
     if(eligible==3 || eligible==8)"""),
-        ('int main(void)\\n{\\n    assert(!run(1)',
+        ('int main(void)\n{\n    assert(!run(1)',
          """int main(int argc,char **argv)
 {
     if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
