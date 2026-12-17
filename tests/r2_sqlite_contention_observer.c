@@ -180,7 +180,11 @@ int __real_sqlite3_prepare_v3(sqlite3 *,const char *,int,unsigned,sqlite3_stmt *
 int __real_sqlite3_wal_checkpoint_v2(sqlite3 *,const char *,int,int *,int *);
 
 int __wrap_sqlite3_open(const char *z,sqlite3 **db)
-{ pthread_once(&once,initialize);return __real_sqlite3_open(z,db); }
+{
+    pthread_once(&once,initialize);
+    if(requested && z && strstr(z,"vfs=")) atomic_fetch_add(&explicit_vfs,1);
+    return __real_sqlite3_open(z,db);
+}
 int __wrap_sqlite3_open_v2(const char *z,sqlite3 **db,int flags,const char *vfs)
 {
     pthread_once(&once,initialize);
