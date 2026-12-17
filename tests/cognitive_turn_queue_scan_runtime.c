@@ -4,6 +4,7 @@
 #include "r2_ci_turn_queue_scan.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
@@ -37,8 +38,12 @@ static int rebound_after_scheduler_check(void *context)
 int main(void)
 {
     sqlite3 *src=NULL,*idx=NULL,*queue=NULL,*work=NULL,*wrong=NULL;
-    char path[]="/tmp/r2-ci-queue-scan-XXXXXX";int fd=mkstemp(path);assert(fd>=0 && !close(fd));
-    assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(path,&idx) && !sqlite3_open(":memory:",&queue) && !sqlite3_open(":memory:",&work) && !sqlite3_open(":memory:",&wrong));
+    char dir[]="/tmp/r2-ci-queue-scan-XXXXXX";assert(mkdtemp(dir));
+    char path[256],qp[256],wp[256];
+    assert(snprintf(path,sizeof(path),"%s/index",dir)>0);
+    assert(snprintf(qp,sizeof(qp),"%s/queue",dir)>0);
+    assert(snprintf(wp,sizeof(wp),"%s/work",dir)>0);
+    assert(!sqlite3_open(":memory:",&src) && !sqlite3_open(path,&idx) && !sqlite3_open(qp,&queue) && !sqlite3_open(wp,&work) && !sqlite3_open(":memory:",&wrong));
     sql(src,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
         "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
@@ -87,7 +92,15 @@ int main(void)
     assert(r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src)==-1 && scalar(queue,"SELECT count(*) FROM ci_job;")==1);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==0 && !cursor.done);
     sql(idx,"DROP TRIGGER block_cursor;");
-    assert(!sqlite3_close(idx) && !sqlite3_open(path,&idx) && !r2_ci_init(idx));
+    /* Queue admission committed, source scan cursor did not. Discard
+       every derived connection and restore the actual owner bindings. */
+    assert(sqlite3_get_autocommit(idx) && sqlite3_get_autocommit(queue) && sqlite3_get_autocommit(work));
+    assert(!sqlite3_close(idx) && !sqlite3_close(queue) && !sqlite3_close(work));
+    idx=queue=work=NULL;
+    assert(!sqlite3_open(path,&idx) && !sqlite3_open(qp,&queue) && !sqlite3_open(wp,&work));
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,q)==R2_CI_PREPARE_OK);
+    assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && !cursor.after && !cursor.done &&
+        scalar(queue,"SELECT id FROM ci_job;")==admitted);
     assert(!r2_ci_turn_queue_scan_step(queue,idx,scan,reader,src) && scalar(queue,"SELECT count(*) FROM ci_job;")==1 &&
         scalar(queue,"SELECT id FROM ci_job;")==admitted);
     assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.after==1);
@@ -116,6 +129,13 @@ int main(void)
     }
     assert(scalar(idx,"SELECT count(*) FROM ci_episode;")==2 && scalar(queue,"SELECT count(*) FROM ci_job WHERE state=5;")==2);
     assert(sqlite3_total_changes(src)==sw);
+    /* The completed cursor and exact ACKs must survive a second reopen. */
+    assert(!sqlite3_close(idx) && !sqlite3_close(queue) && !sqlite3_close(work));
+    idx=queue=work=NULL;
+    assert(!sqlite3_open(path,&idx) && !sqlite3_open(qp,&queue) && !sqlite3_open(wp,&work));
+    assert(r2_ci_runtime_prepare(&r,work,queue,idx,q)==R2_CI_PREPARE_OK);
+    assert(r2_ci_turn_scan_read(idx,scan,&cursor)==1 && cursor.done && cursor.after==bounds.through &&
+        scalar(idx,"SELECT count(*) FROM ci_episode;")==2 && scalar(queue,"SELECT count(*) FROM ci_job WHERE state=5;")==2);
     /* The old scan still works with its original cursor and direct ingestion. */
     assert(!r2_ci_turn_scan_step(idx,direct,reader,src));
     assert(scalar(idx,"SELECT count(*) FROM ci_episode;")==2);
@@ -152,6 +172,6 @@ int main(void)
     assert(r2_ci_turn_scan_read(idx,scheduled,&cursor)==1 && cursor.done);
     assert(scalar(queue,"SELECT count(*) FROM ci_job;")==2 && scalar(idx,"SELECT count(*) FROM ci_episode;")==2);
     assert(sqlite3_total_changes(src)==sw);
-    assert(!sqlite3_close(wrong) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path));
+    assert(!sqlite3_close(wrong) && !sqlite3_close(work) && !sqlite3_close(queue) && !sqlite3_close(idx) && !sqlite3_close(src) && !unlink(path) && !unlink(qp) && !unlink(wp) && !rmdir(dir));
     puts("Cognitive queue-bound historical turn scan fixture passed.");return 0;
 }
