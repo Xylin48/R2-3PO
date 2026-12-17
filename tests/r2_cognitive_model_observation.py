@@ -71,14 +71,14 @@ def transcript_receipt(path, records, payload):
             "reasoning_offers": summarize_reasoning(records), "scope": MODEL_SCOPE}
 
 
-def verify_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERSATION_OPENING,
-                            *, strict=False, enabled=True):
-    """Reconstruct the receipt from the actual retained trial artifact.
+def read_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERSATION_OPENING,
+                          *, historical=False):
+    """Read and reconstruct the exact transport evidence once.
 
-    Reclassify requests using the independently supplied original policy.
-    Historical unreadable offer metadata remains unavailable when strict
-    is false. This verifies sampled fixture traffic, not model decisions,
-    durable acceptance, or a cryptographically authenticated origin.
+    Only the separate historical foreground replay path may read older
+    format-1 receipts that did not yet include reasoning measurements or
+    request timestamps. Missing fields stay missing. Current workload
+    acceptance always requires the complete modern observation contract.
     """
     root = Path(root).absolute()
     path = root / "model-transcript.json"
@@ -95,26 +95,45 @@ def verify_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERS
                 type(data["records"]) is not list or canonical_bytes(data) != payload):
             raise ValueError("invalid canonical model transcript")
         records = data["records"]
+        legacy = historical and "reasoning_offers" not in receipt
+        timed = not legacy or (bool(records) and "request_elapsed_ns" in records[0])
+        fields = {"ordinal", "phase", "stage", "request", "response"}
+        if timed:
+            fields.add("request_elapsed_ns")
         prior_phase, prior_time = -1, -1
         for ordinal, record in enumerate(records):
-            if (type(record) is not dict or set(record) != {"ordinal", "phase", "stage",
-                    "request_elapsed_ns", "request", "response"} or
+            if (type(record) is not dict or set(record) != fields or
                     type(record["ordinal"]) is not int or record["ordinal"] != ordinal or
                     record["phase"] not in PHASES or PHASES.index(record["phase"]) < prior_phase or
-                    type(record["request_elapsed_ns"]) is not int or
-                    record["request_elapsed_ns"] < 0 or record["request_elapsed_ns"] < prior_time or
                     record["stage"] != request_stage(record["request"], conversation_opening)):
                 raise ValueError("invalid retained model request identity or order")
+            if timed:
+                elapsed = record["request_elapsed_ns"]
+                if type(elapsed) is not int or elapsed < 0 or elapsed < prior_time:
+                    raise ValueError("invalid retained model request identity or order")
+                prior_time = elapsed
             prior_phase = PHASES.index(record["phase"])
-            prior_time = record["request_elapsed_ns"]
-        rebuilt = transcript_receipt(path, records, payload)
+        if legacy:
+            phases = summarize(records)
+            rebuilt = {"path": path.name, "sha256": hashlib.sha256(payload).hexdigest(),
+                       "requests": sum(p["requests"] for p in phases.values()), "phases": phases,
+                       "scope": MODEL_SCOPE}
+        else:
+            rebuilt = transcript_receipt(path, records, payload)
         if canonical_bytes(rebuilt) != canonical_bytes(receipt):
-            raise ValueError("retained model transcript and measurement receipt differ")
-        if not valid_reasoning_observation(rebuilt, strict=strict, enabled=enabled):
-            raise ValueError("retained reasoning offers do not satisfy requested scope")
-        return rebuilt
+            raise ValueError("retained model transcript and measurement receipt differs")
+        return records, rebuilt
     except (KeyError, TypeError, AttributeError, IndexError, OverflowError, OSError) as error:
         raise ValueError("invalid retained model transcript") from error
+
+
+def verify_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERSATION_OPENING,
+                            *, strict=False, enabled=True):
+    """Verify current cognitive measurement acceptance, not model decisions."""
+    _, rebuilt = read_model_transcript(root, receipt, conversation_opening)
+    if not valid_reasoning_observation(rebuilt, strict=strict, enabled=enabled):
+        raise ValueError("retained reasoning offers do not satisfy requested scope")
+    return rebuilt
 
 
 class ModelObservation:
