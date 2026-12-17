@@ -31,6 +31,7 @@ from r2_cognitive_mixed_workload import trial
 from r2_cognitive_workload_args import parse_workload_args
 from r2_cognitive_workload_execution import failure, retain_report
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
+from r2_cognitive_model_observation import verify_model_transcript
 
 DRIVER = Path("tests/r2_cognitive_cross_revision_workload.py")
 
@@ -101,6 +102,8 @@ def execute(output, revisions, args, sources):
                 stage = "result-validation"
                 if result["binary_sha256"] != entry["binary_sha256"] or digest(binary) != entry["binary_sha256"]:
                     raise ValueError("executed binary identity changed")
+                verify_model_transcript(root, result["model_observation"], fixture.CONVERSATION_OPENING,
+                                        strict=source != "baseline", enabled=enabled)
                 result = {**result, "trial": entry["trial"], "source": source,
                           "source_revision": revisions[source]}
                 json.dumps(result, allow_nan=False)
@@ -209,6 +212,10 @@ def main():
         raise ValueError("archived cross-revision acceptance incomplete: " + repr(errors))
     for entry in report["planned"]:
         retained_cross_binary(run, entry)
+        trial_receipt = report["results"][entry["result_index"]]["model_observation"]
+        verify_model_transcript(cross_trial_directory(run, entry), trial_receipt,
+                                fixture.CONVERSATION_OPENING, strict=entry["source"] != "baseline",
+                                enabled=entry["enabled"])
     print(json.dumps(report["summary"], indent=2, allow_nan=False))
     return 0
 
