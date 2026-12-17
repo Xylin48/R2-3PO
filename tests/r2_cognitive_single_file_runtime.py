@@ -85,7 +85,7 @@ def run_extended_delivery(root: Path, seed: Path, probe: Path, *, env, timeout):
     run_probe(root, probe, candidate, assembly, ["--exercise-delivery", fixture / "native.db"], env, timeout)
 
 
-def knowledge_image(path, receipt):
+def knowledge_image(path, receipt, workspace):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
@@ -96,16 +96,16 @@ def knowledge_image(path, receipt):
         intent = dict(zip((column[0] for column in cursor.description), rows[0]))
         state = intent.pop("state")
         result = db.execute("SELECT * FROM ci_knowledge_result WHERE workspace=? AND receipt=?",
-                            (intent["workspace"], receipt)).fetchall()
+                            (workspace, receipt)).fetchall()
         if len(result) > 1:
             raise ValueError("duplicate knowledge result")
         sources = db.execute(
             "SELECT s.* FROM ci_knowledge_result_source s JOIN ci_knowledge_result r ON r.id=s.result "
             "WHERE r.workspace=? AND r.receipt=? ORDER BY s.slot",
-            (intent["workspace"], receipt)).fetchall()
+            (workspace, receipt)).fetchall()
         manifest = db.execute(
             "SELECT * FROM r2i_ci_cumulative_manifest WHERE workspace=? AND receipt=?",
-            (intent["workspace"], receipt)).fetchall()
+            (workspace, receipt)).fetchall()
         return state, intent, result, sources, manifest
 
 
@@ -132,7 +132,8 @@ def run_knowledge_delivery(root, bounded_seed, cumulative_seed, probe, *, env, t
             candidate = root / f"knowledge-{kind}-{journal.lower()}.db"
             assembly = from_snapshot(snapshot, candidate)
             configure_journal(candidate.parent, (candidate.name,), journal)
-            initial = knowledge_image(candidate, receipt)
+            workspace = bytes.fromhex(assembly["lineage"][0])
+            initial = knowledge_image(candidate, receipt, workspace)
             if initial[0] != 1 or any(initial[2:]):
                 raise ValueError("original knowledge intent not pending before delivery")
             for mode, state, published in (("publish-deny", 1, False), ("ack-deny", 1, True),
@@ -142,7 +143,7 @@ def run_knowledge_delivery(root, bounded_seed, cumulative_seed, probe, *, env, t
                 run_probe(root, probe, candidate, assembly,
                           ["--exercise-knowledge", native, str(receipt), mode], env, timeout)
                 require_journal(candidate.parent, (candidate.name,), journal)
-                observed = knowledge_image(candidate, receipt)
+                observed = knowledge_image(candidate, receipt, workspace)
                 if (observed[0] != state or observed[1] != initial[1] or
                         bool(observed[2]) != published or bool(observed[3]) != published or
                         bool(observed[4]) != (published and kind == "cumulative")):
