@@ -205,7 +205,7 @@ def observe(directory, journal, identities, native):
 
 
 def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str],
-          journals=JOURNALS) -> int:
+          journals=JOURNALS, *, baseline_produced=False) -> int:
     if not __debug__:
         raise RuntimeError("pending compatibility requires Python assertions")
     journals = tuple(journals)
@@ -247,6 +247,26 @@ def cases(base: Path, seed: Path, old: Path, new: Path, env: dict[str, str],
                 append_receipt(evidence, {"status": "seeded", "case": label, "boundary": boundary,
                                          "identities": identities, "native_input": native_after,
                                          "images": images, "progress": progress})
+                if baseline_produced:
+                    # The new initializer may legitimately add schema
+                    # objects. Keep this distinct from exact replay, which
+                    # is not permitted to change the post-upgrade image.
+                    stage = "candidate-initializer"
+                    with (directory / "candidate-initializer.log").open("w", encoding="utf-8") as log:
+                        subprocess.run([str(new), str(directory), "open"], check=True,
+                                       timeout=180, env=env, stdout=log, stderr=log)
+                    current, next_state, next_count = snapshot(directory)
+                    next_images, native_after = observe(directory, journal, identities, native_input)
+                    preserve_history(previous, current, label + "/" + stage)
+                    assert next_images["native.db"] == native_image, label
+                    assert {k: v for k, v in current.items() if k.startswith("r2_")} == native
+                    assert (next_state, next_count) == (state, count), label
+                    assert destination_progress(directory) == progress, label
+                    append_receipt(evidence, {"status": "migration-preserved", "case": label,
+                                             "boundary": boundary, "before": images,
+                                             "after": next_images, "native_input": native_after,
+                                             "state": state, "result_count": count, "progress": progress})
+                    previous, images = current, next_images
                 for ordinal, (binary, mode, expected) in enumerate(
                         (*actions, (old, "read", 2), (new, "read", 2)), 1):
                     stage = f"{ordinal}-{binary.name}-{mode}"
@@ -363,7 +383,8 @@ def execute_archived(base: Path, old_sha: str, new_sha: str,
             stage = "baseline-produced-cases"
             historical = base / "baseline-produced"
             historical.mkdir()
-            old_count = cases(historical, baseline_seed, old_bin, new_bin, env, journals)
+            old_count = cases(historical, baseline_seed, old_bin, new_bin, env, journals,
+                              baseline_produced=True)
             if old_count != 5 * len(journals):
                 raise ValueError("baseline-produced pending compatibility case count incomplete")
             count += old_count
