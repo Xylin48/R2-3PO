@@ -454,14 +454,14 @@ def native_capacity_case(base, candidate, sanitize):
     assert len(matches) == 1, lines
     fields = dict(word.split("=", 1) for word in matches[0].split()[2:])
     receipt = {key: int(value) for key, value in fields.items()}
-    assert set(receipt) == {"sqlite_full", "event_full", "pending_full", "archive_full",
-                            "before", "accepted", "after"}
-    assert receipt["sqlite_full"] == 3
-    assert all(receipt[key] == 1 for key in ("event_full", "pending_full", "archive_full"))
+    boundaries = ("event_full", "pending_full", "learning_full", "self_report_full", "archive_full")
+    assert set(receipt) == {"sqlite_full", "before", "accepted", "after", *boundaries}
+    assert receipt["sqlite_full"] == len(boundaries)
+    assert all(receipt[key] == 1 for key in boundaries)
     assert 0 < receipt["before"] < receipt["accepted"] < receipt["after"]
     return {"binary_sha256": digest(binary), "receipt": receipt,
-            "scope": "original Life Log owner, actual event and pending acceptance refusal; "
-                     "postcommit archive refusal preserves and replays accepted turn; no host disk filling"}
+            "scope": "original Life Log generated-turn owner, actual event, pending, learning and self-report acceptance refusal; "
+                     "postcommit archive refusal preserves accepted turn and exact intents; no host disk filling"}
 
 
 def failed_archive_and_interrupted_host(base, candidate, detached, manifest, original,
