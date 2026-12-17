@@ -2,7 +2,9 @@
 """Cross-revision native extended-operation compatibility on synthetic owners.
 
 Seed a real accepted operation via the candidate's existing native semantic
-fixture, then run the same small component driver against two immutable
+fixture, and independently via the pinned baseline fixture's original owner
+logic. Other explicitly selected baselines retain candidate-produced scope.
+Run the same small component driver against two immutable
 header revisions. Exercise durable copy, verification and commit/ack
 boundaries. This is NOT an old/new full R2 executable or real model test.
 """
@@ -41,6 +43,91 @@ def compile_fixture(source: Path, headers: Path, output: Path, sanitize: bool, *
         subprocess.run(compiler + flags + ["-UNDEBUG", str(source), "-o", str(output),
                        "-lsqlite3", "-lcrypto", "-ljson-c"], check=True, timeout=180,
                        stdout=stream, stderr=subprocess.STDOUT if stream is not None else None)
+
+
+# The pinned older fixture already produces a real 53-root decision. Its
+# original entry point deletes the private stores after the test. Adapt only
+# the fixture's output path and stop boundary; compile all owner logic
+# against the untouched older archive. Never manufacture a legacy row.
+LEGACY_SEED_BLOB = "fcd0bff4f365d74f8d38f94ea7fcf3eb1666dcd7"
+
+
+def baseline_seed_source(raw: bytes) -> str:
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw).hexdigest()
+    if blob != LEGACY_SEED_BLOB:
+        raise ValueError("historical seed source differs from the reviewed baseline")
+    source = raw.decode("utf-8")
+    changes = (
+        ('static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)',
+         'static int retained_boundary;\\nstatic const char *retained_directory;\\nstatic void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGeneration g,int roots,int change_before_publish,const char *work_path)'),
+        ('    memcpy(manifest,pending.offer.manifest,32);\\n    /* Fault before the first destination stage.',
+         """    memcpy(manifest,pending.offer.manifest,32);
+    if(retained_boundary) {
+        if(retained_boundary==1) return;
+        R2CIExtendedFreshness flight={0};
+        R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
+        if(retained_boundary==4)
+            sql(s->work,"CREATE TEMP TRIGGER retain_ack BEFORE UPDATE ON main.ci_extended_decision_v1 "
+                "BEGIN SELECT RAISE(ABORT,'retained baseline ack'); END;");
+        int stopped=0;
+        for(int64_t unit=0;unit<staged.position*4+16;unit++) {
+            int64_t after=0,receipt=0;
+            int n=r2_ci_extended_transfer_step(b,s->work,s->queue,s->index,&after,&receipt,&flight,reader,src,&state);
+            if(retained_boundary==4 && n==-1) {
+                assert(scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;")==1 &&
+                       scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+                stopped=1;
+                break;
+            }
+            assert(n>=0 && state==R2_CI_KINTENT_PENDING);
+            R2CIExtendedStage destination={0};
+            assert(r2_ci_stage_load(s->index,manifest,&destination)==1);
+            if((retained_boundary==2 && destination.position==2 && !destination.sealed) ||
+               (retained_boundary==3 && destination.sealed &&
+                scalar(s->index,"SELECT count(*) FROM ci_extended_verify_v1 WHERE verified=1;")==1)) {
+                assert(!scalar(s->index,"SELECT count(*) FROM ci_extended_result_v1;"));
+                stopped=1;
+                break;
+            }
+        }
+        assert(stopped && scalar(s->work,"SELECT state FROM ci_extended_decision_v1;")==1);
+        if(retained_boundary==4) sql(s->work,"DROP TRIGGER temp.retain_ack;");
+        return;
+    }
+    /* Fault before the first destination stage."""),
+        ('    sqlite3 *src=NULL;char dir[]="/tmp/r2-ci-semantic-XXXXXX";assert(mkdtemp(dir));\\n    char work[256],queue[256],index[256];',
+         """    sqlite3 *src=NULL;char temp[]="/tmp/r2-ci-semantic-XXXXXX";
+    const char *dir=retained_directory?retained_directory:mkdtemp(temp);
+    assert(dir && strlen(dir)<4080);
+    char work[4096],queue[4096],index[4096],native[4096];"""),
+        ('    assert(!sqlite3_open(":memory:",&src));',
+         """    assert(snprintf(native,sizeof(native),"%s/native.db",dir)>0);
+    if(retained_directory) {
+        assert(access(work,F_OK)!=0 && access(queue,F_OK)!=0 &&
+               access(index,F_OK)!=0 && access(native,F_OK)!=0);
+    }
+    assert(!sqlite3_open(retained_directory?native:":memory:",&src));"""),
+        ('        unlink(work);unlink(queue);unlink(index);rmdir(dir);\\n        return 0;\\n    }\\n    if(eligible==3 || eligible==8)',
+         """        if(!retained_directory) {unlink(work);unlink(queue);unlink(index);rmdir(dir);}
+        return 0;
+    }
+    if(eligible==3 || eligible==8)"""),
+        ('int main(void)\\n{\\n    assert(!run(1)',
+         """int main(int argc,char **argv)
+{
+    if(argc==4 && !strcmp(argv[1],"--seed-compatibility") &&
+       argv[2][0]=='/' && strlen(argv[3])==1 && argv[3][0]>='1' && argv[3][0]<='4') {
+        retained_directory=argv[2];retained_boundary=argv[3][0]-'0';
+        return run(1);
+    }
+    if(argc!=1) return 2;
+    assert(!run(1)"""),
+    )
+    for before, after in changes:
+        if source.count(before) != 1:
+            raise ValueError("historical seed adaptation anchor differs")
+        source = source.replace(before, after, 1)
+    return source
 
 
 def snapshot(directory: Path) -> tuple[dict[str, set[tuple]], int, int]:
@@ -245,6 +332,20 @@ def execute_archived(base: Path, old_sha: str, new_sha: str,
                 seal = hashlib.file_digest(stream, "sha256").hexdigest()
             append_receipt(evidence, {"status": "built", "binary": binary.name, "sha256": seal,
                                       "log": log.name})
+        baseline_seed = None
+        if old_sha == BASELINE:
+            stage = "build-baseline-seed"
+            original = old / "tests/cognitive_extended_semantic_runtime.c"
+            adapted = base / "baseline-retained-seed.c"
+            adapted.write_text(baseline_seed_source(original.read_bytes()), encoding="utf-8")
+            baseline_seed = base / "baseline-seed"
+            log = base / "baseline-seed.build.log"
+            compile_fixture(adapted, old, baseline_seed, sanitize, log=log)
+            append_receipt(evidence, {"status": "built", "binary": baseline_seed.name,
+                                      "sha256": hashlib.sha256(baseline_seed.read_bytes()).hexdigest(),
+                                      "source_blob": LEGACY_SEED_BLOB,
+                                      "adapted_source_sha256": hashlib.sha256(adapted.read_bytes()).hexdigest(),
+                                      "log": log.name})
         env = os.environ.copy()
         if sanitize:
             env.update(ASAN_OPTIONS="detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
@@ -258,6 +359,14 @@ def execute_archived(base: Path, old_sha: str, new_sha: str,
         count = cases(base, seed, old_bin, new_bin, env, journals)
         if count != 5 * len(journals):
             raise ValueError("pending compatibility case count incomplete")
+        if baseline_seed is not None:
+            stage = "baseline-produced-cases"
+            historical = base / "baseline-produced"
+            historical.mkdir()
+            old_count = cases(historical, baseline_seed, old_bin, new_bin, env, journals)
+            if old_count != 5 * len(journals):
+                raise ValueError("baseline-produced pending compatibility case count incomplete")
+            count += old_count
         append_receipt(evidence, {"status": "passed", "completed": count})
     except BaseException as error:
         append_receipt(evidence, {"status": "failed", "stage": stage,
@@ -286,7 +395,8 @@ def launch_archived(base: Path, old_sha: str, new_sha: str,
     try:
         subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, str(scripts), str(base),
                         old_sha, new_sha, str(int(sanitize)), *journals], cwd=scripts, check=True)
-        if last_build_receipt(evidence) != {"status": "passed", "completed": 5 * len(journals)}:
+        expected = (10 if old_sha == BASELINE else 5) * len(journals)
+        if last_build_receipt(evidence) != {"status": "passed", "completed": expected}:
             raise ValueError("archived pending compatibility acceptance incomplete")
     except BaseException as error:
         if last_build_receipt(evidence).get("status") != "failed":
