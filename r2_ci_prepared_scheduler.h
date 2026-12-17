@@ -326,25 +326,45 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     if(!s || s->core.host_reasoning_disabled || !read ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
     R2CIConceptSelection *v=&s->core.recurrent.selection;
-    if(!v->thread || v->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return R2_CI_PREPARED_TICK_IDLE;
-    if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
+    if(!v->thread || v->result==R2_CI_CONCEPT_REFRESH_PROGRESS) return R2_CI_PREPARED_TICK_IDLE;
+    if(v->result!=R2_CI_CONCEPT_REFRESH_COMPLETE) {
+        if(host_policy) r2_ci_recurrent_release_concept(&s->core.recurrent);
+        return R2_CI_PREPARED_TICK_IDLE;
+    }
+    if(yield && yield(yield_ctx)) return host_policy?R2_CI_PREPARED_TICK_IDLE:R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedRecurrentReport projection={0};
     R2CIPreparedTickStatus recovery=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&projection);
     if(recovery!=R2_CI_PREPARED_TICK_IDLE) return recovery;
     s->observation.probes.reasoning_projection_idle++;
-    /* Give the original completed extended synthesis its bounded audit
-       and stage opportunities before exposing an adoption option. */
-    if(v->extended.progress.session.start && !v->extended.next.ref &&
-        !v->extended.progress.gaps && !v->extended.progress.deferred) {
-        R2CIReasoningInput metadata={0};
-        R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
-        R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_plan(&plan);
+    R2CIConceptContinuation continuation={0};
+    if(host_policy) {
+        R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_preflight(p,s->core.quota,
+            v->thread,v->version,&continuation);
         if(checked!=R2_CI_PREPARED_REASON_INPUT_READY) {
             if(checked==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             if(checked==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
-            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_BLOCKED;
+            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_IDLE;
         }
-        if(metadata.extended_synthesis.last.through==metadata.extended.progress.session.total) {
+        if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_IDLE;
+    }
+    /* The build owner independently verifies complete synthesis. The
+       host must not collect a full reasoning plan just to check cadence.
+       Keep detached callers' existing plan/offer gate. */
+    if(v->extended.progress.session.start && !v->extended.next.ref &&
+        !v->extended.progress.gaps && !v->extended.progress.deferred) {
+        int build=host_policy && v->extended.progress.done==v->extended.progress.session.total;
+        if(!host_policy) {
+            R2CIReasoningInput metadata={0};
+            R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
+            R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_plan(&plan);
+            if(checked!=R2_CI_PREPARED_REASON_INPUT_READY) {
+                if(checked==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+                if(checked==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
+                r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_BLOCKED;
+            }
+            build=metadata.extended_synthesis.last.through==metadata.extended.progress.session.total;
+        }
+        if(build) {
             R2CIExtendedOffer offer={0};
             R2CIPreparedExtendedBuildStatus b=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
             if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) {
@@ -358,23 +378,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
             }
         }
     }
-    if(host_policy) {
-        R2CIReasoningInput metadata={0};
-        R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
-        R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_plan(&plan);
-        if(checked!=R2_CI_PREPARED_REASON_INPUT_READY) {
-            if(checked==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
-            if(checked==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
-            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_BLOCKED;
-        }
-        if(plan.thread.stage>0 && plan.thread.state!=R2_CI_THREAD_SUSPENDED &&
-            v->base.checkpoint.version==plan.thread.version &&
-            r2_ci_concept_checkpoint_matches(&v->base.checkpoint,&metadata.review)) {
-            r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_IDLE;
-        }
+    if(host_policy && continuation.thread.stage>0 &&
+        continuation.thread.state!=R2_CI_THREAD_SUSPENDED &&
+        !continuation.checkpoint_changed && !continuation.review_changed) {
+        r2_ci_recurrent_release_concept(&s->core.recurrent);return R2_CI_PREPARED_TICK_IDLE;
     }
     if(!model_due) return R2_CI_PREPARED_TICK_IDLE;
-    if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
+    if(yield && yield(yield_ctx)) return host_policy?R2_CI_PREPARED_TICK_IDLE:R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedReasonInputStatus n=r2_ci_prepared_reasoning_input(p,s->core.quota,v,read,native,yield,yield_ctx,out);
     return r2_ci_prepared_scheduler_reasoning_outcome(&s->core.recurrent,n,host_policy);
 }

@@ -204,14 +204,13 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
         pthread_mutex_unlock(&single_host_lock);return 0;
     }
     if(v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE) goto idle_release;
-    R2CIThread thread={0};R2CIReasoningInput metadata={0};
-    int ok=sqlite3_get_autocommit(h->db) && sqlite3_exec(h->db,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK;
-    if(ok) {ok=!r2_ci_single_file_reasoning_plan_tx(v,&thread,&metadata);if(r2_ci_finish(h->db,ok)) ok=0;}
-    if(!ok) goto release;
+    R2CIConceptContinuation continuation={0};
+    if(r2_ci_single_file_reasoning_preflight(h->db,&h->expected,v->selection.thread,
+        v->selection.version,&continuation)!=1) goto idle_release;
+    if(r2_cognitive_scheduler_yield(NULL)) {pthread_mutex_unlock(&single_host_lock);return 0;}
     const R2CIExtendedProgress *ext=&v->selection.extended.progress;
     if(ext->session.start && !ext->gaps && ext->done==ext->session.total) {
         R2CIExtendedOffer offer={0};int offered=r2_ci_single_file_selection_offer(v,&offer);
-        if(offered<0) goto release;
         if(!offered) {
             int advanced=0;unsigned char manifest[32];
             R2CIExtendedAuditResult audit=r2_ci_single_file_audit_step(h->db,&h->expected,
@@ -222,9 +221,11 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
             if(advanced) {metric->preparation_progress++;goto release;}
         }
     }
-    if(thread.stage>0 && thread.state!=R2_CI_THREAD_SUSPENDED && v->checkpoint.version==thread.version &&
-        r2_ci_concept_checkpoint_matches(&v->checkpoint,&metadata.review)) goto idle_release;
-    if(!r2_single_host_due(h,now)) {pthread_mutex_unlock(&single_host_lock);return 0;}
+    if(continuation.thread.stage>0 && continuation.thread.state!=R2_CI_THREAD_SUSPENDED &&
+        !continuation.checkpoint_changed && !continuation.review_changed) goto idle_release;
+    if(!r2_single_host_due(h,now) || r2_cognitive_scheduler_yield(NULL)) {
+        pthread_mutex_unlock(&single_host_lock);return 0;
+    }
     R2CIReasoningInput in={0};
     int n=r2_ci_single_file_reasoning_input(v,r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,&in);
     if(n!=1) {

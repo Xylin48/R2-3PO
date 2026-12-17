@@ -258,6 +258,24 @@ int main(int argc,char **argv)
         if(!in.extended_slot || in.extended_slot!=1 || !in.json || !in.count) return 2;
         R2CIThread old={0},saved={0},actual={0};
         if(r2_ci_thread_load(p.work,in.thread,&old)!=1 || old.version!=in.version) return 2;
+        R2CIConceptContinuation continuation={0};
+        int preflight_reads=f.reads,preflight_changes[4];
+        for(size_t j=0;j<4;j++) preflight_changes[j]=sqlite3_total_changes(off_roles[j]);
+        if(r2_ci_prepared_reasoning_preflight(&p,quota,in.thread,in.version+1,&continuation)!=
+            R2_CI_PREPARED_REASON_INPUT_RETRY || continuation.thread.id ||
+            r2_ci_prepared_reasoning_preflight(&p,quota,in.thread,in.version,&continuation)!=
+            R2_CI_PREPARED_REASON_INPUT_READY || !r2_ci_thread_equal(&continuation.thread,&old) ||
+            !r2_ci_prepared_aux_connections(&p)) return 2;
+        unsigned denied=0;
+        if(sqlite3_set_authorizer(p.work,deny_rollback,&denied)!=SQLITE_OK) return 2;
+        R2CIPreparedReasonInputStatus preflight=r2_ci_prepared_reasoning_preflight(&p,quota,in.thread,in.version,&continuation);
+        if(release_fixture(&p,p.work,denied) || preflight!=R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED ||
+            continuation.thread.id || f.reads!=preflight_reads) return 2;
+        for(size_t j=0;j<4;j++) if(sqlite3_total_changes(off_roles[j])!=preflight_changes[j]) return 2;
+        R2CIReasoningInput idle={0};memcpy(before,s,sizeof(*s));
+        if(r2_ci_prepared_scheduler_reasoning_input_mode(&p,s,reader,&f,yield_now,NULL,1,1,&idle)!=
+            R2_CI_PREPARED_TICK_IDLE || idle.json || idle.count || memcmp(before,s,sizeof(*s)) ||
+            f.reads!=preflight_reads) return 2;
         const char *json=!strcmp(mode,"bad-quote")?
             "{\"wait\":false,\"note\":\"Wrong quote.\",\"classification\":{\"slot\":1,\"polarity\":1,\"quote\":\"absent fixture wording\"}}":
             "{\"wait\":false,\"note\":\"Read this root.\",\"classification\":null,\"extended_review\":{\"slot\":1,\"kind\":\"support\",\"note\":\"The original reported preference supports this scope.\"}}";

@@ -371,7 +371,16 @@ static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,cons
     struct json_object *response=NULL,*request=NULL,*rows=NULL,*row=NULL,*text=NULL,*classification=NULL;
     int ok=0,action=SQLITE_INSERT,reads=reader->reads;
     int64_t before=0,after=0;
-    R2CIThread current={0};
+    R2CIThread current={0};R2CIConceptContinuation continuation={0};
+    R2CISingleFileExpected wrong=v->expected;wrong.catalog[0]^=1;
+    int changes=sqlite3_total_changes(db);
+    if(r2_ci_single_file_reasoning_preflight(db,&wrong,original->id,original->version,&continuation)!=-1 ||
+        continuation.thread.id || !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_reasoning_preflight(db,&v->expected,original->id,original->version+1,&continuation)!=0 ||
+        continuation.thread.id ||
+        r2_ci_single_file_reasoning_preflight(db,&v->expected,original->id,original->version,&continuation)!=1 ||
+        !r2_ci_thread_equal(&continuation.thread,original) || reader->reads!=reads ||
+        !sqlite3_get_autocommit(db) || sqlite3_total_changes(db)!=changes) goto done;
     if(r2_ci_single_file_reasoning_input(v,gap_reader,reader,exercise_yield,NULL,&in)!=R2_CI_REASON_YIELDED ||
         in.count || in.json || reader->reads!=reads ||
         r2_ci_single_file_reasoning_input(v,gap_reader,reader,NULL,NULL,&in)!=1 ||
@@ -460,6 +469,9 @@ static int exercise_selected_classification(sqlite3 *db,const R2CISingleFileExpe
     R2CIReasoningReceipt pending={0},delivered={0};
     if(r2_ci_single_file_reasoning_pending_read(db,expected,receipt-1,receipt,&pending)!=1 ||
         pending.thread!=saved.id || pending.version!=saved.version) return -1;
+    R2CIConceptContinuation continuation={0};
+    if(r2_ci_single_file_reasoning_preflight(db,expected,saved.id,saved.version,&continuation)!=0 ||
+        continuation.thread.id || !sqlite3_get_autocommit(db)) return -1;
     action=SQLITE_UPDATE;
     if(sqlite3_set_authorizer(db,deny_reasoning_operation,&action)!=SQLITE_OK) return -1;
     int n=r2_ci_single_file_reasoning_step(db,expected,receipt-1,receipt,gap_reader,reader,&delivered);

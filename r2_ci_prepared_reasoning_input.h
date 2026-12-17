@@ -18,6 +18,59 @@ static inline R2CIPreparedReasonInputStatus r2_ci_prepared_reason_input_status(R
     if(rc==R2_CI_PREPARED_CONCEPT_YIELDED) return R2_CI_PREPARED_REASON_INPUT_YIELDED;
     return R2_CI_PREPARED_REASON_INPUT_RETRY;
 }
+/* Metadata-only host preflight under the prepared current cut.
+ * Keep workspace pending decisions distinct from a recoverable split
+ * projection. Neither consumes a model collection opportunity. */
+typedef struct {
+    R2CIPreparedConnections *p;
+    const size_t *quota;
+    int64_t thread,version;
+    R2CIConceptContinuation continuation;
+    int cleanup;
+} R2CIPreparedReasoningPreflight;
+static inline int r2_ci_prepared_reasoning_preflight_read(sqlite3 *index,void *context)
+{
+    R2CIPreparedReasoningPreflight *c=context;R2CIPreparedConnections *p=c->p;
+    if(index!=p->knowledge || sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIPreparedAuxBinding aux={0};
+    R2CICoordinator binding=r2_ci_prepared_extended_binding(&p->manifest);
+    R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
+    R2CIConceptContinuation v={0};int n=-1;
+    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&aux)) {
+        n=r2_ci_concept_continuation_work_tx(&binding,p->work,c->thread,&v);
+        if(n==1 && (v.thread.version!=c->version || v.thread.state>=R2_CI_THREAD_COMPLETED)) n=0;
+        if(n==1) {
+            int pending=r2_ci_decision_thread_pending_query(p->work,c->thread);
+            if(pending) n=pending<0?-1:0;
+        }
+        if(n==1) {
+            n=r2_ci_concept_review_owned_tx(index,v.saved.candidate,&v.current,
+                r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
+            if(n==1) r2_ci_concept_continuation_observed(&v,n);
+        }
+    }
+    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(n==1) c->continuation=v;
+    return n;
+}
+static inline R2CIPreparedReasonInputStatus r2_ci_prepared_reasoning_preflight(
+    R2CIPreparedConnections *p,const size_t quota[5],int64_t thread,int64_t version,R2CIConceptContinuation *out)
+{
+    if(!out) return R2_CI_PREPARED_REASON_INPUT_ERROR;
+    *out=(R2CIConceptContinuation){0};
+    if(!quota || thread<=0 || version<=0 || !r2_ci_prepared_aux_connections(p))
+        return R2_CI_PREPARED_REASON_INPUT_ERROR;
+    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
+    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return r2_ci_prepared_reason_input_status(cut);
+    R2CIPreparedReasoningPreflight c={.p=p,.quota=quota,.thread=thread,.version=version};
+    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,
+        r2_ci_prepared_reasoning_preflight_read,&c);
+    if(n==-2 || c.cleanup) return R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED;
+    if(n<0) return R2_CI_PREPARED_REASON_INPUT_ERROR;
+    if(n!=1) return R2_CI_PREPARED_REASON_INPUT_RETRY;
+    *out=c.continuation;return R2_CI_PREPARED_REASON_INPUT_READY;
+}
+
 typedef struct {
     R2CIPreparedConnections *p;
     const size_t *quota;

@@ -168,6 +168,33 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current(const R
 
 /* Read all plan families in the same validated physical snapshot.
  * The two logical roles are still addressed independently. */
+/* Host cadence reads continuation metadata before collecting input.
+ * A stale or pending thread is idle, not an attempted reasoning unit.
+ * Full selection/receipt validation remains in reasoning_plan_tx. */
+static inline int r2_ci_single_file_reasoning_preflight(sqlite3 *db,
+    const R2CISingleFileExpected *expected,int64_t thread,int64_t version,R2CIConceptContinuation *out)
+{
+    if(!out) return -1;
+    *out=(R2CIConceptContinuation){0};
+    if(!db || !expected || thread<=0 || version<=0 || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIConceptContinuation v={0};
+    int n=r2_ci_single_file_current_tx(db,expected)?
+        r2_ci_concept_continuation_work_tx(&expected->lineage,db,thread,&v):-1;
+    if(n==1 && (v.thread.version!=version || v.thread.state>=R2_CI_THREAD_COMPLETED)) n=0;
+    if(n==1) {
+        int pending=r2_ci_decision_thread_pending_query(db,thread);
+        if(pending) n=pending<0?-1:0;
+    }
+    if(n==1) {
+        n=r2_ci_concept_review_using_tx(db,v.saved.candidate,&v.current,r2_ci_single_file_index_layout,expected);
+        if(n==1) r2_ci_concept_continuation_observed(&v,n);
+    }
+    if(r2_ci_finish(db,n>=0)) return -1;
+    if(n==1) *out=v;
+    return n;
+}
+
 static inline int r2_ci_single_file_reasoning_plan_tx(const R2CISingleSelection *v,
     R2CIThread *t,R2CIReasoningInput *out)
 {
