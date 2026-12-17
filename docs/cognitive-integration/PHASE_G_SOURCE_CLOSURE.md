@@ -222,3 +222,21 @@ Private SQLite fixture extended for failed admission, retry, exact
 replay and native preservation; unexecuted. G03/G08 source parity
 correction, not newly passed acceptance. Identified source-route and
 scoped acceptance accounting unchanged.
+
+
+### 870sq — G03/G08/G11 single-file recurrent concept-source parity
+
+Original `r2_ci_recurrent_step` dispatches selected source refresh in a
+separate recurrent lane; optional reasoning returns idle while the plan
+is incomplete or an unchanged waiting checkpoint needs no new inference.
+The co-located host instead consumed optional model opportunities for
+source refresh and for stable no-op release. Move refresh to host-only
+recurrent concept-source dispatch, preserving detached lane IDs/API,
+occupied discovery cursor, cooperative priority checks, bound feedback,
+and one-source visit per round. Report the actual extra lane in the G11
+parser. Regression source checks occupied discovery, both pre-dispatch
+yields, each refresh result and exact visit progression. Source reviewed;
+not compiled or executed. No new workbook acceptance pass. 11/11 identified
+routes remain present; 3/11 scoped acceptance unchanged. Continue original
+formation/reasoning and durable failure-path comparison, including
+prepared reasoning empty/blocked outcome and original continuation checks.

@@ -114,7 +114,8 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
     unsigned narrow=scheduler->recurrent.narrow_discovery,incomplete=scheduler->recurrent.incomplete_discovery;
     /* Runtime reasoning disabled is not a request to mutate pending
        semantic work. Keep read-only discovery; skip all intent lanes. */
-    if(r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_EXTENDED,0,0)!=R2_CI_SINGLE_LANE_CONCEPT ||
+    if(r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_CONCEPT_SOURCE,0,1)!=R2_CI_SINGLE_LANE_MAINTENANCE ||
+        r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_EXTENDED,0,0)!=R2_CI_SINGLE_LANE_CONCEPT ||
         r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_EXTENDED,1,0)!=R2_CI_SINGLE_LANE_EXTENDED) return -1;
     for(int lane=R2_CI_SINGLE_LANE_CLASSIFICATION;lane<=R2_CI_SINGLE_LANE_CUES;lane++)
         if(r2_ci_single_file_host_next((R2CISingleLane)lane,0,0)!=R2_CI_SINGLE_LANE_MAINTENANCE) return -1;
@@ -163,12 +164,32 @@ static int exercise_concept_discovery(sqlite3 *db,const R2CISingleFileExpected *
         reader->calls!=reads) return -1;
     selected.selection.base.checkpoint.digest[0]^=1;
     if(r2_ci_single_file_selection_current(&selected)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
+    /* Host refresh gets its own recurrent visit; occupied discovery
+       cannot consume another cue or count as optional model preparation. */
+    R2CIRecurrentCursor occupied=scheduler->recurrent.concepts;
     for(size_t i=0;i<selected.selection.refresh.sources.count;i++) {
-        R2CIConceptRefreshResult status=r2_ci_single_file_selection_step(&selected,exercise_reader,reader);
-        if(status!=(i+1==selected.selection.refresh.sources.count?
-                R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS) ||
+        scheduler->next=r2_ci_single_file_host_next(R2_CI_SINGLE_LANE_CONCEPT,1,1);
+        if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,1,exercise_reader,NULL,NULL,
+                reader,0,1,NULL,NULL,&report) || report.lane!=R2_CI_SINGLE_LANE_CONCEPT ||
+            report.status!=R2_CI_RECURRENT_IDLE || scheduler->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE ||
+            scheduler->recurrent.concepts.after!=occupied.after || scheduler->recurrent.concepts.through!=occupied.through ||
+            reader->calls!=reads+(int)i) return -1;
+        for(unsigned stop=1;stop<=2;stop++) {
+            R2CISelectionYield gate={.stop=stop};
+            if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,1,exercise_reader,NULL,NULL,
+                    reader,0,1,exercise_selection_yield,&gate,&report) ||
+                report.status!=R2_CI_RECURRENT_YIELDED || scheduler->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE ||
+                selected.selection.refresh.next!=i || reader->calls!=reads+(int)i || !sqlite3_get_autocommit(db)) return -1;
+        }
+        R2CIConceptRefreshResult status=i+1==selected.selection.refresh.sources.count?
+            R2_CI_CONCEPT_REFRESH_COMPLETE:R2_CI_CONCEPT_REFRESH_PROGRESS;
+        if(r2_ci_single_file_scheduler_step_select(scheduler,&selected,1,exercise_reader,NULL,NULL,
+                reader,0,1,NULL,NULL,&report) || report.lane!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE ||
+            report.status!=R2_CI_RECURRENT_PROGRESS || report.recurrent.lane!=R2_CI_RECURRENT_CONCEPT_SOURCE ||
+            report.recurrent.page.concept_source.result!=status || selected.selection.result!=status ||
+            report.recurrent.page.concept_source.attempted!=i+1 || scheduler->next!=R2_CI_SINGLE_LANE_CLASSIFICATION ||
             selected.selection.refresh.observations[i].status!=R2_CI_GENERATION_CHANGED ||
-            reader->invalid || !sqlite3_get_autocommit(db)) return -1;
+            reader->calls!=reads+(int)i+1 || reader->invalid || !sqlite3_get_autocommit(db)) return -1;
     }
     reads=reader->calls;
     R2EvidenceScopedPage payload={0};

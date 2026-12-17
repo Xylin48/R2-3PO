@@ -23,7 +23,7 @@ LANES = {
         "unclassified", "maintenance", "attention", "prospective", "hypothesis",
         "association", "refresh", "feed", "gap", "extended", "concept",
         "classification", "knowledge", "formation", "history", "inventory",
-        "cues", "recent",
+        "cues", "recent", "concept-source",
     ),
 }
 FIELDS = ("attempts", "progress", "blocked", "yielded")

@@ -200,13 +200,10 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
     if(!h->reasoning || r2_cognitive_scheduler_yield(NULL)) return 0;
     pthread_mutex_lock(&single_host_lock);
     R2CISingleSelection *v=&h->selected;
-    if(!v->selection.thread) {pthread_mutex_unlock(&single_host_lock);return 0;}
-    if(v->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
-        R2CIConceptRefreshResult n=r2_ci_single_file_selection_step_mode(v,r2_ci_owner_reader,NULL,1);
-        if(n==R2_CI_CONCEPT_REFRESH_PROGRESS || n==R2_CI_CONCEPT_REFRESH_COMPLETE) metric->preparation_progress++;
-        else *v=(R2CISingleSelection){0};
-        pthread_mutex_unlock(&single_host_lock);return 1;
+    if(!v->selection.thread || v->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        pthread_mutex_unlock(&single_host_lock);return 0;
     }
+    if(v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE) goto idle_release;
     R2CIThread thread={0};R2CIReasoningInput metadata={0};
     int ok=sqlite3_get_autocommit(h->db) && sqlite3_exec(h->db,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK;
     if(ok) {ok=!r2_ci_single_file_reasoning_plan_tx(v,&thread,&metadata);if(r2_ci_finish(h->db,ok)) ok=0;}
@@ -226,7 +223,7 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
         }
     }
     if(thread.stage>0 && thread.state!=R2_CI_THREAD_SUSPENDED && v->checkpoint.version==thread.version &&
-        r2_ci_concept_checkpoint_matches(&v->checkpoint,&metadata.review)) goto release;
+        r2_ci_concept_checkpoint_matches(&v->checkpoint,&metadata.review)) goto idle_release;
     if(!r2_single_host_due(h,now)) {pthread_mutex_unlock(&single_host_lock);return 0;}
     R2CIReasoningInput in={0};
     int n=r2_ci_single_file_reasoning_input(v,r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,&in);
@@ -256,6 +253,8 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
     free(answer);r2_ci_reasoning_input_release(&in);
 release:
     *v=(R2CISingleSelection){0};pthread_mutex_unlock(&single_host_lock);return 1;
+idle_release:
+    *v=(R2CISingleSelection){0};pthread_mutex_unlock(&single_host_lock);return 0;
 }
 
 static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
@@ -327,7 +326,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         int extended=0;
         for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) if(s->flights[i].freshness.receipt) extended=1;
         pthread_mutex_unlock(&single_host_lock);h->steps++;
-        unsigned lane=report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE && report.lane<=R2_CI_SINGLE_LANE_RECENT?
+        unsigned lane=report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE && report.lane<=R2_CI_SINGLE_LANE_CONCEPT_SOURCE?
             (unsigned)report.lane:0;
         r2_ci_lane_metrics_record(&h->dispatch,lane,!rc && report.status==R2_CI_RECURRENT_PROGRESS,
             rc || report.status==R2_CI_RECURRENT_BLOCKED,!rc && report.status==R2_CI_RECURRENT_YIELDED);
@@ -361,7 +360,7 @@ static void r2_layout_host_close(void)
             " slices=%" PRIu64 " fast_slices=%" PRIu64 " foreground_skips=%" PRIu64 "\n",h->steps,h->progress,h->blocked,
             h->yielded,h->optional,h->model_attempts,h->work_ms,h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
             h->slices,h->fast_slices,h->foreground_skips);
-        r2_ci_lane_metrics_emit(&h->dispatch,"one-file",R2_CI_SINGLE_LANE_RECENT);
+        r2_ci_lane_metrics_emit(&h->dispatch,"one-file",R2_CI_SINGLE_LANE_CONCEPT_SOURCE);
         r2_ci_scheduler_aux_emit(&h->scheduler.observation,"one-file");
     }
     if(r2_single_host_close_locked(h)) fprintf(stderr,"[R2 Cognitive] Single fixture close failed; owner retained.\n");

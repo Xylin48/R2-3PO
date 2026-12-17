@@ -16,7 +16,8 @@ typedef enum {
     R2_CI_SINGLE_LANE_FEED,R2_CI_SINGLE_LANE_GAP,R2_CI_SINGLE_LANE_EXTENDED,
     R2_CI_SINGLE_LANE_CONCEPT,R2_CI_SINGLE_LANE_CLASSIFICATION,R2_CI_SINGLE_LANE_KNOWLEDGE,
     R2_CI_SINGLE_LANE_FORMATION,R2_CI_SINGLE_LANE_HISTORY,R2_CI_SINGLE_LANE_INVENTORY,
-    R2_CI_SINGLE_LANE_CUES,R2_CI_SINGLE_LANE_RECENT
+    R2_CI_SINGLE_LANE_CUES,R2_CI_SINGLE_LANE_RECENT,
+    R2_CI_SINGLE_LANE_CONCEPT_SOURCE /* host-only; preserve existing lane IDs */
 } R2CISingleLane;
 
 typedef struct {
@@ -360,15 +361,17 @@ static inline int r2_ci_single_file_host_recent(R2CISingleScheduler *s,R2CIBound
 /* One cooperative slice, not a real-time budget. Caller supplies actual
  * fixture owner readers and optional observed bounds reader. No hidden
  * I/O, autonomous worker, or production configuration switch. */
-static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
-    R2CISourceReader read,R2CISourceReader discovery,R2CIBoundsReader bounds,void *source,
+static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
+    R2CISingleSelection *selected,R2CISourceReader read,R2CISourceReader discovery,R2CIBoundsReader bounds,void *source,
     int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,R2CISingleSchedulerReport *out)
 {
     if(!out) return -1;
     *out=(R2CISingleSchedulerReport){0};
     if(!s || !s->db || !read || now<0 || !limit || limit>R2_CI_THREAD_PAGE_MAX ||
         limit>R2_CI_TRIGGER_PAGE_MAX || s->next<R2_CI_SINGLE_LANE_MAINTENANCE ||
-        s->next>R2_CI_SINGLE_LANE_CUES) return -1;
+        (s->next>R2_CI_SINGLE_LANE_CUES &&
+         (s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE || !selected || selected->db!=s->db ||
+          !selected->selection.thread || selected->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS))) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
     R2CICoordinator actual={0};
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
@@ -385,9 +388,32 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
         s->observation.probes.recent_idle++;
     }
     R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:(R2CISingleLane)(lane+1);
+    s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
+        lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE?R2_CI_SINGLE_LANE_CLASSIFICATION:(R2CISingleLane)(lane+1);
     int n=0;
-    if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
+    if(lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE) {
+        /* As in the separated owner, refresh belongs to the recurrent
+         * source lane, not to optional model cadence. Both priority
+         * checks above precede the native observation. */
+        R2CIConceptSelection *v=&selected->selection;
+        R2CIConceptRefreshResult result=r2_ci_single_file_selection_step_mode(selected,read,source,1);
+        out->recurrent.lane=R2_CI_RECURRENT_CONCEPT_SOURCE;
+        out->recurrent.page.concept_source.thread=v->thread;
+        out->recurrent.page.concept_source.version=v->version;
+        out->recurrent.page.concept_source.candidate=v->refresh.sources.candidate;
+        out->recurrent.page.concept_source.attempted=v->refresh.next;
+        out->recurrent.page.concept_source.total=v->refresh.sources.count;
+        out->recurrent.page.concept_source.result=result;
+        out->recurrent.sweep_complete=result==R2_CI_CONCEPT_REFRESH_COMPLETE;
+        n=result==R2_CI_CONCEPT_REFRESH_PROGRESS || result==R2_CI_CONCEPT_REFRESH_COMPLETE?1:-1;
+        out->recurrent.status=n>0?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_BLOCKED;
+    } else if(lane==R2_CI_SINGLE_LANE_CONCEPT && selected && selected->selection.thread) {
+        /* Do not consume another discovery page while the selected
+         * owner is occupied. Advance the source refresh once per round. */
+        out->recurrent.lane=R2_CI_RECURRENT_CONCEPT;
+        if(selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS)
+            s->next=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;
+    } else if(lane==R2_CI_SINGLE_LANE_MAINTENANCE) {
         R2CITick tick={0};
         int rc=r2_ci_single_file_maintenance(s->db,&s->expected,&s->recurrent.maintenance,
             read,source,s->host_recent?r2_ci_recurrent_maintenance_budget(&s->recurrent):1,yield,yield_ctx,&tick);
@@ -460,6 +486,12 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
     return 0;
 }
 
+/* Preserve the explicit detached API and its existing lane inventory. */
+static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
+    R2CISourceReader read,R2CISourceReader discovery,R2CIBoundsReader bounds,void *source,
+    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,R2CISingleSchedulerReport *out)
+{return r2_ci_single_file_scheduler_step_mode(s,NULL,read,discovery,bounds,source,now,limit,yield,yield_ctx,out);}
+
 /* Original host opt-in is independent of physical placement. Read-only
  * discovery remains available, while accepted semantic intent delivery,
  * new candidate admission, formation/history/inventory/cue reconciliation
@@ -467,13 +499,14 @@ static inline int r2_ci_single_file_scheduler_step(R2CISingleScheduler *s,
  * scheduler clients keep their explicit lane API. */
 static inline R2CISingleLane r2_ci_single_file_host_next(R2CISingleLane lane,int reasoning,int selected)
 {
+    (void)selected; /* occupied discovery is handled by the host step */
     if(!reasoning) {
+        if(lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE) return R2_CI_SINGLE_LANE_MAINTENANCE;
         if(lane==R2_CI_SINGLE_LANE_EXTENDED) return R2_CI_SINGLE_LANE_CONCEPT;
         if(lane>=R2_CI_SINGLE_LANE_CLASSIFICATION && lane<=R2_CI_SINGLE_LANE_CUES)
             return R2_CI_SINGLE_LANE_MAINTENANCE;
     } else {
         if(lane==R2_CI_SINGLE_LANE_FORMATION) return R2_CI_SINGLE_LANE_HISTORY;
-        if(lane==R2_CI_SINGLE_LANE_CONCEPT && selected) return R2_CI_SINGLE_LANE_CLASSIFICATION;
     }
     return lane;
 }
@@ -503,7 +536,8 @@ static inline int r2_ci_single_file_scheduler_step_select(R2CISingleScheduler *s
     size_t page_limit=reasoning && !selected->selection.thread &&
         before_lane==R2_CI_SINGLE_LANE_CONCEPT && limit &&
         limit<=R2_CI_THREAD_PAGE_MAX && limit<=R2_CI_TRIGGER_PAGE_MAX?1:limit;
-    int rc=r2_ci_single_file_scheduler_step(s,read,discovery,bounds,source,now,page_limit,yield,yield_ctx,out);
+    int rc=r2_ci_single_file_scheduler_step_mode(s,reasoning?selected:NULL,
+        read,discovery,bounds,source,now,page_limit,yield,yield_ctx,out);
     if(rc || !reasoning || selected->selection.thread ||
         out->lane!=R2_CI_SINGLE_LANE_CONCEPT || out->status!=R2_CI_RECURRENT_PROGRESS) return rc;
     if(out->recurrent.page.concepts.count!=1) {
