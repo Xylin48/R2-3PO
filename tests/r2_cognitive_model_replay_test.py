@@ -158,12 +158,17 @@ class ReplayTests(unittest.TestCase):
         # A self-consistent receipt can still contain a falsified stage.
         # The former replay path trusted the supplied stage labels.
         forged = deepcopy(data)
-        forged["records"][0]["stage"] = "other"
+        request = forged["records"][0]["request"]
+        request["messages"][0]["content"] = "internal associative-memory retrieval planner"
         payload = canonical_bytes(forged)
         transcript.write_bytes(payload)
-        receipt = transcript_receipt(transcript, forged["records"], payload)
+        changed = deepcopy(trial)
+        changed["model_observation"] = transcript_receipt(transcript, forged["records"], payload)
+        expected = changed["foreground_requests"][0]
+        expected.update(foreground_request(request, expected["marker"]))
+        expected["scenario"]["actual_messages"] = request["messages"]
         with self.assertRaisesRegex(ValueError, "request identity or order"):
-            select_requests(transcript, dict(trial, model_observation=receipt))
+            select_requests(transcript, changed)
         # Cognitive metadata is not a quality rating, but when supplied it
         # must describe the same actual transcript.
         transcript.write_bytes(original)
