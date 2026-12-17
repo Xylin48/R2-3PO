@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from r2_cognitive_runtime_plan import (
-    fixture_plan, select_jobs, PREPARE, SEED, SINGLE, ARCHIVED_COMPONENTS, ARCHIVED_HOST_DRIVERS,
+    fixture_plan, select_jobs, PREPARE, SEED, SINGLE, BOUNDED, CUMULATIVE, ARCHIVED_COMPONENTS, ARCHIVED_HOST_DRIVERS,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +52,10 @@ def run_job(job, binaries, isolated, env, timeout, root=ROOT):
         argv = [sys.executable, "-B", driver, "--prepare", binaries[PREPARE],
                 "--probe", binaries[SINGLE], "--seed-builder", binaries[SEED],
                 "--output-dir", isolated, "--timeout", str(timeout)]
+        if BOUNDED in job.sources and CUMULATIVE in job.sources:
+            argv.extend(("--bounded-seed", binaries[BOUNDED], "--cumulative-seed", binaries[CUMULATIVE]))
+        elif BOUNDED in job.sources or CUMULATIVE in job.sources:
+            raise ValueError("single-file knowledge seed dependencies must be paired")
     elif job.mode == "classification":
         seed = isolated / "seed"
         seed.mkdir()
