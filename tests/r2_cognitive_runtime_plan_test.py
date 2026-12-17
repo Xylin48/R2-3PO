@@ -8,10 +8,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from r2_cognitive_runtime_plan import (Job, fixture_plan, select_jobs, prepared_jobs,
     DATABASE_PAIRS, OPTIONAL_ARGUMENTS, PREPARE, SEED, SINGLE, REPLAY, AUX, FORMATION, BOUNDED, CUMULATIVE,
     NATIVE_RECEIPT, NATIVE_RECEIPT_DRIVER, ARCHIVED_COMPONENTS, ARCHIVED_HOST_DRIVERS, archive_owners)
+import run_cognitive_runtime as runner
 from run_cognitive_runtime import checked, execute
 
 
@@ -258,6 +260,43 @@ class RuntimePlanTests(unittest.TestCase):
         self.assertIn("BUILD PASS assertions", output.getvalue())
         self.assertIn("FAIL assertions", output.getvalue())
         self.assertIn("Passed 0/1 execution jobs; 1 failed, 0 blocked", output.getvalue())
+
+    def test_explicit_output_retains_success_and_failure_artifacts(self):
+        job = Job("example", "direct", ("example",))
+        for status in (0, 1):
+            with self.subTest(status=status):
+                destination = self.output / str(status)
+                destination.mkdir()
+                def retain(jobs, root, output, *args):
+                    self.assertEqual(output, destination)
+                    self.assertEqual(jobs, [job])
+                    (output / "receipt").write_text(str(status), encoding="utf-8")
+                    return status
+                with (patch.object(sys, "argv", ["runner", "--output-dir", str(destination)]),
+                      patch.object(runner, "fixture_plan", return_value=[job]),
+                      patch.object(runner, "execute", side_effect=retain),
+                      redirect_stdout(io.StringIO())):
+                    self.assertEqual(runner.main(), status)
+                self.assertEqual((destination / "receipt").read_text(), str(status))
+
+    def test_explicit_output_refuses_existing_artifacts_and_symlinks(self):
+        occupied = self.output / "occupied"
+        occupied.mkdir()
+        (occupied / "evidence").touch()
+        target = self.output / "empty"
+        target.mkdir()
+        alias = self.output / "alias"
+        alias.symlink_to(target, target_is_directory=True)
+        for destination in (occupied, alias, self.output / "missing"):
+            with self.subTest(destination=destination):
+                with (patch.object(sys, "argv", ["runner", "--output-dir", str(destination)]),
+                      patch.object(runner, "execute") as execute_mock,
+                      self.assertRaises(SystemExit) as failure):
+                    runner.main()
+                self.assertEqual(failure.exception.code, 2)
+                execute_mock.assert_not_called()
+        self.assertTrue((occupied / "evidence").is_file())
+        self.assertFalse(any(target.iterdir()))
 
     def test_timeout_reports_incomplete_child(self):
         with self.assertRaises(subprocess.TimeoutExpired):

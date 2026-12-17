@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run native cognitive fixtures directly, outside CI and outside R2's live stores."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import os
 from pathlib import Path
@@ -145,9 +146,16 @@ def main():
     parser.add_argument("--only", action="append", default=[], metavar="JOB", help="Select exact job names; repeat as needed")
     parser.add_argument("--list", action="store_true", help="Print execution plan without compiling or running")
     parser.add_argument("--compile-only", action="store_true", help="Compile selected dependencies without executing fixtures")
+    parser.add_argument("--output-dir", type=Path,
+                        help="Existing empty private directory; retain binaries and all fixture artifacts, including failures")
     args = parser.parse_args()
     if min(args.timeout, args.driver_timeout) <= 0:
         parser.error("timeouts must be positive")
+    output = args.output_dir.absolute() if args.output_dir is not None else None
+    if output is not None and (not output.is_dir() or
+                               any(path.is_symlink() for path in (output, *output.parents)) or
+                               any(output.iterdir())):
+        parser.error("output directory must be an existing empty non-symlink directory")
     try:
         jobs = select_jobs(fixture_plan(ROOT), args.only)
     except ValueError as error:
@@ -179,7 +187,10 @@ def main():
     if not args.only:
         print("Separate revision-pinned acceptance drivers are not included in this result: "
               + ", ".join(sorted(set(ARCHIVED_COMPONENTS.values()) | ARCHIVED_HOST_DRIVERS)), flush=True)
-    with tempfile.TemporaryDirectory(prefix="r2-cognitive-runtime-") as directory:
+    if output is not None:
+        print(f"Retaining detached execution artifacts in {output}", flush=True)
+    with (tempfile.TemporaryDirectory(prefix="r2-cognitive-runtime-") if output is None
+          else nullcontext(str(output))) as directory:
         return execute(jobs, ROOT, Path(directory), compiler, flags, env,
                        args.timeout, args.driver_timeout, args.compile_only)
 
