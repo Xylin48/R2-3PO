@@ -144,6 +144,109 @@ def verified_choices(records, candidate, native_base, *, defer):
             yield record, request, request["extended_semantic_review"], answer
 
 
+def deferred_restart_choice(payload, candidate, native_base, *, before_restart):
+    answer = review_choice(payload, candidate, native_base, defer=True)
+    if answer is None or not before_restart:
+        return answer
+    stage = json.loads(payload)["extended_semantic_review"]
+    if stage["review_pass"] != 1 or stage["visited_roots"] >= DEFER_ORDINAL:
+        # Deliberately invalid decision: hold the durable cut, not a
+        # synthetic wait checkpoint, retry, or SQL-created progress.
+        return "{}"
+    return answer
+
+
+def deferred_restart_snapshot(db, thread, candidate, native_base, generation):
+    """Exact persisted first-pass cut, sampled outside timed foreground.
+
+    None means the requested deferral has not yet committed. Once it has,
+    do not allow an extra accepted assessment or retry to pass unnoticed.
+    Caller owns the read snapshot; all rows come from the workspace.
+    """
+    rows = db.execute(
+        "SELECT d.version,d.receipt,d.native_id,d.revision,d.slot,d.generation,d.digest,d.review,d.fence,"
+        "d.note,r.note,r.wait,r.version,z.seal,s.generation,s.native_id,s.revision,s.digest "
+        "FROM ci_extended_deferred_v1 d JOIN ci_concept_reasoning r ON r.id=d.receipt AND r.thread=d.thread "
+        "JOIN ci_concept_reasoning_source s ON s.receipt=d.receipt AND s.slot=d.slot "
+        "JOIN ci_extended_deferral_seal_v1 z ON z.receipt=d.receipt WHERE d.thread=?", (thread,)).fetchall()
+    if not rows:
+        if db.execute("SELECT count(*) FROM ci_extended_deferred_v1 WHERE thread=?", (thread,)).fetchone() != (0,):
+            raise ValueError("deferral attribution or seal missing")
+        return None
+    assert len(rows) == 1
+    version, rid, event, rev, slot, gen, digest, review, fence, note, reason, wait, rv, seal, sg, se, sr, sd = rows[0]
+    assert event == native_base+DEFER_ORDINAL and gen == generation
+    assert version > fence >= 0 and rid > 0 and rev > 0 and 1 <= slot <= 3
+    assert (note, reason, wait, rv, sg, se, sr, sd) == (DEFER, DEFER, 0, version, gen, event, rev, digest)
+    assert all(type(v) is bytes and len(v) == 32 for v in (digest, review, seal))
+    assert db.execute("SELECT version FROM ci_thread WHERE id=?", (thread,)).fetchall() == [(version,)]
+    assert db.execute("SELECT candidate,digest FROM ci_concept_checkpoint WHERE thread=? AND version=?",
+                      (thread,version)).fetchall() == [(candidate,review)]
+    sessions = db.execute("SELECT start_version,total,candidate FROM ci_extended_session WHERE thread=?",
+                          (thread,)).fetchall()
+    assert len(sessions) == 1
+    start, total, owner = sessions[0]
+    assert fence < start < version and (total,owner) == (ROOTS,candidate)
+    assessed = db.execute(
+        "SELECT a.ordinal,a.native_id,a.revision,a.receipt,a.slot,a.version,a.digest,a.generation,a.kind,a.note,"
+        "r.version,r.wait,r.note,s.generation,s.native_id,s.revision,s.digest "
+        "FROM ci_extended_assessment a JOIN ci_concept_reasoning r ON r.id=a.receipt AND r.thread=a.thread "
+        "JOIN ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
+        "WHERE a.thread=? AND a.start_version=? ORDER BY a.ordinal", (thread,start)).fetchall()
+    assert len(assessed) == DEFER_ORDINAL-1
+    assert db.execute("SELECT count(*) FROM ci_extended_assessment WHERE thread=?", (thread,)).fetchone() == (len(assessed),)
+    prefix = []
+    for ordinal, a in enumerate(assessed, 1):
+        n, e, rev0, receipt, source_slot, v, dg, g, kind, rationale, rver, waiting, rnote, sgen, sevent, srev, sdigest = a
+        assert (n,e,g,kind,rationale,rver,waiting,rnote,sgen,sevent,srev,sdigest) == (
+            ordinal,native_base+ordinal,generation,1,ASSESS,v,0,"Read this root.",g,e,rev0,dg)
+        assert start <= v < version and 0 < receipt < rid and rev0 > 0 and 1 <= source_slot <= 3
+        assert type(dg) is bytes and len(dg) == 32
+        prefix.append([n,e,rev0,receipt,source_slot,v,dg.hex()])
+    assert len({a[3] for a in prefix}) == len(prefix)
+    for table in ("ci_extended_gap","ci_extended_retry_v1","ci_extended_synthesis"):
+        assert db.execute("SELECT count(*) FROM "+table+" WHERE thread=?", (thread,)).fetchone() == (0,)
+    assert db.execute("SELECT count(*) FROM ci_extended_decision_v1 d JOIN ci_concept_reasoning r ON r.id=d.receipt "
+                      "WHERE r.thread=?", (thread,)).fetchone() == (0,)
+    return {"thread":thread,"candidate":candidate,"generation":generation.hex(),
+            "session_start":start,"checkpoint_version":version,"fence":fence,"review":review.hex(),
+            "event":event,"revision":rev,"receipt":rid,"slot":slot,"digest":digest.hex(),"seal":seal.hex(),
+            "assessed_prefix":prefix}
+
+
+def verify_deferred_restart(records, candidate, native_base, before, reopened, final):
+    """Bind the stopped-store cut to actual offers on both processes."""
+    assert before is not None and before == reopened
+    assert (before["event"],before["revision"],before["receipt"]) == (
+        final["deferred_event"],final["deferred_revision"],final["deferral_receipt"])
+    initial, restarted = [], []
+    for record, request, stage, answer in verified_choices(records, candidate, native_base, defer=True):
+        if "extended_review" not in answer:
+            continue
+        choice = answer["extended_review"]
+        row = next(r for r in request["utterances"] if r["slot"] == choice["slot"])
+        stamp = record["request_elapsed_ns"]
+        assert type(stamp) is int and stamp >= 0
+        if record["phase"] == "initial_process":
+            assert stage["review_pass"] == 1 and stage["visited_roots"] < DEFER_ORDINAL
+            if choice["kind"] == "defer":
+                assert (row["native_event"],row["source_revision"],choice["slot"]) == (
+                    before["event"],before["revision"],before["slot"])
+                initial.append(stamp)
+        elif record["phase"] == "restart_process":
+            assert not (stage["review_pass"] == 1 and stage["visited_roots"] < DEFER_ORDINAL)
+            restarted.append((stamp,stage,row))
+    assert initial and restarted
+    stamp,stage,row = min(restarted,key=lambda x:x[0])
+    assert max(initial) <= stamp and (stage["review_pass"],stage["visited_roots"],
+        stage["explicitly_assessed"],stage["deferred_roots"],row["native_event"]) == (
+            1,DEFER_ORDINAL,DEFER_ORDINAL-1,1,native_base+DEFER_ORDINAL+1)
+    return {"before_stop":before,"reopened":reopened,
+            "next_native_event":row["native_event"],"next_revision":row["source_revision"],
+            "deferral_offer_to_restart_offer_ms":(stamp-max(initial))/1e6,
+            "scope":"durable deferral and exact prefix across ordinary process restart; observed HTTP offers"}
+
+
 def verify_retry(db, records, thread, candidate, native_base, generation):
     """Reconcile both durable passes, explicit retry and prior-disposition transport."""
     ((version, receipt, prior_start, prior_done, prior_deferred, note, wait),) = db.execute(

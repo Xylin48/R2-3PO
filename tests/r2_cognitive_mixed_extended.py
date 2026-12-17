@@ -30,7 +30,8 @@ from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_layout_fixture import layout_flags, activate_environment, projection_receipt, projection_quiet, physical_paths
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
-from r2_cognitive_host_review import review_choice, verify_review
+from r2_cognitive_host_review import (review_choice, verify_review, deferred_restart_choice,
+    deferred_restart_snapshot, verify_deferred_restart)
 
 PENDING, APPLIED, OBSOLETE = 1, 2, 3
 
@@ -591,6 +592,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     assert initial == (0 if full_review else PENDING, int(args.boundary == 4), 53 if args.boundary == 4 else 0)
     accepted = observed_history()
     review_receipt = None
+    deferred_cut = reopened_cut = None
     if full_review:
         assert not accepted["extended_decisions"] and not accepted["workspace_accepted_frames"]
         with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
@@ -643,14 +645,24 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     env = fixture.runtime_environment(workspace, url, 8192)
     activate_environment(env, layout)
     env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
+    def read_deferred_cut():
+        with closing(ro(semantic_path(workspace, "workspace", layout))) as db:
+            db.execute("BEGIN")
+            return deferred_restart_snapshot(db, review_thread, review_candidate, seed_base, generation)
     for phase, turns in enumerate((2, args.turns)):
+        if phase and defer_review:
+            reopened_cut = read_deferred_cut()
+            assert deferred_cut is not None and reopened_cut == deferred_cut
         if observer is not None:
             observer.set_phase("restart_process" if phase else "initial_process")
         log_path = base / f"phase-{phase}.log"
         if full_review:
             with fixture.LocalOllama.lock:
                 fixture.LocalOllama.compatibility_reasoning = (
-                    lambda payload: review_choice(payload, review_candidate, seed_base, defer=defer_review))
+                    (lambda payload, first=(phase == 0): deferred_restart_choice(
+                        payload, review_candidate, seed_base, before_restart=first))
+                    if defer_review else
+                    (lambda payload: review_choice(payload, review_candidate, seed_base)))
         with log_path.open("w") as output:
             process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                        stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -680,6 +692,10 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                             db.execute("BEGIN")
                             review_receipt = verify_review(db, records, review_thread, review_candidate,
                                                            seed_base, generation, defer=defer_review)
+                        if defer_review:
+                            review_receipt["restart_cut"] = verify_deferred_restart(
+                                records, review_candidate, seed_base, deferred_cut, reopened_cut,
+                                review_receipt["retry"])
                         (base / "full-host-review.json").write_text(
                             json.dumps(review_receipt, indent=2) + "\n", encoding="utf-8")
                     query = (CROWDED_FEEDBACK_QUERY if args.crowd_recall else FEEDBACK_QUERY) if args.feedback_revision else None
@@ -752,6 +768,18 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                         await_condition(process, log_path,
                             lambda: not observed_progress(cohorts)["cohorts"]["foreground"]["remaining"],
                             timeout=args.wait_seconds, poll_interval=.5)
+                elif defer_review:
+                    # Require the durable cut; first-process scripted choices
+                    # deliberately cannot advance beyond this checkpoint.
+                    def cut_ready():
+                        nonlocal deferred_cut
+                        deferred_cut = read_deferred_cut()
+                        return deferred_cut is not None
+                    await_condition(process, log_path, cut_ready, timeout=args.wait_seconds,
+                                    poll_interval=.5)
+                    assert process.poll() is None
+                    (base / "deferred-before-restart.json").write_text(
+                        json.dumps(deferred_cut, indent=2) + "\n", encoding="utf-8")
                 elif args.boundary == 3 and expected == APPLIED:
                     await_condition(process, log_path, lambda: status()[2] > 0,
                                     timeout=args.wait_seconds, poll_interval=0.5)
@@ -773,6 +801,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         scheduler_reports.append(scheduler_metrics(phase_log, True, layout))
         preserve_history(accepted, observed_history(), f"mixed-adoption/phase-{phase}")
         if not phase:
+            if defer_review:
+                assert read_deferred_cut() == deferred_cut
             at_restart = status()
             if common is None:
                 assert at_restart[0] == PENDING, "Operation must be pending at the restart boundary"

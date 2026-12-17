@@ -8,7 +8,8 @@ import unittest
 from contextlib import closing
 
 from r2_cognitive_host_review import (ROOTS, PAGES, ASSESS, SYNTH, ADOPT,
-    DEFER, RETRY, DEFER_ORDINAL, review_choice, verify_review)
+    DEFER, RETRY, DEFER_ORDINAL, review_choice, verify_review,
+    deferred_restart_choice, deferred_restart_snapshot, verify_deferred_restart)
 from r2_cognitive_host_review_test import BASE, CANDIDATE, THREAD, GEN, SEAL, request
 
 
@@ -122,6 +123,49 @@ class RetryTests(unittest.TestCase):
         bad = retry_request(DEFER_ORDINAL-1,2,{"kind":"support","note":ASSESS,
                                                    "reasoning_receipt":17,"source_revision":1})
         self.assertIsNone(review_choice(json.dumps(bad),CANDIDATE,BASE,defer=True))
+
+    def test_first_process_cannot_advance_past_deferral(self):
+        payload = json.dumps(retry_request(DEFER_ORDINAL-1,1))
+        self.assertEqual(json.loads(deferred_restart_choice(payload,CANDIDATE,BASE,
+            before_restart=True))["extended_review"]["kind"],"defer")
+        payload = json.dumps(retry_request(DEFER_ORDINAL,1))
+        self.assertEqual(deferred_restart_choice(payload,CANDIDATE,BASE,before_restart=True),"{}")
+        self.assertEqual(json.loads(deferred_restart_choice(payload,CANDIDATE,BASE,
+            before_restart=False))["extended_review"]["kind"],"support")
+
+    def test_exact_deferral_cut_and_actual_restart_offer(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            records = fixture(db)
+            final = verify_review(db,records,THREAD,CANDIDATE,BASE,GEN,defer=True)["retry"]
+            db.executescript("""
+                CREATE TABLE ci_thread(id,version);
+                CREATE TABLE ci_concept_checkpoint(thread,version,candidate,digest);
+                DELETE FROM ci_extended_assessment WHERE receipt>17;
+                DELETE FROM ci_extended_session WHERE start_version<>1;
+                DELETE FROM ci_extended_retry_v1;
+                DELETE FROM ci_extended_synthesis;
+                DELETE FROM ci_extended_decision_v1;
+            """)
+            db.execute("INSERT INTO ci_thread VALUES(?,?)",(THREAD,17))
+            db.execute("INSERT INTO ci_concept_checkpoint VALUES(?,?,?,?)",(THREAD,17,CANDIDATE,b"b"*32))
+            cut = deferred_restart_snapshot(db,THREAD,CANDIDATE,BASE,GEN)
+            self.assertEqual(len(cut["assessed_prefix"]),16)
+            self.assertEqual(cut["receipt"],17)
+            for n, record in enumerate(records):
+                record["phase"] = "initial_process" if n < DEFER_ORDINAL else "restart_process"
+            observed = verify_deferred_restart(records,CANDIDATE,BASE,cut,cut,final)
+            self.assertEqual(observed["next_native_event"],BASE+18)
+            self.assertEqual(observed["deferral_offer_to_restart_offer_ms"],1)
+            with self.assertRaises(AssertionError):
+                verify_deferred_restart(records,CANDIDATE,BASE,cut,dict(cut,receipt=99),final)
+            with self.assertRaises(AssertionError):
+                verify_deferred_restart(records[:17]+records[18:],CANDIDATE,BASE,cut,cut,final)
+            records[17]["phase"] = "initial_process"
+            with self.assertRaises(AssertionError):
+                verify_deferred_restart(records,CANDIDATE,BASE,cut,cut,final)
+            db.execute("UPDATE ci_thread SET version=18")
+            with self.assertRaises(AssertionError):
+                deferred_restart_snapshot(db,THREAD,CANDIDATE,BASE,GEN)
 
     def test_two_pass_receipts_and_measured_offer_bounds(self):
         with closing(sqlite3.connect(":memory:")) as db:

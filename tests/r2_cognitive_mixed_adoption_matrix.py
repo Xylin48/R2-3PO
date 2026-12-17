@@ -245,8 +245,20 @@ def compare_trials(results, corrected, *, full_review=False, defer_review=False,
                         (prior["deferred_event"], prior["deferred_revision"]) or
                         [retry["deferred_event"], retry["deferred_revision"]] != review["roots"][16]):
                     raise ValueError("matched deferred review evidence differs")
+                cut = review.get("restart_cut")
+                if (not cut or cut["before_stop"] != cut["reopened"] or
+                        cut["before_stop"]["event"] != retry["deferred_event"] or
+                        cut["before_stop"]["revision"] != retry["deferred_revision"] or
+                        cut["before_stop"]["receipt"] != retry["deferral_receipt"] or
+                        len(cut["before_stop"]["assessed_prefix"]) != 16 or
+                        cut["next_native_event"] != retry["deferred_event"] + 1 or
+                        [cut["next_native_event"],cut["next_revision"]] != review["roots"][17]):
+                    raise ValueError("durable deferred restart boundary missing")
                 timing = retry["timing"]
                 import math
+                elapsed = cut["deferral_offer_to_restart_offer_ms"]
+                if type(elapsed) not in (float, int) or not math.isfinite(elapsed) or elapsed < 0:
+                    raise ValueError("invalid deferred restart offer interval")
                 names = ("deferred_revisit_lower_ms", "deferred_revisit_upper_ms",
                          "first_to_adoption_offer_ms", "retry_offer_to_revisit_ms")
                 if (any(type(timing[k]) not in (float, int) or not math.isfinite(timing[k]) or timing[k] < 0
