@@ -9,7 +9,7 @@ layout assembly are outside the measured regeneration interval.
 from __future__ import annotations
 
 import argparse
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 import json
 import os
 from pathlib import Path
@@ -22,7 +22,7 @@ import time
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (
     archive, await_condition, build, native_owner_history, native_snapshot,
-    preserve_history, run_case, seed_legacy_diary,
+    preserve_history, ro, run_case, seed_legacy_diary,
 )
 from r2_cognitive_layout_fixture import (
     LAYOUTS, activate_environment, install_layout, layout_flags, physical_paths,
@@ -38,6 +38,29 @@ from r2_cognitive_restore_runtime import audit, canonical_paths, sealed_source_d
 from r2_cognitive_workload_progress import progress
 
 DRIVER = Path("tests/r2_cognitive_native_rebuild.py")
+
+
+def exact_inventory(workspace, flags, generation, ids, *, empty=False):
+    layout = "four-file" if flags["prepared_layout"] else "one-file" if flags["single_layout"] else "three-file"
+    paths = physical_paths(layout)
+    queue_path = workspace / paths["combined" if flags["single_layout"] else "queue"]
+    index_path = workspace / paths["combined" if flags["single_layout"] else
+                                   "episodic" if flags["prepared_layout"] else "index"]
+    with closing(ro(queue_path)) as queue, closing(ro(index_path)) as index:
+        jobs = queue.execute("SELECT native_id,revision,digest,episode,state FROM ci_job "
+                             "WHERE generation=? AND owner=2 AND method=1", (generation,)).fetchall()
+        receipts = index.execute("SELECT native_id,revision,digest,episode FROM ci_turn_receipt "
+                                 "WHERE generation=? AND owner=2 AND method=1", (generation,)).fetchall()
+        if empty:
+            assert not jobs and not receipts
+            assert index.execute("SELECT count(*) FROM ci_episode").fetchone() == (0,)
+            return
+        assert len(jobs) == len(receipts) == len(ids)
+        assert all(row[-1] == 5 for row in jobs)
+        assert {row[:-1] for row in jobs} == set(receipts)
+        assert {row[0] for row in receipts} == ids
+        assert len({row[3] for row in receipts}) == len(ids)
+        assert index.execute("SELECT count(*) FROM ci_episode WHERE kind='conversation_turn'").fetchone() == (len(ids),)
 
 
 def require_empty(workspace, ids, flags):
@@ -90,6 +113,7 @@ def seed(base, url, sanitize, timeout, count):
     assert rows == before_rows and generation
     ids = set(rows)
     require_empty(workspace, ids, layout_flags("three-file"))
+    exact_inventory(workspace, layout_flags("three-file"), generation, ids, empty=True)
     sealed, detached = base / "sealed", base / "detached"
     audit.create_snapshot_set(workspace / "R2", sealed,
                               gameboy_root=workspace / "Devices/GameBoyAdvance",
@@ -116,6 +140,7 @@ def trial(base, layout, detached, manifest, rows, generation, url, sanitize, tim
     owners = native_owner_history(workspace)
     ids = set(rows)
     initial = require_empty(workspace, ids, flags)
+    exact_inventory(workspace, flags, generation, ids, empty=True)
     previous = os.environ.get("R2_TEST_COGNITIVE")
     try:
         os.environ["R2_TEST_COGNITIVE"] = "1"
@@ -157,6 +182,7 @@ def trial(base, layout, detached, manifest, rows, generation, url, sanitize, tim
     validate_shutdown_log(log.read_text(errors="replace"), True)
     final = observe()
     require_complete(final, ids)
+    exact_inventory(workspace, flags, generation, ids)
     assert native_snapshot(workspace) == (rows, generation), "native conversation corpus changed"
     preserve_native_installation(installation, native_installation_receipt(workspace), "rebuild")
     preserve_history(owners, native_owner_history(workspace), "rebuild")
