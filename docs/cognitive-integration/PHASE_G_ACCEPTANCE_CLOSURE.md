@@ -322,3 +322,9 @@ G04-A3 and G09-A10 gained original executable storage recovery at both source- a
 | **Total** | **16** | **27** | **12** |
 
 Source implementation remains 55/55. Acceptance remains 4/11 (36.36%), with G02, G05, G06 and G10 accepted and G12 deferred.
+
+#### First complete matched reasoning repetition
+
+G08-A2 has 3/18 complete original scripted owner trials across DELETE journaling. Each layout completed 53 assessments, 27 synthesis pages, explicit adoption, attributable publication and later experience-driven reconsideration with original refusal/recovery. The source seal, correction forks, actual stdout and resource receipts are in [the matched reasoning evidence](evidence/870tl/README.md#matched-scripted-reasoning-and-focused-delivery-regressions). The remaining WAL and repeated runs belong to the same original plan. Full-host mixed adoption and reviewed pinned-model replay remain distinct.
+
+The registered prepared extended-delivery sanitizer driver initially timed out seeding its two-operation case. Its retry using the same corrected source and the compiled sanitizer checkpoint binaries passed 22/22. The preceding ordinary registered passes and the three other sanitizer registered passes remain covered by the original logs.
