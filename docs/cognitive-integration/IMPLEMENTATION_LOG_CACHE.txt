@@ -13744,3 +13744,6 @@ not compiled or executed. No new workbook acceptance pass. 11/11 identified
 routes remain present; 3/11 scoped acceptance unchanged. Continue original
 formation/reasoning and durable failure-path comparison, including
 prepared reasoning empty/blocked outcome and original continuation checks.
+
+### 2026-12-16 — 870sr: prepared optional reasoning opportunity parity
+Original host consumes actual input-collection attempts returning empty/error (releases selection), rather than falling through to formation; yield retains selection and committed gap counts as progress. Prepared host previously conflated released empty/retry/error with idle/blocked. Added host-only CONSUMED status, preserving detached statuses, pending projection/recovery ownership and progress accounting. Added 16 status/selection cases and explicit one-file recurrent concept-source receipt test. Source reviewed; regressions not executed; no scoped acceptance awarded. G03/G04/G08/G11 remain partial/open as applicable; source routes 11/11, scoped acceptance 3/11. Continue remaining original-host cadence and durable failure parity, then matched native acceptance; full historical reread and native execution outstanding.

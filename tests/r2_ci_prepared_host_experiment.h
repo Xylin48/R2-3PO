@@ -194,7 +194,8 @@ static int r2_prepared_host_reasoning_tick_impl(R2PreparedHostExperiment *h,uint
     if(n!=R2_CI_PREPARED_TICK_INPUT) {
         if(n==R2_CI_PREPARED_TICK_PROGRESS) metric->preparation_progress++;
         r2_ci_reasoning_input_release(&in);
-        return n==R2_CI_PREPARED_TICK_PROGRESS || n==R2_CI_PREPARED_TICK_YIELDED;
+        return n==R2_CI_PREPARED_TICK_PROGRESS || n==R2_CI_PREPARED_TICK_YIELDED ||
+            n==R2_CI_PREPARED_TICK_CONSUMED;
     }
     if(r2_cognitive_scheduler_yield(NULL)) {r2_ci_reasoning_input_release(&in);return 1;}
     int predict=512;

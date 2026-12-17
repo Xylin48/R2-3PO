@@ -47,6 +47,36 @@ static int release_fixture(R2CIPreparedConnections *p,sqlite3 *db,unsigned denie
     if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_rollback_owned(db)) return -1;
     return denied && retained && r2_ci_prepared_aux_connections(p)?0:-1;
 }
+/* Check the exact outcome policy used by the original-host adapter.
+ * This is a status/selection regression, not a native payload failure test. */
+static int reasoning_outcome_fixture(R2CIRecurrent *r)
+{
+    const struct {
+        R2CIPreparedReasonInputStatus input;
+        R2CIPreparedTickStatus detached,host;
+        int retain;
+    } cases[]={
+        {R2_CI_PREPARED_REASON_INPUT_READY,R2_CI_PREPARED_TICK_INPUT,R2_CI_PREPARED_TICK_INPUT,1},
+        {R2_CI_PREPARED_REASON_INPUT_YIELDED,R2_CI_PREPARED_TICK_YIELDED,R2_CI_PREPARED_TICK_YIELDED,1},
+        {R2_CI_PREPARED_REASON_INPUT_PENDING,R2_CI_PREPARED_TICK_BLOCKED,R2_CI_PREPARED_TICK_BLOCKED,1},
+        {R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED,R2_CI_PREPARED_TICK_RECOVERY_REQUIRED,R2_CI_PREPARED_TICK_RECOVERY_REQUIRED,1},
+        {R2_CI_PREPARED_REASON_INPUT_GAP_COMMITTED,R2_CI_PREPARED_TICK_PROGRESS,R2_CI_PREPARED_TICK_PROGRESS,0},
+        {R2_CI_PREPARED_REASON_INPUT_EMPTY,R2_CI_PREPARED_TICK_IDLE,R2_CI_PREPARED_TICK_CONSUMED,0},
+        {R2_CI_PREPARED_REASON_INPUT_RETRY,R2_CI_PREPARED_TICK_BLOCKED,R2_CI_PREPARED_TICK_CONSUMED,0},
+        {R2_CI_PREPARED_REASON_INPUT_ERROR,R2_CI_PREPARED_TICK_BLOCKED,R2_CI_PREPARED_TICK_CONSUMED,0},
+    };
+    for(int host=0;host<=1;host++) for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++) {
+        memset(r,0,sizeof(*r));
+        r->selection.thread=41;
+        r->selection.result=R2_CI_CONCEPT_REFRESH_COMPLETE;
+        R2CIPreparedTickStatus actual=r2_ci_prepared_scheduler_reasoning_outcome(r,cases[i].input,host);
+        if(actual!=(host?cases[i].host:cases[i].detached) ||
+            r->selection.thread!=(cases[i].retain?41:0)) return -1;
+        if(cases[i].retain && r->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return -1;
+    }
+    return 0;
+}
+
 static int recovery_fixture(R2CIPreparedConnections *p,R2CIPreparedScheduler *s,
     R2CIPreparedScheduler *before,const size_t quota[5],Fixture *f)
 {
@@ -157,6 +187,7 @@ int main(int argc,char **argv)
     Fixture f={.p=&p,.native=native};
     R2CIPreparedScheduler *s=calloc(1,sizeof(*s)),*before=calloc(1,sizeof(*before));
     if(!s || !before || r2_ci_prepared_scheduler_init_locked(&p,quota,dir,s)) return 2;
+    if(reasoning_outcome_fixture(&before->core.recurrent)) {fputs("prepared reasoning outcome fixture failed\n",stderr);return 2;}
     if(recovery_fixture(&p,s,before,quota,&f)) {fputs("prepared cleanup fixture failed\n",stderr);return 2;}
     R2CIPreparedSchedulerReport report={0};
     /* A fresh reasoning-disabled host still examines original read-only

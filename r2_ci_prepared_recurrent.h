@@ -25,7 +25,9 @@ typedef enum {
     R2_CI_PREPARED_TICK_ERROR=-1,R2_CI_PREPARED_TICK_IDLE=0,
     R2_CI_PREPARED_TICK_PROGRESS,R2_CI_PREPARED_TICK_BLOCKED,
     R2_CI_PREPARED_TICK_YIELDED,R2_CI_PREPARED_TICK_RECOVERY_REQUIRED,
-    R2_CI_PREPARED_TICK_INPUT
+    R2_CI_PREPARED_TICK_INPUT,
+    /* Optional host opportunity used without committed preparation or inference. */
+    R2_CI_PREPARED_TICK_CONSUMED
 } R2CIPreparedTickStatus;
 typedef struct {
     R2CIRecurrentStep step;

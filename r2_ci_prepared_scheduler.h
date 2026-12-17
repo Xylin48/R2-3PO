@@ -295,6 +295,25 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_scheduler_formation_acc
     return r2_ci_prepared_formation_accept(p,input,decision,read,native,out);
 }
 
+/* Original host consumes an attempted input collection even when no
+ * admissible utterance exists or the selected evidence becomes stale.
+ * Keep that distinct from durable gap progress, idle before collection,
+ * and prepared projection recovery. Detached callers keep old statuses. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_outcome(
+    R2CIRecurrent *r,R2CIPreparedReasonInputStatus n,int host_policy)
+{
+    if(n==R2_CI_PREPARED_REASON_INPUT_READY) return R2_CI_PREPARED_TICK_INPUT;
+    if(n==R2_CI_PREPARED_REASON_INPUT_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
+    if(n==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
+    if(n==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    r2_ci_recurrent_release_concept(r);
+    if(n==R2_CI_PREPARED_REASON_INPUT_GAP_COMMITTED) return R2_CI_PREPARED_TICK_PROGRESS;
+    if(host_policy && (n==R2_CI_PREPARED_REASON_INPUT_EMPTY ||
+        n==R2_CI_PREPARED_REASON_INPUT_RETRY || n==R2_CI_PREPARED_REASON_INPUT_ERROR))
+        return R2_CI_PREPARED_TICK_CONSUMED;
+    return n==R2_CI_PREPARED_REASON_INPUT_EMPTY?R2_CI_PREPARED_TICK_IDLE:R2_CI_PREPARED_TICK_BLOCKED;
+}
+
 /* Host policy is opt-in: preserve original idle cadence, including bounded
  * audit/stage progress before the model interval, and do not reconsider a
  * stable waiting thread. Existing detached direct callers retain their policy. */
@@ -357,13 +376,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     if(!model_due) return R2_CI_PREPARED_TICK_IDLE;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedReasonInputStatus n=r2_ci_prepared_reasoning_input(p,s->core.quota,v,read,native,yield,yield_ctx,out);
-    if(n==R2_CI_PREPARED_REASON_INPUT_READY) return R2_CI_PREPARED_TICK_INPUT;
-    if(n==R2_CI_PREPARED_REASON_INPUT_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
-    if(n==R2_CI_PREPARED_REASON_INPUT_PENDING) return R2_CI_PREPARED_TICK_BLOCKED;
-    if(n==R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
-    r2_ci_recurrent_release_concept(&s->core.recurrent);
-    return n==R2_CI_PREPARED_REASON_INPUT_GAP_COMMITTED?R2_CI_PREPARED_TICK_PROGRESS:
-        n==R2_CI_PREPARED_REASON_INPUT_EMPTY?R2_CI_PREPARED_TICK_IDLE:R2_CI_PREPARED_TICK_BLOCKED;
+    return r2_ci_prepared_scheduler_reasoning_outcome(&s->core.recurrent,n,host_policy);
 }
 static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,

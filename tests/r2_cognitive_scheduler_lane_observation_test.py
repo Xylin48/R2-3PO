@@ -24,6 +24,20 @@ class SchedulerLaneObservationTests(unittest.TestCase):
             self.assertEqual(result["lanes"]["unclassified"]["attempts"], 0)
             self.assertFalse(valid_lane_observation(result, layout, 4))
 
+    def test_single_file_concept_source_is_a_recurrent_receipt(self):
+        layout = "one-file"
+        original = rows(layout)
+        index = LANES[layout].index("concept-source")
+        self.assertEqual(index, 18)
+        original[index] = (f"[R2 Scheduler Lane] layout={layout} lane={index} "
+                           "attempts=1 progress=1 blocked=0 yielded=0")
+        result = scheduler_lane_observation("\n".join(original), True, layout, False, {"units":4})
+        self.assertTrue(valid_lane_observation(result, layout, 4))
+        self.assertEqual(result["lanes"]["concept-source"]["progress"], 1)
+        with self.assertRaises(ValueError):
+            scheduler_lane_observation("\n".join(original[:index]+original[index+1:]),
+                                       True, layout, False, {"units":4})
+
     def test_missing_duplicate_wrong_layout_and_bad_counter(self):
         layout = "four-file"
         original = rows(layout)
