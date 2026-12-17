@@ -16,6 +16,28 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(report["foreground-index"]["page_cache_hit_fraction"],0.5)
         old=summarize_sqlite_profiles(line().replace(" readonly_rows=5",""),True)
         self.assertIsNone(old["native-memory"]["readonly_result_rows"])
+    def test_explicit_transaction_spans_and_legacy_availability(self):
+        suffix = (" transaction_valid=1 transaction_open_start=0 transaction_open_end=1"
+                  " transaction_spans=2 transaction_partial_ends=0 transaction_total_ns=30"
+                  " transaction_max_ns=20 transaction_begin_statement_ns=4")
+        modern = lambda role: line(role).rstrip()+suffix+"\n"
+        report = summarize_sqlite_profiles(modern("native-memory")+modern("foreground-index")+
+                                            modern("foreground-index"), True)
+        measured = report["foreground-index"]["explicit_transactions"]
+        self.assertEqual((measured["transaction_spans"],measured["transaction_total_ns"],
+                          measured["transaction_max_ns"],measured["connections_open_at_end"]),(4,60,20,2))
+        mixed = summarize_sqlite_profiles(modern("native-memory")+modern("foreground-index")+
+                                          line("foreground-index"),True)
+        self.assertIsNone(mixed["foreground-index"]["explicit_transactions"])
+        self.assertEqual(mixed["foreground-index"]["transaction_available"],1)
+        self.assertIsNone(summarize_sqlite_profiles(line(),True)["native-memory"]["explicit_transactions"])
+        for bad in ("transaction_max_ns=31","transaction_partial_ends=1","transaction_valid=2"):
+            key = bad.split("=")[0]
+            import re
+            log = re.sub(key+r"=\d+",bad,modern("native-memory"))
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                summarize_sqlite_profiles(log,True)
+
     def test_unavailable_not_zero(self):
         report=summarize_sqlite_profiles(line(valid=0,cache_valid=0),True)
         self.assertIsNone(report["native-memory"]["profile_totals"])
