@@ -113,6 +113,15 @@ for phase, prefix in (("final", ("sqlite_profiles",)), ("pre_restart", ("restart
             METRICS[f"{phase}_{role}_{key}"] = (*prefix, role, "explicit_transactions", key)
 
 
+from r2_cognitive_sqlite_contention import ROLES as CONTENTION_ROLES
+
+for phase, prefix in (("final", ("sqlite_contention",)),
+                      ("pre_restart", ("restart", "previous_sqlite_contention"))):
+    for role in CONTENTION_ROLES:
+        for key in ("calls", "busy", "locked", "sleeps", "sleep_us", "sleep_ns", "invalid"):
+            METRICS[f"{phase}_{role}_sqlite_{key}"] = (*prefix, "roles", role, key)
+
+
 def get_path(value, path):
     for key in path:
         if not isinstance(value, dict):
