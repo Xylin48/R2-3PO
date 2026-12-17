@@ -17,6 +17,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 
 from r2_cognitive_compatibility_common import archive
 from r2_cognitive_pending_compatibility import compile_fixture
@@ -27,6 +28,8 @@ from r2_cognitive_topology_inventory import index_partition
 from r2_cognitive_split_restore_experiment import verify_cut
 from r2_cognitive_prepared_cut_verification import CURSORS
 from r2_cognitive_layout_measurement import measured
+from r2_cognitive_layout_cost import physical_copy_cost, summarize_costs
+from r2_cognitive_table_image import logical_image
 from r2_cognitive_layout_receipts import LAYOUTS, plan, sha256, summarize, validate_builds, validate_report
 from r2_cognitive_layout_outcome import copy_native_input, native_input_receipt, original, outcome, verify_initial
 
@@ -190,8 +193,10 @@ def execute(base, revision, args):
             seed, snapshot, seal, receipts, operation = seeds[boundary]
             verify_seed(seed, receipts)
             root = base / f"boundary-{boundary}-{journal.lower()}-{repetition}-{layout}"
+            assembly_start = time.monotonic_ns()
             paths, argv, work, index, native, extra, copied = prepare(
                 root, seed, snapshot, layout, binaries, operation, boundary, receipts["native.db"])
+            assembly_ns = time.monotonic_ns() - assembly_start
             entry["native_clone"] = copied
             for filename in paths.values():
                 journal_mode(root / filename, journal)
@@ -216,6 +221,14 @@ def execute(base, revision, args):
             if native_input_receipt(native, journal, entry["native_before"]) != entry["native_after"]:
                 raise ValueError("native input changed during independent final verification")
             entry["outcome"] = observed
+            # Separate from the measured delivery interval. All writers have
+            # exited; preserve the actual final derived physical cut.
+            entry["physical_cost"] = physical_copy_cost(
+                root, paths, root / "physical-cost", audit.snapshot_database, logical_image,
+                layout=layout, assembly_ns=assembly_ns, source_seal=seal["manifest_sha256"])
+            if native_input_receipt(native, journal, entry["native_before"]) != entry["native_after"]:
+                raise ValueError("native input changed during physical cost observation")
+            retain()
             if boundary in references and observed["semantic"] != references[boundary]:
                 raise ValueError("matched layout operation semantics differ")
             references.setdefault(boundary, observed["semantic"])
@@ -226,8 +239,9 @@ def execute(base, revision, args):
             retain()
             print(f"PASS {root.name}: matched original operation", flush=True)
         report["resource_summaries"] = summarize(report["trials"], expected)
+        report["physical_cost_summaries"] = summarize_costs(report["trials"], report["seeds"], required=True)
         report["status"] = "passed"
-        validate_report(report, revision, args.repeat, boundaries, journals, args.sanitize)
+        validate_report(report, revision, args.repeat, boundaries, journals, args.sanitize, require_physical_cost=True)
         validate_builds(report, REPO, base, SOURCES)
     except Exception as error:
         report["status"] = "failed"
@@ -282,7 +296,7 @@ def main():
     # reported inventory. A nominal exit without matching evidence is failure.
     report = json.loads((run / "layout-workload.json").read_text(encoding="utf-8"))
     validate_report(report, revision, args.repeat, args.boundary or (1, 3),
-                    args.journal or ("DELETE", "WAL"), args.sanitize)
+                    args.journal or ("DELETE", "WAL"), args.sanitize, require_physical_cost=True)
     validate_builds(report, candidate, run, SOURCES)
     return 0
 
