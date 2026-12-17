@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import time
 
-from r2_cognitive_model_observation import summarize
+from r2_cognitive_model_observation import read_model_transcript
 from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
 from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary, cross_trial_directory
@@ -45,15 +45,11 @@ def read_json(data):
 
 def select_requests(transcript, trial):
     """Join actual request/control/context receipts, never reconstruct prompts."""
-    raw = Path(transcript).read_bytes()
-    receipt = trial["model_observation"]
-    if receipt["path"] != "model-transcript.json" or sha256(raw) != receipt["sha256"]:
-        raise ValueError("model transcript digest differs")
-    data = read_json(raw)
-    records = data["records"]
-    if (data["format"] != 1 or len(records) != receipt["requests"] or
-            summarize(records) != receipt["phases"]):
-        raise ValueError("model transcript summary differs")
+    transcript = Path(transcript)
+    if transcript.name != "model-transcript.json":
+        raise ValueError("unexpected model transcript path")
+    records, _ = read_model_transcript(transcript.parent, trial["model_observation"],
+                                       historical=True)
     selected = []
     used = set()
     for expected in trial["foreground_requests"]:
