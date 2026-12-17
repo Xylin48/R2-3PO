@@ -228,7 +228,7 @@ def run_revision(repository, revision, driver_args):
                   "driver_exit_code": child.returncode, "result": result,
                   "requested_configuration": expected_configuration,
                   "effective_configuration": effective_configuration,
-                  "transcript_artifacts_retained": expected_configuration["output_dir"] is not None,
+                  "transcript_artifact_retention_requested": expected_configuration["output_dir"] is not None,
                   "acceptance_errors": acceptance_errors(result, effective_configuration,
                                                          artifact_root=artifact_root),
                   "stderr": child.stderr}
