@@ -10,6 +10,7 @@ from r2_cognitive_reproducible_workload import DRIVER, run_revision, acceptance_
 from r2_cognitive_workload_execution import validate_result
 from r2_cognitive_delivery_timeline import DeliveryTimeline
 from r2_cognitive_semantic_backlog_test import empty_report
+from r2_cognitive_reasoning_observation_test import empty_model_observation
 from r2_cognitive_delivery_timeline_test import observation, snapshot, writer_fixture, live_fixture
 from r2_cognitive_workload_receipts import projection_completion
 from copy import deepcopy
@@ -198,6 +199,7 @@ class PinnedWorkloadTests(unittest.TestCase):
                      "template_manifest_sha256": "a" * 64,
                      "delivery_timeline": receipt if enabled else None,
                      "semantic_backlog": empty_report(layout) if enabled else None,
+                     "model_observation": empty_model_observation(),
                      "native_writer": writer, "live_drain": live if enabled else None}
             if layout == "four-file":
                 trial["closed_projection"] = {"acknowledged": 1, "applied": 1, "head": 1,
@@ -228,6 +230,13 @@ class PinnedWorkloadTests(unittest.TestCase):
             del trial["trial"]
             with self.assertRaisesRegex(ValueError, "delivery timeline"):
                 validate_result(trial, True, "poll", "one-file", template)
+        changed = deepcopy(report)
+        changed["results"][1]["model_observation"] = None
+        self.assertIn("matched workload reasoning offer evidence incomplete or inconsistent", acceptance_errors(changed))
+        trial = changed["results"][1].copy()
+        del trial["trial"]
+        with self.assertRaisesRegex(ValueError, "reasoning offer"):
+            validate_result(trial, True, "poll", "one-file", template)
         changed = deepcopy(report)
         changed["results"][1]["semantic_backlog"] = None
         self.assertIn("matched workload semantic backlog evidence incomplete or inconsistent", acceptance_errors(changed))

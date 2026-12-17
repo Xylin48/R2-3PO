@@ -10,6 +10,8 @@ import unittest
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request, comparison_evidence
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_semantic_backlog_test import empty_report
+from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
+from r2_cognitive_reasoning_observation_test import empty_model_observation, full_review_model
 
 ROOT = Path(__file__).resolve().parent
 
@@ -17,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 def load_helpers():
     ns = {"Path": Path, "closing": closing, "sqlite3": sqlite3, "PENDING": 1, "APPLIED": 2, "OBSOLETE": 3,
           "comparison_evidence": comparison_evidence, "valid_semantic_backlog": valid_semantic_backlog,
+          "valid_reasoning_observation": valid_reasoning_observation, "has_completed_review_offer": has_completed_review_offer,
           "ro": lambda path: sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)}
     groups = {
         "r2_cognitive_layout_fixture.py": ("LAYOUTS", "PHYSICAL", "layout_flags", "physical_paths"),
@@ -113,6 +116,7 @@ class SemanticLayoutTests(unittest.TestCase):
         return {"physical_layout": layout, "trial": layout, "enabled": True, "drain_observer": "poll",
                 "common_manifest_sha256": "common", "initial_corpus": {"identity": "same"},
                 "semantic_backlog": empty_report(layout,True),
+                "model_observation": empty_model_observation(),
                 "corpus": corpus, "foreground_requests": [control],
                 "terminal": (3, 0, 0) if corrected else (2, 1, 53),
                 "foreground_recall_receipt": None if corrected else {"candidate": 3, "result": 9, "event": 70},
@@ -130,6 +134,7 @@ class SemanticLayoutTests(unittest.TestCase):
             compare(trials[:2], False)
         for key, value in (("common_manifest_sha256", "different"),
                            ("semantic_backlog", None),
+                           ("model_observation", None),
                            ("initial_corpus", {"identity": "different"}),
                            ("terminal", (1, 1, 53)),
                            ("disputed_followup", {"candidate": 3, "result": 9, "event": 70}),
@@ -155,6 +160,7 @@ class SemanticLayoutTests(unittest.TestCase):
                                          "roots": [[100+n, 1] for n in range(1, 54)],
                                          "synthesis_ranges": [[n, min(n+2, 53)] for n in range(0, 53, 2)],
                                          "candidate": 3}
+            trial["model_observation"] = full_review_model()
         self.assertTrue(compare(trials, False, full_review=True)["matched_corpus_and_foreground_controls"])
         trials[2]["full_host_review"]["roots"][0] = [101, 2]
         with self.assertRaises(ValueError):

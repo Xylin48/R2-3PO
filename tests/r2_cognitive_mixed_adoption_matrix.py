@@ -33,6 +33,7 @@ from r2_cognitive_mixed_extended import (
 )
 from r2_cognitive_model_observation import ModelObservation
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
+from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
 from r2_cognitive_workload_receipts import comparison_evidence
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
@@ -201,6 +202,8 @@ def compare_trials(results, corrected, *, full_review=False, defer_review=False,
         raise ValueError("matched semantic corpus/model controls differ: " + str(compared["mismatches"]))
     baseline = results[0]
     for trial in results:
+        if not valid_reasoning_observation(trial.get("model_observation"), strict=True):
+            raise ValueError("actual semantic reasoning offer evidence incomplete")
         if not valid_semantic_backlog(trial.get("semantic_backlog"), trial["physical_layout"], True):
             raise ValueError("stopped semantic backlog evidence incomplete")
         if trial["common_manifest_sha256"] != baseline["common_manifest_sha256"] or trial["initial_corpus"] != baseline["initial_corpus"]:
@@ -239,6 +242,9 @@ def compare_trials(results, corrected, *, full_review=False, defer_review=False,
                     review["synthesis_ranges"] != reference["synthesis_ranges"] or
                     review["candidate"] != recall["candidate"]):
                 raise ValueError("complete actual-host review evidence differs")
+            if not has_completed_review_offer(trial["model_observation"],review["candidate"],53,
+                                               deferred=defer_review):
+                raise ValueError("completed semantic review was not observed in actual model offer")
             if defer_review:
                 retry = review.get("retry")
                 prior = reference.get("retry")

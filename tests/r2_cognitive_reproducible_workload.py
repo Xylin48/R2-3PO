@@ -19,6 +19,7 @@ import tempfile
 from r2_cognitive_workload_receipts import projection_completion
 from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
+from r2_cognitive_reasoning_observation import valid_reasoning_observation
 from r2_cognitive_workload_scenarios import scenario_coverage
 from r2_cognitive_workload_args import parse_workload_args
 
@@ -132,6 +133,8 @@ def acceptance_errors(result, expected_configuration=None):
             if enabled and not valid_delivery_timeline(trial.get("delivery_timeline"),
                     trial.get("native_writer"), trial.get("live_drain")):
                 errors.append("matched workload delivery timeline incomplete or inconsistent")
+            if not valid_reasoning_observation(trial.get("model_observation"), strict=True, enabled=enabled):
+                errors.append("matched workload reasoning offer evidence incomplete or inconsistent")
             if enabled and not valid_semantic_backlog(trial.get("semantic_backlog"), layout,
                     bool(config.get("restart_before_drain", False))):
                 errors.append("matched workload semantic backlog evidence incomplete or inconsistent")

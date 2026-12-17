@@ -62,6 +62,11 @@ METRICS = {
     "historical_pending_age_since_start_ms": ("delivery_timeline", "summary", "historical_pending_age_since_start_ms"),
     "appended_last_unavailable": ("delivery_timeline", "summary", "unavailable_last"),
     "appended_last_sampled_pending": ("delivery_timeline", "summary", "sampled_pending_last"),
+    **{"reasoning_offer_"+key: ("model_observation","reasoning_offers","summary",key) for key in (
+        "requests","decoded","unavailable","extended_offers","inventory_offers","comparison_pending_offers",
+        "inventory_incomplete_offers","native_sweep_not_validated_offers","max_included_slots",
+        "max_synthesis_page_rows","max_unvisited_roots","max_unassessed_roots","max_deferred_roots",
+        "max_unresolved_roots")},
     **{"semantic_"+key: ("semantic_backlog", "final", key) for key in (
         "candidates", "classification_rows", "cue_rows", "reconciliation_pending_materialized_events",
         "reconciliation_unknown_candidates", "bootstrap_missing_events", "catalogs_with_matching_completed_boundary",

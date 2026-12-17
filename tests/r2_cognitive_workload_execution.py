@@ -14,6 +14,7 @@ import traceback
 from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
 from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
+from r2_cognitive_reasoning_observation import valid_reasoning_observation
 from r2_cognitive_workload_scenarios import scenario_coverage
 
 
@@ -61,6 +62,9 @@ def validate_result(result, enabled, observer, layout=None, template=None):
         raise ValueError("matched workload delivery timeline incomplete or inconsistent")
     if not enabled and result.get("delivery_timeline") is not None:
         raise ValueError("disabled workload reported cognitive delivery evidence")
+    if template is not None and not valid_reasoning_observation(
+            result.get("model_observation"), strict=True, enabled=enabled):
+        raise ValueError("matched workload reasoning offer evidence incomplete or inconsistent")
     if template is not None and enabled and not valid_semantic_backlog(
             result.get("semantic_backlog"), expected_layout, result.get("restart") is not None):
         raise ValueError("matched workload semantic backlog evidence incomplete or inconsistent")

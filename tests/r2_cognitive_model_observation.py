@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import threading
 import time
+from r2_cognitive_reasoning_observation import summarize_reasoning
 
 
 PHASES = ("initialization", "initial_process", "restart_process")
@@ -103,8 +104,10 @@ class ModelObservation:
             # with handler threads. Do not invent a response for canceled work.
             payload = canonical_bytes({"format": 1, "records": self.records})
             phases = summarize(self.records)
+            reasoning = summarize_reasoning(self.records)
         with path.open("xb") as stream:
             stream.write(payload)
         return {"path": path.name, "sha256": hashlib.sha256(payload).hexdigest(),
                 "requests": sum(p["requests"] for p in phases.values()), "phases": phases,
+                "reasoning_offers": reasoning,
                 "scope": "scripted fixture traffic; request/response text bytes, not tokenizer or real-model measurements"}

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from r2_cognitive_model_observation import ModelObservation, summarize
+from r2_cognitive_reasoning_observation import summarize_reasoning, valid_reasoning_observation
 
 
 def request(policy, model="llama3.1:8b", text="café"):
@@ -46,6 +47,8 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(phases["restart_process"]["observed_response_text_bytes"], 0)
             self.assertIsNone(phases["initial_process"]["prompt_tokens"])
             self.assertEqual(summarize(data["records"]), phases)
+            self.assertEqual(summarize_reasoning(data["records"]),receipt["reasoning_offers"])
+            self.assertTrue(valid_reasoning_observation(receipt,strict=True,enabled=False))
             with self.assertRaises(FileExistsError):
                 observer.retain(path)
 
