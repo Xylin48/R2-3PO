@@ -32,6 +32,7 @@ from r2_cognitive_workload_execution import trial_plan, execute_workload
 from r2_cognitive_workload_args import parse_workload_args
 from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_delivery_timeline import DeliveryTimeline, valid_delivery_timeline
+from r2_cognitive_semantic_backlog import snapshot as semantic_snapshot, report as semantic_report
 from r2_cognitive_resource_observation import resources, resource_delta, storage_snapshot
 from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
 from r2_cognitive_scheduler_lane_observation import scheduler_lane_observation, scheduler_aux_observation
@@ -420,6 +421,10 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     assert all(original.get(k) == v for k, v in initial_rows.items())
     assert not set(initial_rows).intersection(historical)
     initial_storage = sample_storage()
+    semantic_samples = []
+    measure_semantics = template is not None and enabled and not legacy_telemetry
+    if measure_semantics:
+        semantic_samples.append(semantic_snapshot(workspace, layout, paths, "initial"))
     os.environ["R2_TEST_COGNITIVE"] = str(int(enabled))
     runtime_env = fixture.runtime_environment(workspace, url, args.context)
     if template is not None:
@@ -560,6 +565,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 stop_trial(process)
                 restart_shutdown_ms = (time.monotonic() - restart_shutdown_started) * 1000
                 restart_closed_storage = sample_storage()
+                if measure_semantics:
+                    semantic_samples.append(semantic_snapshot(workspace, layout, paths, "restart"))
                 previous_log = log_path.read_text(errors="replace")
                 validate_shutdown_log(previous_log, enabled)
                 previous_scheduler = workload_scheduler(previous_log, enabled, layout, legacy_telemetry)
@@ -647,6 +654,8 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             stop_trial(process)
             shutdown_ms = (time.monotonic() - shutdown_started) * 1000
             closed_storage = sample_storage()
+            if measure_semantics:
+                semantic_samples.append(semantic_snapshot(workspace, layout, paths, "final"))
         finally:
             if process.poll() is None:
                 process.kill()
@@ -730,6 +739,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
             "topic_timing": None if legacy_telemetry else summarize_topic(topic_samples),
             "telemetry": "historical-baseline" if legacy_telemetry else "candidate",
             "native_writer": writer, "delivery_timeline": delivery_timeline,
+            "semantic_backlog": semantic_report(layout, semantic_samples) if measure_semantics else None,
             "input_bytes": {"median": statistics.median(prompt_bytes), "max": max(prompt_bytes)},
             "checkpoints": checkpoints, "before_drain": before_drain,
             "restart": restart, "final_progress": final, "live_drain": live_drain,

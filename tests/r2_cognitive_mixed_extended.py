@@ -30,6 +30,7 @@ from r2_cognitive_drain_observation import observe_live_drain
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_layout_fixture import layout_flags, activate_environment, projection_receipt, projection_quiet, physical_paths
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
+from r2_cognitive_semantic_backlog import snapshot as semantic_snapshot, report as semantic_report
 from r2_cognitive_host_review import (review_choice, verify_review, deferred_restart_choice,
     deferred_restart_snapshot, verify_deferred_restart)
 
@@ -629,6 +630,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         assert not (historical & pressure)
         historical.update(pressure)
     original, _ = native_snapshot(workspace)
+    semantic_samples = ([semantic_snapshot(workspace, layout, physical_paths(layout), "initial")]
+                        if common is not None else [])
     initial_corpus = corpus_receipt(original, {"seed": set(wanted_rows), "historical": historical}, generation)
     assert all(original.get(key) == value for key, value in wanted_rows.items())
     assert set(original) == set(wanted_rows) | historical
@@ -799,6 +802,9 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         phase_log = log_path.read_text(errors="replace")
         assert "[R2-3PO shut down.]" in phase_log
         scheduler_reports.append(scheduler_metrics(phase_log, True, layout))
+        if common is not None:
+            semantic_samples.append(semantic_snapshot(workspace, layout, physical_paths(layout),
+                                                      "final" if phase else "restart"))
         preserve_history(accepted, observed_history(), f"mixed-adoption/phase-{phase}")
         if not phase:
             if defer_review:
@@ -880,6 +886,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
             "disputed_followup": disputed_followup, "scheduler_reports": scheduler_reports,
             "feedback_revision_scripted": args.feedback_revision,
             "full_host_review": review_receipt, "source_fault": fault_receipt,
+            "semantic_backlog": semantic_report(layout, semantic_samples) if common is not None else None,
             "closed_projection": projection,
             "progress": observed_progress(cohorts)}
 

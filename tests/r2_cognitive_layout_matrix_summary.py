@@ -62,6 +62,16 @@ METRICS = {
     "historical_pending_age_since_start_ms": ("delivery_timeline", "summary", "historical_pending_age_since_start_ms"),
     "appended_last_unavailable": ("delivery_timeline", "summary", "unavailable_last"),
     "appended_last_sampled_pending": ("delivery_timeline", "summary", "sampled_pending_last"),
+    **{"semantic_"+key: ("semantic_backlog", "final", key) for key in (
+        "candidates", "classification_rows", "cue_rows", "reconciliation_pending_materialized_events",
+        "reconciliation_unknown_candidates", "bootstrap_missing_events", "catalogs_with_matching_completed_boundary",
+        "stored_catalog_dependencies", "stored_catalog_roots", "stored_native_unvisited", "stored_native_unchecked",
+        "active_checkpoint_passes", "active_passes_without_total", "stored_semantic_unvisited",
+        "stored_semantic_unassessed", "stored_semantic_deferred", "stored_semantic_gaps")},
+    **{"semantic_epoch_"+key: ("semantic_backlog", "epoch_total", key) for key in (
+        "global_serial_delta", "shared_barrier_delta", "history_stamp_changed_candidates",
+        "inventory_stamp_changed_candidates", "membership_stamp_changed_candidates",
+        "effective_epoch_changed_candidates", "effective_membership_epoch_changed_candidates")},
 }
 
 # A restart resets the worker's counters. Keep each process interval

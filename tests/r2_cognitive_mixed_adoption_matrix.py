@@ -32,6 +32,7 @@ from r2_cognitive_mixed_extended import (
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
 )
 from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_workload_receipts import comparison_evidence
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
@@ -200,6 +201,8 @@ def compare_trials(results, corrected, *, full_review=False, defer_review=False,
         raise ValueError("matched semantic corpus/model controls differ: " + str(compared["mismatches"]))
     baseline = results[0]
     for trial in results:
+        if not valid_semantic_backlog(trial.get("semantic_backlog"), trial["physical_layout"], True):
+            raise ValueError("stopped semantic backlog evidence incomplete")
         if trial["common_manifest_sha256"] != baseline["common_manifest_sha256"] or trial["initial_corpus"] != baseline["initial_corpus"]:
             raise ValueError("common source corpus/identity differs")
         if corrected:

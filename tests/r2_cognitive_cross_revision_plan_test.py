@@ -7,6 +7,7 @@ from r2_cognitive_cross_revision_plan import (
 )
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_delivery_timeline import DeliveryTimeline
+from r2_cognitive_semantic_backlog_test import empty_report
 from r2_cognitive_delivery_timeline_test import observation, snapshot, writer_fixture, live_fixture
 from r2_cognitive_scheduler_lane_observation import LANES, SCOPE, AUX_SCOPE, OPTIONAL_FIELDS, PROBE_FIELDS
 from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
@@ -84,6 +85,8 @@ def report_fixture(repeat=2, observer="paired", scenario=False):
             trial["live_drain"]["cohorts"]["appended"] = live["cohorts"]["appended"]
             trial["live_drain"]["event_stages"] = live["event_stages"]
             trial["delivery_timeline"] = timeline.report(trial["native_writer"])
+        if enabled and not legacy:
+            trial["semantic_backlog"] = empty_report(layout,scenario)
         if layout == "four-file":
             trial["closed_projection"] = {"acknowledged": 1, "applied": 1, "head": 1,
                 "ack_digest": "c"*64, "applied_digest": "c"*64, "current": True, "current_rows_verified": True}
@@ -140,6 +143,8 @@ class CrossRevisionPlanTests(unittest.TestCase):
             lambda r: r["results"][0].update(topic_timing={"native_selection": {"p95_ms": 0}}),
             lambda r: r["results"][1].update(drained_at_last_live_sample=False),
             lambda r: next(x for x in r["results"] if x["enabled"]).update(delivery_timeline=None),
+            lambda r: next(x for x in r["results"] if x["enabled"] and x["source"] == "candidate").update(semantic_backlog=None),
+            lambda r: next(x for x in r["results"] if x["enabled"] and x["source"] == "candidate")["semantic_backlog"]["final"].update(candidates=1),
             lambda r: next(x for x in r["results"] if x["enabled"])["delivery_timeline"]["summary"].update(acknowledged_last=0),
             lambda r: r["results"][2]["foreground_requests"][-1]["scenario"].update(passed=False),
             lambda r: r["results"][3].update(common_source_preserved=False),

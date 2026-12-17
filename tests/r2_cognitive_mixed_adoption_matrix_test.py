@@ -8,13 +8,15 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request, comparison_evidence
+from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
+from r2_cognitive_semantic_backlog_test import empty_report
 
 ROOT = Path(__file__).resolve().parent
 
 
 def load_helpers():
     ns = {"Path": Path, "closing": closing, "sqlite3": sqlite3, "PENDING": 1, "APPLIED": 2, "OBSOLETE": 3,
-          "comparison_evidence": comparison_evidence,
+          "comparison_evidence": comparison_evidence, "valid_semantic_backlog": valid_semantic_backlog,
           "ro": lambda path: sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)}
     groups = {
         "r2_cognitive_layout_fixture.py": ("LAYOUTS", "PHYSICAL", "layout_flags", "physical_paths"),
@@ -110,6 +112,7 @@ class SemanticLayoutTests(unittest.TestCase):
                                        "messages": [{"role": "user", "content": QUERY}]}, QUERY)
         return {"physical_layout": layout, "trial": layout, "enabled": True, "drain_observer": "poll",
                 "common_manifest_sha256": "common", "initial_corpus": {"identity": "same"},
+                "semantic_backlog": empty_report(layout,True),
                 "corpus": corpus, "foreground_requests": [control],
                 "terminal": (3, 0, 0) if corrected else (2, 1, 53),
                 "foreground_recall_receipt": None if corrected else {"candidate": 3, "result": 9, "event": 70},
@@ -126,6 +129,7 @@ class SemanticLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(trials[:2], False)
         for key, value in (("common_manifest_sha256", "different"),
+                           ("semantic_backlog", None),
                            ("initial_corpus", {"identity": "different"}),
                            ("terminal", (1, 1, 53)),
                            ("disputed_followup", {"candidate": 3, "result": 9, "event": 70}),
