@@ -1,11 +1,13 @@
 """Exercise model observation without starting an R2 process."""
 import hashlib
+from copy import deepcopy
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from r2_cognitive_model_observation import ModelObservation, summarize
+from r2_cognitive_model_observation import (ModelObservation, summarize, canonical_bytes,
+    transcript_receipt, verify_model_transcript)
 from r2_cognitive_reasoning_observation import summarize_reasoning, valid_reasoning_observation
 
 
@@ -51,6 +53,75 @@ class ObservationTests(unittest.TestCase):
             self.assertTrue(valid_reasoning_observation(receipt,strict=True,enabled=False))
             with self.assertRaises(FileExistsError):
                 observer.retain(path)
+
+    def test_reconstructs_exact_retained_transcript(self):
+        observer = ModelObservation("original policy")
+        observer.set_phase("initial_process")
+        first = observer.begin(request("original policy"))
+        observer.finish(first, reply())
+        observer.begin(request("internal associative-memory retrieval planner"))
+        observer.set_phase("restart_process")
+        observer.begin(request("unclassified"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "model-transcript.json"
+            receipt = observer.retain(path)
+            self.assertEqual(verify_model_transcript(root, receipt, "original policy",
+                                                    strict=True, enabled=False), receipt)
+            original = path.read_bytes()
+            # Even a plausible, internally consistent summary must match
+            # the actual transcript. JSON bool/int equality is insufficient.
+            for mutation in (
+                    lambda r: r.update(requests=4),
+                    lambda r: r.update(path="../model-transcript.json"),
+                    lambda r: r["phases"]["initial_process"].update(responses_observed=0),
+                    lambda r: r["phases"]["initial_process"].update(responses_observed=True),
+                    lambda r: r["reasoning_offers"]["summary"].update(requests=1)):
+                changed = deepcopy(receipt)
+                mutation(changed)
+                with self.assertRaises(ValueError):
+                    verify_model_transcript(root, changed, "original policy")
+            path.write_bytes(original + b" ")
+            with self.assertRaises(ValueError):
+                verify_model_transcript(root, receipt, "original policy")
+            path.write_bytes(original)
+            data = json.loads(original)
+            # Recalculate digest and summary after modifying records.
+            # Semantic classification and chronology are independent checks.
+            for mutate in (
+                    lambda r: r[0].update(stage="other"),
+                    lambda r: r[0].update(ordinal=False),
+                    lambda r: r[2].update(phase="initialization"),
+                    lambda r: r[2].update(request_elapsed_ns=-1)):
+                changed = deepcopy(data)
+                mutate(changed["records"])
+                payload = canonical_bytes(changed)
+                path.write_bytes(payload)
+                rebuilt = transcript_receipt(path, changed["records"], payload)
+                with self.assertRaises(ValueError):
+                    verify_model_transcript(root, rebuilt, "original policy")
+            path.unlink()
+            with self.assertRaises(ValueError):
+                verify_model_transcript(root, receipt, "original policy")
+            foreign = root / "foreign.json"
+            foreign.write_bytes(original)
+            path.symlink_to(foreign)
+            with self.assertRaises(ValueError):
+                verify_model_transcript(root, receipt, "original policy")
+
+    def test_historical_metadata_is_not_fabricated(self):
+        observer = ModelObservation("original policy")
+        observer.set_phase("initial_process")
+        observer.begin(request("Review your provisional concept using the supplied historical user utterances"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipt = observer.retain(root / "model-transcript.json")
+            self.assertEqual(verify_model_transcript(root, receipt, "original policy"), receipt)
+            self.assertEqual(receipt["reasoning_offers"]["summary"]["unavailable"], 1)
+            with self.assertRaises(ValueError):
+                verify_model_transcript(root, receipt, "original policy", strict=True)
+            with self.assertRaises(ValueError):
+                verify_model_transcript(root, receipt, "original policy", enabled=False)
 
     def test_stage_and_model_inventory(self):
         observer = ModelObservation("original policy")
