@@ -50,7 +50,7 @@ int main(int argc,char **argv)
     if((argc!=3 && !installed) || argv[1][0]!='/') return 2;
     int measure=installed || !strcmp(argv[2],"measure");
     const char *mode=measure?"finish":argv[2];
-    if(strcmp(mode,"step") && strcmp(mode,"finish") && strcmp(mode,"ack") && strcmp(mode,"read")) return 2;
+    if(strcmp(mode,"step") && strcmp(mode,"finish") && strcmp(mode,"ack") && strcmp(mode,"read") && strcmp(mode,"open")) return 2;
     char work[4096],queue[4096],index[4096],native[4096];
     const char *names[]={"work","queue","index","native.db"};
     char *paths[]={work,queue,index,native};
@@ -58,7 +58,7 @@ int main(int argc,char **argv)
         int n=snprintf(paths[i],sizeof(work),"%s/%s",argv[1],names[i]);
         assert(n>0 && (size_t)n<sizeof(work));
     }
-    Reader reader={.forbid=!strcmp(mode,"ack") || !strcmp(mode,"read")};
+    Reader reader={.forbid=!strcmp(mode,"ack") || !strcmp(mode,"read") || !strcmp(mode,"open")};
     /* Both revisions use the same read-only evidence contract. No native
      * source modification is part of copying, verifying or acknowledging. */
     const char *native_path=installed?argv[3]:native;
@@ -80,7 +80,11 @@ int main(int argc,char **argv)
         }
     }
     assert(scalar(s.work,"SELECT count(*) FROM ci_extended_decision_v1;")==1);
-    if(!strcmp(mode,"read")) {
+    if(!strcmp(mode,"open")) {
+        /* Initialization is a separate upgrade boundary. Do not advance
+         * the accepted operation or consult the native source here. */
+        assert(scalar(s.work,"SELECT state FROM ci_extended_decision_v1;")==1);
+    } else if(!strcmp(mode,"read")) {
         check_result(&s);
     } else {
         R2CIExtendedPending pending={0};
