@@ -23,7 +23,7 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_workload_progress import progress, recent_priority_witness
-from r2_cognitive_model_observation import ModelObservation
+from r2_cognitive_model_observation import ModelObservation, verify_model_transcript
 from r2_cognitive_native_writer import NativeWrite, append_native, summarize_writes
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_scenarios import (HISTORICAL, historical_sources,
@@ -356,6 +356,8 @@ def trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mode
             if failure is None:
                 raise
             failure.add_note("Model transcript retention failed: " + str(error))
+    verify_model_transcript(base, receipt, fixture.CONVERSATION_OPENING,
+                            strict=template is not None and not legacy_telemetry, enabled=enabled)
     result["model_observation"] = receipt
     return result
 
