@@ -179,6 +179,13 @@ class RetryTests(unittest.TestCase):
             self.assertEqual(retry["timing"]["deferred_revisit_upper_ms"],54)
             self.assertEqual(result["assessments"],ROOTS)
             self.assertEqual(result["synthesis_pages"],PAGES)
+            timing = result["pass_timing"]
+            self.assertEqual(timing["final_review_pass"], 2)
+            self.assertEqual([p["first_root_offer_ns"] for p in timing["passes"]], [0,54_000_000])
+            self.assertEqual([p["first_complete_offer_ns"] for p in timing["passes"]], [53_000_000,107_000_000])
+            self.assertEqual([p["first_offer_to_completion_lower_ns"] for p in timing["passes"]], [52_000_000]*2)
+            self.assertEqual([p["first_offer_to_completion_upper_ns"] for p in timing["passes"]], [53_000_000]*2)
+            self.assertEqual(timing["synthesis_to_adoption_offer_ns"],27_000_000)
 
     def test_missing_retry_transport_or_mutated_prior_refused(self):
         with closing(sqlite3.connect(":memory:")) as db:
