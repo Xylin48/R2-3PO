@@ -1,7 +1,10 @@
+#define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_workspace_handoff.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
 static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(r2_ci_scalar(db,s,&n)==0);return n;}
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
@@ -19,10 +22,22 @@ static R2CIRevision refresh(sqlite3 *index,sqlite3 *source,const R2EvidenceKey *
     R2CIRevision r={0};R2EvidenceScopedPage p={0};assert(r2_ci_revision_refresh(index,k,reader,source,&r,&p)==0 && r.status==R2_CI_RESOLVED);
     r2_evidence_scoped_release(&p);return r;
 }
+static void reopen(sqlite3 **db,const char *path)
+{
+    assert(sqlite3_get_autocommit(*db));
+    assert(sqlite3_close(*db)==SQLITE_OK);
+    *db=NULL;
+    assert(sqlite3_open(path,db)==SQLITE_OK);
+}
 int main(void)
 {
     sqlite3 *source=NULL,*index=NULL,*queue=NULL,*checkpoint=NULL;
-    assert(sqlite3_open(":memory:",&source)==SQLITE_OK && sqlite3_open(":memory:",&index)==SQLITE_OK && sqlite3_open(":memory:",&queue)==SQLITE_OK && sqlite3_open(":memory:",&checkpoint)==SQLITE_OK);
+    char dir[]="/tmp/r2-ci-workspace-handoff-XXXXXX";assert(mkdtemp(dir));
+    char ip[256],qp[256],wp[256];
+    assert(snprintf(ip,sizeof(ip),"%s/index",dir)>0);
+    assert(snprintf(qp,sizeof(qp),"%s/queue",dir)>0);
+    assert(snprintf(wp,sizeof(wp),"%s/work",dir)>0);
+    assert(sqlite3_open(":memory:",&source)==SQLITE_OK && sqlite3_open(ip,&index)==SQLITE_OK && sqlite3_open(qp,&queue)==SQLITE_OK && sqlite3_open(wp,&checkpoint)==SQLITE_OK);
     sql(source,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time TEXT,local_time TEXT,monotonic_ms INTEGER,session_id INTEGER,category TEXT,event_type TEXT,summary TEXT,details TEXT,source TEXT,related_event_id INTEGER,memory_saved INTEGER);"
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id INTEGER UNIQUE,user_text TEXT,assistant_text TEXT);"
         "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text TEXT,assistant_text TEXT);"
@@ -57,6 +72,12 @@ int main(void)
     assert(r2_ci_workspace_submit_turn(&w,one,queue,index,reader,source,&again)==R2_CI_HANDOFF_OK && again==job);
     assert(r2_ci_workspace_submit_turn(&w,two,queue,index,reader,source,&job2)==R2_CI_HANDOFF_OK && job2!=job);
     assert(w.count==2 && r2_ci_workspace_find(&w,two)->state==R2_CI_SUSPENDED);
+    /* Queue admission committed: discard the live derived handles and
+       reload the workspace checkpoint before claiming any queued job. */
+    reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
+    w=saved;
+    assert(r2_ci_workspace_submit_turn(&w,one,queue,index,reader,source,&again)==R2_CI_HANDOFF_OK && again==job);
     R2CIJobPage page={0};int changes=sqlite3_total_changes(queue);
     assert(r2_ci_job_page(queue,R2_CI_JOB_PENDING,0,INT64_MAX,1,&page)==0 && page.count==1 && page.has_more && page.jobs[0].id==job);
     assert(r2_ci_job_page(queue,R2_CI_JOB_PENDING,page.next_after,INT64_MAX,1,&page)==0 && page.count==1 && !page.has_more && page.jobs[0].id==job2);
@@ -71,6 +92,14 @@ int main(void)
     sql(index,"UPDATE ci_source_revision SET observation=4 WHERE owner=2 AND native_id=1;");
     assert(r2_ci_workspace_retire_bound_turn(&w,one,checkpoint,queue,index,job,reader,source)==R2_CI_HANDOFF_STALE && w.count==2);
     do {latest=refresh(index,source,&k);} while(latest.observation<ack.input.observation);
+    /* The destination episode and ACK are committed, but the original
+       workspace item is still durable. Reopen before attempting retirement. */
+    reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
+    w=saved;
+    assert(r2_ci_job_read(queue,job,&j)==1 && j.state==R2_CI_JOB_ACKED && j.attempt==ack.attempt);
+    assert(scalar(index,"SELECT count(*) FROM ci_episode;")==1);
+    sql(index,"CREATE TEMP TABLE saved_target AS SELECT token FROM ci_consolidation_meta;");
     sql(queue,"CREATE TEMP TABLE saved_queue AS SELECT token FROM ci_queue_meta;");
     sql(index,"CREATE TEMP TABLE saved_receipts AS SELECT * FROM ci_turn_receipt;");
     struct {sqlite3 *db;const char *mutate,*restore;R2CIHandoffResult expected;} faults[]={
@@ -94,10 +123,16 @@ int main(void)
     sql(checkpoint,"CREATE TRIGGER block_retirement BEFORE DELETE ON ci_workspace_item BEGIN SELECT RAISE(ABORT,'fixture'); END;");
     assert(r2_ci_workspace_retire_bound_turn(&w,one,checkpoint,queue,index,job,reader,source)==R2_CI_HANDOFF_ERROR && w.count==2);
     assert(r2_ci_workspace_load(checkpoint,&saved)==0 && r2_ci_workspace_equal(&saved,&w));
+    reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
+    w=saved;
     sql(checkpoint,"DROP TRIGGER block_retirement;");
     assert(r2_ci_workspace_retire_bound_turn(&w,one,checkpoint,queue,index,job,reader,NULL)==R2_CI_HANDOFF_UNAVAILABLE && w.count==2);
     assert(r2_ci_workspace_retire_bound_turn(&w,one,checkpoint,queue,index,job,reader,source)==R2_CI_HANDOFF_OK && w.count==1);
     assert(r2_ci_workspace_load(checkpoint,&saved)==0 && r2_ci_workspace_equal(&saved,&w) && saved.items[0].id==two);
+    reopen(&checkpoint,wp);reopen(&queue,qp);reopen(&index,ip);
+    assert(!r2_ci_workspace_load(checkpoint,&saved) && r2_ci_workspace_equal(&saved,&w));
+    w=saved;
     assert(sqlite3_total_changes(source)==writes && scalar(source,"SELECT count(*) FROM r2_log_events;")==2 && scalar(index,"SELECT count(*) FROM ci_episode;")==1);
     assert(r2_ci_job_claim(queue,job2,&j)==0 && r2_ci_job_process(queue,index,&j,reader,source)==0);
     sql(source,"UPDATE r2_log_pending_conversations SET assistant_text='corrected' WHERE event_id=2;");
@@ -109,5 +144,6 @@ int main(void)
     assert(r2_ci_workspace_retire_bound_turn(&w,two,checkpoint,queue,index,again,reader,source)==R2_CI_HANDOFF_OK && !w.count);
     assert(scalar(index,"SELECT count(*) FROM ci_episode;")==2 && scalar(index,"SELECT count(*) FROM ci_turn_receipt;")==3);
     assert(sqlite3_close(checkpoint)==SQLITE_OK && sqlite3_close(queue)==SQLITE_OK && sqlite3_close(index)==SQLITE_OK && sqlite3_close(source)==SQLITE_OK);
-    puts("Cognitive workspace consolidation handoff fixture passed.");return 0;
+    assert(!unlink(wp) && !unlink(qp) && !unlink(ip) && !rmdir(dir));
+    puts("Cognitive workspace consolidation handoff disk-reopen fixture passed.");return 0;
 }
