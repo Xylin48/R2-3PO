@@ -109,7 +109,7 @@ def fixture_plan(root: Path):
         raise ValueError("no cognitive runtime fixtures found")
     external = archive_owners(root)
     jobs = prepared_jobs()
-    jobs.append(Job(SINGLE, "single-file", (SINGLE, PREPARE, SEED)))
+    jobs.append(Job(SINGLE, "single-file", (SINGLE, PREPARE, SEED, BOUNDED, CUMULATIVE)))
     registered_drivers = {job.driver for job in jobs if job.driver}
     found_drivers = {path.name for path in tests.glob("r2_cognitive_prepared_*runtime.py")}
     found_drivers.update(path.name for path in tests.glob("r2_cognitive_group_receipt_cross_language.py"))
