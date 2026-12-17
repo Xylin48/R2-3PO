@@ -11,6 +11,7 @@ from r2_cognitive_workload_execution import validate_result
 from r2_cognitive_delivery_timeline import DeliveryTimeline
 from r2_cognitive_semantic_backlog_test import empty_report
 from r2_cognitive_reasoning_observation_test import empty_model_observation
+from r2_cognitive_model_observation import ModelObservation, ORIGINAL_CONVERSATION_OPENING
 from r2_cognitive_delivery_timeline_test import observation, snapshot, writer_fixture, live_fixture
 from r2_cognitive_workload_receipts import projection_completion
 from copy import deepcopy
@@ -219,6 +220,36 @@ class PinnedWorkloadTests(unittest.TestCase):
                                  "mismatches": [], "matched_initialized_seed": True,
                                  "closed_projection": projection_completion(results)}}
         self.assertEqual(acceptance_errors(report), [])
+        # Report-only historical checks remain distinct from the actual
+        # archived acceptance path, which must reconstruct every transcript.
+        with tempfile.TemporaryDirectory() as artifacts:
+            root = Path(artifacts)
+            retained = deepcopy(report)
+            for trial in retained["results"]:
+                layout = trial["physical_layout"]
+                base = root / "1" / (layout + "-poll" if trial["enabled"] else "disabled")
+                base.mkdir(parents=True)
+                observer = ModelObservation(ORIGINAL_CONVERSATION_OPENING)
+                trial["model_observation"] = observer.retain(base / "model-transcript.json")
+                standalone = trial.copy()
+                del standalone["trial"]
+                validate_result(standalone, trial["enabled"], "poll", layout, template,
+                                artifact_root=base)
+            self.assertEqual(acceptance_errors(retained, artifact_root=root), [])
+            target = root / "1" / "one-file-poll" / "model-transcript.json"
+            original = target.read_bytes()
+            target.write_bytes(original + b" ")
+            self.assertTrue(any("retained model transcript verification failed" in error
+                                for error in acceptance_errors(retained, artifact_root=root)))
+            standalone = retained["results"][1].copy()
+            del standalone["trial"]
+            with self.assertRaisesRegex(ValueError, "transcript digest"):
+                validate_result(standalone, True, "poll", "one-file", template,
+                                artifact_root=target.parent)
+            target.write_bytes(original)
+            target.unlink()
+            self.assertTrue(any("retained model transcript verification failed" in error
+                                for error in acceptance_errors(retained, artifact_root=root)))
         for mutate in (lambda t: t.pop("delivery_timeline"),
                        lambda t: t["delivery_timeline"]["summary"].update(acknowledged_last=1),
                        lambda t: t["native_writer"]["windows"][0].update(event_ids=[99])):
