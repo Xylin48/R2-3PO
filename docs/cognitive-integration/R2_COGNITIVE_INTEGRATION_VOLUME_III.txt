@@ -831,3 +831,83 @@ to discover when we have failed to establish them. No new runtime
 database, coordinator or model behavior was implemented in this
 documentation work. All proposed experiments await execution.
 =======================================================================
+
+=======================================================================
+DATED COMPANION NOTE — 17 DECEMBER 2026
+Phase G verification and acceptance boundary, through Audit 870td
+=======================================================================
+
+This note updates execution guidance for §§09, 11–14 without replacing
+the historical design or changing any experimental acceptance criterion.
+Evidence anchor: ffdf427558f5e33c3e984a13a1216e064913984e.
+
+Current execution authorities (same directory):
+  PHASE_G_SOURCE_OBLIGATIONS.md — fixed 55 source deliverables.
+  PHASE_G_ACCEPTANCE_CLOSURE.md — fixed gate/prerequisite inventory.
+  PHASE_G_STORAGE_EVALUATION.md — original gate criteria and drivers.
+  IMPLEMENTATION_LOG_CACHE.txt — dated implementation/execution records.
+
+Source deliverables: 55/55 identified; provisional, not certification.
+Scoped acceptance: 3/11 (27.27%); G05, G06, G10 scoped passes.
+G01/G07/G11 open; G02/G03/G04/G08/G09 partial; G12 deferred.
+Do not equate the separate 55 acceptance prerequisite groups with the
+55 source deliverables or count fixture runs as closed gates.
+
+G02 native catalog: recorded detached evidence through 870td
+  Reward, Addiction, base memory, Diary, original Life Log lifecycle,
+  Sensory Journal, Fridge and existing Alternate-Self storage owners
+  have executed in isolated ordinary and sanitizer scopes.
+  The most recent workload records ten successful binary runs.
+  Four of five native database files have been produced.
+  The observed memory catalog reached 37 tables and 43 resolved FK
+  edges, with zero reported catalog compilation failures. This is
+  not the complete candidate installation or a full-host result.
+  Raw scratch evidence remains local to the executing environment;
+  committed source/binary/evidence digests are not the raw artifacts.
+
+Source-traced continuation order
+  Reality.c (blob 204e231e2820d22313ad2ae742114d48e08fe2c8),
+  r2_reality_init beginning at line 3452:
+    actual path/open/durability configuration; schema and legacy
+    migrations; authoritative seed state and wallet initialization;
+    Fridge initialization and mirrors; interrupted inventory and
+    purchase recovery; transactional world-clock catch-up; location
+    validation; Addiction initialization and named location replay.
+    Complete remaining initializer and shutdown dependencies using
+    original functions. A clean run does not certify nonempty
+    legacy or interrupted-journal recovery.
+  r2.c (blob cd30223c3ae34fb4a477a73c46f57601aebaa2fa),
+  lines 19435–19870:
+    native directory lock and set verification precede memory/Diary;
+    Life Log, Hands recovery, sensory indexing, diary/reflection
+    replay, reward/diary history reconciliation precede Reality.
+    mark_initialized_database_set follows Reality, BEFORE Eyes/Ears,
+    Visual, existing Alternate-Self and Imagination initialization.
+    Startup context and restored dialogue precede worker startup;
+    bound cognitive scheduler startup follows the Hands/diary workers.
+    Therefore the native set marker is not proof of a complete
+    initialized catalog, nor evidence of full host readiness.
+    Detached execution order must not be passed off as this sequence.
+
+G02 closure predicate (unchanged):
+  tests/r2_cognitive_topology_report.py
+  blob 8e2040c679b51d64bc38643fac4f585196f63fca
+  verifies the snapshot under native/snapshot locks, requires all
+  three derived roles and all five native owners, compares exact
+  original runtime declarations and application boundaries, requires
+  complete native schema observations, and revalidates the manifest.
+  The actual qualifying initialized sealed artifact, exact source
+  provenance and successful report verdict remain mandatory.
+  Do not fabricate a provisioning marker, witness, or seal to
+  promote detached initializer output to full-host evidence.
+
+Next: finish independent Reality/Visual and reconciliation work,
+  then native provisioning/witness and bound derived initialization
+  in their applicable original order. Retain exact evidence and use
+  the original seal/catalog route when a qualifying artifact exists.
+  Record progress against existing G02 prerequisite IDs; do not
+  create additional criteria or substitute this note for execution.
+
+No physical R2 run, deployment, topology choice, main merge or
+deferred subsystem integration is authorized by this note.
+=======================================================================
