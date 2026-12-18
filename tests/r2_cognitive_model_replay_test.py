@@ -218,6 +218,30 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "measurement receipt differs"):
             select_requests(transcript, dict(trial, model_observation=receipt))
 
+    def test_refuses_reordered_or_undeclared_foreground_transport(self):
+        transcript = self.root / "1" / "disabled" / "model-transcript.json"
+        trial = self.report["results"][0]
+        original = json.loads(transcript.read_bytes())
+        for fault in ("reordered", "extra"):
+            with self.subTest(fault=fault):
+                data = deepcopy(original)
+                records = data["records"]
+                if fault == "reordered":
+                    records[0]["request"], records[1]["request"] = (
+                        records[1]["request"], records[0]["request"])
+                else:
+                    extra = deepcopy(records[0])
+                    extra["request"]["messages"][-1]["content"] = "Unexpected extra foreground exchange."
+                    records.insert(1, extra)
+                    for ordinal, record in enumerate(records):
+                        record["ordinal"] = ordinal
+                payload = canonical_bytes(data)
+                transcript.write_bytes(payload)
+                changed = dict(trial, model_observation=transcript_receipt(
+                    transcript, records, payload))
+                with self.assertRaisesRegex(ValueError, "foreground transport inventory or order differs"):
+                    select_requests(transcript, changed)
+
     def test_refuses_modified_derived_scenario_context(self):
         transcript = self.root / "1" / "disabled" / "model-transcript.json"
         trial = deepcopy(self.report["results"][0])
