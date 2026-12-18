@@ -19,7 +19,8 @@ import time
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
-                                       preserve_history, ro, run_case)
+                                       native_owner_history, preserve_history, ro, run_case)
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
 from r2_cognitive_installed_native_seed import template_receipt, verify_installed_seed
 from r2_cognitive_native_installation_receipt import (INITIALIZED, OWNERS, native_installation_receipt,
                                                       preserve_native_installation)
@@ -634,8 +635,19 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         raise ValueError("source fault requires the selected private pre-publication seed")
     expected = OBSOLETE if fault else APPLIED
     source_before = source_basis_receipt(workspace, layout, generation, first_root) if fault else None
+    original_conversations = native_conversation_receipt(workspace) if common is not None else None
+    original_owners = native_owner_history(workspace) if common is not None else None
     wanted_rows = (inject_seed_source_fault(workspace, first_root, initial_rows, generation, fault)
                    if fault else initial_rows)
+    if common is not None:
+        # Only the deliberately selected root can change. All remaining
+        # archive IDs, metadata, allocation high-water and owner rows survive.
+        preserved = {**original_conversations, "records": [row for row in original_conversations["records"]
+                     if not fault or row["event_id"] != first_root]}
+        current_conversations = native_conversation_receipt(workspace)
+        preserve_conversation_receipt(preserved, current_conversations, "mixed-adoption/source-fault")
+        assert current_conversations["sequences"] == original_conversations["sequences"]
+        assert native_owner_history(workspace) == original_owners
     historical = append_corpus(workspace, "historical", 0, args.history)
     if args.crowd_recall:
         pressure = seed_recall_pressure(workspace)
@@ -644,7 +656,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     original, _ = native_snapshot(workspace)
     semantic_samples = ([semantic_snapshot(workspace, layout, physical_paths(layout), "initial")]
                         if common is not None else [])
-    initial_corpus = corpus_receipt(original, {"seed": set(wanted_rows), "historical": historical}, generation)
+    initial_cohorts = {"seed": set(wanted_rows), "historical": set(historical)}
+    initial_corpus = corpus_receipt(original, initial_cohorts, generation)
     assert all(original.get(key) == value for key, value in wanted_rows.items())
     assert set(original) == set(wanted_rows) | historical
     cohorts = {"historical": historical | set(wanted_rows), "appended": set(), "foreground": set()}
@@ -818,6 +831,11 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
             semantic_samples.append(semantic_snapshot(workspace, layout, physical_paths(layout),
                                                       "final" if phase else "restart"))
         preserve_history(accepted, observed_history(), f"mixed-adoption/phase-{phase}")
+        if common is not None:
+            stopped_conversations = native_conversation_receipt(workspace)
+            preserve_conversation_receipt(current_conversations, stopped_conversations, f"mixed-adoption/phase-{phase}")
+            current_conversations = stopped_conversations
+            preserve_history(original_owners, native_owner_history(workspace), f"mixed-adoption/phase-{phase}")
         if not phase:
             if defer_review:
                 assert read_deferred_cut() == deferred_cut
@@ -886,6 +904,9 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     assert len(controls) == len(markers) and {item["marker"] for item in controls} == markers
     return {"physical_layout": layout, "initial": initial, "pending_at_restart": at_restart, "terminal": final,
             "initial_corpus": initial_corpus, "corpus": final_corpus, "foreground_requests": controls,
+            "initial_native_cohorts": {name: sorted(ids) for name, ids in initial_cohorts.items()},
+            "native_cohorts": {name: sorted(ids) for name, ids in cohorts.items()},
+            "native_conversations": current_conversations if common is not None else None,
             "installed_native_seed": installed,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
             "foreground_recall_receipt": recall_receipt,
