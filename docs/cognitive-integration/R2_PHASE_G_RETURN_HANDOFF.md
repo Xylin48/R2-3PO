@@ -6,23 +6,25 @@
 | --- | --- |
 | Repository | Xylin48/R2-3PO |
 | Active branch | `phase-g/migration-resource-evaluation-2026-12-13` |
-| Audit and commit | 8710 · `2ad6b06b3c789e3a7ffaf00d84069d6fa6487512` |
+| Audit and source commit | 8711 · `0d263fa5c90140adbf2827fe35416ead61130844` |
 | Source implementation | 55/55 · 100% |
 | Formal acceptance | 4/11 · 36.36% · G02, G05, G06, G10 |
 | Prerequisite ledger | 25 executed · 18 partial · 12 blocked |
 | Deferred | G12 |
 
-The GitHub branch matched this commit when the handoff was written. Reconcile a newer branch tip before carrying these counts or findings forward. Recent changes were verified by source inspection and static checks. Formal acceptance still requires the original evidence specified by the workbook.
+The source anchor is the revision above; this handoff and ledger follow it as documentation. Reconcile newer branch work before carrying these counts forward. Audit 8711 used manual source and committed diff inspection only; local syntax/import checks, builds and all executable acceptance remain due. No new acceptance credit was awarded.
 
 Use `READ_FIRST.txt`, the five original Cognitive Integration workbook volumes, the implementation history and log, and the current code. The acceptance closure ledger lists the exact 30 open prerequisites. The native handoff gives the existing runners, the frozen historical baseline and the shared closure order.
 
-[Verified commit](https://github.com/Xylin48/R2-3PO/commit/2ad6b06b3c789e3a7ffaf00d84069d6fa6487512) · [Acceptance ledger](https://github.com/Xylin48/R2-3PO/blob/2ad6b06b3c789e3a7ffaf00d84069d6fa6487512/docs/cognitive-integration/PHASE_G_ACCEPTANCE_CLOSURE.md) · [Native closure sequence](https://github.com/Xylin48/R2-3PO/blob/2ad6b06b3c789e3a7ffaf00d84069d6fa6487512/docs/cognitive-integration/PHASE_G_NATIVE_HANDOFF.md#current-phase-g-closure-sequence)
+[Verified commit](https://github.com/Xylin48/R2-3PO/commit/0d263fa5c90140adbf2827fe35416ead61130844) · [Acceptance ledger](https://github.com/Xylin48/R2-3PO/blob/phase-g/migration-resource-evaluation-2026-12-13/docs/cognitive-integration/PHASE_G_ACCEPTANCE_CLOSURE.md) · [Native closure sequence](https://github.com/Xylin48/R2-3PO/blob/phase-g/migration-resource-evaluation-2026-12-13/docs/cognitive-integration/PHASE_G_NATIVE_HANDOFF.md#current-phase-g-closure-sequence)
 
 ## Next source operation
 
-Start with the qualifying restoration path for **G07-A2 through A4**, which supplies the original action and linked Diary evidence also needed by G04-A5. Follow `r2_cognitive_full_native_checkpoint.py::_execute_archive` into `r2_cognitive_prepared_set_checkpoint_runtime.py::_run` and the stopped-state verifier. Trace the originating turn, physical action file and linked Diary record into the seal and through the selected restoration cuts. Check that the planned ordinary and sanitizer cases consume that qualifying input, that the restore compares the exact native identities and bytes, and that a stale or incomplete receipt cannot pass. Use the original workbook conditions to bound this check. Correct a demonstrated defect in place, retrace affected callers, and record the affected prerequisite. If the source already meets the contract, leave the ledger entry pending its required execution and advance.
+Audit 8711 corrected G07 qualifying restoration, G04/G09 restored projection, G01 action continuity and G11 replay context verification. See the latest audit in the acceptance ledger for all four source commits and their scope. Preserve the 30 open prerequisite statuses.
 
-Then resolve any specific source questions in the other open groups below. The workbook is the priority. Preserve qualifying evidence and avoid reopening completed paths unless a concrete defect or relevant source change puts the evidence in question.
+Resume at **G03-A2/A3, G04-A2/A4, G08-A1/A4** in `tests/r2_cognitive_prepared_host_runtime.py::matched_foreground`, `rollback_original` and their caller `exercise`. Carry the originating action qualification from the common source into each matched workspace; capture the new matched-layout action and linked Diary immediately after the enabled stop. Recheck exact witnesses and physical file identities through restart and archived/ambiguous recall, pass those receipts into rollback, and establish unchanged source and independent restored action identities. Existing final content checks alone do not establish this continuity. The attempted connector update failed and this operation remains unfinished.
+
+Work Mode: first statically verify the Audit 8711 source changes and their callers, particularly `r2_cognitive_full_native_checkpoint.py::_execute_archive` -> `r2_cognitive_prepared_set_checkpoint_runtime.py::_run` -> `resume_extended`, the qualifying receipt helper, compatibility cases and replay selector. Do not execute R2 or acceptance workloads without the user's authorization. Then complete the matched host source operation above and move to the next independently actionable original ledger condition. Once the workbook/source are agreed ready, follow the native closure sequence, beginning with combined G01 compatibility. No replacement acceptance matrix or new gates.
 
 ## Preserve these checkpoints
 
