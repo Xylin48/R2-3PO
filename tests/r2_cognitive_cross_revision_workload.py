@@ -34,6 +34,7 @@ from r2_cognitive_workload_receipts import (
     comparison_evidence, projection_completion, verify_retained_original_action,
 )
 from r2_cognitive_model_observation import verify_model_transcript
+from r2_cognitive_cache_protocol import verify_retained_cache
 
 DRIVER = Path("tests/r2_cognitive_cross_revision_workload.py")
 
@@ -222,6 +223,7 @@ def main():
         trial_root = cross_trial_directory(run, entry)
         trial_result = report["results"][entry["result_index"]]
         verify_retained_original_action(trial_root, trial_result.get("original_action_sha256", action_sha256))
+        verify_retained_cache(trial_root, trial_result)
         verify_model_transcript(trial_root, trial_result["model_observation"],
                                 fixture.CONVERSATION_OPENING, strict=entry["source"] != "baseline",
                                 enabled=entry["enabled"])

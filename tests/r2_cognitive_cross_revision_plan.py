@@ -123,15 +123,13 @@ def evaluate_cross_revision(report, expected_config, revisions):
         if entry.get("cache_state") != cache_state or trial.get("cache_state") != cache_state:
             return errors + ["completed trial cache identity differs"]
         if cache_state is not None:
-            from r2_cognitive_cache_protocol import established_cache
+            from r2_cognitive_cache_protocol import cache_matches_storage
             from r2_cognitive_query_plan_workload import query_plan_errors
-            if (not established_cache(trial.get("cache_start"), cache_state) or
-                    trial["cache_start"]["storage_scope_sha256"] != get_path(trial, ("initial_storage", "storage_scope_sha256"))):
+            if not cache_matches_storage(trial.get("cache_start"), cache_state, trial.get("initial_storage")):
                 errors.append("initial database cache not established: " + str(wanted))
-            if expected_config["restart_before_drain"] and (not established_cache(
-                    get_path(trial, ("restart", "cache_start")), cache_state) or
-                    get_path(trial, ("restart", "cache_start", "storage_scope_sha256")) !=
-                    get_path(trial, ("restart", "previous_closed_storage", "storage_scope_sha256"))):
+            if expected_config["restart_before_drain"] and not cache_matches_storage(
+                    get_path(trial, ("restart", "cache_start")), cache_state,
+                    get_path(trial, ("restart", "previous_closed_storage"))):
                 errors.append("restart database cache not established: " + str(wanted))
             event = trial.get("query_native_event")
             if query_event is None:

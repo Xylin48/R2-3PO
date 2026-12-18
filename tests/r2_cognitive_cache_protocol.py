@@ -6,6 +6,7 @@ The result says what was observed immediately before launch; it does not
 claim kernel, executable, SQLite connection or real-model cache control.
 """
 import ctypes
+import json
 import mmap
 import os
 from pathlib import Path
@@ -164,3 +165,35 @@ def established_cache(receipt, state):
     pages, resident = sum(row["pages"] for row in files), sum(row["resident_pages"] for row in files)
     return (receipt["pages"] == pages and receipt["resident_pages"] == resident and
             resident == (pages if state == "warm" else 0))
+
+
+def cache_matches_storage(receipt, state, storage):
+    """Bind complete residency to the same stopped database payload inventory."""
+    if (not established_cache(receipt, state) or type(storage) is not dict or
+            not storage.get("storage_scope_sha256") or
+            receipt.get("storage_scope_sha256") != storage["storage_scope_sha256"]):
+        return False
+    sizes = {"main": 0, "wal": 0, "journal": 0}
+    for row in receipt["files"]:
+        kind = "wal" if row["path"].endswith("-wal") else (
+            "journal" if row["path"].endswith("-journal") else "main")
+        sizes[kind] += row["bytes"]
+    return all(type(storage.get(f"sqlite_{kind}_bytes")) is int and
+               storage[f"sqlite_{kind}_bytes"] == size for kind, size in sizes.items())
+
+
+def verify_retained_cache(root, trial):
+    """Check the original prelaunch observations after the archived child exits."""
+    if trial.get("cache_state") is None:
+        return
+    phases = [("initial", trial["cache_start"])]
+    if trial.get("restart") is not None:
+        phases.append(("restart", trial["restart"]["cache_start"]))
+    for phase, expected in phases:
+        path = Path(root).absolute() / (phase + "-cache.json")
+        if not path.is_file() or any(part.is_symlink() for part in (path, *path.parents)):
+            raise ValueError(f"missing or aliased {phase} database cache observation")
+        observed = json.loads(path.read_text(encoding="utf-8"))
+        if json.dumps(observed, sort_keys=True, allow_nan=False) != json.dumps(
+                expected, sort_keys=True, allow_nan=False):
+            raise ValueError(f"retained {phase} database cache observation differs")

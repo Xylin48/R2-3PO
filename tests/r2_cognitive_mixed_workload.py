@@ -424,7 +424,6 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     sources = historical_sources(original, historical) if scenario_mix else None
     assert all(original.get(k) == v for k, v in initial_rows.items())
     assert not set(initial_rows).intersection(historical)
-    initial_storage = sample_storage()
     semantic_samples = []
     measure_semantics = template is not None and enabled and not legacy_telemetry
     if measure_semantics:
@@ -472,6 +471,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
 
     log_path = base / "trial.log"
     with log_path.open("w") as log, ThreadPoolExecutor(max_workers=1) as writer:
+        initial_storage = sample_storage()
         cache_start = prepare_cache("initial")
         process_started = time.monotonic()
         process = subprocess.Popen([str(binary)], cwd=workspace, env=runtime_env,
@@ -568,7 +568,6 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 restart_shutdown_started = time.monotonic()
                 stop_trial(process)
                 restart_shutdown_ms = (time.monotonic() - restart_shutdown_started) * 1000
-                restart_closed_storage = sample_storage()
                 if measure_semantics:
                     semantic_samples.append(semantic_snapshot(workspace, layout, paths, "restart"))
                 previous_log = log_path.read_text(errors="replace")
@@ -580,6 +579,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
                 model_observer.set_phase("restart_process")
                 log_path = base / "restart.log"
                 with log_path.open("w") as restart_log:
+                    restart_closed_storage = sample_storage()
                     restart_cache = prepare_cache("restart")
                     started = time.monotonic()
                     process = subprocess.Popen(
