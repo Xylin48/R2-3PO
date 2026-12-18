@@ -26,7 +26,7 @@ def load_helpers():
         "r2_cognitive_compatibility.py": ("native_snapshot",),
         "r2_cognitive_mixed_extended.py": ("semantic_path", "adoption_state", "extended_status", "feedback_delivery",
             "MALFORMED_SOURCE_PREFIX", "MALFORMED_SOURCE", "source_basis_receipt",
-            "inject_seed_source_fault", "verify_source_fault"),
+            "inject_seed_source_fault", "verify_source_fault", "verify_fault_conversations"),
         "r2_cognitive_mixed_adoption_matrix.py": ("compare_trials",),
     }
     for filename, names in groups.items():
@@ -115,6 +115,8 @@ class SemanticLayoutTests(unittest.TestCase):
                                        "messages": [{"role": "user", "content": QUERY}]}, QUERY)
         return {"physical_layout": layout, "trial": layout, "enabled": True, "drain_observer": "poll",
                 "common_manifest_sha256": "common", "initial_corpus": {"identity": "same"},
+                "post_fault_native_conversations": {"sequences": {"r2_log_events": 70}, "records": []},
+                "initial_native_conversations": {"sequences": {"r2_log_events": 70}, "records": []},
                 "semantic_backlog": empty_report(layout,True),
                 "model_observation": empty_model_observation(),
                 "corpus": corpus, "foreground_requests": [control],
@@ -136,6 +138,8 @@ class SemanticLayoutTests(unittest.TestCase):
                            ("semantic_backlog", None),
                            ("model_observation", None),
                            ("initial_corpus", {"identity": "different"}),
+                           ("post_fault_native_conversations", {"sequences": {}, "records": []}),
+                           ("initial_native_conversations", {"sequences": {}, "records": []}),
                            ("terminal", (1, 1, 53)),
                            ("disputed_followup", {"candidate": 3, "result": 9, "event": 70}),
                            ("progress", {"cohorts": {"foreground": {"remaining": 1}}}),
@@ -222,6 +226,35 @@ class SemanticLayoutTests(unittest.TestCase):
             self.assertEqual(H["native_snapshot"](root), (before, GEN))
             with closing(sqlite3.connect(path)) as db:
                 self.assertEqual(db.execute("SELECT event FROM dependent").fetchall(), [(10,)])
+
+    def test_selected_source_fault_preserves_native_allocation(self):
+        verify = H["verify_fault_conversations"]
+        original = {"sequences": {"r2_log_events": 11, "r2_log_conversations": 2},
+                    "records": [
+                        {"event_id": 10, "archive_id": 1, "pending": False,
+                         "immutable_sha256": "a"*64, "memory_saved": 0},
+                        {"event_id": 11, "archive_id": 2, "pending": False,
+                         "immutable_sha256": "b"*64, "memory_saved": 0}]}
+        verify(original, deepcopy(original), 10, None)
+        for kind in ("corrected", "malformed", "missing"):
+            observed = deepcopy(original)
+            if kind == "missing":
+                del observed["records"][0]
+            else:
+                observed["records"][0]["immutable_sha256"] = "c"*64
+            verify(original, observed, 10, kind)
+            unrelated = deepcopy(observed)
+            unrelated["records"][-1]["immutable_sha256"] = "d"*64
+            with self.assertRaises(ValueError):
+                verify(original, unrelated, 10, kind)
+            reallocated = deepcopy(observed)
+            reallocated["sequences"]["r2_log_events"] += 1
+            with self.assertRaises(ValueError):
+                verify(original, reallocated, 10, kind)
+            if kind != "missing":
+                observed["records"][0]["archive_id"] = 3
+                with self.assertRaises(ValueError):
+                    verify(original, observed, 10, kind)
 
     def test_source_fault_receipt_uses_canonical_owner_and_exact_revision(self):
         for layout in LAYOUTS:
