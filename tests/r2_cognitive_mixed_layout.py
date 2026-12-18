@@ -14,7 +14,7 @@ from r2_cognitive_compatibility import (
     native_snapshot, store_snapshot, preserve_history,
 )
 from r2_cognitive_native_installation_receipt import native_installation_receipt
-from r2_cognitive_native_conversation_receipt import native_conversation_receipt
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt, require_complete_archive
 from r2_cognitive_restore_layout import digest
 
 
@@ -31,6 +31,8 @@ def prepare_template(root, url, args):
         pending = source_case(binary, base, url, 600)
     workspace = base / "workspace"
     rows, generation = native_snapshot(workspace)
+    conversations = native_conversation_receipt(workspace)
+    require_complete_archive(conversations, rows, "mixed-layout/common-source")
     before = sealed_source_digests(workspace)
     source = base / "sealed"
     detached = base / "detached"
@@ -47,7 +49,7 @@ def prepare_template(root, url, args):
     receipt = {"manifest_sha256": manifest["manifest_sha256"],
                "source_binary_sha256": digest(binary), "pending_ids": sorted(pending),
                "initial_native_rows": len(rows), "native_generation": generation.hex(),
-               "native_conversations": native_conversation_receipt(workspace),
+               "native_conversations": conversations,
                "native_installation": native_installation_receipt(workspace),
                "original_action_sha256": digest(workspace / action)}
     template = {"sealed": source, "detached": detached, "workspace": workspace,
