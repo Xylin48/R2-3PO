@@ -6,23 +6,23 @@
 | --- | --- |
 | Repository | Xylin48/R2-3PO |
 | Active branch | `phase-g/migration-resource-evaluation-2026-12-13` |
-| Audit and source commit | 8713 · `8ea362197607459f4a812c5a2b94657a98d555c2` |
+| Audit and source commit | 8714 · `2853b9c853e351da9faff9f46099bef6c9f39315` |
 | Source implementation | 55/55 · 100% |
 | Formal acceptance | 4/11 · 36.36% · G02, G05, G06, G10 |
 | Prerequisite ledger | 25 executed · 18 partial · 12 blocked |
 | Deferred | G12 |
 
-The source anchor is the revision above; this handoff and ledger follow it as documentation. Reconcile newer branch work before carrying these counts forward. Audit 8713 used manual source and committed diff inspection only; local syntax/import checks, builds and all executable acceptance remain due. No new acceptance credit was awarded.
+The source anchor is the revision above; this handoff and ledger follow it as documentation. Reconcile newer branch work before carrying these counts forward. Audit 8714 used manual source inspection and exact-blob AST/compile-only checks on four Python modules; complete static dependency verification, builds and executable acceptance remain due. No new acceptance credit was awarded.
 
 Use `READ_FIRST.txt`, the five original Cognitive Integration workbook volumes, the implementation history and log, and the current code. The acceptance closure ledger lists the exact 30 open prerequisites. The native handoff gives the existing runners, the frozen historical baseline and the shared closure order.
 
-[Verified commit](https://github.com/Xylin48/R2-3PO/commit/8ea362197607459f4a812c5a2b94657a98d555c2) · [Acceptance ledger](https://github.com/Xylin48/R2-3PO/blob/phase-g/migration-resource-evaluation-2026-12-13/docs/cognitive-integration/PHASE_G_ACCEPTANCE_CLOSURE.md) · [Native closure sequence](https://github.com/Xylin48/R2-3PO/blob/phase-g/migration-resource-evaluation-2026-12-13/docs/cognitive-integration/PHASE_G_NATIVE_HANDOFF.md#current-phase-g-closure-sequence)
+[Verified commit](https://github.com/Xylin48/R2-3PO/commit/2853b9c853e351da9faff9f46099bef6c9f39315) · [Acceptance ledger](https://github.com/Xylin48/R2-3PO/blob/phase-g/migration-resource-evaluation-2026-12-13/docs/cognitive-integration/PHASE_G_ACCEPTANCE_CLOSURE.md) · [Native closure sequence](https://github.com/Xylin48/R2-3PO/blob/phase-g/migration-resource-evaluation-2026-12-13/docs/cognitive-integration/PHASE_G_NATIVE_HANDOFF.md#current-phase-g-closure-sequence)
 
 ## Next source operation
 
-Audit 8713 completed the previous combined compatibility transition/refusal and V40 replay/quality source reconciliation. The replay matrix independently reads the stopped native archive and binds historical/pre-restart sources and current foreground exchanges to their retained event identities; it reconstructs the original seed and cohort receipts. The compatibility matrix now waits for enabled action-turn acknowledgement and checks exact allocation and current publication witnesses. The existing replay, mixed-adoption and compatibility regressions have corresponding source updates. See the latest ledger entry for the exact commits.
+Audit 8714 reconciled the complete native conversation inventory (including pending archive rows) with the published archive inventory at existing normal stopped compatibility, recovery and V40 common/final workload and replay boundaries. Pending cognitive integration is not pending native archival. Existing deliberate native-archive interruption fixtures retain their original semantics. Corresponding native receipt and compatibility regression source was updated; no new acceptance case or criterion was added.
 
-The next independent operation is static syntax/import and integration verification against the actual selected complete checkout, including the modified acceptance callers and their regressions. Correct concrete observed defects only. No local static parser, import, fixture, build or acceptance execution was performed during Audit 8713. Do not turn the remaining native and real-model execution dependencies into additional source obligations or invent more acceptance cases. When the source is agreed ready, the user owns the original executable acceptance using the existing closure sequence. All 30 open prerequisite statuses remain unchanged.
+Four exact Git blobs passed Python AST/compile-only checks, without importing or executing the modules: native_conversation_receipt.py, native_conversation_receipt_test.py, mixed_layout.py and model_replay.py (all prefixed r2_cognitive_). Their exact blob identities are recorded in the latest ledger entry. Complete dependency verification was unavailable because the local checkout is absent, GitHub DNS is unavailable and the connector dependency inventory exceeded its call limit. The next independent static operation is to use the complete selected checkout to parse the remaining changed compatibility.py, compatibility_evidence_test.py, mixed_workload.py, model_replay_test.py and mixed_adoption_matrix_test.py and reconcile their imports and original call contracts. Correct observed defects only. No runtime or regression execution has been performed in Audit 8714. Do not turn these environment limitations into new source requirements. All 30 open prerequisite statuses remain unchanged; the original native and real-model closure sequence remains user-owned after agreement and authorization.
 
 ## Preserve these checkpoints
 
