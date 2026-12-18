@@ -1,8 +1,10 @@
 """Private retained fixtures and real loopback HTTP; no R2 or real model."""
 from copy import deepcopy
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import shutil
+import sqlite3
 import json
 from pathlib import Path
 import tempfile
@@ -18,11 +20,35 @@ from r2_cognitive_model_replay import (LAYOUTS, load_matrix, model_identity, rep
                                       response_measurement, select_requests)
 from r2_cognitive_workload_receipts import corpus_receipt, foreground_request
 from r2_cognitive_workload_scenarios import HISTORICAL, scenario_plan, scenario_receipt
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt
+from r2_cognitive_native_conversation_receipt_test import SCHEMA
 
 MODEL = "llama3.1:8b"
 DIGEST = "a" * 64
 TAGS = {"models": [{"name": MODEL, "digest": DIGEST, "details": {"quantization_level": "Q4_K_M"}}]}
 REPLY = "scripted reply"
+GEN = b"g" * 16
+
+
+def native_row(user, reply):
+    return ("conversation", "conversation_turn", "r2_talk", user, reply)
+
+
+def write_native(workspace, rows):
+    """Existing replay regression's private native evidence, not a host verdict."""
+    path = workspace / "R2/r2_memory.db"
+    path.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(SCHEMA)
+        db.execute("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB)")
+        db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (GEN,))
+        for event, (category, kind, source, user, reply) in sorted(rows.items()):
+            db.execute("INSERT INTO r2_log_events(id,utc_time,local_time,monotonic_ms,category,event_type,"
+                       "summary,details,source) VALUES(?,'utc','local',1,?,?, 'fixture',?,?)",
+                       (event, category, kind, user + "\\n" + reply, source))
+            db.execute("INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(?,?,?)",
+                       (event, user, reply))
+    return native_conversation_receipt(workspace)
 
 
 class ReplayTests(unittest.TestCase):
@@ -38,13 +64,21 @@ class ReplayTests(unittest.TestCase):
         self.payloads = []
         self.plan = scenario_plan(6, True, restart=self.restart)
         report = {"status": "failed", "configuration": {"repeat": 1, "drain_observer": "poll",
-                  "layout_matrix": True, "scenario_mix": True, "turns": 6,
+                  "layout_matrix": True, "scenario_mix": True, "turns": 6, "history": 2,
                   "restart_before_drain": self.restart, "restart_foreground": self.restart},
                   "execution": {"planned": []}, "results": [],
                   "common_template": {"manifest_sha256": "b" * 64}}
-        sources = {i: {"event": i + 1, "user": pair[0], "reply": pair[1]} for i, pair in HISTORICAL.items()}
+        common = {1: native_row("Original common input", REPLY)}
+        common_receipt = write_native(self.root / "common-source/workspace", common)
+        report["common_template"].update(native_generation=GEN.hex(), initial_native_rows=len(common),
+                                         native_conversations=common_receipt, pending_ids=[])
+        sources = {i: {"event": i + 2, "user": pair[0], "reply": pair[1]} for i, pair in HISTORICAL.items()}
+        historical = {item["event"]: native_row(item["user"], item["reply"]) for item in sources.values()}
+        seeded = {**common, **historical}
+        seed_identity = hashlib.sha256(json.dumps([GEN.hex(), sorted(seeded.items())],
+            ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")).hexdigest()
         if self.restart:
-            sources[2] = {"event": 4, "user": self.plan[1][1], "reply": REPLY}
+            sources[2] = {"event": 5, "user": self.plan[1][1], "reply": REPLY}
         for n, layout in enumerate(LAYOUTS):
             enabled = layout != "disabled"
             observer = ModelObservation(ORIGINAL_CONVERSATION_OPENING)
@@ -68,15 +102,22 @@ class ReplayTests(unittest.TestCase):
             folder = self.root / "1" / (layout + "-poll" if enabled else "disabled")
             folder.mkdir(parents=True)
             model_receipt = observer.retain(folder / "model-transcript.json")
-            rows = {i + 1: ("conversation", "conversation_turn", "fixture", marker, REPLY)
-                    for i, (_, marker) in enumerate(self.plan)}
+            foreground = {i + 4: native_row(marker, REPLY) for i, (_, marker) in enumerate(self.plan)}
+            rows = {**seeded, **foreground}
+            native = write_native(folder / "workspace", rows)
+            observations = [{"marker": marker, "event": i + 4} for i, (_, marker) in enumerate(self.plan)]
+            cohorts = {"initial": set(common), "initial_pending": set(), "historical": set(historical),
+                       "appended": set(), "foreground": set(foreground)}
             report["execution"]["planned"].append({"trial": 1, "physical_layout": layout, "observer": "poll",
                                                     "enabled": enabled, "status": "completed", "result_index": n})
             report["results"].append({"trial": 1, "physical_layout": layout, "enabled": enabled,
                                        "drain_observer": "poll" if enabled else "none",
-                                       "seeded_native_identity": "c" * 64, "template_manifest_sha256": "b" * 64,
+                                       "seeded_native_identity": seed_identity, "template_manifest_sha256": "b" * 64,
                                        "model_observation": model_receipt, "foreground_requests": receipts,
-                                       "corpus": corpus_receipt(rows, {"foreground": set(rows)}, None)})
+                                       "foreground_observations": observations[:6],
+                                       "restart": {"foreground": {"observations": observations[6:]}} if self.restart else None,
+                                       "native_conversations": native, "native_writer": {"windows": [], "rows": 0},
+                                       "corpus": corpus_receipt(rows, cohorts, GEN)})
         self.report = report
         self.save_report()
 
@@ -191,6 +232,21 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "native source identity differs"):
             select_requests(transcript, trial)
 
+    def test_refuses_native_source_substitution_and_changed_owner(self):
+        trial = self.report["results"][0]
+        original = deepcopy(trial)
+        trial["foreground_requests"][3]["scenario"]["native_sources"][0]["event"] = 1
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "retained native scenario source identity differs"):
+            load_matrix(self.root)
+        self.report["results"][0] = original
+        self.save_report()
+        path = self.root / "1/disabled/workspace/R2/r2_memory.db"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("UPDATE r2_log_conversations SET assistant_text='changed' WHERE event_id=2")
+        with self.assertRaisesRegex(ValueError, "retained native archive receipt differs"):
+            load_matrix(self.root)
+
     def test_refuses_incomplete_or_mismatched_matrix(self):
         self.report["results"][1]["seeded_native_identity"] = "d" * 64
         self.save_report()
@@ -265,6 +321,7 @@ class CrossRevisionReplayTests(unittest.TestCase):
             new = self.root / "1" / source / (layout + "-" + mode)
             new.mkdir(parents=True)
             shutil.copyfile(old / "model-transcript.json", new / "model-transcript.json")
+            shutil.copytree(old / "workspace", new / "workspace")
             binary = new / "r2-offline-conversation"
             binary.write_bytes((source + "/" + layout).encode("ascii"))
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
