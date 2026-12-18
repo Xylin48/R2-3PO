@@ -339,7 +339,8 @@ static inline int r2_ci_reasoning_pending_step_range(const R2CICoordinator *bind
         for(size_t i=0;i<r.decision.considered_count;i++) {
             const R2CIRevision *expected=&r.decision.considered[i];
             R2CIRevision current={0};
-            R2CITurnResult fresh=r2_ci_turn_refresh_checked(index,&owner,&expected->key,read,source,&current);
+            R2CITurnResult fresh=r2_ci_turn_refresh_using_mode(index,&owner,&expected->key,
+                read,source,NULL,NULL,1,&current);
             if(fresh==R2_CI_TURN_ERROR) return -1;
             if(fresh==R2_CI_TURN_STALE || fresh==R2_CI_TURN_INCOMPLETE ||
                 (fresh==R2_CI_TURN_OK && !r2_ci_revision_matches(expected,&current))) {

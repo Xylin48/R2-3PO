@@ -83,8 +83,8 @@ static inline int r2_ci_single_file_reasoning_step(sqlite3 *db,const R2CISingleF
         for(size_t i=0;i<r.decision.considered_count;i++) {
             const R2CIRevision *prior=&r.decision.considered[i];
             R2CIRevision current={0};
-            R2CITurnResult fresh=r2_ci_turn_refresh_using(db,NULL,&prior->key,read,source,
-                r2_ci_single_file_reasoning_binding,&binding,&current);
+            R2CITurnResult fresh=r2_ci_turn_refresh_using_mode(db,NULL,&prior->key,read,source,
+                r2_ci_single_file_reasoning_binding,&binding,1,&current);
             if(fresh==R2_CI_TURN_ERROR) return -1;
             if(fresh==R2_CI_TURN_STALE || fresh==R2_CI_TURN_INCOMPLETE ||
                 (fresh==R2_CI_TURN_OK && !r2_ci_revision_matches(prior,&current))) {

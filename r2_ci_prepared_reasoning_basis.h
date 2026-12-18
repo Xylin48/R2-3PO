@@ -91,11 +91,13 @@ static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh(sqlite
     for(size_t i=0;i<count;i++) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_BASIS_YIELDED;
         R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
-        R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe(source,knowledge,m,&retained[i].key,read,context,0,&v,&page);
+        R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_using(source,knowledge,m,
+            &retained[i].key,read,context,0,1,&v,&page);
         int complete=v.has_revision && page.page.count==1 && r2_ci_turn_valid(page.page.records);
         r2_evidence_scoped_release(&page);
         if(rc==R2_CI_PREPARED_EVIDENCE_ERROR) return R2_CI_PREPARED_BASIS_ERROR;
         if(rc==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) return R2_CI_PREPARED_BASIS_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_EVIDENCE_RETRY) {ready=0;continue;}
         if(rc!=R2_CI_PREPARED_EVIDENCE_RECORDED) return R2_CI_PREPARED_BASIS_WAIT;
         if(v.has_revision && (v.revision.observation<retained[i].observation || v.revision.revision<retained[i].revision)) return R2_CI_PREPARED_BASIS_WAIT;
         if(v.resolution==R2_CI_MISSING || v.resolution==R2_CI_GENERATION_CHANGED ||
