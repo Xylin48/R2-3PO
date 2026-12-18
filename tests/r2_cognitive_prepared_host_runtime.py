@@ -735,6 +735,13 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
             timeout, poll_interval=.5)
         archive_progress = progress(workspace, {"archive": {archive_event}}, trace_cohorts=("archive",), **flags)
         assert not archive_progress["cohorts"]["archive"]["remaining"]
+        archive_stage = archive_progress["event_stages"][archive_event]
+        assert archive_stage and archive_stage["admitted"] and archive_stage["published"] and archive_stage["acknowledged"]
+        archive_key = (generation, 2, archive_event, archive_stage["revision"], bytes.fromhex(archive_stage["digest"]), 1)
+        archive_history = durable_history(workspace, **flags)
+        archive_anchors = [row for row in archive_history["turn_anchors"] if row[:6] == archive_key]
+        assert len(archive_anchors) == 1
+        archive_anchor = archive_anchors[0]
         locked = sqlite3.connect(queue_path, timeout=min(30, timeout), isolation_level=None)
         locked.execute("BEGIN IMMEDIATE")
         assert locked.in_transaction
@@ -776,8 +783,11 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     check_action()
     before_history = durable_history(workspace, **flags)
     preserve_history(history, before_history, "forced-shutdown")
-    stopped_progress = progress(workspace, {"interrupted": {event}}, trace_cohorts=("interrupted",), **flags)
+    assert archive_anchor in before_history["turn_anchors"]
+    stopped_progress = progress(workspace, {"interrupted": {event}, "archive": {archive_event}},
+                                trace_cohorts=("interrupted", "archive"), **flags)
     assert stopped_progress["cohorts"]["interrupted"]["remaining"] == 1
+    assert stopped_progress["event_stages"][archive_event] == archive_stage
     with fixture.LocalOllama.lock:
         interrupted_requests = list(fixture.LocalOllama.requests)
         fixture.LocalOllama.requests.clear()
@@ -802,9 +812,11 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     assert store_snapshot(workspace, **flags) == stores
     final_history = durable_history(workspace, **flags)
     preserve_history(before_history, final_history, "forced-restart")
-    final_progress = progress(workspace, {"interrupted": {event}, "all": set(final)},
-                              trace_cohorts=("interrupted",), **flags)
+    final_progress = progress(workspace, {"interrupted": {event}, "archive": {archive_event}, "all": set(final)},
+                              trace_cohorts=("interrupted", "archive"), **flags)
     assert all(not cohort["remaining"] for cohort in final_progress["cohorts"].values())
+    assert final_progress["event_stages"][archive_event] == archive_stage
+    assert [row for row in final_history["turn_anchors"] if row[:6] == archive_key] == [archive_anchor]
     stage = final_progress["event_stages"][event]
     assert stage and stage["admitted"] and stage["published"] and stage["acknowledged"]
     expected = (generation, 2, event, stage["revision"], bytes.fromhex(stage["digest"]), 1)
@@ -820,7 +832,8 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
                                  "native_turn_created": False, "storage_notice_observed": True},
               "archive_publication_refusal": {"marker": archive_pending, "model_request": archive_request,
                   "native_event": archive_event, "pending_record": pending_record,
-                  "published_record": archive_record, "published_progress": archive_progress},
+                  "published_record": archive_record, "published_progress": archive_progress,
+                  "published_episode": archive_anchor[6], "published_reference": archive_anchor[7]},
               "qualifying_native_receipt": qualification, "action_identity": action_id,
               "interrupted_native_event": event, "exit_status": -signal.SIGKILL,
               "interrupted_model_request": interrupted_request, "recovered_model_requests": recovery_model,
