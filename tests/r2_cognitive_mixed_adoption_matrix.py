@@ -21,7 +21,9 @@ from types import SimpleNamespace
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import archive, native_snapshot, native_owner_history, store_snapshot, durable_history
 from r2_cognitive_native_installation_receipt import append_receipt, native_installation_receipt
-from r2_cognitive_native_conversation_receipt import native_conversation_receipt
+from r2_cognitive_native_conversation_receipt import (
+    native_conversation_receipt, preserve_conversation_receipt,
+)
 from r2_cognitive_restore_runtime import audit, canonical_paths, sealed_source_digests
 from r2_cognitive_restore_layout import digest
 from r2_cognitive_installed_native_seed import template_receipt
@@ -30,13 +32,13 @@ from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_mixed_extended import (
     PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
-    verify_malformed_recall_context,
+    verify_malformed_recall_context, verify_fault_conversations,
 )
 from r2_cognitive_model_observation import ModelObservation, read_model_transcript, canonical_bytes
 from r2_cognitive_host_review import review_pass_timing
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
-from r2_cognitive_workload_receipts import comparison_evidence
+from r2_cognitive_workload_receipts import comparison_evidence, corpus_receipt
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
 SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True),
@@ -97,7 +99,8 @@ def prepare_common(base, url, boundary, sanitize):
     write_json(base / "common.json", {"boundary": boundary, "manifest": manifest,
                "source_sha256": source_bytes, "original_native_events": len(rows),
                "original_generation": generation.hex(), "native_installation": common["native"],
-               "bootstrap": installed, "witness_publisher_sha256": digest(publisher)})
+               "bootstrap": installed, "witness_publisher_sha256": digest(publisher),
+               "native_conversations": common["conversations"]})
     return common
 
 
@@ -106,6 +109,8 @@ def verify_common(common):
     assert audit.verify_snapshot_manifest(common["detached"]) == common["manifest"]
     assert sealed_source_digests(common["workspace"]) == common["source_bytes"]
     assert template_receipt(common["bootstrap_template"]) == common["installed"]["template"]
+    assert native_conversation_receipt(common["workspace"]) == common["conversations"]
+    assert native_owner_history(common["workspace"]) == common["owners"]
 
 
 def install_common(base, common, layout):
@@ -186,10 +191,49 @@ def run_trial(base, common, layout, url, args, sanitize):
     result.update(binary_sha256=digest(core), model_observation=receipt,
                   common_manifest_sha256=common["manifest"]["manifest_sha256"],
                   trial=base.name, enabled=True, drain_observer="poll")
+    verify_retained_native(base, result, args.boundary, args.source_fault)
     verify_trial_transcript(base, result, full_review=args.boundary == 6, defer_review=args.defer_review,
                             malformed=args.source_fault == "malformed")
     write_json(base / "result.json", result)
     return result
+
+
+def verify_retained_native(base, trial, boundary, source_fault):
+    """Bind reported cohorts and immutable archive receipts to stopped owners."""
+    workspace = base / "workspace"
+    common_base = base.parent.parent / f"common-{boundary}"
+    common = json.loads((common_base / "common.json").read_text(encoding="utf-8"))
+    common_workspace = common_base / "workspace"
+    original = native_conversation_receipt(common_workspace)
+    if original != common["native_conversations"] or (
+            sealed_source_digests(common_workspace) != common["source_sha256"] or
+            audit.verify_snapshot_manifest(common_base / "sealed") != common["manifest"] or
+            audit.verify_snapshot_manifest(common_base / "detached") != common["manifest"] or
+            common["manifest"]["manifest_sha256"] != trial["common_manifest_sha256"]):
+        raise ValueError("retained common native evidence differs")
+    initial = trial["initial_native_conversations"]
+    final = native_conversation_receipt(workspace)
+    if final != trial["native_conversations"]:
+        raise ValueError("retained final native archive evidence differs")
+    preserve_conversation_receipt(initial, final, "mixed-adoption/retained-final")
+    original_ids = {row["event_id"] for row in original["records"]}
+    selected = {"sequences": original["sequences"],
+                "records": [row for row in initial["records"] if row["event_id"] in original_ids]}
+    root = common["bootstrap"]["native_base"] + 1
+    verify_fault_conversations(original, selected, root, source_fault)
+    preserve_conversation_receipt(selected, initial, "mixed-adoption/retained-initial")
+    rows, generation = native_snapshot(workspace)
+    initial_ids = {row["event_id"] for row in initial["records"]}
+    final_ids = {row["event_id"] for row in final["records"]}
+    for label, ids, cohorts, expected in (
+            ("initial", initial_ids, trial["initial_native_cohorts"], trial["initial_corpus"]),
+            ("final", final_ids, trial["native_cohorts"], trial["corpus"])):
+        selected_rows = {event: rows[event] for event in ids}
+        actual = corpus_receipt(selected_rows, cohorts, generation)
+        if actual != expected or actual["unassigned"]["count"]:
+            raise ValueError(f"retained {label} native cohort evidence differs")
+    if final_ids != set(rows):
+        raise ValueError("retained native conversation inventory differs")
 
 
 def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False, malformed=False):
@@ -229,6 +273,8 @@ def compare_trials(results, corrected, *, full_review=False, defer_review=False,
             raise ValueError("stopped semantic backlog evidence incomplete")
         if trial["common_manifest_sha256"] != baseline["common_manifest_sha256"] or trial["initial_corpus"] != baseline["initial_corpus"]:
             raise ValueError("common source corpus/identity differs")
+        if trial["initial_native_conversations"] != baseline["initial_native_conversations"]:
+            raise ValueError("matched initial native archive allocations differ")
         if corrected:
             if tuple(trial["terminal"][:2]) != (OBSOLETE, 0) or trial["feedback_revision_receipt"] is not None:
                 raise ValueError("changed native basis incorrectly authorized adoption")
@@ -381,6 +427,7 @@ def verify_semantic_matrix_transcripts(base, report, revision, scenarios, saniti
             layout = trial["physical_layout"]
             if trial["trial"] != layout or trial["enabled"] is not True:
                 raise ValueError("retained semantic trial identity differs")
+            verify_retained_native(base / name / layout, trial, boundary, name if corrected else None)
             verify_trial_transcript(base / name / layout, trial, full_review=boundary == 6,
                                     defer_review=defer_review, malformed=name == "malformed")
         compared = compare_trials(trials, corrected, full_review=boundary == 6,
