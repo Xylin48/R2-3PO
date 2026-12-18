@@ -24,7 +24,7 @@ from r2_cognitive_compatibility import (
 )
 from r2_cognitive_native_installation_receipt import append_receipt, native_installation_receipt
 from r2_cognitive_native_conversation_receipt import (
-    native_conversation_receipt, preserve_conversation_receipt,
+    native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
 )
 from r2_cognitive_restore_runtime import audit, canonical_paths, sealed_source_digests
 from r2_cognitive_restore_layout import digest
@@ -34,13 +34,13 @@ from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_mixed_extended import (
     PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
-    verify_malformed_recall_context, verify_fault_conversations,
+    verify_malformed_recall_context, verify_fault_conversations, expected_seed_rows,
 )
 from r2_cognitive_model_observation import ModelObservation, read_model_transcript, canonical_bytes
 from r2_cognitive_host_review import review_pass_timing
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
-from r2_cognitive_workload_receipts import comparison_evidence, corpus_receipt
+from r2_cognitive_workload_receipts import comparison_evidence, corpus_receipt, foreground_request
 
 DRIVER = Path("tests/r2_cognitive_mixed_adoption_matrix.py")
 SCENARIOS = {"adopt": (3, False), "ack-replay": (4, False), "corrected": (3, True),
@@ -207,7 +207,11 @@ def verify_retained_native(base, trial, boundary, source_fault):
     common = json.loads((common_base / "common.json").read_text(encoding="utf-8"))
     common_workspace = common_base / "workspace"
     original = native_conversation_receipt(common_workspace)
-    if original != common["native_conversations"] or (
+    original_rows, original_generation = native_snapshot(common_workspace)
+    require_complete_archive(original, original_rows, "mixed-adoption/retained-common")
+    if (original_generation is None or original_generation.hex() != common["original_generation"] or
+            len(original_rows) != common["original_native_events"] or
+            original != common["native_conversations"]) or (
             sealed_source_digests(common_workspace) != common["source_sha256"] or
             audit.verify_snapshot_manifest(common_base / "sealed") != common["manifest"] or
             audit.verify_snapshot_manifest(common_base / "detached") != common["manifest"] or
@@ -222,13 +226,24 @@ def verify_retained_native(base, trial, boundary, source_fault):
         raise ValueError("retained stopped native archive evidence differs")
     root = common["bootstrap"]["native_base"] + 1
     verify_fault_conversations(original, post_fault, root, source_fault)
+    wanted = expected_seed_rows(original_rows, root, source_fault)
+    rows, generation = native_snapshot(workspace)
+    if (generation != original_generation or
+            any(rows.get(event) != row for event, row in wanted.items()) or
+            set(trial["initial_native_cohorts"]["seed"]) != set(wanted) or
+            (source_fault == "missing" and root in rows)):
+        raise ValueError("retained selected native source mutation or generation differs")
+    require_complete_archive(post_fault, wanted, "mixed-adoption/retained-post-fault")
     previous = post_fault
     for label, current in (("initial", initial), ("before-restart", stopped[0]), ("final", final)):
+        ids = {record["event_id"] for record in current["records"]}
+        if not ids <= set(rows):
+            raise ValueError(f"retained {label} native row inventory differs")
+        require_complete_archive(current, ids, f"mixed-adoption/retained-{label}")
         preserve_conversation_receipt(previous, current, f"mixed-adoption/retained-{label}")
         previous = current
     preserve_history(native_owner_history(common_workspace), native_owner_history(workspace),
                      "mixed-adoption/retained-final-owners")
-    rows, generation = native_snapshot(workspace)
     initial_ids = {row["event_id"] for row in initial["records"]}
     final_ids = {row["event_id"] for row in final["records"]}
     for label, ids, cohorts, expected in (
@@ -238,12 +253,35 @@ def verify_retained_native(base, trial, boundary, source_fault):
         actual = corpus_receipt(selected_rows, cohorts, generation)
         if actual != expected or actual["unassigned"]["count"]:
             raise ValueError(f"retained {label} native cohort evidence differs")
-    if final_ids != set(rows):
-        raise ValueError("retained native conversation inventory differs")
+    require_complete_archive(final, rows, "mixed-adoption/retained-final")
+
+
+def verify_foreground_transport(records, controls, rows, foreground_ids):
+    """Rebuild the scripted foreground controls and exact archived exchanges."""
+    observed = []
+    exchanges = []
+    for record in records:
+        if record["stage"] != "foreground_answer":
+            continue
+        if record["phase"] not in ("initial_process", "restart_process") or record["response"] is None:
+            raise ValueError("unexpected or incomplete mixed-adoption foreground exchange")
+        payload = record["request"]
+        marker = payload["messages"][-1]["content"]
+        observed.append(foreground_request(payload, marker))
+        response = record["response"]["message"]["content"]
+        exchanges.append(("conversation", "conversation_turn", "r2_talk", marker, response))
+    if not observed or observed != controls or len({item["marker"] for item in observed}) != len(observed):
+        raise ValueError("retained mixed-adoption foreground request inventory differs")
+    ids = list(foreground_ids)
+    if (len(ids) != len(set(ids)) or not set(ids) <= set(rows) or
+            [rows[event] for event in sorted(ids)] != exchanges):
+        raise ValueError("retained mixed-adoption foreground native exchanges differ")
 
 
 def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False, malformed=False):
     records, receipt = read_model_transcript(base, trial["model_observation"], fixture.CONVERSATION_OPENING)
+    rows, _ = native_snapshot(base / "workspace")
+    verify_foreground_transport(records, trial["foreground_requests"], rows, trial["native_cohorts"]["foreground"])
     if not valid_reasoning_observation(receipt, strict=True):
         raise ValueError("retained reasoning offers do not satisfy semantic scope")
     if malformed:
