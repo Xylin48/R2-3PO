@@ -30,6 +30,7 @@ from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_mixed_extended import (
     PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
+    verify_malformed_recall_context,
 )
 from r2_cognitive_model_observation import ModelObservation, read_model_transcript, canonical_bytes
 from r2_cognitive_host_review import review_pass_timing
@@ -185,15 +186,18 @@ def run_trial(base, common, layout, url, args, sanitize):
     result.update(binary_sha256=digest(core), model_observation=receipt,
                   common_manifest_sha256=common["manifest"]["manifest_sha256"],
                   trial=base.name, enabled=True, drain_observer="poll")
-    verify_trial_transcript(base, result, full_review=args.boundary == 6, defer_review=args.defer_review)
+    verify_trial_transcript(base, result, full_review=args.boundary == 6, defer_review=args.defer_review,
+                            malformed=args.source_fault == "malformed")
     write_json(base / "result.json", result)
     return result
 
 
-def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False):
+def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False, malformed=False):
     records, receipt = read_model_transcript(base, trial["model_observation"], fixture.CONVERSATION_OPENING)
     if not valid_reasoning_observation(receipt, strict=True):
         raise ValueError("retained reasoning offers do not satisfy semantic scope")
+    if malformed:
+        verify_malformed_recall_context(record["request"] for record in records)
     review = trial.get("full_host_review")
     if full_review:
         if not review or not review.get("roots") or review["candidate"] <= 0:
@@ -338,7 +342,7 @@ def execute(base, revision, args):
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
             for result in results:
                 verify_trial_transcript(scenario / result["physical_layout"], result, full_review=boundary == 6,
-                                        defer_review=name == "deferred-review")
+                                        defer_review=name == "deferred-review", malformed=name == "malformed")
             compared = compare_trials(results, corrected, full_review=boundary == 6,
                                       defer_review=name == "deferred-review",
                                       source_fault=name if corrected else None)
@@ -368,6 +372,8 @@ def verify_semantic_matrix_transcripts(base, report, revision, scenarios, saniti
             type(report["scenarios"]) is not dict or set(report["scenarios"]) != set(scenarios)):
         raise ValueError("retained semantic matrix identity differs")
     for name in scenarios:
+        boundary, corrected = SCENARIOS[name]
+        defer_review = name == "deferred-review"
         trials = report["scenarios"][name]["trials"]
         if type(trials) is not list or [t["physical_layout"] for t in trials] != list(LAYOUTS):
             raise ValueError("retained semantic matrix layout inventory differs")
@@ -375,12 +381,15 @@ def verify_semantic_matrix_transcripts(base, report, revision, scenarios, saniti
             layout = trial["physical_layout"]
             if trial["trial"] != layout or trial["enabled"] is not True:
                 raise ValueError("retained semantic trial identity differs")
-            verify_trial_transcript(base / name / layout, trial, full_review=SCENARIOS[name][0] == 6,
-                                    defer_review=name == "deferred-review")
-        if SCENARIOS[name][0] == 6:
-            expected = {t["physical_layout"]: t["full_host_review"]["pass_timing"] for t in trials}
-            if canonical_bytes(expected) != canonical_bytes(report["scenarios"][name]["comparison"].get("review_pass_timing_by_layout")):
-                raise ValueError("retained comparison pass timing differs")
+            verify_trial_transcript(base / name / layout, trial, full_review=boundary == 6,
+                                    defer_review=defer_review, malformed=name == "malformed")
+        compared = compare_trials(trials, corrected, full_review=boundary == 6,
+                                  defer_review=defer_review, source_fault=name if corrected else None)
+        if boundary == 6:
+            compared["review_pass_timing_by_layout"] = {
+                t["physical_layout"]: t["full_host_review"]["pass_timing"] for t in trials}
+        if canonical_bytes(compared) != canonical_bytes(report["scenarios"][name]["comparison"]):
+            raise ValueError("retained semantic comparison differs")
 
 
 def main():

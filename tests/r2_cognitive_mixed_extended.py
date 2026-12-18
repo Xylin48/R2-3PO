@@ -476,6 +476,18 @@ MALFORMED_SOURCE_PREFIX = "reported preference 1 malformed fixture sentinel"
 MALFORMED_SOURCE = MALFORMED_SOURCE_PREFIX + "\0untrusted tail"
 
 
+def verify_malformed_recall_context(requests):
+    matches = [payload for payload in requests if payload.get("messages") and
+               payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
+               payload["messages"][-1] == {"role": "user", "content": RECALL_QUERY}]
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous malformed-source recall request")
+    context = "\n".join(message["content"] for message in matches[0]["messages"])
+    if any(text in context for text in (
+            MALFORMED_SOURCE_PREFIX, "untrusted tail", MALFORMED_SOURCE.encode("utf-8").hex())):
+        raise ValueError("malformed native source reached the recall request")
+
+
 def source_basis_receipt(workspace, layout, generation, event):
     """Read the canonical source revision, not a copied semantic projection."""
     paths = physical_paths(layout)
@@ -866,13 +878,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     if fault == "malformed":
         # No valid-looking prefix of the malformed original utterance may
         # be rendered as authoritative historical evidence to the answer.
-        recall = [payload for payload in requests if payload.get("messages") and
-                  payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
-                  payload["messages"][-1]["content"] == RECALL_QUERY]
-        assert len(recall) == 1
-        context = "\n".join(m["content"] for m in recall[0]["messages"])
-        assert MALFORMED_SOURCE_PREFIX not in context and "untrusted tail" not in context
-        assert MALFORMED_SOURCE.encode("utf-8").hex() not in context
+        verify_malformed_recall_context(requests)
         fault_receipt["malformed_context_excluded"] = True
     controls = [foreground_request(payload, payload["messages"][-1]["content"])
                 for payload in requests if payload.get("messages") and
