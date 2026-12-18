@@ -4559,7 +4559,7 @@ static int log_record_span(R2LogRecordBatch *batch, int64_t id,
 
 /* Retain the original pair whenever a selected event has a legacy preview. */
 static int append_archived_conversation(sqlite3_stmt *archive, int64_t event_id,
-                                        const char *details, char **out,
+                                        const char *details, int model_turn, char **out,
                                         size_t *length, size_t *capacity)
 {
     int rc = sqlite3_reset(archive);
@@ -4569,13 +4569,20 @@ static int append_archived_conversation(sqlite3_stmt *archive, int64_t event_id,
     if (rc != SQLITE_ROW) return -1;
     const char *fields[2] = {NULL, NULL};
     char *owned[2] = {NULL, NULL};
+    int result = LOG_TEXT_ERROR;
     for (int i = 0; i < 2; ++i) {
         const unsigned char *value = sqlite3_column_text(archive, i);
         size_t bytes = (size_t)sqlite3_column_bytes(archive, i);
+        /* The terminal can render raw bytes for inspection. Model recall
+           must not present a malformed turn as dialogue, even in hex. */
+        if (model_turn && value &&
+            (memchr(value, 0, bytes) || !r2_input_is_utf8((const char *)value))) {
+            result = LOG_TEXT_UNREPRESENTABLE;
+            break;
+        }
         fields[i] = r2_log_render_archive_text(value, bytes, &owned[i]);
         if (!fields[i]) break;
     }
-    int result = -1;
     if (fields[0] && fields[1]) {
         if (!owned[0] && !owned[1] &&
             r2_log_details_include_conversation(details, fields[0], fields[1]))
@@ -4645,7 +4652,7 @@ static LogTextResult log_search_text_fields(sqlite3_stmt *st, int first, int cou
 
 static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                           LogQueryKind kind, const int64_t *selected_ids, size_t selected_count,
-                          int earlier, R2EvidenceGeneration *generation, size_t observe_limit,
+                          int earlier, int model_recall, R2EvidenceGeneration *generation, size_t observe_limit,
                           R2LogCueObserver observe, void *context)
 {
     sqlite3_stmt *statement = NULL;
@@ -4808,9 +4815,6 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
            particularly if it was reached as a linked event on an earlier cue. */
         int base_already_seen = previously_selected ||
             (query && event_id_seen(seen_ids, seen_count, id));
-        if (query && !base_already_seen &&
-            seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
-            seen_ids[seen_count++] = id;
         int memory_saved = sqlite3_column_int(statement, 8);
 
         if (!base_already_seen) {
@@ -4845,7 +4849,20 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
             }
         }
 
-        if (append_archived_conversation(archive, id, fields[5], &output, &length, &capacity) != 0 ||
+        int archive_result = append_archived_conversation(archive, id, fields[5],
+            model_recall && fields[3] && !strcmp(fields[3], "conversation_turn"), &output, &length, &capacity);
+        if (archive_result == LOG_TEXT_UNREPRESENTABLE) {
+            length = record_start;
+            output[length] = '\0';
+            --selected_events;
+            batch->incomplete = 1;
+            if (++unreadable_events > limit) {
+                rc = SQLITE_DONE;
+                break;
+            }
+            continue;
+        }
+        if (archive_result != LOG_TEXT_OK ||
             append_text(&output, &length, &capacity, "\n") != 0) {
             free(output);
             output = NULL;
@@ -4855,6 +4872,8 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
         if (log_record_span(batch, id, record_start, length, details_offset, details_length) != 0) {
             free(output); output = NULL; break;
         }
+        if (query && seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
+            seen_ids[seen_count++] = id;
         log_observe_selected_cue(log_db,batch,generation,observe_limit,observe,context,id);
         }
 
@@ -4901,8 +4920,6 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                     continue;
                 }
                 if (linked_text != LOG_TEXT_OK) break;
-                if (seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
-                    seen_ids[seen_count++] = linked_id;
                 size_t record_start = length;
 
                 if (append_text(&output, &length, &capacity,
@@ -4951,8 +4968,16 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                         break;
                     }
                 }
-                if (append_archived_conversation(archive, linked_id, linked_fields[3],
-                                                 &output, &length, &capacity) != 0 ||
+                int archive_result = append_archived_conversation(archive, linked_id, linked_fields[3],
+                    model_recall && linked_fields[1] && !strcmp(linked_fields[1], "conversation_turn"),
+                    &output, &length, &capacity);
+                if (archive_result == LOG_TEXT_UNREPRESENTABLE) {
+                    length = record_start;
+                    output[length] = '\0';
+                    batch->incomplete = 1;
+                    continue;
+                }
+                if (archive_result != LOG_TEXT_OK ||
                     append_text(&output, &length, &capacity, "\n") != 0) {
                     free(output);
                     output = NULL;
@@ -4961,6 +4986,8 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
                 if (log_record_span(batch, linked_id, record_start, length, details_offset, details_length) != 0) {
                     free(output); output = NULL; break;
                 }
+                if (seen_count < sizeof(seen_ids) / sizeof(seen_ids[0]))
+                    seen_ids[seen_count++] = linked_id;
                 log_observe_selected_cue(log_db,batch,generation,observe_limit,observe,context,linked_id);
                 ++linked_total;
                 ++links_for_event;
@@ -4996,7 +5023,7 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
 
 char *r2_log_recent(int limit)
 {
-    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, 0, NULL, 0, NULL, NULL);
+    return query_events(NULL, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, 0, 0, NULL, 0, NULL, NULL);
 }
 
 char *r2_log_search(const char *query, int limit)
@@ -5004,7 +5031,7 @@ char *r2_log_search(const char *query, int limit)
     if (!valid_text(query))
         return r2_log_recent(limit);
 
-    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, 0, NULL, 0, NULL, NULL);
+    return query_events(query, limit, NULL, LOG_QUERY_OPERATIONAL, NULL, 0, 0, 0, NULL, 0, NULL, NULL);
 }
 
 static int search_record_batch(const char *query, int limit, R2LogRecordBatch *batch,
@@ -5012,7 +5039,8 @@ static int search_record_batch(const char *query, int limit, R2LogRecordBatch *b
 {
     if (!batch) { errno = EINVAL; return -1; }
     memset(batch, 0, sizeof(*batch));
-    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0, 0, NULL, 0, NULL, NULL);
+    batch->text = query_events(valid_text(query) ? query : NULL, limit, batch, kind, NULL, 0, 0,
+        kind == LOG_QUERY_CONVERSATIONAL, NULL, 0, NULL, NULL);
     if (!batch->text) { r2_log_release_records(batch); return -1; }
     return 0;
 }
@@ -5041,7 +5069,7 @@ static int search_additional_records_observed(const char *query, int limit, int 
     }
     batch->text = query_events(query, limit, batch,
         include_operational ? LOG_QUERY_OPERATIONAL : LOG_QUERY_CONVERSATIONAL,
-        selected_ids, selected_count, earlier, generation, observe_limit, observe, context);
+        selected_ids, selected_count, earlier, 1, generation, observe_limit, observe, context);
     if (!batch->text) {
         if (generation) *generation = (R2EvidenceGeneration){0};
         r2_log_release_records(batch);

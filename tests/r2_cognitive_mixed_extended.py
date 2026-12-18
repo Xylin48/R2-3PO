@@ -870,8 +870,9 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                   payload["messages"][0]["content"].startswith(fixture.CONVERSATION_POLICIES) and
                   payload["messages"][-1]["content"] == RECALL_QUERY]
         assert len(recall) == 1
-        context = "\n".join(m["content"] for m in recall[0]["messages"] if m["role"] == "system")
+        context = "\n".join(m["content"] for m in recall[0]["messages"])
         assert MALFORMED_SOURCE_PREFIX not in context and "untrusted tail" not in context
+        assert MALFORMED_SOURCE.encode("utf-8").hex() not in context
         fault_receipt["malformed_context_excluded"] = True
     controls = [foreground_request(payload, payload["messages"][-1]["content"])
                 for payload in requests if payload.get("messages") and
