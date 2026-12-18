@@ -408,6 +408,12 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
                 await_condition(process, log, lambda: turn_processed(workspace, marker, prepared_layout=prepared_layout, single_layout=single_layout), progress_timeout)
             if owner_case and not owner_before_marker:
                 run_owner()
+            if owner_case and expect_attached:
+                # Native file/Diary success alone does not establish the
+                # current action turn's recurrent publication and ACK.
+                await_condition(process, log, lambda: turn_processed(
+                    workspace, owner_case[0], prepared_layout=prepared_layout,
+                    single_layout=single_layout), progress_timeout)
             if pending_ids:
                 from r2_cognitive_workload_progress import progress
                 await_condition(process, log, lambda: not progress(
@@ -477,7 +483,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         assert generation == current_generation
         assert all(after.get(key) == value for key, value in rows.items())
         new = [key for key, row in after.items() if row[-2:] == (marker, fixture.REPLY)]
-        assert len(new) == 1 and new[0] not in rows
+        assert len(new) == 1 and set(new) == set(after) - set(rows)
         if attached:
             assert turn_processed(directory, marker)
         assert store_snapshot(directory) == stores
@@ -487,8 +493,10 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         preserve_native_installation(installation, current_installation, "native-refusal/recovery")
         preserve_conversation_receipt(conversations, native_conversation_receipt(directory),
                                       "native-refusal/recovery")
+        current_receipt = migrated_history_receipt(
+            directory, set(), set(), generation, durable_history(directory), current=set(new)) if attached else None
         return {"mode": mode, "native_event": new[0], "attached": attached,
-                "native_installation": current_installation}
+                "native_installation": current_installation, "current_foreground": current_receipt}
 
     def capture_derived(directory):
         return {"stores": store_snapshot(directory), "history": durable_history(directory),
@@ -516,7 +524,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         pending = set(rows) - set(old_rows)
         matching = [key for key in pending if rows[key][-2:] == (marker, fixture.REPLY)]
         action = [key for key in pending if rows[key][-2:] == (request, fixture.REPLY)]
-        assert len(matching) == len(action) == 1 and matching[0] != action[0]
+        assert len(matching) == len(action) == 1 and pending == {matching[0], action[0]} and matching[0] != action[0]
         owner_model_trace(owner_case)
         assert owner_write_processed(directory, owner_case) and owner_diary_processed(directory, owner_case)
         preserve_history(baseline["owner_history"], native_owner_history(directory), case.name)
@@ -546,7 +554,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         assert generation == current_generation
         assert all(after.get(key) == value for key, value in rows.items())
         new = [key for key in set(after) - set(rows) if after[key][-2:] == (marker, fixture.REPLY)]
-        assert len(new) == 1 and turn_processed(directory, marker)
+        assert len(new) == 1 and set(new) == set(after) - set(rows) and turn_processed(directory, marker)
         assert store_snapshot(directory) == baseline["stores"]
         history = durable_history(directory)
         preserve_history(baseline["history"], history, case.name + "/reconciled")
@@ -559,7 +567,8 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         preserve_conversation_receipt(conversations, native_conversation_receipt(directory), case.name)
         return {"native_event": new[0], "native_installation": current_installation,
                 "owner_action": action_receipt,
-                "migration_history": migrated_history_receipt(directory, pending, set(), generation, history)}
+                "migration_history": migrated_history_receipt(
+                    directory, pending, set(), generation, history, current=set(new))}
 
     return run_closure(base, workspace, binaries, environment, recover, source_root=source_root,
                        derived_callbacks=(capture_derived, exercise_derived, reconcile_derived),
@@ -594,14 +603,16 @@ def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
     return set(created)
 
 
-def migrated_history_receipt(workspace, pending, duplicates, generation, history):
+def migrated_history_receipt(workspace, pending, duplicates, generation, history, *, current=()):
     """Verify each current native revision has its own exact acknowledged output."""
     from r2_cognitive_workload_progress import progress
-    observed = progress(workspace, {"disabled_history": set(pending), "legacy_duplicates": set(duplicates)},
-                        trace_cohorts=("disabled_history", "legacy_duplicates"))
-    assert not observed["cohorts"]["disabled_history"]["remaining"]
-    assert not observed["cohorts"]["legacy_duplicates"]["remaining"]
-    events = set(pending) | set(duplicates)
+    cohorts = {"disabled_history": set(pending), "legacy_duplicates": set(duplicates)}
+    if current:
+        cohorts["current_foreground"] = set(current)
+        assert not (set(current) & (set(pending) | set(duplicates)))
+    observed = progress(workspace, cohorts, trace_cohorts=tuple(cohorts))
+    assert all(not result["remaining"] for result in observed["cohorts"].values())
+    events = set().union(*cohorts.values())
     # The current revision/digest, not a stale result from a prior revision,
     # must bind to a distinct original anchored conversation episode.
     receipts = {}
@@ -615,6 +626,7 @@ def migrated_history_receipt(workspace, pending, duplicates, generation, history
         receipts[event] = exact[0]
     assert len(set(receipts.values())) == len(receipts), "Native event identities collapsed"
     return {"disabled_history": sorted(pending), "legacy_duplicates": sorted(duplicates),
+            **({"current_foreground": sorted(current)} if current else {}),
             "current_episodes": receipts, "progress": observed}
 
 
@@ -907,6 +919,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
             matching = [key for key, value in rows.items() if value[-2] == marker]
             assert len(matching) == 1 and matching[0] not in old_rows and rows[matching[0]][-1] == fixture.REPLY
+            current_turns = {matching[0]}
             if identity is not None:
                 assert generation == identity, name
             if attached:
@@ -947,6 +960,9 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                 owner_model_trace(owner_case)
                 owner_cases.append(owner_case)
                 owner_receipts[owner_case] = owner_action_receipt(workspace, owner_case)
+                action_event = owner_receipts[owner_case]["native"]["turn"][0]
+                assert action_event not in old_rows and action_event not in current_turns
+                current_turns.add(action_event)
                 current_owners = native_owner_history(workspace)
                 preserve_history(owner_history, current_owners, name + "/native-owners")
                 for completed in owner_cases:
@@ -954,11 +970,13 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                     assert owner_diary_processed(workspace, completed), name
                     owner_action_receipt(workspace, completed, owner_receipts[completed])
                 owner_history = current_owners
+            expected_new = current_turns | (legacy_duplicates if close_migration and name == "legacy-disabled" else set())
+            assert set(rows) - set(old_rows) == expected_new, (name, "unexpected native turn allocation")
             migration_history = None
             if close_migration:
                 if attached:
                     migration_history = migrated_history_receipt(
-                        workspace, pending_disabled, legacy_duplicates, generation, history)
+                        workspace, pending_disabled, legacy_duplicates, generation, history, current=current_turns)
                     pending_disabled.clear()
                 else:
                     pending_disabled.update(set(rows) - set(old_rows))
@@ -984,11 +1002,15 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                                                     binaries, url, progress_timeout)
             partial_result = partial_initialization_matrix(base / "partial-initializations", workspace,
                                                             binaries, url, progress_timeout, source_root, sanitize)
+            for completed, receipt in owner_receipts.items():
+                owner_action_receipt(workspace, completed, receipt)
             closure_result = migration_closure(base, workspace, binaries, url, progress_timeout,
                                                source_root=source_root, fresh_installations=fresh_result,
                                                partial_initializations=partial_result,
                                                legacy_duplicates=legacy_duplicates,
                                                action_files=tuple(case[1] for case in owner_cases))
+            for completed, receipt in owner_receipts.items():
+                owner_action_receipt(workspace, completed, receipt)
             append_receipt(evidence, {"stage": stage, "status": "completed",
                                       "migration_history": {"legacy_duplicates": sorted(legacy_duplicates),
                                                             "disabled_history_pending": []}})
