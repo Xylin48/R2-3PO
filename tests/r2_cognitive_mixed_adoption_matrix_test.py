@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parent
 
 def load_helpers():
     ns = {"Path": Path, "closing": closing, "sqlite3": sqlite3, "PENDING": 1, "APPLIED": 2, "OBSOLETE": 3,
-          "comparison_evidence": comparison_evidence, "valid_semantic_backlog": valid_semantic_backlog,
+          "comparison_evidence": comparison_evidence, "foreground_request": foreground_request,
+          "valid_semantic_backlog": valid_semantic_backlog,
           "valid_reasoning_observation": valid_reasoning_observation, "has_completed_review_offer": has_completed_review_offer,
           "ro": lambda path: sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)}
     groups = {
@@ -26,8 +27,8 @@ def load_helpers():
         "r2_cognitive_compatibility.py": ("native_snapshot",),
         "r2_cognitive_mixed_extended.py": ("semantic_path", "adoption_state", "extended_status", "feedback_delivery",
             "MALFORMED_SOURCE_PREFIX", "MALFORMED_SOURCE", "source_basis_receipt",
-            "inject_seed_source_fault", "verify_source_fault", "verify_fault_conversations"),
-        "r2_cognitive_mixed_adoption_matrix.py": ("compare_trials",),
+            "expected_seed_rows", "inject_seed_source_fault", "verify_source_fault", "verify_fault_conversations"),
+        "r2_cognitive_mixed_adoption_matrix.py": ("compare_trials", "verify_foreground_transport"),
     }
     for filename, names in groups.items():
         source = ROOT / filename
@@ -154,6 +155,34 @@ class SemanticLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(bad, False)
 
+    def test_retained_foreground_controls_bind_exact_native_turns(self):
+        verify = H["verify_foreground_transport"]
+        records, controls, rows = [], [], {}
+        for n, (marker, reply) in enumerate((("First turn", "first reply"),
+                                            ("Restarted turn", "second reply"))):
+            request = {"model": "fixture", "options": {"num_ctx": 8192},
+                       "messages": [{"role": "user", "content": marker}]}
+            controls.append(foreground_request(request, marker))
+            records.append({"phase": "restart_process" if n else "initial_process",
+                            "stage": "foreground_answer", "request": request,
+                            "response": {"message": {"content": reply}}})
+            rows[10 + n * 2] = ("conversation", "conversation_turn", "r2_talk", marker, reply)
+        verify(records, controls, rows, [10, 12])
+        with self.assertRaisesRegex(ValueError, "foreground request inventory differs"):
+            verify(records, controls[::-1], rows, [10, 12])
+        with self.assertRaisesRegex(ValueError, "foreground request inventory differs"):
+            verify(records + [records[1]], controls, rows, [10, 12])
+        with self.assertRaisesRegex(ValueError, "foreground native exchanges differ"):
+            verify(records, controls, rows, [10])
+        changed = dict(rows)
+        changed[12] = (*rows[12][:-1], "unobserved reply")
+        with self.assertRaisesRegex(ValueError, "foreground native exchanges differ"):
+            verify(records, controls, changed, [10, 12])
+        changed = deepcopy(records)
+        changed[1]["response"] = None
+        with self.assertRaisesRegex(ValueError, "incomplete mixed-adoption foreground exchange"):
+            verify(changed, controls, rows, [10, 12])
+
     def test_full_review_requires_matching_completed_native_receipts(self):
         trials = [self.trial(layout) for layout in LAYOUTS]
         compare = H["compare_trials"]
@@ -203,8 +232,10 @@ class SemanticLayoutTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     H["inject_seed_source_fault"](root, 11, before, GEN, fault)
                 self.assertEqual(path.read_bytes(), original)
+                expected = H["expected_seed_rows"](before, 10, fault)
                 actual = H["inject_seed_source_fault"](root, 10, before, GEN, fault)
-                self.assertEqual(H["native_snapshot"](root), (actual, GEN))
+                self.assertEqual(actual, expected)
+                self.assertEqual(H["native_snapshot"](root), (expected, GEN))
                 self.assertEqual(actual[11], before[11])
                 if fault == "missing":
                     self.assertNotIn(10, actual)
