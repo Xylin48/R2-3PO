@@ -4589,9 +4589,10 @@ static int append_archived_conversation(sqlite3_stmt *archive, int64_t event_id,
             result = 0;
         else
             result = append_text(out, length, capacity,
-                "  Archived conversation [%" PRId64 "] (historical dialogue):\n"
+                "  %s [%" PRId64 "] (historical dialogue):\n"
                 "    Original user message: %s\n"
                 "    Original R2 response: %s\n",
+                sqlite3_column_int(archive, 2) ? "Accepted pending conversation" : "Archived conversation",
                 event_id, fields[0], fields[1]);
     }
     free(owned[0]);
@@ -4740,10 +4741,16 @@ static char *query_events(const char *query, int limit, R2LogRecordBatch *batch,
     } else {
         rc = sqlite3_bind_int(statement, 1, query_limit);
     }
-    if (rc == SQLITE_OK)
-        rc = sqlite3_prepare_v2(log_db,
-            "SELECT user_text,assistant_text FROM r2_log_conversations WHERE event_id=?1;",
-            -1, &archive, NULL);
+    if (rc == SQLITE_OK) {
+        /* Same authority as r2_log_conversation_before: an accepted pending
+           pair is available to recall before the secondary archive commits. */
+        const char *dialogue_sql = model_recall
+            ? "SELECT user_text,assistant_text,1 FROM r2_log_pending_conversations WHERE event_id=?1 "
+              "UNION ALL SELECT user_text,assistant_text,0 FROM r2_log_conversations WHERE event_id=?1 "
+              "AND NOT EXISTS (SELECT 1 FROM r2_log_pending_conversations WHERE event_id=?1);"
+            : "SELECT user_text,assistant_text,0 FROM r2_log_conversations WHERE event_id=?1;";
+        rc = sqlite3_prepare_v2(log_db, dialogue_sql, -1, &archive, NULL);
+    }
     if (rc != SQLITE_OK) {
         sqlite3_finalize(archive);
         sqlite3_finalize(statement);

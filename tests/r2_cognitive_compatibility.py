@@ -293,11 +293,13 @@ def owner_write_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
             ("filesystem", "filesystem", "Workspace write completed.")]
 
 
-def owner_model_trace(case: tuple[str, str, str, str]) -> None:
+def owner_model_trace(case: tuple[str, str, str, str], requests=None) -> tuple[dict, dict]:
     """One foreground proposal and one answer with the exact current write result."""
     request, filename, content, _ = case
-    with fixture.LocalOllama.lock:
-        requests = tuple(fixture.LocalOllama.requests)
+    if requests is None:
+        with fixture.LocalOllama.lock:
+            requests = tuple(fixture.LocalOllama.requests)
+    matched = []
     phases: list[list[str]] = []
     for payload in requests:
         messages = payload["messages"]
@@ -306,11 +308,13 @@ def owner_model_trace(case: tuple[str, str, str, str]) -> None:
         current = max((i for i, message in enumerate(messages) if message["role"] == "user"), default=-1)
         if current < 0 or messages[current]["content"] != request:
             continue
+        matched.append(payload)
         phases.append([message["content"] for message in messages[current + 1:]
                        if message["role"] == "tool"])
     assert len(phases) == 2 and not phases[0], (request, phases)
     assert len(phases[1]) == 1 and fixture.compatibility_write_result_matches(
         phases[1][0], filename, content), (request, phases)
+    return matched[0], matched[1]
 
 
 def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> bool:

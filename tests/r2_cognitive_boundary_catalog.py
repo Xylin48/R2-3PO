@@ -10,10 +10,10 @@ import hashlib
 from pathlib import Path
 import re
 
-# Exact reviewed candidate source blobs, reconciled through Audit 870tu.
+# Exact reviewed candidate source blobs, reconciled through Audit 870tx.
 SOURCE_BLOBS = {
     "r2.c": "cd30223c3ae34fb4a477a73c46f57601aebaa2fa",
-    "Log.c": "bb9294d01681f0ac10b8d945c6d016a6a61be270",
+    "Log.c": "2be668e7e4136ddeeb7a2cca08cb8a40c831da18",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_scheduler_runtime.h": "9e93a1bea4b0ca4b2b54c0f72d599f9db220c74b",
