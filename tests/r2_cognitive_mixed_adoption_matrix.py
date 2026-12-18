@@ -19,7 +19,9 @@ import sys
 from types import SimpleNamespace
 
 import r2_offline_conversation_integration as fixture
-from r2_cognitive_compatibility import archive, native_snapshot, native_owner_history, store_snapshot, durable_history
+from r2_cognitive_compatibility import (
+    archive, native_snapshot, native_owner_history, store_snapshot, durable_history, preserve_history,
+)
 from r2_cognitive_native_installation_receipt import append_receipt, native_installation_receipt
 from r2_cognitive_native_conversation_receipt import (
     native_conversation_receipt, preserve_conversation_receipt,
@@ -211,17 +213,21 @@ def verify_retained_native(base, trial, boundary, source_fault):
             audit.verify_snapshot_manifest(common_base / "detached") != common["manifest"] or
             common["manifest"]["manifest_sha256"] != trial["common_manifest_sha256"]):
         raise ValueError("retained common native evidence differs")
+    post_fault = trial["post_fault_native_conversations"]
     initial = trial["initial_native_conversations"]
+    stopped = trial["stopped_native_conversations"]
     final = native_conversation_receipt(workspace)
-    if final != trial["native_conversations"]:
-        raise ValueError("retained final native archive evidence differs")
-    preserve_conversation_receipt(initial, final, "mixed-adoption/retained-final")
-    original_ids = {row["event_id"] for row in original["records"]}
-    selected = {"sequences": original["sequences"],
-                "records": [row for row in initial["records"] if row["event_id"] in original_ids]}
+    if type(stopped) is not list or len(stopped) != 2 or (
+            final != trial["native_conversations"] or final != stopped[-1]):
+        raise ValueError("retained stopped native archive evidence differs")
     root = common["bootstrap"]["native_base"] + 1
-    verify_fault_conversations(original, selected, root, source_fault)
-    preserve_conversation_receipt(selected, initial, "mixed-adoption/retained-initial")
+    verify_fault_conversations(original, post_fault, root, source_fault)
+    previous = post_fault
+    for label, current in (("initial", initial), ("before-restart", stopped[0]), ("final", final)):
+        preserve_conversation_receipt(previous, current, f"mixed-adoption/retained-{label}")
+        previous = current
+    preserve_history(native_owner_history(common_workspace), native_owner_history(workspace),
+                     "mixed-adoption/retained-final-owners")
     rows, generation = native_snapshot(workspace)
     initial_ids = {row["event_id"] for row in initial["records"]}
     final_ids = {row["event_id"] for row in final["records"]}
@@ -273,7 +279,8 @@ def compare_trials(results, corrected, *, full_review=False, defer_review=False,
             raise ValueError("stopped semantic backlog evidence incomplete")
         if trial["common_manifest_sha256"] != baseline["common_manifest_sha256"] or trial["initial_corpus"] != baseline["initial_corpus"]:
             raise ValueError("common source corpus/identity differs")
-        if trial["initial_native_conversations"] != baseline["initial_native_conversations"]:
+        if (trial["post_fault_native_conversations"] != baseline["post_fault_native_conversations"] or
+                trial["initial_native_conversations"] != baseline["initial_native_conversations"]):
             raise ValueError("matched initial native archive allocations differ")
         if corrected:
             if tuple(trial["terminal"][:2]) != (OBSOLETE, 0) or trial["feedback_revision_receipt"] is not None:
