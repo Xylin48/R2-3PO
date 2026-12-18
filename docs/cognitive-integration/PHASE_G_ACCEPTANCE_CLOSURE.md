@@ -2,7 +2,7 @@
 
 Candidate evidence anchor: ebfaed5696f8b9b9593fc7ef73b709a2f84cf7e6 (870t9). Criteria authority: PHASE_G_STORAGE_EVALUATION.md (fixed G01–G12 ledger at lines 979–1031; requirement-directed closure at 2299–2377; later superseding acceptance routes through 4488); PHASE_G_SOURCE_OBLIGATIONS.md (55 fixed source criteria, including G09.5 per-boundary matrix). Historical review completed at 870t0. This ledger organizes existing gates, not a new set of criteria. Scoped passes G05/G06/G10 retained; G12 deferred. 55/55 source implementation; 3/11 scoped acceptance; 5 partial and 3 open. Do not use numbers of test runs, source commits, or fixture subcases as gate credit. A gate must meet all of its existing required conditions before promotion.
 
-**Current checkpoint, Audit 870tk.** G02 is accepted. Open gates and the latest fixed-group inventory are recorded at [the end of this ledger](#audit-870tk-integrated-g02-and-independent-acceptance). The original inventories below retain their audit-date observations.
+**Current checkpoint, Audit 870tn.** The [current inventory and original execution requirements](#audit-870tn--integrated-source-execution-and-prerequisite-reconciliation) supersede the earlier dated rows. G02 remains accepted, with G05/G06/G10 retaining their scoped passes.
 
 ## Environment and evidence rules
 
@@ -370,3 +370,46 @@ The gate remains open for the qualifying common full-host input, mixed adoption,
 G03-A4 moves from partial to executed for the original DELETE and WAL durable child inventories. Reverified the current ordinary owner after two prepared delivery headers changed since its earlier ordinary pass. The retained ASan/UBSan run has the same current owner inputs and disabled leak detection. The named owner job verified admission, consolidation, reasoning and formation reopen, then exact extended and ordinary/cumulative delivery under publication and acknowledgement refusal. The full original host criteria G03-A1 through A3 remain open. See [the stopped single-file artifacts](evidence/870tm/README.md#single-file-durable-child-inventories).
 
 The fixed prerequisite inventory is 25 executed, 18 partial and 12 blocked. Source implementation remains 55/55. Formal acceptance remains 4/11 (36.36%), with G02, G05, G06 and G10 accepted and G12 deferred.
+
+### Audit 870tn — integrated source execution and prerequisite reconciliation
+
+[Integrated source trace](PHASE_G_EXECUTION_TRACE.md) follows the original boot/readiness path, native conversation, Reality, action/Diary, recurrent admission, explicit review and adoption, delivery, later consumption, shutdown and restore across the original three layouts. It found and corrected the one-file and three-file extended delivery outage defect corresponding to Volume V V33 and the existing G09.5 criterion. The prepared four-role correction remains in place. No requirement is added.
+
+The pending-format reruns used the two archived source revisions and all five original cuts in each journal after the relevant gap-readback change, before the delivery outage correction. Both source directions passed, 20 ordinary and 20 ASan/UBSan cases with leak detection disabled. The leak-enabled verdict remains open. See [Audit 870tn evidence](evidence/870tn/README.md).
+
+The existing G08 deferred-review case from 870su–sw brings the current mixed-adoption runner's default to seven scenarios. Its planned count is 21 ordinary plus 21 sanitizer cases across three layouts, superseding earlier six-scenario references. This does not change the fixed prerequisite count.
+
+Source implementation **55/55**. Formal acceptance **4/11**. The existing fixed inventory remains **25 E, 18 P and 12 B**. The 30 open entries are listed individually below. G12 remains deferred.
+
+| Group | State | Verified evidence and remaining condition |
+|---|---|---|
+| G01-A2 | P | Five initialized configurations and ten model-independent starts. The fresh scripted start/restart matrix still needs dialogue, action and Diary outcome. |
+| G01-A3 | P | Eight model-independent upgrade/rollback starts. Run scripted old/new transitions, distinct legacy duplicate turns, disabled backlog replay and exact native action/Diary continuity. |
+| G01-A5 | P | Nine starts from three verified prefixes. The scripted same-owner refusal and continuation verdict still needs the original combined matrix. |
+| G01-A6 | P | Thirty native refusals and two model-independent recoveries retained. The original scripted recoveries remain. |
+| G01-A7 | P | Twenty-four model-independent derived refusal/recovery pairs retained. The original model-driven pairs remain. |
+| G01-A8 | P | Both source directions passed all 20 pending-format cases in ordinary and ASan/UBSan with leak checking disabled. Complete the required leak-enabled runner. |
+| G01-A9 | B | Combined compatibility verdict with exact original builds, witnesses, scripted dialogue/action/Diary, native identities and clean shutdown. |
+| G03-A1 | P | Original one-file attach and reopen on the initialized seal. Qualifying original host run in both build modes remains. |
+| G03-A2 | B | Matched original one-file foreground and recurrent behavior on the reference corpus, including action, Diary, recall and continuation. |
+| G03-A3 | P | Original disabled shell and original three-role rollback retained. Complete rollback with matched scripted action/Diary and source controls. |
+| G04-A1 | P | Actual prepared host startup and reopen with current projection rows retained. Qualifying initialized four-role host equivalence remains. |
+| G04-A2 | B | Matched original foreground and recurrent behavior, attributed source and action/Diary receipts. |
+| G04-A3 | P | Original host recovered the source-committed and destination-committed projection cuts in both scoped builds. Complete both cuts with source action, scripted foreground and restored continuation. |
+| G04-A4 | P | Original disabled and three-role rollback preserved native IDs and derived bytes. Full scripted source/action/Diary rollback evidence remains. |
+| G04-A5 | P | Prepared transfer/ACK and native-only restored fault-chain receipts retained. Complete original host ACK and restored cut on the qualifying source. |
+| G07-A2 | B | The five-owner native-only seal is retained. Capture the required original action, linked Diary and qualifying seal. |
+| G07-A3 | P | 32 ordinary native-only restoration cases. Complete the existing case plan with the qualifying template. |
+| G07-A4 | P | 32 native-only ASan/UBSan restoration cases with leak checking disabled. Obtain the qualifying sanitizer template and the original leak-enabled verdict. |
+| G07-A5 | B | Run the original relocated executable with exact source/action/Diary, then verify a new accepted turn and continuation. |
+| G08-A1 | P | The native-only common concept seed and its 18 matched owner trials are sealed. Obtain the full-host common input with shared source and model controls. |
+| G08-A3 | B | The six historical scenarios plus the already specified deferred-review path (870su–sw), seven per layout and build. The default current runner plans 21 ordinary and 21 sanitizer cases. |
+| G08-A4 | B | Full original host equivalence and actual attributable consumption across layouts. Reuse the scoped G08-A2 owner evidence. |
+| G08-A5 | B | Pinned real inference and independent evidence-bound quality review, shared with G11-A6. |
+| G09-A1 | P | Exact cross-version and both-journal 20 ordinary plus 20 ASan/UBSan pending-format receipts. Leak-enabled rerun remains. Shared with G01-A8. |
+| G09-A2 | P | Full Log owner verified all five capacity boundaries in each scoped build. The original scripted failed archive/host recovery remains. |
+| G09-A10 | P | Reuse both retained executable projection restart cuts. Finish action/source identity, restored foreground and terminal replay within the original host runner. |
+| G09-A11 | B | Original interrupted host, refusal and restart in all three placements with scripted response and durable receipt comparison. |
+| G11-A3 | B | The frozen paired plan has 40 cases and no starts. Run the exact historical baseline and current candidate with actual cold/warm and observer controls. |
+| G11-A6 | B | Pinned model measurements and independent review of retained actual requests and responses, shared with G08-A5. |
+| G11-A7 | B | Reconcile actual comparative distributions, failures, resource use, fairness, backlog and latency from the original controlled workload. The 36 delivery and nine rebuild cases remain scoped inputs. |

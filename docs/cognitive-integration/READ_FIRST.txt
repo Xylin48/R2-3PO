@@ -8,6 +8,16 @@ Living Colors repository, adapted specifically to standalone R2.
 The user has asked that this material be retained in the active R2 branch
 and used as the development reference for the Cognitive Integration Update.
 
+18 DECEMBER 2026 — CURRENT PHASE G EXECUTION REVIEW
+
+  Use PHASE_G_EXECUTION_TRACE.md and the latest checkpoint in
+  PHASE_G_ACCEPTANCE_CLOSURE.md with the original five volumes.
+  G02 is accepted and G01's combined scripted compatibility run is
+  the next integrated execution. Source implementation is 55/55,
+  formal acceptance 4/11, and the fixed prerequisite inventory is
+  25 executed, 18 partial, 12 blocked. G12 remains deferred.
+  The dated historical notes below describe their own checkpoints.
+
 READ IN ORDER
 
   R2_COGNITIVE_INTEGRATION_VOLUME_I.txt
