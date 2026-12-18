@@ -352,3 +352,11 @@ The second native-history four-role run completed without an executable error an
 #### Two-journal reasoning and second regeneration rotation
 
 G08-A2 now records 6/18 complete original scripted owner trials. The first DELETE and WAL rounds passed in all three layouts, including matched result, recall and later-experience evidence. G11-A5 now records 6/9 evaluated original executable trials across two ordinary rotations from an identical verified source. Each stopped layout retained the same 129 native turn identities, evidence revisions and digests. Regeneration time, physical layout assembly and independent common checkpoint/restore are recorded in [the retained evidence](evidence/870tl/README.md#first-wal-repetition-and-second-native-history-rotation). These independent prerequisites remain partial pending completion of their prescribed repetitions. The paired V40 host measurements and pinned actual-model review remain open.
+
+#### Original native-history regeneration prerequisite executed
+
+G11-A5 moves to E. The exact ordinary original rebuild completed the full three-rotation plan, 9/9 trials from the same verified source. Each original layout preserved and acknowledged the same 129 native turn identities, with matching evidence revisions and digests. The final receipts retain the separate physical checkpoint and restore of the same byte-verified source. The original three-file deferred episode retry lengthened one sample and remains included. The [complete regeneration evidence](evidence/870tl/README.md#completed-original-native-history-regeneration) includes the tested binary/source identities, stable stopped storage sizes, and exact samples. The independent sanitizer scope retains the three-file pass and the original four-role timeout. The paired original V40 comparison, pinned actual model run and independent quality review remain separate and outstanding.
+
+G08-A2 has 9/18 completed original scripted owner cases. Both DELETE repetitions and the first WAL repetition matched across all three layouts. Accepted findings cover corrected historical evidence, attributable result consumption, explicit adoption and later experience-driven reconsideration. Subsequent repetitions remain active.
+
+The fixed prerequisite inventory is now 23 executed, 20 partial and 12 blocked. Source remains 55/55. Acceptance remains 4/11 (36.36%).

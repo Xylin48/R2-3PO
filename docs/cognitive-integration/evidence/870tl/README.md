@@ -53,3 +53,17 @@ The full G07 acceptance template includes an original model-driven action plus a
 [matched-reasoning-first-wal.tar.xz](matched-reasoning-first-wal.tar.xz) retains three more complete original matched scripted owner trials, with the same 83 planned phases and 81 accepted scripted responses per layout. This completes the first DELETE/WAL pair at 6/18 of the original repeated plan. The logical result, recall and later experience receipts matched the DELETE repetition. SHA-256 `7511b7405bd71608865f9f6b30ad48b8288086319d18e0110d6e4daeb9c51d9c`.
 
 [regeneration-second-rotation.tar.xz](regeneration-second-rotation.tar.xz) holds the stopped four-role, one-file and three-file databases from the second timed rotation, along with all six per-trial receipts to this point. The repeat sampled 371.968 s, 81.989 s and 12.287 s in that order. Counts and exact event-stage identities matched the first rotation. The independent physical checkpoint and restore of the identical source took 47.351 ms and 139.010 ms, respectively. The per-layout file sizes were stable between both rotations. SHA-256 `9a710c2adcc66cd6da0cf04775f23d33a1b95a0bd3a868a5fa90efd2706083d3`.
+
+## Completed original native-history regeneration
+
+[regeneration-final-rotation.tar.xz](regeneration-final-rotation.tar.xz) retains the final exact three trials, copy receipts, executable build identities, stopped database images and complete nine-trial result. All nine passed on the same native source seal and matched the same 129 event IDs, revisions, digests and delivery stages. SHA-256 `830b03c8b2128ff99f049a35d80d458ecc7f8231072b569bd333ab9dd1f975b2`.
+
+| Original executable layout | Launch to complete, three samples (s) | Median (s) | Stopped derived SQLite main files (bytes) |
+|---|---:|---:|---:|
+| Three-file | 20.623, 12.287, 237.369 | 20.623 | 1,155,072 |
+| Four-role | 396.396, 371.968, 352.864 | 371.968 | 1,507,328 |
+| One-file | 205.410, 81.989, 81.476 | 81.989 | 1,150,976 |
+
+The third three-file sample retained the original deferred episode until the serialized scheduler retried it and completed all 129 acknowledgements. Its full elapsed time remains in the sample set. The independent checkpoint and restore on the verified common source took 47.351 and 139.010 ms. The measurements were sampled under shared Work mode load. The original controlled cold/warm V40 comparison is a separate prerequisite. The initial sanitizer sample and timeout remain in the first rotation archive.
+
+[matched-reasoning-second-delete.tar.xz](matched-reasoning-second-delete.tar.xz) retains the second DELETE repetition and its three completed original matched cases and correction forks. That brings the completed original scripted owner plan to 9/18 when combined with the first DELETE and WAL receipts. SHA-256 `38c3feb2b0490db21ca5f4f1cae27e6902810b2d5819654cabc195c03a2556be`.
