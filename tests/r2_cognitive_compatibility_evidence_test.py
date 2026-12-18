@@ -188,6 +188,22 @@ class CompatibilityEvidenceTests(unittest.TestCase):
         self.assertEqual([(r["stage"], r["status"]) for r in self.records()],
                          [("legacy-disabled", "passed"), ("legacy-enrolled", "failed")])
 
+    def test_pending_only_extra_turn_refuses_stopped_transition(self):
+        def extra(*args, **kwargs):
+            synthetic_transition(*args, **kwargs)
+            if args[3].endswith("legacy-enrolled"):
+                with closing(sqlite3.connect(args[1] / "R2/r2_memory.db")) as db, db:
+                    event = db.execute(
+                        "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,category,event_type,summary,source) "
+                        "VALUES('2026-12-15 00:00:00','2026-12-15 00:00:00',2,'conversation','conversation_turn','fixture','fixture')"
+                    ).lastrowid
+                    db.execute("INSERT INTO r2_log_pending_conversations VALUES(?,?,?)",
+                               (event, "Unexpected pending turn", compat.fixture.REPLY))
+        with self.assertRaisesRegex(ValueError, "stopped native archive inventory differs"):
+            self.matrix(extra)
+        self.assertEqual([(r["stage"], r["status"]) for r in self.records()],
+                         [("legacy-disabled", "passed"), ("legacy-enrolled", "failed")])
+
     def test_model_start_failure_retained_without_synthetic_pass(self):
         with patch.object(compat.fixture, "serve", side_effect=OSError("model fixture unavailable")):
             with self.assertRaisesRegex(OSError, "model fixture unavailable"):
