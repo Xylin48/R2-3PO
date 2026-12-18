@@ -131,13 +131,23 @@ def comparable_model_controls(receipts):
             for name, item in receipts.items()}
 
 
-def matched_foreground(base, on, off, url, timeout, pending, original, prepared, single=False, *, sources):
+def matched_foreground(base, on, off, url, timeout, pending, original, prepared, single=False, *, sources,
+                       qualification):
     recall_ids = {source["event"] for source in sources.values()}
     assert recall_ids and not (recall_ids & pending)
     common_pending = pending | recall_ids
     workspace = base / "workspace"
-    original_action = native_owner_case("detached-restore")[1]
+    original_action = qualification["filename"]
     original_action_sha256 = digest(workspace / original_action)
+    action_receipts = {original_action: {"qualification": qualification,
+        "identity": regular_identity(workspace / original_action, nonempty=True)}}
+
+    def check_actions():
+        for name, receipt in action_receipts.items():
+            verify_detached_action(workspace, receipt["qualification"])
+            assert regular_identity(workspace / name, nonempty=True) == receipt["identity"]
+
+    check_actions()
     rows, generation, initial_installation, conversations, owners, stores, history = original
     relocated = native_installation_receipt(workspace)
     assert native_snapshot(workspace) == (rows, generation)
@@ -161,6 +171,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
     model_receipts = {"disabled": matched_request(disabled_requests, DISABLED, fixture.CONVERSATION_OPENING)}
     assert derived_bytes(workspace) == before, "disabled host altered derived stores"
     assert digest(workspace / original_action) == original_action_sha256
+    check_actions()
     disabled, _, disabled_conversations = preserved_native(workspace, rows, generation, relocated, conversations, owners, "disabled")
     new = set(disabled) - set(rows)
     assert len(new) == 1 and disabled[next(iter(new))][-2:] == (DISABLED, fixture.REPLY)
@@ -202,6 +213,10 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
         workspace, disabled, generation, relocated, disabled_conversations, owners, "enabled")
     preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "enabled")
     interim_owners = native_owner_history(workspace)
+    matched_qualification = detached_action_qualification(workspace, "matched-layout")
+    action_receipts[filename] = {"qualification": matched_qualification,
+                                 "identity": regular_identity(workspace / filename, nonempty=True)}
+    check_actions()
     # FIRST is deliberately the final archived turn, after the owner
     # action and diary. Both the retrieval planner and the answer must
     # receive that exact prior dialogue when the same placement restarts.
@@ -217,6 +232,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
         fixture.CONVERSATION_OPENING, prior=FIRST)
     final, final_installation, final_conversations = preserved_native(
         workspace, interim, generation, relocated, interim_conversations, interim_owners, "restart")
+    check_actions()
     archive_receipts = {}
     for kind, marker in (("archive_recall", ARCHIVE_RECALL), ("ambiguous_recall", AMBIGUOUS_RECALL)):
         prior = final
@@ -236,6 +252,7 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
             workspace, prior, generation, relocated, final_conversations, prior_owners, kind)
         events = set(final) - set(prior)
         assert len(events) == 1 and final[next(iter(events))][-2:] == (marker, fixture.REPLY)
+        check_actions()
     assert store_snapshot(workspace, prepared_layout=prepared, single_layout=single) == stores
     preserve_history(history, durable_history(workspace, prepared_layout=prepared, single_layout=single), "restart")
     actual = [final[key][-2:] for key in sorted(set(final) - set(rows))]
@@ -269,13 +286,15 @@ def matched_foreground(base, on, off, url, timeout, pending, original, prepared,
             "ordered_new_turns": actual, "pending_receipts": obs, "distinct_duplicate_episodes": distinct,
             "model_receipts": model_receipts,
             "original_action_sha256": original_action_sha256,
+            "action_receipts": action_receipts,
             "common_pending_stages": {event: obs["event_stages"][event] for event in sorted(common_pending)},
             "archive_source_receipts": {kind: item["scenario"]["native_sources"] for kind, item in archive_receipts.items()},
             "disabled_preserved_derived_bytes": True, "prepared_metrics": prepared_metrics,
             "projection": projection_receipt(workspace, require_current=True) if prepared else None}
 
 
-def rollback_original(base, candidate, current, detached, manifest, original, pending, url, sanitize, timeout, *, recall_ids):
+def rollback_original(base, candidate, current, detached, manifest, original, pending, url, sanitize, timeout, *,
+                      recall_ids, action_receipts):
     """Independent original-placement rollback from one retained derived cut.
 
     Native authority is the stopped experimental host's current native set.
@@ -302,7 +321,16 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     current_native_bytes = {name: digest(path) for name, path in native_paths.items()}
     original_action = native_owner_case("detached-restore")[1]
     matched_action = native_owner_case("matched-layout")[1]
-    action_digests = {name: digest(current / name) for name in (original_action, matched_action)}
+    assert set(action_receipts) == {original_action, matched_action}
+    action_digests = {name: digest(current / name) for name in action_receipts}
+
+    def check_actions(root, identities):
+        for name, receipt in action_receipts.items():
+            verify_detached_action(root, receipt["qualification"])
+            assert regular_identity(root / name, nonempty=True) == identities[name]
+
+    source_action_ids = {name: receipt["identity"] for name, receipt in action_receipts.items()}
+    check_actions(current, source_action_ids)
     base.mkdir()
     binary = build(candidate, base, "original-rollback", True, sanitize)
     sealed, restored = base / "sealed", base / "restored"
@@ -319,6 +347,9 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     install_layout(restored, workspace, rollback_seal, "three-file", base)
     for name in action_digests:
         copy_original_action(current, workspace, name)
+    restored_action_ids = {name: regular_identity(workspace / name, nonempty=True) for name in action_digests}
+    assert all(restored_action_ids[name] != source_action_ids[name] for name in action_digests)
+    check_actions(workspace, restored_action_ids)
     assert native_snapshot(workspace) == (rows, generation)
     assert native_conversation_receipt(workspace) == conversations
     assert native_owner_history(workspace) == owners
@@ -350,6 +381,7 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     assert store_snapshot(workspace) == initial_stores
     recovered = migrated_history_receipt(workspace, added | recall_ids, pending, generation, history)
     assert all(digest(workspace / name) == value for name, value in action_digests.items())
+    check_actions(workspace, restored_action_ids)
     assert native_snapshot(current) == (rows, generation)
     # Diagnostic sidecar observations are not durable installation identity.
     current_installation = native_installation_receipt(current)
@@ -363,6 +395,7 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
     assert native_owner_history(current) == owners
     assert derived_bytes(current) == current_derived
     assert all(digest(current / name) == value for name, value in action_digests.items())
+    check_actions(current, source_action_ids)
     assert audit.verify_snapshot_manifest(detached) == manifest
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(restored) == rollback_seal
     result = {"scope": "independent original-placement rollback from retained derived cut and current native authority",
@@ -370,6 +403,7 @@ def rollback_original(base, candidate, current, detached, manifest, original, pe
               "restore_receipt": receipt, "binary_sha256": digest(binary),
               "native_installation": final_installation, "native_conversations": final_conversations,
               "recovered_history": recovered, "model_receipts": model,
+              "action_receipts": action_receipts, "restored_action_identities": restored_action_ids,
               "experimental_source_unchanged": True}
     write_json(base / "acceptance.json", result)
     return result
@@ -734,8 +768,11 @@ def exercise(base, candidate, url, sanitize, timeout):
                 native_conversation_receipt(workspace), native_owner_history(workspace),
                 store_snapshot(workspace), durable_history(workspace))
     original_bytes = sealed_source_digests(workspace)
-    original_action = native_owner_case("detached-restore")[1]
+    qualification = detached_action_qualification(workspace)
+    original_action = qualification["filename"]
     original_action_sha256 = digest(workspace / original_action)
+    source_action_identity = regular_identity(workspace / original_action, nonempty=True)
+    action_model_trace = owner_model_trace(native_owner_case("detached-restore"))
     sealed, detached = base / "sealed", base / "detached"
     audit.create_snapshot_set(workspace / "R2", sealed,
                               gameboy_root=workspace / "Devices/GameBoyAdvance",
@@ -757,13 +794,15 @@ def exercise(base, candidate, url, sanitize, timeout):
         layout = "four-file" if prepared else "one-file" if single else "three-file"
         install_layout(detached, target, manifest, layout, trial)
         copy_original_action(workspace, target, original_action)
+        assert regular_identity(target / original_action, nonempty=True) != source_action_identity
         outputs[name] = matched_foreground(trial, on, off, url, timeout, pending, original, prepared, single,
-                                           sources=sources)
+                                           sources=sources, qualification=qualification)
         assert outputs[name]["original_action_sha256"] == original_action_sha256
         if prepared or single:
             outputs[name]["original_rollback"] = rollback_original(
                 trial / "original-rollback", candidate, target, detached, manifest,
-                original, pending, url, sanitize, timeout, recall_ids=recall_ids)
+                original, pending, url, sanitize, timeout, recall_ids=recall_ids,
+                action_receipts=outputs[name]["action_receipts"])
         write_json(trial / "acceptance.json", outputs[name])
         assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
         assert sealed_source_digests(workspace) == original_bytes
@@ -800,11 +839,15 @@ def exercise(base, candidate, url, sanitize, timeout):
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     assert sealed_source_digests(workspace) == original_bytes
     assert digest(workspace / original_action) == original_action_sha256
+    assert regular_identity(workspace / original_action, nonempty=True) == source_action_identity
+    verify_detached_action(workspace, qualification)
     return {"manifest": manifest, "restore_receipt": restored, "binaries": binaries,
             "host_failures": host_failures, "native_capacity": capacity,
             "source_native_installation": original[2], "source_native_conversations": original[3],
             "matched": outputs, "projection_restarts": projection_restarts,
-            "archive_sources": sources, "source_and_seals_unchanged": True}
+            "archive_sources": sources, "qualifying_native_receipt": qualification,
+            "source_action_identity": source_action_identity, "action_model_trace": action_model_trace,
+            "source_and_seals_unchanged": True}
 
 
 def execute_archive(base, revision, sanitize, timeout):
