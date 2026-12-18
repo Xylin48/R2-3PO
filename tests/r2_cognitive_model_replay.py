@@ -59,6 +59,7 @@ def select_requests(transcript, trial, *, native_rows=None, foreground_events=No
     if (native_rows is None) != (foreground_events is None) or (native_rows is None) != (historical_events is None):
         raise ValueError("native rows and observed foreground/historical events must accompany each other")
     selected = []
+    selected_ordinals = []
     used = set()
     source_by_slot = {}
     scripted_replies = []
@@ -76,6 +77,7 @@ def select_requests(transcript, trial, *, native_rows=None, foreground_events=No
             raise ValueError("foreground request absent, duplicated or reused")
         row = matches[0]
         used.add(row["ordinal"])
+        selected_ordinals.append(row["ordinal"])
         actual = foreground_request(row["request"], marker)
         if any(actual[key] != expected[key] for key in actual):
             raise ValueError("foreground request receipt differs")
@@ -135,6 +137,15 @@ def select_requests(transcript, trial, *, native_rows=None, foreground_events=No
         selected.append(({**actual, "phase": phase}, scenario, row["request"]))
     if not selected:
         raise ValueError("no recorded foreground requests")
+    # Only the declared talk commands run in these phases. Initializer
+    # traffic is separate, and planner/background calls are not answers.
+    # Selecting by marker alone could silently reorder requests or omit
+    # an extra foreground exchange from the actual transport inventory.
+    actual_ordinals = [row["ordinal"] for row in records
+                       if row["phase"] in ("initial_process", "restart_process")
+                       and row["stage"] == "foreground_answer"]
+    if selected_ordinals != actual_ordinals:
+        raise ValueError("foreground transport inventory or order differs")
     return selected
 
 
