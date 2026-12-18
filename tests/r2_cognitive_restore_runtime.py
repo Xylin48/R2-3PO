@@ -85,8 +85,8 @@ def source_case(binary: Path, base: Path, url: str, timeout: int) -> set[int]:
     return pending
 
 
-def detached_action_qualification(source_workspace):
-    request, filename, content, entry = native_owner_case("detached-restore")
+def detached_action_qualification(source_workspace, case_name="detached-restore"):
+    request, filename, content, entry = native_owner_case(case_name)
     action = source_workspace / filename
     inputs = {"request": request, "response": fixture.REPLY, "content": content,
               "entry": entry, "original_path": str(action.resolve())}
