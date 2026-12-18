@@ -167,21 +167,24 @@ class SemanticLayoutTests(unittest.TestCase):
                             "stage": "foreground_answer", "request": request,
                             "response": {"message": {"content": reply}}})
             rows[10 + n * 2] = ("conversation", "conversation_turn", "r2_talk", marker, reply)
-        verify(records, controls, rows, [10, 12])
+        verify(records, controls, rows, [10, 12], {10})
         with self.assertRaisesRegex(ValueError, "foreground request inventory differs"):
-            verify(records, controls[::-1], rows, [10, 12])
+            verify(records, controls[::-1], rows, [10, 12], {10})
         with self.assertRaisesRegex(ValueError, "foreground request inventory differs"):
-            verify(records + [records[1]], controls, rows, [10, 12])
+            verify(records + [records[1]], controls, rows, [10, 12], {10})
         with self.assertRaisesRegex(ValueError, "foreground native exchanges differ"):
-            verify(records, controls, rows, [10])
+            verify(records, controls, rows, [10], {10})
         changed = dict(rows)
         changed[12] = (*rows[12][:-1], "unobserved reply")
         with self.assertRaisesRegex(ValueError, "foreground native exchanges differ"):
-            verify(records, controls, changed, [10, 12])
+            verify(records, controls, changed, [10, 12], {10})
         changed = deepcopy(records)
         changed[1]["response"] = None
         with self.assertRaisesRegex(ValueError, "incomplete mixed-adoption foreground exchange"):
-            verify(changed, controls, rows, [10, 12])
+            verify(changed, controls, rows, [10, 12], {10})
+
+        with self.assertRaisesRegex(ValueError, "foreground restart boundary differs"):
+            verify(records, controls, rows, [10, 12], {10, 12})
 
     def test_full_review_requires_matching_completed_native_receipts(self):
         trials = [self.trial(layout) for layout in LAYOUTS]
