@@ -25,7 +25,9 @@ import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility_common import BASELINE, REPO, OWNERS, git, archive, ro, extended_history, preserve_history
 from r2_cognitive_classification_history import classification_history, verify_classification_history
 from r2_cognitive_model_observation import ModelObservation, read_model_transcript
-from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
+from r2_cognitive_native_conversation_receipt import (
+    native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
+)
 from r2_cognitive_native_installation_receipt import (
     native_installation_receipt, preserve_native_installation, append_receipt, regular_identity,
 )
@@ -469,6 +471,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         rows, generation = native_snapshot(directory)
         installation = native_installation_receipt(directory)
         conversations = native_conversation_receipt(directory)
+        require_complete_archive(conversations, rows, "native-refusal/baseline")
         owner_history = native_owner_history(directory)
         history = durable_history(directory)
         stores = store_snapshot(directory)
@@ -491,17 +494,21 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         preserve_history(owner_history, native_owner_history(directory), "native-refusal/native-owners")
         current_installation = native_installation_receipt(directory)
         preserve_native_installation(installation, current_installation, "native-refusal/recovery")
-        preserve_conversation_receipt(conversations, native_conversation_receipt(directory),
-                                      "native-refusal/recovery")
+        current_conversations = native_conversation_receipt(directory)
+        require_complete_archive(current_conversations, after, "native-refusal/recovery")
+        preserve_conversation_receipt(conversations, current_conversations, "native-refusal/recovery")
         current_receipt = migrated_history_receipt(
             directory, set(), set(), generation, durable_history(directory), current=set(new)) if attached else None
         return {"mode": mode, "native_event": new[0], "attached": attached,
                 "native_installation": current_installation, "current_foreground": current_receipt}
 
     def capture_derived(directory):
+        snapshot = native_snapshot(directory)
+        conversations = native_conversation_receipt(directory)
+        require_complete_archive(conversations, snapshot[0], "derived-refusal/baseline")
         return {"stores": store_snapshot(directory), "history": durable_history(directory),
-                "rows": native_snapshot(directory), "installation": native_installation_receipt(directory),
-                "conversations": native_conversation_receipt(directory),
+                "rows": snapshot, "installation": native_installation_receipt(directory),
+                "conversations": conversations,
                 "owner_history": native_owner_history(directory)}
 
     def exercise_derived(label, binary, opted, directory, case, baseline):
@@ -531,6 +538,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         installation = native_installation_receipt(directory)
         preserve_native_installation(baseline["installation"], installation, case.name)
         conversations = native_conversation_receipt(directory)
+        require_complete_archive(conversations, rows, case.name)
         preserve_conversation_receipt(baseline["conversations"], conversations, case.name)
         action_receipt = owner_action_receipt(directory, owner_case)
         assert action_receipt["native"]["turn"][0] == action[0]
@@ -544,6 +552,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         rows, generation = native_snapshot(directory)
         installation = native_installation_receipt(directory)
         conversations = native_conversation_receipt(directory)
+        require_complete_archive(conversations, rows, case.name + "/restored")
         owners = native_owner_history(directory)
         pending = set(native["pending_ids"])
         assert pending == set(rows) - set(baseline["rows"][0])
@@ -564,7 +573,9 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         action_receipt = owner_action_receipt(directory, native_owner_case(case.name), native["owner_action"])
         current_installation = native_installation_receipt(directory)
         preserve_native_installation(installation, current_installation, case.name)
-        preserve_conversation_receipt(conversations, native_conversation_receipt(directory), case.name)
+        current_conversations = native_conversation_receipt(directory)
+        require_complete_archive(current_conversations, after, case.name + "/reconciled")
+        preserve_conversation_receipt(conversations, current_conversations, case.name)
         return {"native_event": new[0], "native_installation": current_installation,
                 "owner_action": action_receipt,
                 "migration_history": migrated_history_receipt(
@@ -581,6 +592,7 @@ def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
     marker = "Compatibility fixture repeated legacy observation."
     rows, generation = native_snapshot(workspace)
     conversations = native_conversation_receipt(workspace)
+    require_complete_archive(conversations, rows, "legacy-duplicate/baseline")
     original_derived = store_bytes(workspace)
     created = []
     for ordinal in (1, 2):
@@ -594,6 +606,7 @@ def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
         event, = new
         assert after[event][-2:] == (marker, fixture.REPLY)
         current = native_conversation_receipt(workspace)
+        require_complete_archive(current, after, "legacy duplicate")
         preserve_conversation_receipt(conversations, current, "legacy duplicate")
         assert store_bytes(workspace) == original_derived
         created.append(event)
@@ -669,6 +682,7 @@ def fresh_installation_matrix(base, workspace, binaries, url, progress_timeout):
             current_conversations = native_conversation_receipt(directory)
             preserve_conversation_receipt(conversations, current_conversations, stage)
             current, current_generation = native_snapshot(directory)
+            require_complete_archive(current_conversations, current, stage)
             assert all(current.get(key) == value for key, value in rows.items())
             if generation is not None:
                 assert current_generation == generation
@@ -747,6 +761,7 @@ def partial_initialization_matrix(base, workspace, binaries, url, progress_timeo
         installation = native_installation_receipt(directory)
         conversations = native_conversation_receipt(directory)
         rows, generation = native_snapshot(directory)
+        require_complete_archive(conversations, rows, label + "/pre-enrollment")
         assert len(rows) == 1 and next(iter(rows.values()))[-2:] == (before, fixture.REPLY)
         owners = native_owner_history(directory)
         paths = [directory / f"cognitive-{role}.db" for role in ("workspace", "queue", "index")]
@@ -802,6 +817,7 @@ def partial_initialization_matrix(base, workspace, binaries, url, progress_timeo
             current_conversations = native_conversation_receipt(directory)
             preserve_conversation_receipt(conversations, current_conversations, label + "/" + phase)
             current_rows, current_generation = native_snapshot(directory)
+            require_complete_archive(current_conversations, current_rows, label + "/" + phase)
             assert current_generation is not None and (generation is None or current_generation == generation)
             assert all(current_rows.get(key) == row for key, row in rows.items())
             new = set(current_rows) - set(rows)
@@ -916,6 +932,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             conversations = native_conversation_receipt(workspace)
             preserve_conversation_receipt(old_conversations, conversations, name)
             rows, generation = native_snapshot(workspace)
+            require_complete_archive(conversations, rows, name)
             assert all(rows.get(key) == value for key, value in old_rows.items()), name
             matching = [key for key, value in rows.items() if value[-2] == marker]
             assert len(matching) == 1 and matching[0] not in old_rows and rows[matching[0]][-1] == fixture.REPLY
