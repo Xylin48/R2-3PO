@@ -85,6 +85,40 @@ class CompatibilityEvidenceTests(unittest.TestCase):
     def records(self):
         return [json.loads(line) for line in (self.base / "native-installation-evidence.jsonl").read_text().splitlines()]
 
+    def test_owner_receipts_require_current_write_path_and_exact_linked_reflection(self):
+        workspace = self.base / "workspace"
+        request, filename, content, entry = case = compat.native_owner_case("receipt")
+        home = workspace / "R2"
+        home.mkdir(parents=True)
+        (workspace / filename).write_text(content, encoding="utf-8")
+        with closing(sqlite3.connect(home / "r2_memory.db")) as db:
+            db.executescript("""
+                CREATE TABLE r2_log_conversations(user_text, assistant_text);
+                CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY, category, event_type,
+                                           source, summary, details);
+                CREATE TABLE diary_entries(id INTEGER PRIMARY KEY, entry);
+                CREATE TABLE r2_sensory_journal_reflection_links(event_id, diary_entry_id);
+            """)
+            db.execute("INSERT INTO r2_log_conversations VALUES (?,?)", (request, compat.fixture.REPLY))
+            db.execute("INSERT INTO diary_entries VALUES (1,?)", (entry,))
+            db.execute("INSERT INTO r2_log_events VALUES (1,'filesystem','write_succeeded',"
+                       "'filesystem',?,'Workspace write completed.')",
+                       (f"write_succeeded: {workspace / 'other' / filename} (success)",))
+            db.execute("INSERT INTO r2_log_events VALUES (2,'thinking','reflection_completed',"
+                       "'internal_thinking','Private diary reflection was written.','Another reflection.')")
+            db.execute("INSERT INTO r2_sensory_journal_reflection_links VALUES (2,1)")
+            db.commit()
+            with self.subTest(receipt="write"):
+                self.assertFalse(compat.owner_write_processed(workspace, case))
+            with self.subTest(receipt="diary"):
+                self.assertFalse(compat.owner_diary_processed(workspace, case))
+            db.execute("UPDATE r2_log_events SET summary=? WHERE id=1",
+                       (f"write_succeeded: {workspace / filename} (success)",))
+            db.execute("UPDATE r2_log_events SET details=? WHERE id=2", (entry,))
+            db.commit()
+            self.assertTrue(compat.owner_write_processed(workspace, case))
+            self.assertTrue(compat.owner_diary_processed(workspace, case))
+
     def matrix(self, callback):
         with (patch.object(compat.fixture, "serve", return_value=(self.server, self.thread)),
               patch.object(compat, "run_case", side_effect=callback),

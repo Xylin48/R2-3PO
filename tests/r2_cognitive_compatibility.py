@@ -283,10 +283,11 @@ def owner_write_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
         rows = db.execute("SELECT assistant_text FROM r2_log_conversations WHERE user_text=?",
                           (request,)).fetchall()
         writes = db.execute(
-            "SELECT id FROM r2_log_events WHERE event_type='write_succeeded' "
-            "AND summary LIKE ?", (f"%/{filename} (success)",)).fetchall()
+            "SELECT category,source,details FROM r2_log_events WHERE event_type='write_succeeded' "
+            "AND summary=?", (f"write_succeeded: {path.resolve()} (success)",)).fetchall()
         assert len(rows) <= 1 and len(writes) <= 1
-        return rows == [(fixture.REPLY,)] and len(writes) == 1
+        return rows == [(fixture.REPLY,)] and writes == [
+            ("filesystem", "filesystem", "Workspace write completed.")]
 
 
 def owner_model_trace(case: tuple[str, str, str, str]) -> None:
@@ -316,12 +317,12 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
         diaries = db.execute("SELECT id FROM diary_entries WHERE entry=?", (entry,)).fetchall()
         assert len(diaries) <= 1
         links = db.execute(
-            "SELECT e.id FROM diary_entries d "
+            "SELECT e.category,e.source,e.details FROM diary_entries d "
             "JOIN r2_sensory_journal_reflection_links l ON l.diary_entry_id=d.id "
             "JOIN r2_log_events e ON e.id=l.event_id "
             "WHERE d.entry=? AND e.event_type='reflection_completed'", (entry,)).fetchall()
         assert len(links) <= 1
-        return len(diaries) == 1 and len(links) == 1
+        return len(diaries) == 1 and links == [("thinking", "internal_thinking", entry)]
 
 
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,

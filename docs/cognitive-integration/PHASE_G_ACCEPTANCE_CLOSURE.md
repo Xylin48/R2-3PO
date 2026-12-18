@@ -2,7 +2,7 @@
 
 Candidate evidence anchor: ebfaed5696f8b9b9593fc7ef73b709a2f84cf7e6 (870t9). Criteria authority: PHASE_G_STORAGE_EVALUATION.md (fixed G01–G12 ledger at lines 979–1031; requirement-directed closure at 2299–2377; later superseding acceptance routes through 4488); PHASE_G_SOURCE_OBLIGATIONS.md (55 fixed source criteria, including G09.5 per-boundary matrix). Historical review completed at 870t0. This ledger organizes existing gates, not a new set of criteria. Scoped passes G05/G06/G10 retained; G12 deferred. 55/55 source implementation; 3/11 scoped acceptance; 5 partial and 3 open. Do not use numbers of test runs, source commits, or fixture subcases as gate credit. A gate must meet all of its existing required conditions before promotion.
 
-**Current checkpoint, Audit 870to.** The [minimum remaining execution](#audit-870to--minimum-outstanding-integrated-verification) applies to the inventory below. The [current inventory and original execution requirements](#audit-870tn--integrated-source-execution-and-prerequisite-reconciliation) supersede the earlier dated rows. G02 remains accepted, with G05/G06/G10 retaining their scoped passes.
+**Current checkpoint, Audit 870tp.** The [action and Diary evidence corrections](#audit-870tp--action-and-diary-evidence) apply to the remaining runs. The [minimum remaining execution](#audit-870to--minimum-outstanding-integrated-verification) applies to the inventory below. The [current inventory and original execution requirements](#audit-870tn--integrated-source-execution-and-prerequisite-reconciliation) supersede the earlier dated rows. G02 remains accepted, with G05/G06/G10 retaining their scoped passes.
 
 ## Environment and evidence rules
 
@@ -421,3 +421,11 @@ The [current closure sequence](PHASE_G_NATIVE_HANDOFF.md#current-phase-g-closure
 Volume III §12 requires SQLite transaction and lock observations. The earlier handoff named the 40 uninstrumented cross-revision V40 trials but omitted the separate opt-in profiling workload. The active sequence now includes the existing candidate-only instrumented matrix without pooling its timings with V40. Parsed both command lines using the original argument parser and confirmed the 40-case timing plan and 21-per-mode mixed-adoption inventory. No trial ran as part of that check.
 
 The current execution environment refused original IPv4 loopback. No suitable separate authorized host was verified. Mandatory scripted host execution, leak-enabled verification, and pinned-model review remain outstanding. Source remains **55/55**, formal acceptance **4/11**, and the fixed prerequisite inventory **25 executed, 18 partial, 12 blocked**. G12 remains deferred.
+
+### Audit 870tp — action and Diary evidence
+
+G01-A2/A3/A5–A7/A9. The pinned old and current write paths record the canonical workspace path in the successful filesystem event. The Diary owner commits the exact entry text, and the Life Log transaction writes that same text with a reflection event linked to the Diary ID. The checker now requires the exact write path, event owner and outcome, and the linked reflection owner and text. Both false positives reproduced against 870to with a controlled SQLite fixture. The corrected fixture passes the original compatibility evidence suite.
+
+G07-A5 and G11-A3/A7. The original relocated fixture now carries the existing action file alongside the sealed database files and verifies its hash through the disabled start and enabled continuation. The shared source case checks the original action and linked Diary after shutdown. V40 now reads and compares the trial's own action file at stopped readback in each layout and retains its hash. The host-closure and cross-revision plan checks passed. These changes do not count as original-host execution or comparative measurements.
+
+Source implementation **55/55**. Formal acceptance **4/11**. **25 executed, 18 partial, 12 blocked**. Retain prior execution evidence and use the 870to closure sequence for the outstanding original scripted, leak-enabled and actual model runs.

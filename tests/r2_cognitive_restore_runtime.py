@@ -21,9 +21,11 @@ import tempfile
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (
     archive, await_condition, build, durable_history, native_owner_case,
-    native_owner_history, native_snapshot, owner_model_trace, preserve_history,
+    native_owner_history, native_snapshot, owner_diary_processed, owner_model_trace,
+    owner_write_processed, preserve_history,
     ro, run_case, seed_legacy_diary, store_bytes, store_snapshot, turn_processed,
 )
+from r2_cognitive_layout_fixture import copy_original_action
 from r2_cognitive_mixed_workload import append_corpus, stop_trial
 from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation, append_receipt
 from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
@@ -63,6 +65,8 @@ def source_case(binary: Path, base: Path, url: str, timeout: int) -> set[int]:
         run_case(binary, workspace, url, "Original accepted restore fixture turn.",
                  True, True, base / "source.log", timeout, case)
         owner_model_trace(case)
+        assert owner_write_processed(workspace, case)
+        assert owner_diary_processed(workspace, case)
     finally:
         with fixture.LocalOllama.lock:
             fixture.LocalOllama.compatibility_writes = {}
@@ -133,6 +137,8 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     original_history = durable_history(source_workspace)
     before_progress = progress(source_workspace, {"pending": pending}, trace_cohorts=("pending",))
     original_bytes = sealed_source_digests(source_workspace)
+    action = native_owner_case("detached-restore")[1]
+    action_sha256 = digest(source_workspace / action)
     sealed, detached = base / "sealed", base / "detached"
     audit.create_snapshot_set(source_workspace / "R2", sealed,
                               gameboy_root=source_workspace / "Devices/GameBoyAdvance",
@@ -146,6 +152,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     sealed_catalog = topology_catalog({name: detached / f"Cognitive/{name}.db"
                                        for name in ("workspace", "queue", "index")})
     mapping = fixture_layout(detached, restored_workspace, manifest["present"])
+    copy_original_action(source_workspace, restored_workspace, action)
     relocated_catalog = topology_catalog({name: restored_workspace / f"cognitive-{name}.db"
                                           for name in ("workspace", "queue", "index")})
     assert relocated_catalog == sealed_catalog
@@ -166,6 +173,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     derived_before = store_bytes(restored_workspace)
     run_case(restored_off, restored_workspace, url, "Disabled build after detached restoration.",
              True, False, restored_base / "disabled.log", timeout)
+    assert digest(restored_workspace / action) == action_sha256
     assert store_bytes(restored_workspace) == derived_before
     disabled_rows, disabled_generation = native_snapshot(restored_workspace)
     assert disabled_generation == generation
@@ -195,6 +203,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
             (generation, *sorted(pending))).fetchall()
     assert len(distinct) == 2 and {row[0] for row in distinct} == pending and len({row[1] for row in distinct}) == 2
     assert sealed_source_digests(source_workspace) == original_bytes
+    assert digest(source_workspace / action) == digest(restored_workspace / action) == action_sha256
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     return {"manifest_format": manifest["format"], "relocated_roles": len(mapping),
             "manifest": manifest, "restore_receipt": result, "relocation_mapping": mapping,
@@ -204,6 +213,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
             "final_native_installation": final_installation,
             "source_native_conversations": original_conversations,
             "final_native_conversations": final_conversations,
+            "original_native_action": {"filename": action, "sha256": action_sha256},
             "binaries": {name: digest(binary) for name, binary in (("source-on", source_binary),
                          ("restored-on", restored_on), ("restored-off", restored_off))},
             "native_generation": generation.hex(), "original_turns": len(original_rows),

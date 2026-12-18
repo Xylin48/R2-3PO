@@ -379,6 +379,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     if template is not None:
         from r2_cognitive_mixed_layout import install_trial, verify_template
         from r2_cognitive_layout_fixture import layout_flags, physical_paths, activate_environment, projection_receipt
+        from r2_cognitive_restore_layout import digest
         from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation
         from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
         from r2_cognitive_compatibility import store_bytes, native_owner_history
@@ -684,6 +685,9 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
     assert bool(stores) == enabled
     template_evidence = {}
     if template is not None:
+        action_sha256 = digest(workspace / template["action"])
+        if action_sha256 != template["receipt"]["original_action_sha256"]:
+            raise ValueError("trial changed the original native action file")
         assert generation == template["generation"]
         final_installation = native_installation_receipt(workspace)
         final_conversations = native_conversation_receipt(workspace)
@@ -698,6 +702,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
         verify_template(template)
         template_evidence = {"template_manifest_sha256": template["receipt"]["manifest_sha256"],
                              "seeded_native_identity": seeded_identity,
+                             "original_action_sha256": action_sha256,
                              "native_installation": final_installation, "native_conversations": final_conversations,
                              "common_source_preserved": True}
         if layout == "four-file":
