@@ -669,6 +669,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         # archive IDs, metadata, allocation high-water and owner rows survive.
         current_conversations = native_conversation_receipt(workspace)
         verify_fault_conversations(original_conversations, current_conversations, first_root, fault)
+        post_fault_conversations = current_conversations
         assert native_owner_history(workspace) == original_owners
     historical = append_corpus(workspace, "historical", 0, args.history)
     if args.crowd_recall:
@@ -693,6 +694,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     feedback_receipt = None
     disputed_followup = None
     scheduler_reports = []
+    stopped_native_conversations = []
     with fixture.LocalOllama.lock:
         model_request_start = len(fixture.LocalOllama.requests)
     os.environ["R2_TEST_COGNITIVE"] = "1"
@@ -860,6 +862,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         if common is not None:
             stopped_conversations = native_conversation_receipt(workspace)
             preserve_conversation_receipt(current_conversations, stopped_conversations, f"mixed-adoption/phase-{phase}")
+            stopped_native_conversations.append(stopped_conversations)
             current_conversations = stopped_conversations
             preserve_history(original_owners, native_owner_history(workspace), f"mixed-adoption/phase-{phase}")
         if not phase:
@@ -932,7 +935,9 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
             "initial_corpus": initial_corpus, "corpus": final_corpus, "foreground_requests": controls,
             "initial_native_cohorts": {name: sorted(ids) for name, ids in initial_cohorts.items()},
             "native_cohorts": {name: sorted(ids) for name, ids in cohorts.items()},
+            "post_fault_native_conversations": post_fault_conversations if common is not None else None,
             "initial_native_conversations": seeded_conversations if common is not None else None,
+            "stopped_native_conversations": stopped_native_conversations,
             "native_conversations": current_conversations if common is not None else None,
             "installed_native_seed": installed,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
