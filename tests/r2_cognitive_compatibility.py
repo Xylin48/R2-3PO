@@ -172,8 +172,7 @@ def await_condition(process, log: Path, predicate, timeout: int = 45, *, poll_in
 
 
 def turn_processed(workspace: Path, marker: str, *, prepared_layout: bool = False, single_layout: bool = False) -> bool:
-    """Require the new native turn, its own feed watermark, and exact
-    queue/destination receipts. An old feed row is not progress."""
+    """Require the turn's feed watermark and ACK for its latest observed revision."""
     native = workspace / "R2" / "r2_memory.db"
     queue = workspace / ("cognitive-single/roles.db" if single_layout else "cognitive-queue.db")
     index = workspace / ("cognitive-single/roles.db" if single_layout else "cognitive-prepared/episodic.db" if prepared_layout else "cognitive-index.db")
@@ -194,7 +193,7 @@ def turn_processed(workspace: Path, marker: str, *, prepared_layout: bool = Fals
         with closing(ro(queue)) as db:
             token, target = db.execute("SELECT token,target FROM ci_queue_meta WHERE id=1").fetchone()
             jobs = db.execute(
-                "SELECT revision,digest,episode FROM ci_job "
+                "SELECT revision,digest,episode,observation FROM ci_job "
                 "WHERE generation=? AND owner=2 AND native_id=? AND method=1 AND state=5",
                 (generation, native_id),
             ).fetchall()
@@ -215,17 +214,20 @@ def turn_processed(workspace: Path, marker: str, *, prepared_layout: bool = Fals
             ).fetchone()
             if not cursor or cursor[0] != generation or not native_id <= cursor[1] <= cursor[2]:
                 return False
-            for revision, digest, episode in jobs:
-                assert revision > 0 and len(digest) == 32 and episode > 0
+            for revision, digest, episode, observation in jobs:
+                assert revision > 0 and len(digest) == 32 and episode > 0 and observation >= revision
                 if db.execute(
                     "SELECT 1 FROM ci_turn_receipt t JOIN ci_episode e ON e.id=t.episode "
                     "JOIN ci_ref r ON r.id=e.anchor_ref "
                     "JOIN ci_member m ON m.episode_id=e.id AND m.ref_id=r.id AND m.role=1 "
+                    "JOIN ci_source_revision s ON s.generation=t.generation AND s.owner=t.owner "
+                    "AND s.native_id=t.native_id AND s.revision=t.revision AND s.digest=t.digest "
                     "WHERE t.generation=? AND t.owner=2 AND t.native_id=? "
                     "AND t.revision=? AND t.digest=? AND t.method=1 AND t.episode=? "
+                    "AND s.status=1 AND s.known=1 AND s.observation>=? "
                     "AND e.kind='conversation_turn' AND r.generation=t.generation "
                     "AND r.owner=t.owner AND r.native_id=t.native_id",
-                    (generation, native_id, revision, digest, episode),
+                    (generation, native_id, revision, digest, episode, observation),
                 ).fetchone():
                     return True
         return False

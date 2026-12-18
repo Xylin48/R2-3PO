@@ -93,6 +93,7 @@ def evaluate_cross_revision(report, expected_config, revisions):
         return errors + ["common initialized original source seal missing"]
     result_index = 0
     seed = None
+    query_event = None
     for entry, wanted in zip(planned, expected):
         if type(entry) is not dict or any(type(entry.get(k)) is not type(v) or entry[k] != v
                                           for k, v in wanted.items()):
@@ -132,7 +133,12 @@ def evaluate_cross_revision(report, expected_config, revisions):
                     get_path(trial, ("restart", "cache_start", "storage_scope_sha256")) !=
                     get_path(trial, ("restart", "previous_closed_storage", "storage_scope_sha256"))):
                 errors.append("restart database cache not established: " + str(wanted))
-            errors.extend(query_plan_errors(trial.get("query_plans"), layout))
+            event = trial.get("query_native_event")
+            if query_event is None:
+                query_event = event
+            elif query_event != event:
+                errors.append("selected native query event differs across trials")
+            errors.extend(query_plan_errors(trial.get("query_plans"), layout, event))
         legacy = source == "baseline"
         if trial.get("telemetry") != ("historical-baseline" if legacy else "candidate"):
             return errors + ["cross-revision telemetry scope differs"]

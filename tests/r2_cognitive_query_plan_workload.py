@@ -35,6 +35,7 @@ SPECS = (
         "UNION SELECT edge_ref FROM main.ci_relation WHERE to_ref=(SELECT id FROM endpoint) AND edge_ref>?4 ",
         "ORDER BY edge_ref LIMIT ?5;")),
 )
+EXACT_LOOKUPS = frozenset(("exact_revision", "exact_job", "exact_episode"))
 
 
 def source_statement(root, path, parts):
@@ -69,7 +70,7 @@ def row_digest(rows):
                          separators=(",", ":")).encode("ascii")).hexdigest()
 
 
-def query_observation(workspace, path, sql, parameters, state):
+def query_observation(workspace, path, label, sql, parameters, state):
     payloads = [path.with_name(path.name + suffix) for suffix in PAYLOAD_SUFFIXES
                 if path.with_name(path.name + suffix).exists()]
     cache = condition_payloads(workspace, payloads, state)
@@ -82,25 +83,31 @@ def query_observation(workspace, path, sql, parameters, state):
         rows = db.execute(sql, parameters).fetchall()
         finished = time.monotonic_ns()
         plan = [list(row) for row in db.execute("EXPLAIN QUERY PLAN " + sql, parameters)]
+    if label in EXACT_LOOKUPS and len(rows) != 1:
+        raise ValueError("exact original query must resolve one row: " + label)
+    if label == "exact_episode":
+        episode, joined, ref, member, generation, owner, event = rows[0]
+        if (type(episode) is not int or episode <= 0 or episode != joined or
+                type(ref) is not int or ref <= 0 or ref != member or (generation, owner, event) != parameters[:3]):
+            raise ValueError("exact episode lookup did not resolve its native anchor")
     return {"cache": cache, "connection_setup_ns": connected - started,
             "query_ns": finished - connected, "rows_returned": len(rows),
             "typed_rows_sha256": row_digest(rows), "query_plan": plan}
 
 
-def observe_query_plans(workspace, layout, source_root):
+def observe_query_plans(workspace, layout, source_root, event):
     workspace = Path(workspace).absolute()
     from r2_cognitive_compatibility import native_snapshot
     native, generation = native_snapshot(workspace)
-    if not native:
-        raise ValueError("query plan needs actual native conversation evidence")
-    from r2_cognitive_workload_scenarios import HISTORICAL
-    matches = [event for event, row in native.items() if tuple(row[-2:]) == HISTORICAL[0]]
-    event = matches[0] if len(matches) == 1 else min(native)
+    if type(event) is not int or event <= 0 or event not in native:
+        raise ValueError("query plan needs its recorded native conversation")
     key = (generation, 2, event)
     if layout != "disabled":
         index = owner_path(workspace, layout, "episodic")
         with closing(sqlite3.connect(index.as_uri() + "?mode=ro", uri=True)) as db:
-            rev = db.execute("SELECT revision,digest FROM main.ci_source_revision WHERE generation=? AND owner=? AND native_id=?",
+            # Both R2_CI_RESOLVED and R2_CI_REV_PRESENT have value 1.
+            rev = db.execute("SELECT revision,digest FROM main.ci_source_revision "
+                             "WHERE generation=? AND owner=? AND native_id=? AND status=1 AND known=1",
                              key).fetchall()
         if (generation is None or len(rev) != 1 or type(rev[0][0]) is not int or
                 rev[0][0] <= 0 or type(rev[0][1]) is not bytes or len(rev[0][1]) != 32):
@@ -117,7 +124,7 @@ def observe_query_plans(workspace, layout, source_root):
             continue
         statement = source_statement(source_root, path, parts)
         owner = owner_path(workspace, layout, role)
-        cold, warm = (query_observation(workspace, owner, statement["sql"], params[label], state)
+        cold, warm = (query_observation(workspace, owner, label, statement["sql"], params[label], state)
                       for state in ("cold", "warm"))
         # The same query must return exactly the same result multiset/order
         # and compiled plan from the same stopped file in both conditions.
@@ -133,22 +140,32 @@ def observe_query_plans(workspace, layout, source_root):
             "queries": observations, "scope": "selected exact original read-only SQL on stopped private trial; not exhaustive query tracing or whole-process latency"}
 
 
-def query_plan_errors(receipt, layout):
-    expected = [label for label, _, role, _ in SPECS if layout != "disabled" or role == "native"]
+def query_plan_errors(receipt, layout, event):
+    expected = [(label, role) for label, _, role, _ in SPECS if layout != "disabled" or role == "native"]
     if type(receipt) is not dict or receipt.get("status") != "matched":
         return ["cold/warm selected query-plan evidence incomplete"]
     rows = receipt.get("queries")
-    if type(rows) is not list or [row.get("query") for row in rows] != expected:
+    if (type(rows) is not list or any(type(row) is not dict for row in rows) or
+            [(row.get("query"), row.get("owner")) for row in rows] != expected):
         return ["selected query-plan inventory differs"]
-    for row in rows:
+    if type(event) is not int or event <= 0:
+        return ["selected native query event missing"]
+    for row, (label, role) in zip(rows, expected):
         cold, warm = row.get("cold", {}), row.get("warm", {})
-        if (not established_cache(cold.get("cache"), "cold") or
+        if (row.get("native_event") != (None if role == "native" else event) or
+                type(cold) is not dict or type(warm) is not dict or
+                not established_cache(cold.get("cache"), "cold") or
                 not established_cache(warm.get("cache"), "warm") or
                 row.get("matched_cache") is not True or
                 not cold.get("query_plan") or cold.get("query_plan") != warm.get("query_plan") or
+                type(cold.get("typed_rows_sha256")) is not str or
+                not re.fullmatch(r"[0-9a-f]{64}", cold["typed_rows_sha256"]) or
                 cold.get("typed_rows_sha256") != warm.get("typed_rows_sha256") or
+                type(cold.get("rows_returned")) is not int or type(warm.get("rows_returned")) is not int or
+                cold["rows_returned"] < 0 or cold["rows_returned"] != warm["rows_returned"] or
+                (label in EXACT_LOOKUPS and cold["rows_returned"] != 1) or
                 any(type(value.get("query_ns")) is not int or value["query_ns"] < 0 or
                     type(value.get("connection_setup_ns")) is not int or value["connection_setup_ns"] < 0
                     for value in (cold, warm))):
-            return ["selected query-plan or cache receipt differs: " + row["query"]]
+            return ["selected query-plan or cache receipt differs: " + label]
     return []

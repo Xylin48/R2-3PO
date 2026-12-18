@@ -102,7 +102,8 @@ def execute(output, revisions, args, sources):
                     entry["stage"] = stage
                     retain_report(output, report)
                     from r2_cognitive_query_plan_workload import observe_query_plans
-                    result["query_plans"] = observe_query_plans(root / "workspace", layout, sources[source])
+                    result["query_plans"] = observe_query_plans(root / "workspace", layout, sources[source],
+                                                                result["query_native_event"])
                 stage = "result-validation"
                 if result["binary_sha256"] != entry["binary_sha256"] or digest(binary) != entry["binary_sha256"]:
                     raise ValueError("executed binary identity changed")
