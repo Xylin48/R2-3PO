@@ -10,23 +10,23 @@ import hashlib
 from pathlib import Path
 import re
 
-# Exact reviewed candidate source blobs; native acceptance and reader added in 870t2.
+# Exact reviewed candidate source blobs, reconciled through Audit 870tu.
 SOURCE_BLOBS = {
     "r2.c": "cd30223c3ae34fb4a477a73c46f57601aebaa2fa",
-    "Log.c": "65c7ef7cef875d67903c58cb576b0588d9373d80",
+    "Log.c": "bb9294d01681f0ac10b8d945c6d016a6a61be270",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_scheduler_runtime.h": "9e93a1bea4b0ca4b2b54c0f72d599f9db220c74b",
-    "r2_ci_turn_bridge.h": "d179984de1fd2d8e66d8e7969884f72fafc8af29",
+    "r2_ci_turn_bridge.h": "833de8a1490e4aba9c6c15752493558547aafccf",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
     "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",
     "r2_ci_coordinator.h": "8e9d04a8e950419ac4cbe0a6f38d7eedd1ea7eac",
     "r2_ci_consolidation.h": "a2c488656c9b5029a2dc0b455e47fb384eacea0f",
     "r2_ci_delivery.h": "f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94",
     "r2_ci_concept_thread.h": "dab381abd13a58894b3fa81737e1abb9b356df8d",
-    "r2_ci_reasoning_pending.h": "4bbf15a2a8b32b3b2f68683e9572fd1a58bd363e",
-    "r2_ci_knowledge_pending.h": "27bcdf8a4053bde7563f2766b207b470079bba14",
-    "r2_ci_extended_transfer.h": "20b54b6a206fb310de02885499f1778fcff4d42c",
+    "r2_ci_reasoning_pending.h": "d3b930a551338488a444c3480bba5594d9d5ddb9",
+    "r2_ci_knowledge_pending.h": "b272b0c53d517fe0c1b9c15d9040a0cd8fd33994",
+    "r2_ci_extended_transfer.h": "adadc377eeb9c75ca96b689f39e4a02b244f2b11",
 }
 
 # These are the owning objects relevant to the cross-role contract, not a
@@ -87,12 +87,14 @@ BOUNDARIES = (
      (("r2_ci_reasoning_pending.h", "r2_ci_reasoning_pending_step_range"),),
      (NATIVE, ("queue", "ci_queue_meta"), ("workspace", "ci_concept_reasoning ci_concept_reasoning_source"),
       ("index", "ci_source_revision ci_candidate ci_candidate_evidence ci_basis_reaffirmation")),
-     "Read accepted workspace receipt and exact index replay; otherwise refresh considered native sources; commit destination classification; ACK workspace only after checked binding."),
+     "Replay the exact index result or refresh the considered native sources without publishing temporary outages; "
+     "commit destination classification; ACK workspace only after checked binding."),
     ("knowledge_commit_ack",
      (("r2_ci_knowledge_pending.h", "r2_ci_knowledge_pending_step_sweep_range"),),
      (NATIVE, ("queue", "ci_queue_meta"), ("workspace", "ci_concept_knowledge_intent ci_concept_reasoning"),
       ("index", "ci_source_revision ci_knowledge_result ci_knowledge_result_source")),
-     "Read workspace intent; re-read exact destination or verify fresh native source(s); commit result; finish workspace intent only after checked destination."),
+     "Read workspace intent; re-read exact destination or verify fresh native sources without publishing temporary outages; "
+     "commit result; finish workspace intent only after checked destination."),
     ("extended_stage_and_publish_ack",
      (("r2_ci_extended_transfer.h", "r2_ci_extended_transfer_step_range"),),
      (NATIVE, ("queue", "ci_queue_meta"),
