@@ -574,6 +574,31 @@ def verify_source_fault(before, after, fault):
     return {"kind": fault, "before": before, "after": after}
 
 
+def verify_fault_conversations(before, after, root, fault):
+    """An in-place correction retains its allocation; it is not a new turn."""
+    if fault not in (None, "corrected", "missing", "malformed"):
+        raise ValueError("unknown private source fault")
+    old = {row["event_id"]: row for row in before["records"]}
+    new = {row["event_id"]: row for row in after["records"]}
+    if (len(old) != len(before["records"]) or len(new) != len(after["records"]) or
+            before["sequences"] != after["sequences"]):
+        raise ValueError("private source fault changed native allocation identity")
+    if not fault:
+        if before != after:
+            raise ValueError("unchanged native seed differs")
+        return
+    if root not in old or set(new) != (set(old) - {root} if fault == "missing" else set(old)):
+        raise ValueError("private source fault changed unexpected native turn identities")
+    if any(old[event] != new[event] for event in old if event != root):
+        raise ValueError("private source fault altered an unrelated native receipt")
+    if fault != "missing":
+        original, changed = old[root], new[root]
+        if (original["immutable_sha256"] == changed["immutable_sha256"] or
+                {k: v for k, v in original.items() if k != "immutable_sha256"} !=
+                {k: v for k, v in changed.items() if k != "immutable_sha256"}):
+            raise ValueError("changed source did not preserve its native archive identity")
+
+
 def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", common=None, observer=None) -> dict:
     flags = layout_flags(layout)
     if layout == "disabled" or (layout != "three-file" and common is None):
@@ -642,11 +667,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     if common is not None:
         # Only the deliberately selected root can change. All remaining
         # archive IDs, metadata, allocation high-water and owner rows survive.
-        preserved = {**original_conversations, "records": [row for row in original_conversations["records"]
-                     if not fault or row["event_id"] != first_root]}
         current_conversations = native_conversation_receipt(workspace)
-        preserve_conversation_receipt(preserved, current_conversations, "mixed-adoption/source-fault")
-        assert current_conversations["sequences"] == original_conversations["sequences"]
+        verify_fault_conversations(original_conversations, current_conversations, first_root, fault)
         assert native_owner_history(workspace) == original_owners
     historical = append_corpus(workspace, "historical", 0, args.history)
     if args.crowd_recall:
@@ -660,6 +682,10 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     initial_corpus = corpus_receipt(original, initial_cohorts, generation)
     assert all(original.get(key) == value for key, value in wanted_rows.items())
     assert set(original) == set(wanted_rows) | historical
+    if common is not None:
+        seeded_conversations = native_conversation_receipt(workspace)
+        preserve_conversation_receipt(current_conversations, seeded_conversations, "mixed-adoption/initial-corpus")
+        current_conversations = seeded_conversations
     cohorts = {"historical": historical | set(wanted_rows), "appended": set(), "foreground": set()}
     markers: set[str] = set()
     overlaps = 0
@@ -906,6 +932,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
             "initial_corpus": initial_corpus, "corpus": final_corpus, "foreground_requests": controls,
             "initial_native_cohorts": {name: sorted(ids) for name, ids in initial_cohorts.items()},
             "native_cohorts": {name: sorted(ids) for name, ids in cohorts.items()},
+            "initial_native_conversations": seeded_conversations if common is not None else None,
             "native_conversations": current_conversations if common is not None else None,
             "installed_native_seed": installed,
             "overlapping_native_transactions": overlaps, "foreground_recall_verified": True,
