@@ -27,7 +27,8 @@ from r2_cognitive_compatibility import (
 )
 from r2_cognitive_layout_fixture import copy_original_action
 from r2_cognitive_mixed_workload import append_corpus, stop_trial
-from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation, append_receipt
+from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation, append_receipt, regular_identity
+from r2_cognitive_installed_native_seed import qualifying_native_receipt
 from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
 from r2_cognitive_restore_layout import REQUIRED, OPTIONAL, digest, fixture_layout
 from r2_cognitive_workload_progress import progress
@@ -84,6 +85,22 @@ def source_case(binary: Path, base: Path, url: str, timeout: int) -> set[int]:
     return pending
 
 
+def detached_action_qualification(source_workspace):
+    request, filename, content, entry = native_owner_case("detached-restore")
+    action = source_workspace / filename
+    inputs = {"request": request, "response": fixture.REPLY, "content": content,
+              "entry": entry, "original_path": str(action.resolve())}
+    return {"filename": filename, "inputs": inputs, "native": qualifying_native_receipt(
+        source_workspace / "R2/r2_memory.db", action, **inputs)}
+
+
+def verify_detached_action(workspace, qualification):
+    observed = qualifying_native_receipt(workspace / "R2/r2_memory.db",
+        workspace / qualification["filename"], **qualification["inputs"])
+    if observed != qualification["native"]:
+        raise ValueError("relocated qualifying turn/action/Diary receipt differs")
+
+
 def resume_restored(binary: Path, workspace: Path, url: str, pending: set[int],
                     log_path: Path, timeout: int) -> dict:
     os.environ["R2_TEST_COGNITIVE"] = "1"
@@ -138,14 +155,26 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     original_history = durable_history(source_workspace)
     before_progress = progress(source_workspace, {"pending": pending}, trace_cohorts=("pending",))
     original_bytes = sealed_source_digests(source_workspace)
-    action = native_owner_case("detached-restore")[1]
+    qualification = detached_action_qualification(source_workspace)
+    action = qualification["filename"]
     action_sha256 = digest(source_workspace / action)
+    action_identity = regular_identity(source_workspace / action, nonempty=True)
+    action_model_trace = owner_model_trace(native_owner_case("detached-restore"))
+    # The native manifest has a fixed database inventory. Retain the action
+    # beside it as an independently checked companion, not a native table.
+    action_seal = base / "sealed-action"
+    action_seal.mkdir()
+    audit._copy_marker(source_workspace / action, action_seal / action)
+    sealed_action_identity = regular_identity(action_seal / action, nonempty=True)
+    assert sealed_action_identity != action_identity
     sealed, detached = base / "sealed", base / "detached"
     audit.create_snapshot_set(source_workspace / "R2", sealed,
                               gameboy_root=source_workspace / "Devices/GameBoyAdvance",
                               cognitive_paths=canonical_paths(source_workspace))
     manifest = audit.verify_snapshot_manifest(sealed)
     assert manifest["status"] == "verified", manifest
+    assert qualifying_native_receipt(sealed / "r2_memory.db", action_seal / action,
+                                    **qualification["inputs"]) == qualification["native"]
     result = audit.restore_snapshot_set(sealed, detached)
     assert result["status"] == "restored" and not result["activated"]
     assert result["cognitive_handoffs"]["status"] == "checked", result
@@ -153,7 +182,12 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     sealed_catalog = topology_catalog({name: detached / f"Cognitive/{name}.db"
                                        for name in ("workspace", "queue", "index")})
     mapping = fixture_layout(detached, restored_workspace, manifest["present"])
-    copy_original_action(source_workspace, restored_workspace, action)
+    assert qualifying_native_receipt(detached / "r2_memory.db", action_seal / action,
+                                    **qualification["inputs"]) == qualification["native"]
+    copy_original_action(action_seal, restored_workspace, action)
+    restored_action_identity = regular_identity(restored_workspace / action, nonempty=True)
+    assert restored_action_identity not in (action_identity, sealed_action_identity)
+    verify_detached_action(restored_workspace, qualification)
     relocated_catalog = topology_catalog({name: restored_workspace / f"cognitive-{name}.db"
                                           for name in ("workspace", "queue", "index")})
     assert relocated_catalog == sealed_catalog
@@ -175,6 +209,8 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     run_case(restored_off, restored_workspace, url, "Disabled build after detached restoration.",
              True, False, restored_base / "disabled.log", timeout)
     assert digest(restored_workspace / action) == action_sha256
+    assert regular_identity(restored_workspace / action, nonempty=True) == restored_action_identity
+    verify_detached_action(restored_workspace, qualification)
     assert store_bytes(restored_workspace) == derived_before
     disabled_rows, disabled_generation = native_snapshot(restored_workspace)
     assert disabled_generation == generation
@@ -212,7 +248,12 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
             (generation, *sorted(pending))).fetchall()
     assert len(distinct) == 2 and {row[0] for row in distinct} == pending and len({row[1] for row in distinct}) == 2
     assert sealed_source_digests(source_workspace) == original_bytes
-    assert digest(source_workspace / action) == digest(restored_workspace / action) == action_sha256
+    assert digest(source_workspace / action) == digest(restored_workspace / action) == digest(action_seal / action) == action_sha256
+    assert regular_identity(source_workspace / action, nonempty=True) == action_identity
+    assert regular_identity(action_seal / action, nonempty=True) == sealed_action_identity
+    assert regular_identity(restored_workspace / action, nonempty=True) == restored_action_identity
+    verify_detached_action(source_workspace, qualification)
+    verify_detached_action(restored_workspace, qualification)
     assert audit.verify_snapshot_manifest(sealed) == audit.verify_snapshot_manifest(detached) == manifest
     return {"manifest_format": manifest["format"], "relocated_roles": len(mapping),
             "manifest": manifest, "restore_receipt": result, "relocation_mapping": mapping,
@@ -222,7 +263,10 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
             "final_native_installation": final_installation,
             "source_native_conversations": original_conversations,
             "final_native_conversations": final_conversations,
-            "original_native_action": {"filename": action, "sha256": action_sha256},
+            "original_native_action": {"filename": action, "sha256": action_sha256,
+                "source_identity": action_identity, "sealed_identity": sealed_action_identity,
+                "restored_identity": restored_action_identity},
+            "qualifying_native_receipt": qualification, "action_model_trace": action_model_trace,
             "binaries": {name: digest(binary) for name, binary in (("source-on", source_binary),
                          ("restored-on", restored_on), ("restored-off", restored_off))},
             "native_generation": generation.hex(), "original_turns": len(original_rows),

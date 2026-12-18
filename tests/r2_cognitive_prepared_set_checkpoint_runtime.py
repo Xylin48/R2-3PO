@@ -378,6 +378,23 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence, nativ
                     fail(lambda: prepared.restore_set(snapshot, output, wrong, verifier=verify),
                          ValueError, "receipt or images differ")
                     no_stage(base, output)
+                    if qualifying_action:
+                        # A receipt from a native-only cut cannot authorize this
+                        # selected qualifying action-bearing cut, even if the
+                        # projection and every database digest are unchanged.
+                        incomplete = {key: value for key, value in selected.items() if key != "qualifying_action"}
+                        incomplete["files"] = {key: value for key, value in selected["files"].items()
+                                               if key != prepared.QUALIFYING_ACTION}
+                        output = base / "incomplete-action-receipt"
+                        fail(lambda: prepared.restore_set(snapshot, output, incomplete, verifier=verify),
+                             ValueError, "inventory differs")
+                        no_stage(base, output)
+                        stale = {**selected, "files": {**selected["files"], prepared.QUALIFYING_ACTION:
+                            {**selected["files"][prepared.QUALIFYING_ACTION], "sha256": "0" * 64}}}
+                        output = base / "stale-action-receipt"
+                        fail(lambda: prepared.restore_set(snapshot, output, stale, verifier=verify),
+                             ValueError, "receipt or images differ")
+                        no_stage(base, output)
                     evidence.passed(boundary, journal, "wrong_cut_refused")
 
                     output = base / "denied"

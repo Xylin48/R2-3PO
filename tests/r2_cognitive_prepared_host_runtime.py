@@ -27,13 +27,14 @@ from r2_cognitive_compatibility import (
     store_bytes, store_snapshot, migrated_history_receipt, await_condition,
 )
 from r2_cognitive_native_installation_receipt import (
-    append_receipt, native_installation_receipt, preserve_native_installation,
+    append_receipt, native_installation_receipt, preserve_native_installation, regular_identity,
 )
 from r2_cognitive_native_conversation_receipt import (
     native_conversation_receipt, preserve_conversation_receipt,
 )
 from r2_cognitive_restore_runtime import (
     audit, canonical_paths, sealed_source_digests, source_case,
+    detached_action_qualification, verify_detached_action,
 )
 from r2_cognitive_restore_layout import digest
 from r2_cognitive_layout_fixture import (install_layout, copy_original_action, projection_receipt,
@@ -382,8 +383,11 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
     staging.mkdir()
     saved = staging / "workspace"
     install_layout(detached, saved, manifest, "four-file", staging)
-    action = native_owner_case("detached-restore")[1]
+    qualification = detached_action_qualification(source_workspace)
+    action = qualification["filename"]
+    source_action_identity = regular_identity(source_workspace / action, nonempty=True)
     copy_original_action(source_workspace, saved, action)
+    verify_detached_action(saved, qualification)
     rows, generation, installation, conversations, owners, stores, history = original
     assert native_snapshot(saved) == (rows, generation)
     assert native_conversation_receipt(saved) == conversations
@@ -397,7 +401,12 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
     # private workspace path, which must still be absent here.
     on = build(candidate, base, "prepared-restart", True, sanitize, prepared_layout=True)
     target = base / "workspace"
+    saved_identities = {name: regular_identity(saved / name) for name in
+                        stopped_cut_files(saved, manifest["present"], action)}
     saved_bytes = restore_stopped_cut(saved, target, manifest["present"], action)
+    relocated_identities = {name: regular_identity(target / name) for name in saved_bytes}
+    assert all(relocated_identities[name] != saved_identities[name] for name in saved_bytes)
+    verify_detached_action(target, qualification)
     relocated = native_installation_receipt(target)
     assert relocated["initialized"]["sha256"] == saved_installation["initialized"]["sha256"]
     for name, owner in saved_installation["owners"].items():
@@ -440,12 +449,19 @@ def projection_restart(base, candidate, detached, manifest, original, pending, s
         key = (generation, 2, event, stage["revision"], bytes.fromhex(stage["digest"]), 1)
         receipts = [row for row in actual_history["turn_anchors"] if row[:6] == key]
         assert len(receipts) == 1 and receipts[0][7] == ref
-    assert digest(target / action) == saved_bytes[action]
+    assert digest(target / action) == digest(source_workspace / action) == saved_bytes[action]
+    assert regular_identity(target / action, nonempty=True) == relocated_identities[action]
+    assert regular_identity(source_workspace / action, nonempty=True) == source_action_identity
+    assert {name: regular_identity(saved / name) for name in saved_bytes} == saved_identities
+    verify_detached_action(source_workspace, qualification)
+    verify_detached_action(target, qualification)
     assert stopped_cut_files(saved, manifest["present"], action) == saved_bytes
     assert audit.verify_snapshot_manifest(detached) == manifest
     result = {"scope": "actual prepared-host recovery of private protocol-staged cut",
               "group": expected, "initial_projection": before, "final_projection": after,
               "saved_cut_sha256": saved_bytes, "binary_sha256": digest(on),
+              "saved_cut_identities": saved_identities, "relocated_cut_identities": relocated_identities,
+              "qualifying_native_receipt": qualification,
               "native_installation": final_installation, "native_conversations": final_conversations,
               "model_receipt": model_receipt,
               "pending_receipts": obs, "saved_source_unchanged": True}
