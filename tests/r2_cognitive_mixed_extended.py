@@ -20,7 +20,9 @@ import time
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (await_condition, durable_history, native_snapshot,
                                        native_owner_history, preserve_history, ro, run_case)
-from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
+from r2_cognitive_native_conversation_receipt import (
+    native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
+)
 from r2_cognitive_installed_native_seed import template_receipt, verify_installed_seed
 from r2_cognitive_native_installation_receipt import (INITIALIZED, OWNERS, native_installation_receipt,
                                                       preserve_native_installation)
@@ -511,13 +513,31 @@ def source_basis_receipt(workspace, layout, generation, event):
             "digest": digest.hex() if digest is not None else None}
 
 
-def inject_seed_source_fault(workspace, event, initial_rows, generation, fault):
-    """Alter exactly one root only in an independently restored private fixture."""
+def expected_seed_rows(initial_rows, event, fault):
+    """The exact original scenario mutation, independent of executing it."""
+    wanted = dict(initial_rows)
+    if fault is None:
+        return wanted
     if fault not in ("corrected", "missing", "malformed"):
         raise ValueError("unknown private source fault")
-    expected = initial_rows[event]
-    if expected[-2:] != ("reported preference 1", "assistant interpretation"):
+    expected = initial_rows.get(event)
+    if expected is None or expected[-2:] != ("reported preference 1", "assistant interpretation"):
         raise ValueError("source fault must select the exact first seeded root")
+    if fault == "missing":
+        del wanted[event]
+    elif fault == "corrected":
+        wanted[event] = (*expected[:-1], "Corrected historical interpretation.")
+    else:
+        wanted[event] = (*expected[:-2], MALFORMED_SOURCE, expected[-1])
+    return wanted
+
+
+def inject_seed_source_fault(workspace, event, initial_rows, generation, fault):
+    """Alter exactly one root only in an independently restored private fixture."""
+    if fault is None:
+        raise ValueError("unknown private source fault")
+    wanted = expected_seed_rows(initial_rows, event, fault)
+    expected = initial_rows[event]
     native = workspace / "R2" / "r2_memory.db"
     with closing(sqlite3.connect(native)) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
@@ -547,13 +567,6 @@ def inject_seed_source_fault(workspace, event, initial_rows, generation, fault):
                 raise ValueError("source fault affected unrelated rows")
         if db.execute("PRAGMA foreign_key_check").fetchall():
             raise ValueError("private source fault violated native foreign keys")
-    wanted = dict(initial_rows)
-    if fault == "missing":
-        del wanted[event]
-    elif fault == "corrected":
-        wanted[event] = (*expected[:-1], "Corrected historical interpretation.")
-    else:
-        wanted[event] = (*expected[:-2], MALFORMED_SOURCE, expected[-1])
     if native_snapshot(workspace) != (wanted, generation):
         raise ValueError("private source fault did not preserve all other native conversations")
     return wanted
@@ -661,6 +674,8 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     expected = OBSOLETE if fault else APPLIED
     source_before = source_basis_receipt(workspace, layout, generation, first_root) if fault else None
     original_conversations = native_conversation_receipt(workspace) if common is not None else None
+    if common is not None:
+        require_complete_archive(original_conversations, initial_rows, "mixed-adoption/common-seed")
     original_owners = native_owner_history(workspace) if common is not None else None
     wanted_rows = (inject_seed_source_fault(workspace, first_root, initial_rows, generation, fault)
                    if fault else initial_rows)
@@ -668,6 +683,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         # Only the deliberately selected root can change. All remaining
         # archive IDs, metadata, allocation high-water and owner rows survive.
         current_conversations = native_conversation_receipt(workspace)
+        require_complete_archive(current_conversations, wanted_rows, "mixed-adoption/post-fault")
         verify_fault_conversations(original_conversations, current_conversations, first_root, fault)
         post_fault_conversations = current_conversations
         assert native_owner_history(workspace) == original_owners
@@ -685,6 +701,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
     assert set(original) == set(wanted_rows) | historical
     if common is not None:
         seeded_conversations = native_conversation_receipt(workspace)
+        require_complete_archive(seeded_conversations, original, "mixed-adoption/initial-corpus")
         preserve_conversation_receipt(current_conversations, seeded_conversations, "mixed-adoption/initial-corpus")
         current_conversations = seeded_conversations
     cohorts = {"historical": historical | set(wanted_rows), "appended": set(), "foreground": set()}
@@ -861,6 +878,10 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
         preserve_history(accepted, observed_history(), f"mixed-adoption/phase-{phase}")
         if common is not None:
             stopped_conversations = native_conversation_receipt(workspace)
+            stopped_rows, stopped_generation = native_snapshot(workspace)
+            if stopped_generation != generation or set(stopped_rows) != set().union(*cohorts.values()):
+                raise ValueError(f"mixed-adoption/phase-{phase}: stopped native cohort inventory differs")
+            require_complete_archive(stopped_conversations, stopped_rows, f"mixed-adoption/phase-{phase}")
             preserve_conversation_receipt(current_conversations, stopped_conversations, f"mixed-adoption/phase-{phase}")
             stopped_native_conversations.append(stopped_conversations)
             current_conversations = stopped_conversations
