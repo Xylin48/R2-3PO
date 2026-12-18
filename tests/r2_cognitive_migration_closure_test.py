@@ -145,11 +145,21 @@ class MigrationClosureTest(unittest.TestCase):
 
     def test_complete_plan_and_original_preserved(self):
         base = self.root / "cases"
-        self.assertEqual(run_refusals(base, self.seal, self.workspace, self.launch, self.recover), 30)
+        name = "compatibility-prior-action.txt"
+        original = self.workspace / name
+        original.write_bytes(b"prior native action\n")
+        saved = image(original)
+        self.assertEqual(run_refusals(base, self.seal, self.workspace, self.launch, self.recover,
+                                      action_files=(name,)), 30)
         self.assertEqual(self.recovered, list(MODES))
         self.assert_original()
+        self.assertEqual(image(original), saved)
         records = [json.loads(line) for line in (base / "native-refusal.jsonl").read_text().splitlines()]
         self.assertEqual([tuple(r["case"]) for r in records if r["status"] == "case-passed"], list(fault_plan()))
+        for record in records[1:-1]:
+            retained = record["preserved_actions"][name]
+            self.assertEqual(retained["sha256"], saved["sha256"])
+            self.assertNotEqual((retained["device"], retained["inode"]), (saved["device"], saved["inode"]))
         self.assertEqual(records[-1], {"status": "passed", "completed": 30, "expected": 30})
 
     def test_write_or_wrong_exit_refuses_and_restores(self):

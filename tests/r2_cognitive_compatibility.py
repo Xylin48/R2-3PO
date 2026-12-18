@@ -425,7 +425,8 @@ def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: boo
 
 
 def migration_closure(base, workspace, binaries, url, progress_timeout, *, source_root=None,
-                      fresh_installations=None, partial_initializations=None, legacy_duplicates=()):
+                      fresh_installations=None, partial_initializations=None, legacy_duplicates=(),
+                      action_files=()):
     """Continue actual G01/G02 acceptance from the successful candidate installation."""
     from r2_cognitive_migration_closure import run_closure
 
@@ -540,7 +541,7 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
     return run_closure(base, workspace, binaries, environment, recover, source_root=source_root,
                        derived_callbacks=(capture_derived, exercise_derived, reconcile_derived),
                        fresh_installations=fresh_installations, partial_initializations=partial_initializations,
-                       legacy_duplicates=legacy_duplicates)
+                       legacy_duplicates=legacy_duplicates, action_files=action_files)
 
 
 def legacy_duplicate_history(binary, workspace, url, base, progress_timeout):
@@ -950,7 +951,8 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             closure_result = migration_closure(base, workspace, binaries, url, progress_timeout,
                                                source_root=source_root, fresh_installations=fresh_result,
                                                partial_initializations=partial_result,
-                                               legacy_duplicates=legacy_duplicates)
+                                               legacy_duplicates=legacy_duplicates,
+                                               action_files=tuple(case[1] for case in owner_cases))
             append_receipt(evidence, {"stage": stage, "status": "completed",
                                       "migration_history": {"legacy_duplicates": sorted(legacy_duplicates),
                                                             "disabled_history_pending": []}})

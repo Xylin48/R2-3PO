@@ -48,17 +48,23 @@ def main_images(workspace):
     return result
 
 
-def materialize(snapshot, workspace):
+def action_images(workspace, names):
+    return {name: image(workspace / name) for name in names}
+
+
+def materialize(snapshot, workspace, *, actions=None):
     workspace.mkdir()
     (workspace / "R2").mkdir()
-    for name, relative in snapshot_mapping().items():
-        source, destination = snapshot / name, workspace / relative
+    files = [(snapshot / name, workspace / relative) for name, relative in snapshot_mapping().items()]
+    files.extend((source, workspace / name) for name, source in (actions or {}).items())
+    for source, destination in files:
         before = image(source)
-        shutil.copyfile(source, destination)
+        with source.open("rb") as original, destination.open("xb") as copy:
+            shutil.copyfileobj(original, copy)
         after = image(destination)
         if after["sha256"] != before["sha256"] or after["size"] != before["size"] or (
                 after["device"], after["inode"]) == (before["device"], before["inode"]):
-            raise ValueError(f"fixture copy differs or aliases sealed source: {name}")
+            raise ValueError(f"fixture copy differs or aliases original source: {source.name}")
 
 
 def inject(workspace, owner, fault, saved):
@@ -200,29 +206,33 @@ def run_partial_initializations(base, workspace, exercise):
     return completed
 
 
-def run_refusals(base, snapshot, workspace, launch, recover=None):
+def run_refusals(base, snapshot, workspace, launch, recover=None, *, action_files=()):
     base.mkdir()
     evidence = base / "native-refusal.jsonl"
     plan = fault_plan()
     append_receipt(evidence, {"status": "started", "planned": plan})
     completed = 0
     original = main_images(workspace)
+    original_actions = action_images(workspace, action_files)
     sealed = {name: image(snapshot / name) for name in snapshot_mapping()}
     try:
-        with isolated_workspace(workspace, base / "original-workspace"):
+        source = base / "original-workspace"
+        with isolated_workspace(workspace, source):
+            actions = {name: source / name for name in action_files}
             for mode, owner, fault in plan:
                 case = base / f"{mode}-{owner}-{fault}"
                 case.mkdir()
-                materialize(snapshot, workspace)
+                materialize(snapshot, workspace, actions=actions)
                 saved = case / "original-role.db"
                 pristine = main_images(workspace)
+                kept_actions = action_images(workspace, action_files)
                 original_role = inject(workspace, owner, fault, saved)
                 before = main_images(workspace)
                 code, log = launch(mode, workspace)
                 (case / "startup.log").write_text(log, encoding="utf-8")
                 after = main_images(workspace)
                 if (code != 1 or not refusal_diagnostic(owner, fault, log) or after != before or
-                        image(saved) != original_role):
+                        image(saved) != original_role or action_images(workspace, action_files) != kept_actions):
                     raise AssertionError(f"native refusal failed: {mode}/{owner}/{fault}, exit={code}")
                 for name in (".r2-cognitive-set-v1.pending", ".r2-database-set-provision-fresh-v1",
                              ".r2-database-set-provision-legacy-v1", ".r2-database-set-provision-reserved-v1"):
@@ -249,13 +259,17 @@ def run_refusals(base, snapshot, workspace, launch, recover=None):
                 # restored case for that mode, not another synthetic receipt.
                 if recover is not None and owner == tuple(OWNERS)[-1] and fault == FAULTS[-1]:
                     recovery = recover(mode, workspace, case)
+                if action_images(workspace, action_files) != kept_actions:
+                    raise AssertionError("native recovery changed a prior action file")
                 workspace.rename(case / "workspace")
                 append_receipt(evidence, {"status": "case-passed", "case": (mode, owner, fault),
                                           "exit": code, "original_role": original_role,
                                           "before": before, "after": after,
-                                          "restored": pristine, "recovery": recovery})
+                                          "restored": pristine, "recovery": recovery,
+                                          "preserved_actions": kept_actions})
                 completed += 1
-        if main_images(workspace) != original or any(image(snapshot / name) != prior for name, prior in sealed.items()):
+        if (main_images(workspace) != original or action_images(workspace, action_files) != original_actions or
+                any(image(snapshot / name) != prior for name, prior in sealed.items())):
             raise AssertionError("original workspace or sealed source changed")
         append_receipt(evidence, {"status": "passed", "completed": completed, "expected": len(plan)})
     except BaseException as error:
@@ -302,7 +316,7 @@ def require_no_derived_writes(workspace, absent=()):
                 raise AssertionError(f"unexpected derived sidecar: {path}")
 
 
-def run_derived_refusals(base, snapshot, workspace, capture, exercise, reconcile):
+def run_derived_refusals(base, snapshot, workspace, capture, exercise, reconcile, *, action_files=()):
     """Exercise native continuity with an absent or empty established derived role.
 
     Each private clone uses the same stopped seal. Never discard native writes
@@ -312,15 +326,19 @@ def run_derived_refusals(base, snapshot, workspace, capture, exercise, reconcile
     evidence = base / "derived-refusal.jsonl"
     plan = derived_fault_plan()
     original = main_images(workspace)
+    original_actions = action_images(workspace, action_files)
     sealed = {name: image(snapshot / name) for name in snapshot_mapping()}
     completed = 0
     append_receipt(evidence, {"status": "started", "planned": plan})
     try:
-        with isolated_workspace(workspace, base / "original-workspace"):
+        source = base / "original-workspace"
+        with isolated_workspace(workspace, source):
+            actions = {name: source / name for name in action_files}
             for label, binary, opted, fault, roles in plan:
                 case = base / ("-".join((label, fault, *roles)))
                 case.mkdir()
-                materialize(snapshot, workspace)
+                materialize(snapshot, workspace, actions=actions)
+                kept_actions = action_images(workspace, action_files)
                 baseline = capture(workspace)
                 pristine = derived_images(workspace)
                 require_no_derived_writes(workspace)
@@ -337,7 +355,8 @@ def run_derived_refusals(base, snapshot, workspace, capture, exercise, reconcile
                 damaged = derived_images(workspace)
                 native = exercise(label, binary, opted, workspace, case, baseline)
                 after = derived_images(workspace)
-                if after != damaged or any(image(saved) != prior for _, saved, prior in removed):
+                if (after != damaged or action_images(workspace, action_files) != kept_actions or
+                        any(image(saved) != prior for _, saved, prior in removed)):
                     raise AssertionError("derived refusal recreated or modified an established owner")
                 require_no_derived_writes(workspace, roles if fault == "missing" else ())
                 for role in roles:
@@ -355,13 +374,15 @@ def run_derived_refusals(base, snapshot, workspace, capture, exercise, reconcile
                 if derived_images(workspace) != pristine:
                     raise AssertionError("restored derived role set differs")
                 recovered = reconcile(workspace, case, baseline, native)
+                if action_images(workspace, action_files) != kept_actions:
+                    raise AssertionError("derived recovery changed a prior action file")
                 workspace.rename(case / "workspace")
                 append_receipt(evidence, {"status": "case-passed",
                     "case": (label, binary, opted, fault, roles),
                     "before": damaged, "after": after, "restored": pristine,
-                    "native": native, "reconciliation": recovered})
+                    "native": native, "reconciliation": recovered, "preserved_actions": kept_actions})
                 completed += 1
-        if (main_images(workspace) != original or
+        if (main_images(workspace) != original or action_images(workspace, action_files) != original_actions or
                 any(image(snapshot / name) != prior for name, prior in sealed.items())):
             raise AssertionError("derived trials changed original workspace or seal")
         if completed != len(plan):
@@ -410,7 +431,12 @@ def capture_initialized_catalog(base, snapshot, seal, *, source_root=None):
 
 
 def run_closure(base, workspace, binaries, runtime_environment, recover=None, *, source_root=None,
-                derived_callbacks=None, fresh_installations=None, partial_initializations=None, legacy_duplicates=()):
+                derived_callbacks=None, fresh_installations=None, partial_initializations=None,
+                legacy_duplicates=(), action_files=()):
+    if len(action_files) != len(set(action_files)) or any(
+            Path(name).name != name or not name.startswith("compatibility-") or not name.endswith(".txt")
+            for name in action_files):
+        raise ValueError("invalid prior compatibility action inventory")
     initialization = {}
     if fresh_installations is not None:
         duplicates = sorted(legacy_duplicates)
@@ -459,11 +485,11 @@ def run_closure(base, workspace, binaries, runtime_environment, recover=None, *,
                                stderr=subprocess.STDOUT, timeout=90)
         return child.returncode, child.stdout
 
-    count = run_refusals(base / "native-refusal", snapshot, workspace, launch, recover)
+    count = run_refusals(base / "native-refusal", snapshot, workspace, launch, recover, action_files=action_files)
     derived_count = None
     if derived_callbacks is not None:
         derived_count = run_derived_refusals(base / "derived-refusal", snapshot, workspace,
-                                            *derived_callbacks)
+                                            *derived_callbacks, action_files=action_files)
     from r2_cognitive_topology_report import audit
     if audit.verify_snapshot_manifest(snapshot) != seal:
         raise ValueError("refusal trials changed the original seal")

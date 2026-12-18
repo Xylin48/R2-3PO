@@ -655,9 +655,22 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     preserve_history(history, before_history, "forced-shutdown")
     stopped_progress = progress(workspace, {"interrupted": {event}}, trace_cohorts=("interrupted",), **flags)
     assert stopped_progress["cohorts"]["interrupted"]["remaining"] == 1
+    with fixture.LocalOllama.lock:
+        interrupted_requests = list(fixture.LocalOllama.requests)
+        fixture.LocalOllama.requests.clear()
+    write_json(base / "interrupted-model-requests.json", interrupted_requests)
+    interrupted_request = matched_request(interrupted_requests, interrupted, fixture.CONVERSATION_OPENING)
     run_case(binary, workspace, url, recovered, True, True, base / "recovered.log", timeout,
              **flags, pending_ids=set(stopped_rows),
              completion_predicate=(lambda: projection_quiet(workspace)) if flags["prepared_layout"] else None)
+    with fixture.LocalOllama.lock:
+        recovery_requests = list(fixture.LocalOllama.requests)
+    write_json(base / "recovered-model-requests.json", recovery_requests)
+    recovery_model = {
+        "retrieval": matched_request(recovery_requests, recovered,
+            "internal associative-memory retrieval planner", prior=interrupted),
+        "answer": matched_request(recovery_requests, recovered, fixture.CONVERSATION_OPENING, prior=interrupted),
+    }
     final, installation, final_conversations = preserved_native(
         workspace, stopped_rows, generation, installed, conversations, owners, "forced-restart")
     added = set(final) - set(stopped_rows)
@@ -680,6 +693,7 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
               "failed_archive": {"marker": failed, "model_request": failed_request,
                                  "native_turn_created": False, "storage_notice_observed": True},
               "interrupted_native_event": event, "exit_status": -signal.SIGKILL,
+              "interrupted_model_request": interrupted_request, "recovered_model_requests": recovery_model,
               "before_termination": pending, "stopped_pending": stopped_progress,
               "recovered": final_progress, "episode": receipts[0][6],
               "native_installation": installation, "native_conversations": final_conversations,
