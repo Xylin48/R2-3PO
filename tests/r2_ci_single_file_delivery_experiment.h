@@ -133,8 +133,8 @@ static inline R2CISingleSweepResult r2_ci_single_file_delivery_step(sqlite3 *db,
     int observed=1;
     R2CIRevision now={0};
     if(selected && frame.kind==R2_CI_MANIFEST_SOURCE) {
-        observed=r2_ci_knowledge_manifest_source_observe_using(db,&frame.data.source.observed,
-            read,context,r2_ci_single_file_index_layout,expected,&now);
+        observed=r2_ci_extended_delivery_source_observe(db,&frame.data.source.observed,
+            read,context,r2_ci_single_file_index_layout,expected,NULL,&now);
         if(observed<0) return R2_CI_SINGLE_SWEEP_ERROR;
         if(observed==2) {*sweep=(R2CISingleDeliverySweep){0};return R2_CI_SINGLE_SWEEP_WAIT;}
     }

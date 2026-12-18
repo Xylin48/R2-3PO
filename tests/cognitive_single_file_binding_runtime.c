@@ -1517,6 +1517,23 @@ done:
 
 /* Retain each real extended-adoption handoff on disk. The caller opens
  * a new process for every mode; none of the disposable sweep survives. */
+typedef struct {
+    R2CIGapReader *reader;
+    int fail_probe;
+    int failures;
+} R2CISingleDeliveryUnavailable;
+
+static int single_delivery_unavailable_read(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    R2CISingleDeliveryUnavailable *fault=context;
+    if(fault->fail_probe==(after==0 && through==0)) {
+        fault->failures++;
+        return -1;
+    }
+    return gap_reader(fault->reader,owner,after,through,limit,out);
+}
+
 static int exercise_extended_cut(sqlite3 *db,const R2CISingleFileExpected *expected,
     const char *path,const char *mode)
 {
@@ -1562,6 +1579,20 @@ static int exercise_extended_cut(sqlite3 *db,const R2CISingleFileExpected *expec
         }
         if(n!=R2_CI_SINGLE_TRANSFER_NEEDS_SOURCE || prefix) break;
         if(verified) {ok=!reader.reads;break;}
+        if(publish) {
+            int64_t history=0;
+            if(r2_ci_scalar(db,"SELECT serial FROM main.ci_history_epoch WHERE id=1;",&history)) break;
+            for(int fail_probe=0;fail_probe<=1;fail_probe++) {
+                R2CISingleDeliveryUnavailable outage={.reader=&reader,.fail_probe=fail_probe};
+                int64_t after=0;
+                if(r2_ci_single_file_delivery_step(db,expected,receipt,&sweep,
+                       single_delivery_unavailable_read,&outage)!=R2_CI_SINGLE_SWEEP_WAIT ||
+                    outage.failures!=1 ||
+                    r2_ci_scalar(db,"SELECT serial FROM main.ci_history_epoch WHERE id=1;",&after) ||
+                    after!=history) goto done;
+            }
+            puts("PASS single-file delivery preserved history across native probe and exact-read outages");
+        }
         if(deny_publish && sqlite3_set_authorizer(db,deny_knowledge_write,&fault)!=SQLITE_OK) break;
         for(int visit=0;visit<1024;visit++) {
             R2CISingleSweepResult v=r2_ci_single_file_delivery_step(db,expected,receipt,&sweep,gap_reader,&reader);

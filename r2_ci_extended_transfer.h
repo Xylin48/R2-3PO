@@ -221,7 +221,7 @@ static inline int r2_ci_extended_fresh_step_named_checked(sqlite3 *work,R2CIStag
     if(frame.kind==R2_CI_MANIFEST_SOURCE) {
         R2CIRevision now={0};
         R2CITurnIndexBinding owner={.target=binding?&binding->target:NULL,.journal=binding?&binding->journal:NULL};
-        int n=r2_ci_knowledge_manifest_source_observe_checked_using(index,
+        int n=r2_ci_extended_delivery_source_observe(index,
             &frame.data.source.observed,read,source,NULL,NULL,binding?&owner:NULL,&now);
         if(n<0) return -1;
         /* Negative evidence cannot retire a receipt in a different

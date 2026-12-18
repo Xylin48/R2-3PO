@@ -91,6 +91,23 @@ static void stage_pair_wire_roundtrip(sqlite3 *source,const R2CIExtendedStage *o
 
 static int reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {return r2_evidence_read_scoped_sqlite(ctx,owner,after,through,limit,out);}
+typedef struct {
+    sqlite3 *source;
+    int fail_probe;
+    int failures;
+} DeliveryUnavailable;
+
+static int delivery_unavailable_read(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,R2EvidenceScopedPage *out)
+{
+    DeliveryUnavailable *fault=ctx;
+    if(fault->fail_probe==(after==0 && through==0)) {
+        fault->failures++;
+        return -1;
+    }
+    return reader(fault->source,owner,after,through,limit,out);
+}
+
 /* A committed classification must be acknowledged without reopening
  * its native source, even if that owner is no longer available. */
 static int feedback_unavailable_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_t through,
@@ -585,6 +602,17 @@ static void explicit_choice(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGener
         return;
     }
 
+    /* Neither a failed empty owner probe nor a failed exact native read
+       may change the history used by an already accepted review. */
+    int64_t retained_history=scalar(s->index,"SELECT serial FROM ci_history_epoch WHERE id=1;");
+    for(int fail_probe=0;fail_probe<=1;fail_probe++) {
+        DeliveryUnavailable fault={.source=src,.fail_probe=fail_probe};
+        assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,
+            delivery_unavailable_read,&fault,&state)==0 && fault.failures==1 && !fresh.position &&
+            state==R2_CI_KINTENT_PENDING &&
+            scalar(s->index,"SELECT serial FROM ci_history_epoch WHERE id=1;")==retained_history &&
+            !scalar(s->index,"SELECT count(*) FROM ci_extended_delivery_source_v1;"));
+    }
     sql(s->index,"CREATE TEMP TRIGGER fail_observation BEFORE INSERT ON main.ci_extended_delivery_source_v1 "
         "BEGIN SELECT RAISE(ABORT,'injected observation failure'); END;");
     assert(r2_ci_extended_fresh_step(s->work,s->index,&pending,&destination,&fresh,reader,src,&state)==-1 &&
@@ -2715,9 +2743,9 @@ static int run(int eligible)
     R2CIThread checkpoint=t;
     R2CIConceptReview different=review;
     different.digest[0]^=1;
-    checkpoint.version++;
+    assert(!r2_ci_thread_save_tx(s.work,&checkpoint));
     assert(!r2_ci_concept_checkpoint_insert_tx(s.work,&checkpoint,&different));
-    checkpoint.version++;
+    assert(!r2_ci_thread_save_tx(s.work,&checkpoint));
     assert(!r2_ci_concept_checkpoint_insert_tx(s.work,&checkpoint,&review));
     assert(r2_ci_extended_session_plan_tx(s.work,t.id,checkpoint.version,&review,&planned)==1 &&
         planned.start==checkpoint.version+1 &&

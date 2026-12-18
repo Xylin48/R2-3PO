@@ -234,14 +234,18 @@ static inline int r2_ci_revision_apply_tx(sqlite3 *db,const R2CIRevisionPlan *pl
         (!layout || layout(db,layout_expected)) && (!bound || bound(db,expected))?0:-1;
 }
 
-static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *key,
+static inline int r2_ci_revision_refresh_using_mode(sqlite3 *db,const R2EvidenceKey *key,
     R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *layout_expected,
-    R2CIIndexBinding bound,const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+    R2CIIndexBinding bound,const void *expected,int retry_unavailable,R2CIRevision *out,R2EvidenceScopedPage *payload)
 {
     if(!out || !payload) return -1;
     *out=(R2CIRevision){0};
     R2CIRevisionPlan plan={0};
     if(r2_ci_revision_prepare_using(db,key,read,context,layout,layout_expected,&plan,payload)) return -1;
+    if(retry_unavailable && plan.next.status==R2_CI_UNAVAILABLE) {
+        r2_evidence_scoped_release(payload);
+        return 1;
+    }
     int rc=-1;
     R2CIRevision receipt={0};
     if(sqlite3_get_autocommit(db) && sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_OK) {
@@ -252,6 +256,13 @@ static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *
     if(rc) r2_evidence_scoped_release(payload);
     else *out=receipt;
     return rc;
+}
+
+static inline int r2_ci_revision_refresh_using(sqlite3 *db,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding bound,const void *expected,R2CIRevision *out,R2EvidenceScopedPage *payload)
+{
+    return r2_ci_revision_refresh_using_mode(db,key,read,context,layout,layout_expected,bound,expected,0,out,payload);
 }
 
 static inline int r2_ci_revision_refresh_bound(sqlite3 *db,const R2EvidenceKey *key,

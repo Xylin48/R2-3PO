@@ -149,21 +149,29 @@ static inline int r2_ci_registry_apply_tx(sqlite3 *db,const R2CIRegistryPlan *pl
         (!layout || layout(db,layout_expected)) && (!bound || bound(db,expected))?0:-1;
 }
 
-static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+static inline int r2_ci_registry_probe_using_mode(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
     R2CIIndexBinding layout,const void *layout_expected,
-    R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
+    R2CIIndexBinding bound,const void *expected,int retry_unavailable,R2CIRegistryOwner *out)
 {
     if(!out) return -1;
     *out=(R2CIRegistryOwner){0};
     R2CIRegistryPlan plan={0};
-    if(r2_ci_registry_prepare_using(db,owner,read,ctx,layout,layout_expected,&plan) ||
-        !sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(r2_ci_registry_prepare_using(db,owner,read,ctx,layout,layout_expected,&plan)) return -1;
+    if(retry_unavailable && plan.next.status==R2_CI_UNAVAILABLE) return 1;
+    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIRegistryOwner receipt={0};
     int rc=r2_ci_registry_apply_tx(db,&plan,layout,layout_expected,bound,expected,&receipt);
     int finish=r2_ci_finish(db,rc==0);
     if(rc==0 && finish) return -1;
     if(!rc) *out=receipt;
     return rc;
+}
+
+static inline int r2_ci_registry_probe_using(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
+    R2CIIndexBinding layout,const void *layout_expected,
+    R2CIIndexBinding bound,const void *expected,R2CIRegistryOwner *out)
+{
+    return r2_ci_registry_probe_using_mode(db,owner,read,ctx,layout,layout_expected,bound,expected,0,out);
 }
 
 static inline int r2_ci_registry_probe_bound(sqlite3 *db,R2EvidenceOwner owner,R2CISourceReader read,void *ctx,
