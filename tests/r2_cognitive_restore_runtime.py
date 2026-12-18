@@ -37,6 +37,7 @@ sys.path.insert(0, str(fixture.REPO / "tools"))
 import audit_r2_databases as audit
 
 DRIVER = Path("tests/r2_cognitive_restore_runtime.py")
+RESUMED_MARKER = "New foreground turn after detached restoration."
 
 
 def canonical_paths(workspace: Path) -> dict[str, Path]:
@@ -87,7 +88,7 @@ def resume_restored(binary: Path, workspace: Path, url: str, pending: set[int],
                     log_path: Path, timeout: int) -> dict:
     os.environ["R2_TEST_COGNITIVE"] = "1"
     env = fixture.runtime_environment(workspace, url, 8192)
-    marker = "New foreground turn after detached restoration."
+    marker = RESUMED_MARKER
     with log_path.open("w", encoding="utf-8") as output:
         process = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
                                    stdout=output, stderr=subprocess.STDOUT, text=True)
@@ -189,6 +190,14 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     assert not observed["cohorts"]["pending"]["remaining"]
     current, current_generation = native_snapshot(restored_workspace)
     assert current_generation == generation and all(current.get(key) == row for key, row in disabled_rows.items())
+    resumed_turn = set(current) - set(disabled_rows)
+    assert len(resumed_turn) == 1
+    resumed_event, = resumed_turn
+    assert current[resumed_event][-2:] == (RESUMED_MARKER, fixture.REPLY)
+    stopped_progress = progress(restored_workspace,
+        {"pending": pending | disabled_turn, "resumed": resumed_turn},
+        trace_cohorts=("pending", "resumed"))
+    assert all(not cohort["remaining"] for cohort in stopped_progress["cohorts"].values())
     final_installation = native_installation_receipt(restored_workspace)
     preserve_native_installation(disabled_installation, final_installation, "detached/resumed")
     final_conversations = native_conversation_receipt(restored_workspace)
@@ -220,6 +229,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
             "sealed_schema_catalog": sealed_catalog,
             "restored_turns": len(current), "distinct_duplicate_episodes": distinct,
             "live_pending_progress": observed["cohorts"]["pending"],
+            "stopped_progress": stopped_progress,
             "retained_derived_bytes_in_disabled_build": True,
             "original_and_detached_seal_unchanged": True}
 
