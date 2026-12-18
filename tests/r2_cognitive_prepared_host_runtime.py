@@ -544,10 +544,10 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
                                        source_workspace, url, sanitize, timeout, layout):
     """G09 original host: actual native write refusal and forced restart.
 
-    A private trigger rejects the original pending-conversation insert
-    inside the native acceptance transaction. An archive-only failure
-    would instead retain an authoritative pending conversation. The next independent
-    process is interrupted after a durable native turn while a cooperating
+    Private triggers distinguish a refused native acceptance transaction
+    from a refused archive publication after acceptance. The next process
+    must publish the same pending native event before it is interrupted
+    after a further durable turn while a cooperating
     test connection holds the derived queue write lock. No live robot,
     host disk filling, fabricated source row or direct derived ACK.
     """
@@ -556,9 +556,19 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     binary = build(candidate, base, "fault-host", True, sanitize, **flags)
     workspace = base / "workspace"
     install_layout(detached, workspace, manifest, layout, base)
-    action = native_owner_case("detached-restore")[1]
+    qualification = detached_action_qualification(source_workspace)
+    action = qualification["filename"]
+    source_action_id = regular_identity(source_workspace / action, nonempty=True)
     copy_original_action(source_workspace, workspace, action)
+    action_id = regular_identity(workspace / action, nonempty=True)
+    assert action_id != source_action_id
     action_sha = digest(workspace / action)
+
+    def check_action():
+        verify_detached_action(workspace, qualification)
+        assert regular_identity(workspace / action, nonempty=True) == action_id
+
+    check_action()
     rows, generation, _, conversations, owners, stores, history = original
     installed = native_installation_receipt(workspace)
     assert native_snapshot(workspace) == (rows, generation)
@@ -609,9 +619,28 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
         assert "Derived store preparation failed" not in log_text(log)
 
     failed = "Phase G fixture native acceptance transaction refusal"
+    archive_pending = "Phase G fixture accepted turn with refused archive publication"
     interrupted = "Phase G fixture durable native turn before interrupted delivery"
     recovered = "Phase G fixture successful native turn after forced restart"
     trigger = "r2_phase_g_fixture_acceptance_refusal"
+    archive_trigger = "r2_phase_g_fixture_archive_refusal"
+
+    def accepted_pending():
+        with closing(ro(memory)) as db:
+            db.execute("BEGIN")
+            pending = db.execute(
+                "SELECT e.id,e.category,e.event_type,e.source,p.user_text,p.assistant_text "
+                "FROM r2_log_pending_conversations p JOIN r2_log_events e ON e.id=p.event_id "
+                "WHERE p.user_text=?", (archive_pending,)).fetchall()
+            assert len(pending) <= 1
+            if not pending:
+                return None
+            event, *values = pending[0]
+            assert event not in rows and tuple(values) == (
+                "conversation", "conversation_turn", "r2_talk", archive_pending, fixture.REPLY)
+            assert not db.execute("SELECT id FROM r2_log_conversations WHERE event_id=?", (event,)).fetchall()
+            return event, tuple(values)
+
     with closing(sqlite3.connect(memory)) as db, db:
         before_events = db.execute(
             "SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall()
@@ -619,6 +648,10 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
         db.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON r2_log_pending_conversations "
                    "WHEN NEW.user_text=" + literal +
                    " BEGIN SELECT RAISE(ABORT,'Phase G private native acceptance refusal'); END")
+        literal = db.execute("SELECT quote(?)", (archive_pending,)).fetchone()[0]
+        db.execute("CREATE TRIGGER " + archive_trigger + " BEFORE INSERT ON r2_log_conversations "
+                   "WHEN NEW.user_text=" + literal +
+                   " BEGIN SELECT RAISE(ABORT,'Phase G private archive publication refusal'); END")
     failure_log = base / "native-acceptance-refusal.log"
     with fixture.LocalOllama.lock:
         fixture.LocalOllama.requests.clear()
@@ -631,6 +664,14 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
             "[R2 Runtime] This exchange could not be saved to the Life Log." in log_text(failure_log)), timeout)
         assert re.search(r"\[R2 Turn Timing\] life_log_event=(?:-\d+|0) archive_ms=\d+ generated_reply=1",
                          log_text(failure_log))
+        assert native_snapshot(workspace) == (rows, generation)
+        send(process, archive_pending)
+        await_condition(process, failure_log, accepted_pending, timeout, poll_interval=.1)
+        archive_event, archive_row = accepted_pending()
+        await_condition(process, failure_log, lambda: (
+            f"Conversation archive remains pending for event #{archive_event}." in log_text(failure_log)
+            and re.search(rf"\[R2 Turn Timing\] life_log_event={archive_event} archive_ms=\d+ generated_reply=1",
+                          log_text(failure_log))), timeout)
         stop(process)
         assert "[R2-3PO shut down.]" in log_text(failure_log)
     finally:
@@ -638,18 +679,25 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
             close(process)
         with closing(sqlite3.connect(memory)) as db, db:
             db.execute("DROP TRIGGER " + trigger)
+            db.execute("DROP TRIGGER " + archive_trigger)
     with fixture.LocalOllama.lock:
         failed_requests = list(fixture.LocalOllama.requests)
         fixture.LocalOllama.requests.clear()
     failed_request = matched_request(failed_requests, failed, fixture.CONVERSATION_OPENING)
+    archive_request = matched_request(failed_requests, archive_pending, fixture.CONVERSATION_OPENING)
     write_json(base / "failed-model-requests.json", failed_requests)
     assert native_snapshot(workspace) == (rows, generation)
     with closing(ro(memory)) as db:
-        assert db.execute("SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall() == before_events
+        assert db.execute("SELECT id FROM r2_log_events WHERE event_type='conversation_turn' ORDER BY id").fetchall() == before_events + [(archive_event,)]
         assert db.execute("SELECT count(*) FROM r2_log_pending_conversations WHERE user_text=?",
                           (failed,)).fetchone() == (0,)
+    assert accepted_pending() == (archive_event, archive_row)
     _, installed, conversations = preserved_native(
         workspace, rows, generation, installed, conversations, owners, "native-archive-refusal")
+    pending_conversations = conversations
+    pending_record = next(item for item in pending_conversations["records"] if item["event_id"] == archive_event)
+    assert pending_record["pending"] and pending_record["archive_id"] is None
+    check_action()
     assert store_snapshot(workspace, **flags) == stores
     preserve_history(history, durable_history(workspace, **flags), "native-archive-refusal")
 
@@ -663,6 +711,30 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     locked = None
     try:
         require_online(process, crash_log)
+
+        def published_archive():
+            current, gen = native_snapshot(workspace)
+            assert gen == generation and all(current.get(key) == value for key, value in rows.items())
+            if archive_event not in current:
+                return None
+            assert current == {**rows, archive_event: archive_row}
+            receipt = native_conversation_receipt(workspace)
+            preserve_conversation_receipt(pending_conversations, receipt, "archive-publication-restart")
+            record = next(item for item in receipt["records"] if item["event_id"] == archive_event)
+            return receipt if not record["pending"] and record["archive_id"] is not None else None
+
+        await_condition(process, crash_log, published_archive, timeout, poll_interval=.1)
+        published_conversations = published_archive()
+        assert published_conversations is not None
+        archive_record = next(item for item in published_conversations["records"] if item["event_id"] == archive_event)
+        rows = {**rows, archive_event: archive_row}
+        conversations = published_conversations
+        # Observe normal archive recovery before the separate queue fault.
+        await_condition(process, crash_log, lambda: not progress(
+            workspace, {"archive": {archive_event}}, **flags)["cohorts"]["archive"]["remaining"],
+            timeout, poll_interval=.5)
+        archive_progress = progress(workspace, {"archive": {archive_event}}, trace_cohorts=("archive",), **flags)
+        assert not archive_progress["cohorts"]["archive"]["remaining"]
         locked = sqlite3.connect(queue_path, timeout=min(30, timeout), isolation_level=None)
         locked.execute("BEGIN IMMEDIATE")
         assert locked.in_transaction
@@ -701,6 +773,7 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     stopped_rows, installed, conversations = preserved_native(
         workspace, interrupted_rows, generation, installed, conversations,
         owners, "forced-shutdown")
+    check_action()
     before_history = durable_history(workspace, **flags)
     preserve_history(history, before_history, "forced-shutdown")
     stopped_progress = progress(workspace, {"interrupted": {event}}, trace_cohorts=("interrupted",), **flags)
@@ -737,11 +810,18 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     expected = (generation, 2, event, stage["revision"], bytes.fromhex(stage["digest"]), 1)
     receipts = [row for row in final_history["turn_anchors"] if row[:6] == expected]
     assert len(receipts) == 1
-    assert digest(workspace / action) == action_sha
+    assert digest(workspace / action) == digest(source_workspace / action) == action_sha
+    check_action()
+    verify_detached_action(source_workspace, qualification)
+    assert regular_identity(source_workspace / action, nonempty=True) == source_action_id
     assert audit.verify_snapshot_manifest(detached) == manifest
     result = {"layout": layout, "binary_sha256": digest(binary),
               "failed_archive": {"marker": failed, "model_request": failed_request,
                                  "native_turn_created": False, "storage_notice_observed": True},
+              "archive_publication_refusal": {"marker": archive_pending, "model_request": archive_request,
+                  "native_event": archive_event, "pending_record": pending_record,
+                  "published_record": archive_record, "published_progress": archive_progress},
+              "qualifying_native_receipt": qualification, "action_identity": action_id,
               "interrupted_native_event": event, "exit_status": -signal.SIGKILL,
               "interrupted_model_request": interrupted_request, "recovered_model_requests": recovery_model,
               "before_termination": pending, "stopped_pending": stopped_progress,
