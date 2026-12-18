@@ -332,6 +332,24 @@ def owner_diary_processed(workspace: Path, case: tuple[str, str, str, str]) -> b
         return len(diaries) == 1 and links == [("thinking", "internal_thinking", entry)]
 
 
+def owner_action_receipt(workspace, case, previous=None):
+    """Read the exact stopped physical action and its native turn/Diary witness."""
+    from r2_cognitive_installed_native_seed import qualifying_native_receipt
+
+    request, filename, content, entry = case
+    action = workspace / filename
+    identity = regular_identity(action, nonempty=True)
+    native = qualifying_native_receipt(workspace / "R2/r2_memory.db", action,
+        request=request, response=fixture.REPLY, content=content, entry=entry,
+        original_path=str(action.resolve()))
+    if regular_identity(action, nonempty=True) != identity:
+        raise ValueError("compatibility action identity changed during readback")
+    observed = {"filename": filename, "identity": identity, "native": native}
+    if previous is not None and observed != previous:
+        raise ValueError(f"prior compatibility action or linked native evidence changed: {filename}")
+    return observed
+
+
 def run_case(binary: Path, workspace: Path, url: str, marker: str, opted_in: bool,
              expect_attached: bool, log: Path, progress_timeout: int,
              owner_case: tuple[str, str, str, str] | None = None,
@@ -506,8 +524,11 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         preserve_native_installation(baseline["installation"], installation, case.name)
         conversations = native_conversation_receipt(directory)
         preserve_conversation_receipt(baseline["conversations"], conversations, case.name)
+        action_receipt = owner_action_receipt(directory, owner_case)
+        assert action_receipt["native"]["turn"][0] == action[0]
         return {"pending_ids": sorted(pending), "native_event": matching[0],
-                "action_event": action[0], "native_installation": installation}
+                "action_event": action[0], "native_installation": installation,
+                "owner_action": action_receipt}
 
     def reconcile_derived(directory, case, baseline, native):
         assert store_snapshot(directory) == baseline["stores"]
@@ -532,10 +553,12 @@ def migration_closure(base, workspace, binaries, url, progress_timeout, *, sourc
         preserve_history(owners, native_owner_history(directory), case.name + "/native-owners")
         assert owner_write_processed(directory, native_owner_case(case.name))
         assert owner_diary_processed(directory, native_owner_case(case.name))
+        action_receipt = owner_action_receipt(directory, native_owner_case(case.name), native["owner_action"])
         current_installation = native_installation_receipt(directory)
         preserve_native_installation(installation, current_installation, case.name)
         preserve_conversation_receipt(conversations, native_conversation_receipt(directory), case.name)
         return {"native_event": new[0], "native_installation": current_installation,
+                "owner_action": action_receipt,
                 "migration_history": migrated_history_receipt(directory, pending, set(), generation, history)}
 
     return run_closure(base, workspace, binaries, environment, recover, source_root=source_root,
@@ -603,6 +626,7 @@ def fresh_installation_matrix(base, workspace, binaries, url, progress_timeout):
         installation = conversations = generation = None
         rows, stores, history, owners = {}, {}, {}, {}
         completed_owner_cases = []
+        owner_receipts = {}
         witness = None
         receipts = []
         for phase in ("first", "restart"):
@@ -667,14 +691,17 @@ def fresh_installation_matrix(base, workspace, binaries, url, progress_timeout):
                 assert witness is None and not (attached and binary == "new-on")
             owner_model_trace(owner)
             completed_owner_cases.append(owner)
+            owner_receipts[owner] = owner_action_receipt(directory, owner)
             current_owners = native_owner_history(directory)
             preserve_history(owners, current_owners, stage)
             for original in completed_owner_cases:
                 assert owner_write_processed(directory, original)
                 assert owner_diary_processed(directory, original)
+                owner_action_receipt(directory, original, owner_receipts[original])
             receipts.append({"phase": phase, "native_installation": current_installation,
                              "native_conversations": current_conversations,
                              "new_events": sorted(new_events), "cognitive_receipt": receipt,
+                             "owner_actions": list(owner_receipts.values()),
                              "witness": witness.hex() if witness else None})
             installation, conversations, rows, generation = (
                 current_installation, current_conversations, current, current_generation)
@@ -729,6 +756,7 @@ def partial_initialization_matrix(base, workspace, binaries, url, progress_timeo
             assert all(observed[role] == identity for role, identity in stores.items())
         markers = []
         receipts = []
+        owner_receipts = {}
         for phase in ("attach", "restart"):
             marker = "Compatibility fixture partial " + label + " " + phase
             markers.append(marker)
@@ -771,6 +799,9 @@ def partial_initialization_matrix(base, workspace, binaries, url, progress_timeo
             preserve_history(owners, current_owners, label + "/" + phase)
             owner_model_trace(owner)
             assert owner_write_processed(directory, owner) and owner_diary_processed(directory, owner)
+            owner_receipts[owner] = owner_action_receipt(directory, owner)
+            for prior, prior_receipt in owner_receipts.items():
+                owner_action_receipt(directory, prior, prior_receipt)
             history = durable_history(directory)
             if receipts:
                 assert receipts[-1]["witness"] == current_witness.hex()
@@ -781,7 +812,8 @@ def partial_initialization_matrix(base, workspace, binaries, url, progress_timeo
             receipts.append({"phase": phase, "witness": current_witness.hex(),
                 "stores": {role: [v if type(v) is int else v.hex() for v in values] for role, values in attached.items()},
                 "new_events": sorted(new), "native_installation": current_installation,
-                "native_conversations": current_conversations, "migration_history": receipt})
+                "native_conversations": current_conversations, "migration_history": receipt,
+                "owner_actions": list(owner_receipts.values())})
             installation, conversations, rows, generation, owners, previous_history = (
                 current_installation, current_conversations, current_rows, current_generation, current_owners, history)
         return {"initial_roles": list(roles), "seeded_files": originals, "phases": receipts}
@@ -801,6 +833,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     workspace.mkdir()
     owner_history: dict[str, set[tuple]] = {}
     owner_cases: list[tuple[str, str, str, str]] = []
+    owner_receipts = {}
     legacy_memory_identity = None
     if native_owners:
         seed_legacy_diary(workspace)
@@ -913,11 +946,13 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             if owner_case:
                 owner_model_trace(owner_case)
                 owner_cases.append(owner_case)
+                owner_receipts[owner_case] = owner_action_receipt(workspace, owner_case)
                 current_owners = native_owner_history(workspace)
                 preserve_history(owner_history, current_owners, name + "/native-owners")
                 for completed in owner_cases:
                     assert owner_write_processed(workspace, completed), name
                     assert owner_diary_processed(workspace, completed), name
+                    owner_action_receipt(workspace, completed, owner_receipts[completed])
                 owner_history = current_owners
             migration_history = None
             if close_migration:
@@ -932,6 +967,7 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
             append_receipt(evidence, {"stage": name, "status": "passed", "build": build_name,
                 "opted_in": opted_in, "attached": attached, "native_conversation_id": matching[0],
                 "native_installation": installation, "native_conversations": conversations,
+                **({"owner_actions": list(owner_receipts.values())} if native_owners else {}),
                 **({"migration_history": migration_history} if close_migration else {})})
             old_installation = installation
             old_conversations = conversations
