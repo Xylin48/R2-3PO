@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Replay exact archived V40 foreground requests against a pinned local model.
 
-No R2 process, action executor, or native store is opened. This measures
-inference on fixed recorded contexts, not interactive real-model acceptance.
+No R2 process or action executor is launched. Retained private native owners
+are inspected read-only to bind the recorded request to its actual evidence.
+This measures fixed-context inference, not interactive real-model acceptance.
 """
 import argparse
 import hashlib
@@ -17,6 +18,10 @@ from r2_cognitive_workload_scenarios import (HISTORICAL, scenario_plan, scenario
     scenario_receipt, scenario_source_slots)
 from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary, cross_trial_directory
 from r2_cognitive_compatibility_common import BASELINE
+from r2_cognitive_compatibility import native_snapshot
+from r2_cognitive_native_conversation_receipt import (
+    native_conversation_receipt, preserve_conversation_receipt,
+)
 
 LAYOUTS = ("disabled", "three-file", "four-file", "one-file")
 COUNTERS = ("prompt_eval_count", "eval_count", "prompt_eval_duration", "eval_duration",
@@ -44,13 +49,15 @@ def read_json(data):
     return json.loads(data, parse_constant=reject)
 
 
-def select_requests(transcript, trial):
+def select_requests(transcript, trial, *, native_rows=None, foreground_events=None):
     """Join actual request/control/context receipts, never reconstruct prompts."""
     transcript = Path(transcript)
     if transcript.name != "model-transcript.json":
         raise ValueError("unexpected model transcript path")
     records, _ = read_model_transcript(transcript.parent, trial["model_observation"],
                                        historical=True)
+    if (native_rows is None) != (foreground_events is None):
+        raise ValueError("native rows and observed foreground events must accompany each other")
     selected = []
     used = set()
     source_by_slot = {}
@@ -108,11 +115,50 @@ def select_requests(transcript, trial):
         if any(scenario.get(key) != observed[key] for key in
                ("kind", "checks", "passed", "native_sources", "actual_messages")):
             raise ValueError("scenario derived context evidence differs")
-        scripted_replies.append(row["response"]["message"]["content"])
+        response = row["response"]["message"]["content"]
+        if native_rows is not None:
+            event = foreground_events.get(marker)
+            if (event not in native_rows or native_rows[event] !=
+                    ("conversation", "conversation_turn", "r2_talk", marker, response)):
+                raise ValueError("retained native foreground turn differs from observed model exchange")
+            for slot in slots:
+                source = source_by_slot[slot]
+                source_event = source["event"]
+                expected = ("conversation", "conversation_turn", "r2_talk", source["user"], source["reply"])
+                if (native_rows.get(source_event) != expected or source_event >= event or
+                        (slot == 2 and source_event != foreground_events.get(plan[1][1])) or
+                        (slot != 2 and source_event >= foreground_events[plan[0][1]])):
+                    raise ValueError("retained native scenario source identity differs")
+        scripted_replies.append(response)
         selected.append(({**actual, "phase": phase}, scenario, row["request"]))
     if not selected:
         raise ValueError("no recorded foreground requests")
     return selected
+
+
+def retained_native_context(root, trial, common, original_rows):
+    """Read the stopped owner and bind the observed initial/restarted foreground IDs."""
+    workspace = root / "workspace"
+    final = native_conversation_receipt(workspace)
+    if final != trial["native_conversations"]:
+        raise ValueError("retained native archive receipt differs")
+    preserve_conversation_receipt(common["native_conversations"], final, "model-replay")
+    rows, generation = native_snapshot(workspace)
+    if (generation is None or generation.hex() != common["native_generation"] or
+            any(rows.get(event) != record for event, record in original_rows.items())):
+        raise ValueError("retained original native source differs")
+    observations = list(trial["foreground_observations"])
+    if trial.get("restart") is not None and trial["restart"].get("foreground") is not None:
+        observations.extend(trial["restart"]["foreground"]["observations"])
+    expected = [item["marker"] for item in trial["foreground_requests"]]
+    if [item["marker"] for item in observations] != expected or len(set(expected)) != len(expected):
+        raise ValueError("retained foreground observation order differs")
+    events = {item["marker"]: item["event"] for item in observations}
+    if (any(type(event) is not int or event <= 0 or event in original_rows for event in events.values()) or
+            len(set(events.values())) != len(events) or
+            list(events.values()) != sorted(events.values())):
+        raise ValueError("retained foreground allocation differs")
+    return rows, events
 
 
 def source_identity(receipt):
@@ -162,7 +208,15 @@ def load_matrix(root):
     if not comparison_evidence(trials)["matched_corpus_and_foreground_controls"]:
         raise ValueError("unmatched corpus or model controls")
     seed = trials[0]["seeded_native_identity"]
-    common = report["common_template"]["manifest_sha256"]
+    common_receipt = report["common_template"]
+    common = common_receipt["manifest_sha256"]
+    common_workspace = root / "common-source" / "workspace"
+    original_conversations = native_conversation_receipt(common_workspace)
+    original_rows, original_generation = native_snapshot(common_workspace)
+    if (original_conversations != common_receipt["native_conversations"] or
+            original_generation is None or original_generation.hex() != common_receipt["native_generation"] or
+            len(original_rows) != common_receipt["initial_native_rows"]):
+        raise ValueError("retained original common native identity differs")
     if not seed or not common:
         raise ValueError("missing common source identity")
     restart = config.get("restart_foreground", False)
@@ -194,7 +248,10 @@ def load_matrix(root):
             transcript = root / str(n) / name / "model-transcript.json"
         if not transcript.resolve(strict=True).is_relative_to(root):
             raise ValueError("transcript outside private workload")
-        requests = select_requests(transcript, trial)
+        native_rows, foreground_events = retained_native_context(
+            transcript.parent, trial, common_receipt, original_rows)
+        requests = select_requests(transcript, trial, native_rows=native_rows,
+                                   foreground_events=foreground_events)
         if [(scenario["kind"], receipt["marker"]) for receipt, scenario, _ in requests] != expected_plan:
             raise ValueError("foreground scenario inventory differs")
         jobs.extend((n, layout, observer, {**receipt, **identity}, scenario, payload)
