@@ -13,7 +13,7 @@ from pathlib import Path
 import time
 
 from r2_cognitive_model_observation import read_model_transcript
-from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
+from r2_cognitive_workload_receipts import foreground_request, comparison_evidence, corpus_receipt
 from r2_cognitive_workload_scenarios import (HISTORICAL, scenario_plan, scenario_phase,
     scenario_receipt, scenario_source_slots)
 from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary, cross_trial_directory
@@ -49,15 +49,15 @@ def read_json(data):
     return json.loads(data, parse_constant=reject)
 
 
-def select_requests(transcript, trial, *, native_rows=None, foreground_events=None):
+def select_requests(transcript, trial, *, native_rows=None, foreground_events=None, historical_events=None):
     """Join actual request/control/context receipts, never reconstruct prompts."""
     transcript = Path(transcript)
     if transcript.name != "model-transcript.json":
         raise ValueError("unexpected model transcript path")
     records, _ = read_model_transcript(transcript.parent, trial["model_observation"],
                                        historical=True)
-    if (native_rows is None) != (foreground_events is None):
-        raise ValueError("native rows and observed foreground events must accompany each other")
+    if (native_rows is None) != (foreground_events is None) or (native_rows is None) != (historical_events is None):
+        raise ValueError("native rows and observed foreground/historical events must accompany each other")
     selected = []
     used = set()
     source_by_slot = {}
@@ -127,7 +127,8 @@ def select_requests(transcript, trial, *, native_rows=None, foreground_events=No
                 expected = ("conversation", "conversation_turn", "r2_talk", source["user"], source["reply"])
                 if (native_rows.get(source_event) != expected or source_event >= event or
                         (slot == 2 and source_event != foreground_events.get(plan[1][1])) or
-                        (slot != 2 and source_event >= foreground_events[plan[0][1]])):
+                        (slot != 2 and (source_event != historical_events.get(slot) or
+                                        source_event >= foreground_events[plan[0][1]]))):
                     raise ValueError("retained native scenario source identity differs")
         scripted_replies.append(response)
         selected.append(({**actual, "phase": phase}, scenario, row["request"]))
@@ -136,7 +137,7 @@ def select_requests(transcript, trial, *, native_rows=None, foreground_events=No
     return selected
 
 
-def retained_native_context(root, trial, common, original_rows):
+def retained_native_context(root, trial, common, original_rows, history):
     """Read the stopped owner and bind the observed initial/restarted foreground IDs."""
     workspace = root / "workspace"
     final = native_conversation_receipt(workspace)
@@ -158,7 +159,38 @@ def retained_native_context(root, trial, common, original_rows):
             len(set(events.values())) != len(events) or
             list(events.values()) != sorted(events.values())):
         raise ValueError("retained foreground allocation differs")
-    return rows, events
+    if type(history) is not int or history < len(HISTORICAL):
+        raise ValueError("invalid historical workload size")
+    historical_pairs = {HISTORICAL.get(i, (f"Mixed workload historical observation {i:08d}.",
+                                         "Recorded observation.")): i for i in range(history)}
+    historical = {}
+    for event, row in rows.items():
+        if event in original_rows or row[-2:] not in historical_pairs:
+            continue
+        slot = historical_pairs[row[-2:]]
+        if slot in historical or row[:3] != ("conversation", "conversation_turn", "r2_talk"):
+            raise ValueError("retained historical source membership differs")
+        historical[slot] = event
+    if set(historical) != set(range(history)) or max(historical.values()) >= min(events.values()):
+        raise ValueError("retained historical source inventory differs")
+    seeded = {**original_rows, **{event: rows[event] for event in historical.values()}}
+    seed = sha256(json.dumps([generation.hex(), sorted(seeded.items())],
+                            ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii"))
+    if seed != trial["seeded_native_identity"]:
+        raise ValueError("retained seeded native identity differs")
+    appended = [event for window in trial["native_writer"]["windows"] for event in window["event_ids"]]
+    if len(appended) != len(set(appended)) or len(appended) != trial["native_writer"]["rows"]:
+        raise ValueError("retained native writer membership differs")
+    pending = set(common["pending_ids"])
+    if not pending <= set(original_rows):
+        raise ValueError("retained original pending inventory differs")
+    cohorts = {"initial": set(original_rows) - pending, "initial_pending": pending,
+               "historical": set(historical.values()), "appended": set(appended),
+               "foreground": set(events.values())}
+    observed = corpus_receipt(rows, cohorts, generation)
+    if observed != trial["corpus"] or observed["unassigned"]["count"]:
+        raise ValueError("retained native cohort receipt differs")
+    return rows, events, historical
 
 
 def source_identity(receipt):
@@ -248,10 +280,10 @@ def load_matrix(root):
             transcript = root / str(n) / name / "model-transcript.json"
         if not transcript.resolve(strict=True).is_relative_to(root):
             raise ValueError("transcript outside private workload")
-        native_rows, foreground_events = retained_native_context(
-            transcript.parent, trial, common_receipt, original_rows)
+        native_rows, foreground_events, historical_events = retained_native_context(
+            transcript.parent, trial, common_receipt, original_rows, config["history"])
         requests = select_requests(transcript, trial, native_rows=native_rows,
-                                   foreground_events=foreground_events)
+                                   foreground_events=foreground_events, historical_events=historical_events)
         if [(scenario["kind"], receipt["marker"]) for receipt, scenario, _ in requests] != expected_plan:
             raise ValueError("foreground scenario inventory differs")
         jobs.extend((n, layout, observer, {**receipt, **identity}, scenario, payload)
