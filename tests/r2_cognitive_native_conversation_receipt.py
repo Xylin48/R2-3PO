@@ -82,6 +82,20 @@ def native_conversation_receipt(workspace):
         return {"sequences": sequences, "records": [records[event] for event in sorted(records)]}
 
 
+def require_complete_archive(receipt, rows, stage):
+    """Reconcile the stopped native receipt with the published row inventory.
+
+    Do not use this on live or deliberately interrupted archive fixtures.
+    A pending row with an already published identical payload is retained
+    as evidence; a pending-only row cannot count as an archived turn.
+    """
+    records = receipt["records"]
+    events = {record["event_id"] for record in records}
+    if (len(events) != len(records) or events != set(rows) or
+            any(record["archive_id"] is None for record in records)):
+        raise ValueError(f"{stage}: stopped native archive inventory differs")
+
+
 def preserve_conversation_receipt(previous, current, stage):
     """Allow only original pending -> archived and memory_saved progress."""
     if previous is None:
