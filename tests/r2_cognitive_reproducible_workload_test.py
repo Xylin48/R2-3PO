@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from r2_cognitive_reproducible_workload import DRIVER, run_revision, acceptance_errors
+from r2_cognitive_compatibility import native_owner_case
 from r2_cognitive_workload_execution import validate_result
 from r2_cognitive_delivery_timeline import DeliveryTimeline
 from r2_cognitive_semantic_backlog_test import empty_report
@@ -231,10 +232,17 @@ class PinnedWorkloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as artifacts:
             root = Path(artifacts)
             retained = deepcopy(report)
+            _, filename, content, _ = native_owner_case("detached-restore")
+            action_bytes = content.encode("utf-8")
+            retained["common_template"]["original_action_sha256"] = hashlib.sha256(action_bytes).hexdigest()
+            common = root / "common-source" / "workspace"
+            common.mkdir(parents=True)
+            (common / filename).write_bytes(action_bytes)
             for trial in retained["results"]:
                 layout = trial["physical_layout"]
                 base = root / "1" / (layout + "-poll" if trial["enabled"] else "disabled")
-                base.mkdir(parents=True)
+                (base / "workspace").mkdir(parents=True)
+                (base / "workspace" / filename).write_bytes(action_bytes)
                 observer = ModelObservation(ORIGINAL_CONVERSATION_OPENING)
                 trial["model_observation"] = observer.retain(base / "model-transcript.json")
                 standalone = trial.copy()
@@ -242,6 +250,11 @@ class PinnedWorkloadTests(unittest.TestCase):
                 validate_result(standalone, trial["enabled"], "poll", layout, template,
                                 artifact_root=base)
             self.assertEqual(acceptance_errors(retained, artifact_root=root), [])
+            action = root / "1" / "one-file-poll" / "workspace" / filename
+            action.write_bytes(action_bytes + b"changed")
+            self.assertTrue(any("retained trial action verification failed" in error
+                                for error in acceptance_errors(retained, artifact_root=root)))
+            action.write_bytes(action_bytes)
             target = root / "1" / "one-file-poll" / "model-transcript.json"
             original = target.read_bytes()
             target.write_bytes(original + b" ")

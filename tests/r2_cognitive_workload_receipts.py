@@ -8,6 +8,23 @@ separately from request controls because retrieval can change actual context.
 """
 import hashlib
 import json
+from pathlib import Path
+
+
+def verify_retained_original_action(root, expected_sha256):
+    """Read the original scripted write from a completed private run."""
+    from r2_cognitive_compatibility import native_owner_case
+
+    _, filename, original, _ = native_owner_case("detached-restore")
+    path = Path(root).absolute() / "workspace" / filename
+    if not path.is_file() or any(part.is_symlink() for part in (path, *path.parents)):
+        raise ValueError("missing or aliased original action file")
+    expected = hashlib.sha256(original.encode("utf-8")).hexdigest()
+    if expected_sha256 != expected:
+        raise ValueError("original action receipt differs from the scripted write")
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError("retained original action bytes differ")
 
 
 def digest(domain, value):

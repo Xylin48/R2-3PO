@@ -16,7 +16,7 @@ import sys
 import tarfile
 import tempfile
 
-from r2_cognitive_workload_receipts import projection_completion
+from r2_cognitive_workload_receipts import projection_completion, verify_retained_original_action
 from r2_cognitive_delivery_timeline import valid_delivery_timeline
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation
@@ -85,6 +85,12 @@ def acceptance_errors(result, expected_configuration=None, *, artifact_root=None
         if type(template) is not dict or not sha256(template.get("manifest_sha256")):
             return errors + ["missing common initialized template receipt"]
         template_digest = template["manifest_sha256"]
+        if artifact_root is not None:
+            action_sha256 = template.get("original_action_sha256")
+            try:
+                verify_retained_original_action(Path(artifact_root) / "common-source", action_sha256)
+            except (OSError, ValueError) as error:
+                errors.append("retained common action verification failed: " + str(error))
         if type(comparison) is not dict or comparison.get("matched_initialized_seed") is not True:
             errors.append("matched initialized seed not established")
     if (type(plan) is not list or type(results) is not list or
@@ -144,8 +150,14 @@ def acceptance_errors(result, expected_configuration=None, *, artifact_root=None
         if artifact_root is not None and (matrix or trial.get("model_observation") is not None):
             name = (layout + "-" + mode if enabled else "disabled") if matrix else (
                 ("enabled-" + mode) if enabled else "disabled")
+            trial_root = Path(artifact_root) / str(repetition) / name
+            if matrix:
+                try:
+                    verify_retained_original_action(trial_root, trial.get("original_action_sha256", action_sha256))
+                except (OSError, ValueError) as error:
+                    errors.append("retained trial action verification failed: " + str(error))
             try:
-                verify_model_transcript(Path(artifact_root) / str(repetition) / name,
+                verify_model_transcript(trial_root,
                                         trial.get("model_observation"), strict=matrix, enabled=enabled)
             except ValueError as error:
                 errors.append("retained model transcript verification failed: " + str(error))

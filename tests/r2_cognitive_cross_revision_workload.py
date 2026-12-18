@@ -30,7 +30,9 @@ from r2_cognitive_mixed_layout import prepare_template, verify_template
 from r2_cognitive_mixed_workload import trial
 from r2_cognitive_workload_args import parse_workload_args
 from r2_cognitive_workload_execution import failure, retain_report
-from r2_cognitive_workload_receipts import comparison_evidence, projection_completion
+from r2_cognitive_workload_receipts import (
+    comparison_evidence, projection_completion, verify_retained_original_action,
+)
 from r2_cognitive_model_observation import verify_model_transcript
 
 DRIVER = Path("tests/r2_cognitive_cross_revision_workload.py")
@@ -212,10 +214,14 @@ def main():
     errors = evaluate_cross_revision(report, vars(workload), {"baseline": old, "candidate": new})
     if report.get("status") != "passed" or report.get("acceptance_errors") != [] or errors:
         raise ValueError("archived cross-revision acceptance incomplete: " + repr(errors))
+    action_sha256 = report["common_template"].get("original_action_sha256")
+    verify_retained_original_action(run / "common-source", action_sha256)
     for entry in report["planned"]:
         retained_cross_binary(run, entry)
-        trial_receipt = report["results"][entry["result_index"]]["model_observation"]
-        verify_model_transcript(cross_trial_directory(run, entry), trial_receipt,
+        trial_root = cross_trial_directory(run, entry)
+        trial_result = report["results"][entry["result_index"]]
+        verify_retained_original_action(trial_root, trial_result.get("original_action_sha256", action_sha256))
+        verify_model_transcript(trial_root, trial_result["model_observation"],
                                 fixture.CONVERSATION_OPENING, strict=entry["source"] != "baseline",
                                 enabled=entry["enabled"])
     print(json.dumps(report["summary"], indent=2, allow_nan=False))
