@@ -256,10 +256,11 @@ def verify_retained_native(base, trial, boundary, source_fault):
     require_complete_archive(final, rows, "mixed-adoption/retained-final")
 
 
-def verify_foreground_transport(records, controls, rows, foreground_ids):
+def verify_foreground_transport(records, controls, rows, foreground_ids, before_restart_ids):
     """Rebuild the scripted foreground controls and exact archived exchanges."""
     observed = []
     exchanges = []
+    phases = []
     for record in records:
         if record["stage"] != "foreground_answer":
             continue
@@ -270,18 +271,25 @@ def verify_foreground_transport(records, controls, rows, foreground_ids):
         observed.append(foreground_request(payload, marker))
         response = record["response"]["message"]["content"]
         exchanges.append(("conversation", "conversation_turn", "r2_talk", marker, response))
+        phases.append(record["phase"])
     if not observed or observed != controls or len({item["marker"] for item in observed}) != len(observed):
         raise ValueError("retained mixed-adoption foreground request inventory differs")
     ids = list(foreground_ids)
     if (len(ids) != len(set(ids)) or not set(ids) <= set(rows) or
             [rows[event] for event in sorted(ids)] != exchanges):
         raise ValueError("retained mixed-adoption foreground native exchanges differ")
+    prior = set(before_restart_ids)
+    expected_phases = ["initial_process" if event in prior else "restart_process" for event in sorted(ids)]
+    if phases != expected_phases:
+        raise ValueError("retained mixed-adoption foreground restart boundary differs")
 
 
 def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False, malformed=False):
     records, receipt = read_model_transcript(base, trial["model_observation"], fixture.CONVERSATION_OPENING)
     rows, _ = native_snapshot(base / "workspace")
-    verify_foreground_transport(records, trial["foreground_requests"], rows, trial["native_cohorts"]["foreground"])
+    before_restart_ids = {record["event_id"] for record in trial["stopped_native_conversations"][0]["records"]}
+    verify_foreground_transport(records, trial["foreground_requests"], rows,
+                                trial["native_cohorts"]["foreground"], before_restart_ids)
     if not valid_reasoning_observation(receipt, strict=True):
         raise ValueError("retained reasoning offers do not satisfy semantic scope")
     if malformed:
