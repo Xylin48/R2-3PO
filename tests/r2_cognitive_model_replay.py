@@ -20,7 +20,7 @@ from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross
 from r2_cognitive_compatibility_common import BASELINE
 from r2_cognitive_compatibility import native_snapshot
 from r2_cognitive_native_conversation_receipt import (
-    native_conversation_receipt, preserve_conversation_receipt,
+    native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
 )
 
 LAYOUTS = ("disabled", "three-file", "four-file", "one-file")
@@ -146,6 +146,7 @@ def retained_native_context(root, trial, common, original_rows, history):
         raise ValueError("retained native archive receipt differs")
     preserve_conversation_receipt(common["native_conversations"], final, "model-replay")
     rows, generation = native_snapshot(workspace)
+    require_complete_archive(final, rows, "model-replay/final")
     if (generation is None or generation.hex() != common["native_generation"] or
             any(rows.get(event) != record for event, record in original_rows.items())):
         raise ValueError("retained original native source differs")
@@ -246,6 +247,7 @@ def load_matrix(root):
     common_workspace = root / "common-source" / "workspace"
     original_conversations = native_conversation_receipt(common_workspace)
     original_rows, original_generation = native_snapshot(common_workspace)
+    require_complete_archive(original_conversations, original_rows, "model-replay/common")
     if (original_conversations != common_receipt["native_conversations"] or
             original_generation is None or original_generation.hex() != common_receipt["native_generation"] or
             len(original_rows) != common_receipt["initial_native_rows"]):
