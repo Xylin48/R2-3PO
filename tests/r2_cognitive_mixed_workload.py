@@ -381,7 +381,9 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
         from r2_cognitive_layout_fixture import layout_flags, physical_paths, activate_environment, projection_receipt
         from r2_cognitive_restore_layout import digest
         from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation
-        from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
+        from r2_cognitive_native_conversation_receipt import (
+            native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
+        )
         from r2_cognitive_compatibility import store_bytes, native_owner_history
         flags, paths = layout_flags(layout), physical_paths(layout)
         installed = install_trial(base, template, layout)
@@ -691,6 +693,7 @@ def _trial(base: Path, binary: Path, url: str, enabled: bool, args, observer_mod
         assert generation == template["generation"]
         final_installation = native_installation_receipt(workspace)
         final_conversations = native_conversation_receipt(workspace)
+        require_complete_archive(final_conversations, rows, "mixed-layout/final")
         preserve_native_installation(installed, final_installation, "mixed-layout")
         preserve_conversation_receipt(template["receipt"]["native_conversations"], final_conversations, "mixed-layout")
         preserve_history(template["owners"], native_owner_history(workspace), "mixed-layout")
