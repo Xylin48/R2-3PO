@@ -177,6 +177,20 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "measurement receipt differs"):
             select_requests(transcript, dict(trial, model_observation=receipt))
 
+    def test_refuses_modified_derived_scenario_context(self):
+        transcript = self.root / "1" / "disabled" / "model-transcript.json"
+        trial = deepcopy(self.report["results"][0])
+        scenario = trial["foreground_requests"][3]["scenario"]
+        self.assertFalse(scenario["checks"]["source_0_text_pair"])
+        scenario["checks"]["source_0_text_pair"] = True
+        scenario["passed"] = True
+        with self.assertRaisesRegex(ValueError, "derived context evidence differs"):
+            select_requests(transcript, trial)
+        trial = deepcopy(self.report["results"][0])
+        trial["foreground_requests"][3]["scenario"]["native_sources"][0]["user"] = "different source"
+        with self.assertRaisesRegex(ValueError, "native source identity differs"):
+            select_requests(transcript, trial)
+
     def test_refuses_incomplete_or_mismatched_matrix(self):
         self.report["results"][1]["seeded_native_identity"] = "d" * 64
         self.save_report()

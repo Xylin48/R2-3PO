@@ -13,7 +13,8 @@ import time
 
 from r2_cognitive_model_observation import read_model_transcript
 from r2_cognitive_workload_receipts import foreground_request, comparison_evidence
-from r2_cognitive_workload_scenarios import scenario_plan, scenario_phase
+from r2_cognitive_workload_scenarios import (HISTORICAL, scenario_plan, scenario_phase,
+    scenario_receipt, scenario_source_slots)
 from r2_cognitive_cross_revision_plan import cross_revision_plan, retained_cross_binary, cross_trial_directory
 from r2_cognitive_compatibility_common import BASELINE
 
@@ -52,7 +53,10 @@ def select_requests(transcript, trial):
                                        historical=True)
     selected = []
     used = set()
-    for expected in trial["foreground_requests"]:
+    source_by_slot = {}
+    scripted_replies = []
+    plan = [(item["scenario"]["kind"], item["marker"]) for item in trial["foreground_requests"]]
+    for index, expected in enumerate(trial["foreground_requests"]):
         marker = expected["marker"]
         phase = scenario_phase(expected["scenario"]["kind"])
         if expected.get("phase", "initial_process") != phase:
@@ -73,6 +77,38 @@ def select_requests(transcript, trial):
             raise ValueError("scenario context receipt differs")
         if row["response"] is None or row["request"].get("stream") is not False:
             raise ValueError("missing scripted reply or unsupported streaming request")
+        # The report's scenario flags are derived metadata, not evidence.
+        # Rebuild them from the retained transport record and the original
+        # plan. Native IDs remain reported fixture identities, not a claim
+        # of model-visible attribution or an independent database audit.
+        slots = scenario_source_slots(scenario["kind"])
+        native = scenario["native_sources"]
+        if type(native) is not list or len(native) != len(slots):
+            raise ValueError("scenario native source inventory differs")
+        for slot, item in zip(slots, native):
+            if (type(item) is not dict or set(item) != {"event", "user", "reply", "text_pair_in_system"}
+                    or type(item["event"]) is not int or item["event"] <= 0):
+                raise ValueError("scenario native source identity differs")
+            if slot == 2:
+                if len(scripted_replies) < 2 or plan[1][0] != "new_experience":
+                    raise ValueError("missing original pre-restart experience")
+                wanted = (plan[1][1], scripted_replies[1])
+            else:
+                wanted = HISTORICAL[slot]
+            source = {key: item[key] for key in ("event", "user", "reply")}
+            if ((source["user"], source["reply"]) != wanted or
+                    (slot in source_by_slot and source_by_slot[slot] != source) or
+                    any(other != slot and value["event"] == source["event"]
+                        for other, value in source_by_slot.items())):
+                raise ValueError("scenario native source identity differs")
+            source_by_slot[slot] = source
+        previous_reply = scripted_replies[-1] if scripted_replies else ""
+        observed = scenario_receipt(row["request"]["messages"], plan, index,
+                                    source_by_slot, previous_reply)
+        if any(scenario.get(key) != observed[key] for key in
+               ("kind", "checks", "passed", "native_sources", "actual_messages")):
+            raise ValueError("scenario derived context evidence differs")
+        scripted_replies.append(row["response"]["message"]["content"])
         selected.append(({**actual, "phase": phase}, scenario, row["request"]))
     if not selected:
         raise ValueError("no recorded foreground requests")

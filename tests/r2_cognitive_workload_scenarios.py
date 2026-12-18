@@ -66,6 +66,16 @@ def restart_source(rows, prior_turn, reply):
     return {"event": matches[0], "user": prior_turn, "reply": reply}
 
 
+def scenario_source_slots(kind):
+    if kind == "ambiguous_recall":
+        return (0, 1)
+    if kind == "restart_experience_recall":
+        return (2,)
+    if kind in ("archive_recall", "restart_archive_recall"):
+        return (0,)
+    return ()
+
+
 def scenario_receipt(messages, plan, index, sources, reply):
     kind, marker = plan[index]
     dialogue = [(m["role"], m["content"]) for m in messages if m["role"] != "system"]
@@ -75,14 +85,11 @@ def scenario_receipt(messages, plan, index, sources, reply):
     if kind in ("follow_up", "restart_follow_up"):
         checks["previous_exact_turn"] = dialogue[-3:] == [
             ("user", plan[index - 1][1]), ("assistant", reply), ("user", marker)]
-    if kind in ("archive_recall", "ambiguous_recall", "restart_archive_recall", "restart_experience_recall"):
-        slots = ((0, 1) if kind == "ambiguous_recall" else
-                 (2,) if kind == "restart_experience_recall" else (0,))
-        for slot in slots:
-            source = sources[slot]
-            present = any(source["user"] in item and source["reply"] in item for item in system)
-            checks[f"source_{slot}_text_pair"] = present
-            evidence.append({**source, "text_pair_in_system": present})
+    for slot in scenario_source_slots(kind):
+        source = sources[slot]
+        present = any(source["user"] in item and source["reply"] in item for item in system)
+        checks[f"source_{slot}_text_pair"] = present
+        evidence.append({**source, "text_pair_in_system": present})
     if kind == "modeled_state":
         checks["modeled_pocket_context"] = any(
             "PERSISTENT REALITY CONTEXT" in item and "POCKETS" in item.upper() for item in system)
