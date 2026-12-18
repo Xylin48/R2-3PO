@@ -32,23 +32,24 @@ static inline int r2_ci_turn_index_bound(sqlite3 *index,const void *expected)
             !memcmp(journal.bytes,binding->journal->bytes,16)));
 }
 
-static inline R2CITurnResult r2_ci_turn_refresh_using(sqlite3 *index,
+static inline R2CITurnResult r2_ci_turn_refresh_using_mode(sqlite3 *index,
     const R2CITurnIndexBinding *binding,const R2EvidenceKey *key,
-    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,R2CIRevision *out)
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,
+    int retry_unavailable,R2CIRevision *out)
 {
     if(!out) return R2_CI_TURN_ERROR;
     *out=(R2CIRevision){0};
     if(!r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG || !read ||
         (layout?binding!=NULL:(binding && !r2_ci_turn_index_bound(index,binding)))) return R2_CI_TURN_ERROR;
     R2CIRegistryOwner owner={0};
-    int rc=r2_ci_registry_probe_using(index,key->owner,read,source,layout,expected,
-        binding?r2_ci_turn_index_bound:NULL,binding,&owner);
+    int rc=r2_ci_registry_probe_using_mode(index,key->owner,read,source,layout,expected,
+        binding?r2_ci_turn_index_bound:NULL,binding,retry_unavailable,&owner);
     if(rc) return rc==1?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     if(owner.status!=R2_CI_RESOLVED) return R2_CI_TURN_UNAVAILABLE;
     if(memcmp(owner.last_generation.bytes,key->generation.bytes,16)) return R2_CI_TURN_STALE;
     R2CIRevision r={0};R2EvidenceScopedPage p={0};
-    rc=r2_ci_revision_refresh_using(index,key,read,source,layout,expected,
-        binding?r2_ci_turn_index_bound:NULL,binding,&r,&p);
+    rc=r2_ci_revision_refresh_using_mode(index,key,read,source,layout,expected,
+        binding?r2_ci_turn_index_bound:NULL,binding,retry_unavailable,&r,&p);
     int valid=!rc && r.status==R2_CI_RESOLVED && p.page.count==1 && r2_ci_turn_valid(p.page.records);
     r2_evidence_scoped_release(&p);
     if(rc) return rc==1?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
@@ -59,6 +60,12 @@ static inline R2CITurnResult r2_ci_turn_refresh_using(sqlite3 *index,
     if(r2_ci_registry_dependencies_using(index,&r,1,layout,expected,&status)) return R2_CI_TURN_ERROR;
     if(status!=R2_CI_RESOLVED) return R2_CI_TURN_RETRY;
     *out=r;return R2_CI_TURN_OK;
+}
+static inline R2CITurnResult r2_ci_turn_refresh_using(sqlite3 *index,
+    const R2CITurnIndexBinding *binding,const R2EvidenceKey *key,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,R2CIRevision *out)
+{
+    return r2_ci_turn_refresh_using_mode(index,binding,key,read,source,layout,expected,0,out);
 }
 static inline R2CITurnResult r2_ci_turn_refresh_checked(sqlite3 *index,
     const R2CITurnIndexBinding *binding,const R2EvidenceKey *key,

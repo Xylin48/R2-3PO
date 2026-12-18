@@ -176,7 +176,9 @@ static inline int r2_ci_knowledge_source_current_checked_using(sqlite3 *index,co
     if(!index || !o || i>=o->count || !read || (layout && !sqlite3_get_autocommit(index)) ||
         (layout && binding)) return -1;
     const R2CIRevision *expected=&o->sources[i];
-    R2CIRevision current={0};R2CITurnResult rc=r2_ci_turn_refresh_using(index,binding,&expected->key,read,source,layout,layout_expected,&current);
+    /* A retry must not invalidate the review this accepted intent carries. */
+    R2CIRevision current={0};R2CITurnResult rc=r2_ci_turn_refresh_using_mode(index,binding,
+        &expected->key,read,source,layout,layout_expected,1,&current);
     if(rc==R2_CI_TURN_ERROR) return -1;
     if(rc==R2_CI_TURN_STALE || rc==R2_CI_TURN_INCOMPLETE) return 0;
     if(rc!=R2_CI_TURN_OK) return 2;
@@ -218,20 +220,20 @@ typedef struct {
 
 /* Refresh a real native dependency, including the sensory-index mirror.
  * A resolved mirror is not read as a second user utterance. */
-static inline int r2_ci_knowledge_manifest_source_observe_mode(sqlite3 *index,const R2CIRevision *expected,
+static inline int r2_ci_knowledge_manifest_source_observe_checked_using(sqlite3 *index,const R2CIRevision *expected,
     R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,
-    const R2CITurnIndexBinding *binding,int retry_unavailable,R2CIRevision *receipt)
+    const R2CITurnIndexBinding *binding,R2CIRevision *receipt)
 {
     if(!expected || (binding && (layout || !r2_ci_turn_index_bound(index,binding)))) return -1;
     R2CIRegistryOwner owner={0};
     int n=r2_ci_registry_probe_using_mode(index,expected->key.owner,read,source,layout,layout_expected,
-        binding?r2_ci_turn_index_bound:NULL,binding,retry_unavailable,&owner);
+        binding?r2_ci_turn_index_bound:NULL,binding,1,&owner);
     if(n<0) return -1;
     if(n || owner.status!=R2_CI_RESOLVED) return 2;
     if(memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return 0;
     R2CIRevision now={0};R2EvidenceScopedPage p={0};
     n=r2_ci_revision_refresh_using_mode(index,&expected->key,read,source,layout,layout_expected,
-        binding?r2_ci_turn_index_bound:NULL,binding,retry_unavailable,&now,&p);
+        binding?r2_ci_turn_index_bound:NULL,binding,1,&now,&p);
     int result=2;
     if(n<0) result=-1;
     else if(!n) {
@@ -255,23 +257,12 @@ static inline int r2_ci_knowledge_manifest_source_observe_mode(sqlite3 *index,co
     return result;
 }
 
-static inline int r2_ci_knowledge_manifest_source_observe_checked_using(sqlite3 *index,const R2CIRevision *expected,
-    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,
-    const R2CITurnIndexBinding *binding,R2CIRevision *receipt)
-{
-    return r2_ci_knowledge_manifest_source_observe_mode(index,expected,read,source,layout,
-        layout_expected,binding,0,receipt);
-}
-
-/* A transient read failure while delivering an already accepted extended
- * review is a retry, not a new catalog observation. Keep this policy
- * local to extended delivery; regular registry observation is unchanged. */
 static inline int r2_ci_extended_delivery_source_observe(sqlite3 *index,const R2CIRevision *expected,
     R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *layout_expected,
     const R2CITurnIndexBinding *binding,R2CIRevision *receipt)
 {
-    return r2_ci_knowledge_manifest_source_observe_mode(index,expected,read,source,layout,
-        layout_expected,binding,1,receipt);
+    return r2_ci_knowledge_manifest_source_observe_checked_using(index,expected,read,source,layout,
+        layout_expected,binding,receipt);
 }
 
 static inline int r2_ci_knowledge_manifest_source_observe_using(sqlite3 *index,const R2CIRevision *expected,

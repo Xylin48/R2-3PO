@@ -108,7 +108,9 @@ static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dep
     memcpy(d.review,o->review.digest,32);
     if(d.expanded) memcpy(d.expanded_digest,o->expanded.digest,32);
     R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe(source,knowledge,m,&r->key,read,context,0,&d.observed,&page);
+    /* Give an accepted decision the same retry semantics as extended delivery. */
+    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_using(source,knowledge,m,
+        &r->key,read,context,0,1,&d.observed,&page);
     const R2CIPreparedEvidence *v=&d.observed;
     int malformed=0;
     if(rc==R2_CI_PREPARED_EVIDENCE_RECORDED && v->resolution==R2_CI_RESOLVED &&

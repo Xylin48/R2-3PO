@@ -24,6 +24,7 @@ import time
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility_common import BASELINE, REPO, OWNERS, git, archive, ro, extended_history, preserve_history
 from r2_cognitive_classification_history import classification_history, verify_classification_history
+from r2_cognitive_model_observation import ModelObservation, read_model_transcript
 from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
 from r2_cognitive_native_installation_receipt import (
     native_installation_receipt, preserve_native_installation, append_receipt, regular_identity,
@@ -820,11 +821,19 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
     evidence = base / "native-installation-evidence.jsonl"
     stage = "model-server-start"
     server = thread = None
+    observer = None
     closure_result = None
     # Only explicit workbook migration closure expands the original eight
     # transitions with legacy duplicate history and disabled backlog checks.
     pending_disabled, legacy_duplicates = set(), set()
     try:
+        if native_owners:
+            with fixture.LocalOllama.lock:
+                if fixture.LocalOllama.request_observer is not None:
+                    raise RuntimeError("compatibility model observer already attached")
+                observer = ModelObservation(fixture.CONVERSATION_OPENING)
+                observer.set_phase("initial_process")
+                fixture.LocalOllama.request_observer = observer
         server, thread = fixture.serve()
         url = f"http://127.0.0.1:{server.server_port}"
         for name, build_name, opted_in, attached in cases:
@@ -962,6 +971,18 @@ def matrix(base: Path, binaries: dict[str, Path], progress_timeout: int,
                     raise RuntimeError("compatibility model fixture thread did not terminate")
             except Exception as error:
                 cleanup.append(("model-server-join", error))
+        if observer is not None:
+            with fixture.LocalOllama.lock:
+                fixture.LocalOllama.request_observer = None
+            stage = "model-transcript"
+            try:
+                receipt = observer.retain(base / "model-transcript.json")
+                records, _ = read_model_transcript(base, receipt, fixture.CONVERSATION_OPENING)
+                if not active_error and not any(row["response"] is not None for row in records):
+                    raise ValueError("compatibility model transcript has no observed responses")
+                append_receipt(evidence, {"stage": stage, "status": "retained", "receipt": receipt})
+            except Exception as error:
+                cleanup.append((stage, error))
         for stage, error in cleanup:
             append_receipt(evidence, {"stage": stage, "status": "failed", "type": type(error).__name__,
                                       "message": str(error)})
