@@ -1273,3 +1273,10 @@ native-only seal. Original foreground dialogue, linked Diary, mixed
 adoption/V40 and actual pinned-model conditions remain independently
 defined in the acceptance ledger.
 =======================================================================
+
+Audit 870tm — Phase G matched scripted owner reasoning and execution preflight
+- Retained and reconciled all 18/18 original matched reasoning cases, including the nine that finished after the last ledger checkpoint. The published first nine receipts match the complete run, including the common native corpus and binary hashes.
+- Reapplied the original driver's post-execution checks to the full report. All three layouts, DELETE/WAL and three repetitions verified 53 exact assessments, 27 synthesis pages, explicit adoption, attributable result delivery, corrected-source recall and later contradictory experience with refused ACK then exact replay. Retained stopped images, raw logs and source/build receipts in evidence/870tm.
+- Confirmed the original paired cross-revision driver declared 40 trials and stopped at the original loopback fixture before starting any. Rechecked IPv4/IPv6 creation and Unix bind EPERM, Ollama API denial and leak-enabled process-inspection failure.
+- G03-A4 executed in DELETE and WAL. Re-ran the existing ordinary owner after its prepared delivery headers changed and matched both modes to the retained current ASan/UBSan receipts with leak checks disabled. Full-host and leak-enabled verdicts remain outstanding.
+- Source 55/55 and formal gate acceptance 4/11. G08-A2 and G03-A4 executed, fixed prerequisite inventory 25 executed, 18 partial, 12 blocked. No source criterion reopened.

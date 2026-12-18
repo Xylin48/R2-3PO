@@ -360,3 +360,13 @@ G11-A5 moves to E. The exact ordinary original rebuild completed the full three-
 G08-A2 has 9/18 completed original scripted owner cases. Both DELETE repetitions and the first WAL repetition matched across all three layouts. Accepted findings cover corrected historical evidence, attributable result consumption, explicit adoption and later experience-driven reconsideration. Subsequent repetitions remain active.
 
 The fixed prerequisite inventory is now 23 executed, 20 partial and 12 blocked. Source remains 55/55. Acceptance remains 4/11 (36.36%).
+
+### Audit 870tm — matched scripted owner reasoning completed
+
+G08-A2 moves from partial to executed. The original workload continued after the 870tl checkpoint and completed 18/18 ordinary cases on the same common native corpus, with three layouts, both journal modes and three repetitions. All first-nine published receipts match the completed run. The last nine preserve exact assessments, synthesis, adoption, attribution, delivered results, reconsideration from corrected and later native experience, refused acknowledgement and successful one-time replay. [Audit 870tm evidence](evidence/870tm/README.md) retains the complete report, build and seed provenance, nine stopped case sets and raw checks.
+
+The gate remains open for the qualifying common full-host input, mixed adoption, original host semantic equivalence and real-model quality review. G01's combined scripted dialogue/action/Diary, G03/G04's matched foreground/recurrent and full continuation, G07's qualifying template and relocated execution, and G09's original host interruptions still require their original loopback runs. The paired G11-A3 preflight retained its 40-case frozen plan and zero launched trials when the fixture could not create a loopback listener. Pinned Ollama and leak-enabled execution remain unavailable.
+
+G03-A4 moves from partial to executed for the original DELETE and WAL durable child inventories. Reverified the current ordinary owner after two prepared delivery headers changed since its earlier ordinary pass. The retained ASan/UBSan run has the same current owner inputs and disabled leak detection. The named owner job verified admission, consolidation, reasoning and formation reopen, then exact extended and ordinary/cumulative delivery under publication and acknowledgement refusal. The full original host criteria G03-A1 through A3 remain open. See [the stopped single-file artifacts](evidence/870tm/README.md#single-file-durable-child-inventories).
+
+The fixed prerequisite inventory is 25 executed, 18 partial and 12 blocked. Source implementation remains 55/55. Formal acceptance remains 4/11 (36.36%), with G02, G05, G06 and G10 accepted and G12 deferred.
