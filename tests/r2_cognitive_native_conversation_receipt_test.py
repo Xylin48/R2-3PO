@@ -7,6 +7,7 @@ import unittest
 
 from r2_cognitive_native_conversation_receipt import (
     native_conversation_receipt as receipt, preserve_conversation_receipt as preserve,
+    require_complete_archive,
 )
 
 # The four relevant CREATE TABLE contracts from baseline and candidate Log.c.
@@ -101,6 +102,18 @@ class ConversationReceiptTests(unittest.TestCase):
         preserve(original, now, "upgrade")
         self.assertEqual([r["archive_id"] for r in now["records"]], [1, 2, 3])
         self.assertEqual(now["records"][0]["memory_saved"], 1)
+
+    def test_stopped_inventory_rejects_pending_only_but_preserves_published_replay(self):
+        self.event(2, archived=False)
+        with self.assertRaisesRegex(ValueError, "stopped native archive inventory differs"):
+            require_complete_archive(receipt(self.root), {1}, "stopped")
+        self.publish(2)
+        require_complete_archive(receipt(self.root), {1, 2}, "stopped")
+        self.sql("INSERT INTO r2_log_pending_conversations "
+                 "SELECT event_id,user_text,assistant_text FROM r2_log_conversations WHERE event_id=2")
+        require_complete_archive(receipt(self.root), {1, 2}, "stopped")
+        with self.assertRaisesRegex(ValueError, "stopped native archive inventory differs"):
+            require_complete_archive(receipt(self.root), {1, 2, 3}, "stopped")
 
     def test_replaced_archive_id_with_same_event_and_text_refused(self):
         before = receipt(self.root)
