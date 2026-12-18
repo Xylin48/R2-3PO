@@ -86,8 +86,9 @@ def select_requests(transcript, trial, *, native_rows=None, foreground_events=No
             raise ValueError("missing scripted reply or unsupported streaming request")
         # The report's scenario flags are derived metadata, not evidence.
         # Rebuild them from the retained transport record and the original
-        # plan. Native IDs remain reported fixture identities, not a claim
-        # of model-visible attribution or an independent database audit.
+        # plan. Matrix callers also bind the reported IDs to stopped native
+        # records below; transport-only callers do not establish that binding.
+        # Neither check establishes model-visible attribution or reply quality.
         slots = scenario_source_slots(scenario["kind"])
         native = scenario["native_sources"]
         if type(native) is not list or len(native) != len(slots):
