@@ -23,7 +23,9 @@ All 50 unclosed prerequisite groups route to the above existing native or model 
 
 Source-reviewed owner paths at the anchor: Reality.c 3452–3777 (schema/legacy migration, inventory and purchase recovery, persistent clock, location replay, mirrors, wallet readback); Visual.c 1439–1623 (detached links and pending archive restore/publication following committed migration); r2.c 19420–19617 (native storage lock, verify set, Memory/Diary/Log/Sensory/Reward/Reality, native marker, Eyes/Ears/Curl, Visual and existing subsequent owners). Log.c 3066–3171 and r2.c 13644–13651 are the original return-home transition and memory writer entry paths. These source paths do not constitute a native pass. Preserve 870te–ti scoped evidence; do not repeat isolated location, inventory, mirror or Visual probes absent concrete defect. Run original startup, confirm actual return-home writer and foreground/lifecycle, actual archive publication and Life Log acknowledgement wherever the original host acceptance cases exercise them; identify any unobserved requirement as outstanding rather than assuming normal startup proves fault recovery. Record actual original provisioning and bound scheduler witness and native/derived seal. Existing compatibility runner builds exact old/new enabled/disabled binaries, then the migration closure captures the catalog before refusal trials. If a later refusal fails, retain the valid already-published seal and inspect it independently; if an earlier startup fails, retain the failure and continue independent pending/catalog regression tasks. A native-only G07 seal is not a complete G02 derived seal.
 
-## Existing commands (run in exact checkout; independent private outputs)
+## Historical reproduction commands
+
+Use the [current closure sequence](#current-phase-g-closure-sequence) for unfinished acceptance.
 
 Use an absolute newly created private output root outside the checkout, with each named subdirectory existing empty and non-symlink. Preserve stdout/stderr and exit status outside each runner's empty directory; do not pipe away failures. Run ordinary and sanitizer modes independently, not into the same output directory. Record compiler, dependency versions, candidate/baseline, binary hashes, source, exit status, raw databases and sidecars/manifest, model/control transcripts and failed trials. Do not remove output when interrupted; never overwrite an earlier receipt. A fresh directory is required for a retry.
 
@@ -101,3 +103,50 @@ Reuse the complete [G03-A4 durable child receipts](evidence/870tm/README.md#sing
 Start from the [integrated source execution record](PHASE_G_EXECUTION_TRACE.md) and [current prerequisite inventory](PHASE_G_ACCEPTANCE_CLOSURE.md#audit-870tn--integrated-source-execution-and-prerequisite-reconciliation). The original G01 combined compatibility command remains the first integrated run requiring loopback. Its exact action, linked Diary, lifetime and refusal verdict follows the preserved initialization and pending-format evidence. The pending-format receipts retain their ordinary and ASan/UBSan scope. Leave the leak-enabled verdict for an environment with a working leak scanner.
 
 The one-file and three-file extended delivery correction matches the existing prepared owner's outage behavior. Review the changed G09.5 delivery edge in the original matched host and interruption runs. Preserve the healthy-input 18 matched reasoning, nine regeneration and 36 delivery trials. The current G08 mixed-adoption runner defaults to 21 cases per build, including the existing deferred-review scenario across all three layouts. The remaining original native and pinned-model operations are listed individually in the ledger.
+
+## Current Phase G closure sequence
+
+Run the operations below from the current branch on an authorized disposable host. Use the existing historical baseline `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc`, private empty output directories, and the original scripted loopback fixture. The ordinary scripted jobs use the fixture and can run before the pinned Ollama model is accessible. The sanitizer jobs require working leak-enabled process inspection. Record output and exit status for both modes. The older command blocks are historical reproduction references.
+
+| Existing workload | Remaining workbook verdict |
+|---|---|
+| Combined compatibility, ordinary and sanitizer | G01 exact legacy/current build transitions, scripted dialogue/action/linked Diary, refusal and recovery. |
+| Historical/current pending format, leak-enabled sanitizer | The shared G01-A8/G09-A1 verdict. Preserve the 20 ordinary and 20 ASan/UBSan cases already retained. |
+| Prepared original host, ordinary and sanitizer | One shared matrix for G03/G04 and G09, with the common source evidence for G08-A1/A4. Retain matched foreground and recurrent cases, exact rollback, projection recovery, failed archive and forced restart. |
+| Full native checkpoint and relocated restore, ordinary and sanitizer | G07 qualifying action/linked Diary template and seal, 32 cases per mode on the qualifying template, and exact relocated original continuation. Keep the native-only 32+32 evidence. |
+| Mixed adoption, ordinary and sanitizer | G08 original host cases including the existing deferred-review scenario, 21 per mode. Reuse the completed 18/18 owner reasoning trials. |
+| Paired cross-revision V40 and separate SQLite profile | G11 uninstrumented controlled timing and independently scoped SQLite transactions and contention measurements. Keep the 36/36 delivery and 9/9 ordinary regeneration evidence. |
+| Pinned model replay and independent evidence-bound ratings | Shared G08-A5/G11-A6 and final G11-A7 review of actual outputs, attribution, resources, timing, variance and failure evidence. |
+
+```bash
+candidate=$(git rev-parse HEAD)
+# out is a new, absolute private directory outside the checkout.
+mkdir "$out"/{compat,compat-san,pending-san,prepared,prepared-san,native,native-san,relocated,relocated-san,adoption,adoption-san,cross,sqlite-profile,replay}
+
+python3 tests/r2_cognitive_compatibility.py --candidate "$candidate" --native-owners --migration-closure --output-dir "$out/compat"
+python3 tests/r2_cognitive_compatibility.py --candidate "$candidate" --native-owners --migration-closure --sanitize --output-dir "$out/compat-san"
+python3 tests/r2_cognitive_pending_compatibility.py --candidate "$candidate" --sanitize --output-dir "$out/pending-san"
+
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --output-dir "$out/prepared"
+python3 tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/prepared-san"
+
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --output-dir "$out/native"
+python3 tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" --sanitize --output-dir "$out/native-san"
+python3 tests/r2_cognitive_restore_runtime.py --candidate "$candidate" --output-dir "$out/relocated"
+python3 tests/r2_cognitive_restore_runtime.py --candidate "$candidate" --sanitize --output-dir "$out/relocated-san"
+
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --output-dir "$out/adoption"
+python3 tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --sanitize --output-dir "$out/adoption-san"
+
+v40=(--layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180)
+python3 tests/r2_cognitive_cross_revision_workload.py --candidate "$candidate" --cache-protocol paired --output-dir "$out/cross" -- "${v40[@]}" --repeat 2 --drain-observer paired
+python3 tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- "${v40[@]}" --repeat 1 --drain-observer endpoints --sqlite-profile --output-dir "$out/sqlite-profile"
+
+# model and digest identify the actual pinned model used by the archived requests.
+python3 tests/r2_cognitive_model_replay.py --workload-root "$out/cross/run" --output-dir "$out/replay" --model "$model" --digest "$digest"
+python3 tests/r2_cognitive_model_quality.py --workload-root "$out/cross/run" --replay-root "$out/replay" --output "$out/review-unscored.json"
+# Review actual replies against the retained evidence into review-edited.json before validation.
+python3 tests/r2_cognitive_model_quality.py --workload-root "$out/cross/run" --replay-root "$out/replay" --review "$out/review-edited.json" --output "$out/review-final.json"
+```
+
+The original V40 timing command leaves profiling off. Volume III §12 and the Phase G opt-in SQLite protocol require transaction and lock observations in a separate instrumented cohort. Use the existing candidate-only matrix to cover disabled, one-, three-, and four-file modes with the matched scenario, foreground and restart controls. Preserve the historical baseline's unavailable instrumented fields and do not pool profiled timings with the 40 controlled uninstrumented trials. The profile observer covers selected actual SQLite calls and default-VFS retry sleep. Retain baseline and candidate model controls for review. G12 remains deferred and requires separate authorization.
