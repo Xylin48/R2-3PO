@@ -24,7 +24,8 @@ from r2_cognitive_compatibility import (
 )
 from r2_cognitive_native_installation_receipt import native_installation_receipt, regular_identity, append_receipt
 from r2_cognitive_pending_compatibility import compile_fixture
-from r2_cognitive_installed_native_seed import template_receipt
+from r2_cognitive_installed_native_seed import template_receipt, qualifying_native_receipt
+from r2_cognitive_prepared_set_checkpoint import QUALIFYING_ACTION
 from r2_cognitive_prepared_set_checkpoint_runtime import run as run_checkpoint
 from r2_cognitive_single_file import audit
 import r2_offline_conversation_integration as fixture
@@ -77,7 +78,7 @@ def _execute_archive(base, revision, sanitize):
         run_case(core, workspace, f"http://127.0.0.1:{server.server_port}",
                  marker, False, False, native_base / "native.log", 600,
                  owner_case=owner_case, owner_before_marker=True)
-        owner_model_trace(owner_case)
+        action_model_trace = owner_model_trace(owner_case)
         assert owner_write_processed(workspace, owner_case)
         assert owner_diary_processed(workspace, owner_case)
     finally:
@@ -95,13 +96,25 @@ def _execute_archive(base, revision, sanitize):
     assert installation["owners"]["r2_memory.db"]["identity"] == legacy
     owner_history = native_owner_history(workspace)
     assert LEGACY_DIARY in owner_history["native_diaries"]
-    action_sha256 = sha256(workspace / filename)
+    assert filename == QUALIFYING_ACTION
+    action_path = workspace / filename
+    action_identity = regular_identity(action_path, nonempty=True)
+    action_sha256 = sha256(action_path)
+    inputs = {"request": request, "response": fixture.REPLY, "content": content,
+              "entry": entry, "original_path": str(action_path.resolve())}
+    qualifying = qualifying_native_receipt(workspace / "R2/r2_memory.db", action_path, **inputs)
+    qualification = {"inputs": inputs, "native": qualifying}
+    sealed_action = base / filename
+    audit._copy_marker(action_path, sealed_action)
+    sealed_action_identity = regular_identity(sealed_action, nonempty=True)
+    assert sealed_action_identity != action_identity
     rows, generation = native_snapshot(workspace)
     assert len([row for row in rows.values() if row[-2:] == (marker, fixture.REPLY)]) == 1
     assert not store_bytes(workspace)
     template = base / "native-sealed"
     audit.create_snapshot_set(workspace / "R2", template)
     seal = template_receipt(template)
+    assert qualifying_native_receipt(template / "r2_memory.db", sealed_action, **inputs) == qualifying
     # This is the source installation created by the exact candidate core,
     # not a schema imitation; do not remove or edit any native source row.
     native_original = {name: sha256(workspace / "R2" / name) for name in installation["owners"]}
@@ -117,7 +130,10 @@ def _execute_archive(base, revision, sanitize):
         "original_memory_generation": generation.hex() if generation else None,
         "native_template": seal,
         "original_native_main_sha256": native_original,
-        "original_native_action": {"filename": filename, "sha256": action_sha256},
+        "original_native_action": {"filename": filename, "sha256": action_sha256,
+                                   "source_identity": action_identity, "sealed_identity": sealed_action_identity},
+        "qualifying_native_receipt": qualification,
+        "action_model_trace": action_model_trace,
         "core_sha256": sha256(core),
         "fixture_binaries": {name: sha256(binary) for name, binary in binaries.items()},
         "status": "incomplete",
@@ -130,7 +146,7 @@ def _execute_archive(base, revision, sanitize):
         case_output = base / "checkpoint-cases"
         case_output.mkdir()
         count = run_checkpoint(*(str(binaries[name]) for name in FIXTURES), native_template=template,
-                               output_dir=case_output)
+                               output_dir=case_output, native_action=sealed_action, qualification=qualification)
         assert count == 32
         assert template_receipt(template) == seal
         assert {name: sha256(workspace / "R2" / name) for name in installation["owners"]} == native_original
@@ -145,7 +161,11 @@ def _execute_archive(base, revision, sanitize):
                 k: v for k, v in expected.items() if not k.startswith("sidecars_")}, name
         assert native_snapshot(workspace) == (rows, generation)
         assert native_owner_history(workspace) == owner_history
-        assert sha256(workspace / filename) == action_sha256
+        assert regular_identity(action_path, nonempty=True) == action_identity
+        assert regular_identity(sealed_action, nonempty=True) == sealed_action_identity
+        assert sha256(action_path) == sha256(sealed_action) == action_sha256
+        assert qualifying_native_receipt(template / "r2_memory.db", sealed_action, **inputs) == qualifying
+        assert qualifying_native_receipt(workspace / "R2/r2_memory.db", action_path, **inputs) == qualifying
         assert owner_write_processed(workspace, owner_case)
         assert owner_diary_processed(workspace, owner_case)
         evidence.update(status="passed", cases=count, original_native_action_preserved=True)

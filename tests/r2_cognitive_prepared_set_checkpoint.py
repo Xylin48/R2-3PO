@@ -23,6 +23,7 @@ RECEIPT = "prepared-set-checkpoint.json"
 ROLES = ("workspace", "queue", "episodic", "knowledge")
 WITNESS = ".r2-cognitive-set-v1"
 INITIALIZED = ".r2-database-set-initialized"
+QUALIFYING_ACTION = "compatibility-full-native-checkpoint.txt"
 SUFFIXES = ("-wal", "-shm", "-journal")
 
 
@@ -35,7 +36,7 @@ def declared_native(names):
     return tuple(sorted(names))
 
 
-def paths(root, native_names, initialized, *, live=False, receipt=False):
+def paths(root, native_names, initialized, *, live=False, receipt=False, qualifying_action=False):
     """Exact canonical fixture inventory, not discovery or provisioning."""
     native_names = declared_native(native_names)
     if type(initialized) is not bool:
@@ -44,6 +45,10 @@ def paths(root, native_names, initialized, *, live=False, receipt=False):
     marker_names = [MANIFEST, f"native/{WITNESS}"]
     if initialized:
         marker_names.append(f"native/{INITIALIZED}")
+    if type(qualifying_action) is not bool or (qualifying_action and not initialized):
+        raise ValueError("qualifying action requires an initialized native set")
+    if qualifying_action:
+        marker_names.append(QUALIFYING_ACTION)
     required = {*db_names, *marker_names, "native"}
     if receipt:
         required.add(RECEIPT)
@@ -72,10 +77,11 @@ def witness(root, delivery):
         raise ValueError("native witness differs from external placement manifest")
 
 
-def record(root, cut, native_names, initialized, *, receipt=False):
+def record(root, cut, native_names, initialized, *, receipt=False, qualifying_action=False):
     native_names = declared_native(native_names)
-    dbs, markers = paths(root, native_names, initialized, receipt=receipt)
-    return {"format": 1, "cut": [cut[0], cut[1].hex()],
+    dbs, markers = paths(root, native_names, initialized, receipt=receipt,
+                         qualifying_action=qualifying_action)
+    return {**({"qualifying_action": True} if qualifying_action else {}), "format": 1, "cut": [cut[0], cut[1].hex()],
             "native_databases": list(native_names), "initialized_marker": initialized,
             "files": {name: audit._snapshot_digest(path) for name, path in {**dbs, **markers}.items()}}
 
@@ -93,20 +99,22 @@ def checked_record(root, expected):
         initialized = expected["initialized_marker"]
     except (KeyError, TypeError, IndexError, ValueError) as error:
         raise ValueError("invalid caller-selected checkpoint") from error
-    actual = record(root, cut, native_names, initialized, receipt=True)
+    qualifying_action = expected.get("qualifying_action", False)
+    actual = record(root, cut, native_names, initialized, receipt=True,
+                    qualifying_action=qualifying_action)
     payload, _ = audit._read_snapshot_manifest(root / RECEIPT)
     if actual != expected or payload != encoded(expected):
         raise ValueError("prepared checkpoint receipt or images differ")
     return cut, native_names, initialized
 
 
-def verify_set(root, cut, delivery, native_names, initialized, verifier):
+def verify_set(root, cut, delivery, native_names, initialized, verifier, *, qualifying_action=False):
     """Run the real caller-supplied semantic gate without mutating images."""
     if load_manifest(root) != delivery:
         raise ValueError("prepared placement manifest differs")
     witness(root, delivery)
-    before = record(root, cut, native_names, initialized)
-    dbs, _ = paths(root, native_names, initialized)
+    before = record(root, cut, native_names, initialized, qualifying_action=qualifying_action)
+    dbs, _ = paths(root, native_names, initialized, qualifying_action=qualifying_action)
     for path in dbs.values():
         with closing(audit._readonly_connection(path)) as db:
             db.row_factory = None
@@ -114,7 +122,7 @@ def verify_set(root, cut, delivery, native_names, initialized, verifier):
     verify_cut(root, cut, delivery)
     if verifier(root, cut) is not True:
         raise ValueError("prepared semantic verifier did not accept the exact set")
-    if record(root, cut, native_names, initialized) != before:
+    if record(root, cut, native_names, initialized, qualifying_action=qualifying_action) != before:
         raise ValueError("prepared semantic verification changed sealed images")
     return before
 
@@ -135,16 +143,16 @@ def readonly_projection(path):
         raise
 
 
-def checkpoint_set(root, output, native_names, *, initialized, verifier):
+def checkpoint_set(root, output, native_names, *, initialized, verifier, qualifying_action=False):
     """Capture the complete declared fixture under cooperating owner locks."""
     root = Path(root).absolute()
     native_names = declared_native(native_names)
     with staged_split(root, output) as stage:
         native = root / "native"
         with audit._exclusive_native_directory(native) as fd:
-            dbs, markers = paths(root, native_names, initialized, live=True)
+            dbs, markers = paths(root, native_names, initialized, live=True, qualifying_action=qualifying_action)
             with audit._exclusive_snapshot_directories(fd, native, dbs) as validate:
-                paths(root, native_names, initialized, live=True)
+                paths(root, native_names, initialized, live=True, qualifying_action=qualifying_action)
                 delivery = load_manifest(root)
                 witness(root, delivery)
                 static = {name: audit._snapshot_digest(path) for name, path in markers.items()}
@@ -160,9 +168,10 @@ def checkpoint_set(root, output, native_names, *, initialized, verifier):
                             os.fsync(stream.fileno())
                     for name, path in markers.items():
                         audit._copy_marker(path, stage / name)
-                    expected = verify_set(stage, cut, delivery, native_names, initialized, verifier)
+                    expected = verify_set(stage, cut, delivery, native_names, initialized, verifier,
+                                          qualifying_action=qualifying_action)
                     validate()
-                    paths(root, native_names, initialized, live=True)
+                    paths(root, native_names, initialized, live=True, qualifying_action=qualifying_action)
                     if (load_manifest(root) != delivery or require_current_source(source, delivery) != cut or
                             {name: audit._snapshot_digest(path) for name, path in markers.items()} != static):
                         raise ValueError("prepared checkpoint source changed")
@@ -182,7 +191,9 @@ def restore_set(snapshot, output, expected, *, verifier):
         native = snapshot / "native"
         with audit._exclusive_native_directory(native) as fd:
             cut, names, initialized = checked_record(snapshot, expected)
-            dbs, markers = paths(snapshot, names, initialized, receipt=True)
+            qualifying_action = expected.get("qualifying_action", False)
+            dbs, markers = paths(snapshot, names, initialized, receipt=True,
+                                 qualifying_action=qualifying_action)
             with audit._exclusive_snapshot_directories(fd, native, dbs) as validate:
                 checked_record(snapshot, expected)
                 delivery = load_manifest(snapshot)
@@ -190,7 +201,8 @@ def restore_set(snapshot, output, expected, *, verifier):
                 (stage / "native").mkdir(mode=0o700)
                 for name, path in {**dbs, **markers}.items():
                     audit._copy_marker(path, stage / name)
-                if verify_set(stage, cut, delivery, names, initialized, verifier) != expected:
+                if verify_set(stage, cut, delivery, names, initialized, verifier,
+                              qualifying_action=qualifying_action) != expected:
                     raise ValueError("restored prepared set differs from selected seal")
                 validate()
                 checked_record(snapshot, expected)

@@ -2,9 +2,10 @@
 from collections import Counter
 from contextlib import closing
 import sqlite3
+import hashlib
 
 import r2_cognitive_prepared_set_checkpoint as prepared
-from r2_cognitive_native_installation_receipt import OWNERS as NATIVE_OWNERS
+from r2_cognitive_native_installation_receipt import OWNERS as NATIVE_OWNERS, regular_identity
 from r2_cognitive_single_file import objects, sequence_rows, table_columns
 from r2_cognitive_topology_inventory import identifier
 
@@ -81,3 +82,42 @@ def verify_installed_seed(template_memory, seeded_memory):
                 len(identity[0][1]) == 16 and any(identity[0][1]))
         assert not new.execute("PRAGMA foreign_key_check").fetchall()
         return base
+
+def qualifying_native_receipt(memory, action, *, request, response, content, entry, original_path):
+    """Bind the original accepted turn, action, and exact linked Diary to a stopped copy.
+
+    The action event names the originating workspace, not the relocated copy.
+    Compare that historical path without rewriting native evidence.
+    """
+    identity = regular_identity(action, nonempty=True)
+    payload = action.read_bytes()
+    if payload != content.encode("utf-8"):
+        raise ValueError("qualifying original action bytes differ")
+    with closing(ro(memory)) as db:
+        db.execute("BEGIN")
+        turns = db.execute(
+            "SELECT e.id,c.id,e.category,e.event_type,e.source,c.user_text,c.assistant_text "
+            "FROM r2_log_events e JOIN r2_log_conversations c ON c.event_id=e.id "
+            "WHERE c.user_text=?", (request,)).fetchall()
+        writes = db.execute(
+            "SELECT id,category,event_type,source,summary,details FROM r2_log_events "
+            "WHERE event_type='write_succeeded' AND summary=?",
+            (f"write_succeeded: {original_path} (success)",)).fetchall()
+        diaries = db.execute(
+            "SELECT id,entry,created_at FROM diary_entries WHERE entry=?", (entry,)).fetchall()
+        reflections = db.execute(
+            "SELECT d.id,e.id,e.category,e.event_type,e.source,e.details "
+            "FROM diary_entries d JOIN r2_sensory_journal_reflection_links l ON l.diary_entry_id=d.id "
+            "JOIN r2_log_events e ON e.id=l.event_id WHERE d.entry=? AND e.event_type='reflection_completed'",
+            (entry,)).fetchall()
+    if (len(turns) != 1 or turns[0][2:] != ("conversation", "conversation_turn", "r2_talk", request, response)
+            or len(writes) != 1 or writes[0][1:] != ("filesystem", "write_succeeded", "filesystem",
+                f"write_succeeded: {original_path} (success)", "Workspace write completed.")
+            or len(diaries) != 1 or len(reflections) != 1
+            or reflections[0][0] != diaries[0][0]
+            or reflections[0][2:] != ("thinking", "reflection_completed", "internal_thinking", entry)):
+        raise ValueError("qualifying native turn/action/Diary identity differs")
+    if regular_identity(action, nonempty=True) != identity or action.read_bytes() != payload:
+        raise ValueError("qualifying action changed during readback")
+    return {"turn": list(turns[0]), "write": list(writes[0]), "diary": list(diaries[0]),
+            "reflection": list(reflections[0]), "action_sha256": hashlib.sha256(payload).hexdigest()}

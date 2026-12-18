@@ -27,7 +27,7 @@ from r2_cognitive_layout_outcome import native_input_receipt
 from r2_cognitive_continuation_receipt import continuation_receipt
 from r2_cognitive_native_installation_receipt import append_receipt
 from r2_cognitive_installed_native_seed import (
-    INSTALLED_NATIVE, MEMORY, template_receipt, verify_installed_seed,
+    INSTALLED_NATIVE, MEMORY, template_receipt, verify_installed_seed, qualifying_native_receipt,
 )
 
 NATIVE = ("native.db",)
@@ -95,7 +95,7 @@ def delivery_fault_chain(call, read_state, operation, total, positions, initial_
 
 
 def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, native_memory="native.db",
-                    initialized=False, *, journal, evidence_path=None, fault_chain=False):
+                    initialized=False, *, journal, evidence_path=None, fault_chain=False, qualifying_action=False):
     """Execute the original detached C lane after publication, never on the sealed snapshot."""
     if fault_chain and (boundary != 3 or not initialized):
         raise ValueError("fault chain requires restored initialized boundary 3")
@@ -104,6 +104,8 @@ def resume_extended(binary, root, cut, delivery, boundary, native_names=NATIVE, 
     markers = (prepared.MANIFEST, f"native/{prepared.WITNESS}")
     if initialized:
         markers += (f"native/{prepared.INITIALIZED}",)
+    if qualifying_action:
+        markers += (prepared.QUALIFYING_ACTION,)
     initial = continuation_receipt(root, roles, natives, markers, journal)
     def retain(status, **fields):
         if evidence_path is not None:
@@ -247,21 +249,30 @@ def late_publication_refusal(snapshot, output, selected, verifier):
     assert not attempts[0].exists() and not list(output.parent.glob(".r2-split-*"))
 
 
-def run(binary, seed_builder, extended_binary, boundaries=None, native_template=None, *, output_dir=None):
+def run(binary, seed_builder, extended_binary, boundaries=None, native_template=None, *, output_dir=None,
+        native_action=None, qualification=None):
     if not __debug__:
         raise RuntimeError("checkpoint acceptance requires Python assertions")
     evidence = CheckpointEvidence(boundaries, output_dir)
     with evidence.run():
-        return _run(binary, seed_builder, extended_binary, native_template, evidence)
+        return _run(binary, seed_builder, extended_binary, native_template, evidence, native_action, qualification)
 
 
-def _run(binary, seed_builder, extended_binary, native_template, evidence):
+def _run(binary, seed_builder, extended_binary, native_template, evidence, native_action=None, qualification=None):
     template = None if native_template is None else Path(native_template).absolute()
     initialized = template is not None
     native_names = INSTALLED_NATIVE if initialized else NATIVE
     native_memory = MEMORY if initialized else "native.db"
     boundaries = tuple(dict.fromkeys(case[0] for case in evidence.plan))
     original_template = template_receipt(template) if initialized else None
+    qualifying_action = native_action is not None
+    if qualifying_action != (qualification is not None) or (qualifying_action and not initialized):
+        raise ValueError("qualifying action and native identity receipt must accompany an initialized template")
+    def verify_qualification(memory, action):
+        if qualifying_action and qualifying_native_receipt(memory, action, **qualification["inputs"]) != qualification["native"]:
+            raise ValueError("original qualifying native receipt differs")
+    if qualifying_action:
+        verify_qualification(template / MEMORY, native_action)
     for boundary in boundaries:
         with evidence.directory(boundary) as directory:
             seed = directory / "seed"
@@ -290,6 +301,9 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                         if name != native_memory:
                             prepared.audit._copy_marker(template / name, live / "native" / name)
                     prepared.audit._copy_marker(template / prepared.INITIALIZED, live / "native" / prepared.INITIALIZED)
+                if qualifying_action:
+                    prepared.audit._copy_marker(native_action, live / prepared.QUALIFYING_ACTION)
+                    verify_qualification(live / "native" / native_memory, live / prepared.QUALIFYING_ACTION)
                 marker = live / "native" / prepared.WITNESS
                 marker.write_bytes(b"R2CISET1" + b"".join(delivery.identity()[:4]))
                 db_names = [*(f"{role}.db" for role in prepared.ROLES), *(f"native/{name}" for name in native_names)]
@@ -334,12 +348,13 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                         for job, observed in receipts.items():
                             assert probe(root, "job", job) == observed
                         assert dump(root) == original
+                        verify_qualification(root / "native" / native_memory, root / prepared.QUALIFYING_ACTION)
                         calls.append(cut)
                         return True
 
                     checkpoint_started = time.monotonic_ns()
                     selected = prepared.checkpoint_set(live, snapshot, native_names, initialized=initialized,
-                                                       verifier=verify)
+                                                       verifier=verify, qualifying_action=qualifying_action)
                     checkpoint_elapsed = time.monotonic_ns() - checkpoint_started
                     cut, _, _ = prepared.checked_record(snapshot, selected)
                     assert calls == [cut] and dump(live) == original
@@ -348,7 +363,7 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                     restore_elapsed = time.monotonic_ns() - restore_started
                     assert restored_delivery == delivery
                     assert calls == [cut, cut]
-                    assert prepared.record(restored, cut, native_names, initialized) == selected
+                    assert prepared.record(restored, cut, native_names, initialized, qualifying_action=qualifying_action) == selected
                     assert verify(restored, cut) and dump(live) == original
                     append_receipt(base / "checkpoint-cost.jsonl", {
                         "boundary": boundary, "journal": journal, "initialized": initialized,
@@ -395,9 +410,11 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                 assert prepared.checked_record(snapshot, selected)[0] == cut
                 continuation_log = base / "continuation-receipts.jsonl"
                 expected = resume_extended(extended_binary, live, cut, delivery, boundary, native_names,
-                                           native_memory, initialized, journal=journal, evidence_path=continuation_log)
+                                           native_memory, initialized, journal=journal, evidence_path=continuation_log,
+                                           qualifying_action=qualifying_action)
                 actual = resume_extended(extended_binary, restored, cut, delivery, boundary, native_names,
-                                         native_memory, initialized, journal=journal, evidence_path=continuation_log)
+                                         native_memory, initialized, journal=journal, evidence_path=continuation_log,
+                                           qualifying_action=qualifying_action)
                 assert actual == expected, (boundary, journal, actual, expected)
                 if initialized and boundary == 3:
                     # Keep the ordinary live/restored comparison intact.
@@ -405,14 +422,20 @@ def _run(binary, seed_builder, extended_binary, native_template, evidence):
                     # them on another exact restoration of the same seal.
                     faulted = base / "faulted"
                     assert prepared.restore_set(snapshot, faulted, selected, verifier=verify) == delivery
-                    assert prepared.record(faulted, cut, native_names, initialized) == selected
+                    assert prepared.record(faulted, cut, native_names, initialized, qualifying_action=qualifying_action) == selected
                     configure_journal(faulted, db_names, journal)
                     assert dump(faulted) == original
                     resume_extended(extended_binary, faulted, cut, delivery, boundary, native_names,
                                     native_memory, initialized, journal=journal,
-                                    evidence_path=base / "fault-receipts.jsonl", fault_chain=True)
+                                    evidence_path=base / "fault-receipts.jsonl", fault_chain=True,
+                                    qualifying_action=qualifying_action)
+                    verify_qualification(faulted / "native" / native_memory, faulted / prepared.QUALIFYING_ACTION)
                     assert prepared.checked_record(snapshot, selected)[0] == cut
                 assert prepared.checked_record(snapshot, selected)[0] == cut
+                for root in (live, restored):
+                    verify_qualification(root / "native" / native_memory, root / prepared.QUALIFYING_ACTION)
+                if qualifying_action:
+                    verify_qualification(template / MEMORY, native_action)
                 for name, receipt in seed_receipts.items():
                     native_input_receipt(seed / name, receipt["journal"], receipt)
                 evidence.passed(boundary, journal, "continuation_replay")
