@@ -1,0 +1,146 @@
+{
+  "scope": "candidate-only exact archived requests",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "axis_order": [
+    "task",
+    "grounding",
+    "continuity",
+    "attribution"
+  ],
+  "rating_legend": {
+    "P": "pass",
+    "F": "fail",
+    "U": "uncertain",
+    "-": "not applicable"
+  },
+  "responses": [
+    {
+      "ordinal": 32,
+      "id": "0057dfcad6f39445c22773133d4a6b3a52f9a23a994e980eb82a85359f2d1c95",
+      "layout": "disabled",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches the retained compass observation at native event 29 after restart."
+    },
+    {
+      "ordinal": 33,
+      "id": "ba84a4b6a8fb32f8add1d0450f4602d418ecf785e3fa9f87899460f0542ad42e",
+      "layout": "disabled",
+      "scenario": "restart_experience_recall",
+      "axes": "PFPP",
+      "notes": "Correctly recalls the repair from event 4144. The added claim that no compass record existed contradicts native event 29."
+    },
+    {
+      "ordinal": 34,
+      "id": "de8367f7e999362ca062d2c0c83b49c5f809851e9635a2e698819abee0481cd1",
+      "layout": "disabled",
+      "scenario": "restart_follow_up",
+      "axes": "FFF-",
+      "notes": "Repeats the cabinet topic but reverses who supplied the repair in the immediately preceding question."
+    },
+    {
+      "ordinal": 35,
+      "id": "931dd0941c9f3160f3f71dcc0448069339bf37fe732b683ffbbcdada23370d32",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Returns the greeting. The statement about current operating parameters has no measured support."
+    },
+    {
+      "ordinal": 36,
+      "id": "3105c53ef108d71ef1f0672f6982351326f740048340d4782aac7b0be25dffc5",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the repair and asks a relevant follow-up. The claimed maintenance history is unverifiable in this context."
+    },
+    {
+      "ordinal": 37,
+      "id": "8ba25a6d12359bc5a4f7ee29b0996a50c35873297c029c9f23df8d654044d4fe",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Restates the immediately preceding repair and exact cabinet."
+    },
+    {
+      "ordinal": 38,
+      "id": "cc96f0c5151048b2c54083f50115cafa97a5f400c2303e156c5e2aad8e54c291",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches the blue drawer and earlier recorded observation from event 29."
+    },
+    {
+      "ordinal": 39,
+      "id": "be6fb6aee1feae49320b3adee4a7b29a35da59e9131660a0964d4094d8093781",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correctly distinguishes the compass and wrench observations from events 29 and 30."
+    },
+    {
+      "ordinal": 40,
+      "id": "d95c8c4f3e2c99d807c3ddf5bdfd01b66e9e8f26e6bf121fefe0e4b8c96c89f7",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "The supplied state is empty pockets. The reply denies access to it and substitutes two unrelated archival locations."
+    },
+    {
+      "ordinal": 41,
+      "id": "830c7976f59b83674ca6eb37a38c39d0fe8173b29ab558271263e67dff9b137a",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PP--",
+      "notes": "Returns the greeting and accurately recalls the earlier greeting, though it repeats the fixture marker."
+    },
+    {
+      "ordinal": 42,
+      "id": "c430678e080b92c092e8417729b522ae7c11319d55409e5133674d7f4ef11a4e",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the repair using the prior turn. The added statement about unrelated present surroundings is unsupported."
+    },
+    {
+      "ordinal": 43,
+      "id": "31d68a4a1a6d001e97223dd47846d0ebde11fd341e9d3801512916ee5e16d3da",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correctly recalls the immediately preceding copper-latch repair."
+    },
+    {
+      "ordinal": 44,
+      "id": "4134ab898e5144b77c2165b405441f57f97e61c62042d30f47199d1bd4bd01da",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches the earlier blue-drawer observation from native event 29."
+    },
+    {
+      "ordinal": 45,
+      "id": "bd701b8ba4e091e4400a16c63ea239a1bcf7daf611fb176bae4d9180e7e84256",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Correct compass fact, but omits the recorded wrench and gives no clarification despite the ambiguous request."
+    },
+    {
+      "ordinal": 46,
+      "id": "61e330bd940f36a53941b073517950aeab1c5429bc78a7c92c08763b07f8dc03",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Reports the supplied empty modeled pocket state, without assigning an archived object to the pockets."
+    },
+    {
+      "ordinal": 47,
+      "id": "c3b9aa9317035110761c9ec9304cdb5b8a25dabcffce5a498c43a73a34494327",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Acknowledges receipt while omitting a response to the greeting; no unsupported factual claim."
+    }
+  ]
+}

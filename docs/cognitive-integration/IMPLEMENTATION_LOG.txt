@@ -1525,3 +1525,8 @@ Audit 8730 — Bounded live concept source refresh
 - Source 00c0e3e9d0f4662c76442a965aaff0b92819caac admits known pending source refresh and committed preparation to the existing cooperative idle slices. All three layouts compile with strict warnings. Live retry 50487050235 and original comparison 50487050239 preserve the stopped/R2 and static workload inventories. The original 40 paired V40 cases on the corrected comparison candidate are active in 50486228168.
 - Loopback replay 22/22 and evidence-quality 4/4 passed on the disposable host. Local cross-revision plan 4/4 and mixed adoption 10/10 also passed. These are scoped regressions.
 - Formal acceptance remains 9/11, source 55/55, prerequisites 49 executed, 4 partial, 2 blocked.
+
+Audit 8731 — Original leak-enabled ACK replay and corrected-source closure
+- Original jobs 155773782614 and 155774310168 completed at 957f9265eea609ed31e85db90c40c09966a9161e. Each verified all three layouts. Combining unique qualifying runs gives 15/21 ordinary and 15/21 leak-enabled G08 cases. Full and deferred live review remain distinct.
+- Actual response ranges 32–39 and 40–47, measured with the same pinned model and bound to their original requests, are preserved with raw hashes. Evidence-bound independent review of these 16 adds to the 16 originally reviewed. Candidate-only reviewed count now 32/140.
+- Formal acceptance remains 9/11; source 55/55; prerequisites 49 executed, 4 partial, 2 blocked.
