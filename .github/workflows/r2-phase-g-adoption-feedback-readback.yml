@@ -1,0 +1,50 @@
+name: Read the original sanitizer feedback state
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-adoption-feedback-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify the original retained model messages and durable feedback records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adoption-feedback"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307649853/zip" > original.zip
+          printf '%s  %s\n' 9e98bcf51853435551bfd375c778da1f8f7b69dab82af0b4d3672693e20edd07 original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-adoption-san.tar.xz
+          cd run/run/ack-replay/four-file
+          python3 - <<'PY'
+          import collections, json, re, sqlite3
+          from pathlib import Path
+          records=json.loads(Path('model-transcript.json').read_text())['records']
+          print(collections.Counter(r['stage'] for r in records))
+          for r in [x for x in records if x['stage']=='concept_reasoning']:
+              req=json.loads(r['request']['messages'][-1]['content'])
+              print(json.dumps({'phase':r['phase'],'response':r.get('response'),
+                        'candidate':req.get('candidate'),'inventory':req.get('extended_inventory'),
+                        'recent_comparison':req.get('recent_comparison_sources'),
+                        'utts':req.get('utterances'),'adoption_state':req.get('adoption_state')}))
+          for log in Path('.').glob('phase-*.log'):
+              lines=log.read_text(errors='replace').splitlines()
+              print(log.name,len(lines))
+              for line in [x for x in lines if x.startswith(('[R2 Cognitive]', '[R2 Prepared]'))][-90:]:
+                  print(line)
+          for db in sorted(Path('workspace').rglob('*.db')):
+              if 'cognitive' not in db.as_posix(): continue
+              with sqlite3.connect(db.resolve().as_uri()+'?mode=ro',uri=True) as con:
+                  tables=[r[0] for r in con.execute("select name from sqlite_schema where type='table' and (name like '%feedback%' or name like '%classificat%' or name like '%comparison%' or name in ('ci_thread','ci_extended_result_v1','ci_extended_decision_v1','ci_change_meta'))")]
+                  for name in tables:
+                      results=con.execute('select * from '+name+' limit 6').fetchall()
+                      print(db.name,name,con.execute('select count(*) from '+name).fetchone()[0],results)
+          PY
