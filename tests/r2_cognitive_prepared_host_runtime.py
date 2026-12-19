@@ -30,7 +30,7 @@ from r2_cognitive_native_installation_receipt import (
     append_receipt, native_installation_receipt, preserve_native_installation, regular_identity,
 )
 from r2_cognitive_native_conversation_receipt import (
-    native_conversation_receipt, preserve_conversation_receipt,
+    native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
 )
 from r2_cognitive_restore_runtime import (
     audit, canonical_paths, sealed_source_digests, source_case,
@@ -74,11 +74,19 @@ def derived_bytes(workspace):
     return result
 
 
-def preserved_native(workspace, rows, generation, installation, conversations, owners, stage):
+def preserved_native(workspace, rows, generation, installation, conversations, owners, stage, *, pending_archive=None):
     current, gen = native_snapshot(workspace)
     assert gen == generation and all(current.get(key) == row for key, row in rows.items()), stage
     final_installation = native_installation_receipt(workspace)
     final_conversations = native_conversation_receipt(workspace)
+    if pending_archive is None:
+        require_complete_archive(final_conversations, current, stage)
+    else:
+        # Only the explicitly refused native publication may be pending-only.
+        pending_only = {record["event_id"] for record in final_conversations["records"]
+                        if record["archive_id"] is None}
+        if pending_only != {pending_archive} or pending_archive in current:
+            raise ValueError(f"{stage}: stopped native archive refusal inventory differs")
     preserve_native_installation(installation, final_installation, stage)
     preserve_conversation_receipt(conversations, final_conversations, stage)
     preserve_history(owners, native_owner_history(workspace), stage)
@@ -693,7 +701,8 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
                           (failed,)).fetchone() == (0,)
     assert accepted_pending() == (archive_event, archive_row)
     _, installed, conversations = preserved_native(
-        workspace, rows, generation, installed, conversations, owners, "native-archive-refusal")
+        workspace, rows, generation, installed, conversations, owners, "native-archive-refusal",
+        pending_archive=archive_event)
     pending_conversations = conversations
     pending_record = next(item for item in pending_conversations["records"] if item["event_id"] == archive_event)
     assert pending_record["pending"] and pending_record["archive_id"] is None

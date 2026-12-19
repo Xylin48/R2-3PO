@@ -24,6 +24,7 @@ from r2_cognitive_compatibility import (
 )
 from r2_cognitive_native_installation_receipt import native_installation_receipt, regular_identity, append_receipt
 from r2_cognitive_pending_compatibility import compile_fixture
+from r2_cognitive_native_conversation_receipt import native_conversation_receipt, require_complete_archive
 from r2_cognitive_installed_native_seed import template_receipt, qualifying_native_receipt
 from r2_cognitive_prepared_set_checkpoint import QUALIFYING_ACTION
 from r2_cognitive_prepared_set_checkpoint_runtime import run as run_checkpoint
@@ -109,6 +110,8 @@ def _execute_archive(base, revision, sanitize):
     sealed_action_identity = regular_identity(sealed_action, nonempty=True)
     assert sealed_action_identity != action_identity
     rows, generation = native_snapshot(workspace)
+    conversations = native_conversation_receipt(workspace)
+    require_complete_archive(conversations, rows, "full-native/source")
     assert len([row for row in rows.values() if row[-2:] == (marker, fixture.REPLY)]) == 1
     assert not store_bytes(workspace)
     template = base / "native-sealed"
@@ -127,6 +130,7 @@ def _execute_archive(base, revision, sanitize):
         "scope": "actual initialized native fixture; detached prepared four-role operation",
         "revision": revision, "sanitize": sanitize,
         "native_installation": installation, "original_native_turns": len(rows),
+        "native_conversations": conversations,
         "original_memory_generation": generation.hex() if generation else None,
         "native_template": seal,
         "original_native_main_sha256": native_original,
@@ -160,6 +164,7 @@ def _execute_archive(base, revision, sanitize):
             assert {k: v for k, v in observed.items() if not k.startswith("sidecars_")} == {
                 k: v for k, v in expected.items() if not k.startswith("sidecars_")}, name
         assert native_snapshot(workspace) == (rows, generation)
+        assert native_conversation_receipt(workspace) == conversations
         assert native_owner_history(workspace) == owner_history
         assert regular_identity(action_path, nonempty=True) == action_identity
         assert regular_identity(sealed_action, nonempty=True) == sealed_action_identity

@@ -29,7 +29,9 @@ from r2_cognitive_layout_fixture import copy_original_action
 from r2_cognitive_mixed_workload import append_corpus, stop_trial
 from r2_cognitive_native_installation_receipt import native_installation_receipt, preserve_native_installation, append_receipt, regular_identity
 from r2_cognitive_installed_native_seed import qualifying_native_receipt
-from r2_cognitive_native_conversation_receipt import native_conversation_receipt, preserve_conversation_receipt
+from r2_cognitive_native_conversation_receipt import (
+    native_conversation_receipt, preserve_conversation_receipt, require_complete_archive,
+)
 from r2_cognitive_restore_layout import REQUIRED, OPTIONAL, digest, fixture_layout
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_topology_inventory import topology_catalog
@@ -38,6 +40,7 @@ sys.path.insert(0, str(fixture.REPO / "tools"))
 import audit_r2_databases as audit
 
 DRIVER = Path("tests/r2_cognitive_restore_runtime.py")
+DISABLED_MARKER = "Disabled build after detached restoration."
 RESUMED_MARKER = "New foreground turn after detached restoration."
 
 
@@ -80,6 +83,7 @@ def source_case(binary: Path, base: Path, url: str, timeout: int) -> set[int]:
     pending = first | second
     rows, generation = native_snapshot(workspace)
     assert generation and len({rows[key][-2:] for key in pending}) == 1
+    require_complete_archive(native_conversation_receipt(workspace), rows, "detached/source")
     pending_progress = progress(workspace, {"pending": pending})["cohorts"]["pending"]
     assert pending_progress["remaining"] == 2 and pending_progress["historical_admitted"] == 0
     return pending
@@ -206,7 +210,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     # Disabled compile must neither use nor alter retained cognitive data,
     # even when its environment explicitly supplies the cognitive paths.
     derived_before = store_bytes(restored_workspace)
-    run_case(restored_off, restored_workspace, url, "Disabled build after detached restoration.",
+    run_case(restored_off, restored_workspace, url, DISABLED_MARKER,
              True, False, restored_base / "disabled.log", timeout)
     assert digest(restored_workspace / action) == action_sha256
     assert regular_identity(restored_workspace / action, nonempty=True) == restored_action_identity
@@ -217,9 +221,12 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     assert all(disabled_rows.get(key) == row for key, row in original_rows.items())
     assert len(disabled_rows) == len(original_rows) + 1
     disabled_turn = set(disabled_rows) - set(original_rows)
+    disabled_event, = disabled_turn
+    assert disabled_rows[disabled_event][-2:] == (DISABLED_MARKER, fixture.REPLY)
     disabled_installation = native_installation_receipt(restored_workspace)
     preserve_native_installation(relocated_installation, disabled_installation, "detached/disabled")
     disabled_conversations = native_conversation_receipt(restored_workspace)
+    require_complete_archive(disabled_conversations, disabled_rows, "detached/disabled")
     preserve_conversation_receipt(original_conversations, disabled_conversations, "detached/disabled")
     observed = resume_restored(restored_on, restored_workspace, url, pending | disabled_turn,
                                restored_base / "resumed.log", timeout)
@@ -237,6 +244,7 @@ def exercise(base: Path, candidate: Path, url: str, sanitize: bool, timeout: int
     final_installation = native_installation_receipt(restored_workspace)
     preserve_native_installation(disabled_installation, final_installation, "detached/resumed")
     final_conversations = native_conversation_receipt(restored_workspace)
+    require_complete_archive(final_conversations, current, "detached/resumed")
     preserve_conversation_receipt(disabled_conversations, final_conversations, "detached/resumed")
     assert store_snapshot(restored_workspace) == original_stores
     preserve_history(original_history, durable_history(restored_workspace), "restored")
