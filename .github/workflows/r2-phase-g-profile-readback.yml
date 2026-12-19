@@ -1,0 +1,28 @@
+name: Diagnose the original SQLite-profile failure
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-profile-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Read the frozen original receipt and failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-profile-readback"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17305973029/zip" > original.zip
+          printf '%s  %s\n' 2c0da9a421a710c1a7e3518e4b41b56afb12a5974c27aa4f5e53a8667cecdd8d original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-sqlite-profile.tar.xz
+          cat candidate exit-status
+          tail -c 14000 console.log
+          find . -name '*progress.json' -type f -print -exec jq -c '{status,error,errors,configuration,failures,execution:{status:.execution.status,failures:.execution.failures,completed:.execution.completed,pending:[.execution.planned[]? | select(.status != "completed")]}}' {} \;
