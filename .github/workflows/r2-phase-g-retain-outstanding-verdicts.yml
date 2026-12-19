@@ -1,0 +1,77 @@
+name: Retain independent Phase G workbook verdicts as they finish
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-outstanding-verdicts.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - lane: compatibility
+            run: 50478364776
+            names: phase-g-compat phase-g-compat-san
+          - lane: adoption
+            run: 50476003158
+            names: phase-g-adoption phase-g-adoption-san
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      RUN_ID: ${{ matrix.run }}
+      WORKLOADS: ${{ matrix.names }}
+      EVIDENCE_PART: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for independently verified original workload archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          stage="$RUNNER_TEMP/r2-retain"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8725/$EVIDENCE_PART"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          for attempt in {1..356}; do
+            response=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=50")
+            found=0
+            for name in $WORKLOADS; do
+              if jq -e --arg name "$name" 'any(.artifacts[]; .name == $name and .expired == false)' <<< "$response" >/dev/null; then found=$((found+1)); fi
+            done
+            if [[ "$found" == 2 ]]; then break; fi
+            sleep 45
+          done
+          for name in $WORKLOADS; do
+            row=$(jq -ce --arg name "$name" '.artifacts[] | select(.name == $name and .expired == false)' <<< "$response")
+            echo "$row" >> "$dest/original-artifact-metadata.jsonl"
+            id=$(jq -r .id <<< "$row")
+            digest=$(jq -r .digest <<< "$row")
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "$name.zip" | sha256sum -c -
+            unzip -q "$name.zip"
+            sha256sum "$name.tar.xz" >> "$dest/archive-sha256.txt"
+            ls -lh "$name.tar.xz"
+            tar -tf "$name.tar.xz" > "$name.members"
+            mkdir "$name"
+            tar -xf "$name.tar.xz" -C "$name"
+            printf '%s exit %s\n' "$name" "$(cat "$name/exit-status")"
+            find "$name/run" -type f \( -name "matrix.jsonl" -o -name "native-installation-evidence.jsonl" \) -print -exec tail -n 20 {} \;
+            if [[ $(stat -c %s "$name.tar.xz") -le 40000000 ]]; then
+              cp "$name.tar.xz" "$dest/"
+            else
+              split -d -b 32000000 "$name.tar.xz" "$dest/$name.tar.xz.part"
+            fi
+          done
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Preserve actual Phase G $EVIDENCE_PART receipts"
+          for attempt in {1..3}; do
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+            if git push origin HEAD:refs/heads/phase-g/evidence-8720; then exit 0; fi
+          done
+          exit 1
