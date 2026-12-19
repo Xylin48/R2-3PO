@@ -165,7 +165,8 @@ def run_trial(base, common, layout, url, args, sanitize):
     base.mkdir()
     os.environ["R2_TEST_COGNITIVE"] = "1"
     os.environ["R2_TEST_SANITIZERS"] = str(int(sanitize))
-    core = fixture.compile_core(base, accelerate_reflection=args.feedback_revision,
+    core = fixture.compile_core(base, accelerate_reflection=False,
+                                accelerate_cognitive_model=args.feedback_revision,
                                 **layout_flags(layout))
     installed = install_common(base, common, layout)
     observer = ModelObservation(fixture.CONVERSATION_OPENING)

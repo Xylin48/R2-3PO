@@ -123,7 +123,7 @@ static void r2_layout_host_open(void)
 
 static int r2_prepared_host_model_due(const R2PreparedHostExperiment *h,uint64_t now)
 {
-    const uint64_t interval=(uint64_t)THINK_INTERVAL*1000U;
+    const uint64_t interval=(uint64_t)R2_CI_MODEL_ATTEMPT_INTERVAL*1000U;
     return h->reasoning && (!h->attempted || (now>=h->last_attempt && now-h->last_attempt>=interval));
 }
 

@@ -1067,7 +1067,8 @@ def main() -> int:
                     DISPUTED_QUERY: "reported\npreference"})
                 fixture.LocalOllama.reflection_no_action = True
             os.environ["R2_TEST_COGNITIVE"] = "1"
-            binary = fixture.compile_core(base, accelerate_reflection=args.feedback_revision)
+            binary = fixture.compile_core(base, accelerate_reflection=False,
+                                          accelerate_cognitive_model=args.feedback_revision)
             result = mixed_run(base, binary, f"http://127.0.0.1:{server.server_port}", args)
         finally:
             fixture.LocalOllama.compatibility_retrieval_plans = {}

@@ -450,7 +450,7 @@ def cognitive_fixture_enabled() -> bool:
 
 def compile_core(base: Path, *, source_root: Path = REPO,
                  accelerate_reflection: bool = True, prepared_layout: bool = False, single_layout: bool = False,
-                 sqlite_contention: bool = False) -> Path:
+                 sqlite_contention: bool = False, accelerate_cognitive_model: bool = False) -> Path:
     workspace = base / "workspace"
     home = workspace / "R2"
     binary = base / "r2-offline-conversation"
@@ -464,6 +464,8 @@ def compile_core(base: Path, *, source_root: Path = REPO,
     ]
     if accelerate_reflection:
         macros.append("-DTHINK_INTERVAL=4")
+    if accelerate_cognitive_model:
+        macros.append("-DR2_CI_MODEL_ATTEMPT_INTERVAL=4")
     # A sanitized acceptance run must fail on undefined behavior, even
     # without a caller-supplied UBSAN_OPTIONS setting. Ordinary builds
     # retain their original flags.

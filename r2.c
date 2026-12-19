@@ -17,6 +17,9 @@
 #ifndef THINK_INTERVAL
 #define THINK_INTERVAL 900
 #endif
+#ifndef R2_CI_MODEL_ATTEMPT_INTERVAL
+#define R2_CI_MODEL_ATTEMPT_INTERVAL THINK_INTERVAL
+#endif
 
 #define MAX_TASK_OUTPUT 20000
 #define MAX_COMMAND 2000
@@ -17976,7 +17979,7 @@ static int r2_cognitive_reasoning_tick_impl(R2CISchedulerRuntime *runtime,
         !v.review_changed && !v.checkpoint_changed) {
         r2_ci_recurrent_release_concept(r);return 0;
     }
-    const uint64_t interval = (uint64_t)THINK_INTERVAL * 1000U;
+    const uint64_t interval = (uint64_t)R2_CI_MODEL_ATTEMPT_INTERVAL * 1000U;
     if (*attempted && (now < *last_attempt || now - *last_attempt < interval)) return 0;
     if (r2_cognitive_scheduler_yield(NULL)) return 0;
     const char *system = R2_CI_REASONING_SYSTEM;
@@ -18035,7 +18038,7 @@ static int r2_cognitive_formation_tick_impl(R2CISchedulerRuntime *runtime,
                                       uint64_t now, uint64_t *last_attempt, int *attempted)
 {
     R2CIOptionalCount *metric=&runtime->observation.optional[R2_CI_OPTIONAL_FORMATION];
-    const uint64_t interval = (uint64_t)THINK_INTERVAL * 1000U;
+    const uint64_t interval = (uint64_t)R2_CI_MODEL_ATTEMPT_INTERVAL * 1000U;
     if (!runtime->reasoning_enabled ||
         (*attempted && (now < *last_attempt || now - *last_attempt < interval)) ||
         r2_cognitive_scheduler_yield(NULL)) return 0;
