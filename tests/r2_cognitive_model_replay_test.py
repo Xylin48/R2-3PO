@@ -314,6 +314,22 @@ class RestartReplayTests(ReplayTests):
         with self.assertRaisesRegex(ValueError, "phase differs"):
             load_matrix(self.root)
 
+    def test_refuses_shifted_native_restart_observation_boundary(self):
+        trial = self.report["results"][0]
+        initial = trial["foreground_observations"]
+        restarted = trial["restart"]["foreground"]["observations"]
+        # Preserve the concatenation, order, native rows, request phase
+        # and all final digests. Only the claimed process boundary moves.
+        initial.append(restarted.pop(0))
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "observation phase differs"):
+            load_matrix(self.root)
+        restarted.insert(0, initial.pop())
+        restarted.insert(0, initial.pop())
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "observation phase differs"):
+            load_matrix(self.root)
+
     def test_refuses_missing_restart_configuration(self):
         self.report["configuration"]["restart_before_drain"] = False
         self.save_report()
