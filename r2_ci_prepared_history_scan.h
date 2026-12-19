@@ -142,8 +142,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_history_scan(R2CIPrep
         for(size_t i=0;i<c.count;i++) {
             if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
             R2EvidenceScopedPage page={0};
-            R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,
-                &p->manifest,keys[i],read,native,0,&c.observed[i],&page);
+            R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,keys[i],read,native,0,&c.observed[i],&page);
             r2_evidence_scoped_release(&page);
             cut=r2_ci_prepared_maint_evidence_status(rc);
             if(cut!=R2_CI_PREPARED_MAINT_PROGRESS) return cut;

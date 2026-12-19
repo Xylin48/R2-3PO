@@ -59,7 +59,7 @@ static inline R2CIPreparedCueRepairStatus r2_ci_prepared_cue_repair_one(R2CIPrep
     if(found) return R2_CI_PREPARED_CUE_REPAIR_IDLE;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CUE_REPAIR_YIELDED;
     R2CIPreparedEvidence evidence={0};R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         &missing.event.source,read,context,1,&evidence,&page);
     r2_evidence_scoped_release(&page);
     if(observed==R2_CI_PREPARED_EVIDENCE_ERROR) return R2_CI_PREPARED_CUE_REPAIR_ERROR;

@@ -141,7 +141,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_step(R2CIPrepared
     const R2EvidenceKey *key=&r->sources.sources[r->next].key;
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
     R2CIPreparedConceptStatus s=r2_ci_prepared_concept_evidence_status(
-        r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,key,read,context,0,&v,&page));
+        r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,key,read,context,0,&v,&page));
     int complete=feedback && s==R2_CI_PREPARED_CONCEPT_PROGRESS && key->owner==R2_EVIDENCE_LIFE_LOG &&
         v.has_revision && v.resolution==R2_CI_RESOLVED && page.page.count==1 && r2_ci_turn_valid(page.page.records);
     r2_evidence_scoped_release(&page);
@@ -172,8 +172,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_payload(R2CIPrepa
     const R2CIConceptObservation *old=&r->observations[position];
     if(!old->exact_observation || old->status!=R2_CI_RESOLVED) return R2_CI_PREPARED_CONCEPT_UNAVAILABLE;
     R2CIPreparedEvidence observed={0};R2EvidenceScopedPage page={0};
-    s=r2_ci_prepared_concept_evidence_status(r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,
-        &p->manifest,&r->sources.sources[position].key,read,context,0,&observed,&page));
+    s=r2_ci_prepared_concept_evidence_status(r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&r->sources.sources[position].key,read,context,0,&observed,&page));
     if(s!=R2_CI_PREPARED_CONCEPT_PROGRESS) goto done;
     if(observed.resolution!=R2_CI_RESOLVED || !observed.has_revision) {s=R2_CI_PREPARED_CONCEPT_UNAVAILABLE;goto done;}
     if(!r2_ci_revision_matches(&old->receipt,&observed.revision)) {s=R2_CI_PREPARED_CONCEPT_RETRY;goto done;}

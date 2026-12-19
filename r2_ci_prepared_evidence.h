@@ -73,28 +73,31 @@ static inline int r2_ci_prepared_group_equal(const R2CIPreparedGroup *a,const R2
 /* One bounded recovery unit: publication OR independent source ACK.
  * An already current placement is idle; a stale in-memory open state is
  * never authority. Caller may yield between units. */
-static inline R2CIPreparedDeliveryResult r2_ci_prepared_recover_one(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+static inline R2CIPreparedDeliveryResult r2_ci_prepared_recover_one_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedGroup *out)
 {
     if(!out) return R2_CI_PREPARED_DELIVERY_FAILED;
     *out=(R2CIPreparedGroup){0};
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(source,target,m);
+    R2CIPreparedOpenState state=r2_ci_prepared_open_state_proof_checked(source,target,m,0,proof);
     if(state==R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_DELIVERY_IDLE;
-    if(state==R2_CI_PREPARED_OPEN_PENDING) return r2_ci_prepared_project_next(source,target,m,out);
-    if(state==R2_CI_PREPARED_OPEN_REPLAY) return r2_ci_prepared_ack_next(source,target,m,out);
+    if(state==R2_CI_PREPARED_OPEN_PENDING) return r2_ci_prepared_project_next_proof(source,target,m,proof,out);
+    if(state==R2_CI_PREPARED_OPEN_REPLAY) return r2_ci_prepared_ack_next_proof(source,target,m,proof,out);
     return R2_CI_PREPARED_DELIVERY_FAILED;
 }
+static inline R2CIPreparedDeliveryResult r2_ci_prepared_recover_one(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+{return r2_ci_prepared_recover_one_proof(source,target,m,NULL,out);}
 /* Verify the exact published receipt under the current-cut fence before
  * releasing any inference payload. Unavailability and generation change
  * are observations, not permission to erase a previous content revision. */
-static inline int r2_ci_prepared_evidence_confirm(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,const R2CIPreparedGroup *g,const R2CIPreparedEvidence *v)
+static inline int r2_ci_prepared_evidence_confirm_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2CIPreparedGroup *g,const R2CIPreparedEvidence *v)
 {
     if(!m || !g || !v || !r2_ci_prepared_delivery_connections(source,target) ||
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIPreparedCursor cut={0};R2CIRegistryOwner owner={0};R2CIRevision revision={0};int64_t ref=0;
     int ok=sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_current_tx(source,target,m,&cut) && r2_ci_prepared_cursor_group(&cut,g) &&
+        !r2_ci_prepared_current_proof_tx(source,target,m,proof,&cut) && r2_ci_prepared_cursor_group(&cut,g) &&
         r2_ci_registry_read_tx(target,v->owner.owner,&owner)==1 && r2_ci_prepared_owner_equal(&owner,&v->owner);
     if(ok && v->has_revision) ok=r2_ci_revision_read_tx(target,&v->revision.key,&revision)==1 &&
         r2_ci_prepared_revision_equal(&revision,&v->revision);
@@ -102,8 +105,12 @@ static inline int r2_ci_prepared_evidence_confirm(sqlite3 *source,sqlite3 *targe
     if(ok && v->resolution==R2_CI_RESOLVED) ok=v->has_revision &&
         r2_ci_registry_dependency_tx(target,&v->revision)==R2_CI_RESOLVED;
     int a=r2_ci_prepared_rollback_owned(target),b=r2_ci_prepared_rollback_owned(source);
+    if(!ok || a || b) r2_ci_prepared_cut_proof_clear(proof);
     return ok && !a && !b?0:-1;
 }
+static inline int r2_ci_prepared_evidence_confirm(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,const R2CIPreparedGroup *g,const R2CIPreparedEvidence *v)
+{return r2_ci_prepared_evidence_confirm_proof(source,target,m,NULL,g,v);}
 /* A single exact record observation. Native probe and native exact read
  * finish before the source group writer. Projection and ACK are separate
  * durable commits. Failed/uncertain delivery never exposes staged payload
@@ -111,15 +118,15 @@ static inline int r2_ci_prepared_evidence_confirm(sqlite3 *source,sqlite3 *targe
  * the native read as a substitute for acknowledging the committed group.
  * allocate_ref is explicit and only supported by canonical owners 1..6.
  * Activity observations still use the original independent revision path. */
-static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe_using(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe_proof_using(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2EvidenceKey *key,R2CISourceReader read,void *context,
     int allocate_ref,int retry_unavailable,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)
 {
     if(!out || !payload) return R2_CI_PREPARED_EVIDENCE_ERROR;
     *out=(R2CIPreparedEvidence){0};*payload=(R2EvidenceScopedPage){0};
     if(!m || !r2_evidence_key_valid(key) || !read || (allocate_ref!=0 && allocate_ref!=1) ||
         (allocate_ref && key->owner>R2_EVIDENCE_LIFE_LINK)) return R2_CI_PREPARED_EVIDENCE_ERROR;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(source,target,m);
+    R2CIPreparedOpenState state=r2_ci_prepared_open_state_proof_checked(source,target,m,0,proof);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_delivery_connections(source,target)?
         R2_CI_PREPARED_EVIDENCE_ERROR:R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EVIDENCE_PENDING;
@@ -142,22 +149,30 @@ static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe_using(s
     }
     R2CIPreparedGroup group={0},projected={0},acked={0};
     R2CIPreparedEvidenceStatus status=R2_CI_PREPARED_EVIDENCE_ERROR;
-    R2CIPreparedSourceResult written=r2_ci_prepared_write_source(source,target,m,r2_ci_prepared_evidence_apply,&plan,&group);
+    R2CIPreparedSourceResult written=r2_ci_prepared_write_source_proof(source,target,m,proof,r2_ci_prepared_evidence_apply,&plan,&group);
     if(written==R2_CI_PREPARED_SOURCE_FAILED && plan.apply_status==1) status=R2_CI_PREPARED_EVIDENCE_RETRY;
     if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED)
         status=R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
     if(written!=R2_CI_PREPARED_SOURCE_COMMITTED) goto done;
     status=R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;
-    R2CIPreparedDeliveryResult publication=r2_ci_prepared_project_next(source,target,m,&projected);
+    R2CIPreparedDeliveryResult publication=r2_ci_prepared_project_next_proof(source,target,m,proof,&projected);
     if((publication!=R2_CI_PREPARED_DELIVERY_APPLIED && publication!=R2_CI_PREPARED_DELIVERY_REPLAY) ||
         !r2_ci_prepared_group_equal(&group,&projected) ||
-        r2_ci_prepared_ack_next(source,target,m,&acked)!=R2_CI_PREPARED_DELIVERY_ACKED ||
-        !r2_ci_prepared_group_equal(&group,&acked) || r2_ci_prepared_evidence_confirm(source,target,m,&group,&plan.result)) goto done;
+        r2_ci_prepared_ack_next_proof(source,target,m,proof,&acked)!=R2_CI_PREPARED_DELIVERY_ACKED ||
+        !r2_ci_prepared_group_equal(&group,&acked) || r2_ci_prepared_evidence_confirm_proof(source,target,m,proof,&group,&plan.result)) goto done;
     if(plan.result.resolution==R2_CI_RESOLVED) {*payload=page;page=(R2EvidenceScopedPage){0};}
     *out=plan.result;status=R2_CI_PREPARED_EVIDENCE_RECORDED;
 done:
     r2_evidence_scoped_release(&page);return status;
 }
+static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe_using(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+    int allocate_ref,int retry_unavailable,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)
+{return r2_ci_prepared_evidence_observe_proof_using(source,target,m,NULL,key,read,context,allocate_ref,retry_unavailable,out,payload);}
+static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+    int allocate_ref,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)
+{return r2_ci_prepared_evidence_observe_proof_using(source,target,m,proof,key,read,context,allocate_ref,0,out,payload);}
 static inline R2CIPreparedEvidenceStatus r2_ci_prepared_evidence_observe(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
     int allocate_ref,R2CIPreparedEvidence *out,R2EvidenceScopedPage *payload)

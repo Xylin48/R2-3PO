@@ -74,7 +74,7 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     if(!c.found) {*scan=c.scan;*out=c.cue;return R2_CI_PREPARED_CANDIDATE_IDLE;}
     R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         &c.cue.expected.key,read,native,0,&c.witness,&page);
     int revised_turn=rc==R2_CI_PREPARED_EVIDENCE_RECORDED && c.witness.has_revision &&
         c.witness.resolution==R2_CI_RESOLVED && c.witness.revision.key.owner==R2_EVIDENCE_LIFE_LOG &&

@@ -71,7 +71,7 @@ static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *
     int ready=r2_ci_prepared_turn_queue_check(p);
     if(ready!=1) return ready==-2?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,key,read,context,0,&v,&page);
+    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,key,read,context,0,&v,&page);
     if(rc!=R2_CI_PREPARED_EVIDENCE_RECORDED) return rc==R2_CI_PREPARED_EVIDENCE_ERROR?R2_CI_TURN_ERROR:R2_CI_TURN_RETRY;
     int complete=v.has_revision && page.page.count==1 && r2_ci_turn_valid(page.page.records);
     r2_evidence_scoped_release(&page);

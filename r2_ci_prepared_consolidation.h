@@ -128,7 +128,7 @@ static inline R2CIPreparedConsolidationStatus r2_ci_prepared_consolidation_proce
         return R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_CONSOLIDATE_ERROR;
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,&job->input.key,read,context,0,&v,&page);
+    R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&job->input.key,read,context,0,&v,&page);
     if(observed==R2_CI_PREPARED_EVIDENCE_ERROR) return R2_CI_PREPARED_CONSOLIDATE_ERROR;
     if(observed==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) return R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;
     if(observed!=R2_CI_PREPARED_EVIDENCE_RECORDED) return R2_CI_PREPARED_CONSOLIDATE_WAIT;

@@ -64,7 +64,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_inventory_native_step
     }
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
     R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedEvidenceStatus observed=r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         &c.item.key,read,native,0,&c.witness,&page);
     s=r2_ci_prepared_maint_evidence_status(observed);
     if(s==R2_CI_PREPARED_MAINT_PROGRESS) {

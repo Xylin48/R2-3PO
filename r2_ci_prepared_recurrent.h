@@ -82,7 +82,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_projection(R2CIPre
     if(open==R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_TICK_IDLE;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedGroup group={0};out->recovered_projection=1;
-    out->projection=r2_ci_prepared_recover_one(p->episodic,p->knowledge,&p->manifest,&group);
+    out->projection=r2_ci_prepared_recover_one_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&group);
     if(out->projection==R2_CI_PREPARED_DELIVERY_COMMITTED_RELEASE_FAILED ||
         out->projection==R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
     return out->projection<0?R2_CI_PREPARED_TICK_BLOCKED:R2_CI_PREPARED_TICK_PROGRESS;
