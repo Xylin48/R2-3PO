@@ -185,8 +185,9 @@ static inline int r2_ci_knowledge_source_current_checked_using(sqlite3 *index,co
     if(!r2_ci_revision_matches(expected,&current)) return 0;
     R2EvidenceScopedPage p={0};unsigned char digest[32]={0};
     R2CIResolution status=r2_ci_resolve_key(read,source,&expected->key,&p);
-    int same=status==R2_CI_RESOLVED && !r2_ci_digest_record(&expected->key,p.page.records,digest) &&
-        !memcmp(digest,expected->digest,32);
+    int malformed=status==R2_CI_INVALID ||
+        (status==R2_CI_RESOLVED && r2_ci_digest_record(&expected->key,p.page.records,digest));
+    int same=!malformed && status==R2_CI_RESOLVED && !memcmp(digest,expected->digest,32);
     const R2EvidenceField *f=same?r2_ci_reasoning_user(p.page.records):NULL;
     int valid=r2_ci_reasoning_admissible_user(f);
     if(valid && o->decision.kind==R2_CI_KNOWLEDGE_REAFFIRM)
@@ -198,7 +199,9 @@ static inline int r2_ci_knowledge_source_current_checked_using(sqlite3 *index,co
         int owned=layout?layout(index,layout_expected):r2_ci_turn_index_bound(index,binding);
         if(r2_ci_finish(index,owned)) return -1;
     }
-    return !same?2:valid?1:0;
+    /* A changed second read has no committed negative witness. Retry it,
+       but never describe a malformed read or digest failure as an outage. */
+    return malformed?-1:!same?2:valid?1:0;
 }
 
 static inline int r2_ci_knowledge_source_current_using(sqlite3 *index,const R2CIKnowledgeOperation *o,
@@ -228,7 +231,7 @@ static inline int r2_ci_knowledge_manifest_source_observe_checked_using(sqlite3 
     R2CIRegistryOwner owner={0};
     int n=r2_ci_registry_probe_using_mode(index,expected->key.owner,read,source,layout,layout_expected,
         binding?r2_ci_turn_index_bound:NULL,binding,1,&owner);
-    if(n<0) return -1;
+    if(n<0 || (!n && owner.status==R2_CI_INVALID)) return -1;
     if(n || owner.status!=R2_CI_RESOLVED) return 2;
     if(memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return 0;
     R2CIRevision now={0};R2EvidenceScopedPage p={0};
@@ -237,7 +240,8 @@ static inline int r2_ci_knowledge_manifest_source_observe_checked_using(sqlite3 
     int result=2;
     if(n<0) result=-1;
     else if(!n) {
-        if(now.status==R2_CI_MISSING || now.status==R2_CI_GENERATION_CHANGED) result=0;
+        if(now.status==R2_CI_INVALID) result=-1;
+        else if(now.status==R2_CI_MISSING || now.status==R2_CI_GENERATION_CHANGED) result=0;
         else if(now.status==R2_CI_RESOLVED) {
             if(!r2_ci_revision_matches(expected,&now)) result=0;
             else if(p.page.count!=1) result=-1;

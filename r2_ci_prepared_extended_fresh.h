@@ -145,7 +145,9 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_observe(R2
             out->invalid_input=!r2_ci_reasoning_admissible_user(r2_ci_reasoning_user(page.page.records));
     }
     r2_evidence_scoped_release(&page);
-    if(rc==R2_CI_PREPARED_EVIDENCE_ERROR || malformed) return R2_CI_PREPARED_EXT_FRESH_ERROR;
+    if(rc==R2_CI_PREPARED_EVIDENCE_ERROR || malformed ||
+        (rc==R2_CI_PREPARED_EVIDENCE_RECORDED && v->resolution==R2_CI_INVALID))
+        return R2_CI_PREPARED_EXT_FRESH_ERROR;
     if(rc==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
     if(rc!=R2_CI_PREPARED_EVIDENCE_RECORDED ||
         (v->resolution!=R2_CI_RESOLVED && v->resolution!=R2_CI_MISSING && v->resolution!=R2_CI_GENERATION_CHANGED) ||

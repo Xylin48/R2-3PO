@@ -45,6 +45,7 @@ static inline R2CITurnResult r2_ci_turn_refresh_using_mode(sqlite3 *index,
     int rc=r2_ci_registry_probe_using_mode(index,key->owner,read,source,layout,expected,
         binding?r2_ci_turn_index_bound:NULL,binding,retry_unavailable,&owner);
     if(rc) return rc==1?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
+    if(owner.status==R2_CI_INVALID) return R2_CI_TURN_ERROR;
     if(owner.status!=R2_CI_RESOLVED) return R2_CI_TURN_UNAVAILABLE;
     if(memcmp(owner.last_generation.bytes,key->generation.bytes,16)) return R2_CI_TURN_STALE;
     R2CIRevision r={0};R2EvidenceScopedPage p={0};
@@ -54,6 +55,7 @@ static inline R2CITurnResult r2_ci_turn_refresh_using_mode(sqlite3 *index,
     r2_evidence_scoped_release(&p);
     if(rc) return rc==1?R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     if(r.status==R2_CI_GENERATION_CHANGED || r.status==R2_CI_MISSING) return R2_CI_TURN_STALE;
+    if(r.status==R2_CI_INVALID) return R2_CI_TURN_ERROR;
     if(r.status!=R2_CI_RESOLVED) return R2_CI_TURN_UNAVAILABLE;
     if(!valid) return R2_CI_TURN_INCOMPLETE;
     R2CIResolution status=R2_CI_NOT_REQUESTED;

@@ -65,9 +65,11 @@ static inline R2CIFormationPreparation r2_ci_formation_source_using(sqlite3 *ind
         }
     }
     unsigned char digest[32]={0};
-    int same=status==R2_CI_RESOLVED && !r2_ci_digest_record(key,p.page.records,digest) && !memcmp(v.digest,digest,32);
+    int malformed=status==R2_CI_INVALID ||
+        (status==R2_CI_RESOLVED && r2_ci_digest_record(key,p.page.records,digest));
+    int same=!malformed && status==R2_CI_RESOLVED && !memcmp(v.digest,digest,32);
     const R2EvidenceField *f=same?r2_ci_reasoning_user(p.page.records):NULL;
-    R2CIFormationPreparation result=R2_CI_FORMATION_WAIT;
+    R2CIFormationPreparation result=malformed?R2_CI_FORMATION_ERROR:R2_CI_FORMATION_WAIT;
     if(f) {
         if(f->length>R2_CI_FORMATION_TEXT_BYTES) result=R2_CI_FORMATION_TOO_LARGE;
         else {
@@ -118,6 +120,17 @@ static inline R2CIFormationPreparation r2_ci_formation_prepare_using(sqlite3 *in
             &key,read,source,&v.receipts[i],v.user[i],&v.lengths[i]);
         if(rc!=R2_CI_FORMATION_READY) return rc;
     }
+    if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
+    /* Do not dispatch a pair assembled from incompatible observations.
+       Revalidate both receipts and the original placement in one snapshot. */
+    if(!sqlite3_get_autocommit(index) || sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
+        return R2_CI_FORMATION_ERROR;
+    R2EvidenceGeneration target={0};
+    int owned=layout?(layout(index,expected) && !r2_ci_consolidation_token_row(index,&target) &&
+        !memcmp(target.bytes,offer->target.bytes,16)):r2_ci_turn_index_bound(index,&binding);
+    int current=owned?r2_ci_formation_basis_current_tx(index,&v):-1;
+    if(r2_ci_finish(index,current>=0) || current<0) return R2_CI_FORMATION_ERROR;
+    if(!current) return R2_CI_FORMATION_WAIT;
     if(yield && yield(yield_ctx)) return R2_CI_FORMATION_YIELDED;
     *out=v;return R2_CI_FORMATION_READY;
 }
@@ -233,10 +246,9 @@ static inline int r2_ci_formation_publish_owned_tx(sqlite3 *index,const R2CIForm
     for(size_t i=0;i<2;i++) if(!r2_ci_revision_matches(&in->receipts[i],&current->receipts[i]) ||
         current->receipts[i].observation<in->receipts[i].observation ||
         in->lengths[i]!=current->lengths[i] || memcmp(in->user[i],current->user[i],in->lengths[i])) return 1;
+    int basis=r2_ci_formation_basis_current_tx(index,current);
+    if(basis!=1) return basis<0?-1:1;
     int ok=1;
-    for(size_t i=0;ok && i<2;i++) ok=r2_ci_candidate_receipt_current_tx(index,&current->receipts[i])==1 &&
-        r2_ci_registry_dependency_tx(index,&current->receipts[i])==R2_CI_RESOLVED;
-    if(!ok) return 1;
     if(projected_target) {
         for(size_t i=0;i<2;i++) {
             int64_t ref=0;
@@ -276,10 +288,7 @@ static inline int r2_ci_formation_publish_owned_tx(sqlite3 *index,const R2CIForm
             result.offset[i]==d->offset[i] && result.length[i]==d->length[i];
     }
     if(!ok || (layout && !layout(index,expected))) return -1;
-    for(size_t i=0;i<2;i++) {
-        int n=r2_ci_candidate_receipt_current_tx(index,&current->receipts[i]);
-        if(n!=1 || r2_ci_registry_dependency_tx(index,&current->receipts[i])!=R2_CI_RESOLVED) return -1;
-    }
+    if(r2_ci_formation_basis_current_tx(index,current)!=1) return -1;
     *out=result;return 0;
 }
 

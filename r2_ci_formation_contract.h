@@ -1,6 +1,6 @@
 #ifndef R2_CI_FORMATION_CONTRACT_H
 #define R2_CI_FORMATION_CONTRACT_H
-#include "r2_ci_revision.h"
+#include "r2_ci_registry.h"
 #include "r2_input.h"
 
 /* A retrieval opportunity is not a relationship or a native experience.
@@ -69,6 +69,28 @@ static inline int r2_ci_formation_input_valid(const R2CIFormationInput *in)
             r->known!=R2_CI_REV_PRESENT || !in->lengths[i] || in->lengths[i]>R2_CI_FORMATION_TEXT_BYTES ||
             in->user[i][in->lengths[i]] || memchr(in->user[i],0,in->lengths[i]) ||
             !r2_input_is_utf8(in->user[i])) return 0;
+    }
+    return 1;
+}
+/* Both endpoints belong to one observed registry snapshot. Distinguish
+ * an ordinary superseded/unavailable receipt (0) from a malformed
+ * observation or database read failure (-1). A newer observation of
+ * unchanged bytes remains valid; a regressed observation does not. */
+static inline int r2_ci_formation_basis_current_tx(sqlite3 *index,const R2CIFormationInput *in)
+{
+    if(!index || sqlite3_get_autocommit(index) || !r2_ci_formation_input_valid(in)) return -1;
+    R2CIRegistryOwner owner={0};
+    int n=r2_ci_registry_read_tx(index,R2_EVIDENCE_LIFE_LOG,&owner);
+    if(n<0 || (n==1 && owner.status==R2_CI_INVALID)) return -1;
+    if(!n || owner.status!=R2_CI_RESOLVED ||
+        memcmp(owner.last_generation.bytes,in->offer.generation.bytes,16)) return 0;
+    for(size_t i=0;i<2;i++) {
+        const R2CIRevision *r=&in->receipts[i];
+        R2CIRevision current={0};
+        n=r2_ci_revision_read_tx(index,&r->key,&current);
+        if(n<0 || (n==1 && current.status==R2_CI_INVALID)) return -1;
+        if(!n || !r2_ci_revision_matches(r,&current) ||
+            current.observation<r->observation) return 0;
     }
     return 1;
 }

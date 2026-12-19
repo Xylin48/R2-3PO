@@ -33,7 +33,8 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed(
     if(status==R2_CI_PREPARED_EVIDENCE_ERROR) result=R2_CI_FORMATION_ERROR;
     else if(status==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) result=R2_CI_FORMATION_RECOVERY_REQUIRED;
     else if(status==R2_CI_PREPARED_EVIDENCE_RECORDED) {
-        if(v.resolution==R2_CI_MISSING || v.resolution==R2_CI_GENERATION_CHANGED) result=R2_CI_FORMATION_STALE;
+        if(v.resolution==R2_CI_INVALID) result=R2_CI_FORMATION_ERROR;
+        else if(v.resolution==R2_CI_MISSING || v.resolution==R2_CI_GENERATION_CHANGED) result=R2_CI_FORMATION_STALE;
         else if(v.resolution==R2_CI_RESOLVED) {
             const R2EvidenceField *f=p.page.count==1?r2_ci_reasoning_user(p.page.records):NULL;
             if(!f) result=R2_CI_FORMATION_STALE;
@@ -62,12 +63,14 @@ typedef struct {const R2CIPreparedManifest *manifest;const R2CIFormationInput *i
 static inline int r2_ci_prepared_formation_check_tx(sqlite3 *knowledge,void *context)
 {
     R2CIPreparedFormationCheck *c=context;
-    if(!r2_ci_prepared_knowledge_bound_tx(knowledge,c->manifest) || !r2_ci_formation_input_valid(c->input)) return -1;
+    if(!r2_ci_prepared_knowledge_bound_tx(knowledge,c->manifest)) return -1;
+    int basis=r2_ci_formation_basis_current_tx(knowledge,c->input);
+    if(basis!=1) return basis<0?-1:1;
     for(size_t i=0;i<2;i++) {
         int64_t ref=0;const R2CIRevision *r=&c->input->receipts[i];
         int found=r2_ci_ref_read_tx(knowledge,&r->key,&ref);
         if(found<0) return -1;
-        if(!found || r2_ci_registry_dependency_tx(knowledge,r)!=R2_CI_RESOLVED) return 1;
+        if(!found) return 1;
     }
     return 0;
 }
