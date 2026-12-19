@@ -49,7 +49,37 @@
       "tests/r2_cognitive_prepared_cut_runtime.py": "f3beb80fd51b3a9791ea53f6faaf3bf2c089d789"
     },
     "run": 50509409201,
-    "scope": "Exact two ordered typed-row streams read in owned snapshots. Validate both sealed schemas, every row, native cell types and values, and both complete stream ends. No cache. Zero cut still hashes both actual row streams and checks external base. Pending group/event digest and post-write proof unchanged. Added source-extra/target-extra rejection cases. Executable verdict pending."
+    "scope": "Exact two ordered typed-row streams read in owned snapshots. Validate both sealed schemas, every row, native cell types and values, and both complete stream ends. No cache. Zero cut still hashes both actual row streams and checks external base. Pending group/event digest and post-write proof unchanged. Added source-extra/target-extra rejection cases. Both modes passed original scoped regressions and strict host compilation; actual original mixed workload remains outstanding.",
+    "checks": {
+      "jobs": 4,
+      "builds": 5,
+      "current_cut": 35,
+      "delivery": 56,
+      "opening": 50,
+      "history": 30,
+      "scheduler_cases": 8,
+      "scheduler_visits": 6826
+    },
+    "fixtures_log_sha256": "d053cd6ad9d665ec5db5eb5969e3b3dd17a6660dccd781e87a232ecf163be7f6",
+    "modes": [
+      {
+        "sanitize": false,
+        "job": 155850121216,
+        "artifact": 17318820307,
+        "sha256": "661100e41af00eb240c9aed38d7cec8338f95aeecdbeaca491a477d9e7707a01",
+        "git_blob": "4eae03ab0767afd378ba64999796146e4cf4de95",
+        "host_binary": "036a00f7cb8d106f8c531c31e94ca3f8de9fb406f821f6aa5796e75bb7d4d011"
+      },
+      {
+        "sanitize": true,
+        "job": 155850121521,
+        "artifact": 17317923754,
+        "sha256": "4e1fe27a99900ed5ab5a18901c8204a76dd24bcc0d5e93c2f1f7cf28a0803881",
+        "git_blob": "1c0b9faf290976caa0f0a0d4a4f100247340fb55",
+        "host_binary": "32843f991c306e6c27dba89fbc38e5a46dccb901c4facf146e393668c4038746"
+      }
+    ],
+    "verification": "Downloaded and verified both original ZIP SHA-256 and CRC, retained source/header, fixture and build exit zeros, exact logs and compiled binary hashes. Strict host compiled, not started by build. No performance result or formal gate promotion."
   },
   "baseline": {
     "artifact": 17314196967,
@@ -65,5 +95,82 @@
     "all_missing_requests_num_predict": 1024,
     "missing_both_exact_user_and_assistant_text_anywhere_in_request": true,
     "verification": "Matched all 16 failed report requests uniquely to their actual retained transport messages and observed response; recomputed exact context and control digests. Neither required original text appeared in any message, not just in a single system section. All 12 cases lacked the late repeated recall; disabled cases also lacked restart recall. Candidate 28/28 context coverage remains the prior verified result. This rules out a formatting-only false negative; frozen baseline cannot be corrected by candidate-only edits. Original comparator and baseline unchanged."
+  },
+  "prefix_profile": {
+    "source": "c0b4578364ae60ccd98a5adc648f55e01fe32f55",
+    "run": 50508048352,
+    "job": 155845922526,
+    "artifact": 17318009853,
+    "sha256": "8564c3338feff1836e47aa5c658471250f2dd9988388fc7ecb01c52b3b0a1706",
+    "git_blob": "552a786dbc6d05b357a94ac4375f5a8d59fdb12a",
+    "report_sha256": "0b85912470799fbd52213d3e8699e1f6ff73d76b306e7fd2424aef0dded4ea89",
+    "exit": 2,
+    "planned": 4,
+    "completed": 4,
+    "exceptions": 0,
+    "incomplete_reasons": [
+      "enabled live drain incomplete"
+    ],
+    "matched_candidate_controls": true,
+    "scenario_context_coverage": true,
+    "matched_initialized_seed": true,
+    "recent_priority_observed_all_layouts": true,
+    "layouts": {
+      "three-file": {
+        "acknowledged": [
+          4096,
+          128,
+          35,
+          2
+        ],
+        "derived_vm_steps": 36008873,
+        "statements": 2278350,
+        "fullscan_steps": 3903627,
+        "scheduler_units": 37335,
+        "work_ms": 26233,
+        "live_drained": true
+      },
+      "four-file": {
+        "acknowledged": [
+          63,
+          52,
+          13,
+          2
+        ],
+        "derived_vm_steps": 544476846,
+        "statements": 1676423,
+        "fullscan_steps": 55121839,
+        "scheduler_units": 1490,
+        "work_ms": 36245,
+        "live_drained": false,
+        "projection": {
+          "head": 920,
+          "ack": 920,
+          "applied": 920,
+          "current_rows_verified": true,
+          "digest": "477ca863bf395f8ee377d7eb1303176be5f3912e03dcd154784f9a210820f6ed"
+        }
+      },
+      "one-file": {
+        "acknowledged": [
+          661,
+          128,
+          35,
+          2
+        ],
+        "derived_vm_steps": 596573479,
+        "statements": 1611870,
+        "fullscan_steps": 68821878,
+        "scheduler_units": 11332,
+        "work_ms": 36213,
+        "live_drained": false
+      }
+    },
+    "scope": "Verified original archived report and restart logs on preceding source; four-file projection current but incomplete native backlog. Original instrumented candidate-only workload failed exit 2. No comparable uninstrumented timing or newest-source speedup claimed."
+  },
+  "next_launch": {
+    "commit": "0ea1d797f42679e4f0398fee9a4023b4fbcf6670",
+    "source": "875c8cc506a9cfb9b5b1f3b48259f6e1ea55dbf6",
+    "scope": "Original full/deferred review in both builds and separate instrumented V40 on verified latest correction; earlier matrix retained and running at launch."
   }
 }
