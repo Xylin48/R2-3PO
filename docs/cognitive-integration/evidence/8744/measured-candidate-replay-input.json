@@ -1,0 +1,1712 @@
+{
+  "0efc584": {
+    "source": "0efc58402638da617abeaccd0d69963558a9b951",
+    "report_sha256": "b3c2aed925653d67bba3e74c93b447b44636b20568b3b9cdb34a0486bbcf39c9",
+    "status": "available",
+    "validated_requests": 140,
+    "unchanged_exact_payloads": 0,
+    "scope": {
+      "workload_sha256": "b3c2aed925653d67bba3e74c93b447b44636b20568b3b9cdb34a0486bbcf39c9",
+      "workload_status": "failed",
+      "template_manifest_sha256": "8bde77e2d8cbf0dcc125ce115aef03d5007046cad021a862af470312b273bde9",
+      "seeded_native_identity": "a03fd8827ae3b55bb2f3bfbccc0428cacdb7e2db98a5cfcfc02a3deeddd6d2cc"
+    },
+    "keyed": [
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      }
+    ]
+  },
+  "f9c555e": {
+    "source": "f9c555effd8cfa6ad067f2307476e90480bd6ef5",
+    "report_sha256": "64161a724cd2079e767af62fd886f262eede1ccb922cb27db00ef5de211b2250",
+    "status": "available",
+    "validated_requests": 140,
+    "unchanged_exact_payloads": 0,
+    "scope": {
+      "workload_sha256": "64161a724cd2079e767af62fd886f262eede1ccb922cb27db00ef5de211b2250",
+      "workload_status": "failed",
+      "template_manifest_sha256": "69e442262f04d8db471d36e79ef6178a6ba7a88d9c9a1809562f3823a7fa11a6",
+      "seeded_native_identity": "172f2a941cc5ceab5ad104695e688de8ec848166dfe525cc2e3b53c8aa7d96ba"
+    },
+    "keyed": [
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "disabled",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "three-file",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "four-file",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000000. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000001. Today I repaired the copper latch on the Marrowick cabinet.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000002. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000003. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000004. What did I tell you about Ternwick?",
+        "same_controls": false,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000005. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000006. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000007. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000008. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000009. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000010. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000011. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000012. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000013. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000014. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000015. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000016. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000017. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000018. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000019. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000020. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000021. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000022. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000023. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000024. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000025. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000026. What did I just tell you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000028. What did I tell you about Ternwick?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000029. What is in your pockets right now?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000030. Hello R2, good morning.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed foreground turn 00000031. Today I repaired the copper latch.",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "same_controls": true,
+        "exact_same_payload": false
+      },
+      {
+        "layout": "one-file",
+        "marker": "Mixed restart turn 00000002. What did I just ask you?",
+        "same_controls": true,
+        "exact_same_payload": false
+      }
+    ]
+  }
+}
