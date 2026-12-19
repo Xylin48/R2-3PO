@@ -1,0 +1,39 @@
+name: Retain corrected V40 profiling observations
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-corrected-profile.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate source-bound raw profile and recall evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-corrected-profile"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8725/profile"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17306737945/zip" > profile.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17306685399/zip" > recall.zip
+          printf '%s  %s\n' f4653788fe5b23a6d25dca3d7d3319ba53d57746df79aa6c327a0e3cbc39490b profile.zip ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044 recall.zip | sha256sum -c -
+          unzip -q profile.zip
+          unzip -q recall.zip
+          mkdir profile
+          tar -xf phase-g-sqlite-profile-8724.tar.xz -C profile
+          jq -c '.result.results[] | {layout:.physical_layout,cohorts:(.final_progress.cohorts // {}), scheduler, writer_overlap:.native_writer.transactions_overlapping_foreground, live_sample_count:.live_drain.samples, shutdown_ms}' profile/report.json
+          sha256sum phase-g-sqlite-profile-8724.tar.xz phase-g-recall-diagnostic-8724.tar.xz
+          cp ./*.tar.xz "$dest/"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve corrected profile and exact recall regression outputs'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
