@@ -114,7 +114,12 @@ static inline int r2_ci_prepared_target_cursor_tx(sqlite3 *source,sqlite3 *targe
     memcpy(walk.digest,m->base,32);
     sqlite3_stmt *st=NULL,*group=NULL;
     int rc=sqlite3_prepare_v2(target,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;",-1,&st,NULL);
-    int ok=rc==SQLITE_OK && sqlite3_prepare_v2(source,"SELECT last,digest FROM main.r2_ci_projection_group_v1 WHERE first=?;",-1,&group,NULL)==SQLITE_OK;
+    /* Both transactions already pin a snapshot. Walk the applied source
+       prefix in primary-key order alongside its receipts, instead of
+       seeking back into the source B-tree once per receipt. */
+    int ok=rc==SQLITE_OK && sqlite3_prepare_v2(source,
+        "SELECT first,last,digest FROM main.r2_ci_projection_group_v1 WHERE first<=? ORDER BY first;",
+        -1,&group,NULL)==SQLITE_OK && sqlite3_bind_int64(group,1,cursor.after)==SQLITE_OK;
     if(ok) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         int64_t first=sqlite3_column_int64(st,0),last=sqlite3_column_int64(st,1);
         if(walk.after==INT64_MAX || first!=walk.after+1 || last<first || last>cursor.after ||
@@ -122,11 +127,11 @@ static inline int r2_ci_prepared_target_cursor_tx(sqlite3 *source,sqlite3 *targe
             !r2_ci_prepared_blob(st,2,walk.digest,32) || sqlite3_column_type(st,3)!=SQLITE_BLOB ||
             sqlite3_column_bytes(st,3)!=32 || !sqlite3_column_blob(st,3)) {ok=0;break;}
         memcpy(walk.digest,sqlite3_column_blob(st,3),32);
-        if(sqlite3_bind_int64(group,1,first)!=SQLITE_OK || sqlite3_step(group)!=SQLITE_ROW ||
-            !r2_ci_prepared_int(group,0,last) || !r2_ci_prepared_blob(group,1,walk.digest,32) ||
-            sqlite3_step(group)!=SQLITE_DONE || sqlite3_reset(group)!=SQLITE_OK) {ok=0;break;}
+        if(sqlite3_step(group)!=SQLITE_ROW || !r2_ci_prepared_int(group,0,first) ||
+            !r2_ci_prepared_int(group,1,last) || !r2_ci_prepared_blob(group,2,walk.digest,32)) {ok=0;break;}
         walk.after=last;
     }
+    if(ok && rc==SQLITE_DONE) ok=sqlite3_step(group)==SQLITE_DONE;
     int a=sqlite3_finalize(st),b=sqlite3_finalize(group);
     if(a!=SQLITE_OK || b!=SQLITE_OK || !ok || rc!=SQLITE_DONE || walk.after!=cursor.after ||
         memcmp(walk.digest,cursor.digest,32)) return -1;
