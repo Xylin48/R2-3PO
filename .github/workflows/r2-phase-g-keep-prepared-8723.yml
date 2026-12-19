@@ -1,0 +1,49 @@
+name: Retain corrected original host evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-keep-prepared-8723.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  prepared:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and retain both corrected prepared-host verdicts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-prepared-success"
+          mkdir -p "$stage"
+          cd "$stage"
+          for i in {1..22}; do
+            job=$(gh api "/repos/$GITHUB_REPOSITORY/actions/jobs/155752899345")
+            [[ $(jq -r .status <<< "$job") != completed ]] || break
+            sleep 45
+          done
+          archives=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50477762728/artifacts")
+          for workload in prepared prepared-san; do
+            row=$(jq -ce --arg name "phase-g-$workload" '.artifacts[] | select(.name == $name and .expired == false)' <<< "$archives")
+            id=$(jq -r .id <<< "$row")
+            digest=$(jq -r .digest <<< "$row")
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$workload.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "$workload.zip" | sha256sum -c -
+            unzip -q "$workload.zip"
+            mkdir "$workload"
+            tar -xf "phase-g-$workload.tar.xz" -C "$workload"
+            sha256sum "phase-g-$workload.tar.xz"
+            if [[ $(cat "$workload/exit-status") == 0 ]]; then
+              jq -ce '{candidate,sanitize,source_and_seals_unchanged,native_capacity,layouts:(.matched|keys),cuts:(.projection_restarts|keys),interruptions:(.host_failures|map_values({exit_status,episode,refused:.failed_archive.native_turn_created,event:.interrupted_native_event,archive:.archive_publication_refusal.final_stage}))}' "$workload/run/run/prepared-host-result.json"
+            fi
+          done
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          mkdir -p docs/cognitive-integration/evidence/8723
+          cp "$stage/"*.tar.xz docs/cognitive-integration/evidence/8723/
+          git add docs/cognitive-integration/evidence/8723
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain actual corrected prepared-host verification outputs'
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
