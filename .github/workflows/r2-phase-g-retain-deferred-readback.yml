@@ -1,0 +1,73 @@
+name: Retain deferred adoption continuation and measure the original deadline phases
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-deferred-readback.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact source and extract independent deferred timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          root="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence"
+          mkdir -p "$root/8739"
+          mkdir -p "$RUNNER_TEMP/r2-deferred-timing"
+          cd "$RUNNER_TEMP/r2-deferred-timing"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17315815190/zip" > resumed.zip
+          printf '%s  %s\n' "b43afa6c9e605a1f6a972e110fcc68ea5b203d47717e2c0a5d5f5356fc3251c1" resumed.zip | sha256sum -c -
+          unzip -tq resumed.zip
+          unzip -q resumed.zip -d resumed
+          mkdir resumed/state
+          tar -xf resumed/stopped-state.tar.xz -C resumed/state
+          for id in 17311085340 17310254923; do
+            mkdir "$id"
+            unzip -q "$root/8737/raw/github-actions-artifact-$id.zip" -d "$id"
+            tar -xf "$(find "$id" -maxdepth 1 -name '*.tar.xz')" -C "$id" --wildcards '*/deferred-review/three-file/model-transcript.json'
+          done
+          python3 -B - "$root/8739" <<'PY'
+          from pathlib import Path
+          import collections, json, sqlite3, sys
+          result={}
+          for artifact in (17311085340,17310254923):
+              path,=Path(str(artifact)).rglob('model-transcript.json')
+              data=json.loads(path.read_text())
+              records=data['records']
+              groups={}
+              for r in records:
+                  if r['stage']=='concept_reasoning':
+                      payload=json.loads(r['request']['messages'][-1]['content'])
+                      stage=payload.get('extended_semantic_review') or {}
+                      groups.setdefault(r['phase'],[]).append((r['request_elapsed_ns'],stage.get('review_pass'),stage.get('integrated_rationales'),r['response'] is not None))
+              result[str(artifact)]={'phases':{name:dict(count=len(items),first_s=items[0][0]/1e9,last_s=items[-1][0]/1e9,recent=items[-6:]) for name,items in groups.items()},
+                                    'transport_counts':dict(collections.Counter(r['stage'] for r in records))}
+          def sql(resource,query):
+              with sqlite3.connect(Path(resource).resolve().as_uri()+'?mode=ro',uri=True) as db:
+                  return db.execute(query).fetchall()
+          root='resumed/state'
+          w=f'{root}/cognitive-workspace.db'
+          k=f'{root}/cognitive-index.db'
+          continued=dict(thread=sql(w,'SELECT id,version FROM ci_thread'),
+               decision=sql(w,'SELECT state FROM ci_extended_decision_v1'),
+               result=sql(k,'SELECT count(*) FROM ci_extended_result_v1'),
+               source_frames=sql(w,'SELECT count(*) FROM ci_extended_frame_v1'),
+               destination_frames=sql(k,'SELECT count(*) FROM ci_extended_frame_v1'),
+               observations=sql(k,'SELECT count(*) FROM ci_extended_delivery_source_v1'))
+          assert continued==dict(thread=[(1,136)],decision=[(2,)],result=[(1,)],source_frames=[(80,)],destination_frames=[(80,)],observations=[(53,)])
+          result['stopped_continuation']=continued
+          print(json.dumps(result,indent=2))
+          (Path(sys.argv[1])/'deferred-deadline-and-continuation.json').write_text(json.dumps(result,indent=2)+'\n')
+          PY
+          cp resumed.zip "$root/8739/deferred-stopped-continuation.zip"
+          cd "$GITHUB_WORKSPACE"
+          git add "$root/8739"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original deferred continuation and measured deadline phases'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
