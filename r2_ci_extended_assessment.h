@@ -760,6 +760,10 @@ static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNa
     R2CIExtendedProgress p={0};
     if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress)) return -1;
+    /* Revalidate the original deferral rationales in the transaction
+       that publishes their retry. Caller preflight and epoch guards
+       cannot replace the shared writer's own semantic check. */
+    if(r2_ci_extended_retry_deferrals_tx(work,&p)) return -1;
     int64_t basis=0;
     if(r2_ci_extended_gap_fence_tx(work,&p.session,t->version-1,&basis)) return -1;
     sqlite3_stmt *st=NULL;
@@ -781,7 +785,8 @@ static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNa
        trigger. The previous checkpoint cannot see the new marker. */
     R2CIExtendedProgress before={0},saved={0};
     if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&before)!=1 ||
-        !r2_ci_extended_progress_same(&p,&before)) return -1;
+        !r2_ci_extended_progress_same(&p,&before) ||
+        r2_ci_extended_retry_deferrals_tx(work,&before)) return -1;
     return r2_ci_extended_progress_named_tx(work,names,t->id,t->version,review,&saved)==1 &&
         saved.retry.version==t->version && saved.retry.basis_fence==basis &&
         saved.retry.prior_start==(p.done?p.session.start:0) &&
