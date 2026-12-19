@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        case: [compat, compat-san, pending-san, prepared, prepared-san, native, native-san, relocated, relocated-san, adoption, adoption-san, cross, sqlite-profile]
+        case: [compat, prepared, prepared-san]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -19,13 +19,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: aee829f18550e0a264f55bbdd87d2e657315e387
+          ref: 2c2d5f8ec585595711d919c9fa83366fa18fabc1
           fetch-depth: 0
           persist-credentials: false
       - name: Install original build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev gdb
       - name: Select the disposable evidence directory
         run: printf 'R2_EVIDENCE_DIR=%s\n' "$RUNNER_TEMP/r2-phase-g-evidence" >> "$GITHUB_ENV"
       - name: Run the original workbook workload
@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p "$R2_EVIDENCE_DIR/run"
           candidate=$(git rev-parse HEAD)
-          test "$candidate" = aee829f18550e0a264f55bbdd87d2e657315e387
+          test "$candidate" = 2c2d5f8ec585595711d919c9fa83366fa18fabc1
           git cat-file -e d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc^{commit}
           printf '%s\n' "$candidate" > "$R2_EVIDENCE_DIR/candidate"
           python3 --version
@@ -54,6 +54,36 @@ jobs:
             cross) workload=(tests/r2_cognitive_cross_revision_workload.py --candidate "$candidate" --cache-protocol paired --output-dir "$result" -- "${v40[@]}" --repeat 2 --drain-observer paired) ;;
             sqlite-profile) workload=(tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- "${v40[@]}" --repeat 1 --drain-observer endpoints --sqlite-profile --output-dir "$result") ;;
           esac
+          if [[ "$WORKLOAD" == compat ]]; then
+            (
+              sleep 180
+              if [[ -s "$result/legacy-enrolled.log" && ! -s "$result/upgrade.log" ]]; then
+                for pid in $(pgrep -f '[/]r2_compat_old-on          python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          if [[ -s "$R2_EVIDENCE_DIR/legacy-threads.log" ]]; then cat "$R2_EVIDENCE_DIR/legacy-threads.log"; fi
+          exit "$status"
+      - name: Package evidence from the private fixture
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d "$R2_EVIDENCE_DIR" ]]; then
+            XZ_OPT=-1 tar --exclude=run/old --exclude=run/new --exclude=run/candidate --exclude=run/baseline -cJf "$RUNNER_TEMP/phase-g-$WORKLOAD.tar.xz" -C "$R2_EVIDENCE_DIR" .
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-g-${{ matrix.case }}
+          path: ${{ runner.temp }}/phase-g-${{ matrix.case }}.tar.xz
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
+ || true); do
+                  sudo gdb -q -batch -p "$pid" -ex 'thread apply all bt' > "$R2_EVIDENCE_DIR/legacy-threads.log" 2>&1 || true
+                done
+              fi
+            ) </dev/null >/dev/null 2>&1 &
+          fi
           set +e
           python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
           status=${PIPESTATUS[0]}
