@@ -328,7 +328,10 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}
     }
     if(h->recovery_pause) {
-        h->blocked++;
+        /* The next clean slice must give recovery/maintenance its turn
+         * before another optional attempt. Do not count this as a
+         * recurrent blocked unit: no recurrent step ran. */
+        h->maintenance_due=1;
         const uint64_t finished=r2_log_elapsed_ms();
         if(finished>=started) h->work_ms+=finished-started;
         return R2_CI_IDLE_PAUSE_MS;
