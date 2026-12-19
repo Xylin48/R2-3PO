@@ -1,0 +1,47 @@
+name: Retain exact prepared direct recurrent regression evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-direct-recurrent-regressions.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify both fixture archives, build receipts and binary identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8741"
+          mkdir -p "$dest" "$RUNNER_TEMP/r2-8741-regression"
+          cd "$RUNNER_TEMP/r2-8741-regression"
+          while read -r name id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -q "$name.zip" -d "$name"
+            root="$name/receipt"
+            mkdir "$root"
+            tar -xf "$(find "$name" -maxdepth 1 -name '*.tar.xz')" -C "$root"
+            test "$(cat "$root/source-revision")" = f9c555effd8cfa6ad067f2307476e90480bd6ef5
+            test "$(cat "$root/open-state-blob")" = 582bb9573850e8fe1a3a0cb2a628a31dea74dc0f
+            test "$(cat "$root/fixture-exit-status")" = 0
+            test "$(cat "$root/host-build-exit-status")" = 0
+            grep -F 'Passed 4/4 execution jobs; 0 failed, 0 blocked' "$root/fixtures.log"
+            grep -F '8 cases, 6826 visits' "$root/fixtures.log"
+            sha=$(awk '/STRICT PREPARED HOST BUILD/{print $NF}' "$root/host-build.log")
+            printf '%s  %s\n' "$sha" "$root/host/r2-offline-conversation" | sha256sum -c -
+            cp "$name.zip" "$dest/"
+          done <<'ARTIFACTS'
+          direct-recurrent-8739-1 17316241055 c6bb7d53f75ebbced05742bd728453740a07fa4705e7e5bf6853b4ac65d818f8
+          direct-recurrent-8739-0 17315408022 3ae9e31f2ff12bf5d57a02fd6c7c3308442e29fa1c85780912e34f7f55e837d4
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original ordinary and leak-enabled prepared scheduler regressions'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
