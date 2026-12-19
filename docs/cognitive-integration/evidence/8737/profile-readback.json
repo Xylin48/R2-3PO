@@ -1,0 +1,155 @@
+{
+  "audit": 8737,
+  "scope": "Read-only aggregation of the original separately instrumented SQLite profile restart process; no new benchmark and no performance result for the new correction.",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "run": 50479296060,
+  "artifact": 17306737945,
+  "zip_sha256": "f4653788fe5b23a6d25dca3d7d3319ba53d57746df79aa6c327a0e3cbc39490b",
+  "preserved_tar": "../8725/profile/phase-g-sqlite-profile-8724.tar.xz",
+  "tar_sha256": "e2ba9f8d809b0a05bce34841de72389c4249aca87e7ebcb688f6def3d032be43",
+  "tar_git_blob": "a766999d663449ef11e2cf37b963551c38164a89",
+  "layouts": {
+    "three-file": {
+      "log": "./run/1/three-file-endpoints/restart.log",
+      "log_sha256": "726a571264439ba3a9d5ff56692060b919585e9c880210733f5b3d003dddd4e7",
+      "scheduler_work_ms": 36243,
+      "scheduler_units": 23576,
+      "roles": [
+        {
+          "role": "derived-workspace",
+          "statements": 328721,
+          "readonly": 323043,
+          "elapsed_ns": 4415000000,
+          "vm_steps": 2933036,
+          "fullscan_steps": 0,
+          "sorts": 2675
+        },
+        {
+          "role": "derived-queue",
+          "statements": 246907,
+          "readonly": 227060,
+          "elapsed_ns": 8134000000,
+          "vm_steps": 2873019,
+          "fullscan_steps": 0,
+          "sorts": 0
+        },
+        {
+          "role": "derived-index",
+          "statements": 887788,
+          "readonly": 849670,
+          "elapsed_ns": 16547000000,
+          "vm_steps": 17362707,
+          "fullscan_steps": 2480786,
+          "sorts": 2834
+        }
+      ],
+      "totals": {
+        "statements": 1463416,
+        "readonly": 1399773,
+        "elapsed_ns": 29096000000,
+        "vm_steps": 23168762,
+        "fullscan_steps": 2480786,
+        "sorts": 5509
+      },
+      "original_fixed_budget_delivery": {
+        "historical": 2678,
+        "appended": 128,
+        "foreground": 35
+      }
+    },
+    "four-file": {
+      "log": "./run/1/four-file-endpoints/restart.log",
+      "log_sha256": "0d90f3b9baabffb8048d6d160600a64ba26dbf11d3cead288b3720dd496d3648",
+      "scheduler_work_ms": 36281,
+      "scheduler_units": 1242,
+      "roles": [
+        {
+          "role": "derived-workspace",
+          "statements": 20592,
+          "readonly": 20378,
+          "elapsed_ns": 243000000,
+          "vm_steps": 2724648,
+          "fullscan_steps": 196669,
+          "sorts": 105
+        },
+        {
+          "role": "derived-queue",
+          "statements": 37058,
+          "readonly": 35982,
+          "elapsed_ns": 649000000,
+          "vm_steps": 1166789,
+          "fullscan_steps": 16288,
+          "sorts": 0
+        },
+        {
+          "role": "derived-episodic",
+          "statements": 3868300,
+          "readonly": 3857597,
+          "elapsed_ns": 14509000000,
+          "vm_steps": 206246318,
+          "fullscan_steps": 12119557,
+          "sorts": 144867
+        },
+        {
+          "role": "derived-knowledge",
+          "statements": 592577,
+          "readonly": 589183,
+          "elapsed_ns": 15704000000,
+          "vm_steps": 315972926,
+          "fullscan_steps": 47540374,
+          "sorts": 95934
+        }
+      ],
+      "totals": {
+        "statements": 4518527,
+        "readonly": 4503140,
+        "elapsed_ns": 31105000000,
+        "vm_steps": 526110681,
+        "fullscan_steps": 59872888,
+        "sorts": 240906
+      },
+      "original_fixed_budget_delivery": {
+        "historical": 51,
+        "appended": 44,
+        "foreground": 10
+      }
+    },
+    "one-file": {
+      "log": "./run/1/one-file-endpoints/restart.log",
+      "log_sha256": "e5039227ab20477a8699dd37ee6f4075ae6afb4abbbe959efd1640ee8900e77c",
+      "scheduler_work_ms": null,
+      "scheduler_units": null,
+      "roles": [
+        {
+          "role": "derived-single",
+          "statements": 1318927,
+          "readonly": 1301797,
+          "elapsed_ns": 31170000000,
+          "vm_steps": 488181016,
+          "fullscan_steps": 56321616,
+          "sorts": 68489
+        }
+      ],
+      "totals": {
+        "statements": 1318927,
+        "readonly": 1301797,
+        "elapsed_ns": 31170000000,
+        "vm_steps": 488181016,
+        "fullscan_steps": 56321616,
+        "sorts": 68489
+      },
+      "original_fixed_budget_delivery": {
+        "historical": 516,
+        "appended": 128,
+        "foreground": 35
+      }
+    }
+  },
+  "comparison": {
+    "four_to_three_vm_steps": 22.707759741327568,
+    "four_to_three_statements": 3.0876572348532476,
+    "four_to_three_scheduler_units": 0.05268069222938582
+  },
+  "interpretation": "The four-file derived episodic and knowledge roles account for most of its measured SQL work. The existing same-transaction duplicate current-cut receipt walk was a concrete redundant path, not an established explanation of the entire throughput deficit. The one-file result also has high VM steps without the same four-file physical split, so aggregate profiling cannot isolate individual SQL statements or attribute the entire deficit to projection receipt-chain validation. Preserve the original fixed-budget failure. Do not infer a speedup from the source patch.",
+  "next": "Original prepared-open/cut/delivery/scheduler regressions plus strict prepared host builds at 0efc58402638da617abeaccd0d69963558a9b951 in run 50498784426. No new full acceptance or benchmark launched. Verify the exact source, build, test results and retained archives before a new G08/G11 executable verdict."
+}
