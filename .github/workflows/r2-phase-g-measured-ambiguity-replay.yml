@@ -1,0 +1,96 @@
+name: Replay the changed ambiguous-recall controls from the measured original workload
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-measured-ambiguity-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [4, 39, 74, 109]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SHARD: ${{ matrix.shard }}
+      OLLAMA_HOST: 127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 83977765d5827b88c370eea053e129c0ffc606e7
+          persist-credentials: false
+      - name: Resume exact requests without changing prompt or model controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay-shard"
+          mkdir -p "$stage"/{server,source,replay}
+          export OLLAMA_MODELS="$stage/models"
+          archive="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8742/f9c555e-original-sqlite-profile.zip"
+          pin="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8737/raw/github-actions-artifact-17308228636.zip"
+          printf '%s  %s\n' 1b1732449e2e04a4b6864cbe7ba9860151c6a2fff9a0d2dfe477d4964f42a174 "$archive" 9cf17f0cafc6169d280223e7c3c380bcdce16a82f7e23360a0defb129bd30473 "$pin" | sha256sum -c -
+          unzip -q "$archive" -d "$stage"
+          unzip -q "$pin" -d "$stage/prefix"
+          tar -xf "$stage/phase-g-sqlite-profile.tar.xz" -C "$stage/source"
+          curl --fail --location --retry 3 -o "$stage/ollama-linux.tar.zst" https://ollama.com/download/ollama-linux-amd64.tar.zst
+          sha256sum "$stage/ollama-linux.tar.zst" > "$stage/replay/server-download.sha256.tmp"
+          mv "$stage/replay/server-download.sha256.tmp" "$stage/server-download.sha256"
+          expected=$(find "$stage/prefix" -type f -name server-download.sha256 -print -quit)
+          test -n "$expected"
+          test "$(cut -d' ' -f1 "$expected")" = "$(cut -d' ' -f1 "$stage/server-download.sha256")"
+          tar --zstd -xf "$stage/ollama-linux.tar.zst" -C "$stage/server"
+          "$stage/server/bin/ollama" serve > "$stage/server.log" 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS "$OLLAMA_HOST/api/version" > "$stage/version.json"; then break; fi
+            sleep 1
+          done
+          "$stage/server/bin/ollama" pull llama3.1:8b >/dev/null 2>&1
+          curl -fsS "$OLLAMA_HOST/api/tags" > "$stage/tags.json"
+          jq -e '.models[] | select(.name == "llama3.1:8b" and .digest == "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e")' "$stage/tags.json" >/dev/null
+          lscpu -J > "$stage/cpu.json"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          python3 -B - "$stage" "$SHARD" <<'PY'
+          import json,sys
+          from pathlib import Path
+          import r2_cognitive_model_replay as driver
+          stage=Path(sys.argv[1])
+          shard=int(sys.argv[2])
+          original=list((stage/"prefix").rglob("replay-summary.json"))
+          assert len(original) == 1
+          prefix=json.loads(original[0].read_text())
+          root=stage/"source"/"run"
+          identity, jobs=driver.load_matrix(root)
+          assert len(jobs)==prefix["planned_requests"]==140 and prefix["completed_requests"]==16
+          assert identity["workload_sha256"]=="64161a724cd2079e767af62fd886f262eede1ccb922cb27db00ef5de211b2250"
+          begin=shard
+          end=begin+1
+          selected=jobs[begin]
+          assert selected[3]["marker"]=="Mixed foreground turn 00000004. What did I tell you about Ternwick?"
+          assert selected[4]["kind"]=="ambiguous_recall"
+          reviewed=Path("docs/cognitive-integration/evidence/8737/review/R2-Phase-G-8737-reviewed-candidate.json")
+          record=json.loads(reviewed.read_text())["records"][begin]["evidence"]
+          assert record["layout"]==selected[1] and record["request_receipt"]["marker"]==selected[3]["marker"]
+          assert record["request_receipt"]["control_sha256"]!=selected[3]["control_sha256"]
+          (stage/"range.json").write_text(json.dumps({"first":begin,"end":end,"total":len(jobs),**identity})+"\n")
+          # The original replay recorder generates every selected reply.
+          # The complete inventory is validated before selecting this range.
+          driver.load_matrix=lambda _: (identity, jobs[begin:end])
+          driver.replay(root,stage/"replay","llama3.1:8b","46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",11434,900)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-measured-ambiguity-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/r2-replay-shard/replay
+            ${{ runner.temp }}/r2-replay-shard/range.json
+            ${{ runner.temp }}/r2-replay-shard/cpu.json
+            ${{ runner.temp }}/r2-replay-shard/server-download.sha256
+            ${{ runner.temp }}/r2-replay-shard/version.json
+            ${{ runner.temp }}/r2-replay-shard/tags.json
+            ${{ runner.temp }}/r2-replay-shard/server.log
