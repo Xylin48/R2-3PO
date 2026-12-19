@@ -8,7 +8,7 @@ Authority: creator's request to reread the entire workbook, trace actual source,
 SCOPE AND COVERAGE
 READ_FIRST.txt and Cognitive Integration Volumes I, II, III, IV, V reread from pinned source. Phase G source obligation ledger also consulted for original fixed criteria. Volumes I–V span 3,616 lines (615 + 954 + 914 + 441 + 692, line-split counts); separate README/ledger coverage is not included in this count. References to external research were read as workbook text, not independently re-researched.
 Two untruncated trees compared against the original workbook baseline: 691 changed/added blobs, no removed paths. Inventory below is conservative; some changes may be unrelated to cognitive integration. Each changed file is listed with its exact blob, size, and present audit status.
-106 changed files fully read during this audit; 7 changed files partially traced. Full reads: 104/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
+118 changed files fully read during this audit; 7 changed files partially traced. Full reads: 116/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
 
 FINDINGS — NONE FIXED
 Severity is engineering impact, not an executable result. Locations refer to pinned reviewed source. Confirmed = direct source/control-flow observation; conditional = consequence depends on explicitly stated state. Runtime outcomes not measured.
@@ -123,6 +123,17 @@ TRACE NOTES — 19 ADDITIONAL COMPLETE FILE READS
 - Attention cursor, gap, comparison cursor and extended root/gap verification: successful source slots and completed gap receipts have different meanings, cursor advances tied to original reasoning/checkpoint; bounded membership pages, scope/epoch readback and distinct physical placement proof. Semantic receipt readers, reconstruction and actual decision-save integration remain to be fully traced. No blanket certification of older/tampered archives.
 - Prepared apply: typed before/after canonical image comparison, exact REPLACE conflict replay and final image verification; target triggers may perform secondary invalidation work (E006). Full group encoding and schema authority still outstanding.
 - 6 confirmed defects and 3 conditional concerns. No repairs, runtime, tests, query plan execution, or additional acceptance claims.
+
+C004 — CONDITIONAL: original-layout extended offer lacks the cross-manifest same-synthesis exclusion
+Priority: medium control-flow/layout parity. Workbook V extended adoption and preservation of decisions. Locations: r2_ci_extended_decision.h:56-90,117-135,176-177; r2_ci_extended_audit_cursor.h and r2_ci_extended_manifest.h (audit proof participates in header digest); r2_ci_reasoning_model.h:646-650,900-905; r2.c:17960-17985; r2_ci_extended_transfer.h:285-295,316-390; r2_ci_knowledge_result.h:368-383.
+Trace: the owned offer path rejects an already accepted extended decision following the same synthesis even if the transport manifest changes. The original-layout offer checks the current manifest identity alone. The original reasoning input and its post-inference recheck both call that original offer predicate; the scheduler separately rejects pending work, and the publication predicate rejects a currently adopted relation. These are meaningful protections, but do not themselves exclude a prior terminal obsolete decision associated with the same synthesis and a different transport digest. A change in audit metadata that regenerates the manifest without changing the semantic synthesis, together with absence of a current adoption and eligibility of the original scheduler, is the condition that requires further tracing. No assertion that this condition occurs in a supported legacy migration or that duplicate publication has occurred. Verify actual supported restoration/migration and thread lifecycle before promoting this to confirmed. Keep the shared/prepared duplicate-synthesis exclusion intact.
+
+TRACE NOTES — 12 ADDITIONAL COMPLETE FILE READS
+- Extended wire, stage SQL/schema/implementation: fixed typed frame encoding, ordered ordinal insertion, exact replay, independently verified destination cursor, terminal extent, stage epoch and seal. Frame/header mutation invalidates verification. Maximum note sizes fit the fixed wire buffer; no overflow finding from these declared limits. No runtime/tamper test.
+- Extended synthesis, audit and audit cursor: assessment provenance, page chain and odd terminal page, per-dependency cursor and semantic proof, mutation-bound audit reconstruction. Manifest export carries assessment and synthesis evidence, complete source count, original scope and audit proof. Owned and original offer comparison yields C004; original model input and scheduler additionally traced at ranges above. The result is conditional, not an observed duplicate.
+- Legacy and prepared extended transfer: one stage frame or verification unit, native freshness outside staging transaction, exact-operation replay before transfer, observed-boundary publication predicate, receipt-specific ACK. Prepared transfer holds the original workspace operation through its copy transaction and distinguishes cleanup failure. Current adoption suppresses duplicate publication. No blanket proof of all native read/ACK paths; prepared final publication and shared dependencies remain subject to earlier findings and outstanding traces.
+- Knowledge result: bounded and expanded adoption/reaffirmation, exact preserved sources, historical replay, separate extended adoption query, transactional publication and readback. Distinct accepted decisions are not independent evidence votes.
+- Totals now 6 confirmed and 4 conditional. No repairs, tests, builds, execution, or acceptance ledger edits.
 
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
@@ -332,7 +343,7 @@ NOT_REVIEWED | runtime/source | holidays/SpookyShell.c | a93c363224008c7db19e137
 NOT_REVIEWED | runtime/source | holidays/SpookyShell.h | 8643f02e9ce6cbaaaeb4d654eea768a42da57401 | 155 bytes
 NOT_REVIEWED | runtime/source | holidays/XmasShell.c | a63195363f97ae1d5ca8aad244e5088c62eb7c0d | 602 bytes
 NOT_REVIEWED | runtime/source | holidays/XmasShell.h | d21c0eae64227ec070d039130d25aadfc269e09e | 167 bytes
-PARTIAL (8740-9465 foreground cue/formation/readback, retrieval, assembly and delivery; 19280-19580 startup; collector references 8502-8561) | runtime/source | r2.c | f1ec64e0cb381ac80e8ae02914b4b1e29591dd69 | 858355 bytes
+PARTIAL (8740-9465 foreground cue/formation/readback, retrieval, assembly and delivery; 19280-19580 startup; collector references 8502-8561; 17900-18020 original reasoning scheduler) | runtime/source | r2.c | f1ec64e0cb381ac80e8ae02914b4b1e29591dd69 | 858355 bytes
 NOT_REVIEWED | runtime/source | r2_ci_activity_scan.h | c853aeda98271c06099aa32070acb04f7803b388 | 10985 bytes
 NOT_REVIEWED | runtime/source | r2_ci_activity_sqlite.h | 5f0cf5c5a65166e29d0860cdfb3b9df2af506272 | 15074 bytes
 NOT_REVIEWED | runtime/source | r2_ci_association.h | 877f76245cfa149a9dffb6ac4ee435b363749125 | 10886 bytes
@@ -362,24 +373,24 @@ NOT_REVIEWED | runtime/source | r2_ci_delivery.h | f4d1490065dea1439ce8c1f1cbcf0
 FULL_READ | runtime/source | r2_ci_episode_join.h | 869647f64594ef36a4beb5eec35e3415b0776704 | 3254 bytes
 FULL_READ | runtime/source | r2_ci_episode_sqlite.h | 2f4453baf0762ce986193e9c02ab7ad30042a7b7 | 18966 bytes
 FULL_READ | runtime/source | r2_ci_extended_assessment.h | a527e48bc2e44f2a8fa9f88c13604749ea64919d | 57309 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_audit.h | ec98960c7a8d451392bb36dcd2200715d071de03 | 15664 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_audit_cursor.h | 3b8381e85e25d6dd9f659fdf14212f0dfdd3df2f | 13629 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_decision.h | cfede7e820e0b2c86c894ce7efb7d760d97c8595 | 13229 bytes
+FULL_READ | runtime/source | r2_ci_extended_audit.h | ec98960c7a8d451392bb36dcd2200715d071de03 | 15664 bytes
+FULL_READ | runtime/source | r2_ci_extended_audit_cursor.h | 3b8381e85e25d6dd9f659fdf14212f0dfdd3df2f | 13629 bytes
+FULL_READ | runtime/source | r2_ci_extended_decision.h | cfede7e820e0b2c86c894ce7efb7d760d97c8595 | 13229 bytes
 FULL_READ | runtime/source | r2_ci_extended_gap_verify.h | f9ff9a6b639cd741fdea6aa29875bddf6d85531d | 14476 bytes
 FULL_READ | runtime/source | r2_ci_extended_link_schema.h | a9ae3aec182740c41d2d026ee527ec8aeabbb9e9 | 7062 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_manifest.h | b8c126656047482eced4228962a3dcb703b36325 | 21473 bytes
+FULL_READ | runtime/source | r2_ci_extended_manifest.h | b8c126656047482eced4228962a3dcb703b36325 | 21473 bytes
 FULL_READ | runtime/source | r2_ci_extended_observation.h | d6a1c7eebcd844a49c09349cc94aba1a7affe2a0 | 12539 bytes
 NOT_REVIEWED | runtime/source | r2_ci_extended_progress_cache.h | cc701d8685a8f35b803e52b8dbc531c661df45f5 | 9459 bytes
 FULL_READ | runtime/source | r2_ci_extended_rank_verify.h | b9ec437b0208283875109c6140f2e878d225c22d | 11007 bytes
 NOT_REVIEWED | runtime/source | r2_ci_extended_rebuild.h | 566509709306a31d9827dff0ac62f3e287b5b42e | 14034 bytes
 FULL_READ | runtime/source | r2_ci_extended_result.h | 75e8807fa1afc73631544e4aa60aa157cf82d09a | 6809 bytes
 FULL_READ | runtime/source | r2_ci_extended_root_verify.h | ddbb509d79003122c93d8cf4af5735323d1e1673 | 13728 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_stage.h | fea172f546ba804febfae7b016136fd74a98e7c5 | 24654 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_stage_schema.h | a3c23fbcbe4bf0073bc0563a5d1c2bf0e69c722d | 6904 bytes
+FULL_READ | runtime/source | r2_ci_extended_stage.h | fea172f546ba804febfae7b016136fd74a98e7c5 | 24654 bytes
+FULL_READ | runtime/source | r2_ci_extended_stage_schema.h | a3c23fbcbe4bf0073bc0563a5d1c2bf0e69c722d | 6904 bytes
 PARTIAL (92-114: seal schema and immutability) | runtime/source | r2_ci_extended_state.h | cdc47eded10047f7c995b2f3af653fd11625122c | 44780 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_synthesis.h | 6d7d9792830e81ae5f2284211272631a92d42016 | 15042 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_transfer.h | adadc377eeb9c75ca96b689f39e4a02b244f2b11 | 29058 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_wire.h | 8e81794ce3aedb00ea04abbde334994116d54492 | 6759 bytes
+FULL_READ | runtime/source | r2_ci_extended_synthesis.h | 6d7d9792830e81ae5f2284211272631a92d42016 | 15042 bytes
+FULL_READ | runtime/source | r2_ci_extended_transfer.h | adadc377eeb9c75ca96b689f39e4a02b244f2b11 | 29058 bytes
+FULL_READ | runtime/source | r2_ci_extended_wire.h | 8e81794ce3aedb00ea04abbde334994116d54492 | 6759 bytes
 FULL_READ | runtime/source | r2_ci_formation_contract.h | 96f392a3942a286f82b876bdea7622bb37a76f44 | 3890 bytes
 FULL_READ | runtime/source | r2_ci_formation_model.h | c3ce4cbd9b4f571f15caaa522e1db9ad0f3d3e65 | 3422 bytes
 FULL_READ | runtime/source | r2_ci_formation_queue.h | 0b3a3a627881c002f133bc01e6256a8bbd2a9d41 | 8957 bytes
@@ -399,7 +410,7 @@ FULL_READ | runtime/source | r2_ci_inventory_state.h | 44c2ac3663323b119349e97cb
 NOT_REVIEWED | runtime/source | r2_ci_knowledge_attention.h | bc3a23263cd5ad2ec4c705216dcc1fda6a6a3023 | 13669 bytes
 NOT_REVIEWED | runtime/source | r2_ci_knowledge_intent.h | aff7d28397d76503a0fe11e5ff5511abc1637267 | 7914 bytes
 NOT_REVIEWED | runtime/source | r2_ci_knowledge_pending.h | b272b0c53d517fe0c1b9c15d9040a0cd8fd33994 | 21613 bytes
-NOT_REVIEWED | runtime/source | r2_ci_knowledge_result.h | 260938bf13640e6e1e2eb2d7a38e7989d84c0985 | 30471 bytes
+FULL_READ | runtime/source | r2_ci_knowledge_result.h | 260938bf13640e6e1e2eb2d7a38e7989d84c0985 | 30471 bytes
 FULL_READ | runtime/source | r2_ci_layout_guard.h | 7a49f22a6373eb856dfbda0ba2ccb560944a57e6 | 769 bytes
 FULL_READ | runtime/source | r2_ci_metacognition.h | 1d96823a67831190fb8084a3105c9f249c937930 | 6639 bytes
 FULL_READ | runtime/source | r2_ci_model_prompts.h | 191eed7037e3cb0f085d555718dbc97f19f40fc7 | 6773 bytes
@@ -428,7 +439,7 @@ FULL_READ | runtime/source | r2_ci_prepared_extended_build.h | 05e78e328cdf1cbf8
 FULL_READ | runtime/source | r2_ci_prepared_extended_fresh.h | d6d4021ffb476a6734959ba2ba23ae8fbf349dfb | 9090 bytes
 FULL_READ | runtime/source | r2_ci_prepared_extended_lane.h | 3321acaab472db7d51e01bf06d91814f9adf1d22 | 19986 bytes
 FULL_READ | runtime/source | r2_ci_prepared_extended_pool.h | 8d68424100d80fe3236976d0b683bde5a36cb429 | 5147 bytes
-NOT_REVIEWED | runtime/source | r2_ci_prepared_extended_transfer.h | 7f4a5e7f5f38f3b577c322c49b14e488b2e6b0f4 | 11049 bytes
+FULL_READ | runtime/source | r2_ci_prepared_extended_transfer.h | 7f4a5e7f5f38f3b577c322c49b14e488b2e6b0f4 | 11049 bytes
 NOT_REVIEWED | runtime/source | r2_ci_prepared_formation.h | 0bf3ff381e5349b84385445e014faeaec730b95b | 11092 bytes
 NOT_REVIEWED | runtime/source | r2_ci_prepared_formation_input.h | 7ef47cee117a905897d1480ff79071815b9feb75 | 6258 bytes
 NOT_REVIEWED | runtime/source | r2_ci_prepared_formation_lane.h | ce3c861772acded0732d9affaa59478d5278e2fd | 10094 bytes
@@ -464,7 +475,7 @@ FULL_READ | runtime/source | r2_ci_prepared_write.h | ae7e2447fbb4caaf5cd8499e89
 FULL_READ | runtime/source | r2_ci_prospective.h | 5f10ed813d42e1dc8a5c713a0b594c33320c4fef | 12090 bytes
 FULL_READ | runtime/source | r2_ci_prospective_scan.h | d0cf2accf7968891fed2ad6f72ec227fdd720eb4 | 7873 bytes
 FULL_READ | runtime/source | r2_ci_reasoning_basis.h | 7e7f52d4d58328db949080809d213a97a032762d | 1681 bytes
-PARTIAL (extended attention call paths near 613 and 883) | runtime/source | r2_ci_reasoning_model.h | a6e10821d91987ba9f23dff265668c74dd162672 | 58740 bytes
+PARTIAL (580-680,850-928: input preparation, extended offer and post-inference revalidation; earlier attention trace) | runtime/source | r2_ci_reasoning_model.h | a6e10821d91987ba9f23dff265668c74dd162672 | 58740 bytes
 NOT_REVIEWED | runtime/source | r2_ci_reasoning_pending.h | d3b930a551338488a444c3480bba5594d9d5ddb9 | 23742 bytes
 PARTIAL (retry preflight call location 594) | runtime/source | r2_ci_reasoning_receipt.h | b24eac878dab77dc724020e433c47764adc9a103 | 40286 bytes
 FULL_READ | runtime/source | r2_ci_reasoning_visit.h | 0002cabd2dd55a8ce0d2c89097b13b3c64327e72 | 4357 bytes
@@ -476,7 +487,7 @@ FULL_READ | runtime/source | r2_ci_resolve.h | 9f069c6bc00ff879a580ba5ab20ab5eea
 FULL_READ | runtime/source | r2_ci_revision.h | 4c3a1151ac67e73e7b8ef5511f67a1f720c54116 | 16074 bytes
 FULL_READ | runtime/source | r2_ci_runtime.h | 3a3b505d6380ef33aaa49e048dd51a2d65014b95 | 13664 bytes
 FULL_READ | runtime/source | r2_ci_scheduler_runtime.h | 9c7f7eb1f2e3be94479d5f93dc2510f9cafea0c8 | 66372 bytes
-NOT_REVIEWED | runtime/source | r2_ci_stage_sql.h | 8fce5c3b28ea2d219dce04191a245577133895fe | 4184 bytes
+FULL_READ | runtime/source | r2_ci_stage_sql.h | 8fce5c3b28ea2d219dce04191a245577133895fe | 4184 bytes
 FULL_READ | runtime/source | r2_ci_store_paths.h | 8ac64d79adfea784c8c22e67158caca91ada7b64 | 8306 bytes
 FULL_READ | runtime/source | r2_ci_thread.h | 8945f3c3ec85f030586dd765817712de08c52745 | 16937 bytes
 FULL_READ | runtime/source | r2_ci_thread_owner.h | db63dcf4e719d765207735f15a1e1290cd8703d8 | 9702 bytes
@@ -818,4 +829,4 @@ NOT_REVIEWED | test/experiment | tests/test_database_preflight.py | 5b4b86533382
 NOT_REVIEWED | maintenance tool | tools/audit_r2_databases.py | dcc63762c0aa9b706f55f18e733c22b9150abdf5 | 96968 bytes
 NOT_REVIEWED | maintenance tool | tools/r2_install_root_bootstrap.sh | 2d22c575b529e025b7940d57eae8ef982f5ae3dd | 31018 bytes
 
-END OF CURRENT REVIEW — AUDIT INCOMPLETE. Six confirmed source-level defects (four performance, one comparative measurement, one recovery-status) and three conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
+END OF CURRENT REVIEW — AUDIT INCOMPLETE. Six confirmed source-level defects (four performance, one comparative measurement, one recovery-status) and four conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
