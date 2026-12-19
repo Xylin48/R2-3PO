@@ -1,0 +1,70 @@
+name: Extract verified candidate replay ranges newly available for review
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-review-ready-replay-next.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review_input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: bcb49576bf6de77c9f53cbc1a8c2078782ac745b
+          persist-credentials: false
+      - name: Bind retained requests and responses using the original quality recorder
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stage="$RUNNER_TEMP/r2-first-wave"
+          mkdir -p "$stage"/{source,segments}
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17306685399/zip" > source.zip
+          printf '%s  %s\n' ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044 source.zip | sha256sum -c -
+          unzip -q source.zip
+          tar -xf phase-g-recall-diagnostic-8724.tar.xz -C source
+          gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50485240637/artifacts?per_page=50" > manifest.json
+          while read -r row; do
+            name=$(jq -r .name <<< "$row")
+            id=$(jq -r .id <<< "$row")
+            digest=$(jq -r .digest <<< "$row")
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "segments/$name.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "segments/$name.zip" | sha256sum -c -
+            unzip -q "segments/$name.zip" -d "segments/$name"
+          done < <(jq -c '.artifacts[] | select(.expired == false and (.name | startswith("r2-diagnostic-replay-shard-")) and (.name | test("-(2|3)$") | not))' manifest.json)
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import json
+          from r2_cognitive_model_replay import load_matrix, sha256
+          from r2_cognitive_model_quality import assemble_packet
+          def read(root,name):
+              path,=root.rglob(name)
+              return path.read_bytes()
+          source,jobs=load_matrix(Path("source/run"))
+          assert len(jobs)==140
+          for root in sorted(p for p in Path("segments").iterdir() if p.is_dir()):
+              bounds=json.loads(read(root,"range.json"))
+              first,end=bounds["first"],bounds["end"]
+              assert 16<=first<end<=140 and end-first<=8 and bounds["total"]==140
+              summary, replies=read(root,"replay-summary.json"),read(root,"model-replies.jsonl")
+              model=json.loads(summary)["model"]
+              assert model["digest"]=="46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e"
+              assert all(bounds[k]==v for k,v in source.items())
+              result=assemble_packet(source,jobs[first:end],json.loads(summary),[json.loads(line) for line in replies.splitlines()],sha256(summary),sha256(replies))
+              for ordinal,row in enumerate(result["records"],first):
+                  ev=row["evidence"]
+                  messages=ev["request"]["messages"]
+                  pocket=[]
+                  for msg in messages:
+                      lines=msg["content"].splitlines()
+                      for position,line in enumerate(lines):
+                          if msg["role"]=="system" and line.strip() == "POCKETS:":
+                              pocket.extend(lines[max(0,position-1):position+3])
+                  tail=[{"role":msg["role"],"content":msg["content"]} for msg in messages if msg["role"]!="system"][-3:]
+                  print(json.dumps({"ordinal":ordinal,"id":row["id"],"scenario":ev["scenario"],"layout":ev["layout"],"source":ev["native_sources"],"checks":ev["context_checks"],"tail":tail,"pocket":pocket,"reply":ev["response"]["message"]["content"]},ensure_ascii=True))
+          PY
