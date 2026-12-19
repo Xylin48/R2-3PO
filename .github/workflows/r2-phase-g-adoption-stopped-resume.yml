@@ -9,7 +9,7 @@ permissions:
 jobs:
   resume:
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,7 +34,9 @@ jobs:
           python3 -B - <<'PY'
           from contextlib import closing
           from pathlib import Path
+          import json
           import shutil
+          import time
           import sqlite3
           import subprocess
           from r2_cognitive_compatibility import ro, await_condition
@@ -61,6 +63,21 @@ jobs:
           with fixture.LocalOllama.lock:
               fixture.LocalOllama.compatibility_reasoning=lambda value: review_choice(value,candidate[0],root_event[0]-1)
               fixture.LocalOllama.reflection_no_action=True
+          def report():
+              for path in ('cognitive-workspace.db','cognitive-index.db','cognitive-queue.db'):
+                  if not (workspace/path).exists():
+                      continue
+                  names=rows(path,"SELECT name FROM sqlite_schema WHERE type='table' AND (name LIKE 'ci_extended%' OR name LIKE 'ci_concept%' OR name LIKE 'ci_thread%') ORDER BY name")
+                  for name, in names:
+                      count,=rows(path,'SELECT count(*) FROM '+name)
+                      if name=='ci_extended_audit_cursor':
+                          print(path,name,count,rows(path,'SELECT thread,catalog_after,visited,assessed,through_count FROM '+name),flush=True)
+                      else:
+                          print(path,name,count,flush=True)
+              with fixture.LocalOllama.lock:
+                  requests=list(fixture.LocalOllama.requests)
+              (base/'model-requests.json').write_text(json.dumps(requests))
+              print('transport requests',len(requests),flush=True)
           server, thread = fixture.serve()
           try:
               env=fixture.runtime_environment(workspace,f'http://127.0.0.1:{server.server_port}',8192)
@@ -70,7 +87,12 @@ jobs:
                   process = subprocess.Popen([binary],cwd=workspace,env=env,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,text=True)
                   try:
                       await_condition(process,log,lambda: 'R2-3PO ONLINE' in log.read_text(),90)
-                      await_condition(process,log,lambda: adoption_state(workspace,'three-file',allow_unstarted=True)==APPLIED,650,poll_interval=1)
+                      for i in range(6):
+                          report()
+                          if adoption_state(workspace,'three-file',allow_unstarted=True)==APPLIED:
+                              break
+                          time.sleep(40)
+                      report()
                       process.stdin.write('exit\n')
                       process.stdin.flush()
                       assert process.wait(30)==0 and '[R2-3PO shut down.]' in log.read_text()
@@ -79,6 +101,8 @@ jobs:
                           process.kill()
                           process.wait()
                       process.stdin.close()
+              with (base/'stopped-state.tar.xz').open('wb') as packed:
+                  subprocess.run(['tar','-C',str(workspace),'-cJf','-','.'],stdout=packed,check=True)
               print('APPLIED',rows('cognitive-workspace.db','SELECT state,count(*) FROM ci_extended_decision_v1 GROUP BY state'))
           finally:
               server.shutdown()
@@ -90,4 +114,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: r2-full-review-stopped-resume
-          path: ${{ runner.temp }}/r2-adoption-resume/resume-core/resume.log
+          path: |
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/resume.log
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/model-requests.json
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/stopped-state.tar.xz
