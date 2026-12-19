@@ -122,7 +122,7 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     R2CIPreparedExtendedBuildStatus status=R2_CI_PREPARED_EXT_BUILD_ERROR;
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
-    R2CIExtendedOffer offer={0};int ki=0,wi=0,committed=0,cleanup=0;
+    R2CIExtendedOffer offer={0};int ki=0,wi=0,cleanup=0;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_tx(source,knowledge,&p->manifest,&before) ||
@@ -152,7 +152,6 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
         !r2_ci_delivery_equal(&initial.delivery,&checked.delivery)) goto done;
     if(modified) {
         if(sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work)) goto done;
-        committed=1;
     }
     status=n;
 done:
@@ -161,7 +160,8 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
-    if(cleanup) return committed?R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED:R2_CI_PREPARED_EXT_BUILD_ERROR;
+    /* Cleanup failure is independent of whether the workspace committed. */
+    if(cleanup) return R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED;
     if(status==R2_CI_PREPARED_EXT_BUILD_OFFER) *out=offer;
     return status;
 }

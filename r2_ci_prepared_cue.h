@@ -49,12 +49,14 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_step(R2CIPreparedConnecti
     if(!r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_CUE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CUE_YIELDED;
     R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
-    if(state==R2_CI_PREPARED_OPEN_INVALID) return R2_CI_PREPARED_CUE_ERROR;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
+        R2_CI_PREPARED_CUE_ERROR:R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CUE_WAIT;
     R2CIPreparedCueContext select={.manifest=&p->manifest,.semantic=-1};
     R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
         r2_ci_prepared_cue_select_callback,&select);
-    if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
+    if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
+        return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(rc!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_CUE_ERROR;
     out->selection_committed=1;out->selected=select.value;
     if(select.value.bootstrap) return R2_CI_PREPARED_CUE_PROGRESS;
@@ -62,7 +64,8 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_step(R2CIPreparedConnecti
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CUE_YIELDED;
     R2CIPreparedCueContext apply={.manifest=&p->manifest,.candidate=select.value.candidate,.semantic=-1};
     rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_apply_callback,&apply);
-    if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED) return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
+    if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
+        return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(rc==R2_CI_PREPARED_WRITE_FAILED && apply.semantic==1) return R2_CI_PREPARED_CUE_RETRY;
     if(rc!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_CUE_ERROR;
     out->application_committed=1;out->applied=apply.value;return R2_CI_PREPARED_CUE_PROGRESS;
