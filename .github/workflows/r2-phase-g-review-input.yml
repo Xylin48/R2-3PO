@@ -1,0 +1,62 @@
+name: Read candidate-only pinned-model replies for independent review
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-review-input.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review-input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    steps:
+      - name: Fetch the exact replay receipt after local inference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-real-review"
+          mkdir "$stage"
+          cd "$stage"
+          for i in {1..200}; do
+            job=$(gh api "/repos/$GITHUB_REPOSITORY/actions/jobs/155758625120")
+            [[ $(jq -r .status <<< "$job") != completed ]] || break
+            sleep 45
+          done
+          archives=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50479619911/artifacts")
+          row=$(jq -ce '.artifacts[] | select(.name == "r2-phase-g-candidate-diagnostic-model-replay" and .expired == false)' <<< "$archives")
+          id=$(jq -r .id <<< "$row")
+          digest=$(jq -r .digest <<< "$row")
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > replay.zip
+          printf '%s  %s\n' "${digest#sha256:}" replay.zip | sha256sum -c -
+          unzip -q replay.zip
+          find . -name replay-summary.json -exec jq -c '{status,completed_requests,planned_requests, model,failure,in_flight}' {} \;
+          review=$(find . -name review-unscored.json -type f -print -quit)
+          if [[ -n "$review" ]]; then
+            python3 - "$review" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text())
+          for key, rows in data.items():
+              if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict) or 'evidence' not in rows[0]:
+                  continue
+              for ordinal, row in enumerate(rows):
+                  ev = row['evidence']
+                  req = ev['request']
+                  msg = req['messages']
+                  previous = [m['content'] for m in msg if m['role'] == 'user'][-2:]
+                  relevant = []
+                  if ev['scenario'] == 'modeled_state':
+                      for item in msg:
+                          if item['role'] != 'system':
+                              continue
+                          lines = item['content'].splitlines()
+                          for i, line in enumerate(lines):
+                              if 'POCKET' in line.upper():
+                                  relevant.extend(lines[max(i - 1, 0):i + 8])
+                  print(json.dumps({'ordinal':ordinal,'id':row['id'],'layout':ev['layout'],'scenario':ev['scenario'],
+                        'axes':list(row['ratings']),'dialogue':previous,'native_sources':ev['native_sources'],
+                        'reality':relevant,'response':ev['response']['message']['content']}))
+          PY
+          fi
