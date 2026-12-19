@@ -81,6 +81,7 @@ typedef struct {
     unsigned ticks_until_intent,intent_lane;
     int64_t pending_after,pending_through,formation_after,formation_through,knowledge_after,knowledge_through;
     R2CIRecurrentCursor candidates,history_candidates,inventory_candidates;
+    int epoch_drain_turn; /* alternate a pending-stamp page with normal history work */
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t extended_after,extended_through;
     int extended_turn, resume_extended_enabled, resume_extended_due;
@@ -101,6 +102,7 @@ typedef struct {
     int64_t intent_id;
     R2CIReasoningState intent_state;
     R2CIKnowledgeIntentState knowledge_state;
+    int epoch_drain; /* a durable invalidation page, not native/history coverage */
     R2CIHistoryResult history_result;
     R2CIHistoryScan history;
     R2CIHistoryReduceResult reduction_result;
@@ -570,6 +572,22 @@ static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t
 static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourceReader read,void *source,
     int64_t now,R2CIYield yield,void *yield_ctx,R2CISchedulerReport *out)
 {
+    if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
+    if(!s->epoch_drain_turn) {
+        int pending=r2_ci_epoch_pending_has(s->index);
+        if(pending<0) return -1;
+        if(pending) {
+            if(yield && yield(yield_ctx)) return R2_CI_INTENT_YIELDED;
+            /* The ordinary scheduler owns this index and has already
+               established its binding. Fence it again before the write. */
+            R2CITurnIndexBinding owner={.target=&s->recurrent.maintenance.target,
+                .journal=&s->recurrent.maintenance.journal};
+            int n=r2_ci_epoch_drain_using(s->index,r2_ci_turn_index_bound,&owner);
+            if(n<0) return -1;
+            if(n) {s->epoch_drain_turn=1;out->epoch_drain=1;return 1;}
+        }
+    }
+    s->epoch_drain_turn=0;
     int64_t id=0;
     R2CIRecurrentCursor before=s->history_candidates;
     int visit=r2_ci_scheduler_candidate_visit(s->index,&s->history_candidates,&id);

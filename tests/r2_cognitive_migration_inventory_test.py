@@ -38,7 +38,7 @@ class MigrationInventoryTests(unittest.TestCase):
         fks = declared_foreign_keys(tables)
         self.assertEqual(source_receipt(ROOT)["status"], "matched")
         self.assertEqual({role: len(t) for role, t in tables.items()},
-                         {"workspace": 45, "queue": 4, "index": 53})
+                         {"workspace": 45, "queue": 4, "index": 54})
         self.assertEqual({role: len(f) for role, f in fks.items()},
                          {"workspace": 54, "queue": 1, "index": 51})
         for role, count in (("workspace", (16, 101)), ("queue", (2, 0)), ("index", (20, 73))):

@@ -29,6 +29,7 @@ typedef struct {
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t formation_after,formation_through;
     R2CIRecurrentCursor history_candidates,inventory_candidates;
+    int epoch_drain_turn;
     R2CISingleDeliverySweep flights[R2_CI_EXTENDED_FLIGHTS];
     unsigned flight_next;
     int discover_first;
@@ -50,6 +51,7 @@ typedef struct {
     R2CIFormationNext formation_state;
     R2CIFormationInput formation_input;
     int64_t candidate;
+    int epoch_drain;
     R2CIHistoryResult history_state;
     R2CIHistoryReduceResult reduction_state;
     R2CIHistoryScan history;
@@ -252,6 +254,20 @@ static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleSched
 static inline int r2_ci_single_file_history_inventory_visit(R2CISingleScheduler *s,int inventory,
     R2CISourceReader read,void *source,int64_t now,R2CIYield yield,void *yield_ctx,R2CISingleSchedulerReport *out)
 {
+    if(!inventory) {
+        if(yield && yield(yield_ctx)) return 2;
+        if(!s->epoch_drain_turn) {
+            int pending=r2_ci_epoch_pending_has(s->db);
+            if(pending<0) return -1;
+            if(pending) {
+                if(yield && yield(yield_ctx)) return 2;
+                int n=r2_ci_epoch_drain_using(s->db,r2_ci_single_file_index_layout,&s->expected);
+                if(n<0) return -1;
+                if(n) {s->epoch_drain_turn=1;out->epoch_drain=1;return 1;}
+            }
+        }
+        s->epoch_drain_turn=0;
+    }
     R2CIRecurrentCursor *cursor=inventory?&s->inventory_candidates:&s->history_candidates;
     R2CIRecurrentCursor before=*cursor,after=before;
     int64_t id=0;

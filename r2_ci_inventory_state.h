@@ -15,11 +15,11 @@
 #define R2_CI_INV_REF(ROW) "(SELECT id FROM ci_ref WHERE " R2_CI_INV_REF_KEY(ROW) ")"
 #define R2_CI_INV_REFS "(SELECT id FROM ci_ref WHERE " R2_CI_INV_REF_KEY("old") " OR " R2_CI_INV_REF_KEY("new") ")"
 #define R2_CI_INV_DEPENDENTS(REFS) \
-    "INSERT INTO ci_inventory_extra_epoch(candidate,serial) SELECT candidate," R2_CI_INV_SERIAL " FROM (" \
-    "SELECT id AS candidate FROM ci_candidate WHERE subject IN " REFS \
-    " UNION SELECT id FROM ci_candidate WHERE object IN " REFS \
-    " UNION SELECT candidate FROM ci_candidate_cue WHERE source IN " REFS \
-    ") WHERE 1 ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial;"
+    "INSERT INTO ci_revision_epoch_pending(kind,ref,serial,after_candidate) SELECT 2,id," R2_CI_INV_SERIAL ",0 FROM ci_ref " \
+    "WHERE id IN " REFS " AND (EXISTS(SELECT 1 FROM ci_candidate WHERE subject=ci_ref.id) " \
+    "OR EXISTS(SELECT 1 FROM ci_candidate WHERE object=ci_ref.id) " \
+    "OR EXISTS(SELECT 1 FROM ci_candidate_cue WHERE source=ci_ref.id)) " \
+    "ON CONFLICT(kind,ref) DO UPDATE SET serial=excluded.serial,after_candidate=0;"
 #define R2_CI_INV_OFFER(ROW) \
     "INSERT INTO ci_inventory_extra_epoch(candidate,serial) SELECT DISTINCT candidate," R2_CI_INV_SERIAL \
     " FROM ci_candidate_cue WHERE queue=" ROW ".queue AND offer=" ROW ".offer ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial;"
@@ -72,6 +72,9 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "PRIMARY KEY(candidate,source));"
         "CREATE INDEX IF NOT EXISTS main.ci_inventory_source_page ON ci_inventory_source(candidate,epoch,source);"
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_cue_offer ON ci_candidate_cue(queue,offer,candidate);"
+        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_insert;"
+        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_delete;"
+        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_update_v2;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_insert AFTER INSERT ON ci_source_revision "
         "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("new")) " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_delete AFTER DELETE ON ci_source_revision "
@@ -134,6 +137,9 @@ static inline int r2_ci_inventory_boundary_tx(sqlite3 *db,int64_t candidate,R2CI
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if(!found) return 0;
+    int64_t epoch=0;
+    if(r2_ci_epoch_pending_max_tx(db,2,candidate,v.epoch,&epoch)) return -1;
+    v.epoch=epoch;
     int older=0;
     if(r2_ci_candidate_window_tx(db,candidate,&before,&v.classification_through) ||
         r2_ci_cue_coverage_tx(db,candidate,&v.pending,&older)) return -1;

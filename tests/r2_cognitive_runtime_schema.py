@@ -58,7 +58,7 @@ DECLARATIONS = {
         ("r2_ci_formation_result.h", "r2_ci_formation_index_init", "ci_formation_result"),
         ("r2_ci_candidate_cues.h", "r2_ci_candidate_cues_init", "ci_candidate_cue"),
         ("r2_ci_cue_reconcile.h", "r2_ci_cue_reconcile_init", "ci_cue_event ci_cue_reconcile_state ci_cue_reconcile_candidate"),
-        ("r2_ci_history_epoch.h", "r2_ci_history_epoch_init", "ci_history_epoch ci_history_epoch_barrier ci_history_candidate_epoch"),
+        ("r2_ci_history_epoch.h", "r2_ci_history_epoch_init", "ci_history_epoch ci_history_epoch_barrier ci_history_candidate_epoch ci_revision_epoch_pending"),
         ("r2_ci_history_focus.h", "r2_ci_history_focus_init", "ci_history_focus"),
         ("r2_ci_history_rotation.h", "r2_ci_history_rotation_init", "ci_history_rotation_pass ci_history_rotation_root"),
         ("r2_ci_history_reduce.h", "r2_ci_history_reduce_init", "ci_history_reduction"),

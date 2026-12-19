@@ -8,6 +8,7 @@
  * native pass requests it. The original 900-second cadence is retained. */
 typedef struct {
     R2CIRecurrentCursor candidates,history,inventory;
+    int epoch_drain_turn;
 } R2CIPreparedMaintenanceVisits;
 typedef enum {
     R2_CI_PREPARED_MAINT_CANDIDATE=1,R2_CI_PREPARED_MAINT_HISTORY,R2_CI_PREPARED_MAINT_INVENTORY
@@ -19,7 +20,7 @@ typedef struct {
     R2CIHistoryReduction reduction;
     R2CIInventoryState catalog;
     R2CIInventoryNativeState inventory;
-    int created,existing,reduced,catalogued;
+    int created,existing,reduced,catalogued,epoch_drain;
 } R2CIPreparedMaintenanceReport;
 typedef struct {
     R2CIPreparedConnections *p;
@@ -46,6 +47,14 @@ static inline int r2_ci_prepared_history_due_read(sqlite3 *index,void *context)
     c->repeat=found==1 && c->complete && c->now>=last.completed_at && c->now-last.completed_at>=900;
     return 0;
 }
+typedef struct {const R2CIPreparedManifest *manifest;int result;} R2CIPreparedEpochDrain;
+static inline int r2_ci_prepared_epoch_drain_callback(sqlite3 *db,void *context)
+{
+    R2CIPreparedEpochDrain *c=context;
+    if(!r2_ci_prepared_knowledge_bound_tx(db,c->manifest)) return -1;
+    c->result=r2_ci_epoch_drain_owned_tx(db);
+    return c->result<0?-1:0;
+}
 static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CIPreparedConnections *p,
     const size_t quota[5],R2CIPreparedMaintenanceVisits *visits,R2CIPreparedMaintenanceLane lane,
     int64_t now,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,R2CIPreparedMaintenanceReport *out)
@@ -54,6 +63,26 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
     *out=(R2CIPreparedMaintenanceReport){0};
     if(!quota || !visits || now<0 || !read || lane<R2_CI_PREPARED_MAINT_CANDIDATE ||
         lane>R2_CI_PREPARED_MAINT_INVENTORY || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_MAINT_ERROR;
+    if(lane==R2_CI_PREPARED_MAINT_HISTORY) {
+        if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
+        if(!visits->epoch_drain_turn) {
+            int pending=r2_ci_epoch_pending_has(p->knowledge);
+            if(pending<0) return R2_CI_PREPARED_MAINT_ERROR;
+            if(pending) {
+                R2CIPreparedMaintenanceStatus cut=r2_ci_prepared_maint_cut(p);
+                if(cut!=R2_CI_PREPARED_MAINT_PROGRESS) return cut;
+                if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
+                R2CIPreparedEpochDrain drain={.manifest=&p->manifest,.result=-1};
+                R2CIPreparedWriteResult n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+                    r2_ci_prepared_epoch_drain_callback,&drain);
+                if(n==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED ||
+                    n==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;
+                if(n!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_MAINT_ERROR;
+                if(drain.result) {visits->epoch_drain_turn=1;out->epoch_drain=1;return R2_CI_PREPARED_MAINT_PROGRESS;}
+            }
+        }
+        visits->epoch_drain_turn=0;
+    }
     R2CIRecurrentCursor *cursor=lane==R2_CI_PREPARED_MAINT_CANDIDATE?&visits->candidates:
         lane==R2_CI_PREPARED_MAINT_HISTORY?&visits->history:&visits->inventory;
     R2CIRecurrentCursor before=*cursor;

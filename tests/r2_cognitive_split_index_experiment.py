@@ -31,9 +31,17 @@ EPISODIC = frozenset(
 
 
 def placement(catalog):
-    if len(catalog["tables"]) != 53 or not EPISODIC <= set(catalog["tables"]):
+    original_tables = set(catalog["tables"])
+    pending_epochs = "ci_revision_epoch_pending" in original_tables
+    if len(catalog["tables"]) != (54 if pending_epochs else 53) or not EPISODIC <= original_tables:
         raise ValueError("unexpected prepared index table inventory")
-    knowledge = set(catalog["tables"]) - EPISODIC
+    knowledge = original_tables - EPISODIC
+    if pending_epochs:
+        # The new queue belongs exclusively to the existing semantic
+        # index/knowledge owner, never to the episodic capture role.
+        from r2_cognitive_runtime_schema import declared_tables
+        if original_tables != set(declared_tables()["index"]):
+            raise ValueError("unexpected deferred epoch index inventory")
     partition = index_partition(catalog, knowledge)
     dependencies = {
         "unresolved_foreign_keys", "cross_file_views", "unresolved_views",
@@ -51,6 +59,25 @@ def placement(catalog):
     if len(crossings) != 79 or len(relocated) != 17 or any(
             edge["trigger_owner"] not in TABLES or edge["target"] not in knowledge for edge in crossings):
         raise ValueError("unexpected prepared cross-role trigger")
+    if pending_epochs:
+        # The six existing revision programs still cross into the same
+        # semantic owner. Their per-candidate UPSERT target is replaced
+        # by the reference-key queue; no new authority or crossing is
+        # inferred from a changed table count.
+        revision_programs = {
+            "ci_hist_epoch_v2_revision_insert", "ci_hist_epoch_v2_revision_delete",
+            "ci_hist_epoch_v3_revision_update", "ci_inventory_revision_insert",
+            "ci_inventory_revision_delete", "ci_inventory_revision_update_v2",
+        }
+        queue_accesses = {(edge["source"], edge["operation"]) for edge in crossings
+                          if edge["target"] == "ci_revision_epoch_pending"}
+        if queue_accesses != {(program, operation) for program in revision_programs
+                              for operation in ("insert", "read", "update")}:
+            raise ValueError("deferred epoch trigger ownership differs")
+        if any(edge["source"] in revision_programs and
+               edge["target"] in ("ci_history_candidate_epoch", "ci_inventory_extra_epoch")
+               for edge in crossings):
+            raise ValueError("revision trigger retained synchronous candidate fanout")
     role_tables = {"episodic": EPISODIC, "knowledge": knowledge | set(TABLES)}
     role_triggers = {}
     for trigger, owner in catalog["triggers"].items():
