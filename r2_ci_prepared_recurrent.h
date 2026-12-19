@@ -37,7 +37,7 @@ typedef struct {
     R2CIPreparedDeliveryResult projection;
     R2CIPreparedConceptStatus concept;
     int64_t selected_thread;
-    int recovered_projection,maintenance_projection_wait;
+    int recovered_projection,maintenance_projection_wait,projection_only;
     size_t maintenance_claims;
 } R2CIPreparedRecurrentReport;
 
@@ -215,7 +215,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedC
         return R2_CI_PREPARED_TICK_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_TICK_YIELDED;
     R2CIPreparedTickStatus rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,out);
-    if(rc!=R2_CI_PREPARED_TICK_IDLE) return rc;
+    if(rc!=R2_CI_PREPARED_TICK_IDLE) {
+        out->projection_only=1;
+        return rc;
+    }
     s->projection_idle_probes++;
     out->step.lane=lane;
     rc=R2_CI_PREPARED_TICK_IDLE;

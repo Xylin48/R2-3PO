@@ -187,13 +187,24 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         !r2_ci_prepared_source_state_valid(&s->core.source) ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
     if(yield && yield(yield_ctx)) return out->status=R2_CI_PREPARED_TICK_YIELDED;
-    R2CIPreparedTickStatus rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&out->recurrent);
-    if(rc!=R2_CI_PREPARED_TICK_IDLE) {
-        out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;
+    const int feed_due=!s->core.source.attached && !s->ticks_until_feed;
+    const int recent_due=s->recent_due && (s->core.source.attached || s->core.source.recent.id);
+    const int extended_due=!s->core.host_reasoning_disabled && s->extended_due;
+    const int intent_due=!s->core.host_reasoning_disabled && !s->ticks_until_intent;
+    const int gap_due=!s->ticks_until_gap;
+    const int outer_visit=feed_due || recent_due || extended_due || intent_due || gap_due;
+    R2CIPreparedTickStatus rc;
+    /* The recurrent owner already checks projection before using any
+     * role. Probe here only when an outer lane can run before it. */
+    if(outer_visit) {
+        rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&out->recurrent);
+        if(rc!=R2_CI_PREPARED_TICK_IDLE) {
+            out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;
+        }
+        s->observation.probes.projection_idle++;
     }
-    s->observation.probes.projection_idle++;
     R2CICoordinator *owner=&s->core.recurrent.maintenance;
-    if(!s->core.source.attached && !s->ticks_until_feed) {
+    if(feed_due) {
         out->lane=R2_CI_PREPARED_SCHED_FEED;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_feed(p,owner,&s->core.source,
             bounds,native,yield,yield_ctx,&out->source));
@@ -202,7 +213,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
             s->ticks_until_feed=feed_interval;
         return out->status=rc;
     }
-    if(s->recent_due && (s->core.source.attached || s->core.source.recent.id)) {
+    if(recent_due) {
         out->lane=R2_CI_PREPARED_SCHED_RECENT;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_recent(p,owner,&s->core.source,
             bounds,read,discovery,native,yield,yield_ctx,&out->source));
@@ -213,7 +224,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
         s->observation.probes.recent_idle++;
     }
-    if(!s->core.host_reasoning_disabled && s->extended_due) {
+    if(extended_due) {
         int active=r2_ci_prepared_extended_pool_active(&s->extended);
         if(active<0) return out->status;
         if(active) {
@@ -227,7 +238,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         s->observation.probes.resume_empty++;
     }
     int idle_gap_probe=0;
-    if(!s->ticks_until_gap) {
+    if(gap_due) {
         out->lane=R2_CI_PREPARED_SCHED_GAP;
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_gap(p,owner,&s->core.source,
             bounds,read,native,yield,yield_ctx,&out->source));
@@ -238,7 +249,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         idle_gap_probe=1;
         s->observation.probes.gap_idle++;
     }
-    if(!s->core.host_reasoning_disabled && !s->ticks_until_intent) {
+    if(intent_due) {
         out->lane=R2_CI_PREPARED_SCHED_INTENT;
         rc=r2_ci_prepared_scheduler_intent(p,s,read,native,now,yield,yield_ctx,out);
         if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
@@ -248,7 +259,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     }
     out->lane=R2_CI_PREPARED_SCHED_RECURRENT;
     rc=r2_ci_prepared_recurrent_step(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,&out->recurrent);
-    if(out->recurrent.recovered_projection) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
+    if(out->recurrent.projection_only) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
+    if(!outer_visit && out->recurrent.step.lane) s->observation.probes.projection_idle++;
     if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
     if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || rc==R2_CI_PREPARED_TICK_ERROR)
         return out->status=rc;
