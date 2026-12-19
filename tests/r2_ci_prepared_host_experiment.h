@@ -217,6 +217,7 @@ static int r2_prepared_host_reasoning_tick_impl(R2PreparedHostExperiment *h,uint
             &in,root,r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,&saved);
         if(rc==R2_CI_PREPARED_REASON_SAVE_COMMITTED) {
             metric->accepted++;
+            if(r2_cognitive_extended_review_continues(&in,&saved)) h->extended_slices_left=R2_CI_TICK_MAX;
             fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);
         } else fprintf(stderr,"[R2 Cognitive] Prepared concept reasoning checkpoint not committed (result %d).\n",(int)rc);
     }

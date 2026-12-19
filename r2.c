@@ -17931,6 +17931,11 @@ static int r2_cognitive_turn_discovery(void *opaque,R2EvidenceOwner owner,
     return r2_log_turn_discovery_page(after,through,limit,out);
 }
 
+static int r2_cognitive_extended_review_continues(const R2CIReasoningInput *input,const R2CIThread *saved)
+{
+    return input->extended.progress.session.start && saved->state==R2_CI_THREAD_SUSPENDED;
+}
+
 #if defined(R2_TEST_SINGLE_LAYOUT)
 #include "tests/r2_ci_single_host_experiment.h"
 #elif defined(R2_TEST_PREPARED_LAYOUT)
@@ -18014,6 +18019,8 @@ static int r2_cognitive_reasoning_tick_impl(R2CISchedulerRuntime *runtime,
                 r2_ci_owner_reader, NULL, &saved);
             if (rc == R2_CI_CONCEPT_OK) {
                 metric->accepted++;
+                if (r2_cognitive_extended_review_continues(&input,&saved))
+                    runtime->extended_slices_left = R2_CI_TICK_MAX;
                 fprintf(stderr, "[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64
                     " committed%s.\n", saved.id, saved.version,
                     decision.polarity ? "; classification pending delivery" :
@@ -18192,7 +18199,6 @@ static void *post_turn_scheduler(void *opaque)
     int64_t last_cognitive_failed_id = 0;
     R2CIDeliveryFault last_cognitive_delivery_fault = {0};
     int formation_first = 1, cognitive_maintenance_due = 0;
-    unsigned extended_slices_left = 0;
     uint64_t last_cognitive_attempt = 0;
     const char *trace_setting = getenv("R2_COGNITIVE_SCHEDULER_TRACE");
     const int cognitive_trace = trace_setting && !strcmp(trace_setting,"1");
@@ -18246,7 +18252,7 @@ static void *post_turn_scheduler(void *opaque)
                 continue;
             }
             const uint64_t cognitive_started = r2_log_elapsed_ms();
-            if (extended_slices_left) extended_slices_left--;
+            if (cognitive.extended_slices_left) cognitive.extended_slices_left--;
             const R2CIOptionalCount *reasoning =
                 &cognitive.observation.optional[R2_CI_OPTIONAL_REASONING];
             const uint64_t before_preparation = reasoning->preparation_progress;
@@ -18290,7 +18296,7 @@ static void *post_turn_scheduler(void *opaque)
                  * flight exists. Keep rotating through an empty
                  * discovery round only while recent progress is known. */
                 if (report.extended_progress)
-                    extended_slices_left = report.extended_progress > 0 ? R2_CI_TICK_MAX : 0;
+                    cognitive.extended_slices_left = report.extended_progress > 0 ? R2_CI_TICK_MAX : 0;
                 if (cognitive_trace) r2_ci_scheduler_metrics_record(&cognitive_metrics,result,&report);
                 /* Report state transitions rather than emit one warning per second. */
                 int issue = result == R2_CI_SCHED_ERROR ? 1 :
@@ -18343,7 +18349,7 @@ static void *post_turn_scheduler(void *opaque)
                     break;
                 turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
                 if (!turn_backlog && !r2_ci_scheduler_has_extended_delivery(&cognitive) &&
-                    !extended_slices_left && !r2_ci_concept_source_pending(&cognitive.recurrent.selection))
+                    !cognitive.extended_slices_left && !r2_ci_concept_source_pending(&cognitive.recurrent.selection))
                     break;
             }
             const uint64_t cognitive_finished = r2_log_elapsed_ms();
@@ -18351,7 +18357,7 @@ static void *post_turn_scheduler(void *opaque)
                 cognitive_finished >= cognitive_started)
                 cognitive_pause_ms = r2_ci_scheduler_pause_ms(cognitive_finished - cognitive_started,
                     r2_ci_scheduler_has_turn_backlog(&cognitive) ||
-                    extended_slices_left ||
+                    cognitive.extended_slices_left ||
                     r2_ci_concept_source_pending(&cognitive.recurrent.selection) ||
                     reasoning->preparation_progress != before_preparation, advanced, 0);
             if (cognitive_trace) {

@@ -84,6 +84,7 @@ typedef struct {
     R2CIKnowledgeSweep knowledge_sweep;
     int64_t extended_after,extended_through;
     int extended_turn, resume_extended_enabled, resume_extended_due;
+    unsigned extended_slices_left;
     R2CIExtendedFlights extended_flights;
     R2CISchedulerAuxMetrics observation;
 } R2CISchedulerRuntime;
