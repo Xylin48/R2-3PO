@@ -1,0 +1,39 @@
+name: Preserve original direct native-row hash regression archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-native-row-8747.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact original native-row regression artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-native-row-8747"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8747/raw"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -tq "$file.zip"
+            cp "$file.zip" "$dest/"
+          done <<'ARTIFACTS'
+          native-row-ordinary 17318232468 2978a925f820d64eb99af79bca7ed7ee5a1171fb63300348a131945476ffa1e8
+          native-row-san 17318405808 2a0ad701c924a730a8dc8c9f602869827dc295b62a924da2be8a661d6ed2e4c4
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original Audit 8747 native-row regression verdicts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
