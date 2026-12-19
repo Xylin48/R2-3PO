@@ -1,0 +1,54 @@
+name: Diagnose the original mixed-adoption failure
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-adoption-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Read exact stopped workbook scenario owners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adoption-readback"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307503767/zip" > original.zip
+          printf '%s  %s\n' ccece24513b4475437b5a2a3f3a901a352cc9bbc4964f160a845bca8cd80e745 original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-adoption.tar.xz
+          tail -n 35 run/run/matrix.jsonl
+          python3 - <<'PY'
+          import collections, json, re, sqlite3
+          from pathlib import Path
+          root=Path('run/run')
+          for p in sorted(root.glob('*/*/model-transcript.json')):
+              rows=json.loads(p.read_text())['records']
+              counts=collections.Counter(r['stage'] for r in rows)
+              print(str(p),counts)
+              if (p.parent/'result.json').exists(): continue
+              for r in [x for x in rows if x['stage'] in ('formation','concept_reasoning')][-12:]:
+                  req=json.loads(r['request']['messages'][-1]['content'])
+                  ext=req.get('extended_semantic_review',{})
+                  print(json.dumps({'stage':r['stage'],'input_keys':list(req),'review':{k:v for k,v in ext.items() if k in ('assessment_slot','target_available','retry_available','adoption_seal','counts','review_pass')},'response':r.get('response')}))
+              for log in p.parent.glob('*.log'):
+                  lines=log.read_text(errors='replace').splitlines()
+                  stats=collections.Counter(re.sub(r'\b\d+\b','N',l) for l in lines if l.startswith('[R2 Cognitive]'))
+                  print(log.name, len(lines), stats.most_common(18))
+              for db in sorted((p.parent/'workspace').glob('cognitive*/**/*.db')):
+                  with sqlite3.connect(db.resolve().as_uri()+'?mode=ro',uri=True) as con:
+                      tables=[r[0] for r in con.execute("select name from sqlite_schema where type='table' and (name like '%extended%' or name like '%concept_checkpoint%')")]
+                      for t in tables:
+                          cols=[r[1] for r in con.execute('pragma table_info('+t+')')]
+                          selected=[v for v in ('candidate','session','state','status','disposition','review_pass','attempt','kind','stage','next_ordinal') if v in cols]
+                          if selected:
+                              q=','.join(selected)
+                              values=con.execute('select '+q+',count(*) from '+t+' group by '+q+' limit 12').fetchall()
+                              print(db.name,t,selected,values)
+          PY
