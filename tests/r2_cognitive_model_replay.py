@@ -161,10 +161,20 @@ def retained_native_context(root, trial, common, original_rows, history):
     if (generation is None or generation.hex() != common["native_generation"] or
             any(rows.get(event) != record for event, record in original_rows.items())):
         raise ValueError("retained original native source differs")
-    observations = list(trial["foreground_observations"])
+    initial = list(trial["foreground_observations"])
+    restarted = []
     if trial.get("restart") is not None and trial["restart"].get("foreground") is not None:
-        observations.extend(trial["restart"]["foreground"]["observations"])
+        restarted = list(trial["restart"]["foreground"]["observations"])
+    # The two observation lists belong to distinct process lifetimes.
+    # Joining them alone would accept a shifted restart boundary even
+    # when every event ID and the complete final archive still matched.
     expected = [item["marker"] for item in trial["foreground_requests"]]
+    for phase, observations in (("initial_process", initial), ("restart_process", restarted)):
+        wanted = [item["marker"] for item in trial["foreground_requests"]
+                  if scenario_phase(item["scenario"]["kind"]) == phase]
+        if [item["marker"] for item in observations] != wanted:
+            raise ValueError("retained foreground observation phase differs")
+    observations = initial + restarted
     if [item["marker"] for item in observations] != expected or len(set(expected)) != len(expected):
         raise ValueError("retained foreground observation order differs")
     events = {item["marker"]: item["event"] for item in observations}
