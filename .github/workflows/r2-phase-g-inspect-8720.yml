@@ -1,0 +1,68 @@
+name: Inspect original Phase G runtime evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-inspect-8720.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and inspect original stopped owners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/phase-g-inspect"
+          mkdir -p "$out" "$out/compat" "$out/prepared" "$out/native"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17305407139/zip" > "$out/phase-g-compat.zip"
+          printf '%s  %s\n' '3016235aa65bd884bd73f4ef63245c8055b974e0915827bd30bc22c5a34ebe66' "$out/phase-g-compat.zip" | sha256sum -c -
+          unzip -q "$out/phase-g-compat.zip" -d "$out"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17304909604/zip" > "$out/phase-g-native.zip"
+          printf '%s  %s\n' 'dfceaa5781cdb0aa0f5bc78028d467ea84f65ecc35cec2b8ef89b5c6102b9d80' "$out/phase-g-native.zip" | sha256sum -c -
+          unzip -q "$out/phase-g-native.zip" -d "$out"
+          tar -xf "$out/phase-g-compat.tar.xz" -C "$out/compat"
+          tar -xf "$out/phase-g-native.tar.xz" -C "$out/native"
+          tar -xf docs/cognitive-integration/evidence/8720/phase-g-prepared.tar.xz -C "$out/prepared"
+          python3 - "$out" <<'PY'
+          import json, sqlite3, sys
+          from contextlib import closing
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          def rows(path, sql, args=()):
+              with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                  return db.execute(sql, args).fetchall()
+          def readback(workspace, marker, label):
+              memory = workspace / 'R2/r2_memory.db'
+              queue = workspace / ('cognitive-single/roles.db' if label == 'failure-one-file' else 'cognitive-queue.db')
+              index = workspace / ('cognitive-prepared/episodic.db' if label == 'failure-four-file' else 'cognitive-single/roles.db' if label == 'failure-one-file' else 'cognitive-index.db')
+              native = rows(memory, 'select event_id, memory_saved from r2_log_conversations join r2_log_events on r2_log_events.id=event_id where user_text=?', (marker,))
+              for event, memory_saved in native:
+                  proof = {
+                      'event': event, 'memory_saved': memory_saved,
+                      'revisions': rows(index, 'select observation, revision, status, hex(digest) from ci_source_revision where owner=2 and native_id=?', (event,)),
+                      'jobs': rows(queue, 'select native_id, revision, state, episode, hex(digest) from ci_job where owner=2 and (native_id=? or ?=1) order by native_id,revision', (event, int(label == 'legacy-enrolled'))),
+                      'receipts': rows(index, 'select revision, episode, hex(digest) from ci_turn_receipt where owner=2 and native_id=? order by revision', (event,)),
+                      'feed': rows(index, 'select f.scan_id,s.after_id,s.through_id from ci_turn_feed f join ci_turn_scan s on f.scan_id=s.id'),
+                  }
+                  print(json.dumps({'layout': label, **proof}))
+          readback(root/'compat/run/workspace', 'Compatibility fixture original native report legacy-enrolled', 'legacy-enrolled')
+          for trial in sorted((root/'prepared/run/run').glob('failure-*')):
+              readback(trial/'workspace', 'Phase G fixture accepted turn with refused archive publication', trial.name)
+          report_path, = (root/'native').rglob('full-native-checkpoint.json')
+          report = json.loads(report_path.read_text())
+          print(json.dumps({'native': {k:report[k] for k in ('scope','revision','sanitize','status','cases','original_native_action_preserved')},'qualifying_turn':report['qualifying_native_receipt']['native']['turn'][0],'native_template_sha256':report['native_template']['manifest_sha256']}))
+          PY
+          sha256sum "$out"/*.tar.xz
+      - name: Store preserved artifacts on the evidence branch
+        run: |
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          cp "$RUNNER_TEMP/phase-g-inspect/phase-g-compat.tar.xz" docs/cognitive-integration/evidence/8720/
+          cp "$RUNNER_TEMP/phase-g-inspect/phase-g-native.tar.xz" docs/cognitive-integration/evidence/8720/
+          git add docs/cognitive-integration/evidence/8720
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original compatibility and qualifying native checkpoint artifacts'
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
