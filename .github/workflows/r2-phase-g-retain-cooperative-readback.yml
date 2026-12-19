@@ -1,0 +1,40 @@
+name: Preserve the live cooperative readback and additional recorded model replies
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-cooperative-readback.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify the original stopped receipt and response archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adopt-cooperative"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8732"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -tq "$file.zip"
+            cp "$file.zip" "$dest/"
+          done <<'ARTIFACTS'
+          r2-diagnostic-replay-shard-6 17310210159 602dc3c7682293e84f5b86194e79f1f70d2e9d25dba01c2035cd90dcb04acb4e
+          r2-diagnostic-replay-shard-4 17309771461 722ccd704d2297aae812337b1dba3f1902871264942a62b9bb5074cacce40e1d
+          r2-cooperative-adoption-readback 17308804864 9e56eb5a66e1f3b4e4ebae23360d85e770fe419ed690777664feb7bbc4fec080
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve cooperative adoption readback and two real model replay ranges'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
