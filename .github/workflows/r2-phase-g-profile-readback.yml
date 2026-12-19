@@ -24,5 +24,5 @@ jobs:
           unzip -q original.zip
           tar -xf phase-g-sqlite-profile.tar.xz
           cat candidate exit-status
-          tail -c 14000 console.log
+          jq -c '.result | {status, comparison: .comparison.mismatches, incomplete: .execution.incomplete_reasons, trials:[.results[] | {layout:.physical_layout, failed_foreground:[.foreground_requests[] | select(.scenario.passed != true) | {marker, scenario:.scenario.kind, checks:.scenario.checks, sources:.scenario.native_sources, excerpts:[.scenario.actual_messages[] | select(.role=="system") | (.content|split("\n")|map(select(contains("Ternwick") or contains("Marrowick") or contains("POCKETS")))|join("\n"))] }], restart_latency:.restart.foreground.latency.samples, restart_subsequent:.restart.foreground.subsequent_latency.samples, restart_observation_count:(.restart.foreground.observations|length)}]}' console.log
           find . -name '*progress.json' -type f -print -exec jq -c '{status,error,errors,configuration,failures,execution:{status:.execution.status,failures:.execution.failures,completed:.execution.completed,pending:[.execution.planned[]? | select(.status != "completed")]}}' {} \;
