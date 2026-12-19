@@ -25,6 +25,72 @@ typedef struct {
     unsigned char chain[32];
 } R2CIExtendedProgress;
 
+/* A sparse index of review changes, derived from checkpoint order. The
+ * marker at (0,0) authorizes its use. Unusual checkpoint edits clear it
+ * before a later reader can mistake a stale gap for an unchanged run. */
+static inline int r2_ci_extended_review_edges_present(sqlite3 *work,int64_t *objects)
+{
+    return r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE "
+        "(type='table' AND name='ci_extended_review_edge_v1') OR (type='trigger' AND name IN("
+        "'ci_extended_review_edge_order','ci_extended_review_edge_append',"
+        "'ci_extended_review_edge_checkpoint_update','ci_extended_review_edge_checkpoint_delete',"
+        "'ci_extended_review_edge_update','ci_extended_review_edge_delete'));",objects);
+}
+
+static inline int r2_ci_extended_review_edges_init_tx(sqlite3 *work)
+{
+    int64_t previous_objects=0;
+    if(r2_ci_extended_review_edges_present(work,&previous_objects)) return -1;
+    if(sqlite3_exec(work,
+        "CREATE TABLE IF NOT EXISTS main.ci_extended_review_edge_v1("
+        "thread INTEGER NOT NULL,version INTEGER NOT NULL,"
+        "CHECK((thread=0 AND version=0) OR (thread>0 AND version>0)),"
+        "PRIMARY KEY(thread,version)) WITHOUT ROWID;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_review_edge_order "
+        "BEFORE INSERT ON ci_concept_checkpoint WHEN EXISTS(SELECT 1 FROM ci_concept_checkpoint "
+        "WHERE thread=NEW.thread AND version>=NEW.version) BEGIN "
+        "DELETE FROM ci_extended_review_edge_v1 WHERE thread=0 AND version=0; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_review_edge_append "
+        "AFTER INSERT ON ci_concept_checkpoint WHEN EXISTS("
+        "SELECT 1 FROM ci_extended_review_edge_v1 WHERE thread=0 AND version=0) BEGIN "
+        "INSERT INTO ci_extended_review_edge_v1(thread,version) "
+        "SELECT NEW.thread,NEW.version FROM (SELECT candidate,target,journal,digest "
+        "FROM ci_concept_checkpoint WHERE thread=NEW.thread AND version<NEW.version "
+        "ORDER BY version DESC LIMIT 1) AS previous "
+        "WHERE previous.candidate IS NOT NEW.candidate OR previous.target IS NOT NEW.target "
+        "OR previous.journal IS NOT NEW.journal OR previous.digest IS NOT NEW.digest; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_review_edge_checkpoint_update "
+        "AFTER UPDATE ON ci_concept_checkpoint BEGIN "
+        "DELETE FROM ci_extended_review_edge_v1 WHERE thread=0 AND version=0; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_review_edge_checkpoint_delete "
+        "AFTER DELETE ON ci_concept_checkpoint BEGIN "
+        "DELETE FROM ci_extended_review_edge_v1 WHERE thread=0 AND version=0; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_review_edge_update "
+        "AFTER UPDATE ON ci_extended_review_edge_v1 BEGIN "
+        "DELETE FROM ci_extended_review_edge_v1 WHERE thread=0 AND version=0; END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_extended_review_edge_delete "
+        "AFTER DELETE ON ci_extended_review_edge_v1 WHEN OLD.thread>0 BEGIN "
+        "DELETE FROM ci_extended_review_edge_v1 WHERE thread=0 AND version=0; END;",
+        NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int64_t ready=0;
+    if(r2_ci_scalar(work,"SELECT count(*) FROM main.ci_extended_review_edge_v1 "
+        "WHERE thread=0 AND version=0;",&ready)) return -1;
+    if(ready && previous_objects==7) return 0;
+    /* Migrate or rebuild once on initialization, without touching the
+     * historical checkpoint rows or their audit epochs. */
+    return sqlite3_exec(work,
+        "DELETE FROM main.ci_extended_review_edge_v1;"
+        "INSERT INTO main.ci_extended_review_edge_v1(thread,version) "
+        "SELECT thread,version FROM (SELECT thread,version,candidate,target,journal,digest,"
+        "lag(candidate) OVER chain AS old_candidate,lag(target) OVER chain AS old_target,"
+        "lag(journal) OVER chain AS old_journal,lag(digest) OVER chain AS old_digest "
+        "FROM main.ci_concept_checkpoint WINDOW chain AS (PARTITION BY thread ORDER BY version)) "
+        "WHERE old_candidate IS NOT NULL AND (candidate IS NOT old_candidate OR target IS NOT old_target "
+        "OR journal IS NOT old_journal OR digest IS NOT old_digest);"
+        "INSERT INTO main.ci_extended_review_edge_v1(thread,version) VALUES(0,0);",
+        NULL,NULL,NULL)==SQLITE_OK?0:-1;
+}
+
 static inline int r2_ci_extended_init(sqlite3 *work)
 {
     if(!r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
@@ -127,7 +193,7 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
         "CREATE INDEX IF NOT EXISTS main.ci_concept_checkpoint_review_v1 ON ci_concept_checkpoint(thread,digest,version);",
         NULL,NULL,NULL)==SQLITE_OK;
-    return r2_ci_finish(work,ok);
+    return r2_ci_finish(work,ok && !r2_ci_extended_review_edges_init_tx(work));
 }
 static inline int r2_ci_extended_blob(sqlite3_stmt *st,int col,void *out,int bytes)
 {
@@ -201,17 +267,27 @@ static inline int r2_ci_extended_session_read_tx(sqlite3 *work,int64_t thread,R2
 {
     return r2_ci_extended_session_read_at_tx(work,thread,0,out);
 }
-/* Check the persisted review lineage, including an intervening review
- * that changed and then returned to the session digest. The checkpoint
- * primary key restricts the scan to this thread and version interval. */
+/* Check the persisted review lineage, including a review that left and
+ * later returned to this basis. An exact first receipt plus no following
+ * change point suffices. Both seeks share the caller's read snapshot.
+ * Legacy or externally edited stores retain the canonical slow check. */
 static inline int r2_ci_extended_intervening_review_tx(sqlite3 *work,
     const R2CIExtendedSession *s,int64_t version)
 {
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,
+    int64_t objects=0,ready=0;
+    if(r2_ci_extended_review_edges_present(work,&objects)) return -1;
+    if(objects==7 && r2_ci_scalar(work,"SELECT count(*) FROM main.ci_extended_review_edge_v1 "
+        "WHERE thread=0 AND version=0;",&ready)) return -1;
+    const char *sql=ready?
+        "SELECT 1 FROM (SELECT version,candidate,target,journal,digest FROM main.ci_concept_checkpoint "
+        "WHERE thread=?1 AND version>?2 AND version<=?3 ORDER BY version LIMIT 1) AS first "
+        "WHERE first.candidate IS NOT ?4 OR first.target IS NOT ?5 OR first.journal IS NOT ?6 OR first.digest IS NOT ?7 "
+        "OR EXISTS(SELECT 1 FROM main.ci_extended_review_edge_v1 "
+        "WHERE thread=?1 AND version>first.version AND version<=?3);":
         "SELECT 1 FROM main.ci_concept_checkpoint WHERE thread=?1 AND version>?2 AND version<=?3 "
-        "AND (candidate<>?4 OR target<>?5 OR journal<>?6 OR digest<>?7) LIMIT 1;",
-        -1,&st,NULL);
+        "AND (candidate<>?4 OR target<>?5 OR journal<>?6 OR digest<>?7) LIMIT 1;";
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,s->start);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,version);

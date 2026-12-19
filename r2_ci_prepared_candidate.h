@@ -51,6 +51,10 @@ static inline int r2_ci_prepared_candidate_authorize(void *context,int action,co
     R2CIPreparedExtendedBuildGuard *g=context;
     if(r2_ci_prepared_extended_build_read_action(action,first,second)) return SQLITE_OK;
     if(g->work && first && schema && !strcmp(schema,"main")) {
+        if(program && !strcmp(first,"ci_extended_review_edge_v1") &&
+            ((action==SQLITE_INSERT && !strcmp(program,"ci_extended_review_edge_append")) ||
+             (action==SQLITE_DELETE && (!strcmp(program,"ci_extended_review_edge_order") ||
+                                        !strcmp(program,"ci_extended_review_edge_delete"))))) return SQLITE_OK;
         if(!program && action==SQLITE_INSERT &&
             (!strcmp(first,"ci_thread") || !strcmp(first,"ci_thread_dep") || !strcmp(first,"ci_concept_checkpoint"))) return SQLITE_OK;
         if(!program && action==SQLITE_DELETE && !strcmp(first,"ci_thread_dep")) return SQLITE_OK;

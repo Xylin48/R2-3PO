@@ -31,7 +31,7 @@ DECLARATIONS = {
         ("r2_ci_cumulative_synthesis.h", "r2_ci_synthesis_init", "ci_cumulative_synthesis ci_cumulative_synthesis_source"),
         MANIFEST,
         ("r2_ci_extended_state.h", "r2_ci_extended_init", "ci_extended_session ci_extended_assessment ci_extended_gap "
-         "ci_extended_deferred_v1 ci_extended_deferral_seal_v1 ci_extended_retry_v1"),
+         "ci_extended_deferred_v1 ci_extended_deferral_seal_v1 ci_extended_retry_v1 ci_extended_review_edge_v1"),
         ("r2_ci_extended_synthesis.h", "r2_ci_extended_synthesis_init", "ci_extended_synthesis"),
         ("r2_ci_audit_epoch.h", "r2_ci_audit_workspace_init", "ci_extended_audit_epoch ci_extended_audit_cursor "
          "ci_extended_root_epoch_v1 ci_extended_root_cursor_v1 ci_extended_progress_cache_v1 "
