@@ -188,6 +188,14 @@ def run(binary):
             for db in dbs:
                 db.execute(*repair)
         check(after=2)
+        # Unequal stream length in either direction is not a current cut.
+        source.execute("INSERT INTO ci_ref VALUES(2,?,2,6)", (TOKENS[0],))
+        check(1)
+        source.execute("DELETE FROM ci_ref WHERE id=2")
+        target.execute("INSERT INTO ci_ref VALUES(2,?,2,6)", (TOKENS[0],))
+        check(1)
+        target.execute("DELETE FROM ci_ref WHERE id=2")
+        check(after=2)
         # Even externally resealed catalog and cursor schema claims cannot
         # authorize a schema that differs from the independent projection seal.
         target.execute("ALTER TABLE ci_ref ADD COLUMN extra INTEGER")
