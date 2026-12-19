@@ -1,0 +1,102 @@
+name: Reconcile complete candidate replay against original requests
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-assemble-candidate-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: bcb49576bf6de77c9f53cbc1a8c2078782ac745b
+          persist-credentials: false
+      - name: Verify and bind exact original response ranges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-assemble"
+          mkdir -p "$stage"/{source,prefix,segments,combined}
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17306685399/zip" > source.zip
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17308228636/zip" > prefix.zip
+          printf '%s  %s\n' ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044 source.zip 9cf17f0cafc6169d280223e7c3c380bcdce16a82f7e23360a0defb129bd30473 prefix.zip | sha256sum -c -
+          unzip -q source.zip
+          unzip -q prefix.zip -d prefix
+          tar -xf phase-g-recall-diagnostic-8724.tar.xz -C source
+          for attempt in {1..245}; do
+            job=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50485240637")
+            [[ $(jq -r .status <<< "$job") != completed ]] || break
+            sleep 45
+          done
+          gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50485240637/artifacts?per_page=50" > manifest.json
+          for range in {0..15}; do
+            row=$(jq -ce --arg name "r2-diagnostic-replay-shard-$range" '.artifacts[] | select(.name==$name and .expired == false)' manifest.json)
+            id=$(jq -r .id <<< "$row")
+            digest=$(jq -r .digest <<< "$row")
+            mkdir "segments/$range"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "segments/$range.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "segments/$range.zip" | sha256sum -c -
+            unzip -q "segments/$range.zip" -d "segments/$range"
+          done
+          python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          from r2_cognitive_model_replay import load_matrix
+          def take(root, path):
+              file, = root.rglob(path)
+              return file
+          identity, jobs = load_matrix(Path("source/run"))
+          assert len(jobs)==140
+          prefix=Path("prefix")
+          summary=json.loads(take(prefix,"replay-summary.json").read_text())
+          responses=take(prefix,"model-replies.jsonl").read_bytes().splitlines(keepends=True)
+          assert summary["completed_requests"]==len(responses)==16
+          reports=[{"first":0,"end":16,"original_prefix":True}]
+          for n in range(16):
+              root=Path("segments")/str(n)
+              limits=json.loads(take(root,"range.json").read_text())
+              checkpoint=json.loads(take(root,"replay-summary.json").read_text())
+              segment=take(root,"model-replies.jsonl").read_bytes().splitlines(keepends=True)
+              begin, end = limits["first"], limits["end"]
+              assert begin==len(responses) and end-begin==len(segment) and limits["total"]==140
+              assert checkpoint["status"]=="recorded"
+              assert checkpoint["planned_requests"]==checkpoint["completed_requests"]==end-begin
+              assert all(limits[key]==checkpoint[key]==summary[key]==value for key,value in identity.items())
+              assert checkpoint["model"]==summary["model"] and checkpoint["server_version"]==summary["server_version"]
+              reports.append({"first":begin,"end":end,"cpu":json.loads(take(root,"cpu.json").read_text())})
+              responses.extend(segment)
+          assert len(responses)==len(jobs)
+          for key in ("failure","in_flight"):
+              summary.pop(key,None)
+          summary.update(status="recorded",completed_requests=len(responses),scope="exact fixed archived context replay across independently recorded disposable CPU hosts")
+          (Path("combined")/"replay-summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+          (Path("combined")/"model-replies.jsonl").write_bytes(b"".join(responses))
+          (Path("combined")/"replay-ranges.json").write_text(json.dumps(reports,indent=2)+"\n")
+          PY
+          python3 -B "$GITHUB_WORKSPACE/tests/r2_cognitive_model_quality.py" --workload-root "$stage/source/run" --replay-root "$stage/combined" --output "$stage/review-unscored.json"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          obj=json.loads(Path("review-unscored.json").read_text())
+          for rows in obj.values():
+              if not isinstance(rows,list) or not rows or not isinstance(rows[0],dict) or "evidence" not in rows[0]:
+                  continue
+              for i,row in enumerate(rows):
+                  ev=row["evidence"]
+                  print(json.dumps({"ordinal":i,"id":row["id"],"layout":ev["layout"],"scenario":ev["scenario"],"marker":ev["request_receipt"]["marker"],"axes":list(row["ratings"]),"native_sources":ev["native_sources"],"reply":ev["response"]["message"]["content"]}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-candidate-replay-review-input
+          path: |
+            ${{ runner.temp }}/r2-assemble/combined
+            ${{ runner.temp }}/r2-assemble/review-unscored.json
+            ${{ runner.temp }}/r2-assemble/manifest.json
