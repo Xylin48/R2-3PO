@@ -2,7 +2,7 @@
 
 ## Direction and file ownership
 
-This is the outgoing assignment written by regular ChatGPT for Work Mode. Read this file (`docs/cognitive-integration/handoff.md`) to start the Work Mode continuation. Work Mode writes its results and continuation instructions to the separate `docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md` file. Regular ChatGPT reads that returned file when work is transferred back. Do not overwrite this outgoing assignment as a substitute for the return handoff. The historical `WORK_MODE_RETURN_HANDOFF.md` is retained unchanged.
+This is the outgoing assignment written by regular ChatGPT for Work Mode. Read this file (`docs/cognitive-integration/handoff.md`) to start the Work Mode continuation. Work Mode writes its results and continuation instructions to the separate `docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md` file. The previous return file has been intentionally deleted to avoid stale instructions. Its absence is expected; create a fresh return file when the workload is complete. Regular ChatGPT reads that returned file when work is transferred back. Do not overwrite this outgoing assignment as a substitute for the return handoff. The historical `WORK_MODE_RETURN_HANDOFF.md` is retained unchanged.
 
 ## Resume here
 
@@ -71,7 +71,7 @@ The earlier environment lacked the original loopback fixture, pinned Ollama acce
 
 ## Required return handoff to regular ChatGPT
 
-Before returning the work, update the separate `docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md` on the active Phase G branch, preserving its historical checkpoint/evidence sections or explicitly reconciling them with qualifying newer evidence. Leave this outgoing `handoff.md` intact. Update the existing implementation log and acceptance ledger when their evidence or statuses actually change. Do not replace the original workbook or create a new parallel ledger.
+Before returning the work, create a fresh `docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md` on the active Phase G branch. If a newer return file already exists, reconcile it before editing. Preserve historical evidence through the existing ledger, implementation log and Git history. Leave this outgoing `handoff.md` intact. Update the existing implementation log and acceptance ledger when their evidence or statuses actually change. Do not replace the original workbook or create a new parallel ledger.
 
 The returned handoff must include:
 
