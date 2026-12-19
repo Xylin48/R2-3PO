@@ -193,7 +193,7 @@ int main(void) {
         receipts = functions(TESTS / "r2_cognitive_workload_receipts.py", {"digest", "foreground_request"},
                              {"json": json, "hashlib": hashlib})
         scenarios = functions(TESTS / "r2_cognitive_workload_scenarios.py",
-                              {"HISTORICAL", "historical_sources", "scenario_receipt"}, {})
+                              {"HISTORICAL", "historical_sources", "scenario_source_slots", "scenario_receipt"}, {})
         fixture = SimpleNamespace(REPLY="answer", CONVERSATION_OPENING="answer policy")
         ns = functions(TESTS / "r2_cognitive_prepared_host_runtime.py",
                        {"matched_request", "matched_archive_request"},

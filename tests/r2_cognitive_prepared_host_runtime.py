@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing, nullcontext
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -60,6 +61,36 @@ def write_json(path, record):
     with path.open("x", encoding="utf-8") as stream:
         json.dump(record, stream, indent=2, allow_nan=False)
         stream.write("\n")
+
+
+def archive_turn_digest(memory, generation, event):
+    """Verify the exact Life Log source, including pending versus published storage."""
+    with closing(ro(memory)) as db:
+        db.text_factory = bytes
+        ((native_generation, *fields),) = db.execute(
+            "SELECT i.generation,e.utc_time,e.local_time,e.monotonic_ms,e.session_id,"
+            "e.category,e.event_type,e.summary,e.details,e.source,e.related_event_id,"
+            "e.memory_saved,c.id,c.user_text,c.assistant_text,p.user_text,p.assistant_text "
+            "FROM r2_log_events e CROSS JOIN r2_ci_store_identity i "
+            "LEFT JOIN r2_log_conversations c ON c.event_id=e.id "
+            "LEFT JOIN r2_log_pending_conversations p ON p.event_id=e.id "
+            "WHERE i.id=1 AND e.id=?", (event,)).fetchall()
+    assert native_generation == generation and len(fields) == 16
+    # The Life Log adapter has only INTEGER and TEXT columns, with nullable joins.
+    # Match the versioned field order and tags in r2_ci_revision.h.
+    def u64(value):
+        return (value % (1 << 64)).to_bytes(8, "big")
+
+    digest = sha256(u64(1) + generation + u64(2) + u64(event) + u64(len(fields)))
+    for field in fields:
+        if field is None:
+            digest.update(u64(0))
+        elif type(field) is int:
+            digest.update(u64(1) + u64(field))
+        else:
+            assert isinstance(field, bytes), type(field)
+            digest.update(u64(3) + u64(len(field)) + field)
+    return digest.hexdigest()
 
 
 def derived_bytes(workspace):
@@ -706,6 +737,7 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     pending_conversations = conversations
     pending_record = next(item for item in pending_conversations["records"] if item["event_id"] == archive_event)
     assert pending_record["pending"] and pending_record["archive_id"] is None
+    pending_digest = archive_turn_digest(memory, generation, archive_event)
     check_action()
     assert store_snapshot(workspace, **flags) == stores
     preserve_history(history, durable_history(workspace, **flags), "native-archive-refusal")
@@ -736,6 +768,8 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
         published_conversations = published_archive()
         assert published_conversations is not None
         archive_record = next(item for item in published_conversations["records"] if item["event_id"] == archive_event)
+        published_digest = archive_turn_digest(memory, generation, archive_event)
+        assert published_digest != pending_digest
         rows = {**rows, archive_event: archive_row}
         conversations = published_conversations
         # Observe normal archive recovery before the separate queue fault.
@@ -746,6 +780,7 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
         assert not archive_progress["cohorts"]["archive"]["remaining"]
         archive_stage = archive_progress["event_stages"][archive_event]
         assert archive_stage and archive_stage["admitted"] and archive_stage["published"] and archive_stage["acknowledged"]
+        assert archive_stage["digest"] in (pending_digest, published_digest), archive_stage
         archive_key = (generation, 2, archive_event, archive_stage["revision"], bytes.fromhex(archive_stage["digest"]), 1)
         archive_history = durable_history(workspace, **flags)
         archive_anchors = [row for row in archive_history["turn_anchors"] if row[:6] == archive_key]
@@ -796,7 +831,8 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     stopped_progress = progress(workspace, {"interrupted": {event}, "archive": {archive_event}},
                                 trace_cohorts=("interrupted", "archive"), **flags)
     assert stopped_progress["cohorts"]["interrupted"]["remaining"] == 1
-    assert stopped_progress["event_stages"][archive_event] == archive_stage
+    stopped_archive = stopped_progress["event_stages"][archive_event]
+    assert stopped_archive and stopped_archive["digest"] in (archive_stage["digest"], published_digest)
     with fixture.LocalOllama.lock:
         interrupted_requests = list(fixture.LocalOllama.requests)
         fixture.LocalOllama.requests.clear()
@@ -824,8 +860,28 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
     final_progress = progress(workspace, {"interrupted": {event}, "archive": {archive_event}, "all": set(final)},
                               trace_cohorts=("interrupted", "archive"), **flags)
     assert all(not cohort["remaining"] for cohort in final_progress["cohorts"].values())
-    assert final_progress["event_stages"][archive_event] == archive_stage
-    assert [row for row in final_history["turn_anchors"] if row[:6] == archive_key] == [archive_anchor]
+    final_archive = final_progress["event_stages"][archive_event]
+    assert final_archive and final_archive["admitted"] and final_archive["published"] and final_archive["acknowledged"]
+    assert archive_turn_digest(memory, generation, archive_event) == published_digest
+    prior_revision = archive_stage["revision"]
+    if final_archive["digest"] == archive_stage["digest"]:
+        assert final_archive == archive_stage
+    else:
+        # A later source observation can replace the pending snapshot with
+        # the published archive. It must retain the original episode/anchor.
+        assert archive_stage["digest"] == pending_digest and final_archive["digest"] == published_digest
+        assert final_archive["revision"] == prior_revision + 1
+    if stopped_archive["digest"] == published_digest:
+        assert final_archive["digest"] == published_digest
+    final_archive_key = (generation, 2, archive_event, final_archive["revision"], bytes.fromhex(final_archive["digest"]), 1)
+    archive_receipts = {row for row in final_history["turn_anchors"] if row[:3] == archive_key[:3]}
+    final_anchor = (*final_archive_key, *archive_anchor[6:])
+    assert {archive_anchor, final_anchor} <= archive_receipts
+    permitted_receipts = {final_anchor}
+    if final_archive["digest"] == published_digest and final_archive["revision"] > 1:
+        permitted_receipts.add((*archive_key[:3], final_archive["revision"] - 1,
+                                bytes.fromhex(pending_digest), *archive_anchor[5:]))
+    assert archive_receipts <= permitted_receipts
     stage = final_progress["event_stages"][event]
     assert stage and stage["admitted"] and stage["published"] and stage["acknowledged"]
     expected = (generation, 2, event, stage["revision"], bytes.fromhex(stage["digest"]), 1)
@@ -842,6 +898,8 @@ def failed_archive_and_interrupted_host(base, candidate, detached, manifest, ori
               "archive_publication_refusal": {"marker": archive_pending, "model_request": archive_request,
                   "native_event": archive_event, "pending_record": pending_record,
                   "published_record": archive_record, "published_progress": archive_progress,
+                  "pending_source_digest": pending_digest, "published_source_digest": published_digest,
+                  "final_stage": final_archive,
                   "published_episode": archive_anchor[6], "published_reference": archive_anchor[7]},
               "qualifying_native_receipt": qualification, "action_identity": action_id,
               "interrupted_native_event": event, "exit_status": -signal.SIGKILL,
