@@ -1,0 +1,55 @@
+name: Verify corrected V40 input through the original comparative replay loader
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-verify-paired-replay-input.yml]
+permissions:
+  contents: write
+jobs:
+  replay_input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: be44115cff5c385d723983306eff2aa3eea90d2e
+          path: exact-source
+          persist-credentials: false
+          sparse-checkout: tests
+      - name: Read actual original and corrected reports through the replay validator
+        shell: bash
+        run: |
+          root="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence"
+          mkdir -p "$root/8741"
+          PYTHONPATH="$GITHUB_WORKSPACE/exact-source/tests" python3 -B - "$root" <<'PY'
+          import hashlib, json, os, sys, tempfile
+          from pathlib import Path
+          from r2_cognitive_model_replay import load_matrix
+          root=Path(sys.argv[1])
+          plan={'original':'fbb8a78b2da833eb14ed2c9310f2a6bb29d350a901b9498e72d1a697f1274432',
+                'corrected':'1ecef64595bf2295b49c4a5c437d479580942b083ac24cc793a6eb60949635fd'}
+          result={}
+          for label,digest in plan.items():
+              path=root/'8738'/f'{label}-workload-progress.json'
+              with path.open('rb') as stream:
+                  assert hashlib.file_digest(stream,'sha256').hexdigest()==digest
+              with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as td:
+                  case=Path(td)
+                  os.link(path,case/'workload-progress.json')
+                  try:
+                      load_matrix(case)
+                  except ValueError as exc:
+                      message=str(exc)
+                      if message!='unmatched corpus or model controls':
+                          raise
+                  else:
+                      raise AssertionError('replay loader unexpectedly accepted invalid comparison')
+              result[label]=dict(raw_report_sha256=digest,original_validator_rejection=message)
+          print(json.dumps(result,indent=2))
+          (root/'8741'/'original-paired-replay-input-verdict.json').write_text(json.dumps(result,indent=2)+'\n')
+          PY
+          git add "$root/8741/original-paired-replay-input-verdict.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Record existing paired model replay loader verdict against both original failed inputs'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
