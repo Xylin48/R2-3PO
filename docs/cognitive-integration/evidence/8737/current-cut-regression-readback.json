@@ -1,0 +1,45 @@
+{
+  "audit": 8737,
+  "scope": "Existing scoped ordinary regression and strict prepared-host build; no fresh full-host adoption or formal acceptance",
+  "source_revision": "0efc58402638da617abeaccd0d69963558a9b951",
+  "open_state_blob": "582bb9573850e8fe1a3a0cb2a628a31dea74dc0f",
+  "workflow_launch": "2882b08f80c61916660fccde42a37628bc3c9864",
+  "run": 50498784426,
+  "ordinary": {
+    "job": 155817247780,
+    "conclusion": "success",
+    "artifact": 17313908171,
+    "zip_sha256": "5c52dfaf2a84ead2ee30af0c865769ad62caab22f1aee2f384df79152a51fa68",
+    "zip_bytes": 1710624,
+    "fixture_exit_status": 0,
+    "host_build_exit_status": 0,
+    "fixture_log_sha256": "ef2a3bc8c9395a9236a436773b0ad1449ee66c91b86bc64dbcba5398b68961c7",
+    "host_build_log_sha256": "a987e9e8637a82d99f544c9c3ee42fcaadc60a9f081b3748e12e3642b5f861f8",
+    "native_fixture_binaries": 5,
+    "execution_jobs": {
+      "passed": 4,
+      "failed": 0,
+      "blocked": 0
+    },
+    "existing_subchecks": {
+      "current_cut": 21,
+      "group_delivery": 56,
+      "prepared_open": 50,
+      "prepared_open_history": 30,
+      "prepared_scheduler_cases": 8,
+      "prepared_scheduler_visits": 6826
+    },
+    "strict_prepared_host_binary_sha256": "90d7c7ba8e91bed2b43a9a62f111c9cf2f56d1b692e7c63fc057a841466f4edd",
+    "verification": "Downloaded exact hosted ZIP and verified SHA-256, ZIP integrity, retained source and header identities, both exit status files, original fixture log, and actual compiled host binary SHA-256. Existing DELETE/WAL current, pending, replay and old-history mutation refusals passed. The compiled host binary was not started by this build step."
+  },
+  "sanitizer": {
+    "job": 155817247475,
+    "status": "in_progress at readback"
+  },
+  "corrected_cross": {
+    "run": 50486228168,
+    "job": 155778758188,
+    "status": "in_progress at readback"
+  },
+  "limitations": "Ordinary scoped correctness verified, but no new full-review/deferred-review acceptance or throughput measurement. Preserve the two regression archives together once the sanitizer job publishes its terminal artifact. The ordinary raw ZIP is retained on the host, downloaded locally, and identified by exact checksum; it has not yet been committed to the permanent repository evidence folder. No change to the fixed acceptance inventory."
+}
