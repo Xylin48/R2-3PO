@@ -8,7 +8,7 @@ Authority: creator's request to reread the entire workbook, trace actual source,
 SCOPE AND COVERAGE
 READ_FIRST.txt and Cognitive Integration Volumes I, II, III, IV, V reread from pinned source. Phase G source obligation ledger also consulted for original fixed criteria. Volumes I–V span 3,616 lines (615 + 954 + 914 + 441 + 692, line-split counts); separate README/ledger coverage is not included in this count. References to external research were read as workbook text, not independently re-researched.
 Two untruncated trees compared against the original workbook baseline: 691 changed/added blobs, no removed paths. Inventory below is conservative; some changes may be unrelated to cognitive integration. Each changed file is listed with its exact blob, size, and present audit status.
-157 changed files fully read during this audit; 4 changed files partially traced. Full reads: 155/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
+163 changed files fully read during this audit; 4 changed files partially traced. Full reads: 161/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
 
 FINDINGS — NONE FIXED
 Severity is engineering impact, not an executable result. Locations refer to pinned reviewed source. Confirmed = direct source/control-flow observation; conditional = consequence depends on explicitly stated state. Runtime outcomes not measured.
@@ -182,6 +182,20 @@ TRACE NOTES — 7 ADDITIONAL COMPLETE RUNTIME FILE READS
 - Manifest storage: exact workspace+receipt identity distinct from local row ID, additive identity capture/migration, strict type/count and content-hash validation across original/workspace/index namespaces, complete source/page readback after transfer, replay of same digest only. Legacy missing identity table is a deliberate compatibility path, not evidence that current stores lose their marker.
 - Extended state and cache/rebuild: stable session seed, retry/fence identities, separate gap and model-deferral ledgers, scoped aggregate proof, epoch+version+scope checks, persisted incomplete prefix never becomes an offer, finite ordinal page lookahead, predecessor and opposite-disposition exclusions. The base session lineage check remains unbounded (E008); prior deferral rationale verification remains E003. No claim that cached aggregate authorizes independent semantic adoption.
 - Eight confirmed defects, six conditional concerns. All remain unfixed.
+
+E007 supplementary trace — related formation status handling:
+r2_ci_formation_result.h:53-79 repeats the original knowledge-source pattern: a second resolve_key returning INVALID or a digest failure becomes FORMATION_WAIT because only a matching resolved digest enters the user-field check. In the common publication owner at 236-239, r2_ci_candidate_receipt_current_tx returns -1 on revision-reader error (r2_ci_candidate.h:147-151), but the boolean expression maps every non-1 to reconsideration (return 1). The post-write check at 279-282 does return error for a failed read. Both legacy commit_bound at 338-341 and prepared formation_accept at 165-169 propagate pre-write reconsideration rather than error. No invalid result commits on either branch. Count these locations as the same error/retry classification family rather than new numbered defects.
+
+C007 — CONDITIONAL: original formation input lacks a shared final observed-basis check before model dispatch
+Locations: r2_ci_formation_result.h:96-123,219-239,324-344; comparison r2_ci_prepared_formation_input.h:59-98. The original preparation reads the two complete native turns separately, verifies each matching digest, and returns READY directly after the final yield check. The prepared version additionally checks both receipts against the same current registry cut before exposing the input. If the later source operation or a supported concurrent registry writer invalidates the first observed receipt between the two reads, the original input can still be offered for inference. Subsequent original publication rereads and compares both receipts and verifies currentness in its transaction, so this does not imply that an invalid candidate is committed. Native owner snapshots are not globally atomic in either layout; only the already-observed registry distinction is at issue. Original host reachability of the intervening mutation remains open.
+
+TRACE NOTES — 6 ADDITIONAL COMPLETE RUNTIME FILE READS
+- Knowledge discovery: bounded returned identity prefix, query-major reuse of statements, exact active cue masks (relevance, not independent evidence), hypothesis/adoption and association observed metadata, no native payload or inference; physical row visits of DISTINCT source-index probes remain unmeasured.
+- SQLite profile: connection-local opt-in measurements, read-only result-row counts vs scan counters, observed explicit transaction boundaries, cache deltas and invalidity flags. No time/lock measurements claimed; does not itself establish comparative acceptance.
+- Original journal delivery and recurrent lane: previous acknowledged boundary and exact active event checked, finite dependent page, thread reconciliation before cursor CAS, fixed discovery high water, known local fault handling versus global failure, no false complete sweep after skipped fault, no reminder execution. Prepared auxiliary binding verifies same acknowledged boundary at r2_ci_prepared_aux_binding.h:32-53.
+- Original formation result: exact queue/offer, endpoint identity, original quote spans, independent native revalidation before publication, atomic candidate+result+cue events, idempotent receipt read; related E007 and C007.
+- Original consolidation: distinct queue/target tokens, immutable job receipt and first observation, exact managed attempt marker, claim CAS, successor admission within supersession transaction, historical turn receipt and episode-anchor linkage, no native callback inside index publication, separate replay ACK. Legacy standalone and managed paths distinguish their ownership contracts; no claim all host locking paths verified.
+- Eight confirmed defects, seven conditional concerns. No repairs or acceptance changes.
 
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
@@ -410,14 +424,14 @@ FULL_READ | runtime/source | r2_ci_concept_rotation_gap.h | 73244db14a79ebe1cdb2
 FULL_READ | runtime/source | r2_ci_concept_selection.h | 91f2c4601cd67e5e8b97cf4082ead388db5e6aba | 19838 bytes
 FULL_READ | runtime/source | r2_ci_concept_sources.h | da5eec7ea9899e58c6a312885a3914ba30d4fd47 | 14030 bytes
 FULL_READ | runtime/source | r2_ci_concept_thread.h | dab381abd13a58894b3fa81737e1abb9b356df8d | 28437 bytes
-NOT_REVIEWED | runtime/source | r2_ci_consolidation.h | a2c488656c9b5029a2dc0b455e47fb384eacea0f | 38351 bytes
+FULL_READ | runtime/source | r2_ci_consolidation.h | a2c488656c9b5029a2dc0b455e47fb384eacea0f | 38351 bytes
 FULL_READ | runtime/source | r2_ci_coordinator.h | 8e9d04a8e950419ac4cbe0a6f38d7eedd1ea7eac | 13797 bytes
 FULL_READ | runtime/source | r2_ci_cue_reconcile.h | 87b457f27c389dff2f8566a2e793bd2bfab27bbb | 23059 bytes
 FULL_READ | runtime/source | r2_ci_cumulative_manifest.h | 046a2493416fb1eba819f955d85c02e3057c9269 | 17144 bytes
 FULL_READ | runtime/source | r2_ci_cumulative_manifest_store.h | 598fc368c93a16e68c608f8e043f8ce737d25217 | 25636 bytes
 FULL_READ | runtime/source | r2_ci_cumulative_review.h | ca69c0e7b0ce578b18607b394e37603da992d2cc | 25223 bytes
 FULL_READ | runtime/source | r2_ci_cumulative_synthesis.h | 5a2cb10d91c620167d147096919072991a7f3d71 | 19379 bytes
-NOT_REVIEWED | runtime/source | r2_ci_delivery.h | f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94 | 15638 bytes
+FULL_READ | runtime/source | r2_ci_delivery.h | f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94 | 15638 bytes
 FULL_READ | runtime/source | r2_ci_episode_join.h | 869647f64594ef36a4beb5eec35e3415b0776704 | 3254 bytes
 FULL_READ | runtime/source | r2_ci_episode_sqlite.h | 2f4453baf0762ce986193e9c02ab7ad30042a7b7 | 18966 bytes
 FULL_READ | runtime/source | r2_ci_extended_assessment.h | a527e48bc2e44f2a8fa9f88c13604749ea64919d | 57309 bytes
@@ -442,7 +456,7 @@ FULL_READ | runtime/source | r2_ci_extended_wire.h | 8e81794ce3aedb00ea04abbde33
 FULL_READ | runtime/source | r2_ci_formation_contract.h | 96f392a3942a286f82b876bdea7622bb37a76f44 | 3890 bytes
 FULL_READ | runtime/source | r2_ci_formation_model.h | c3ce4cbd9b4f571f15caaa522e1db9ad0f3d3e65 | 3422 bytes
 FULL_READ | runtime/source | r2_ci_formation_queue.h | 0b3a3a627881c002f133bc01e6256a8bbd2a9d41 | 8957 bytes
-NOT_REVIEWED | runtime/source | r2_ci_formation_result.h | 6f1363c9f0c397e730947741a7c1e0c146f00138 | 21745 bytes
+FULL_READ | runtime/source | r2_ci_formation_result.h | 6f1363c9f0c397e730947741a7c1e0c146f00138 | 21745 bytes
 FULL_READ | runtime/source | r2_ci_formation_visit.h | 96e40a5c1d0b735b2843f7f6c15b20bb9975e361 | 1504 bytes
 FULL_READ | runtime/source | r2_ci_history_epoch.h | 3f79e80c36a1a3f577a62a3e867e548422b7c170 | 7710 bytes
 FULL_READ | runtime/source | r2_ci_history_focus.h | 7452f9e30dd281ead586682ef508503c300c1034 | 6386 bytes
@@ -455,7 +469,7 @@ FULL_READ | runtime/source | r2_ci_inventory_native.h | 991c03ec173c2d229811802f
 FULL_READ | runtime/source | r2_ci_inventory_native_state.h | 4626bb9acb7bf6b1a50a926d312253a1b89c635e | 15760 bytes
 FULL_READ | runtime/source | r2_ci_inventory_page.h | 2fcee7730d0e59c0d38bfc4b01f771c712bc348e | 4273 bytes
 FULL_READ | runtime/source | r2_ci_inventory_state.h | 44c2ac3663323b119349e97cb7a061b9d03f3810 | 12485 bytes
-NOT_REVIEWED | runtime/source | r2_ci_knowledge_attention.h | bc3a23263cd5ad2ec4c705216dcc1fda6a6a3023 | 13669 bytes
+FULL_READ | runtime/source | r2_ci_knowledge_attention.h | bc3a23263cd5ad2ec4c705216dcc1fda6a6a3023 | 13669 bytes
 FULL_READ | runtime/source | r2_ci_knowledge_intent.h | aff7d28397d76503a0fe11e5ff5511abc1637267 | 7914 bytes
 FULL_READ | runtime/source | r2_ci_knowledge_pending.h | b272b0c53d517fe0c1b9c15d9040a0cd8fd33994 | 21613 bytes
 FULL_READ | runtime/source | r2_ci_knowledge_result.h | 260938bf13640e6e1e2eb2d7a38e7989d84c0985 | 30471 bytes
@@ -527,7 +541,7 @@ PARTIAL (580-680,850-928: input preparation, extended offer and post-inference r
 FULL_READ | runtime/source | r2_ci_reasoning_pending.h | d3b930a551338488a444c3480bba5594d9d5ddb9 | 23742 bytes
 PARTIAL (retry preflight call location 594) | runtime/source | r2_ci_reasoning_receipt.h | b24eac878dab77dc724020e433c47764adc9a103 | 40286 bytes
 FULL_READ | runtime/source | r2_ci_reasoning_visit.h | 0002cabd2dd55a8ce0d2c89097b13b3c64327e72 | 4357 bytes
-NOT_REVIEWED | runtime/source | r2_ci_recurrent.h | fdc0e5730434261fec96b3b9243afad95a61c351 | 20599 bytes
+FULL_READ | runtime/source | r2_ci_recurrent.h | fdc0e5730434261fec96b3b9243afad95a61c351 | 20599 bytes
 FULL_READ | runtime/source | r2_ci_registry.h | d1e8e9cff2c3f4e09acaee5db07ca781987f1f94 | 12376 bytes
 FULL_READ | runtime/source | r2_ci_relation_scan.h | 5475686f2284b65f017c51f9c0ab9ef574aaca6a | 10662 bytes
 FULL_READ | runtime/source | r2_ci_relation_sqlite.h | 251414921d4c83c865a086e850ee92125139391a | 13047 bytes
@@ -555,7 +569,7 @@ FULL_READ | runtime/source | r2_evidence_identity.h | 3729c7e7e7d5425f3f348f4fb4
 FULL_READ | runtime/source | r2_evidence_identity_sqlite.h | 2e6bf80c25efa613869ff3955659307ec5565d5b | 12440 bytes
 FULL_READ | runtime/source | r2_evidence_sqlite.h | 9fa8b65d092071015a4a688d00619f21a8f74313 | 12084 bytes
 FULL_READ | runtime/source | r2_native_provision.h | 6aeb5ce4df5d6af72ee9738aee2fc1c510e2082c | 7522 bytes
-NOT_REVIEWED | runtime/source | r2_sqlite_profile.h | 1d45e5561a50708b3a2097bc41ff135530c4e5ce | 7494 bytes
+FULL_READ | runtime/source | r2_sqlite_profile.h | 1d45e5561a50708b3a2097bc41ff135530c4e5ce | 7494 bytes
 NOT_REVIEWED | runtime/source | shell.c | 0d479bc34b46cf537ba4c4a90fe1e6027f81a4db | 107859 bytes
 NOT_REVIEWED | test/experiment | tests/associative_retrieval_smoke.py | ea947501375cb38631fae657f3390ff3651f4da6 | 9437 bytes
 NOT_REVIEWED | test/experiment | tests/build_configuration_smoke.py | 5d69a4c2fa47a82dcc0034256849ae64d112d1f8 | 14785 bytes
@@ -877,4 +891,4 @@ NOT_REVIEWED | test/experiment | tests/test_database_preflight.py | 5b4b86533382
 NOT_REVIEWED | maintenance tool | tools/audit_r2_databases.py | dcc63762c0aa9b706f55f18e733c22b9150abdf5 | 96968 bytes
 NOT_REVIEWED | maintenance tool | tools/r2_install_root_bootstrap.sh | 2d22c575b529e025b7940d57eae8ef982f5ae3dd | 31018 bytes
 
-END OF CURRENT REVIEW — AUDIT INCOMPLETE. Eight confirmed source-level defects (five performance, one comparative measurement, two status/error handling) and six conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
+END OF CURRENT REVIEW — AUDIT INCOMPLETE. Eight confirmed source-level defects (five performance, one comparative measurement, two status/error handling) and seven conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
