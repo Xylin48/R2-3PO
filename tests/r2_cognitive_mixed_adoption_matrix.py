@@ -168,6 +168,7 @@ def run_trial(base, common, layout, url, args, sanitize):
     core = fixture.compile_core(base, accelerate_reflection=False,
                                 accelerate_cognitive_model=args.feedback_revision,
                                 **layout_flags(layout))
+    binary_sha256 = digest(core)
     installed = install_common(base, common, layout)
     observer = ModelObservation(fixture.CONVERSATION_OPENING)
     failure = None
@@ -191,7 +192,9 @@ def run_trial(base, common, layout, url, args, sanitize):
                 if failure is None:
                     raise
                 failure.add_note("Model/common evidence retention failed: " + str(error))
-    result.update(binary_sha256=digest(core), model_observation=receipt,
+    if digest(core) != binary_sha256:
+        raise ValueError("executed semantic host binary identity changed")
+    result.update(binary_sha256=binary_sha256, model_observation=receipt,
                   common_manifest_sha256=common["manifest"]["manifest_sha256"],
                   trial=base.name, enabled=True, drain_observer="poll")
     verify_retained_native(base, result, args.boundary, args.source_fault)
@@ -419,6 +422,7 @@ def execute(base, revision, args):
         url = f"http://127.0.0.1:{server.server_port}"
         common = {}
         outputs = {}
+        failures = []
         for name in scenarios:
             boundary, corrected = SCENARIOS[name]
             if boundary not in common:
@@ -437,24 +441,34 @@ def execute(base, revision, args):
                 append_receipt(evidence, {"status": "started", "scenario": name, "layout": layout})
                 try:
                     result = run_trial(scenario / layout, current, layout, url, run_args, args.sanitize)
-                except BaseException as error:
+                except Exception as error:
                     append_receipt(evidence, {"status": "failed", "scenario": name, "layout": layout,
                                    "type": type(error).__name__, "message": str(error)})
-                    raise
+                    verify_common(current)
+                    failures.append(f"{name}/{layout}: {type(error).__name__}: {error}")
+                    continue
                 results.append(result)
                 append_receipt(evidence, {"status": "passed", "scenario": name, "layout": layout})
-            for result in results:
-                verify_trial_transcript(scenario / result["physical_layout"], result, full_review=boundary == 6,
-                                        defer_review=name == "deferred-review", malformed=name == "malformed")
-            compared = compare_trials(results, corrected, full_review=boundary == 6,
-                                      defer_review=name == "deferred-review",
-                                      source_fault=name if corrected else None)
+            if len(results) != len(LAYOUTS):
+                continue
+            try:
+                compared = compare_trials(results, corrected, full_review=boundary == 6,
+                                          defer_review=name == "deferred-review",
+                                          source_fault=name if corrected else None)
+            except ValueError as error:
+                append_receipt(evidence, {"status": "failed", "scenario": name, "stage": "comparison",
+                               "type": type(error).__name__, "message": str(error)})
+                verify_common(current)
+                failures.append(f"{name}/comparison: {error}")
+                continue
             if boundary == 6:
                 compared["review_pass_timing_by_layout"] = {r["physical_layout"]: r["full_host_review"]["pass_timing"]
                                                             for r in results}
             outputs[name] = {"comparison": compared, "trials": results}
             write_json(scenario / "comparison.json", compared)
             verify_common(current)
+        if failures:
+            raise ValueError("incomplete semantic matrix: " + "; ".join(failures))
         write_json(base / "matrix-result.json", {"revision": revision, "sanitize": args.sanitize,
                    "scenarios": outputs, "scope": "actual original host, scripted semantic model, common installed source"})
     except BaseException as error:
@@ -496,8 +510,12 @@ def verify_semantic_matrix_transcripts(base, report, revision, scenarios, saniti
             layout = trial["physical_layout"]
             if trial["trial"] != layout or trial["enabled"] is not True:
                 raise ValueError("retained semantic trial identity differs")
-            verify_retained_native(base / name / layout, trial, boundary, name if corrected else None)
-            verify_trial_transcript(base / name / layout, trial, full_review=boundary == 6,
+            trial_root = base / name / layout
+            binary = trial_root / "r2-offline-conversation"
+            if binary.is_symlink() or not binary.is_file() or digest(binary) != trial["binary_sha256"]:
+                raise ValueError("retained semantic host binary identity differs")
+            verify_retained_native(trial_root, trial, boundary, name if corrected else None)
+            verify_trial_transcript(trial_root, trial, full_review=boundary == 6,
                                     defer_review=defer_review, malformed=name == "malformed")
         compared = compare_trials(trials, corrected, full_review=boundary == 6,
                                   defer_review=defer_review, source_fault=name if corrected else None)
