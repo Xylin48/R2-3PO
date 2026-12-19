@@ -54,8 +54,7 @@ static inline int r2_ci_prepared_receipt_tx(sqlite3 *db,const R2CIPreparedCursor
 }
 static inline int r2_ci_prepared_same_rows_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
 {
-    unsigned char a[32],b[32];
-    return !r2_ci_prepared_rows_hash_tx(source,m,a) && !r2_ci_prepared_rows_hash_tx(target,m,b) && !memcmp(a,b,32);
+    return r2_ci_prepared_rows_equal_tx(source,target,m);
 }
 /* Resolve exactly one pending group under the source write reservation.
  * Target receipt and cursor are checked in the same target transaction. */

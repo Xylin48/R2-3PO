@@ -149,6 +149,62 @@ static inline int r2_ci_prepared_rows_hash_tx(sqlite3 *db,const R2CIPreparedMani
     if(!ok) return -1;
     memcpy(out,digest,32);return 0;
 }
+/* At a nonzero current cut, equality of the complete validated typed
+ * rows is the actual contract. Comparing both ordered streams is stronger
+ * than comparing their hashes and avoids serializing or hashing either
+ * stream. This is not a cached proof; both snapshots are re-read on each
+ * call and their independent sealed schemas are checked first. */
+static inline int r2_ci_prepared_sql_rows_equal(sqlite3_stmt *a,sqlite3_stmt *b,size_t entity)
+{
+    if(!r2_ci_prepared_sql_row_valid(a,entity) || !r2_ci_prepared_sql_row_valid(b,entity)) return 0;
+    int cols=sqlite3_column_count(a);
+    for(int i=0;i<cols;i++) {
+        int type=sqlite3_column_type(a,i);
+        if(type!=sqlite3_column_type(b,i)) return 0;
+        if(type==SQLITE_INTEGER) {
+            if(sqlite3_column_int64(a,i)!=sqlite3_column_int64(b,i)) return 0;
+        } else if(type==SQLITE_BLOB) {
+            int n=sqlite3_column_bytes(a,i);
+            const void *x=sqlite3_column_blob(a,i),*y=sqlite3_column_blob(b,i);
+            if(n!=sqlite3_column_bytes(b,i) || !x || !y || memcmp(x,y,(size_t)n)) return 0;
+        } else if(type!=SQLITE_NULL) return 0;
+    }
+    return 1;
+}
+static inline int r2_ci_prepared_rows_equal_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
+{
+    unsigned char schema[32];
+    if(!source || !target || source==target || !m ||
+        r2_ci_prepared_schema_hash_tx(source,schema) || memcmp(schema,m->schema,32) ||
+        r2_ci_prepared_schema_hash_tx(target,schema) || memcmp(schema,m->schema,32)) return 0;
+    for(size_t i=0;i<3;i++) {
+        sqlite3_stmt *a=NULL,*b=NULL;
+        int ra=sqlite3_prepare_v2(source,r2_ci_prepared_rows[i],-1,&a,NULL);
+        int rb=sqlite3_prepare_v2(target,r2_ci_prepared_rows[i],-1,&b,NULL);
+        int ok=ra==SQLITE_OK && rb==SQLITE_OK;
+        while(ok) {
+            ra=sqlite3_step(a);rb=sqlite3_step(b);
+            if(ra==SQLITE_DONE && rb==SQLITE_DONE) break;
+            if(ra!=SQLITE_ROW || rb!=SQLITE_ROW || !r2_ci_prepared_sql_rows_equal(a,b,i)) {ok=0;break;}
+        }
+        int fa=sqlite3_finalize(a),fb=sqlite3_finalize(b);
+        if(!ok || ra!=SQLITE_DONE || rb!=SQLITE_DONE || fa!=SQLITE_OK || fb!=SQLITE_OK) return 0;
+    }
+    return 1;
+}
+/* Called only after the source/target cursors have been authenticated at
+ * the same head in these owned transactions. The externally sealed base
+ * remains mandatory at zero; never infer it from two matching stores. */
+static inline int r2_ci_prepared_current_rows_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int64_t after)
+{
+    if(!source || !target || source==target || !m || after<0 ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_get_autocommit(target)) return 0;
+    if(after) return r2_ci_prepared_rows_equal_tx(source,target,m);
+    unsigned char x[32],y[32];
+    return !r2_ci_prepared_rows_hash_tx(source,m,x) && !r2_ci_prepared_rows_hash_tx(target,m,y) &&
+        !memcmp(x,y,32) && !memcmp(x,m->base,32);
+}
 /* An acknowledged nonzero source tail must name an authenticated group,
  * not just an existing last sequence. */
 static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPreparedManifest *m,
@@ -221,11 +277,10 @@ static inline int r2_ci_prepared_current_tx(sqlite3 *source,sqlite3 *target,
     *out=(R2CIPreparedCursor){0};
     if(!source || !target || source==target || sqlite3_get_autocommit(source) || sqlite3_get_autocommit(target) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE) return -1;
-    R2CIPreparedCursor a={0},b={0};int64_t head=0;unsigned char x[32],y[32];
+    R2CIPreparedCursor a={0},b={0};int64_t head=0;
     if(r2_ci_prepared_source_cursor_tx(source,m,&a,&head) || a.after!=head ||
         r2_ci_prepared_target_cursor_tx(source,target,m,&b) || a.after!=b.after || memcmp(a.digest,b.digest,32) ||
-        r2_ci_prepared_rows_hash_tx(source,m,x) || r2_ci_prepared_rows_hash_tx(target,m,y) || memcmp(x,y,32) ||
-        (!a.after && memcmp(x,m->base,32))) return -1;
+        !r2_ci_prepared_current_rows_tx(source,target,m,a.after)) return -1;
     *out=a;return 0;
 }
 #endif

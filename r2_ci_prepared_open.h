@@ -103,11 +103,7 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *s
          * same growing receipt chain a second time in this idle probe.
          * Still validate the actual canonical rows on BOTH roles, and
          * require the sealed seed at zero, as current_tx does. */
-        unsigned char x[32],y[32];
-        if(sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE &&
-            !r2_ci_prepared_rows_hash_tx(source,m,x) &&
-            !r2_ci_prepared_rows_hash_tx(target,m,y) && !memcmp(x,y,32) &&
-            (a.after || !memcmp(x,m->base,32))) state=R2_CI_PREPARED_OPEN_CURRENT;
+        if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) state=R2_CI_PREPARED_OPEN_CURRENT;
     } else if(r2_ci_prepared_cursor_group(&b,&g)) {
         if(!r2_ci_prepared_group_images_tx(source,target,m,&g,0) &&
             (g.last!=head || r2_ci_prepared_same_rows_tx(source,target,m))) state=R2_CI_PREPARED_OPEN_REPLAY;
