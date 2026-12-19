@@ -8,7 +8,7 @@ Authority: creator's request to reread the entire workbook, trace actual source,
 SCOPE AND COVERAGE
 READ_FIRST.txt and Cognitive Integration Volumes I, II, III, IV, V reread from pinned source. Phase G source obligation ledger also consulted for original fixed criteria. Volumes I–V span 3,616 lines (615 + 954 + 914 + 441 + 692, line-split counts); separate README/ledger coverage is not included in this count. References to external research were read as workbook text, not independently re-researched.
 Two untruncated trees compared against the original workbook baseline: 691 changed/added blobs, no removed paths. Inventory below is conservative; some changes may be unrelated to cognitive integration. Each changed file is listed with its exact blob, size, and present audit status.
-163 changed files fully read during this audit; 4 changed files partially traced. Full reads: 161/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
+170 changed files fully read during this audit; 2 changed files partially traced. Full reads: 168/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
 
 FINDINGS — NONE FIXED
 Severity is engineering impact, not an executable result. Locations refer to pinned reviewed source. Confirmed = direct source/control-flow observation; conditional = consequence depends on explicitly stated state. Runtime outcomes not measured.
@@ -197,6 +197,13 @@ TRACE NOTES — 6 ADDITIONAL COMPLETE RUNTIME FILE READS
 - Original consolidation: distinct queue/target tokens, immutable job receipt and first observation, exact managed attempt marker, claim CAS, successor admission within supersession transaction, historical turn receipt and episode-anchor linkage, no native callback inside index publication, separate replay ACK. Legacy standalone and managed paths distinguish their ownership contracts; no claim all host locking paths verified.
 - Eight confirmed defects, seven conditional concerns. No repairs or acceptance changes.
 
+CONTINUATION — REASONING MODEL, RECEIPTS, SENSORY JOURNAL, SHELL PRESENTATION
+- r2_ci_reasoning_model.h:1-928 completely read. Required source text comes from bounded selected native receipts; optional cumulative synthesis/extended review data are omitted rather than falsely advertised on serialization budget failure. Explicit availability flags gate parser actions. Typed response structure, directed endpoint roles, exact quote spans, source slots, assessment labels, synthesis notes, deferral, retry and extended adoption seal checks are present. Input-current path rechecks concept identity, cumulative/synthesis plans, extended progress/prior and offered manifest/seal, and exact source bytes (863-926). This is source inspection of the model contract, not evidence of model semantic quality.
+- r2_ci_reasoning_receipt.h:1-633 completely read. Decision validity excludes incompatible intents; receipt append and source-slot records precede scoped append work, cumulative/extended decisions are bound to the offered plans, extended receipt/cursor/epoch validation and retry deferral checks precede publication. Original save path independently reloads selected thread and checks source identities, quotes, plans and thread version. Retain E003 for the original retry preflight at 594. Ordinary receipt append uses successful INSERT counts; extended receipt and selected other specialized paths additionally verify stored records. No new normal-path corruption demonstrated from this distinction; host transaction/authorization trace remains separate.
+- SensoryJournal.c:1-584 completely read. Startup transaction creates/migrates journal and link tables, reconciles authoritative event index, and checks missing event coverage before commit. Exact diary-entry-linked mapping uses diary owner IDs, not matching prose; legacy diary_entry_written/reflection_completed compatibility linkage is explicitly restricted to unique matching prose and retrieval checks that match again, with exact reflection linkage taking precedence. Journal query reads original Life Log events even when asynchronous projection index write fails; archive render preserves embedded NUL migration representation and avoids duplicate displayed conversation. Scoped generation and page wrappers are serialized under journal owner mutex. Cross-owner writer/reconciliation paths in Log.c and r2_diary.c still require complete inspection.
+- holidays/SpookyShell.c/.h and holidays/XmasShell.c/.h completely read. Presentation-only fixed format banner and prompt definitions; no cognitive schema or state mutation. No new defect demonstrated.
+- No additional confirmed or conditional finding recorded in this block; previous eight confirmed and seven conditional findings retained. All remain unfixed.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes
@@ -206,7 +213,7 @@ NOT_REVIEWED | runtime/source | Log.h | e75979c25264d9468333a4f659f496afd9f65964
 NOT_REVIEWED | other | Makefile | 834c12fad93253cbac7970a0b69a409636e460b8 | 1127 bytes
 NOT_REVIEWED | runtime/source | R2_Launch_Code.sh | e4722336fb917c5c5f4bed338a338659fb7b6feb | 37362 bytes
 NOT_REVIEWED | other | README.md | 6fa654686d5ca13740cae19570884feee4b4bcdb | 39377 bytes
-NOT_REVIEWED | runtime/source | SensoryJournal.c | e9601950a2ac457c9302bfd098158bdf609f1bb2 | 24890 bytes
+FULL_READ | runtime/source | SensoryJournal.c | e9601950a2ac457c9302bfd098158bdf609f1bb2 | 24890 bytes
 NOT_REVIEWED | runtime/source | Visual.c | 8615e1c6cb3b99e1e0b848c24ff96a6d2fb9f789 | 88242 bytes
 NOT_REVIEWED | documentation/evidence | docs/cognitive-integration/IMPLEMENTATION_LOG.txt | a096e73e4cc38d76c15a6e17a5519295843cde93 | 161576 bytes
 NOT_REVIEWED | documentation/evidence | docs/cognitive-integration/IMPLEMENTATION_LOG_CACHE.txt | 7529599ec70e2e20635edd7dcd7ff6d0d7dbb37e | 1099151 bytes
@@ -401,10 +408,10 @@ NOT_REVIEWED | documentation/evidence | docs/cognitive-integration/handoff.md | 
 NOT_REVIEWED | documentation/evidence | docs/database-preflight.md | 0263408f9b6fe540f4787c6f3c8fd43b0c01949d | 19995 bytes
 NOT_REVIEWED | documentation/evidence | docs/manual-audit-log.md | b0b11f749ccb06d4ba1549340900798d0ffc4b1d | 1066812 bytes
 NOT_REVIEWED | other | holidays/README.md | c286610d7f9b06c0885965ce3fd9584de519e394 | 4083 bytes
-NOT_REVIEWED | runtime/source | holidays/SpookyShell.c | a93c363224008c7db19e1377cf34b2d145838036 | 1368 bytes
-NOT_REVIEWED | runtime/source | holidays/SpookyShell.h | 8643f02e9ce6cbaaaeb4d654eea768a42da57401 | 155 bytes
-NOT_REVIEWED | runtime/source | holidays/XmasShell.c | a63195363f97ae1d5ca8aad244e5088c62eb7c0d | 602 bytes
-NOT_REVIEWED | runtime/source | holidays/XmasShell.h | d21c0eae64227ec070d039130d25aadfc269e09e | 167 bytes
+FULL_READ | runtime/source | holidays/SpookyShell.c | a93c363224008c7db19e1377cf34b2d145838036 | 1368 bytes
+FULL_READ | runtime/source | holidays/SpookyShell.h | 8643f02e9ce6cbaaaeb4d654eea768a42da57401 | 155 bytes
+FULL_READ | runtime/source | holidays/XmasShell.c | a63195363f97ae1d5ca8aad244e5088c62eb7c0d | 602 bytes
+FULL_READ | runtime/source | holidays/XmasShell.h | d21c0eae64227ec070d039130d25aadfc269e09e | 167 bytes
 PARTIAL (8740-9465 foreground cue/formation/readback, retrieval, assembly and delivery; 19280-19580 startup; collector references 8502-8561; 17900-18020 original reasoning scheduler) | runtime/source | r2.c | f1ec64e0cb381ac80e8ae02914b4b1e29591dd69 | 858355 bytes
 FULL_READ | runtime/source | r2_ci_activity_scan.h | c853aeda98271c06099aa32070acb04f7803b388 | 10985 bytes
 FULL_READ | runtime/source | r2_ci_activity_sqlite.h | 5f0cf5c5a65166e29d0860cdfb3b9df2af506272 | 15074 bytes
@@ -537,9 +544,9 @@ FULL_READ | runtime/source | r2_ci_prepared_write.h | ae7e2447fbb4caaf5cd8499e89
 FULL_READ | runtime/source | r2_ci_prospective.h | 5f10ed813d42e1dc8a5c713a0b594c33320c4fef | 12090 bytes
 FULL_READ | runtime/source | r2_ci_prospective_scan.h | d0cf2accf7968891fed2ad6f72ec227fdd720eb4 | 7873 bytes
 FULL_READ | runtime/source | r2_ci_reasoning_basis.h | 7e7f52d4d58328db949080809d213a97a032762d | 1681 bytes
-PARTIAL (580-680,850-928: input preparation, extended offer and post-inference revalidation; earlier attention trace) | runtime/source | r2_ci_reasoning_model.h | a6e10821d91987ba9f23dff265668c74dd162672 | 58740 bytes
+FULL_READ | runtime/source | r2_ci_reasoning_model.h | a6e10821d91987ba9f23dff265668c74dd162672 | 58740 bytes
 FULL_READ | runtime/source | r2_ci_reasoning_pending.h | d3b930a551338488a444c3480bba5594d9d5ddb9 | 23742 bytes
-PARTIAL (retry preflight call location 594) | runtime/source | r2_ci_reasoning_receipt.h | b24eac878dab77dc724020e433c47764adc9a103 | 40286 bytes
+FULL_READ | runtime/source | r2_ci_reasoning_receipt.h | b24eac878dab77dc724020e433c47764adc9a103 | 40286 bytes
 FULL_READ | runtime/source | r2_ci_reasoning_visit.h | 0002cabd2dd55a8ce0d2c89097b13b3c64327e72 | 4357 bytes
 FULL_READ | runtime/source | r2_ci_recurrent.h | fdc0e5730434261fec96b3b9243afad95a61c351 | 20599 bytes
 FULL_READ | runtime/source | r2_ci_registry.h | d1e8e9cff2c3f4e09acaee5db07ca781987f1f94 | 12376 bytes
