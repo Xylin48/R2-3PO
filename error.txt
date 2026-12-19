@@ -8,7 +8,7 @@ Authority: creator's request to reread the entire workbook, trace actual source,
 SCOPE AND COVERAGE
 READ_FIRST.txt and Cognitive Integration Volumes I, II, III, IV, V reread from pinned source. Phase G source obligation ledger also consulted for original fixed criteria. Volumes I–V span 3,616 lines (615 + 954 + 914 + 441 + 692, line-split counts); separate README/ledger coverage is not included in this count. References to external research were read as workbook text, not independently re-researched.
 Two untruncated trees compared against the original workbook baseline: 691 changed/added blobs, no removed paths. Inventory below is conservative; some changes may be unrelated to cognitive integration. Each changed file is listed with its exact blob, size, and present audit status.
-172 changed files fully read during this audit; 2 changed files partially traced. Full reads: 170/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
+173 changed files fully read during this audit; 2 changed files partially traced. Full reads: 171/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
 
 FINDINGS — NONE FIXED
 Severity is engineering impact, not an executable result. Locations refer to pinned reviewed source. Confirmed = direct source/control-flow observation; conditional = consequence depends on explicitly stated state. Runtime outcomes not measured.
@@ -218,6 +218,11 @@ TRACE NOTES — NATIVE LIFE LOG
 - Additional partial r2.c:17390-17640 read to verify actual structured extraction and learning callers, exact staged extraction before publication, per-type ordinal receipts, final acknowledgement and memory writer invocation. E009/C008 recorded. Foreground search literal matching and selected-ID exclusion allow variable physical work despite bounded result count (Log.c:4670-4678,4712-4724,4894-4914); no query-plan/latency or separate performance defect asserted for a requested search.
 - Nine confirmed defects and eight conditional concerns; all unfixed. No code, acceptance ledger, test, build or execution changes.
 
+
+ADDITIONAL NATIVE OWNER TRACE — Visual.c (1–2057, entire file)
+Reviewed model request/response and cancellation boundaries; generation and request sequence fencing; image shape, JPEG bounds and encoder lifecycle; archive claim and synchronization; schema aliases and migration; pending interpretation and withdrawal transactions; shared and detached Life Log publication; exact post-write metadata checks; startup replay; evidence enrollment/scoped retrieval and visual query visitors. Shared publication calls r2_log_save_shared_sensory (Log.c:1319–1358); detached publication calls r2_log_save_visual_once (Log.c:1475–1544). Both owners now read in full. No additional unconditional defect classified from this trace.
+Recovery limitation, not counted as a confirmed defect: Visual.c:1379–1496,1786–1814 creates/claims an initially empty file, commits pending JPEG and interpretation, then writes/syncs image bytes. A crash in the intervening window or write failure before the first byte can leave a durable pending row with a missing/empty file. Replay deliberately requires a nonempty verified matching prefix because missing files may signify cancellation; these rows remain pending rather than being reconstructed or published. The persisted bytes are retained, but recovery does not cover every possible interruption. Distinguish deliberate ambiguity handling from a demonstrated integrity violation; no crash test performed.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes
@@ -228,7 +233,7 @@ NOT_REVIEWED | other | Makefile | 834c12fad93253cbac7970a0b69a409636e460b8 | 112
 NOT_REVIEWED | runtime/source | R2_Launch_Code.sh | e4722336fb917c5c5f4bed338a338659fb7b6feb | 37362 bytes
 NOT_REVIEWED | other | README.md | 6fa654686d5ca13740cae19570884feee4b4bcdb | 39377 bytes
 FULL_READ | runtime/source | SensoryJournal.c | e9601950a2ac457c9302bfd098158bdf609f1bb2 | 24890 bytes
-NOT_REVIEWED | runtime/source | Visual.c | 8615e1c6cb3b99e1e0b848c24ff96a6d2fb9f789 | 88242 bytes
+FULL_READ | runtime/source | Visual.c | 8615e1c6cb3b99e1e0b848c24ff96a6d2fb9f789 | 88242 bytes
 NOT_REVIEWED | documentation/evidence | docs/cognitive-integration/IMPLEMENTATION_LOG.txt | a096e73e4cc38d76c15a6e17a5519295843cde93 | 161576 bytes
 NOT_REVIEWED | documentation/evidence | docs/cognitive-integration/IMPLEMENTATION_LOG_CACHE.txt | 7529599ec70e2e20635edd7dcd7ff6d0d7dbb37e | 1099151 bytes
 NOT_REVIEWED | documentation/evidence | docs/cognitive-integration/IMPLEMENTATION_LOG_PHASE_E.txt | 94ad109a7f2fe4f44d6b1a9accf772e15d857ba3 | 6568 bytes
