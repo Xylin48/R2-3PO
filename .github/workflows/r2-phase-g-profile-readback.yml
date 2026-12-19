@@ -24,5 +24,31 @@ jobs:
           unzip -q original.zip
           tar -xf phase-g-sqlite-profile.tar.xz
           cat candidate exit-status
-          jq -c '.result | {status, comparison: .comparison.mismatches, incomplete: .execution.incomplete_reasons, trials:[.results[] | {layout:.physical_layout, failed_foreground:[.foreground_requests[] | select(.scenario.passed != true) | {marker, scenario:.scenario.kind, checks:.scenario.checks, sources:.scenario.native_sources, excerpts:[.scenario.actual_messages[] | select(.role=="system") | (.content|split("\n")|map(select(contains("Ternwick") or contains("Marrowick") or contains("POCKETS")))|join("\n"))] }], restart_latency:.restart.foreground.latency.samples, restart_subsequent:.restart.foreground.subsequent_latency.samples, restart_observation_count:(.restart.foreground.observations|length)}]}' console.log
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('run')
+          rep = json.loads(Path('console.log').read_text())['result']
+          source = 'Mixed foreground turn 00000027.'
+          controls = {}
+          for path in sorted(root.rglob('model-transcript.json')):
+              payload = json.loads(path.read_text())
+              requests = payload.get('requests', payload.get('records', payload)) if isinstance(payload,dict) else payload
+              print('transcript', path, list(payload) if isinstance(payload,dict) else 'array')
+              for row in requests if isinstance(requests,list) else []:
+                  payload = row.get('request', {})
+                  msg = payload.get('messages', [])
+                  marker = next((m['content'] for m in reversed(msg) if m.get('role') == 'user'), '')
+                  if row.get('stage') == 'foreground_answer' and marker.startswith(('Mixed foreground','Mixed restart')):
+                      controls.setdefault(marker,{})[path.parent.name] = {k:v for k,v in payload.items() if k != 'messages'}
+                  if marker.startswith(source) and row.get('stage') in ('foreground_answer','retrieval_planner'):
+                      response = row.get('response')
+                      context = [m['content'] for m in msg if m.get('role') == 'system']
+                      print(json.dumps({'path':str(path),'stage':row.get('stage'),'full_pair':[(len(m),'The Ternwick compass was stored' in m,'I recorded the Ternwick compass' in m) for m in context], 'planner_response':response if row.get('stage') != 'foreground_answer' else None}))
+          for marker, ensemble in controls.items():
+              if len({json.dumps(s,sort_keys=True) for s in ensemble.values()}) != 1:
+                  print('control difference', marker, json.dumps(ensemble))
+          for t in rep['results']:
+              print('drain',t['physical_layout'], t.get('drained'),t.get('drained_at_last_live_sample'), json.dumps(t.get('stopped_progress',{}).get('cohorts',{})), t.get('projection'))
+          PY
           find . -name '*progress.json' -type f -print -exec jq -c '{status,error,errors,configuration,failures,execution:{status:.execution.status,failures:.execution.failures,completed:.execution.completed,pending:[.execution.planned[]? | select(.status != "completed")]}}' {} \;
