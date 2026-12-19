@@ -1574,3 +1574,12 @@ Audit 8738 — Original paired cold/warm verdicts and current-cut regressions
 - Independently verified both ordinary and leak-enabled current-cut archives, fixture exit 0, strict host exit 0, binary hashes and exact source 0efc58402638da617abeaccd0d69963558a9b951. Retained in evidence/8738.
 - Both original paired V40 runs finished all 40 cases with no trial exception and terminal exit 2. The corrected candidate covered every original foreground context. The frozen baseline failed 12/12 context conditions, and 32/32 enabled trials missed the fixed live-drain endpoint in each matrix. Corrected foreground controls differed in 38/40 trials and two projection cuts were still pending. Independent per-case and transport readback and both exact original archives are preserved.
 - G11-A3 advances to partial; no formal gate promotion. Formal acceptance 9/11; source 55/55; prerequisites 49 executed, 5 partial, 1 blocked.
+
+Audit 8739 — Exact stopped deferred continuation and redundant prepared proof
+- Exact original stopped version 135 reopened on disposable original three-file host, accepted one real scripted next decision at version 136, delivered 80 frames and 53 observations and ACKed one result. Independent stopped archive readback and original deadline phase timings retained under evidence/8739.
+- f9c555effd8cfa6ad067f2307476e90480bd6ef5 leaves the full projection preflight in the recurrent owner and skips the duplicate outer probe when no outer lane is due. Strict prepared host build passed. Original ordinary/leak-enabled regressions and separate SQLite profile are running.
+
+Audit 8740 — Review reselection uses the existing bounded cooperative slices
+- The last synthesis requests in the two original deferred failures arrived at the old deadline after 9–12 second gaps. be44115cff5c385d723983306eff2aa3eea90d2e carries existing bounded pacing into rediscovery after an accepted, suspended extended reasoning step. The model cadence, fresh validation and scheduler lane ordering are preserved.
+- All three strict host builds and four boundary tests passed. The updated original boundary pins passed the existing G02 sealed catalog owner and initializer readback. Original full/deferred matrix 50502675085 remains an executable verification obligation.
+- Formal acceptance 9/11; source 55/55; prerequisites 49 executed, 5 partial, 1 blocked.

@@ -1,0 +1,229 @@
+{
+  "17311085340": {
+    "phases": {
+      "initial_process": {
+        "count": 17,
+        "first_s": 9.258666676,
+        "last_s": 124.453848439,
+        "recent": [
+          [
+            71596800310,
+            1,
+            null,
+            true
+          ],
+          [
+            78830210046,
+            1,
+            null,
+            true
+          ],
+          [
+            90763597265,
+            1,
+            null,
+            true
+          ],
+          [
+            107422602709,
+            1,
+            null,
+            true
+          ],
+          [
+            118506847945,
+            1,
+            null,
+            true
+          ],
+          [
+            124453848439,
+            1,
+            null,
+            true
+          ]
+        ]
+      },
+      "restart_process": {
+        "count": 117,
+        "first_s": 145.80233961,
+        "last_s": 1043.31059275,
+        "recent": [
+          [
+            995111587423,
+            2,
+            42,
+            true
+          ],
+          [
+            1004664508602,
+            2,
+            44,
+            true
+          ],
+          [
+            1014204315559,
+            2,
+            46,
+            true
+          ],
+          [
+            1023976912521,
+            2,
+            48,
+            true
+          ],
+          [
+            1033655464826,
+            2,
+            50,
+            true
+          ],
+          [
+            1043310592750,
+            2,
+            52,
+            true
+          ]
+        ]
+      }
+    },
+    "transport_counts": {
+      "retrieval_planner": 34,
+      "foreground_answer": 34,
+      "other": 69,
+      "formation": 34,
+      "concept_reasoning": 134
+    }
+  },
+  "17310254923": {
+    "phases": {
+      "initial_process": {
+        "count": 17,
+        "first_s": 9.38217489,
+        "last_s": 96.485078773,
+        "recent": [
+          [
+            70862974771,
+            1,
+            null,
+            true
+          ],
+          [
+            75639741502,
+            1,
+            null,
+            true
+          ],
+          [
+            80913250231,
+            1,
+            null,
+            true
+          ],
+          [
+            86417875807,
+            1,
+            null,
+            true
+          ],
+          [
+            91527228202,
+            1,
+            null,
+            true
+          ],
+          [
+            96485078773,
+            1,
+            null,
+            true
+          ]
+        ]
+      },
+      "restart_process": {
+        "count": 118,
+        "first_s": 122.975646682,
+        "last_s": 1001.905143448,
+        "recent": [
+          [
+            947568304634,
+            2,
+            42,
+            true
+          ],
+          [
+            959171076696,
+            2,
+            44,
+            true
+          ],
+          [
+            970790015244,
+            2,
+            46,
+            true
+          ],
+          [
+            981312271226,
+            2,
+            48,
+            true
+          ],
+          [
+            991577526927,
+            2,
+            50,
+            true
+          ],
+          [
+            1001905143448,
+            2,
+            52,
+            true
+          ]
+        ]
+      }
+    },
+    "transport_counts": {
+      "retrieval_planner": 34,
+      "foreground_answer": 34,
+      "other": 69,
+      "formation": 34,
+      "concept_reasoning": 135
+    }
+  },
+  "stopped_continuation": {
+    "thread": [
+      [
+        1,
+        136
+      ]
+    ],
+    "decision": [
+      [
+        2
+      ]
+    ],
+    "result": [
+      [
+        1
+      ]
+    ],
+    "source_frames": [
+      [
+        80
+      ]
+    ],
+    "destination_frames": [
+      [
+        80
+      ]
+    ],
+    "observations": [
+      [
+        53
+      ]
+    ]
+  }
+}
