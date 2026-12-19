@@ -140,10 +140,17 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source
         goto done;
     }
     if(!r2_ci_prepared_cursor_group(&b,&g) || r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
-        !r2_ci_prepared_fk_clean(target) || (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m)) ||
-        r2_ci_prepared_advance_tx(source,R2_CI_PREPARED_EPISODIC,&a,&g) ||
-        r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head) || verify_head!=head || !r2_ci_prepared_cursor_group(&verify,&g)) goto done;
-    if(g.last==head && r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
+        !r2_ci_prepared_fk_clean(target) || (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
+    sqlite3_int64 source_changes=sqlite3_total_changes64(source);
+    if(r2_ci_prepared_advance_tx(source,R2_CI_PREPARED_EPISODIC,&a,&g) ||
+        r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head) || verify_head!=head ||
+        !r2_ci_prepared_cursor_equal(&verify,&b)) goto done;
+    /* When only the ACK changed, the target read snapshot and source
+       canonical rows still carry the proof above. Recheck both roles in
+       full if the ACK caused additional writes. */
+    if(g.last==head && (sqlite3_total_changes64(source)-source_changes!=1 ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(target,"main")!=SQLITE_TXN_READ) &&
+        r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) status=R2_CI_PREPARED_DELIVERY_ACKED;
 done:
     return r2_ci_prepared_delivery_finish(source,target,status,&g,out);

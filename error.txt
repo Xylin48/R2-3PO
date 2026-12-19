@@ -369,6 +369,12 @@ E003 — SOURCE REPAIRED for normally initialized stores. The same ordinal-range
 
 Strict C11 syntax checks passed on the staged dependency snapshot for original and prepared scheduler, single-file binding, and extended semantic fixtures. No fixture execution or formal credit. Running source counts: 11/13 confirmed defects repaired and 9/9 conditional dispositions. E001 and E006 remain partial.
 
+AUDIT 8759 — REUSE THE VALIDATED CUT FOR THE FINAL PROJECTION ACK
+
+E001 — PARTIAL. Prepared final ACK authenticates both roles, compares canonical rows and verifies the delivered group under the existing source reservation and target read snapshot. The source cursor compare-and-set must then produce the exact validated target cursor at the same head. With the original transaction modes intact and exactly one direct or indirect source change counted in total, the ACK row is the only write; the already verified target receipt chain and canonical equality still apply. A change-count or transaction-mode mismatch invokes the previous complete proof. Partial-group behavior, rollback and commit/release status remain intact. The first receipt-chain and canonical-row proof at each fresh snapshot, and the post-apply proof after projection writes, remain history-dependent.
+
+Verification: strict C11 syntax passed for prepared delivery, apply, scheduler and open fixtures on the staged dependency snapshot. No executable acceptance. Counts remain 11/13 confirmed source repairs and 9/9 conditional dispositions; E001 and E006 remain partial.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes
