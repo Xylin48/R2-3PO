@@ -1,0 +1,36 @@
+name: Exercise original classification process from the stopped sanitizer image
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-classification-probe.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: aee829f18550e0a264f55bbdd87d2e657315e387
+          persist-credentials: false
+      - name: Verify and process only the exact saved classification receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev libssl-dev libjson-c-dev
+          stage="$RUNNER_TEMP/r2-classify-probe"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307649853/zip" > original.zip
+          printf '%s  %s\n' 9e98bcf51853435551bfd375c778da1f8f7b69dab82af0b4d3672693e20edd07 original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-adoption-san.tar.xz
+          cc -std=c11 -Wall -Wextra -Werror -I "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/tests/cognitive_prepared_classification_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$stage/classify"
+          cd run/run/ack-replay/four-file/workspace
+          for attempt in {1..4}; do
+            "$stage/classify" "$PWD/cognitive-prepared/split-projection.json" "$PWD/R2" "$PWD/cognitive-workspace.db" "$PWD/cognitive-queue.db" "$PWD/cognitive-prepared/episodic.db" "$PWD/cognitive-prepared/knowledge.db" "$PWD/R2/r2_memory.db" normal 82 16 16 8 8 8
+          done
