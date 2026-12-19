@@ -1583,3 +1583,11 @@ Audit 8740 — Review reselection uses the existing bounded cooperative slices
 - The last synthesis requests in the two original deferred failures arrived at the old deadline after 9–12 second gaps. be44115cff5c385d723983306eff2aa3eea90d2e carries existing bounded pacing into rediscovery after an accepted, suspended extended reasoning step. The model cadence, fresh validation and scheduler lane ordering are preserved.
 - All three strict host builds and four boundary tests passed. The updated original boundary pins passed the existing G02 sealed catalog owner and initializer readback. Original full/deferred matrix 50502675085 remains an executable verification obligation.
 - Formal acceptance 9/11; source 55/55; prerequisites 49 executed, 5 partial, 1 blocked.
+
+Audit 8741 — Exact prepared regression verdicts and comparative replay refusal
+- Ordinary and leak-enabled 50502287951 original prepared fixture jobs passed 4/4 each and strict builds; independent exact source, ZIP hashes, exit statuses and compiler binary readback retained under evidence/8741.
+- The original replay loader independently rejected both retained paired reports at the exact corpus/effective-control guard. Candidate-only review stays 140/140. No paired inference advanced.
+
+Audit 8742 — Original 0efc584 current-cut SQLite profile
+- Original 50501759742 completed all four profiles, terminal exit 2. Three-file drained 4096 historical, 128 appended, 35 foreground and two pending turns in the existing window; four-file 58/49/12 and one-file 664/128/35. Four-file projection stopped current at 855/855/855. Exact raw ZIP and independent restart counters are retained under evidence/8742.
+- Previous current-cut deferred cases reached 127 ordinary and 130 leak-enabled before deadlines. The newer source correction has its own fresh original matrix. G08/G11 remain open, formal acceptance 9/11, source 55/55, prerequisites 49 executed, 5 partial, 1 blocked.

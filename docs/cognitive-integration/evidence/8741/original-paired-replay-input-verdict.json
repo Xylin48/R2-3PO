@@ -1,0 +1,10 @@
+{
+  "original": {
+    "raw_report_sha256": "fbb8a78b2da833eb14ed2c9310f2a6bb29d350a901b9498e72d1a697f1274432",
+    "original_validator_rejection": "unmatched corpus or model controls"
+  },
+  "corrected": {
+    "raw_report_sha256": "1ecef64595bf2295b49c4a5c437d479580942b083ac24cc793a6eb60949635fd",
+    "original_validator_rejection": "unmatched corpus or model controls"
+  }
+}
