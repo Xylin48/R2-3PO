@@ -1,0 +1,123 @@
+name: Sample cooperative execution of the original stopped adoption checkpoint
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-adoption-cooperative-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  resume:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 00c0e3e9d0f4662c76442a965aaff0b92819caac
+          persist-credentials: false
+      - name: Verify adoption from the retained 53 assessments and 27 synthesis pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_TEST_COGNITIVE: "1"
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          stage="$RUNNER_TEMP/r2-adoption-resume"
+          mkdir -p "$stage/resume-core"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307503767/zip" > original.zip
+          printf '%s  %s\n' ccece24513b4475437b5a2a3f3a901a352cc9bbc4964f160a845bca8cd80e745 original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-adoption.tar.xz
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          python3 -B - <<'PY'
+          from contextlib import closing
+          from pathlib import Path
+          import json
+          import shutil
+          import time
+          import sqlite3
+          import subprocess
+          from r2_cognitive_compatibility import ro, await_condition
+          from r2_cognitive_host_review import review_choice
+          from r2_cognitive_mixed_extended import APPLIED, adoption_state
+          import r2_offline_conversation_integration as fixture
+          root = Path.cwd()
+          base=root/'resume-core'
+          binary=fixture.compile_core(base, accelerate_reflection=False, accelerate_cognitive_model=True)
+          source = root/'run/run/full-review/three-file/workspace'
+          workspace=base/'workspace'
+          workspace.rmdir()
+          shutil.copytree(source,workspace)
+          def rows(path,sql):
+              with closing(ro(workspace/path)) as db:
+                  return db.execute(sql).fetchall()
+          base_row, = rows('cognitive-workspace.db','SELECT id,version FROM ci_thread')
+          candidate, = rows('cognitive-index.db','SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL')
+          root_event, = rows('cognitive-workspace.db','SELECT min(native_id) FROM ci_extended_assessment')
+          assert len(rows('cognitive-workspace.db','SELECT * FROM ci_extended_assessment')) == 53
+          assert len(rows('cognitive-workspace.db','SELECT * FROM ci_extended_synthesis')) == 27
+          assert adoption_state(workspace,'three-file',allow_unstarted=True) == 0
+          print('stopped',base_row,candidate,root_event,flush=True)
+          with fixture.LocalOllama.lock:
+              fixture.LocalOllama.compatibility_reasoning=lambda value: review_choice(value,candidate[0],root_event[0]-1)
+              fixture.LocalOllama.reflection_no_action=True
+          def report():
+              for path in ('cognitive-workspace.db','cognitive-index.db','cognitive-queue.db'):
+                  if not (workspace/path).exists():
+                      continue
+                  names=rows(path,"SELECT name FROM sqlite_schema WHERE type='table' AND (name LIKE 'ci_extended%' OR name LIKE 'ci_concept%' OR name LIKE 'ci_thread%') ORDER BY name")
+                  for name, in names:
+                      count,=rows(path,'SELECT count(*) FROM '+name)
+                      if name=='ci_extended_audit_cursor':
+                          print(path,name,count,rows(path,'SELECT thread,catalog_after,visited,assessed,through_count FROM '+name),flush=True)
+                      else:
+                          print(path,name,count,flush=True)
+              with fixture.LocalOllama.lock:
+                  requests=list(fixture.LocalOllama.requests)
+              (base/'model-requests.json').write_text(json.dumps(requests))
+              print('transport requests',len(requests),flush=True)
+          server, thread = fixture.serve()
+          try:
+              env=fixture.runtime_environment(workspace,f'http://127.0.0.1:{server.server_port}',8192)
+              env['R2_COGNITIVE_SCHEDULER_TRACE']='1'
+              log=base/'resume.log'
+              with log.open('w') as output:
+                  process = subprocess.Popen([binary],cwd=workspace,env=env,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,text=True)
+                  try:
+                      await_condition(process,log,lambda: 'R2-3PO ONLINE' in log.read_text(),90)
+                      for i in range(5):
+                          report()
+                          if adoption_state(workspace,'three-file',allow_unstarted=True)==APPLIED:
+                              break
+                          time.sleep(24)
+                      report()
+                      process.stdin.write('exit\n')
+                      process.stdin.flush()
+                      assert process.wait(30)==0 and '[R2-3PO shut down.]' in log.read_text()
+                  finally:
+                      if process.poll() is None:
+                          process.kill()
+                          process.wait()
+                      process.stdin.close()
+              with (base/'stopped-state.tar.xz').open('wb') as packed:
+                  subprocess.run(['tar','-C',str(workspace),'-cJf','-','.'],stdout=packed,check=True)
+              print('decision rows',rows('cognitive-workspace.db','SELECT state,count(*) FROM ci_extended_decision_v1 GROUP BY state'))
+              print('\n'.join(line for line in log.read_text().splitlines()
+                  if line.startswith(('[R2 Cognitive Scheduler]', '[R2 Scheduler Optional]', '[R2 Cognitive] Concept', '[R2 Cognitive] Maintenance'))))
+
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(3)
+          PY
+      - name: Retain original-host continuation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2-cooperative-adoption-readback
+          path: |
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/resume.log
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/model-requests.json
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/stopped-state.tar.xz
