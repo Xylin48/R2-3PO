@@ -359,6 +359,10 @@ E006 — PARTIAL. The original history and extra inventory triggers now compute 
 
 Verification: strict original, prepared and single-file scheduler plus candidate-history and extended-semantic fixture syntax passed against the staged dependency snapshot. No runtime or acceptance execution. Running counts: 10/13 confirmed source repairs and 9/9 conditional dispositions. E001, E003 and E006 are still partial. The independent bounded proofs and per-source invalidation remain to be implemented.
 
+AUDIT 8757 — SOURCE INTEGRATION CHECKPOINT
+
+Reconciled the reviewed source pins for the G02 runtime/owner catalogues with the Phase G branch. The remaining inherited formation-result pin was stale after 8749; the recorded diff changes source validation and publication checks, with the original DDL unchanged. Source repair counts remain 10/13 confirmed and 9/9 conditional dispositions. Independently actionable parts of E001, E003 and E006 were advanced but full source closure was not established for those entries. The return handoff specifies the remaining exact paths and verification scope. No formal gate credit or runtime claim.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes
