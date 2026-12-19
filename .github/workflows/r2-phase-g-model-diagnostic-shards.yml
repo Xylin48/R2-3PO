@@ -1,0 +1,90 @@
+name: Resume the remaining exact candidate model requests
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-model-diagnostic-shards.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      SHARD: ${{ matrix.shard }}
+      OLLAMA_HOST: 127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: bcb49576bf6de77c9f53cbc1a8c2078782ac745b
+          persist-credentials: false
+      - name: Resume exact requests without changing prompt or model controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay-shard"
+          mkdir -p "$stage"/{server,source,replay}
+          export OLLAMA_MODELS="$stage/models"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17306685399/zip" > "$stage/diagnostic.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17308228636/zip" > "$stage/completed-prefix.zip"
+          printf '%s  %s\n' ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044 "$stage/diagnostic.zip" 9cf17f0cafc6169d280223e7c3c380bcdce16a82f7e23360a0defb129bd30473 "$stage/completed-prefix.zip" | sha256sum -c -
+          unzip -q "$stage/diagnostic.zip" -d "$stage"
+          unzip -q "$stage/completed-prefix.zip" -d "$stage/prefix"
+          tar -xf "$stage/phase-g-recall-diagnostic-8724.tar.xz" -C "$stage/source"
+          curl --fail --location --retry 3 -o "$stage/ollama-linux.tar.zst" https://ollama.com/download/ollama-linux-amd64.tar.zst
+          sha256sum "$stage/ollama-linux.tar.zst" > "$stage/replay/server-download.sha256.tmp"
+          mv "$stage/replay/server-download.sha256.tmp" "$stage/server-download.sha256"
+          expected=$(find "$stage/prefix" -type f -name server-download.sha256 -print -quit)
+          test -n "$expected"
+          test "$(cut -d' ' -f1 "$expected")" = "$(cut -d' ' -f1 "$stage/server-download.sha256")"
+          tar --zstd -xf "$stage/ollama-linux.tar.zst" -C "$stage/server"
+          "$stage/server/bin/ollama" serve > "$stage/server.log" 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS "$OLLAMA_HOST/api/version" > "$stage/version.json"; then break; fi
+            sleep 1
+          done
+          "$stage/server/bin/ollama" pull llama3.1:8b >/dev/null 2>&1
+          curl -fsS "$OLLAMA_HOST/api/tags" > "$stage/tags.json"
+          jq -e '.models[] | select(.name == "llama3.1:8b" and .digest == "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e")' "$stage/tags.json" >/dev/null
+          lscpu -J > "$stage/cpu.json"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          python3 -B - "$stage" "$SHARD" <<'PY'
+          import json,sys
+          from pathlib import Path
+          import r2_cognitive_model_replay as driver
+          stage=Path(sys.argv[1])
+          shard=int(sys.argv[2])
+          original=list((stage/"prefix").rglob("replay-summary.json"))
+          assert len(original) == 1
+          prefix=json.loads(original[0].read_text())
+          root=stage/"source"/"run"
+          identity, jobs=driver.load_matrix(root)
+          assert len(jobs)==prefix["planned_requests"]==140 and prefix["completed_requests"]==16
+          assert all(prefix[key]==value for key,value in identity.items())
+          begin=16+shard*8
+          end=min(begin+8,len(jobs))
+          assert begin<end
+          (stage/"range.json").write_text(json.dumps({"first":begin,"end":end,"total":len(jobs),**identity})+"\n")
+          # The original replay recorder generates every selected reply.
+          # The complete inventory is validated before selecting this range.
+          driver.load_matrix=lambda _: (identity, jobs[begin:end])
+          driver.replay(root,stage/"replay","llama3.1:8b","46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",11434,900)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-diagnostic-replay-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/r2-replay-shard/replay
+            ${{ runner.temp }}/r2-replay-shard/range.json
+            ${{ runner.temp }}/r2-replay-shard/cpu.json
+            ${{ runner.temp }}/r2-replay-shard/server-download.sha256
+            ${{ runner.temp }}/r2-replay-shard/version.json
+            ${{ runner.temp }}/r2-replay-shard/tags.json
+            ${{ runner.temp }}/r2-replay-shard/server.log
