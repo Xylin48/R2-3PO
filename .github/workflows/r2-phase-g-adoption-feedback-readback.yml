@@ -1,4 +1,4 @@
-name: Read the original sanitizer feedback state
+name: Read the exact sanitizer classification destination
 on:
   push:
     branches: [phase-g/acceptance-8719]
@@ -46,5 +46,17 @@ jobs:
                   tables=[r[0] for r in con.execute("select name from sqlite_schema where type='table' and (name like '%feedback%' or name like '%classificat%' or name like '%comparison%' or name in ('ci_thread','ci_extended_result_v1','ci_extended_decision_v1','ci_change_meta'))")]
                   for name in tables:
                       results=con.execute('select * from '+name+' limit 6').fetchall()
+                      if name in ('ci_extended_decision_v1','ci_extended_result_v1'): continue
                       print(db.name,name,con.execute('select count(*) from '+name).fetchone()[0],results)
+                  for table,sql in {
+                      'ci_concept_reasoning':'SELECT id,thread,version,polarity,native_id,observation,revision,hex(digest),status,note FROM ci_concept_reasoning WHERE version>=82',
+                      'ci_concept_reasoning_source':'SELECT * FROM ci_concept_reasoning_source WHERE native_id=5493',
+                      'ci_candidate_cue':'SELECT q.*,r.native_id FROM ci_candidate_cue q JOIN ci_ref r ON r.id=q.source WHERE r.native_id=5493',
+                      'ci_candidate_evidence':'SELECT q.*,r.native_id FROM ci_candidate_evidence q JOIN ci_ref r ON r.id=q.evidence WHERE r.native_id=5493',
+                      'ci_source_revision':'SELECT owner,native_id,observation,revision,status,known,hex(digest) FROM ci_source_revision WHERE owner=2 AND native_id IN (19,20,5493)',
+                      'ci_formation_offer':'SELECT id,prior_id,turn_id,state FROM ci_formation_offer WHERE turn_id=5493',
+                      'ci_job':'SELECT id,native_id,revision,state,episode FROM ci_job WHERE native_id=5493',
+                  }.items():
+                      if con.execute("select 1 from sqlite_schema where name=?",(table,)).fetchone():
+                          print(db.name,table,con.execute(sql).fetchall())
           PY
