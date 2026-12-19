@@ -1,0 +1,68 @@
+name: Read the four retained full and deferred review failures
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-adoption-stopped-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 957f9265eea609ed31e85db90c40c09966a9161e
+          persist-credentials: false
+      - name: Verify original artifacts and sample their stopped SQLite ledgers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          cd "$RUNNER_TEMP"
+          mkdir retained
+          cd retained
+          while read -r case_name id hash; do
+            mkdir "$case_name"
+            cd "$case_name"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > original.zip
+            printf '%s  %s\n' "$hash" original.zip | sha256sum -c -
+            unzip -q original.zip
+            tar -xf "$case_name.tar.xz"
+            cd ..
+          done <<'ARTIFACTS'
+          phase-g-deferred-review 17308865972 a9cbfdc8e60e56ed56485a33ec0552479c3a97c3cc2464ef1d2c4938628f030e
+          phase-g-deferred-review-san 17308732231 47c28b7478828259c3b1045305951c6d97392a6443d5ec9b093a1644b9573d89
+          phase-g-full-review-san 17308651032 aebc648f906208ae2b90c1500061a86ac951eb20093d2c2b32beb93e77770150
+          phase-g-full-review 17308114234 18882f40f2354918dbfcaa9cd52474fe3c2235c04f561eafb9d69f1cd932fdcd
+          ARTIFACTS
+          python3 -B - <<'PY'
+          from contextlib import closing
+          from pathlib import Path
+          import sqlite3
+          root=Path.cwd()
+          for db in sorted(root.glob("*/run/run/*/*/workspace/cognitive-workspace.db")):
+              with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as c:
+                  print(db.relative_to(root),flush=True)
+                  print("thread", c.execute("SELECT id,version,state,stage FROM ci_thread").fetchall())
+                  names={r[0] for r in c.execute("SELECT name FROM sqlite_schema WHERE type='table' AND (name LIKE 'ci_extended%' OR name='ci_concept_reasoning')")}
+                  for name in sorted(names):
+                      count=c.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
+                      if count: print(name,count)
+                  if "ci_extended_audit_cursor" in names:
+                      print("audit",c.execute("SELECT thread,catalog_after,visited,assessed,through_count FROM ci_extended_audit_cursor").fetchall())
+                  for table in sorted(names):
+                      if table.startswith("ci_extended") and ("manifest" in table or "stage" in table):
+                          print("schema",table,[r[1] for r in c.execute(f"PRAGMA table_info({table})")])
+              for path in sorted(db.parent.parent.glob("*.log")):
+                  if path.name.startswith("phase"):
+                      for line in path.read_text(errors="replace").splitlines()[-22:]:
+                          if line.startswith("[R2 Cognitive"):
+                              print(path.name,line)
+          PY
+      - name: Execute the original loopback replay and quality regressions
+        run: |
+          python3 -B -m unittest discover -s tests -p r2_cognitive_model_replay_test.py -v
+          python3 -B -m unittest discover -s tests -p r2_cognitive_model_quality_test.py -v
