@@ -1,0 +1,43 @@
+name: Preserve exact failing V40 profile evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-preserve-profile-8724.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Retain original profile output and model preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-8724-evidence"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17305973029/zip" > profile.zip
+          printf '%s  %s\n' 2c0da9a421a710c1a7e3518e4b41b56afb12a5974c27aa4f5e53a8667cecdd8d profile.zip | sha256sum -c -
+          unzip -q profile.zip
+          mkdir profile
+          tar -xf phase-g-sqlite-profile.tar.xz -C profile
+          jq -c '.result.results[] | {layout:.physical_layout,cohorts:(.final_progress.cohorts // {}),scheduler,final_sample:(.live_drain.samples[-1] // null),shutdown_ms}' profile/console.log | cut -c1-4800
+          preflight=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50478069539/artifacts" | jq -ce '.artifacts[] | select(.name=="r2-phase-g-pinned-model-preflight")')
+          id=$(jq -r .id <<< "$preflight")
+          digest=$(jq -r .digest <<< "$preflight")
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > r2-phase-g-pinned-model-preflight.zip
+          printf '%s  %s\n' "${digest#sha256:}" r2-phase-g-pinned-model-preflight.zip | sha256sum -c -
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8724"
+          mkdir -p "$dest"
+          cp phase-g-sqlite-profile.tar.xz r2-phase-g-pinned-model-preflight.zip "$dest/"
+          sha256sum phase-g-sqlite-profile.tar.xz r2-phase-g-pinned-model-preflight.zip
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add docs/cognitive-integration/evidence/8724
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original profile measurements and pinned local model receipt'
+          git pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
