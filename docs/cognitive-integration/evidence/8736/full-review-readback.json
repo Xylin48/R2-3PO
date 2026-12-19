@@ -3,7 +3,7 @@
   "scope": "Original full-review case readback and source-only current-cut correction. No new executable or inference run.",
   "run": 50488579027,
   "candidate": "25d885470f9c09a3245c1a0bb4cb81914d560e2c",
-  "original_job_verdict": "failure in each build; original three-file case completed before four-file timeout; one-file not reached",
+  "original_job_verdict": "failure in each build; independently verified three-file case completed before four-file timeout; one-file not reached; complete matched-layout verdict remains open",
   "cases": [
     {
       "mode": "ordinary",
@@ -73,7 +73,9 @@
         "projection_groups": 764,
         "projection_ack_applied_head": 1483,
         "projection_digest": "5f25685bf24ebce43b919396d6cc0b4d8d38f8debf25d4e139c0be9252a7225c"
-      }
+      },
+      "result_sha256": "6d9fb054ce601d9157fc4ce5c7932e3b79c180a062028d642d8cf196c2a9841a",
+      "transcript_sha256": "9f673873fd83e1ca1786866d31276b426908ed27949278e11c445e63dfbeeef1"
     }
   ],
   "three_file_both": {
@@ -100,7 +102,8 @@
       "foreground": 36
     },
     "all_cohorts_remaining": 0,
-    "scope": "Original run_trial writes result.json only after existing verify_retained_native and verify_trial_transcript succeed. Independent archive readback checked exact common seed rows and Life Log generation, complete native inventory and distinct cohorts, retained transcript SHA, recomputed foreground controls/context hashes, exact native request/reply pairs and phase membership, final review roots/ranges, adopted decision seal and state, 53 delivery sources, feedback/disputed chain and owner quick_check. Does not substitute for original cross-layout compare_trials or claim complete matrix success."
+    "scope": "Original run_trial writes result.json only after existing verify_retained_native and verify_trial_transcript succeed. Independent archive readback checked exact common seed rows and Life Log generation, complete native inventory and distinct cohorts, retained transcript SHA, recomputed foreground controls/context hashes, exact native request/reply pairs and phase membership, final review roots/ranges, adopted decision seal and state, 53 delivery sources, feedback/disputed chain and owner quick_check. Does not substitute for original cross-layout compare_trials or claim complete matrix success.",
+    "shutdown": "Both original three-file phase-1 logs end with the clean R2 shutdown marker; the later failed four-file cases do not negate these individual case results."
   },
   "source_change": {
     "commit": "0efc58402638da617abeaccd0d69963558a9b951",
