@@ -1,0 +1,49 @@
+name: Preserve original ACK replay and corrected-source passes and recorded replies
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-ack-corrected-verdicts.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify the original successful cases and recorded replay ranges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-ack-corrected"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8731"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -q "$file.zip" -d "$file"
+            if [[ "$file" == phase-g-* ]]; then
+              mkdir "$file/raw"
+              tar -xf "$file/$file.tar.xz" -C "$file/raw"
+              test "$(cat "$file/raw/exit-status")" = 0
+              jq -ce '{revision,sanitize,cases:(.scenarios|map_values([.trials[].physical_layout]))}' "$file/raw/run/run/matrix-result.json"
+            else
+              jq -ce '{status,planned_requests,completed_requests}' "$(find "$file" -name replay-summary.json)"
+            fi
+            cp "$file.zip" "$dest/"
+          done <<'ARTIFACTS'
+          phase-g-corrected-san 17309368350 e35121655ea5c25784f08d51bf18f55f9e3a7f531b93b1f2e3f62b0efd2f68d1
+          phase-g-ack-replay-san 17309805427 b21701646bfc8067ac5c021cc63e3d58899bd7318642763c9b0ca433f106ef61
+          r2-diagnostic-replay-shard-2 17309910088 c5f062a6b1d9d95ed95598d879bce5ba71a75b0604cb7e7f81d6012ff712f394
+          r2-diagnostic-replay-shard-3 17309815448 9b0989d49c3ded9d3c9368c2ca651273b40169533e5ea06d71e8a500ad66bd96
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original ACK replay, corrected-source, and model-response artifacts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
